@@ -153,7 +153,7 @@ fn base(
             && let ModifierOp::AddYields(v) = m.op
             && match (m.predicate == Predicate::CityPowered, powered) {
                 (true, Some(value)) => value,
-                _ => modifiers::predicate_matches(r, s, ctx, &m.predicate),
+                _ => modifiers::Evaluation::new(r, s, ctx).matches(&m.predicate),
             }
         {
             base += v;

@@ -91,7 +91,8 @@ pub(super) fn districts(
             changes.push((plot, value));
         }
     };
-    for m in modifiers::matching_modifiers(r, s, TargetKind::City, Channel::TourismFlat, &ctx) {
+    for m in modifiers::Evaluation::new(r, s, &ctx).matching(TargetKind::City, Channel::TourismFlat)
+    {
         let value = match m.def.op {
             ModifierOp::Add(n) => n,
             ModifierOp::PerCoastalWonder(n) => {

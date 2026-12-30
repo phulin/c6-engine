@@ -205,12 +205,9 @@ fn recurring_points(
         }
         let mut local = [0; Class::COUNT];
         let mut ctx = crate::modifiers::EvalContext::for_city(actor, cid);
-        for m in crate::modifiers::matching_modifiers(
-            rules,
-            s,
+        for m in crate::modifiers::Evaluation::new(rules, s, &ctx).matching(
             c6_rules::TargetKind::City,
             c6_rules::Channel::GreatPersonFlat,
-            &ctx,
         ) {
             if let c6_rules::ModifierOp::GreatPersonPoints(class, n) = m.def.op {
                 // Wonders are building rows. Bologna and city-conditioned

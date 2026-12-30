@@ -267,7 +267,7 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
         Event::Camp(..) => ModifierHook::CampCleared,
     };
     for m in rules.modifiers.triggered(leader, hook) {
-        if !modifiers::active(rules, w.state(), &ctx, m) {
+        if !modifiers::Evaluation::new(rules, w.state(), &ctx).active(m) {
             continue;
         }
         let ModifierOp::Grant(grant) = m.def.op else {

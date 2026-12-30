@@ -75,16 +75,21 @@ pub(crate) fn improved_types(
 }
 
 pub(super) fn industry(
-    rules: &CompiledRules,
-    state: &GameState,
-    ctx: &super::EvalContext,
+    eval: super::Evaluation<'_, '_>,
     required: Option<c6_rules::IndustryEffect>,
     corporation: bool,
 ) -> bool {
+    let super::Evaluation {
+        state,
+        ctx,
+        rules,
+        city,
+        ..
+    } = eval;
     let Some(mode) = &rules.industry else {
         return false;
     };
-    let Some(city) = ctx.city.get(state) else {
+    let Some(city) = city else {
         return false;
     };
     let b = state.board();

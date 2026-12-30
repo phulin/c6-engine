@@ -58,12 +58,14 @@ pub fn cost(
         })
         .sum();
     let mut rate = 25_i64 * 256;
-    for effect in crate::modifiers::matching_modifiers(
+    for effect in crate::modifiers::Evaluation::new(
         rules,
         state,
+        &crate::modifiers::EvalContext::for_player(actor),
+    )
+    .matching(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::LevyDiscount,
-        &crate::modifiers::EvalContext::for_player(actor),
     ) {
         if let c6_rules::ModifierOp::AddPercent(n) | c6_rules::ModifierOp::Add(n) = effect.def.op {
             let factor = (100 - i64::from(n)) * 256 / 100;

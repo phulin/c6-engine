@@ -793,7 +793,7 @@ fn bull_moose_checks_wonder_completion_even_when_the_building_needs_repair() {
     let mut ctx = EvalContext::for_city(actor, city);
     ctx.plot.id = Some(subject);
     let adjacent = |s: &GameState| {
-        modifiers::predicate_matches(r, s, &ctx, &c6_rules::Predicate::AdjacentOwnedWonder)
+        modifiers::Evaluation::new(r, s, &ctx).matches(&c6_rules::Predicate::AdjacentOwnedWonder)
     };
     w.place_wonder_site(crate::state::WonderSite {
         kind,

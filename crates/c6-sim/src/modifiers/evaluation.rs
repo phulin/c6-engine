@@ -4,26 +4,22 @@ use super::*;
 use c6_rules::Sources;
 
 #[derive(Clone, Copy)]
-pub(super) struct Present<'a> {
-    state: &'a GameState,
-    target: TargetKind,
-    pub(super) plot_city: Option<CityId>,
-    player: Option<&'a crate::state::Player>,
-    city: Option<&'a crate::state::City>,
-    unit: Option<&'a crate::state::Unit>,
+pub struct Evaluation<'a, 'r> {
+    pub(super) rules: &'r CompiledRules,
+    pub(super) state: &'a GameState,
+    pub(super) ctx: &'a EvalContext,
+    pub(super) player: Option<&'a crate::state::Player>,
+    pub(super) city: Option<&'a crate::state::City>,
+    pub(super) unit: Option<&'a crate::state::Unit>,
 }
 
-impl<'a> Present<'a> {
+impl<'a, 'r> Evaluation<'a, 'r> {
     #[inline]
-    pub fn new(state: &'a GameState, ctx: &EvalContext, target: TargetKind) -> Self {
+    pub fn new(rules: &'r CompiledRules, state: &'a GameState, ctx: &'a EvalContext) -> Self {
         Self {
+            rules,
             state,
-            target,
-            plot_city: if target == TargetKind::Plot {
-                ctx.plot.id.and_then(|p| state.board().city_owner(p))
-            } else {
-                None
-            },
+            ctx,
             player: state.players().get(ctx.player),
             city: ctx.city.get(state),
             unit: ctx.unit.get(state),
@@ -31,12 +27,14 @@ impl<'a> Present<'a> {
     }
 
     #[inline]
-    pub fn source(self, ctx: &EvalContext, source: ModifierSource) -> bool {
-        let state = self.state;
+    pub(super) fn source(self, m: &CompiledModifier, plot_city: Option<CityId>) -> bool {
+        let Self { state, ctx, .. } = self;
+        let source = m.source;
+        let target = m.def.target;
         let Some(player) = self.player else {
             return false;
         };
-        let source = match (source, self.target) {
+        let source = match (source, target) {
             (ModifierSource::Building(kind), TargetKind::Player) => {
                 ModifierSource::EmpireBuilding(kind)
             }
@@ -59,7 +57,7 @@ impl<'a> Present<'a> {
                     Pantheon => player.pantheon == Some(id),
                     Founder => founded().is_some_and(|r| r.founder_belief == id),
                     // Warrior Monks grants its player trigger to the founder.
-                    Follower if self.target == TargetKind::Player => {
+                    Follower if target == TargetKind::Player => {
                         founded().is_some_and(|r| r.follower_belief == id)
                     }
                     Follower => local().is_some_and(|r| r.follower_belief == id),
@@ -74,8 +72,7 @@ impl<'a> Present<'a> {
             }
             ModifierSource::Policy(kind) => player.has_policy_effects(kind),
             ModifierSource::Government(kind) => player.government == kind,
-            ModifierSource::Building(kind) if self.target == TargetKind::Plot => self
-                .plot_city
+            ModifierSource::Building(kind) if target == TargetKind::Plot => plot_city
                 .and_then(|id| state.cities().get(id))
                 .is_some_and(|c| c.owner == ctx.player && c.has_operating_building(kind)),
             ModifierSource::EmpireBuilding(kind) => player.cities.iter().any(|&id| {
@@ -105,9 +102,14 @@ impl<'a> Present<'a> {
     }
 
     #[inline]
-    pub fn active(self, rules: &CompiledRules, ctx: &EvalContext, m: &CompiledModifier) -> bool {
-        let state = self.state;
-        if !self.source(ctx, m.source) {
+    pub(crate) fn active(self, m: &CompiledModifier) -> bool {
+        let ctx = self.ctx;
+        let plot_city = if m.def.target == TargetKind::Plot {
+            ctx.plot.id.and_then(|p| self.state.board().city_owner(p))
+        } else {
+            None
+        };
+        if !self.source(m, plot_city) {
             return false;
         }
         if m.def.channel == Channel::CityPower
@@ -128,7 +130,7 @@ impl<'a> Present<'a> {
                 .player
                 .is_some_and(|p| p.retained_district_bonuses().contains(&(city, minor)))
         {
-            return predicate_matches(rules, state, ctx, &Predicate::ReceivesCityStateBonus(minor));
+            return self.matches(&Predicate::ReceivesCityStateBonus(minor));
         }
         if let Predicate::SpecialtyDistricts(n) = m.def.predicate
             && let Some(city) = ctx.city.id
@@ -143,25 +145,25 @@ impl<'a> Present<'a> {
             && let Some(city) = ctx.city.id
             && let Some(adjacency) = self.player.and_then(|p| p.policy_adjacency(city, card))
         {
-            return predicate_matches(
-                rules,
-                state,
-                &EvalContext {
-                    city: CityContext {
-                        adjacency,
-                        ..ctx.city
-                    },
-                    ..*ctx
+            let changed = EvalContext {
+                city: CityContext {
+                    adjacency,
+                    ..ctx.city
                 },
-                &m.def.predicate,
-            );
+                ..*ctx
+            };
+            return Evaluation {
+                ctx: &changed,
+                ..self
+            }
+            .matches(&m.def.predicate);
         }
-        predicate_matches(rules, state, ctx, &m.def.predicate)
+        self.matches(&m.def.predicate)
     }
 
     /// Whether the subject could have any source in this run.
     #[inline]
-    fn any(&self, sources: &Sources) -> bool {
+    fn any(&self, target: TargetKind, sources: &Sources) -> bool {
         let Some(player) = self.player else {
             return false;
         };
@@ -178,11 +180,7 @@ impl<'a> Present<'a> {
                 .any(|k| mask.contains(k.index())),
             Sources::Government(mask) => mask.contains(player.government.index()),
             // These find the building in another city.
-            Sources::Building(_)
-                if matches!(self.target, TargetKind::Player | TargetKind::Plot) =>
-            {
-                true
-            }
+            Sources::Building(_) if matches!(target, TargetKind::Player | TargetKind::Plot) => true,
             Sources::Building(mask) => self
                 .city
                 .is_some_and(|c| mask.intersects(&c.buildings.into())),
@@ -199,22 +197,32 @@ impl<'a> Present<'a> {
 
     /// The entries worth evaluating, in catalog order.
     #[inline]
-    pub fn entries<'r>(
+    pub(super) fn entries(
         self,
-        rules: &'r CompiledRules,
+        target: TargetKind,
         channel: Channel,
     ) -> impl Iterator<Item = &'r CompiledModifier> + use<'a, 'r> {
+        let rules = self.rules;
         rules
             .modifiers
-            .runs(self.target, channel)
+            .runs(target, channel)
             .iter()
-            .filter(move |run| self.any(&run.sources))
+            .filter(move |run| self.any(target, &run.sources))
             .flat_map(|run| rules.modifiers.run(run))
             .chain(
                 rules
                     .modifiers
-                    .traits(self.player.and_then(|p| p.leader), self.target, channel),
+                    .traits(self.player.and_then(|p| p.leader), target, channel),
             )
+    }
+    #[inline]
+    pub(crate) fn matching(
+        self,
+        target: TargetKind,
+        channel: Channel,
+    ) -> impl Iterator<Item = &'r CompiledModifier> + use<'a, 'r> {
+        self.entries(target, channel)
+            .filter(move |m| self.active(m))
     }
 }
 
@@ -236,16 +244,6 @@ pub(crate) fn district_bonus(
         ] => Some((*k, *minor)),
         _ => None,
     }
-}
-
-#[inline]
-pub(crate) fn active(
-    rules: &CompiledRules,
-    state: &GameState,
-    ctx: &EvalContext,
-    m: &CompiledModifier,
-) -> bool {
-    Present::new(state, ctx, m.def.target).active(rules, ctx, m)
 }
 
 #[cfg(test)]
@@ -315,7 +313,8 @@ mod tests {
                 EvalContext::for_unit(owner, uid, plot),
             ] {
                 for &(target, channel) in &hooks {
-                    let actual: Vec<_> = matching_modifiers(rules, s, target, channel, &ctx)
+                    let actual: Vec<_> = Evaluation::new(rules, s, &ctx)
+                        .matching(target, channel)
                         .map(std::ptr::from_ref)
                         .collect();
                     let leader = s.players().get(owner).unwrap().leader;
@@ -324,7 +323,7 @@ mod tests {
                         .slice(target, channel)
                         .iter()
                         .chain(rules.modifiers.traits(leader, target, channel))
-                        .filter(|m| active(rules, s, &ctx, m))
+                        .filter(|m| Evaluation::new(rules, s, &ctx).active(m))
                         .map(std::ptr::from_ref)
                         .collect();
                     assert_eq!(actual, expected, "step {step}, {target:?} {channel:?}");

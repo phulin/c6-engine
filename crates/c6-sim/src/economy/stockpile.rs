@@ -499,26 +499,18 @@ fn with_grants(
             }
         }
     }
-    for m in modifiers::matching_modifiers(
-        rules,
-        state,
-        TargetKind::Player,
-        Channel::FreeResource,
-        &EvalContext::for_player(actor),
-    ) {
+    for m in modifiers::Evaluation::new(rules, state, &EvalContext::for_player(actor))
+        .matching(TargetKind::Player, Channel::FreeResource)
+    {
         if let c6_rules::ModifierOp::ResourceGrant(res, n) = m.def.op {
             gains[res.index()] += n;
         }
     }
     for &cid in &player.cities {
         let ctx = EvalContext::for_city(actor, cid);
-        for m in modifiers::matching_modifiers(
-            rules,
-            state,
-            TargetKind::City,
-            Channel::FreeResource,
-            &ctx,
-        ) {
+        for m in modifiers::Evaluation::new(rules, state, &ctx)
+            .matching(TargetKind::City, Channel::FreeResource)
+        {
             if let c6_rules::ModifierOp::ResourceGrant(res, n) = m.def.op {
                 gains[res.index()] += n;
             }

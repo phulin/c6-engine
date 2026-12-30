@@ -44,7 +44,7 @@ pub(crate) fn expire_dedications(w: &mut WorldMut<'_>, actor: PlayerId) {
         let [age @ Predicate::GoldenDedication(_), effect] = conditions.as_slice() else {
             continue;
         };
-        if !modifiers::predicate_matches(r, w.state(), &ctx, age) {
+        if !modifiers::Evaluation::new(r, w.state(), &ctx).matches(age) {
             continue;
         }
         let ticks = remainder(row);
@@ -122,12 +122,9 @@ pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef
         let count = w.state().players().get(actor).unwrap().cities.len();
         for i in 0..count {
             let id = w.state().players().get(actor).unwrap().cities[i];
-            if modifiers::predicate_matches(
-                r,
-                w.state(),
-                &EvalContext::for_city(actor, id),
-                &row.predicate,
-            ) {
+            if modifiers::Evaluation::new(r, w.state(), &EvalContext::for_city(actor, id))
+                .matches(&row.predicate)
+            {
                 w.edit_city(id, |c| match row.channel {
                     Channel::SpaceProductionPercent => c.project_rounding.space += ticks,
                     Channel::GrowthPercent => c.growth_rounding_q8 += ticks,
@@ -142,16 +139,11 @@ pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef
 // Space Cell has one TEST_ANY set, so losing one of two sites does nothing.
 fn space_policy(r: &CompiledRules, s: &GameState, city: CityId) -> i32 {
     let ctx = EvalContext::for_city(s.cities().get(city).unwrap().owner, city);
-    modifiers::matching_modifiers(
-        r,
-        s,
-        TargetKind::City,
-        Channel::SpaceProductionPercent,
-        &ctx,
-    )
-    .filter(|m| matches!(m.source, ModifierSource::Policy(_)))
-    .map(|m| remainder(&m.def))
-    .sum()
+    modifiers::Evaluation::new(r, s, &ctx)
+        .matching(TargetKind::City, Channel::SpaceProductionPercent)
+        .filter(|m| matches!(m.source, ModifierSource::Policy(_)))
+        .map(|m| remainder(&m.def))
+        .sum()
 }
 
 fn site_loss(w: &mut WorldMut<'_>, city: CityId, change: impl FnOnce(&mut WorldMut<'_>)) {

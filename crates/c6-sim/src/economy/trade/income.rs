@@ -173,14 +173,10 @@ pub(super) fn potential(
     // these contributions in fog. Resources and districts are in the survey.
     let mut ctx = EvalContext::for_city(orig.owner, orig.id);
     ctx.plot.id = Some(dest.plot);
-    let sent = crate::modifiers::matching_modifiers(
-        rules,
-        state,
-        c6_rules::TargetKind::City,
-        Channel::TradeSent,
-        &ctx,
-    );
+    let eval = crate::modifiers::Evaluation::new(rules, state, &ctx);
+    let sent = eval.matching(c6_rules::TargetKind::City, Channel::TradeSent);
     total += YieldBatch::new(rules, state).sum_entries(
+        eval,
         sent.filter(|m| {
             !survey
                 || matches!(
@@ -190,7 +186,6 @@ pub(super) fn potential(
                 )
         }),
         Channel::TradeSent,
-        &ctx,
         None,
     );
     Potential {
@@ -283,15 +278,10 @@ impl Potential {
         survey: TradeDestination,
     ) -> Self {
         let ctx = EvalContext::for_trade(orig, partner);
-        let sent = crate::modifiers::matching_modifiers(
-            rules,
-            state,
-            c6_rules::TargetKind::City,
-            Channel::TradeSent,
-            &ctx,
-        );
+        let eval = crate::modifiers::Evaluation::new(rules, state, &ctx);
+        let sent = eval.matching(c6_rules::TargetKind::City, Channel::TradeSent);
         self.fixed +=
-            YieldBatch::new(rules, state).sum_entries(sent, Channel::TradeSent, &ctx, Some(survey));
+            YieldBatch::new(rules, state).sum_entries(eval, sent, Channel::TradeSent, Some(survey));
         self
     }
 }

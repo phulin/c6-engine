@@ -852,7 +852,8 @@ impl<'a> PlayerView<'a> {
                     }
                     ctx.plot.id = Some(p);
                     predicate.is_none_or(|test| {
-                        modifiers::predicate_matches(self.rules(), self.world.state(), &ctx, test)
+                        modifiers::Evaluation::new(self.rules(), self.world.state(), &ctx)
+                            .matches(test)
                     })
                 })
                 .count() as i32,

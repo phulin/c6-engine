@@ -18,8 +18,8 @@ pub(crate) fn multiplier_q8(r: &CompiledRules, s: &GameState, u: &Unit, attackin
     let grants = s.unit_grants(u.id);
     let ctx = modifiers::EvalContext::for_unit(u.owner, u.id, u.plot);
     let mut multiplier = 256 + q8(grants.experience_percent) + q8(grants.training.xp_bonus());
-    for entry in
-        modifiers::matching_modifiers(r, s, TargetKind::Unit, Channel::ExperiencePercent, &ctx)
+    for entry in modifiers::Evaluation::new(r, s, &ctx)
+        .matching(TargetKind::Unit, Channel::ExperiencePercent)
     {
         multiplier += match entry.def.op {
             ModifierOp::AddPercent(n) => q8(n),

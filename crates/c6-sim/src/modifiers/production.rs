@@ -8,13 +8,13 @@ pub(crate) fn production_bonus_q8(
     channel: Channel,
     ctx: &EvalContext,
 ) -> i32 {
+    let eval = Evaluation::new(rules, state, ctx);
     let rounding = if channel == Channel::UnitProductionPercent
         && let Some(kind) = ctx.unit.target
-        && let Some(player) = state.players().get(ctx.player)
+        && let Some(player) = eval.player
     {
-        let local = ctx
+        let local = eval
             .city
-            .get(state)
             .filter(|c| c.owner == ctx.player)
             .map_or(0, |city| {
                 let industry = match rules
@@ -36,7 +36,7 @@ pub(crate) fn production_bonus_q8(
     } else if matches!(
         channel,
         Channel::DistrictProductionPercent | Channel::BuildingProductionPercent
-    ) && let Some(city) = ctx.city.get(state)
+    ) && let Some(city) = eval.city
     {
         use crate::state::{ProductionItem::*, entities::ConstructionRounding};
         let data = &city.construction_rounding;
@@ -55,7 +55,8 @@ pub(crate) fn production_bonus_q8(
         0
     };
     rounding
-        + matching_modifiers(rules, state, TargetKind::City, channel, ctx)
+        + eval
+            .matching(TargetKind::City, channel)
             .map(|m| match m.def.op {
                 ModifierOp::PerTechCompletion(k, pct) => {
                     tech_completions(state, ctx, k) * (pct * 256).div_euclid(100)

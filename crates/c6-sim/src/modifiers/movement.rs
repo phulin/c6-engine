@@ -71,24 +71,25 @@ pub(crate) fn movement_bonuses(
     }
     let target = TargetKind::Unit;
     let channel = Channel::MovementAllowance;
-    let mut ctx = EvalContext::for_unit(u.owner, u.id, u.plot);
+    let ctx = EvalContext::for_unit(u.owner, u.id, u.plot);
     let mut total = [state.unit_grants(u.id).movement(); MovementSite::COUNT];
-    let present = Present::new(state, &ctx, target);
-    for m in present.entries(rules, channel) {
+    let eval = Evaluation::new(rules, state, &ctx);
+    for m in eval.entries(target, channel) {
         let ModifierOp::Add(n) = m.def.op else {
             continue;
         };
-        if !present.source(&ctx, m.source) {
+        if !eval.source(m, None) {
             continue;
         }
         if depends_on_territory(&m.def.predicate) {
             for (i, v) in total.iter_mut().enumerate() {
-                MovementSite::ROWS[i].apply(&mut ctx);
-                if predicate_matches(rules, state, &ctx, &m.def.predicate) {
+                let mut site = ctx;
+                MovementSite::ROWS[i].apply(&mut site);
+                if (Evaluation { ctx: &site, ..eval }).matches(&m.def.predicate) {
                     *v = v.saturating_add(n);
                 }
             }
-        } else if predicate_matches(rules, state, &ctx, &m.def.predicate) {
+        } else if eval.matches(&m.def.predicate) {
             for v in &mut total {
                 *v = v.saturating_add(n);
             }

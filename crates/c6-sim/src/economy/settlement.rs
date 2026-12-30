@@ -735,13 +735,13 @@ pub(crate) fn other_growth_q8(
         None => 0,
     };
     let era = (state.start_era().opening().growth as f32 * 0.01 * 256.0) as i32;
-    let other =
-        modifiers::matching_modifiers(rules, state, TargetKind::City, Channel::GrowthPercent, &ctx)
-            .map(|m| match m.def.op {
-                c6_rules::ModifierOp::AddPercent(pct) => (pct * 256).div_euclid(100),
-                _ => 0,
-            })
-            .sum::<i32>();
+    let other = modifiers::Evaluation::new(rules, state, &ctx)
+        .matching(TargetKind::City, Channel::GrowthPercent)
+        .map(|m| match m.def.op {
+            c6_rules::ModifierOp::AddPercent(pct) => (pct * 256).div_euclid(100),
+            _ => 0,
+        })
+        .sum::<i32>();
     other + c.growth_rounding_q8 + (migration * 256).div_euclid(100) + era
 }
 

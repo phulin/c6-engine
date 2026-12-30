@@ -32,13 +32,9 @@ pub fn sources(
     }
     let mut ctx = EvalContext::for_player(observer);
     ctx.foreign_player = Some(target);
-    for m in modifiers::matching_modifiers(
-        r,
-        s,
-        TargetKind::Player,
-        Channel::DiplomaticVisibility,
-        &ctx,
-    ) {
+    for m in modifiers::Evaluation::new(r, s, &ctx)
+        .matching(TargetKind::Player, Channel::DiplomaticVisibility)
+    {
         active.insert(match m.def.predicate {
             Predicate::HasTech(_) => Source::Printing,
             Predicate::TradingPostInTarget => Source::TradingPost,

@@ -79,7 +79,7 @@ pub(crate) fn initial_movement(
                         | Predicate::RecentTerritorialWar
                         | Predicate::RecentSurpriseWar
                 )
-                && modifiers::predicate_matches(r, s, &ctx, &m.def.predicate)
+                && modifiers::Evaluation::new(r, s, &ctx).matches(&m.def.predicate)
             {
                 Some(n)
             } else {

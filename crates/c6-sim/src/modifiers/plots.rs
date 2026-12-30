@@ -16,15 +16,14 @@ impl<'a> PlotSources<'a> {
         city: Option<CityId>,
     ) -> Option<Self> {
         let ctx = EvalContext::for_player(player);
-        let mut present = Present::new(state, &ctx, TargetKind::Plot);
-        present.plot_city = city;
+        let eval = Evaluation::new(rules, state, &ctx);
         let mut sources = Self {
             city,
             rows: [None; 16],
             len: 0,
         };
-        for m in present.entries(rules, Channel::YieldFlat) {
-            if !present.source(&ctx, m.source) {
+        for m in eval.entries(TargetKind::Plot, Channel::YieldFlat) {
+            if !eval.source(m, city) {
                 continue;
             }
             // Larger or non-additive catalogs use the general evaluator.
@@ -42,10 +41,11 @@ impl<'a> PlotSources<'a> {
         if ctx.plot.id.and_then(|p| state.board().city_owner(p)) != self.city {
             return sum_yields(rules, state, TargetKind::Plot, Channel::YieldFlat, ctx);
         }
+        let eval = Evaluation::new(rules, state, ctx);
         let mut total = Yields::ZERO;
         for &m in &self.rows[..self.len] {
             let m = m.unwrap();
-            if predicate_matches(rules, state, ctx, &m.def.predicate) {
+            if eval.matches(&m.def.predicate) {
                 let ModifierOp::AddYields(y) = m.def.op else {
                     unreachable!()
                 };
@@ -56,9 +56,10 @@ impl<'a> PlotSources<'a> {
     }
 }
 
-pub(super) fn location(state: &GameState, ctx: &EvalContext, pred: &Predicate) -> bool {
+pub(super) fn location(eval: Evaluation<'_, '_>, pred: &Predicate) -> bool {
+    let state = eval.state;
     match pred {
-        Predicate::CityCapitalDistance(min, max) => ctx.city.get(state).is_some_and(|city| {
+        Predicate::CityCapitalDistance(min, max) => eval.city.is_some_and(|city| {
             state
                 .players()
                 .get(city.owner)
@@ -67,7 +68,7 @@ pub(super) fn location(state: &GameState, ctx: &EvalContext, pred: &Predicate) -
                     (*min..=*max).contains(&state.board().geometry().distance(city.plot, c.plot))
                 })
         }),
-        Predicate::CityTerrainCount(t, amount) => ctx.city.get(state).is_some_and(|c| {
+        Predicate::CityTerrainCount(t, amount) => eval.city.is_some_and(|c| {
             // XP2 starts the count at one, then visits the center and three
             // rings. Other cities' tiles qualify when they have the same owner.
             let b = state.board();
@@ -80,7 +81,7 @@ pub(super) fn location(state: &GameState, ctx: &EvalContext, pred: &Predicate) -
                 == needed
         }),
         // PlotNearCapital evaluates the ability holder, even when firing at a distant plot.
-        Predicate::UnitNearCapital(range) => ctx.unit.get(state).is_some_and(|u| {
+        Predicate::UnitNearCapital(range) => eval.unit.is_some_and(|u| {
             state
                 .players()
                 .get(u.owner)

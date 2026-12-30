@@ -176,7 +176,8 @@ fn production_scale(
                 _ => false,
             }
         }
-        for m in modifiers::matching_modifiers(rules, state, TargetKind::City, channel, &ctx) {
+        for m in modifiers::Evaluation::new(rules, state, &ctx).matching(TargetKind::City, channel)
+        {
             let ModifierOp::AddPercent(pct) = m.def.op else {
                 continue;
             };

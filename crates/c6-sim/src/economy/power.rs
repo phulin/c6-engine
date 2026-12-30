@@ -223,12 +223,12 @@ pub(crate) fn posting_change<T>(
                 .any(|m| {
                     matches!(m.source, ModifierSource::Building(_))
                         && m.def.predicate == Predicate::EstablishedPromotion(RenewableEnergy)
-                        && crate::modifiers::active(
+                        && crate::modifiers::Evaluation::new(
                             r,
                             s,
                             &crate::modifiers::EvalContext::for_city(actor, city),
-                            m,
                         )
+                        .active(m)
                 })
         };
         (improvement || building()).then_some(city)

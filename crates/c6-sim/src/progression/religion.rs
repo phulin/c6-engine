@@ -433,7 +433,7 @@ pub fn founding_site(
             .flags(p.leader, c6_rules::RuleFlag::ProphetSite)
             .any(|m| {
                 m.source == c6_rules::ModifierSource::Wonder(kind)
-                    && modifiers::active(rules, state, &ctx, m)
+                    && modifiers::Evaluation::new(rules, state, &ctx).active(m)
             })
     });
     if !site && !wonder {

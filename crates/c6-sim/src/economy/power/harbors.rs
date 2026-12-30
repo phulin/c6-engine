@@ -94,7 +94,8 @@ impl Cardiff {
                             parts.contains(&Predicate::ReceivesCityStateBonus(CityState::Cardiff))
                                 && parts.iter().any(|site| {
                                     matches!(site, Predicate::HasBuilding(_))
-                                        && modifiers::predicate_matches(r, w.state(), &ctx, site)
+                                        && modifiers::Evaluation::new(r, w.state(), &ctx)
+                                            .matches(site)
                                 })
                         })
                 })
