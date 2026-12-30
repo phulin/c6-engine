@@ -314,6 +314,7 @@ impl WorldMut<'_> {
             return;
         }
         u.formation = value;
+        self.state.formation_changed(id);
         self.unit_stats_changed(id);
     }
     pub fn set_unit_embarked(&mut self, id: UnitId, value: bool) {

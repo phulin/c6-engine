@@ -164,6 +164,24 @@ impl GameState {
         self.derived_mut().effects = effects;
     }
 
+    pub(super) fn formation_changed(&mut self, id: UnitId) {
+        use c6_rules::Channel::{AntiAirStrength, BombardFormationStrength, FormationStrength};
+        if !self.derived.warm() {
+            return;
+        }
+        let u = self.units().get(id).unwrap();
+        let ctx = crate::modifiers::Evaluation::for_unit(self.content.compiled(), self, u, u.plot);
+        // Include any independent AA grants, such as the GDR upgrade.
+        let strengths =
+            [FormationStrength, BombardFormationStrength, AntiAirStrength].map(|channel| {
+                (
+                    channel,
+                    ctx.scalar_contributions(c6_rules::TargetKind::Unit, channel, |_, _| {}),
+                )
+            });
+        self.derived_mut().effects.set_formation(id, strengths);
+    }
+
     pub(super) fn unit_promoted(&mut self, id: UnitId, index: usize) {
         if !self.derived.warm() {
             return;

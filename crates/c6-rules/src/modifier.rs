@@ -339,6 +339,8 @@ channels! {
     // Local to each matching building, before regional competition.
     BuildingYieldChange: Yields,
     AdjacentSameUnitStrength: Flat,
+    // Bombard uses the stock rank even when a leader modifies melee and ranged.
+    BombardFormationStrength: Flat,
 }
 
 impl Channel {

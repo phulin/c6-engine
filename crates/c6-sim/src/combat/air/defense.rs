@@ -7,7 +7,7 @@ use crate::{
     modifiers::Evaluation,
 };
 use c6_core::EntityId;
-use c6_rules::{AttackMode, FormationClass, MilitaryFormation, TargetKind};
+use c6_rules::{AttackMode, FormationClass, TargetKind};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Defense {
@@ -59,7 +59,7 @@ pub(crate) fn combat_base(rules: &CompiledRules, state: &GameState, u: &Unit) ->
     if base == 0 {
         return 0;
     }
-    base + strength::formation_bonus(u.formation) + strength::rank_modifier(rules, state, u)
+    base + modifiers::unit_bonus(rules, state, u, Channel::FormationStrength)
 }
 
 pub(in crate::combat) fn target(
@@ -289,11 +289,6 @@ pub(in crate::combat) fn anti_air_strength(
 ) -> i32 {
     i32::from(rules.unit(u.kind).anti_air)
         + modifiers::unit_bonus(rules, state, u, Channel::AntiAirStrength)
-        + if u.formation == MilitaryFormation::Single {
-            0
-        } else {
-            7
-        }
 }
 
 pub(in crate::combat) fn support_bonus(

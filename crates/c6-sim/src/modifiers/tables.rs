@@ -69,6 +69,13 @@ impl Effects {
         });
     }
 
+    pub(crate) fn set_formation(&mut self, id: UnitId, strengths: [(Channel, i32); 3]) {
+        let effects = Arc::make_mut(self.units[id.index()].as_mut().unwrap());
+        for (channel, strength) in strengths {
+            effects.unit.scalars[channel as usize] = strength;
+        }
+    }
+
     pub(crate) fn grant_promotion(&mut self, s: &GameState, id: UnitId, index: usize) {
         let u = s.units().get(id).unwrap();
         let ctx = Evaluation::for_unit(s.content.compiled(), s, u, u.plot);
@@ -141,6 +148,7 @@ fn settled(p: &Predicate) -> bool {
         | PromotionClass(_)
         | ReligiousUnit
         | SpreadsReligion
+        | Formation(_)
         | UnitType(_)
         | UnitClass(_)
         | UnitDomain(_) => true,

@@ -33,12 +33,12 @@ pub fn weapon_strength(r: &CompiledRules, s: &GameState, a: &Unit, method: Attac
             if base == 0 {
                 return 0;
             }
-            let rating = base + strength::formation_bonus(a.formation);
-            if method == AttackMode::Ranged {
-                rating + strength::rank_modifier(r, s, a)
+            let channel = if method == AttackMode::Ranged {
+                Channel::FormationStrength
             } else {
-                rating
-            }
+                Channel::BombardFormationStrength
+            };
+            base + modifiers::unit_bonus(r, s, a, channel)
         }
         AttackMode::Theological => 0,
     }

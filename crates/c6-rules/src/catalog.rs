@@ -111,12 +111,18 @@ fn compile(content: Content) -> CompiledRules {
         (MilitaryFormation::Corps, 10),
         (MilitaryFormation::Army, 17),
     ] {
-        r.global_modifiers.push(ModifierDef {
-            target: TargetKind::Combat,
-            channel: Channel::CombatStrength,
-            predicate: Predicate::Formation(rank),
-            op: ModifierOp::Add(bonus),
-        });
+        for (channel, amount) in [
+            (Channel::FormationStrength, bonus),
+            (Channel::BombardFormationStrength, bonus),
+            (Channel::AntiAirStrength, 7),
+        ] {
+            r.global_modifiers.push(ModifierDef::new(
+                TargetKind::Unit,
+                channel,
+                Predicate::Formation(rank),
+                ModifierOp::Add(amount),
+            ));
+        }
     }
     r.buildings[monument.index()].modifiers.push(ModifierDef {
         target: TargetKind::City,

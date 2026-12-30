@@ -151,25 +151,6 @@ pub(crate) fn melee_base_bonus(
     15 * tiers.count_ones() as i32
 }
 
-pub(super) fn formation_bonus(formation: c6_rules::MilitaryFormation) -> i32 {
-    match formation {
-        c6_rules::MilitaryFormation::Single => 0,
-        c6_rules::MilitaryFormation::Corps => 10,
-        c6_rules::MilitaryFormation::Army => 17,
-    }
-}
-
-/// GetCombat and GetRangedCombat include the owner's modified rank
-/// strength. GetBombardCombat and GetAntiAirCombat use only stock ranks.
-pub(super) fn rank_modifier(r: &CompiledRules, s: &GameState, u: &Unit) -> i32 {
-    if u.formation == c6_rules::MilitaryFormation::Single {
-        return 0;
-    }
-    // Delayed formations already have a unit, even before insertion.
-    modifiers::Evaluation::for_unit(r, s, u, u.plot)
-        .sum_i32(TargetKind::Unit, Channel::FormationStrength)
-}
-
 pub(super) fn embarked_strength(state: &GameState, unit: &Unit) -> i32 {
     let era = state
         .players()
@@ -393,10 +374,15 @@ pub(super) fn observed_strength_q8(
         return 0;
     }
 
-    let base = if anti_air || (attacking && method == AttackMode::Bombard) {
+    let base = if anti_air {
         base
     } else {
-        base + rank_modifier(rules, state, unit)
+        let channel = if attacking && method == AttackMode::Bombard {
+            Channel::BombardFormationStrength
+        } else {
+            Channel::FormationStrength
+        };
+        base + modifiers::unit_bonus(rules, state, unit, channel)
     };
 
     // The district overload of GetDefenseStrengthModifier returns after
@@ -413,12 +399,7 @@ pub(super) fn observed_strength_q8(
     };
     let wounds = wound_q8(rules, state, unit, i32::from(Unit::MAX_HP - unit.hp));
     if !attacking && opp_is_site && embarked && !def.flags.fights_embarked {
-        let transport = if anti_air {
-            base
-        } else {
-            base + formation_bonus(unit.formation)
-        };
-        return (transport - fuel) * 256 - wounds;
+        return (base - fuel) * 256 - wounds;
     }
     let mut total = base + player_bonus - fuel;
     // Both unit and district overloads use the working city of the
@@ -599,11 +580,6 @@ pub(super) fn observed_strength_q8(
     {
         total += modifiers::Evaluation::for_player(rules, state, suzerain)
             .sum_i32(TargetKind::Player, Channel::SuzerainUnitStrength);
-    }
-    // Formation bonuses in the global modifier table describe normal combat.
-    // Both AA formation levels instead contribute +7 via GetAntiAirCombat.
-    if anti_air {
-        total -= formation_bonus(unit.formation);
     }
     let site_penalty = opp_is_site
         && !(attacking
