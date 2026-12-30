@@ -478,23 +478,6 @@ impl<'a> PlayerView<'a> {
         lifecycle::can_found_city(self.rules(), self.sim.state(), self.actor, settler).is_ok()
     }
 
-    pub fn legal_improvements(&self, builder: UnitId) -> Vec<ImprovementKind> {
-        self.rules()
-            .available_improvements()
-            .filter(|imp| {
-                economy::can_build_improvement(
-                    self.rules(),
-                    self.sim.state(),
-                    self.actor,
-                    builder,
-                    imp.kind,
-                )
-                .is_ok()
-            })
-            .map(|imp| imp.kind)
-            .collect()
-    }
-
     pub fn iter_legal_promotions(&self, unit: UnitId) -> impl Iterator<Item = PromotionKind> + '_ {
         self.promotion_options(unit, false)
     }

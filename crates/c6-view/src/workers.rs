@@ -1,6 +1,6 @@
 //! Owned-site queries for planning construction before a builder arrives.
 use super::*;
-use c6_core::UnitKind;
+use c6_core::{BitMask64, UnitKind};
 use c6_sim::BuilderAction;
 use c6_sim::modifiers::Evaluation;
 
@@ -44,9 +44,15 @@ impl PlayerView<'_> {
         Vec<ImprovementKind>,
         Option<(BuilderAction, Vec<ImprovementKind>)>,
     ) {
-        (self.worker_sites(p, None, true), self.clearing(p))
+        let direct = self.worker_sites(p, None, true);
+        let clearing = self.clearing(p).and_then(|action| {
+            let replacements = self.worker_sites(p, Some(action), true);
+            (!replacements.is_empty()).then_some((action, replacements))
+        });
+        (direct, clearing)
     }
-    fn clearing(&self, p: PlotId) -> Option<(BuilderAction, Vec<ImprovementKind>)> {
+
+    fn clearing(&self, p: PlotId) -> Option<BuilderAction> {
         if !self.visible_site(p) {
             return None;
         }
@@ -82,8 +88,7 @@ impl PlayerView<'_> {
             self.harvest_credit(p, action)?;
             action
         };
-        let replacements = self.worker_sites(p, Some(action), true);
-        (!replacements.is_empty()).then_some((action, replacements))
+        Some(action)
     }
 
     /// Definition-based AI valuation, independent of current harvest legality.
@@ -123,6 +128,53 @@ impl PlayerView<'_> {
         Some(credit)
     }
 
+    fn improvement_candidates(&self, p: PlotId, clearing: Option<BuilderAction>) -> BitMask64 {
+        let s = self.sim.state();
+        let b = s.board();
+        let feature = if clearing == Some(BuilderAction::RemoveFeature) {
+            c6_rules::Feature::None
+        } else {
+            b.feature(p)
+        };
+        let resource = b.resource(p).filter(|&k| {
+            clearing != Some(BuilderAction::HarvestResource)
+                && s.sees_resource(self.player, self.rules().resource(k))
+        });
+        self.rules()
+            .improvement_candidates(b.terrain(p), b.is_hills(p), feature, resource)
+    }
+
+    pub fn legal_improvements(&self, builder: UnitId) -> Vec<ImprovementKind> {
+        let Some(unit) = self
+            .own_unit(builder)
+            .filter(|u| u.plot.index() < self.plot_count())
+        else {
+            return vec![];
+        };
+        let (r, s) = (self.rules(), self.sim.state());
+        self.improvement_candidates(unit.plot, None)
+            .iter_ones()
+            .map(|i| r.improvements[i].kind)
+            .filter(|&k| economy::can_build_improvement(r, s, self.actor, builder, k).is_ok())
+            .collect()
+    }
+
+    /// Recheck one existing task without enumerating other improvements.
+    pub fn worker_can_improve(
+        &self,
+        p: PlotId,
+        kind: ImprovementKind,
+        clearing: Option<BuilderAction>,
+        forecast: bool,
+    ) -> bool {
+        let (r, s) = (self.rules(), self.sim.state());
+        self.visible_site(p)
+            && r.builder_improvements().contains(kind.index())
+            && (clearing.is_none() || self.clearing(p) == clearing)
+            && economy::projected_improvement_site(r, s, self.actor, p, kind, clearing, forecast)
+                .is_ok()
+    }
+
     fn worker_sites(
         &self,
         p: PlotId,
@@ -132,27 +184,16 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return vec![];
         }
-        self.rules()
-            .available_improvements()
-            .filter(|d| {
-                if d.engineer_only
-                    || d.adjacent_build
-                    || d.exclusive_builder.is_some_and(|u| u != UnitKind::Builder)
-                {
-                    return false;
-                }
-                economy::projected_improvement_site(
-                    self.rules(),
-                    self.sim.state(),
-                    self.actor,
-                    p,
-                    d.kind,
-                    clearing,
-                    forecast,
-                )
-                .is_ok()
+        let (r, s) = (self.rules(), self.sim.state());
+        let mut candidates = self.improvement_candidates(p, clearing);
+        candidates.0 &= r.builder_improvements().0;
+        candidates
+            .iter_ones()
+            .map(|i| r.improvements[i].kind)
+            .filter(|&k| {
+                economy::projected_improvement_site(r, s, self.actor, p, k, clearing, forecast)
+                    .is_ok()
             })
-            .map(|d| d.kind)
             .collect()
     }
 

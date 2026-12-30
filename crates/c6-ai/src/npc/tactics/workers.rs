@@ -244,15 +244,10 @@ impl Contract {
         if forecast::queued(v, self.plot) {
             return false;
         }
-        let (direct, clearing) = v.worker_prospects(self.plot);
-        match self.action {
-            None => direct.contains(&self.kind),
-            Some(BuilderAction::RepairImprovement) => {
-                v.repairable_improvement(self.plot) == Some(self.kind)
-            }
-            Some(action) => {
-                clearing.is_some_and(|(a, kinds)| a == action && kinds.contains(&self.kind))
-            }
+        if self.action == Some(BuilderAction::RepairImprovement) {
+            v.repairable_improvement(self.plot) == Some(self.kind)
+        } else {
+            v.worker_can_improve(self.plot, self.kind, self.action, true)
         }
     }
 
@@ -287,7 +282,7 @@ impl Contract {
 
     fn can_dispatch(self, v: &PlayerView<'_>) -> bool {
         match self.action {
-            None => v.worker_improvements_at(self.plot).contains(&self.kind),
+            None => v.worker_can_improve(self.plot, self.kind, None, false),
             Some(BuilderAction::RepairImprovement) => {
                 v.repairable_improvement(self.plot) == Some(self.kind)
             }
