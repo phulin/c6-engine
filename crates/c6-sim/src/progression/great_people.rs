@@ -4,6 +4,7 @@ pub mod actions;
 pub(crate) mod military;
 mod pool;
 use super::ages::Recruitment;
+use crate::Activation;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
@@ -83,19 +84,17 @@ pub(crate) fn unused_faith_q8(
 /// and reserve or recruit the highest eligible claimant on each change.
 pub fn settle_great_people(world: &mut WorldMut<'_>, actor: PlayerId) {
     initialize(world);
-    accrue(world, actor, Settlement::Live);
+    accrue(world, actor, Activation::Live);
 }
 
-/// Forecast the owner's deposits only. Deciding a claim can compare rival
-/// balances and eligibility or recruit a unit and draw a replacement.
-#[derive(Clone, Copy)]
-pub(crate) enum Settlement {
-    Live,
-    Forecast,
-}
-
-impl Settlement {
-    fn credit(self, world: &mut WorldMut<'_>, actor: PlayerId, class: Class, amount: i64) {
+impl Activation {
+    fn credit_person_points(
+        self,
+        world: &mut WorldMut<'_>,
+        actor: PlayerId,
+        class: Class,
+        amount: i64,
+    ) {
         match self {
             Self::Live => change_precise(world, actor, class, amount),
             Self::Forecast => {
@@ -105,14 +104,14 @@ impl Settlement {
     }
 }
 
-pub(crate) fn accrue(world: &mut WorldMut<'_>, actor: PlayerId, settlement: Settlement) {
+pub(crate) fn accrue(world: &mut WorldMut<'_>, actor: PlayerId, settlement: Activation) {
     let Some(gains) = record_earnings(world, actor) else {
         return;
     };
     for class in Class::TIMELINE {
         let amount = gains[class as usize];
         if amount > 0 {
-            settlement.credit(world, actor, class, i64::from(amount) * TICK);
+            settlement.credit_person_points(world, actor, class, i64::from(amount) * TICK);
         }
     }
 }
@@ -301,7 +300,7 @@ pub(crate) fn project_points(
     actor: PlayerId,
     class: Class,
     points: i32,
-    settlement: Settlement,
+    settlement: Activation,
 ) {
     let rules = w.rules();
     let mut ctx = EvalContext::for_player(actor);
@@ -313,7 +312,7 @@ pub(crate) fn project_points(
         let amount = &mut p.gp_earned[class as usize];
         *amount = amount.saturating_add(points);
     }
-    settlement.credit(w, actor, class, i64::from(points) * CENT);
+    settlement.credit_person_points(w, actor, class, i64::from(points) * CENT);
 }
 
 pub use crate::economy::Currency;

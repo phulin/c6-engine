@@ -1,5 +1,6 @@
 //! Separate the payment, local tourism ledger and next displayed rate.
 use super::*;
+use crate::Activation;
 use crate::{
     engine,
     progression::{self, culture, great_people as gp},
@@ -183,12 +184,7 @@ pub(super) fn pyramids(s: &GameState) {
     let rate = |s: &GameState| culture::city_tourism_per_turn(r, s, city).unwrap();
     assert_eq!(rate(w.state()), 7);
     let mut live = w.state().clone();
-    let preview = engine::opening_income(
-        &mut w,
-        actor,
-        &mut vec![],
-        engine::IncomeScope::OwnerForecast,
-    );
+    let preview = engine::opening_income(&mut w, actor, &mut vec![], Activation::Forecast);
     assert_eq!(preview.tourism.locations, [(plot, 8)]);
     assert!(
         w.state()
@@ -201,7 +197,7 @@ pub(super) fn pyramids(s: &GameState) {
     );
     let mut live_log = crate::SimRuntime::setup();
     let mut w = live.world_mut(&mut live_log);
-    engine::opening_income(&mut w, actor, &mut vec![], engine::IncomeScope::Live);
+    engine::opening_income(&mut w, actor, &mut vec![], Activation::Live);
     let ledger = |s: &GameState| {
         s.players()
             .get(actor)

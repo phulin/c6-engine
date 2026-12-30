@@ -223,7 +223,7 @@ fn payments(r: &CompiledRules, mut s: GameState, pair: &serde_json::Value) {
     assert_eq!(after.gold.incoming, 9300);
     assert_eq!(after.sample().excluding_trade, before.total.gold * TICK);
     assert_eq!(after.sample().net - before.sample().net, 93 * 256 * TICK);
-    engine::opening_income(&mut w, actor, &mut vec![], engine::IncomeScope::Live);
+    engine::opening_income(&mut w, actor, &mut vec![], crate::Activation::Live);
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.treasury_income, after.sample());
     assert_eq!(p.gold_precise(), opening * TICK + after.sample().net);

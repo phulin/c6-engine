@@ -3,12 +3,7 @@ use super::{diplomacy, economy, progression};
 use crate::state::{GameState, GovernmentReview};
 use c6_core::{CityId, PlayerId};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Scope {
-    Live,
-    /// Leave other players' diplomacy and tourism clocks alone.
-    OwnerForecast,
-}
+use crate::Activation;
 
 pub(crate) struct Statement {
     pub unused_faith_q8: i64,
@@ -24,7 +19,7 @@ pub(crate) fn opening_income(
     world: &mut crate::WorldMut<'_>,
     actor: PlayerId,
     cities: &mut Vec<(CityId, economy::OpeningYields)>,
-    scope: Scope,
+    scope: Activation,
 ) -> Statement {
     let statement = opening_before_faith(world, actor, cities, scope);
     credit_faith(world, actor, statement.gross.faith);
@@ -43,7 +38,7 @@ pub(super) fn opening_before_faith(
     world: &mut crate::WorldMut<'_>,
     actor: PlayerId,
     cities: &mut Vec<(CityId, economy::OpeningYields)>,
-    scope: Scope,
+    scope: Activation,
 ) -> Statement {
     let rules = world.rules();
     let budget = |state: &GameState, cities: &mut Vec<_>| {
@@ -62,7 +57,7 @@ pub(super) fn opening_before_faith(
     let tax = opening.gold;
     let sample = opening.sample();
     let net_precise = sample.net;
-    if scope == Scope::Live {
+    if scope == Activation::Live {
         world.player_mut(actor).unwrap().set_treasury_income(sample);
     }
     let gold = opening.total.gold;
@@ -76,11 +71,11 @@ pub(super) fn opening_before_faith(
     economy::treasury::settle_precise(world, actor, net_precise, opening.unit_disc);
 
     let expired_deals = match scope {
-        Scope::Live => diplomacy::deals::after_tax(world),
-        Scope::OwnerForecast => diplomacy::deals::forecast_after_tax(world, actor),
+        Activation::Live => diplomacy::deals::after_tax(world),
+        Activation::Forecast => diplomacy::deals::forecast_after_tax(world, actor),
     };
 
-    if scope == Scope::Live {
+    if scope == Activation::Live {
         progression::culture::sample_domestic(world, actor);
     }
     // DoCulture resets the review target, but keeps the free change flag
@@ -100,11 +95,11 @@ pub(super) fn opening_before_faith(
     let completed = progression::credit_culture_q8(world, actor, opening.total.culture);
 
     let tourism = match scope {
-        Scope::Live => {
+        Activation::Live => {
             progression::culture::settle_with_notices(world, actor);
             Default::default()
         }
-        Scope::OwnerForecast => progression::culture::forecast(world, actor),
+        Activation::Forecast => progression::culture::forecast(world, actor),
     };
     let expired = progression::expire_policies(world, actor);
     if expired || completed.is_some() {
@@ -130,21 +125,17 @@ pub(super) fn opening_before_faith(
 pub(crate) fn activate_components(
     w: &mut crate::WorldMut<'_>,
     actor: PlayerId,
-    scope: Scope,
+    scope: Activation,
 ) -> [i32; 64] {
     match scope {
-        Scope::Live => {
+        Activation::Live => {
             progression::religion::settle_pressure(w, actor);
             progression::religion::update_forecasts(w);
             progression::religion::check_pantheon_notification(w, actor);
             progression::great_people::settle_great_people(w, actor);
             diplomacy::influence_income(w, actor);
         }
-        Scope::OwnerForecast => progression::great_people::accrue(
-            w,
-            actor,
-            progression::great_people::Settlement::Forecast,
-        ),
+        Activation::Forecast => progression::great_people::accrue(w, actor, scope),
     }
     // Player diplomacy runs after empire income. Only the
     // subsequent luxury allocation and city turns see the new
@@ -154,7 +145,7 @@ pub(crate) fn activate_components(
     crate::climate::reset_consumption(w, actor);
     let extracted = economy::stockpile::collect(w, actor);
     progression::parks::settle(w, actor);
-    if scope == Scope::Live {
+    if scope == Activation::Live {
         // Player::Units clears forfeited concealment during the fuel
         // pass, before governors and any individual city production.
         let count = w.state().players().get(actor).unwrap().units.len();
@@ -170,7 +161,7 @@ pub(crate) fn activate_components(
     // in time for this activation's individual city turns.
     diplomacy::influence::advance(w, actor);
     // A conversion or quest may have changed patronage.
-    if scope == Scope::Live {
+    if scope == Activation::Live {
         super::align_minors(w);
     }
     extracted

@@ -3,7 +3,8 @@
 mod improvements;
 mod products;
 mod projects;
-use super::{production::CityTurn, queue, stockpile};
+use super::{queue, stockpile};
+use crate::Activation;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId, UnitKind};
@@ -565,7 +566,7 @@ pub(super) fn finish_funded(
     city_id: CityId,
     item: ProductionItem,
 ) -> Option<UnitId> {
-    finish_order(world, city_id, item, CityTurn::Live)
+    finish_order(world, city_id, item, Activation::Live)
 }
 
 pub(super) fn finish_order(
@@ -573,7 +574,7 @@ pub(super) fn finish_order(
 
     city_id: CityId,
     item: ProductionItem,
-    turn: CityTurn,
+    turn: Activation,
 ) -> Option<UnitId> {
     let rules = world.rules();
     let Some(city) = world.state().cities().get(city_id) else {
@@ -664,8 +665,8 @@ pub(super) fn finish_order(
             // the technologies available before the wonder boosts Flight.
             super::wonders::reward(world, city_id, kind, plot);
             match turn {
-                CityTurn::Live => crate::progression::boosts::wonder(world, owner, def.era),
-                CityTurn::Forecast { .. } => {
+                Activation::Live => crate::progression::boosts::wonder(world, owner, def.era),
+                Activation::Forecast => {
                     crate::progression::boosts::wonder_triggers(world, owner, def.era)
                 }
             }

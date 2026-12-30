@@ -40,3 +40,11 @@ pub use world::{
 
 pub use runtime::World;
 pub use state::WorldMut;
+
+/// A forecast advances only the observing player's accounts. It cannot
+/// resolve rival claims, advance other players' clocks or consume draws.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Activation {
+    Live,
+    Forecast,
+}

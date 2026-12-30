@@ -1,5 +1,6 @@
 //! Automatic annexations use the same influence contest for founding,
 //! completed wonders, received envoys and culture.
+use crate::Activation;
 use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use crate::state::{GameState, PlayerKind};
@@ -330,9 +331,9 @@ pub(super) fn activate(
     city: CityId,
     owner: PlayerId,
     culture: i64,
-    turn: super::production::CityTurn,
+    turn: Activation,
 ) -> Option<()> {
-    let forecast = matches!(turn, super::production::CityTurn::Forecast { .. });
+    let forecast = turn == Activation::Forecast;
     let s = w.state();
     if s.congress()
         .outcome(crate::state::congress::Target::Borders(owner))

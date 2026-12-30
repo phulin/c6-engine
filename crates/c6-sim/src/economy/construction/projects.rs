@@ -74,7 +74,7 @@ pub(super) fn finish(
     city_id: CityId,
     owner: PlayerId,
     kind: ProjectKind,
-    turn: super::CityTurn,
+    turn: crate::Activation,
 ) {
     let rules = world.rules();
     // PostCreateProject increments the owner's count before dispatching
@@ -116,12 +116,7 @@ pub(super) fn finish(
         crate::climate::recapture(world, owner, amount, favor);
     }
     if let Some(activity) = &pdef.activity {
-        use crate::progression::great_people::Settlement;
-        let settlement = match turn {
-            super::CityTurn::Live => Settlement::Live,
-            super::CityTurn::Forecast { .. } => Settlement::Forecast,
-        };
-        crate::economy::production::award_points(world, owner, activity, settlement);
+        crate::economy::production::award_points(world, owner, activity, turn);
     }
     if let Some(project) = pdef.weapon {
         if let c6_rules::WeaponProject::Unlock(device) = project

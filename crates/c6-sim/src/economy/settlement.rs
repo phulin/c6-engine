@@ -1,7 +1,8 @@
 //! City activation, growth, borders, production progress and empire resource collection.
 
-use super::production::{CityTurn, Credit};
+use super::production::Credit;
 use super::{amenity_modifiers, city_housing, housing_growth_percent, reassign_citizens};
+use crate::Activation;
 use crate::WorldMut;
 use crate::diplomacy::loyalty::{self, Rebellion};
 use crate::modifiers::{self, EvalContext};
@@ -62,17 +63,18 @@ pub(crate) fn settle_opening(
     city_id: CityId,
     opening: super::OpeningYields,
 ) -> Option<CityStep> {
-    through_borders(world, city_id, opening, CityTurn::Live)
+    through_borders(world, city_id, opening, Activation::Live, None)
 }
 
 pub(super) fn through_borders(
     world: &mut WorldMut<'_>,
     city_id: CityId,
     opening: super::OpeningYields,
-    turn: CityTurn,
+    turn: Activation,
+    funded: Option<crate::state::ProductionItem>,
 ) -> Option<CityStep> {
     let rules = world.rules();
-    let mut step = production_and_growth(world, city_id, opening, turn)?;
+    let mut step = production_and_growth(world, city_id, opening, turn, funded)?;
     let c = world.state().cities().get(city_id)?;
     let territory = c.territory.len();
     let owner = c.owner;
@@ -126,7 +128,8 @@ fn production_and_growth(
     world: &mut WorldMut<'_>,
     city_id: CityId,
     opening: super::OpeningYields,
-    turn: CityTurn,
+    turn: Activation,
+    funded: Option<crate::state::ProductionItem>,
 ) -> Option<CityStep> {
     let rules = world.rules();
     // (a) Production.
@@ -148,13 +151,14 @@ fn production_and_growth(
         city_id,
         Credit::Turn {
             turn,
+            funded,
             production_q8: opening.production_q8,
             overflow_cap_q8: opening.overflow_cap_q8,
         },
     );
 
     if let Some(item) = completed_item {
-        if matches!(turn, CityTurn::Live) {
+        if turn == Activation::Live {
             world.notify(crate::GameEvent::ProductionCompleted {
                 city: city_id,
                 item,
@@ -211,7 +215,7 @@ fn production_and_growth(
     let mut warn = |last: &mut Option<u32>, warning| {
         if last.is_none_or(|t| now.saturating_sub(t) >= 10) {
             *last = Some(now);
-            if matches!(turn, CityTurn::Live) {
+            if turn == Activation::Live {
                 world.report_growth_warning(city_id, warning);
             }
         }
@@ -537,7 +541,7 @@ pub(super) fn apply_production(
     }
     let turn = match gain {
         Credit::Turn { turn, .. } => turn,
-        _ => CityTurn::Live,
+        _ => Activation::Live,
     };
     let instant_yield = matches!(gain, Credit::Yield(_));
     let finished = super::production::invest(world, city_id, gain);

@@ -473,7 +473,7 @@ mod buildings;
 
 #[test]
 fn domestic_sample_precedes_civic_progress_even_without_tourism() {
-    use crate::engine::turn::income::{Scope, opening_income};
+    use crate::engine::turn::income::opening_income;
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -482,7 +482,7 @@ fn domestic_sample_precedes_civic_progress_even_without_tourism() {
     p.set_current_civic(Some(CivicKind::CodeOfLaws));
     p.set_culture_overflow(100);
 
-    opening_income(&mut w, ROME, &mut vec![], Scope::Live);
+    opening_income(&mut w, ROME, &mut vec![], crate::Activation::Live);
     assert_eq!(
         w.state().players().get(ROME).unwrap().tourism.last_domestic,
         1

@@ -1,5 +1,6 @@
 //! Activation, queued movement, reconciliation and round boundaries.
 
+use crate::Activation;
 use c6_core::UnitKind;
 pub(super) mod income;
 mod roster;
@@ -437,8 +438,7 @@ impl Simulator {
             diplomacy::opinion::start(&mut w, actor);
         }
         diplomacy::congress::emergency::review(&mut w, actor);
-        // XP2 publishes the turn-start signal before freezing the score or
-        // applying income. Finish the activation so extended play can resume.
+        // Finish the activation after a victory so extended play can resume.
         if w.state().victory().is_none()
             && w.state().reached_turn_limit()
             && !w.state().victory_options().score
@@ -462,24 +462,26 @@ impl Simulator {
             diplomacy::levy::settle(&mut w);
             diplomacy::statements::settle(&mut w, actor);
             let mut cities = std::mem::take(&mut w.split().1.scratch.opening);
-            let opening =
-                income::opening_before_faith(&mut w, actor, &mut cities, income::Scope::Live);
-
-            // XP2 grants the civic's policy change after tax and culture,
-            // before Religion samples the capital's God King yield.
-            let faith = opening.gross.faith;
+            #[cfg(not(feature = "native-replay"))]
+            income::opening_income(&mut w, actor, &mut cities, Activation::Live);
             #[cfg(feature = "native-replay")]
-            let faith = if self.apply_opening_policies(actor) {
-                economy::treasury::budget(&self.rules, &self.state, actor, |_, _| {})
-                    .total
-                    .faith
-            } else {
-                faith
+            let mut w = {
+                let opening =
+                    income::opening_before_faith(&mut w, actor, &mut cities, Activation::Live);
+                // The replay can change policies after culture, before Religion
+                // samples the capital's God King yield.
+                let faith = if self.apply_opening_policies(actor) {
+                    economy::treasury::budget(&self.rules, &self.state, actor, |_, _| {})
+                        .total
+                        .faith
+                } else {
+                    opening.gross.faith
+                };
+                let mut w = self.world_mut();
+                income::credit_faith(&mut w, actor, faith);
+                w
             };
-            let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
-            income::credit_faith(&mut w, actor, faith);
-
-            let extracted = income::activate_components(&mut w, actor, income::Scope::Live);
+            let extracted = income::activate_components(&mut w, actor, Activation::Live);
 
             crate::combat::history::snapshot(&mut w, actor);
             // Trade activation precedes city production and unit operations.

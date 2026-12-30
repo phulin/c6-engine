@@ -1,5 +1,6 @@
 //! Owner-only power forecasts for a single activation.
 use super::{Delivery, dispatch};
+use crate::Activation;
 use crate::state::{GameState, PlayerKind, ProductionItem, ProductionOrder, disasters::Reactor};
 use crate::{
     diplomacy::loyalty,
@@ -394,12 +395,7 @@ fn project(
     }
     stockpile::trim(&mut w, actor);
     let mut roster = Vec::with_capacity(state.players().get(actor)?.cities.len());
-    let statement = engine::opening_income(
-        &mut w,
-        actor,
-        &mut roster,
-        engine::IncomeScope::OwnerForecast,
-    );
+    let statement = engine::opening_income(&mut w, actor, &mut roster, Activation::Forecast);
 
     let p = w.state().players().get(actor)?;
     let opening = OpeningSettlement {
@@ -426,7 +422,7 @@ fn project(
             return None;
         }
     }
-    let extracted = engine::activate_components(&mut w, actor, engine::IncomeScope::OwnerForecast);
+    let extracted = engine::activate_components(&mut w, actor, Activation::Forecast);
     // Player Stats samples the existing stations before cities build any
     // new ones. Logistics can power a station until its own completion.
     let opening_expedition_speed = progression::space::speed(r, w.state(), actor);
@@ -446,8 +442,13 @@ fn project(
         let before_production =
             CityPower::read(r, s, c, super::free_power(r, s, c).max(0) as u16, output);
         let funded = order.filter(|(id, _)| *id == city).map(|(_, item)| item);
-        let turn = economy::production::CityTurn::Forecast { funded };
-        let step = economy::settlement::through_borders(&mut w, city, output, turn)?;
+        let step = economy::settlement::through_borders(
+            &mut w,
+            city,
+            output,
+            Activation::Forecast,
+            funded,
+        )?;
         if funded.is_some() && step.completed != funded {
             return None;
         }

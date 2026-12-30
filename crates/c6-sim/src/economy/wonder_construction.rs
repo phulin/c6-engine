@@ -1,6 +1,7 @@
 //! A wonder reserves its plot separately from the district roster. The board
 //! only exposes its effects once construction has finished.
 use super::{queue, reassign_citizens, wonder_sites};
+use crate::Activation;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{GameState, Player, ProductionItem, WonderSite};
@@ -179,12 +180,12 @@ pub(super) fn finish(
     city: CityId,
     kind: WonderKind,
     plot: PlotId,
-    turn: super::production::CityTurn,
+    turn: Activation,
 ) {
     let rules = w.rules();
     start(w, city, kind, plot);
     // PostCreateBuilding grants two annexations before applying wonder effects.
-    if matches!(turn, super::production::CityTurn::Live) {
+    if turn == Activation::Live {
         super::borders::acquire(w, city, 2);
     }
     super::construction::completion_yields(w, city, rules.wonder(kind).cost, true);
@@ -221,7 +222,7 @@ pub(super) fn finish(
     // A private projection cannot settle rival queues. In particular, the
     // current seat may differ from the observer and receive instant salvage.
     let owner = w.state().cities().get(city).unwrap().owner;
-    if matches!(turn, super::production::CityTurn::Live) {
+    if turn == Activation::Live {
         w.report_wonder_completion(owner, kind, plot);
     }
     // RemoveWonderFromCities walks living players and their local city
@@ -231,9 +232,7 @@ pub(super) fn finish(
         .state()
         .players()
         .iter()
-        .filter(|(id, p)| {
-            p.alive && (matches!(turn, super::production::CityTurn::Live) || *id == owner)
-        })
+        .filter(|(id, p)| p.alive && (turn == Activation::Live || *id == owner))
         .flat_map(|(id, p)| p.cities_in_slot_order().map(move |c| (id, c)))
         .filter(|&(_, c)| c != city)
         .collect();
@@ -286,7 +285,7 @@ pub(super) fn finish(
                 });
             }
             // The account keeps half points. Only the notification uses AsInt().
-            if matches!(turn, super::production::CityTurn::Live) {
+            if turn == Activation::Live {
                 w.report_wonder_loss(id, kind, salvage / 100);
             }
         }

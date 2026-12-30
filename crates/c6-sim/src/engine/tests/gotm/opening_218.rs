@@ -527,7 +527,7 @@ fn gotm_218_opening_through_foreign_trade() {
         // Points are collected before city production. Isolate recurring
         // Admiral income from replacement draws and rival claims.
         if t >= 61 {
-            great_people::accrue(&mut w, a, great_people::Settlement::Forecast);
+            great_people::accrue(&mut w, a, crate::Activation::Forecast);
             let points = w.state().players().get(a).unwrap().gp_points[Admiral as usize];
             if t == 77 || t == 78 {
                 assert_eq!(points, if t == 77 { 5600 } else { 6400 });

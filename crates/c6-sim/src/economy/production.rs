@@ -1,4 +1,5 @@
 //! Production accounting for turn yields, chops and harvests.
+use crate::Activation;
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
@@ -47,7 +48,7 @@ pub(super) fn award_points(
     w: &mut WorldMut<'_>,
     owner: c6_core::PlayerId,
     activity: &c6_rules::DistrictActivity,
-    settlement: crate::progression::great_people::Settlement,
+    settlement: Activation,
 ) {
     let rules = w.rules();
     let progress = super::actions::progress_percent(rules, w.state(), owner) as i32;
@@ -387,21 +388,14 @@ pub fn production_turns_q8(
     Some(((left.max(1) + rate - 1) / rate).min(i64::from(i32::MAX)) as i32)
 }
 
-/// The owner projection may fund one specific power order. It never
-/// resolves random annexations or the leader's random wonder boosts.
-#[derive(Clone, Copy)]
-pub(super) enum CityTurn {
-    Live,
-    Forecast { funded: Option<ProductionItem> },
-}
-
 pub(super) enum Credit {
     Yield(i32),
     /// GrantProductionInCity supplies whole production without overflow.
     Grant(i32),
     /// DoBuilds caps overflow at the city yield without production-kind effects.
     Turn {
-        turn: CityTurn,
+        turn: Activation,
+        funded: Option<ProductionItem>,
         production_q8: i64,
         overflow_cap_q8: i64,
     },
@@ -528,14 +522,11 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
         return None;
     }
     let funded = match gain {
-        Credit::Turn {
-            turn: CityTurn::Forecast { funded },
-            ..
-        } => funded,
+        Credit::Turn { funded, .. } => funded,
         _ => None,
     };
     if let Credit::Turn {
-        turn: CityTurn::Live,
+        turn: Activation::Live,
         ..
     } = gain
     {
