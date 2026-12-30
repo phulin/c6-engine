@@ -106,12 +106,6 @@ fn weights(level: i32) -> [u32; 6] {
     })
 }
 
-fn effects<'a>(r: &'a CompiledRules, u: &'a Unit) -> impl Iterator<Item = Effect> + 'a {
-    r.promotions
-        .iter()
-        .filter_map(|p| p.concert.filter(|_| u.has_promotion(p.kind)))
-}
-
 pub(crate) fn can_name(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) -> bool {
     s.units()
         .get(id)
@@ -327,7 +321,7 @@ fn details(
         venues[4] = Some(Venue::Resort);
     }
 
-    for effect in effects(r, u) {
+    for &effect in s.derived().effects.concert_effects(u.id) {
         if let Effect::Venue(allowed, bonus, amount) = effect {
             for &venue in venues.iter().flatten() {
                 if allowed.contains(&Some(venue)) {
@@ -368,7 +362,6 @@ pub(crate) fn apply(w: &mut WorldMut<'_>, plan: Concert) {
 // Keep the recorded result independent of the random draw. Replay
 // controls can verify the consequences without reconstructing a seed.
 pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult) {
-    let r = w.rules();
     let Concert {
         unit,
         owner,
@@ -400,17 +393,19 @@ pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult
     let mut share = None;
     let mut convert = false;
     let mut gold = None;
-    for effect in effects(r, &u) {
+    let mut loyalty = 0;
+    for &effect in w.state().derived().effects.concert_effects(unit) {
         match effect {
             Effect::Venue(..) => {}
-            Effect::Loyalty(n) => {
-                w.change_city_loyalty(city, 256 * n);
-                crate::diplomacy::loyalty::refresh_trend(w, city);
-            }
+            Effect::Loyalty(n) => loyalty += n,
             Effect::Share { range, percent } => share = Some((range, percent)),
             Effect::Convert => convert = true,
             Effect::Gold(pct) => gold = Some(pct),
         }
+    }
+    if loyalty != 0 {
+        w.change_city_loyalty(city, 256 * loyalty);
+        crate::diplomacy::loyalty::refresh_trend(w, city);
     }
     if let Some((range, percent)) = share {
         for i in 0..w.state().players().slot_count() {

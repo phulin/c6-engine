@@ -91,15 +91,14 @@ pub(crate) fn movement_bonuses(
     let target = TargetKind::Unit;
     let channel = Channel::MovementAllowance;
     let ctx = Evaluation::for_unit(rules, state, u, u.plot);
-    let mut total = [state.unit_grants(u.id).movement(); MovementSite::COUNT];
-
-    for m in ctx.catalog(target, channel) {
+    let table = ctx.table(target);
+    let base =
+        state.unit_grants(u.id).movement() + table.map_or(0, |t| t.scalars[channel as usize]);
+    let mut total = [base; MovementSite::COUNT];
+    let apply = |m: &CompiledModifier| {
         let ModifierOp::Add(n) = m.def.op else {
-            continue;
+            return;
         };
-        if !ctx.attached(m) {
-            continue;
-        }
         if depends_on_territory(&m.def.predicate) {
             for (i, v) in total.iter_mut().enumerate() {
                 let mut site = ctx;
@@ -113,6 +112,13 @@ pub(crate) fn movement_bonuses(
                 *v = v.saturating_add(n);
             }
         }
+    };
+    if let Some(table) = table {
+        table.rows(channel).for_each(apply);
+    } else {
+        ctx.catalog(target, channel)
+            .filter(|m| ctx.attached(m))
+            .for_each(apply);
     }
     total
 }

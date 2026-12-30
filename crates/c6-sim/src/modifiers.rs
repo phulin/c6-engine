@@ -602,26 +602,28 @@ mod tests {
             let leader = s.players().get(owner).unwrap().leader;
             let target = TargetKind::Unit;
             let channel = Channel::MovementAllowance;
-            for (i, actual) in movement_bonuses(&rules, s, u).into_iter().enumerate() {
-                let mut ctx = Evaluation::for_unit(&rules, s, u, u.plot);
-                ctx.movement = Some(MovementSite::ROWS[i]);
-                let expected = rules
-                    .modifiers
-                    .slice(target, channel)
-                    .iter()
-                    .chain(rules.modifiers.traits(leader, target, channel))
-                    .chain(
-                        u.promotions
-                            .iter_ones()
-                            .flat_map(|i| rules.modifiers.promotion(rules.promotions[i].kind))
-                            .filter(|m| m.def.target == target && m.def.channel == channel),
-                    )
-                    .filter(|m| ctx.active(m))
-                    .fold(0i32, |v, m| match m.def.op {
-                        ModifierOp::Add(n) => v.saturating_add(n),
-                        _ => unreachable!(),
-                    });
-                assert_eq!(actual, expected, "row {i}, {promotion:?}");
+            for rules in [stock, &rules] {
+                for (i, actual) in movement_bonuses(rules, s, u).into_iter().enumerate() {
+                    let mut ctx = Evaluation::for_unit(rules, s, u, u.plot);
+                    ctx.movement = Some(MovementSite::ROWS[i]);
+                    let expected = rules
+                        .modifiers
+                        .slice(target, channel)
+                        .iter()
+                        .chain(rules.modifiers.traits(leader, target, channel))
+                        .chain(
+                            u.promotions
+                                .iter_ones()
+                                .flat_map(|i| rules.modifiers.promotion(rules.promotions[i].kind))
+                                .filter(|m| m.def.target == target && m.def.channel == channel),
+                        )
+                        .filter(|m| ctx.active(m))
+                        .fold(0i32, |v, m| match m.def.op {
+                            ModifierOp::Add(n) => v.saturating_add(n),
+                            _ => unreachable!(),
+                        });
+                    assert_eq!(actual, expected, "row {i}, {promotion:?}");
+                }
             }
         }
     }

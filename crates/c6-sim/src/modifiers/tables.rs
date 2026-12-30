@@ -24,6 +24,10 @@ impl Effects {
         ]));
     }
 
+    pub(crate) fn concert_effects(&self, id: UnitId) -> &[c6_rules::ConcertEffect] {
+        &self.units[id.index()].as_ref().unwrap().concerts
+    }
+
     pub(crate) fn refresh_units(&mut self, s: &GameState, id: PlayerId) {
         let Some(p) = s.players().get(id) else { return };
         for &uid in &p.units {
@@ -56,6 +60,7 @@ impl Effects {
                 unit: Table::build(ctx, TargetKind::Unit, r),
                 combat: Table::build(ctx, TargetKind::Combat, r),
                 grants: Vec::new(),
+                concerts: Vec::new(),
             };
             for index in u.promotions.iter_ones() {
                 effects.grant(&ctx, index);
@@ -77,6 +82,7 @@ struct UnitEffects {
     combat: Table,
     // Individual contributions are also needed by source-wise queries.
     grants: Vec<&'static CompiledModifier>,
+    concerts: Vec<c6_rules::ConcertEffect>,
 }
 
 impl UnitEffects {
@@ -84,6 +90,7 @@ impl UnitEffects {
         let Some(p) = ctx.rules.promotions.get(index) else {
             return;
         };
+        self.concerts.extend(p.concert);
         for m in ctx.rules.modifiers.promotion(p.kind) {
             self.grants.push(m);
             let table = if m.def.target == TargetKind::Combat {
@@ -210,11 +217,7 @@ impl Table {
         self.conditional.insert(i, m);
     }
 
-    pub fn live<'s, 'a, 'r>(
-        &'s self,
-        ctx: &'s Evaluation<'a, 'r>,
-        channel: Channel,
-    ) -> impl Iterator<Item = &'static CompiledModifier> + use<'s, 'a, 'r> {
+    pub fn rows(&self, channel: Channel) -> impl Iterator<Item = &'static CompiledModifier> + '_ {
         let start = self
             .conditional
             .partition_point(|m| (m.def.channel as u8) < channel as u8);
@@ -222,7 +225,14 @@ impl Table {
             .iter()
             .copied()
             .take_while(move |m| m.def.channel == channel)
-            .filter(move |m| ctx.requirements(m))
+    }
+
+    pub fn live<'s, 'a, 'r>(
+        &'s self,
+        ctx: &'s Evaluation<'a, 'r>,
+        channel: Channel,
+    ) -> impl Iterator<Item = &'static CompiledModifier> + use<'s, 'a, 'r> {
+        self.rows(channel).filter(move |m| ctx.requirements(m))
     }
 }
 
