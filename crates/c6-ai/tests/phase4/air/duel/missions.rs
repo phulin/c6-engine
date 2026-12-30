@@ -256,8 +256,11 @@ fn damaged_bomber_at_a_lone_patrol_resolves_both_defenses_without_direct_fire() 
     assert!(events.iter().any(|e| matches!(
         e,
         c6_sim::Observation::CombatResolved {
-            attacker_killed: true,
-            defender_damage: 0,
+            outcome: c6_sim::combat::CombatOutcome {
+                attacker_killed: true,
+                defender_damage: 0,
+                ..
+            },
             ..
         }
     )));

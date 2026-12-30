@@ -160,7 +160,7 @@ fn reef_counts_for_a_ship_and_district_fire_ignores_the_embarked_drone_bonus() {
             )
             .unwrap();
         assert!(result.iter().any(
-            |e| matches!(e,c6_sim::Observation::CombatResolved{defender_damage,..} if *defender_damage==hit)
+            |e| matches!(e,c6_sim::Observation::CombatResolved {outcome:c6_sim::combat::CombatOutcome{defender_damage,..},..} if *defender_damage==hit)
         ));
         assert_eq!(sim.state().rng().gameplay, rng);
         assert!(

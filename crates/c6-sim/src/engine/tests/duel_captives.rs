@@ -226,7 +226,10 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         assert!(report.iter().any(|e| matches!(
             e,
             crate::Observation::CombatResolved {
-                defender_killed: false,
+                outcome: crate::combat::CombatOutcome {
+                    defender_killed: false,
+                    ..
+                },
                 ..
             }
         )));

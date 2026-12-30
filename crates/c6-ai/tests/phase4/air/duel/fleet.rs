@@ -261,7 +261,7 @@ fn unpaired_aircraft_can_attack_from_its_location_but_cannot_deploy() {
     let result = sim
         .trace_decision(A, strike(id, target, AttackMode::Ranged))
         .unwrap();
-    assert!(result.iter().any(|e| matches!(e,c6_sim::Observation::CombatResolved{defender_damage,attacker_damage,..} if *defender_damage==hit && *attacker_damage==retaliation)));
+    assert!(result.iter().any(|e| matches!(e,c6_sim::Observation::CombatResolved {outcome:c6_sim::combat::CombatOutcome{defender_damage,attacker_damage,..},..} if *defender_damage==hit && *attacker_damage==retaliation)));
     assert_eq!(sim.state().rng().gameplay, rng);
     let u = view(&sim).own_unit(id).unwrap();
     assert_eq!((u.xp, u.attacks_remaining), (4, 1));
@@ -359,7 +359,10 @@ fn naval_barrage_and_bombing_resolve_independent_coastal_wall_rolls() {
             let wall = result
                 .iter()
                 .find_map(|e| match e {
-                    c6_sim::Observation::CombatResolved { wall_damage, .. } => Some(*wall_damage),
+                    c6_sim::Observation::CombatResolved {
+                        outcome: c6_sim::combat::CombatOutcome { wall_damage, .. },
+                        ..
+                    } => Some(*wall_damage),
                     _ => None,
                 })
                 .unwrap();

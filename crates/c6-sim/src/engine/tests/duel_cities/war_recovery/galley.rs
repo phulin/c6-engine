@@ -68,11 +68,7 @@ fn native_galley_hits_and_rome_repairs_after_barbarians() {
         assert!(
             result.iter().any(|e| matches!(
                 e,
-                crate::Observation::CombatResolved {
-                    attacker_damage,
-                    defender_damage,
-                    ..
-                } if (*attacker_damage, *defender_damage) == (retaliation, hit)
+                crate::Observation::CombatResolved {outcome:crate::combat::CombatOutcome{attacker_damage,defender_damage,..},..} if (*attacker_damage, *defender_damage) == (retaliation, hit)
             )),
             "{:?}",
             result

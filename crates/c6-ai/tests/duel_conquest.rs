@@ -188,9 +188,13 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
             c6_sim::Observation::CombatResolved {
                 attacker,
                 target_plot,
-                defender_damage,
-                wall_damage,
-                city_captured,
+                outcome:
+                    c6_sim::combat::CombatOutcome {
+                        defender_damage,
+                        wall_damage,
+                        city_captured,
+                        ..
+                    },
                 ..
             } if *attacker == unit && *target_plot == plot => {
                 Some((*defender_damage, *wall_damage, *city_captured))
@@ -436,7 +440,7 @@ impl Siege {
                 .get(target)
                 .map_or(0, |u| i32::from(u.hp));
             assert!(events.iter().any(|e| matches!(e,
-                c6_sim::Observation::CombatResolved { attacker, wall_damage: 0, defender_damage, .. }
+                c6_sim::Observation::CombatResolved {attacker,outcome:c6_sim::combat::CombatOutcome{wall_damage: 0,defender_damage,..},..}
                     if attacker.is_none() && (i32::from(hp) - defender_damage).max(0) == remaining
             )));
             assert!(

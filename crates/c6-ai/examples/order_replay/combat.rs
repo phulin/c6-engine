@@ -149,9 +149,7 @@ impl Exchange {
             if let c6_sim::Observation::CombatResolved {
                 attacker,
                 target_plot,
-                attacker_damage,
-                defender_damage,
-                ..
+                outcome,
             } = event
             {
                 // An unexpected combat must remain visible even if no direct
@@ -164,7 +162,7 @@ impl Exchange {
                 println!(
                     "C6_COMBAT {}",
                     json!({"turn":self.turn,"actors":actors,
-                    "plot":target_plot.index(),"damage":[attacker_damage,defender_damage]})
+                    "plot":target_plot.index(),"damage":[outcome.attacker_damage,outcome.defender_damage]})
                 );
             }
         }

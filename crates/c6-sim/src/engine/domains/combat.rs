@@ -60,18 +60,18 @@ impl Dispatch<'_> {
         use CombatOrder::*;
         let sim = self.sim();
         let (r, s) = (sim.rules(), &sim.state);
-        let (site, target) = match *command {
+        match *command {
             RangeAttack { attacker, plot } | AirAttack { attacker, plot } => {
                 let air = matches!(command, AirAttack { .. });
                 let plan = combat::plot_order(sim.world(), actor, attacker, plot, air)?;
-                return self.edit(|w| match plan {
+                self.edit(|w| match plan {
                     Some(plan) => plan.resolve(w),
                     None => w.hold_shot(attacker, plot, air),
-                });
+                })
             }
             PriorityTarget { attacker, plot } => {
                 let plan = combat::prepare_priority_target(sim.world(), actor, attacker, plot)?;
-                return self.edit(|w| plan.resolve(w));
+                self.edit(|w| plan.resolve(w))
             }
             Attack {
                 attacker,
@@ -79,22 +79,34 @@ impl Dispatch<'_> {
                 plot,
             } => {
                 let plan = combat::prepare_unit_attack(sim.world(), actor, attacker, mode, plot)?;
-                return self.edit(|w| plan.resolve(w));
+                self.edit(|w| plan.resolve(w))
             }
-            Strike(site, target) => (site, target),
+            Strike(site, target) => {
+                let plan = strikes::prepare(sim.world(), actor, site, target)?;
+                self.edit(|w| {
+                    let target_plot = w.state().units().get(plan.target).unwrap().plot;
+
+                    let outcome = strikes::apply(w, plan);
+                    w.observe(crate::Observation::CombatResolved {
+                        attacker: UnitId::NONE,
+                        target_plot,
+                        outcome,
+                    });
+                })
+            }
             Occupy(unit, action) => {
                 action.validate(sim.world(), actor, unit)?;
-                return self.edit(|w| action.apply(w, actor, unit));
+                self.edit(|w| action.apply(w, actor, unit))
             }
             CoastalRaid { unit, plot } => {
                 let plan = economy::coastal_raid::prepare(sim.world(), actor, unit, plot)
                     .ok_or("cannot raid this plot")?;
-                return self.edit(|w| plan.apply(w));
+                self.edit(|w| plan.apply(w))
             }
             ClanDeal { camp, deal } => {
                 let plan =
                     deals::prepare(r, s, actor, camp, deal).ok_or("unavailable clan deal")?;
-                return self.edit(|w| plan.apply(w));
+                self.edit(|w| plan.apply(w))
             }
             RaidClan { unit } | DisperseClan { unit } => {
                 let options = interaction::clan_options(r, s, actor, unit)
@@ -104,35 +116,19 @@ impl Dispatch<'_> {
                 } else {
                     None
                 };
-                return self.edit(|w| interaction::apply(w, actor, unit, raid));
+                self.edit(|w| interaction::apply(w, actor, unit, raid))
             }
             PillageRoute { unit } => {
                 let plan = economy::routes::pillage(r, s, actor, unit)?;
-                return self.edit(|w| plan.apply(w));
+                self.edit(|w| plan.apply(w))
             }
             Pillage { unit } => {
                 let plan = economy::actions::prepare_pillage(r, s, actor, unit)?;
-                return self.edit(|w| {
+                self.edit(|w| {
                     economy::actions::apply_pillage(w, actor, plan);
-                });
+                })
             }
-        };
-        let plan = strikes::prepare(sim.world(), actor, site, target)?;
-        self.edit(|w| {
-            let target_plot = w.state().units().get(plan.target).unwrap().plot;
-
-            let outcome = strikes::apply(w, plan);
-            w.observe(crate::Observation::CombatResolved {
-                attacker: UnitId::NONE,
-                target_plot,
-                defender_damage: outcome.defender_damage,
-                wall_damage: outcome.wall_damage,
-                attacker_damage: 0,
-                defender_killed: outcome.defender_killed,
-                attacker_killed: false,
-                city_captured: None,
-            });
-        })
+        }
     }
 }
 impl crate::WorldMut<'_> {
@@ -164,12 +160,7 @@ impl combat::AttackPlan {
         w.observe(crate::Observation::CombatResolved {
             attacker: self.attacker,
             target_plot: self.target_plot,
-            defender_damage: outcome.defender_damage,
-            wall_damage: outcome.wall_damage,
-            attacker_damage: outcome.attacker_damage,
-            defender_killed: outcome.defender_killed,
-            attacker_killed: outcome.attacker_killed,
-            city_captured: outcome.city_captured,
+            outcome,
         });
     }
 }

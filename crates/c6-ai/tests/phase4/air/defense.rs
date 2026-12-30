@@ -441,7 +441,11 @@ fn air_reward_primary_defender_receives_the_post_combat_heal_for_an_interceptor_
         .iter()
         .find_map(|e| match e {
             c6_sim::Observation::CombatResolved {
-                defender_damage, ..
+                outcome:
+                    c6_sim::combat::CombatOutcome {
+                        defender_damage, ..
+                    },
+                ..
             } => Some(*defender_damage),
             _ => None,
         })

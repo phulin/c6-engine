@@ -25,7 +25,6 @@ pub mod strikes;
 mod theology;
 pub use theology::projected_target;
 pub mod weapons;
-pub use strikes::apply_city_strike;
 
 use crate::WorldMut;
 use crate::modifiers::{self, CombatEvalFacts, Evaluation};

@@ -297,17 +297,6 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: StrikePlan) -> CombatOutcome
     }
 }
 
-pub fn apply_city_strike(
-    world: &mut WorldMut<'_>,
-
-    actor: PlayerId,
-    city_id: CityId,
-    target_unit: UnitId,
-) -> Result<CombatOutcome, CombatError> {
-    let plan = prepare(world.as_world(), actor, Site::City(city_id), target_unit)?;
-    Ok(apply(world, plan))
-}
-
 /// Query the current defenses for a visible enemy site. District combat
 /// eligibility depends on outer defenses, independently of spent shots.
 #[derive(Clone, Copy, Debug)]

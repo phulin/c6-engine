@@ -310,8 +310,11 @@ fn capital_breach_needs_a_second_strike_and_a_ground_capture_after_the_siege_che
         assert!(events.iter().any(|e| matches!(
             e,
             c6_sim::Observation::CombatResolved {
-                city_captured: None,
-                defender_killed: false,
+                outcome: c6_sim::combat::CombatOutcome {
+                    city_captured: None,
+                    defender_killed: false,
+                    ..
+                },
                 ..
             }
         )));
@@ -341,7 +344,7 @@ fn capital_breach_needs_a_second_strike_and_a_ground_capture_after_the_siege_che
     assert_eq!(game.state().cities().get(city).unwrap().hp, 0);
     let events = issue(&mut game, strike(infantry, center, AttackMode::Melee));
     assert!(events.iter().any(
-        |e| matches!(e,c6_sim::Observation::CombatResolved{city_captured:Some(id),..} if *id==city)
+        |e| matches!(e,c6_sim::Observation::CombatResolved {outcome:c6_sim::combat::CombatOutcome{city_captured:Some(id),..},..} if *id==city)
     ));
     assert!(game.state().units().get(guard).is_none());
     assert_eq!(game.state().units().get(infantry).unwrap().plot, center);

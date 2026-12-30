@@ -182,7 +182,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
             assert!(s.pending_victory().is_none());
         } else if i == 2 {
             assert!(events.iter().any(
-                |e| matches!(e,c6_sim::Observation::CombatResolved{city_captured:Some(id),..} if *id==target)
+                |e| matches!(e,c6_sim::Observation::CombatResolved {outcome:c6_sim::combat::CombatOutcome{city_captured:Some(id),..},..} if *id==target)
             ));
 
             assert_eq!(s.pending_victory().unwrap().kind, VictoryKind::Domination);
