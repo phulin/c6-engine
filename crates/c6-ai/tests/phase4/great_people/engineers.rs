@@ -10,11 +10,9 @@ fn extra_districts_go_to_the_host_and_eurekas_go_to_the_owner() {
     for (key, tech) in [("bi_sheng", ids.printing), ("ada_lovelace", ids.computers)] {
         let (mut sim, city, u) = setup(key, Some(Center), |w, city| {
             w.player_mut(A).unwrap().insert_tech(ids.writing);
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind: ids.commercial_hub,
@@ -95,7 +93,7 @@ fn james_builds_both_walls_and_cannot_return_to_the_same_castle() {
     ]));
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
     assert!(
         Simulator::from_snapshot(state)
@@ -255,7 +253,7 @@ fn da_vinci_and_watt_modify_workshop_and_factory_outputs() {
     assert_eq!(c.required_power(r), 0);
     check(sim.state(), 600);
     let mut s = sim.snapshot();
-    economy::power::settle(r, &mut s.world_mut(&mut DeltaLog::new()), A);
+    economy::power::settle(r, &mut s.world_mut(&mut c6_sim::SimRuntime::setup()), A);
     assert_eq!(s.cities().get(city).unwrap().required_power(r), 2);
     check(&s, 300);
 }
@@ -268,11 +266,9 @@ fn tesla_and_paxton_extend_effects_from_district_not_city_center() {
         ("joseph_paxton", ids.entertainment_complex),
     ] {
         let (mut sim, _, unit) = setup(key, None, |w, city| {
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind,
@@ -320,11 +316,9 @@ fn magnus_stacks_production_by_plant_and_factory_and_only_improves_local_power_p
         let source = found(w, A, 8);
         found(w, B, 18);
         for (city, x, plant) in [(target, 3, ids.oil_plant), (source, 7, ids.nuclear_plant)] {
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind: ids.industrial_zone,
@@ -338,8 +332,8 @@ fn magnus_stacks_production_by_plant_and_factory_and_only_improves_local_power_p
     });
     let before = economy::city_yields(r, sim.state(), target);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let g = GovernorKind::Magnus;
     {
         w.edit_governors(A, |gov, assignments| {
@@ -368,11 +362,9 @@ fn sinan_annexes_neutral_and_rival_plots_and_preserves_finished_districts() {
         w.set_improvement_pillaged(plot(4), true);
         let other = PlotId::new(4 * 24 + 3);
         w.claim_plot_for_city(victim, other);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             victim,
             ProductionItem::District {
                 kind: ids.campus,
@@ -382,12 +374,11 @@ fn sinan_annexes_neutral_and_rival_plots_and_preserves_finished_districts() {
     });
     activate(&mut sim, unit);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     economy::complete_item(
         r,
         &mut w,
-        sim.runtime(),
         city,
         ProductionItem::District {
             kind: ids.industrial_zone,
@@ -424,7 +415,7 @@ fn tesla_extends_fuel_dispatch_to_nine_tiles_but_not_ten() {
     });
     let dispatch = |sim: &Simulator| {
         let mut state = sim.snapshot();
-        economy::power::settle(r, &mut state.world_mut(&mut DeltaLog::new()), A);
+        economy::power::settle(r, &mut state.world_mut(&mut c6_sim::SimRuntime::setup()), A);
         let cities = &state.players().get(A).unwrap().cities;
         [1, 2].map(|i| state.cities().get(cities[i]).unwrap().power_supplied)
     };

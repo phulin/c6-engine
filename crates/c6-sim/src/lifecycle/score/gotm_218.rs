@@ -3,7 +3,7 @@ use super::*;
 use crate::lifecycle::apply_found_city;
 use c6_core::{CityId, PlotId, UnitId};
 use c6_rules::{Leader, Terrain, stock_rules};
-use c6_state::{Board, DeltaLog, Player};
+use c6_state::{Board, Player};
 use serde_json::Value;
 
 fn number(v: &Value) -> u32 {
@@ -43,8 +43,8 @@ fn gotm_218_observed_scores() {
         ),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = game.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = game.world_mut(&mut context);
     let owner = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),

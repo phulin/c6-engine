@@ -16,8 +16,8 @@ fn gotm_226_jenne_grants() {
 fn jenne(with_grants: bool) {
     let (pair, mut state, cities) = controlled_growth(66);
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = cities[2];
     let entry = &pair["cities"][2];
     assert_eq!(entry["plot"], 3051);
@@ -109,8 +109,7 @@ fn jenne(with_grants: bool) {
             // the other two into overflow before Campus amenities apply.
             w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 300);
         }
-        let rt = SimRuntime::rebuild(w.state());
-        economy::settle_city_activation(r, &mut w, &rt, city);
+        economy::settle_city_activation(r, &mut w, city);
         match turn {
             68 if !with_grants => district(&pair, &mut w, city, 3135, i.campus, "DISTRICT_CAMPUS"),
             68 => {
@@ -157,8 +156,7 @@ fn jenne(with_grants: bool) {
                         economy::gold_purchase_cost_hundredths(r, w.state(), city, item),
                         Some(price)
                     );
-                    let rt = SimRuntime::rebuild(w.state());
-                    economy::purchase(r, &mut w, &rt, city, item);
+                    economy::purchase(r, &mut w, city, item);
                 }
             }
             71 => {
@@ -190,8 +188,8 @@ fn jenne(with_grants: bool) {
 fn gotm_226_building_production() {
     let (r, i) = stock_rules();
     let (mut state, city) = synthetic_capital();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.edit_city(city, |c| c.engineers.amenities = 2);
     assert_eq!(economy::city_net_amenities(r, w.state(), city), 3);
     let preview = |s: &GameState, b| economy::building_output(r, s, city, b).unwrap().production;
@@ -208,8 +206,8 @@ fn gotm_226_building_production() {
 fn gotm_226_religious_settlements() {
     let (pair, mut state, cities) = controlled_growth(9);
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let home = cities[0];
     let graph = &pair["graphs"];
     assert_eq!(

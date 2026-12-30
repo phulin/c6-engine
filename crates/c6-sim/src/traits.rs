@@ -1,10 +1,10 @@
 //! Start, settlement and combat triggers use the same active sources and
 //! predicates as continuous modifiers. Only the effect application writes state.
+use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, TechKind, UnitId};
 use c6_rules::{CompiledRules, Grant, RewardYield, UnitTrigger, Unlock};
 use c6_rules::{ModifierHook, ModifierOp};
-use c6_state::WorldMut;
 
 pub fn initialize(
     rules: &CompiledRules,
@@ -35,7 +35,7 @@ pub fn initialize(
 pub(crate) fn first_district(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &crate::SimRuntime,
+
     owner: PlayerId,
     city: CityId,
     kind: c6_core::DistrictKind,
@@ -92,7 +92,7 @@ pub(crate) fn first_district(
         }
     }
     if let Some(k) = best {
-        crate::economy::complete_item(r, w, rt, city, c6_state::ProductionItem::Building(k));
+        crate::economy::complete_item(r, w, city, c6_state::ProductionItem::Building(k));
     }
 }
 
@@ -142,7 +142,7 @@ pub(crate) fn route_started(
     destination: CityId,
 ) {
     let mut ctx = EvalContext::for_city(owner, origin);
-    ctx.plot = w.state().cities().get(destination).map(|c| c.plot);
+    ctx.plot.id = w.state().cities().get(destination).map(|c| c.plot);
     apply(rules, w, ctx, Event::Route(destination));
 }
 
@@ -251,8 +251,8 @@ pub(crate) fn camp(
     unit: Option<UnitId>,
 ) {
     let mut ctx = EvalContext::for_player(owner);
-    ctx.plot = Some(plot);
-    ctx.unit = unit;
+    ctx.plot.id = Some(plot);
+    ctx.unit.id = unit;
     apply(rules, w, ctx, Event::Camp(unit));
 }
 
@@ -284,7 +284,7 @@ pub(crate) fn district_completed(
     plot: PlotId,
 ) {
     let mut ctx = EvalContext::for_city(owner, city);
-    ctx.plot = Some(plot);
+    ctx.plot.id = Some(plot);
     apply(r, w, ctx, Event::District(city, kind, plot));
 }
 

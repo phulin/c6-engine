@@ -111,8 +111,8 @@ fn joining_an_existing_group_moves_only_the_acting_member_and_relinks_swapped_sl
     assert_group(&sim, &[soldier]);
     link(&mut sim, soldier, ship);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.remove_unit(ram);
     w.transfer_unit(builder, B);
     let sim = Simulator::from_snapshot(s);
@@ -134,7 +134,7 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
         u.movement
     });
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(soldier, |u| u.xp = 15);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(
@@ -154,8 +154,8 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
         assert_eq!(u.movement, balance);
     }
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_unit(soldier, |u| u.movement = u.movement_start);
     {
         let mut p = w.player_mut(A).unwrap();
@@ -283,8 +283,8 @@ fn blocked_or_unaffordable_landing_spends_nothing_and_leaves_the_group_intact() 
     let (sim, members) = landing();
     for blocked in [true, false] {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         if blocked {
             spawn(&mut w, A, stock_rules().1.builder, 4);
         } else {
@@ -315,8 +315,8 @@ fn blocked_or_unaffordable_landing_spends_nothing_and_leaves_the_group_intact() 
 fn a_landing_cannot_leave_the_naval_member_on_a_transit_only_stack() {
     let (sim, [ship, ..]) = landing();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_terrain(plot(4), Terrain::Coast, false);
     spawn(&mut w, A, stock_rules().1.galley, 4);
     w.set_terrain(plot(2), Terrain::Mountain, false);
@@ -330,8 +330,8 @@ fn a_landing_cannot_leave_the_naval_member_on_a_transit_only_stack() {
 fn a_great_admiral_and_ship_both_stay_at_sea_as_separate_units() {
     let (sim, [ship, soldier, ram, builder]) = landing();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.remove_unit(builder);
     let kind = stock_rules()
         .0
@@ -726,8 +726,8 @@ mod captive_placement;
 fn parked_ship_gets_a_fresh_formation_after_a_shared_move_flag() {
     let (sim, [ship, land, ..]) = landing();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     // A new technology raises the maximum before the shore step.
     let tech = stock_rules()
         .0

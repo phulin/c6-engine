@@ -1,11 +1,9 @@
 //! Immediate production contributions by units with build charges.
-use crate::{
-    SimRuntime,
-    modifiers::{self, EvalContext},
-};
+use crate::WorldMut;
+use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, PlayerId, UnitId};
 use c6_rules::{Channel, CompiledRules, DistrictRole, TargetKind};
-use c6_state::{GameState, ProductionItem, WorldMut};
+use c6_state::{GameState, ProductionItem};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Contribution {
@@ -179,17 +177,12 @@ pub fn prepare_project(
 }
 
 impl Contribution {
-    pub(crate) fn apply(
-        self,
-        r: &CompiledRules,
-        w: &mut WorldMut<'_>,
-        rt: &SimRuntime,
-    ) -> Option<ProductionItem> {
+    pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>) -> Option<ProductionItem> {
         let credit = super::production::Credit::Charge {
             cost: self.cost,
             percent: self.percent,
         };
-        let completed = super::settlement::apply_production(r, w, rt, self.city, credit);
+        let completed = super::settlement::apply_production(r, w, self.city, credit);
         if self.project {
             w.edit_city(self.city, |c| c.used_project_charge = true);
             super::construction::retire_builder(r, w, self.unit);

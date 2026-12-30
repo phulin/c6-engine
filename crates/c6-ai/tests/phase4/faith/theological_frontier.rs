@@ -100,7 +100,7 @@ fn exact_preview_counts_a_fogged_site_and_guide_but_planning_uses_observed_suppo
         + r.building(i.temple).yields.faith)
         / 100;
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .update_player_sight(A, |p, _, _| {
             p.visible.remove(SITE.index());
         });

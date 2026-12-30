@@ -1,7 +1,8 @@
 use super::*;
 use c6_rules::{Leader, WorkKind};
+use c6_sim::WorldMut;
 use c6_sim::{MatchConfig, lifecycle};
-use c6_state::{DeltaLog, WorldMut};
+
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 
@@ -18,7 +19,7 @@ fn duel() -> Simulator {
 
 fn edit(sim: &Simulator, f: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut state = sim.snapshot();
-    f(&mut state.world_mut(&mut DeltaLog::new()));
+    f(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()));
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 

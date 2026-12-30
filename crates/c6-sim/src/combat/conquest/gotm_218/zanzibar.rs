@@ -12,8 +12,8 @@ const ZANZIBAR: PlayerId = PlayerId::new(3);
 fn restored(turn: u32) -> GameState {
     let (r, i) = stock_rules();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for kind in [
         PlayerKind::CityState,
         PlayerKind::CityState,
@@ -38,7 +38,7 @@ fn restored(turn: u32) -> GameState {
         .unwrap()
         .set_city_state(Some(CityState::Zanzibar));
     w.set_active_player(A);
-    let found = |w: &mut c6_state::WorldMut<'_>, p, plot| {
+    let found = |w: &mut crate::WorldMut<'_>, p, plot| {
         lifecycle::apply_found_city(r, i, w, p, UnitId::NONE, PlotId::new(plot), String::new())
     };
     let home = found(&mut w, A, 3733);
@@ -123,8 +123,8 @@ fn liberation_peace_checks_the_reset_clock_once_and_a_later_declaration_refreshe
     assert_eq!(benefits(&restored(121)), (1600, [1, 1]));
     let mut s = restored(120);
     assert_eq!(benefits(&s), (800, [0, 0]));
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(A, ZANZIBAR);
     w.add_envoys(A, ZANZIBAR, 1);
     assert_eq!(benefits(w.state()), (800, [0, 0]));
@@ -140,8 +140,8 @@ fn messenger_outlives_sender_defeat_but_only_living_envoys_compete() {
     use c6_rules::GovernorKind::Amani;
     let (r, _) = stock_rules();
     let mut s = restored(114);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let host = w.state().players().get(ZANZIBAR).unwrap().capital;
     let home = w.state().players().get(B).unwrap().capital;
     // Isolate the visitor by removing the competing delegation.

@@ -10,8 +10,8 @@ fn gotm_227_harvest_lasers_and_power() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for minor_name in [CityState::Cardiff, CityState::HongKong] {
         let id = minor(&mut w, minor_name);
         w.add_envoys(A, id, 3);
@@ -175,8 +175,7 @@ fn gotm_227_harvest_lasers_and_power() {
         }
         let plan = prepare_builder_action(r, w.state(), A, unit, action).unwrap();
         assert_eq!(plan.yields.production, 28300);
-        let rt = SimRuntime::rebuild(w.state());
-        let done = apply_builder_action(r, &mut w, &rt, A, plan);
+        let done = apply_builder_action(r, &mut w, A, plan);
         assert_eq!(done, (n % 3 != 0).then_some(item));
         let c = w.state().cities().get(city).unwrap();
         let overflow = i64::from(c.production_overflow) * 64 + i64::from(c.overflow_fraction);
@@ -242,8 +241,8 @@ fn gotm_227_factory_shortage_at_824() {
     assert_eq!(counts["207"], 9);
     assert_eq!(row["building_keys"][8], "BUILDING_COAL_POWER_PLANT");
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
         r,
         i,

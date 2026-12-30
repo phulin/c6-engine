@@ -6,7 +6,7 @@ use c6_rules::{
     barbarians::{TribeKind, TribeName},
     stock_rules,
 };
-use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
+use c6_state::{Board, GameState, Player, PlayerKind};
 
 pub(super) const BARB: PlayerId = PlayerId::new(0);
 pub(super) const CAMP: PlotId = PlotId::new(105);
@@ -26,7 +26,7 @@ fn setup_speed(speed: c6_rules::GameSpeed) -> GameState {
         r.wonders.len(),
         speed,
     );
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     for kind in [PlayerKind::Barbarian, PlayerKind::Major] {
         w.add_player(Player::new(
@@ -55,10 +55,15 @@ fn setup_speed(speed: c6_rules::GameSpeed) -> GameState {
 pub(super) fn run(s: &mut GameState, n: usize) {
     let (r, ids) = stock_rules();
     let mut runtime = SimRuntime::rebuild(s);
-    let mut deltas = DeltaLog::new();
     for _ in 0..n {
-        super::share_research(r, &mut s.world_mut(&mut deltas), BARB);
-        activate(r, ids, s, &mut deltas, &mut runtime, BARB, &mut Vec::new());
+        super::share_research(r, &mut s.world_mut(&mut runtime), BARB);
+        activate(
+            r,
+            ids,
+            &mut s.world_mut(&mut runtime),
+            BARB,
+            &mut Vec::new(),
+        );
         runtime.verify_matches_rebuild(s).unwrap();
     }
 }
@@ -71,7 +76,7 @@ fn founding_next_to_an_occupied_outpost_recruits_before_dispersal() {
     let guard = s.tribes()[0].defender;
     let mut draws = s.rng().gameplay;
     draws.below(9);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let major = PlayerId::new(1);
     w.set_active_player(major);
@@ -94,9 +99,8 @@ fn founding_next_to_an_occupied_outpost_recruits_before_dispersal() {
 fn unguarded_outpost_grants_first_ring_sight_until_dispersal() {
     let (rules, _) = stock_rules();
     let mut s = setup();
-    let mut log = DeltaLog::new();
-    let mut runtime = SimRuntime::rebuild(&s);
-    crate::visibility::refresh_all(rules, &mut s.world_mut(&mut log), &mut runtime);
+    let mut log = crate::SimRuntime::live(&s, rules.clone());
+    crate::visibility::refresh_all(rules, &mut s.world_mut(&mut log));
     assert_eq!(s.board().improvement_owner(CAMP), Some(BARB));
     assert_eq!(s.board().owner(CAMP), None);
     let observer = s.players().get(BARB).unwrap();
@@ -106,16 +110,8 @@ fn unguarded_outpost_grants_first_ring_sight_until_dispersal() {
         assert!(observer.visible.contains(plot.index()));
     }
 
-    log.clear();
+    log.clear_reports();
     assert!(s.world_mut(&mut log).remove_camp(rules, CAMP));
-    let (mask, memory) = runtime.sight_updates(&s, &log);
-    crate::visibility::refresh_changed(
-        rules,
-        &mut s.world_mut(&mut log),
-        &mut runtime,
-        mask,
-        memory,
-    );
     assert_eq!(s.board().improvement_owner(CAMP), None);
     let observer = s.players().get(BARB).unwrap();
     assert_eq!(observer.visible.iter_ones().count(), 0);
@@ -126,9 +122,9 @@ fn unguarded_outpost_grants_first_ring_sight_until_dispersal() {
 fn area_and_water_thresholds_take_priority_over_unowned_horses() {
     let (r, ids) = stock_rules();
     let mut s = setup();
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
-    let kind = |w: &c6_state::WorldMut<'_>| classify(w.state().board(), CAMP, r);
+    let kind = |w: &crate::WorldMut<'_>| classify(w.state().board(), CAMP, r);
     w.set_resource(PlotId::new(109), ids.horses);
     assert_eq!(kind(&w), TribeKind::Melee);
     w.set_resource(PlotId::new(108), ids.horses);
@@ -238,7 +234,7 @@ fn scout_loss_requires_five_nonmilitary_activations() {
     let mut s = setup();
     run(&mut s, 12);
     let t = s.tribes()[0].clone();
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     combat_loss(stock_rules().0, &mut w, UnitId::NONE, t.scout);
     w.remove_unit(t.scout);
@@ -255,7 +251,7 @@ fn scout_loss_requires_five_nonmilitary_activations() {
 #[test]
 fn forced_naval_ranged_roll_and_cavalry_spawn_have_independent_clocks() {
     let mut s = setup();
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     for i in 120..140 {
         w.set_terrain(PlotId::new(i), Terrain::Coast, false);
@@ -296,7 +292,7 @@ fn blocked_spawns_reset_the_timer_and_retired_names_do_not_replace_unused_ones()
     let mut s = setup();
     run(&mut s, 1);
     let first = s.tribes()[0].clone();
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     for p in w.state().board().geometry().neighbors_raw(CAMP) {
         w.set_terrain(p, Terrain::Mountain, false);
@@ -326,7 +322,7 @@ fn civilians_join_the_capturing_tribe_on_both_entry_paths() {
         run(&mut s, 1);
         let major = PlayerId::new(1);
         let p = PlotId::new(106);
-        let mut log = DeltaLog::new();
+        let mut log = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut log);
         w.set_war(BARB, major, true);
         w.update_player_sight(BARB, |obs, _, _| {
@@ -341,10 +337,10 @@ fn civilians_join_the_capturing_tribe_on_both_entry_paths() {
             let plan =
                 combat::prepare_unit_attack(r, &s, &rt, BARB, unit, c6_rules::AttackMode::Melee, p)
                     .unwrap();
-            combat::apply_unit_attack(r, &mut s.world_mut(&mut log), &rt, plan);
+            combat::apply_unit_attack(r, &mut s.world_mut(&mut log), plan);
         } else {
             let plan = movement::prepare_step(r, &s, &rt, BARB, unit, p).unwrap();
-            movement::apply_step(r, &mut s.world_mut(&mut log), &rt, plan);
+            movement::apply_step(r, &mut s.world_mut(&mut log), plan);
         }
         assert!(s.units().get(captive).is_none());
         let captive = *s.players().get(BARB).unwrap().units.last().unwrap();
@@ -364,7 +360,7 @@ fn reported(difficulty: c6_rules::Difficulty) -> GameState {
 fn reported_at_speed(difficulty: c6_rules::Difficulty, speed: c6_rules::GameSpeed) -> GameState {
     let mut s = setup_speed(speed);
     run(&mut s, 1);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     w.edit_tribe(ID, |t| {
         t.boldness = 10;
@@ -384,7 +380,12 @@ fn a_raid_replaces_the_spawn_interval_at_the_current_game_speed() {
     use super::raids::{muster, recruit};
     let mut s = reported_at_speed(c6_rules::Difficulty::Prince, c6_rules::GameSpeed::Marathon);
     let (needed, members) = muster(stock_rules().0, &s, BARB, ID, &[]).unwrap();
-    recruit(&mut s.world_mut(&mut DeltaLog::new()), ID, needed, members);
+    recruit(
+        &mut s.world_mut(&mut crate::SimRuntime::setup()),
+        ID,
+        needed,
+        members,
+    );
     run(&mut s, 4);
     assert_eq!(s.tribes()[0].military_turns, 5);
     assert_eq!(s.units().len(), 2);
@@ -401,7 +402,7 @@ fn raid_orders_keep_elapsed_ticks_and_leave_the_ordinary_unit_count_alone() {
     for (difficulty, required, interval) in [(Prince, [2, 1, 0, 0], 2), (Immortal, [3, 2, 0, 0], 1)]
     {
         let mut s = reported(difficulty);
-        let mut log = DeltaLog::new();
+        let mut log = crate::SimRuntime::setup();
         let (needed, members) = muster(r, &s, BARB, ID, &[]).unwrap();
         assert_eq!(needed, required);
         recruit(&mut s.world_mut(&mut log), ID, needed, members);
@@ -447,7 +448,7 @@ fn raid_orders_keep_elapsed_ticks_and_leave_the_ordinary_unit_count_alone() {
 fn blocked_spawn_consumes_a_request_and_timeout_restores_the_normal_interval() {
     use super::raids::recruit;
     let mut s = reported(c6_rules::Difficulty::Prince);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     for p in w.state().board().geometry().neighbors_raw(CAMP) {
         w.set_terrain(p, Terrain::Mountain, false);
@@ -483,7 +484,7 @@ fn opening_computer_handicap_affects_scout_throttle_but_initial_report_uses_prin
     let mut s = setup();
     run(&mut s, 1);
     let owner = PlayerId::new(1);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     w.player_mut(owner)
         .unwrap()
@@ -506,7 +507,7 @@ fn scout_delivery_and_raid_return_refresh_the_current_target_handicap() {
     let mut s = setup();
     run(&mut s, 1);
     let owner = PlayerId::new(1);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     w.player_mut(owner)
         .unwrap()
@@ -546,7 +547,7 @@ fn scout_delivery_and_raid_return_refresh_the_current_target_handicap() {
 fn recruits_ignore_special_layers_and_wonders_but_respect_live_primary_positions() {
     let (r, ids) = stock_rules();
     let mut s = setup();
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let major = PlayerId::new(1);
     let scout_plot = PlotId::new(126);
@@ -595,7 +596,7 @@ fn recruits_ignore_special_layers_and_wonders_but_respect_live_primary_positions
 #[test]
 fn a_blocked_naval_spawn_uses_only_revealed_alternatives_within_two_hexes() {
     let mut s = setup();
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let ocean = PlotId::new(126);
     let coast = PlotId::new(128);
@@ -636,7 +637,7 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
     use c6_state::RememberedPlot;
     let (r, ids) = stock_rules();
     let mut s = setup();
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     w.remove_camp(r, CAMP);
     let major = PlayerId::new(1);
@@ -673,12 +674,11 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
             p.remembered.fill(old);
         });
     }
-    let mut runtime = SimRuntime::rebuild(&s);
-    log.clear();
+    log.clear_reports();
     let mut events = vec![];
     super::share_research(r, &mut s.world_mut(&mut log), BARB);
-    activate(r, ids, &mut s, &mut log, &mut runtime, BARB, &mut events);
-    runtime.verify_matches_rebuild(&s).unwrap();
+    activate(r, ids, &mut s.world_mut(&mut log), BARB, &mut events);
+    log.verify_matches_rebuild(&s).unwrap();
     assert_eq!(s.camps().len(), 1);
     let plot = s.camps()[0].plot;
     assert_eq!(
@@ -741,7 +741,7 @@ fn missing_queued_cities_wait_for_boldness_then_consume_one_lookup_per_activatio
         city: CityId::new(7),
         ..lost
     };
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     s.world_mut(&mut log).edit_tribe(ID, |t| {
         t.boldness = 21;
         t.raided.extend([lost, lost]);
@@ -760,7 +760,7 @@ fn missing_queued_cities_wait_for_boldness_then_consume_one_lookup_per_activatio
 fn activation_reserves_a_target_and_refreshes_difficulty_before_recruitment() {
     use c6_rules::Difficulty::*;
     let mut s = reported(Prince);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     w.player_mut(PlayerId::new(1))
         .unwrap()
@@ -788,7 +788,7 @@ fn activation_reserves_a_target_and_refreshes_difficulty_before_recruitment() {
 fn activation_pops_only_an_invalid_opposite_component_while_a_tree_is_busy() {
     for assault in [false, true] {
         let mut s = reported(c6_rules::Difficulty::Prince);
-        let mut log = DeltaLog::new();
+        let mut log = crate::SimRuntime::setup();
         s.world_mut(&mut log).edit_tribe(ID, |t| {
             t.boldness = 30;
             let target = t.delivered.pop().unwrap();
@@ -818,7 +818,7 @@ fn activation_pops_only_an_invalid_opposite_component_while_a_tree_is_busy() {
 #[test]
 fn combat_boldness_cannot_reopen_an_activation_lookup() {
     let mut s = reported(c6_rules::Difficulty::Prince);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     s.world_mut(&mut log).edit_tribe(ID, |t| t.boldness = 7);
     run(&mut s, 1);
     s.world_mut(&mut log).edit_tribe(ID, |t| t.boldness += 15);
@@ -832,7 +832,7 @@ fn combat_boldness_cannot_reopen_an_activation_lookup() {
 #[test]
 fn skipped_controller_does_not_start_the_spawn_change_or_recruitment_limiter() {
     let mut s = reported(c6_rules::Difficulty::Prince);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     run(&mut s, 1);
     let turn = s.turn() + 12;
     s.world_mut(&mut log).set_turn(turn);
@@ -852,7 +852,7 @@ fn dispersed_courier_notifies_once_and_cannot_restart_a_closed_controller() {
     for busy in [false, true] {
         let mut s = setup();
         run(&mut s, 1);
-        let mut log = DeltaLog::new();
+        let mut log = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut log);
         let owner = PlayerId::new(1);
         let plot = PlotId::new(153);

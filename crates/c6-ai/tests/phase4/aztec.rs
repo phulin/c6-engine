@@ -71,11 +71,9 @@ fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
         w.player_mut(A)
             .unwrap()
             .insert_civic(def.prereq_civic.unwrap());
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             District {
                 kind: ids.entertainment_complex,
@@ -154,8 +152,8 @@ fn district_charges_use_locked_cost_q8_and_never_generate_overflow() {
     assert!(u.movement.is_zero());
     assert!(sim.validate(A, &charge(unit)).is_err());
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.edit_unit(unit, |u| {
         u.movement = MovementPoints::ONE;
         u.charges = 1;
@@ -239,8 +237,9 @@ fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants()
         });
         // Let the research and recruitment shuffles finish before selecting the combat draw.
         let mut state = sim.snapshot();
-        *state.world_mut(&mut DeltaLog::new()).gameplay_rng() =
-            super::combat::capture_seed(AttackMode::Melee, roll);
+        *state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .gameplay_rng() = super::combat::capture_seed(AttackMode::Melee, roll);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         let mut rng = sim.state().rng().gameplay;
         rng.below(12);
@@ -487,7 +486,7 @@ fn eagle_conversion_copies_only_positive_build_charges() {
             a
         });
         let mut s = sim.snapshot();
-        *s.world_mut(&mut DeltaLog::new()).gameplay_rng() =
+        *s.world_mut(&mut c6_sim::SimRuntime::setup()).gameplay_rng() =
             super::combat::capture_seed(AttackMode::Melee, 0);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         attack(&mut sim, unit, 8);

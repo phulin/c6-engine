@@ -3,6 +3,7 @@
 mod placement;
 use super::{damage, events::roll};
 use crate::GameEvent;
+use crate::WorldMut;
 use c6_core::{PlotId, Yields};
 use c6_rules::{
     CompiledRules, DistrictRole,
@@ -10,7 +11,7 @@ use c6_rules::{
     weather::{DROUGHTS, STORMS, Weather},
 };
 use c6_state::{
-    GameState, WorldMut,
+    GameState,
     disasters::{Drought, Occurrence, Storm},
 };
 pub(crate) use placement::footprint;
@@ -337,7 +338,7 @@ mod tests {
         disasters::{Intensity, Severity, accident_weight},
         stock_rules,
     };
-    use c6_state::{Board, DeltaLog};
+    use c6_state::Board;
 
     fn field(speed: GameSpeed, limit: u32) -> GameState {
         GameState::new_at_speed(
@@ -361,8 +362,8 @@ mod tests {
             (Marathon, 15, [30, 60, 90]),
         ] {
             let mut s = field(speed, 0);
-            let mut log = DeltaLog::new();
-            let mut w = s.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut w = s.world_mut(&mut context);
             w.set_turn(20);
             let mut messages = Vec::new();
             start(r, &mut w, DROUGHTS[0], &mut messages);

@@ -1,9 +1,9 @@
 //! Production bounds from the T88–99 records at 1510.
 use super::*;
+use crate::WorldMut;
 use crate::engine::dispatch::clear_unassigned_overflow;
 use crate::modifiers::YieldBatch;
 use c6_core::CityId;
-use c6_state::WorldMut;
 
 pub(super) fn harvest(w: &mut WorldMut<'_>, city: CityId, plot: PlotId, amount: i32) {
     let (r, i) = stock_rules();
@@ -22,9 +22,8 @@ pub(super) fn harvest(w: &mut WorldMut<'_>, city: CityId, plot: PlotId, amount: 
         (plan.yields.food, plan.yields.production),
         (100 * amount, 100 * amount)
     );
-    let rt = SimRuntime::rebuild(w.state());
     assert_eq!(
-        economy::actions::apply_builder_action(r, w, &rt, actor, plan),
+        economy::actions::apply_builder_action(r, w, actor, plan),
         None
     );
 }
@@ -66,8 +65,8 @@ pub(super) fn compare(
         (9, false, Some(255), None),
     ] {
         let mut s = state.clone();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let overflow = |s: &GameState| {
             let c = s.cities().get(city).unwrap();
             (c.production_overflow, c.overflow_fraction)
@@ -78,8 +77,7 @@ pub(super) fn compare(
         if carry != 19 {
             clear_unassigned_overflow(&mut w, actor);
         }
-        let rt = SimRuntime::rebuild(w.state());
-        assert_eq!(economy::settle_city_activation(r, &mut w, &rt, city), None);
+        assert_eq!(economy::settle_city_activation(r, &mut w, city), None);
         let plot = PlotId::new(1509);
         assert_eq!(w.state().board().feature(plot), Feature::Rainforest);
         order(&mut w, city, item);
@@ -106,7 +104,6 @@ pub(super) fn compare(
             assert_eq!(stats["TechsAcquired"], p.techs.count());
             assert_eq!(stats["CivicsAcquired"], p.civics.count());
             let prior = p.ages.era_score;
-            let rt = SimRuntime::rebuild(w.state());
             if live {
                 w.advance_governors(actor);
             }
@@ -150,7 +147,7 @@ pub(super) fn compare(
                 opening.overflow_cap_q8 = amount;
                 opening.yields.production = (amount * 100 / 256) as i32;
             }
-            let result = economy::settle_opening(r, &mut w, &rt, city, opening)
+            let result = economy::settle_opening(r, &mut w, city, opening)
                 .unwrap()
                 .completed;
             policies::discoveries(&mut w, actor, turn);

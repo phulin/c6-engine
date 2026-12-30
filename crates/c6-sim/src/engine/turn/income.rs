@@ -1,27 +1,26 @@
 //! XP2 samples each empire yield at its own step of activation.
-use super::{GameEvent, Simulator, diplomacy, economy, progression};
+use super::{GameEvent, diplomacy, economy, progression};
 use c6_core::{CityId, PlayerId};
 use c6_state::{GameState, GovernmentReview};
 
-/// Publish city changes in their original interleaved order.
+/// Report city changes in their original interleaved order.
 pub(in crate::engine) fn report_city_changes(
-    log: &c6_state::DeltaLog,
+    reports: &[c6_state::Report],
     events: &mut Vec<GameEvent>,
 ) {
-    use c6_state::{Delta, DirtyMask};
-    let reports = DirtyMask::CITY_PLOT | DirtyMask::BUILDER;
-    if log.dirty().has(reports) {
-        events.extend(log.entries().iter().filter_map(|d| match d {
-            Delta::Builder(row) => Some(GameEvent::Builder(*row)),
-            Delta::CityPlot(report) => Some(GameEvent::CityPlot(*report)),
-            Delta::CityPopulation(row) => Some(GameEvent::CityPopulation(*row)),
-            Delta::CityReligion(row) => Some(GameEvent::CityReligion(*row)),
-            Delta::CityLosingLoyalty { player, city } => Some(GameEvent::CityLosingLoyalty {
+    use c6_state::Report;
+    {
+        events.extend(reports.iter().filter_map(|d| match d {
+            Report::Builder(row) => Some(GameEvent::Builder(*row)),
+            Report::CityPlot(report) => Some(GameEvent::CityPlot(*report)),
+            Report::CityPopulation(row) => Some(GameEvent::CityPopulation(*row)),
+            Report::CityReligion(row) => Some(GameEvent::CityReligion(*row)),
+            Report::CityLosingLoyalty { player, city } => Some(GameEvent::CityLosingLoyalty {
                 player: *player,
                 city: *city,
             }),
-            Delta::CityGrowth(row) => Some(GameEvent::CityGrowth(*row)),
-            Delta::WonderNotice(row) => Some(GameEvent::WonderNotice(*row)),
+            Report::CityGrowth(row) => Some(GameEvent::CityGrowth(*row)),
+            Report::WonderNotice(row) => Some(GameEvent::WonderNotice(*row)),
             _ => None,
         }));
     }
@@ -29,13 +28,13 @@ pub(in crate::engine) fn report_city_changes(
 
 /// Consume once at each settlement boundary. Nested grants can affect
 /// either player, in an order that cannot be recovered from ownership masks.
-pub(crate) fn report_progress(world: &mut c6_state::WorldMut<'_>, events: &mut Vec<GameEvent>) {
-    use c6_state::Delta;
-    use c6_state::delta::ResearchCompletion;
-    for delta in world.take_progress() {
-        events.push(match delta {
-            Delta::TradingPostCreated(report) => GameEvent::TradingPostCreated(report),
-            Delta::ResearchBoosted {
+pub(crate) fn report_progress(world: &mut crate::WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    use c6_state::Report;
+    use c6_state::reports::ResearchCompletion;
+    for report in world.take_progress() {
+        events.push(match report {
+            Report::TradingPostCreated(report) => GameEvent::TradingPostCreated(report),
+            Report::ResearchBoosted {
                 player,
                 reward,
                 progress_before,
@@ -44,7 +43,7 @@ pub(crate) fn report_progress(world: &mut c6_state::WorldMut<'_>, events: &mut V
                 reward,
                 progress_before,
             },
-            Delta::EnterpriseOpportunity {
+            Report::EnterpriseOpportunity {
                 player,
                 resource,
                 opportunity,
@@ -53,7 +52,7 @@ pub(crate) fn report_progress(world: &mut c6_state::WorldMut<'_>, events: &mut V
                 resource,
                 opportunity,
             },
-            Delta::ResourceConsumed {
+            Report::ResourceConsumed {
                 player,
                 resource,
                 amount,
@@ -62,7 +61,7 @@ pub(crate) fn report_progress(world: &mut c6_state::WorldMut<'_>, events: &mut V
                 resource,
                 amount,
             },
-            Delta::ResourceDiscovered {
+            Report::ResourceDiscovered {
                 player,
                 plot,
                 resource,
@@ -71,17 +70,17 @@ pub(crate) fn report_progress(world: &mut c6_state::WorldMut<'_>, events: &mut V
                 plot,
                 resource,
             },
-            Delta::Government { player, event } => GameEvent::Government { player, event },
-            Delta::GovernorChanged { player, event } => {
+            Report::Government { player, event } => GameEvent::Government { player, event },
+            Report::GovernorChanged { player, event } => {
                 GameEvent::GovernorChanged { player, event }
             }
-            Delta::ResearchCompleted(ResearchCompletion::Technology { player, tech }) => {
+            Report::ResearchCompleted(ResearchCompletion::Technology { player, tech }) => {
                 GameEvent::TechCompleted { player, tech }
             }
-            Delta::ResearchCompleted(ResearchCompletion::Civic { player, civic }) => {
+            Report::ResearchCompleted(ResearchCompletion::Civic { player, civic }) => {
                 GameEvent::CivicCompleted { player, civic }
             }
-            Delta::EraScoreAwarded {
+            Report::EraScoreAwarded {
                 player,
                 points,
                 total,
@@ -92,7 +91,7 @@ pub(crate) fn report_progress(world: &mut c6_state::WorldMut<'_>, events: &mut V
                 total,
                 dedication,
             },
-            Delta::PatronageWar {
+            Report::PatronageWar {
                 a,
                 b,
                 declared: true,
@@ -100,7 +99,7 @@ pub(crate) fn report_progress(world: &mut c6_state::WorldMut<'_>, events: &mut V
                 aggressor: a,
                 target: b,
             },
-            Delta::PatronageWar {
+            Report::PatronageWar {
                 a,
                 b,
                 declared: false,
@@ -130,7 +129,7 @@ pub(crate) struct Statement {
 pub(crate) fn opening_income(
     rules: &c6_rules::CompiledRules,
     ids: c6_rules::StockIds,
-    world: &mut c6_state::WorldMut<'_>,
+    world: &mut crate::WorldMut<'_>,
     actor: PlayerId,
     cities: &mut Vec<(CityId, economy::OpeningYields)>,
     events: &mut Vec<GameEvent>,
@@ -141,7 +140,7 @@ pub(crate) fn opening_income(
     statement
 }
 
-pub(super) fn credit_faith(world: &mut c6_state::WorldMut<'_>, actor: PlayerId, faith_q8: i64) {
+pub(super) fn credit_faith(world: &mut crate::WorldMut<'_>, actor: PlayerId, faith_q8: i64) {
     let mut p = world.player_mut(actor).unwrap();
     p.set_faith_precise(c6_state::income::balance_after(
         p.faith_precise(),
@@ -152,7 +151,7 @@ pub(super) fn credit_faith(world: &mut c6_state::WorldMut<'_>, actor: PlayerId, 
 pub(super) fn opening_before_faith(
     rules: &c6_rules::CompiledRules,
     ids: c6_rules::StockIds,
-    world: &mut c6_state::WorldMut<'_>,
+    world: &mut crate::WorldMut<'_>,
     actor: PlayerId,
     cities: &mut Vec<(CityId, economy::OpeningYields)>,
     events: &mut Vec<GameEvent>,
@@ -240,66 +239,43 @@ pub(super) fn opening_before_faith(
     }
 }
 
-impl Simulator {
-    /// From passive religion through Governors::DoTurn. Return extraction
-    /// at collection time for power dispatch following city turns.
-    pub(super) fn activate_components(
-        &mut self,
-        actor: PlayerId,
-        events: &mut Vec<GameEvent>,
-    ) -> [i32; 64] {
-        let mut sight_changed;
-        let start = self.deltas.entries().len();
-        let extracted = {
-            let mut world = self.state.world_mut(&mut self.deltas);
-            progression::religion::settle_pressure(&self.rules, &mut world, actor);
-            progression::religion::update_forecasts(&self.rules, &mut world);
-            progression::religion::check_pantheon_notification(&mut world, actor);
-            progression::great_people::settle_great_people(
-                &self.rules,
-                self.stock_ids,
-                &mut world,
-                actor,
-            );
-            diplomacy::influence_income(&self.rules, &mut world, actor);
-            // Player diplomacy runs after empire income. Only the
-            // subsequent luxury allocation and city turns see the new
-            // weariness penalties, including recovery after peace.
-            diplomacy::weariness::settle(&mut world, actor);
-            diplomacy::congress::report_points(&mut world, actor, events);
-            sight_changed = crate::espionage::return_spies(&self.rules, &mut world, actor, events);
-            crate::climate::reset_consumption(&mut world, actor);
-            let extracted = economy::stockpile::collect(&self.rules, &mut world, actor);
-            progression::parks::settle(&mut world, actor);
-            // Player::Units clears forfeited concealment during the fuel
-            // pass, before governors and any individual city production.
-            let count = world.state().players().get(actor).unwrap().units.len();
-            for i in 0..count {
-                let id = world.state().players().get(actor).unwrap().units[i];
-                if world.state().unit_grants(id).concealment_forfeited {
-                    world.edit_unit_grants(id, |g| g.concealment_forfeited = false);
-                    sight_changed = true;
-                }
-            }
-            economy::power::military_upkeep(&self.rules, &mut world, actor);
-            // Governors establish after empire income and stockpiling,
-            // in time for this activation's individual city turns.
-            sight_changed |= diplomacy::influence::advance(&self.rules, &mut world, actor);
-            extracted
-        };
-        // A conversion or a quest can shift patronage before Governors,
-        // even if no governor or spy arrives this turn.
-        if sight_changed
-            || self.deltas.entries()[start..]
-                .iter()
-                .any(|d| matches!(d, c6_state::Delta::DiplomacyChanged { .. }))
-        {
-            // Preserve what was seen on arrival even if a later operation
-            // or city transfer removes the source this turn.
-            self.runtime
-                .sync_spatial(&self.rules, &self.state, &mut self.deltas);
-            self.publish_contact_effects(events);
+/// From passive religion through Governors::DoTurn. Return extraction
+/// at collection time for power dispatch following city turns.
+pub(super) fn activate_components(
+    r: &c6_rules::CompiledRules,
+    ids: c6_rules::StockIds,
+    w: &mut crate::WorldMut<'_>,
+    actor: PlayerId,
+    events: &mut Vec<GameEvent>,
+) -> [i32; 64] {
+    progression::religion::settle_pressure(r, w, actor);
+    progression::religion::update_forecasts(r, w);
+    progression::religion::check_pantheon_notification(w, actor);
+    progression::great_people::settle_great_people(r, ids, w, actor);
+    diplomacy::influence_income(r, w, actor);
+    // Player diplomacy runs after empire income. Only the
+    // subsequent luxury allocation and city turns see the new
+    // weariness penalties, including recovery after peace.
+    diplomacy::weariness::settle(w, actor);
+    diplomacy::congress::report_points(w, actor, events);
+    crate::espionage::return_spies(r, w, actor, events);
+    crate::climate::reset_consumption(w, actor);
+    let extracted = economy::stockpile::collect(r, w, actor);
+    progression::parks::settle(w, actor);
+    // Player::Units clears forfeited concealment during the fuel
+    // pass, before governors and any individual city production.
+    let count = w.state().players().get(actor).unwrap().units.len();
+    for i in 0..count {
+        let id = w.state().players().get(actor).unwrap().units[i];
+        if w.state().unit_grants(id).concealment_forfeited {
+            w.edit_unit_grants(id, |g| g.concealment_forfeited = false);
         }
-        extracted
     }
+    economy::power::military_upkeep(r, w, actor);
+    // Governors establish after empire income and stockpiling,
+    // in time for this activation's individual city turns.
+    diplomacy::influence::advance(r, w, actor);
+    // A conversion or quest may have changed patronage.
+    super::align_minors(r, w, events);
+    extracted
 }

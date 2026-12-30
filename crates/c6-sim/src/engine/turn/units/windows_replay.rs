@@ -7,7 +7,7 @@ use c6_rules::{
     Age, Dedication, Feature, GreatPersonClass, Terrain, great_people::individuals, stock_rules,
     training::Training,
 };
-use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
+use c6_state::{Board, GameState, Player, PlayerKind};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader};
@@ -88,8 +88,8 @@ fn predict(
         Board::new(8, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let other = PlayerId::new(1);
     let has = |source: &str| bonuses.iter().any(|k| k == source);
@@ -287,7 +287,7 @@ fn predict(
     match case {
         Case::RestoreMoves | Case::RestoreAttacks | Case::Upkeep => sim.restore_unit(unit),
         Case::FinishMoves => {
-            movement::finish_unit_moves(&mut sim.state.world_mut(&mut sim.deltas), unit)
+            movement::finish_unit_moves(&mut sim.state.world_mut(&mut sim.runtime), unit)
         }
         Case::TacticalFinish => {
             sim.execute(

@@ -14,8 +14,8 @@ fn seats() -> GameState {
         Board::new(30, 6, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for agenda in [FunLoving, Industrialist, Devout] {
         let mut p = Player::new(
             PlayerId::NONE,
@@ -38,8 +38,8 @@ fn seats() -> GameState {
 fn happiness_waits_for_contact_and_keeps_the_last_structure_sample() {
     let (r, i) = stock_rules();
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [owner, other, third] = [0, 1, 2].map(PlayerId::new);
     maya(&mut w, owner);
     let ours = found(&mut w, owner, 65);
@@ -65,7 +65,7 @@ fn happiness_waits_for_contact_and_keeps_the_last_structure_sample() {
     w.set_turn(78);
     opinion::start(&mut w, owner);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(79);
     opinion::start(&mut w, other);
     advantage(&mut w, ours, theirs);
@@ -92,8 +92,8 @@ fn happiness_waits_for_contact_and_keeps_the_last_structure_sample() {
 fn district_and_removal_sample_average_grades_instead_of_total_amenities() {
     let (r, i) = stock_rules();
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [owner, other] = [0, 1].map(PlayerId::new);
     let kind = maya(&mut w, owner);
     let ours = found(&mut w, owner, 65);
@@ -128,8 +128,8 @@ fn district_and_removal_sample_average_grades_instead_of_total_amenities() {
 fn yield_comparison_uses_previous_stats_until_the_next_owner_start() {
     let r = stock_rules().0;
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [subject, owner] = [0, 1].map(PlayerId::new);
     w.set_turn(1);
     w.set_met(owner, subject);
@@ -173,8 +173,8 @@ fn gotm_226_agenda_yield_samples() {
     // Devout is early-only. Industrialist is the only possible civic
     // slot for Mali's evidenced pair. The exact completion turn is unknown.
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(mali).unwrap().set_opening_agenda(Some(Devout));
     w.player_mut(mali)
         .unwrap()
@@ -280,8 +280,8 @@ fn gotm_226_agenda_yield_samples() {
 fn nationalism_attaches_only_the_new_trait_and_keeps_the_opening_clock() {
     let (r, i) = stock_rules();
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [a, b, c] = [0, 1, 2].map(PlayerId::new);
     w.set_turn(1);
     w.set_met(a, b);
@@ -315,7 +315,7 @@ fn nationalism_attaches_only_the_new_trait_and_keeps_the_opening_clock() {
     crate::progression::grant_civic(r, &mut w, a, i.c_nationalism);
     assert_eq!(scores(w.state()), [6, 0, 6, 0]);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.edit_age(b, |p| p.age = Age::Dark);
     assert_eq!(scores(w.state()), [6, 0, 0, -6]);
     w.set_turn(32);
@@ -342,8 +342,8 @@ fn nationalism_attaches_only_the_new_trait_and_keeps_the_opening_clock() {
 fn civic_happiness_samples_existing_cities_and_capped_traits_stay_out() {
     let (r, i) = stock_rules();
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [a, b, c] = [0, 1, 2].map(PlayerId::new);
     let theirs = found(&mut w, a, 65);
     let ours = found(&mut w, b, 75);
@@ -368,8 +368,8 @@ fn civic_happiness_samples_existing_cities_and_capped_traits_stay_out() {
 fn identified_human_draws_once_on_nationalism() {
     let (r, i) = stock_rules();
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(2);
     w.player_mut(a).unwrap().set_leader(Some(Leader::MansaMusa));
     w.player_mut(a)
@@ -392,8 +392,8 @@ fn advocate_samples_awards_at_creation_and_both_agenda_slots() {
     use c6_rules::GreatPersonClass::*;
     let (r, i) = stock_rules();
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [a, b, c] = [0, 1, 2].map(PlayerId::new);
     found(&mut w, a, 65);
     found(&mut w, b, 75);
@@ -425,7 +425,7 @@ fn advocate_samples_awards_at_creation_and_both_agenda_slots() {
     assert!(free_person(r, &mut w, a, Engineer));
     assert_eq!(scores(w.state()), [[0, 0], [0, 0]]);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert!(free_person(r, &mut w, c, Merchant));
     assert_eq!(scores(w.state()), [[0, 0], [0, 0]]);
     assert!(free_person(r, &mut w, b, General));
@@ -444,8 +444,8 @@ fn district_threshold_updates_on_subject_events_while_babylon_waits_for_activati
     use agendas::districts::start;
     let (r, i) = stock_rules();
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [m, b, n] = [0, 1, 2].map(PlayerId::new);
     w.player_mut(b).unwrap().set_leader(Some(Leader::Hammurabi));
     w.player_mut(b).unwrap().set_civic_agenda(Some(Turtler));
@@ -473,7 +473,7 @@ fn district_threshold_updates_on_subject_events_while_babylon_waits_for_activati
     }
     assert_eq!(scores(&w), [0; 5]);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(40);
     for id in [n, b] {
         start(r, &mut w, id);
@@ -504,8 +504,8 @@ fn submitted_districts() -> (Value, GameState) {
     .unwrap();
     let r = stock_rules().0;
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [m, b, n] = [0, 1, 7].map(PlayerId::new);
     let last = pair["turns"].as_array().unwrap().last().unwrap();
     assert_eq!(last["turn"], 243);
@@ -587,8 +587,8 @@ fn submitted_districts() -> (Value, GameState) {
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_district_opinions() {
     let (_, mut s) = submitted_districts();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let r = stock_rules().0;
     let [m, b, n] = [0, 1, 7].map(PlayerId::new);
     // End-state sensitivity check, supplying contact and the last
@@ -611,8 +611,8 @@ fn gotm_226_district_opinions() {
 fn turtler_attaches_without_resampling_the_historical_agenda() {
     let (r, i) = stock_rules();
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [b, m] = [0, 1].map(PlayerId::new);
     w.player_mut(b).unwrap().set_leader(Some(Leader::Hammurabi));
     w.player_mut(b)

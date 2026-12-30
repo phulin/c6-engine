@@ -8,9 +8,9 @@ fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purc
     for established in [false, true] {
         let (sim, (city, other, warrior)) = iron(4);
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
+        let mut context = c6_sim::SimRuntime::setup();
         {
-            let mut w = state.world_mut(&mut log);
+            let mut w = state.world_mut(&mut context);
             let promotion = c6_rules::GovernorPromotion::BlackMarketeer;
             let g = promotion.governor();
             w.edit_governors(A, |gov, assignments| {
@@ -127,9 +127,9 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
             .unwrap();
         // Levy exhausts movement on the acquisition turn.
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
+        let mut context = c6_sim::SimRuntime::setup();
         for id in [unit, line] {
-            state.world_mut(&mut log).edit_unit(id, |u| {
+            state.world_mut(&mut context).edit_unit(id, |u| {
                 u.movement = MovementPoints::from_whole(2);
                 u.acted_this_turn = false;
             });

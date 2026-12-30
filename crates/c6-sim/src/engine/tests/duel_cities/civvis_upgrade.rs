@@ -66,8 +66,8 @@ fn duel_at_speed(speed: c6_rules::GameSpeed) -> GameState {
     .unwrap()
     .snapshot();
     let (r, ids) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let owner = CHINA;
     let p = w.state().players().get(owner).unwrap();
     let settler = *p
@@ -108,8 +108,8 @@ fn replay(mut s: GameState, case: Case) {
             })
             .unwrap()
     };
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(CHINA);
     if old.embarked || def.domain == Domain::Sea {
         w.set_terrain(plot, Terrain::Coast, false);

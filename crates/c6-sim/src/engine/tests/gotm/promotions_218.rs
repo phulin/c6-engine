@@ -9,8 +9,8 @@ fn gotm_218_jong_promotion_notice() {
     let pair: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, ids) = stock_rules();
     let mut state = load_map(&pair, "end", Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     w.player_mut(actor)
         .unwrap()

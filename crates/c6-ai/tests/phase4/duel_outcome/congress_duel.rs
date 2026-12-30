@@ -8,8 +8,8 @@ fn favor(s: &GameState, player: PlayerId) -> i32 {
 #[test]
 fn favor_charges_the_net_major_balance_and_keeps_the_capital_charge_after_defeat() {
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let (r, ids) = stock_rules();
     for id in [A, B, C] {
         let settler = w
@@ -56,8 +56,8 @@ fn votes(target: Target, support: bool, votes: u16) -> Command {
 #[test]
 fn energy_tie_uses_building_order_and_victory_tie_uses_committed_favor_before_refunds() {
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Modern);
     w.set_turn(331);
     w.edit_congress(|c| {
@@ -119,8 +119,8 @@ fn energy_tie_uses_building_order_and_victory_tie_uses_committed_favor_before_re
 #[test]
 fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Medieval);
     w.set_turn(121);
     w.set_met(A, C);
@@ -141,7 +141,7 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
             .unwrap();
     }
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert_eq!(w.state().suzerain(C), Some(A));
     assert!(!w.state().has_city_state_bonus(A, minor));
     diplomacy::settle_influence(&mut w, A);
@@ -201,8 +201,8 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
         (B, B, (B, VictoryKind::Score)),
     ] {
         let mut s = base.clone();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let last = w
             .state()
             .players()
@@ -311,8 +311,8 @@ fn a_lost_seat_neither_blocks_the_last_ballot_nor_collects_points() {
     for lost in [A, B] {
         let survivor = if lost == A { B } else { A };
         let mut s = duel();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_turn(501);
         w.set_world_era(Era::Future);
         w.set_met(A, B);

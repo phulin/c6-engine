@@ -118,11 +118,9 @@ fn foreign_holy_site_spreads_two_and_receives_no_founder_scripture_bonus() {
         let via = found(w, B, 8);
         let far = found(w, B, 16);
         let faith = religion(w, A, home, Some("scripture"));
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             via,
             ProductionItem::District {
                 kind: ids.holy_site,
@@ -253,7 +251,7 @@ fn speed_scales_pantheon_threshold_and_local_pressure_but_not_trade_pressure() {
         assert!(view.available_pantheons().is_empty());
         assert!(sim.validate(A, &cmd).is_err());
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
             .set_faith(price);

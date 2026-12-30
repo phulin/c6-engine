@@ -9,8 +9,8 @@ pub(super) fn check(d: &Value, state: &GameState) {
     let actor = PlayerId::new(0);
     let saved = &d["treasury"];
     let mut trial = state.clone();
-    let mut log = DeltaLog::new();
-    let mut w = trial.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = trial.world_mut(&mut context);
     w.set_lowland(
         PlotId::new(num(&saved["lowland"])),
         c6_state::climate::Lowland::OneMeter,
@@ -109,8 +109,8 @@ pub(super) fn check(d: &Value, state: &GameState) {
 fn treasury_reports_inventory_separately_from_the_city_bill() {
     let (r, i) = stock_rules();
     let (mut s, actor, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().districts[0];
     let mut d = *w.state().districts().get(center).unwrap();
     d.kind = i.campus;
@@ -146,8 +146,8 @@ fn gotm_228_opening_gold() {
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let gold = |turn: usize| {
         (d["graphs"]["TOTALGOLD"][turn - 1][1].as_f64().unwrap() * 256.) as i64 * TICK
     };
@@ -188,7 +188,7 @@ fn gotm_228_opening_gold() {
     );
     // One compatible source of the two isolated +1 steps. First
     // meetings and envoy assignments are absent from the history.
-    let envoy = |w: &mut c6_state::WorldMut<'_>, kind| {
+    let envoy = |w: &mut crate::WorldMut<'_>, kind| {
         let minor = w.add_player(Player::new(
             PlayerId::NONE,
             String::new(),
@@ -329,8 +329,7 @@ fn gotm_228_opening_gold() {
                     economy::gold_purchase_cost_hundredths(r, w.state(), city, item).unwrap();
                 assert_eq!(cost, 20000);
                 *w.player_mut(actor).unwrap().gold_mut() -= cost;
-                let rt = crate::SimRuntime::rebuild(w.state());
-                economy::purchase(r, &mut w, &rt, city, item);
+                economy::purchase(r, &mut w, city, item);
             }
             _ => {}
         }
@@ -344,12 +343,14 @@ fn gotm_228_opening_gold() {
     growth::second_city(&d, &mut w, city, |w| {
         envoy(w, c6_rules::CityState::Mogadishu)
     });
-    use c6_state::delta::GovernmentEvent::{GovernmentChanged, PolicyCleared};
-    let changes: Vec<_> = log
-        .entries()
+    use c6_state::reports::GovernmentEvent::{GovernmentChanged, PolicyCleared};
+    let changes: Vec<_> = context
+        .reports()
+        .progress
+        .as_slice()
         .iter()
         .filter_map(|e| match e {
-            c6_state::Delta::Government { player, event } if *player == actor => Some(*event),
+            c6_state::Report::Government { player, event } if *player == actor => Some(*event),
             _ => None,
         })
         .collect();
@@ -360,11 +361,16 @@ fn gotm_228_opening_gold() {
             GovernmentChanged(ids.autocracy)
         ]
     );
-    use c6_state::delta::BuilderChange::{Charges, Improved};
-    let mut changes = log.entries().iter().filter_map(|delta| match delta {
-        c6_state::Delta::Builder(row) => Some(row.change),
-        _ => None,
-    });
+    use c6_state::reports::BuilderChange::{Charges, Improved};
+    let mut changes = context
+        .reports()
+        .cities
+        .as_slice()
+        .iter()
+        .filter_map(|delta| match delta {
+            c6_state::Report::Builder(row) => Some(row.change),
+            _ => None,
+        });
     for (plot, previous) in [(2828, 3), (2826, 2), (2824, 1)] {
         assert_eq!(
             changes.next(),
@@ -397,12 +403,14 @@ fn gotm_228_opening_gold() {
         })
     );
     assert!(changes.next().is_none());
-    use c6_state::delta::CityPlotChange::{ImprovementWorked, Purchased};
-    let reports: Vec<_> = log
-        .entries()
+    use c6_state::reports::CityPlotChange::{ImprovementWorked, Purchased};
+    let reports: Vec<_> = context
+        .reports()
+        .cities
+        .as_slice()
         .iter()
         .filter_map(|v| match v {
-            c6_state::Delta::CityPlot(row) if row.plot == site => Some(row.change),
+            c6_state::Report::CityPlot(row) if row.plot == site => Some(row.change),
             _ => None,
         })
         .collect();
@@ -410,23 +418,27 @@ fn gotm_228_opening_gold() {
         reports,
         [Acquired, Purchased, Workers(1), ImprovementWorked(true)]
     );
-    let sizes: Vec<_> = log
-        .entries()
+    let sizes: Vec<_> = context
+        .reports()
+        .cities
+        .as_slice()
         .iter()
         .filter_map(|d| match d {
-            c6_state::Delta::CityPopulation(row) if row.city == city => Some(row.population),
+            c6_state::Report::CityPopulation(row) if row.city == city => Some(row.population),
             _ => None,
         })
         .collect();
     // Both Settler payments, plus the zero-modifier callbacks on
     // the Scout, Warrior, both Settlers, purchased Builder and Trader.
     assert_eq!(sizes, [1, 2, 2, 3, 3, 2, 2, 3, 3, 3, 4, 3, 3, 4]);
-    use c6_state::delta::CityPlotChange::{Acquired, Workers};
-    let plots: Vec<_> = log
-        .entries()
+    use c6_state::reports::CityPlotChange::{Acquired, Workers};
+    let plots: Vec<_> = context
+        .reports()
+        .cities
+        .as_slice()
         .iter()
         .filter_map(|e| match e {
-            c6_state::Delta::CityPlot(v) if v.city == city => Some((v.plot, v.change)),
+            c6_state::Report::CityPlot(v) if v.city == city => Some((v.plot, v.change)),
             _ => None,
         })
         .collect();
@@ -448,11 +460,13 @@ fn gotm_228_opening_gold() {
         ]
     );
     assert!(plots[index + 1..].contains(&(cocoa, Workers(1))));
-    let rewards: Vec<_> = log
-        .entries()
+    let rewards: Vec<_> = context
+        .reports()
+        .sites
+        .as_slice()
         .iter()
         .filter_map(|e| match e {
-            c6_state::Delta::VillageReward(v) => Some(v),
+            c6_state::Report::VillageReward(v) => Some(v),
             _ => None,
         })
         .collect();
@@ -472,8 +486,8 @@ fn gotm_228_resource_assignments() {
     let (d, mut state) = restored();
     let (r, _) = stock_rules();
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut p = w.player_mut(actor).unwrap();
     p.set_government(stock_rules().1.digital_democracy);
     p.active_policies_mut().push(
@@ -486,7 +500,7 @@ fn gotm_228_resource_assignments() {
     restore_amenities(&d, &mut w);
 }
 
-pub(super) fn restore_amenities(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+pub(super) fn restore_amenities(d: &Value, w: &mut crate::WorldMut<'_>) {
     let (r, _) = stock_rules();
     let actor = PlayerId::new(0);
     let account = &d["treasury"];

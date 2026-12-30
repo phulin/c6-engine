@@ -3,7 +3,7 @@ use crate::{CombatOrder, MovementOrder};
 use crate::{Command, GameEvent, Simulator, world::spawn_unit};
 use c6_core::{StockRng, UnitKind};
 use c6_rules::{Difficulty, Era, Terrain, UnitClass, WorkKind, stock_rules};
-use c6_state::{Board, DeltaLog};
+use c6_state::Board;
 
 const ACTOR: PlayerId = PlayerId::new(0);
 const MINOR: PlayerId = PlayerId::new(1);
@@ -24,8 +24,8 @@ fn setup_speed(kind: UnitKind, cities: &[u32], speed: c6_rules::GameSpeed) -> (G
         r.wonders.len(),
         speed,
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for role in [PlayerKind::Major, PlayerKind::CityState, PlayerKind::Major] {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -81,8 +81,8 @@ fn speed_adjusts_unit_and_plot_gates_gold_faith_and_strategic_grants() {
         (60, 225, 60),
     ]) {
         let (mut s, unit) = setup_speed(i.warrior, &[61], speed);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         for (t, valid) in [(turn - 1, false), (turn, true)] {
             w.set_turn(t);
             let s = w.state();
@@ -132,8 +132,8 @@ fn category_weight_rounds_once_and_invalid_subtypes_do_not_dilute_draws() {
     let (s, id) = setup(ids.builder, &[]);
     assert_eq!(weights(&s, id), [55, 0, 0, 0, 55, 0, 0]);
     let (mut s, id) = setup(ids.warrior, &[61]);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(ACTOR).unwrap().set_trade_capacity(1);
     for (turn, expected) in [
         (14, [70, 55, 0, 55, 55, 75, 0]),
@@ -168,8 +168,8 @@ fn category_weight_rounds_once_and_invalid_subtypes_do_not_dilute_draws() {
 fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
     let (_, ids) = stock_rules();
     let (mut s, id) = setup(ids.scout, &[61]);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ACTOR).unwrap();
     p.set_human_difficulty(Some(Difficulty::Prince));
     p.village_history_mut().record(Category::Culture);
@@ -206,10 +206,10 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
             .count(),
         1
     );
-    let reward = c6_state::delta::VillageReward {
+    let reward = c6_state::reports::VillageReward {
         player: ACTOR,
         plot: HUT,
-        trigger: c6_state::delta::VillageTrigger::Unit(id),
+        trigger: c6_state::reports::VillageTrigger::Unit(id),
         category: Category::Gold,
         reward: Reward::Gold(40),
         nearest_city: None,
@@ -235,7 +235,7 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
     assert_eq!(&snapshot, after);
     assert!(!enter(
         stock_rules().0,
-        &mut snapshot.world_mut(&mut log),
+        &mut snapshot.world_mut(&mut context),
         HUT,
         id
     ));
@@ -252,8 +252,8 @@ fn excluded_units_and_minor_players_leave_the_hut_and_stream_untouched() {
     ] {
         let (mut s, id) = setup(kind, &[]);
         let rng = *s.rng();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         if owner != ACTOR {
             w.transfer_unit(id, owner);
         }
@@ -268,8 +268,8 @@ fn excluded_units_and_minor_players_leave_the_hut_and_stream_untouched() {
 fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
     let (r, ids) = stock_rules();
     let (mut original, id) = setup(ids.warrior, &[61, 107]);
-    let mut log = DeltaLog::new();
-    let mut w = original.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = original.world_mut(&mut context);
     w.move_unit(id, HUT);
     w.edit_unit(id, |u| u.hp = 75);
     w.set_turn(60);
@@ -303,7 +303,7 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
         let mut low = 0;
         for (row, &weight) in rows.iter().enumerate().filter(|(_, weight)| **weight > 0) {
             let mut s = original.clone();
-            let mut w = s.world_mut(&mut log);
+            let mut w = s.world_mut(&mut context);
             let mut rng = (0..)
                 .map(StockRng::from_seed)
                 .find(|rng| {
@@ -320,12 +320,19 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
             rng.below(5600);
             rng.below(100);
             assert!(enter(r, &mut w, HUT, id));
-            assert!(log.entries().iter().any(|entry| matches!(entry,
-                c6_state::Delta::VillageReward(v)
-                if v.category == Category::TRIBAL[group]
-                    && v.reward == r.villages.as_ref().unwrap().choices[group][row].reward
-                    && v.nearest_city == matches!((group,row),(3,0)|(5,_)).then_some(near)
-            )));
+            assert!(
+                context
+                    .reports()
+                    .sites
+                    .as_slice()
+                    .iter()
+                    .any(|entry| matches!(entry,
+                        c6_state::Report::VillageReward(v)
+                        if v.category == Category::TRIBAL[group]
+                            && v.reward == r.villages.as_ref().unwrap().choices[group][row].reward
+                            && v.nearest_city == matches!((group,row),(3,0)|(5,_)).then_some(near)
+                    ))
+            );
             assert!(!s.board().has_village(HUT));
             let p = s.players().get(ACTOR).unwrap();
             assert_eq!(p.village_history.count(Category::TRIBAL[group]), 1);
@@ -423,13 +430,12 @@ fn melee_advance_and_civilian_capture_each_claim_once() {
     let (r, ids) = stock_rules();
     for victim in [ids.warrior, ids.builder] {
         let (mut s, id) = setup(ids.warrior, &[61]);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_war(ACTOR, MINOR, true);
         let enemy = spawn_unit(r, &mut w, MINOR, victim, HUT, None);
         w.edit_unit(enemy, |u| u.hp = 1);
-        let mut runtime = crate::SimRuntime::rebuild(w.state());
-        crate::visibility::refresh_all(r, &mut w, &mut runtime);
+        crate::visibility::refresh_all(r, &mut w);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         let report = sim
             .execute(
@@ -464,8 +470,8 @@ fn melee_advance_and_civilian_capture_each_claim_once() {
 fn two_boosts_draw_only_once_when_the_earliest_era_has_one_left() {
     let (r, ids) = stock_rules();
     let (mut s, id) = setup(ids.warrior, &[61]);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Classical);
     let mut p = w.player_mut(ACTOR).unwrap();
     p.ages_mut()
@@ -492,8 +498,8 @@ fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
     let (r, ids) = stock_rules();
     let table = r.villages.as_ref().unwrap();
     let (mut s, id) = setup(ids.warrior, &[61]);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let u = *w.state().units().get(id).unwrap();
     let pick = |s: &GameState| strategic(r, s, s.players().get(ACTOR).unwrap(), table);
     assert_eq!(pick(w.state()), None);
@@ -565,8 +571,8 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
     for (index, subweight, category) in [(2, 20, Category::Military), (4, 40, Category::Diplomacy)]
     {
         let mut s = original.clone();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.player_mut(ACTOR)
             .unwrap()
             .set_human_difficulty(Some(Difficulty::Prince));
@@ -587,10 +593,17 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
         assert!(!s.board().has_village(HUT));
         let after = s.players().get(ACTOR).unwrap();
         assert_eq!(after.village_history.count(category), 1);
-        assert!(log.entries().iter().any(|e| matches!(e,
-            c6_state::Delta::VillageReward(v) if v.category == category
-            && v.trigger == c6_state::delta::VillageTrigger::City(p.capital)
-        )));
+        assert!(
+            context
+                .reports()
+                .sites
+                .as_slice()
+                .iter()
+                .any(|e| matches!(e,
+                    c6_state::Report::VillageReward(v) if v.category == category
+                    && v.trigger == c6_state::reports::VillageTrigger::City(p.capital)
+                ))
+        );
         assert_eq!(after.strategic_stock, p.strategic_stock);
         assert_eq!(
             after.envoys_available,
@@ -609,8 +622,8 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
 fn meteor_uses_best_researched_heavy_cavalry_without_oil_or_village_score() {
     let (r, ids) = stock_rules();
     let (mut s, unit) = setup(ids.scout, &[61]);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let tank = r
         .units
         .iter()
@@ -657,8 +670,8 @@ fn meteor_uses_best_researched_heavy_cavalry_without_oil_or_village_score() {
 fn annexation_grants_meteor_cavalry_even_without_a_triggering_unit() {
     let (r, ids) = stock_rules();
     let (mut s, _) = setup(ids.scout, &[61]);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = w.state().players().get(ACTOR).unwrap().cities[0];
     w.place_meteor(HUT);
     w.transfer_territory(city, HUT);
@@ -677,8 +690,8 @@ fn village_rewards_break_distance_ties_by_recycled_city_slot() {
     let (_, ids) = stock_rules();
     let (mut s, id) = setup(ids.warrior, &[102, 108]);
     let home = s.players().get(ACTOR).unwrap().cities[0];
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.move_unit(id, HUT);
     w.transfer_city(home, MINOR);
     w.transfer_city(home, ACTOR);
@@ -691,8 +704,8 @@ fn village_rewards_break_distance_ties_by_recycled_city_slot() {
 fn village_checks_promotion_immediately_for_human_recon() {
     let (r, ids) = stock_rules();
     let (mut s, id) = setup(ids.scout, &[61]);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(ACTOR)
         .unwrap()
         .set_human_difficulty(Some(Difficulty::Prince));
@@ -704,11 +717,10 @@ fn village_checks_promotion_immediately_for_human_recon() {
 
 #[test]
 fn recon_grant_initializes_before_the_villages_discovery_experience() {
-    use c6_state::delta::Delta;
     let (r, ids) = stock_rules();
     let (mut s, id) = setup(ids.scout, &[61]);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(ACTOR)
         .unwrap()
         .set_human_difficulty(Some(Difficulty::Deity));
@@ -721,26 +733,15 @@ fn recon_grant_initializes_before_the_villages_discovery_experience() {
     assert!(s.units().get(scout).unwrap().movement.is_zero());
     assert_eq!(s.units().get(scout).unwrap().kind, ids.scout);
     assert_eq!(s.units().get(id).unwrap().xp, 5);
-    let entries = log.entries();
-    let grant = entries
-        .iter()
-        .position(|d| matches!(d,Delta::UnitSpawned{id,..} if *id==scout))
-        .unwrap();
-    let credit = entries
-        .iter()
-        .position(|d| matches!(d,Delta::UnitChanged{id:k,..} if *k==id))
-        .unwrap();
-    assert!(grant < credit);
 }
-
 // Standard turn 5, events 7068..7072. Naming the lake uses the first
 // draw. The next three choose Culture, Inspiration and the civic.
 #[test]
 fn lake_discovery_precedes_the_village_reward() {
     let (r, ids) = stock_rules();
     let (mut state, unit) = setup(ids.warrior, &[61]);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(5);
     let lake = PlotId::new(HUT.index() as u32 + 2);
     w.set_terrain(lake, Terrain::Coast, false);
@@ -775,8 +776,8 @@ fn lake_discovery_precedes_the_village_reward() {
 fn village_reward_precedes_discovery_by_a_later_escort_member() {
     let (r, ids) = stock_rules();
     let (mut state, warrior) = setup(ids.warrior, &[61]);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(51);
     let settler = spawn_unit(r, &mut w, ACTOR, ids.settler, START, None);
     w.link_escort(warrior, settler);

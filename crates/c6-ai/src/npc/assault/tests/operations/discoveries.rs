@@ -1,9 +1,9 @@
 use super::*;
 use c6_sim::{CityOrder, GameEvent, ProgressionOrder, UnitOrder, progression};
 use c6_state::{
-    delta::ResearchCompletion,
     income::CENT,
     quests::{Assignment, Quest},
+    reports::ResearchCompletion,
 };
 
 const A: PlayerId = PlayerId::new(2);
@@ -108,8 +108,7 @@ fn copied(
                 i64::from(war.rules().civic(ids.c_craftsmanship).cost - 1) * 100 * CENT
             );
         }
-        let mut rt = c6_sim::SimRuntime::rebuild(w.state());
-        c6_sim::visibility::refresh_all(war.rules(), w, &mut rt);
+        c6_sim::visibility::refresh_all(war.rules(), w);
     });
     let v = PlayerView::from_simulator(&sim, actor).unwrap();
     npc.state.seat_mut(actor).observe_refits(&v);

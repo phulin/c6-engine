@@ -55,8 +55,8 @@ fn gotm_218_earned_points_and_captured_wonder_sources() {
 fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() {
     let (r, i) = stock_rules();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let actor = PlayerId::new(0);
     w.set_active_player(actor);
     w.set_turn(147);
@@ -171,8 +171,8 @@ pub(super) fn pyramids(s: &GameState) {
     let plot = PlotId::new(3048);
     let city = s.wonder_city(i.pyramids).unwrap();
     let mut state = s.clone();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(147);
     let mut p = w.player_mut(actor).unwrap();
     p.set_era(Era::Modern);
@@ -200,7 +200,7 @@ pub(super) fn pyramids(s: &GameState) {
             .locations
             .is_empty()
     );
-    let mut live_log = DeltaLog::new();
+    let mut live_log = crate::SimRuntime::setup();
     let mut w = live.world_mut(&mut live_log);
     engine::opening_income(
         r,
@@ -234,8 +234,8 @@ fn gotm_218_returning_spy_changes_the_closing_bill_only() {
     use c6_state::espionage::{Assignment, Mission, Spy, Station};
     let (r, ids) = stock_rules();
     let mut state = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let owner = PlayerId::new(0);
     let other = PlayerId::new(1);
     w.set_turn(147);
@@ -319,8 +319,8 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
     let mut state = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_active_player(actor);
     w.set_turn(147);
     let city = lifecycle::apply_found_city(
@@ -334,11 +334,9 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
     );
     let plot = PlotId::new(3632);
     w.claim_plot_for_city(city, plot);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.campus,
@@ -401,10 +399,10 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
     assert_eq!((quote.gold, quote.faith), (2090, 1410));
     assert!(quote.affordable_faith && !quote.affordable_gold);
     let mut live = before.clone();
-    let mut live_log = DeltaLog::new();
+    let mut live_log = crate::SimRuntime::setup();
     let mut write = live.world_mut(&mut live_log);
     gp::settle_great_people(r, i, &mut write, actor);
-    economy::settle_city_activation(r, &mut write, &rt, city);
+    economy::settle_city_activation(r, &mut write, city);
     let choice = gp::choices(r, &live, actor)
         .find(|c| c.person == person)
         .unwrap();
@@ -431,8 +429,8 @@ fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
     use c6_state::espionage::{Mission, Spy, Station};
     let (r, ids) = stock_rules();
     let mut state = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [owner, host] = [0, 1].map(PlayerId::new);
     w.set_turn(141);
     w.set_active_player(owner);

@@ -2,10 +2,7 @@
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Leader, stock_rules};
 use c6_sim::{SimRuntime, Simulator};
-use c6_state::{
-    DeltaLog,
-    climate::{Consumption, Fuel},
-};
+use c6_state::climate::{Consumption, Fuel};
 use c6_view::{
     PlayerView,
     climate::{Contributor, FuelFootprint},
@@ -22,8 +19,8 @@ fn climate_screen_separates_historical_majors_from_current_fuel_users() {
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     let low = PlotId::new(697);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_flooded(low, true);
     w.edit_climate(|c| {
         c.phase = 6;

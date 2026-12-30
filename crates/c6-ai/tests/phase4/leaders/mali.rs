@@ -43,8 +43,7 @@ fn gotm_226_capital_growth_before_second_founding() {
             );
             if turn < 12 {
                 w.set_turn(turn);
-                let rt = SimRuntime::rebuild(w.state());
-                economy::settle_city_activation(r, w, &rt, city);
+                economy::settle_city_activation(r, w, city);
             }
         }
     });
@@ -86,8 +85,7 @@ fn border_preview_scores_neutral_mine_before_malis_trait_applies() {
         w.set_improvement(plot(4), i.farm);
         w.set_terrain(plot(8), Terrain::Desert, true);
         w.set_improvement(plot(8), i.mine);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::settle_city_activation(r, w, &rt, city);
+        economy::settle_city_activation(r, w, city);
         assert_eq!(
             w.state().cities().get(city).unwrap().next_culture_plot,
             Some(plot(4))

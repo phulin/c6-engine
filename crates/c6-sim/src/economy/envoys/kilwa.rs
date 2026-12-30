@@ -4,7 +4,7 @@
 use super::{
     Category, City, CityId, CompiledRules, GameState, Industrial, Militaristic, PlayerId, Schedule,
 };
-use c6_state::WorldMut;
+use crate::WorldMut;
 
 impl Schedule {
     pub(crate) fn production_q8(&self, c: &City, production: Option<Category>) -> i32 {

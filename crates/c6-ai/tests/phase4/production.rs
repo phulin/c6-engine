@@ -16,11 +16,10 @@ fn set(sim: &mut Simulator, city: CityId, item: ProductionItem) {
 }
 fn credit(sim: &mut Simulator, city: CityId, amount: i32) -> Option<ProductionItem> {
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
-    let result = economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, amount);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(sim.rules(), &mut w, &mut rt);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let result = economy::credit_production(sim.rules(), &mut w, city, amount);
+    c6_sim::visibility::refresh_all(sim.rules(), &mut w);
     let saved = serde_json::to_vec(&state).unwrap();
     *sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
         .with_runtime_verification(true);
@@ -46,11 +45,9 @@ fn switches_preserve_unit_building_and_project_work_independently() {
         .find(|p| p.key == "bread_and_circuses")
         .unwrap();
     let (mut sim, city) = setup(|w, city| {
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             District {
                 kind: p.district,
@@ -189,9 +186,9 @@ fn unassigned_turn_production_rolls_forward_only_once() {
     let expected = economy::city_yields(sim.rules(), sim.state(), city).production;
     assert!(expected > 0);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
-    economy::settle_city_activation(sim.rules(), &mut w, sim.runtime(), city);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    economy::settle_city_activation(sim.rules(), &mut w, city);
     assert_eq!(
         w.state().cities().get(city).unwrap().production_overflow,
         expected
@@ -211,11 +208,9 @@ fn repairing_a_holy_site_uses_hojos_district_multiplier() {
             .unwrap()
             .set_leader(Some(c6_rules::Leader::Hojo));
         w.player_mut(A).unwrap().insert_tech(ids.astrology);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             rules,
             w,
-            &rt,
             city,
             District {
                 kind: ids.holy_site,

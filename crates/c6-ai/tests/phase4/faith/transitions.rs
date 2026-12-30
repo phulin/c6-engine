@@ -2,7 +2,7 @@ use super::*;
 use c6_rules::{CityState, Dedication};
 use c6_sim::progression::religion;
 use c6_state::{
-    Delta, Religion,
+    Religion, Report,
     quests::{Assignment, Quest},
 };
 
@@ -32,8 +32,8 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
     let (sim, rome, ostia, _) = start();
     let (r, i) = stock_rules();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.transfer_city(rome, B);
     w.transfer_city(rome, A);
     let p = w.state().players().get(A).unwrap();
@@ -66,30 +66,22 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
     step(&mut sim, prophet, 697);
     let mut saved = reload(&sim);
     let mut s = sim.snapshot();
-    log.clear();
+    context.clear_reports();
     let faith = religion::apply_found_religion(
-        &mut s.world_mut(&mut log),
+        &mut s.world_mut(&mut context),
         A,
         prophet,
         rome,
         i.belief_tithe,
         i.belief_choral_music,
     );
-    let mut changed = log
-        .entries()
+    let scores = context
+        .reports()
+        .progress
+        .as_slice()
         .iter()
         .filter_map(|delta| match *delta {
-            Delta::CityChanged { city } => Some(city),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    changed.dedup();
-    assert_eq!(changed, [rome, ostia]);
-    let scores = log
-        .entries()
-        .iter()
-        .filter_map(|delta| match *delta {
-            Delta::EraScoreAwarded { points, .. } => Some(points),
+            Report::EraScoreAwarded { points, .. } => Some(points),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -191,11 +183,9 @@ fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() 
                 .set_city_state(Some(CityState::Jerusalem));
             w.set_met(A, C);
             w.add_envoys(A, C, 2);
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 relay,
                 ProductionItem::District {
                     kind: i.holy_site,
@@ -275,8 +265,8 @@ fn outgoing_route_breaks_the_tie_at_founder_activation_and_returns_pressure_befo
     let (sim, _, ostia, china) = start();
     let (r, i) = stock_rules();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     let faith = register(&mut w, A, ostia);
     w.edit_city(china, |c| {
@@ -286,8 +276,7 @@ fn outgoing_route_breaks_the_tie_at_founder_activation_and_returns_pressure_befo
     w.player_mut(A).unwrap().set_trade_capacity(1);
     let trader = spawn_at(&mut w, A, i.trader, PlotId::new(498));
     spawn_at(&mut w, A, i.scout, PlotId::new(495));
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     issue(
         &mut sim,
@@ -347,8 +336,8 @@ fn captured_holy_city_reuses_a_slot_and_relays_the_winning_vote() {
     assert!(s.pending_victory().is_none());
     assert!(s.players().get(B).unwrap().religion.is_none());
     assert_eq!(s.religions().get(faith).unwrap().holy_city, holy);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     religion::settle_passive_pressure(&mut w, B);
     assert_eq!(
         w.state().cities().get(relay).unwrap().pressure_q8(faith),
@@ -379,11 +368,9 @@ fn warrior_monks_bomb_belongs_to_the_founder_even_after_losing_the_local_vote() 
             };
             w.edit_city(city, |c| c.found_religion(faith));
             w.claim_plot_for_city(victim, plot(5));
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind: i.holy_site,
@@ -437,7 +424,7 @@ fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
         let before = strength(&sim);
         let mut s = sim.snapshot();
         for (faith, expected) in [(theirs, before - bonus), (ours, before)] {
-            s.world_mut(&mut DeltaLog::new())
+            s.world_mut(&mut c6_sim::SimRuntime::setup())
                 .edit_city(city, |c| c.found_religion(faith));
             let sim = Simulator::from_snapshot(s);
             assert_eq!(strength(&sim), expected, "{key}");

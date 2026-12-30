@@ -25,8 +25,8 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let person = |key: &str| individuals().find(|(_, p)| p.key == key).unwrap().0;
     let building = |key: &str| r.buildings.iter().find(|b| b.key == key).unwrap().kind;
     let amphitheater = building("amphitheater");
@@ -41,11 +41,9 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         let city = shows::found(&mut w, actor, center);
         let plot = PlotId::new(site);
         w.set_feature(plot, Feature::None);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             &mut w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: i.theater_square,
@@ -95,7 +93,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     assert!(crate::movement::prepare_step(r, w.state(), &rt, actor, composer, music).is_err());
     // Supply readiness and an adjacent publication site. The dates and
     // end displays are recorded, the site and transfer turn are open.
-    let refresh = |w: &mut c6_state::WorldMut<'_>| {
+    let refresh = |w: &mut crate::WorldMut<'_>| {
         w.edit_unit(composer, |u| {
             u.movement = u.movement_start;
             u.has_moved = false;
@@ -106,11 +104,11 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     refresh(&mut w);
     let rt = SimRuntime::rebuild(w.state());
     let step = crate::movement::prepare_step(r, w.state(), &rt, actor, composer, music).unwrap();
-    crate::movement::apply_step(r, &mut w, &rt, step);
+    crate::movement::apply_step(r, &mut w, step);
     let rt = SimRuntime::rebuild(w.state());
     actions::prepare(i, r, w.state(), &rt, actor, composer)
         .unwrap()
-        .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+        .apply(r, i, &mut w, actor, &mut vec![]);
     let first = w.state().cities().get(joplin).unwrap().works[0];
     assert_eq!(
         first.authorship,
@@ -133,7 +131,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     };
     // Isolate the two writings displayed at 2708 at submission. Their
     // creation dates and origins are known. Earlier display dates are not.
-    let display = |w: &mut c6_state::WorldMut<'_>, city, index, key: &str, origin, turn| {
+    let display = |w: &mut crate::WorldMut<'_>, city, index, key: &str, origin, turn| {
         let id = WorkId {
             person: person(key),
             ordinal: 0,
@@ -224,7 +222,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         let rt = SimRuntime::rebuild(w.state());
         actions::prepare(i, r, w.state(), &rt, actor, creator)
             .unwrap()
-            .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+            .apply(r, i, &mut w, actor, &mut vec![]);
         assert!(
             w.state()
                 .cities()
@@ -371,7 +369,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         let rt = SimRuntime::rebuild(w.state());
         actions::prepare(i, r, w.state(), &rt, actor, unit)
             .unwrap()
-            .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+            .apply(r, i, &mut w, actor, &mut vec![]);
         assert_eq!(w.state().units().get(unit).is_none(), ordinal == 2);
         w.set_turn(241 + u32::from(ordinal));
         culture::settle_tourism(r, &mut w, actor);
@@ -395,8 +393,8 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let home = shows::found(&mut w, actor, 3059);
     let city = shows::found(&mut w, actor, 2387);
     let bank = PlotId::new(2303);
@@ -439,7 +437,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     let rt = SimRuntime::rebuild(w.state());
     actions::prepare(i, r, w.state(), &rt, actor, unit)
         .unwrap()
-        .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+        .apply(r, i, &mut w, actor, &mut vec![]);
     // A Gold or Faith grant cannot publish on its recruitment turn.
     let id = person("dimitrie_cantemir");
     let class = id.definition().unwrap().class;
@@ -492,7 +490,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         let rt = SimRuntime::rebuild(w.state());
         actions::prepare(i, r, w.state(), &rt, actor, composer)
             .unwrap()
-            .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+            .apply(r, i, &mut w, actor, &mut vec![]);
         if ordinal < 2 {
             let u = w.state().units().get(composer).unwrap();
             assert!(u.movement.is_zero() && u.has_moved && u.acted_this_turn);
@@ -688,19 +686,17 @@ fn gotm_226_joan_grants_a_relic_from_the_capital() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let actor = PlayerId::new(7);
     let capital = shows::found(&mut w, actor, 3438);
     let other = shows::found(&mut w, actor, 3774);
     let temple = r.buildings.iter().find(|b| b.key == "temple").unwrap().kind;
     let plot = PlotId::new(3857);
     assert_eq!(pair["end"]["plots"][3857]["saved_owner"], 7);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         other,
         ProductionItem::District {
             kind: i.holy_site,
@@ -740,7 +736,7 @@ fn gotm_226_joan_grants_a_relic_from_the_capital() {
     let rt = SimRuntime::rebuild(w.state());
     actions::prepare(i, r, w.state(), &rt, actor, unit)
         .unwrap()
-        .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+        .apply(r, i, &mut w, actor, &mut vec![]);
     let s = w.state();
     assert!(s.units().get(unit).is_none());
     let work = s.cities().get(capital).unwrap().works[0];

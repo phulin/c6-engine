@@ -26,8 +26,8 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
     );
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [a, b, c, m, n, bol] = [0, 1, 3, 11, 12, 14].map(PlayerId::new);
     add_minors(&mut w, 14);
     w.player_mut(bol)
@@ -138,7 +138,7 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
     assert_eq!(Value::Array(actual), pair["war_reports"]);
 }
 
-fn add_minors(w: &mut c6_state::WorldMut<'_>, last: u32) {
+fn add_minors(w: &mut crate::WorldMut<'_>, last: u32) {
     let (r, i) = stock_rules();
     for _ in 8..=last {
         w.add_player(Player::new(
@@ -164,8 +164,8 @@ fn gotm_218_opening_preslav_peace_without_contact() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     add_minors(&mut w, 15);
     let [a, preslav] = [0, 15].map(PlayerId::new);
     w.player_mut(preslav)
@@ -217,8 +217,8 @@ fn gotm_218_opening_withdrawing_follower_requests_peace_even_when_attacked_last(
     )
     .unwrap();
     let mut s = opening(&pair, Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     add_minors(&mut w, 14);
     let [a, b, old, challenger, minor, nine, z, m, bol] =
         [0, 2, 5, 6, 8, 9, 11, 12, 14].map(PlayerId::new);
@@ -265,7 +265,7 @@ fn gotm_218_opening_withdrawing_follower_requests_peace_even_when_attacked_last(
     let peace: Vec<_> = w
         .take_progress()
         .filter_map(|delta| match delta {
-            c6_state::Delta::PatronageWar {
+            c6_state::Report::PatronageWar {
                 a,
                 b,
                 declared: false,
@@ -287,8 +287,8 @@ fn gotm_218_opening_seat_nine_breaks_the_tie_and_declares_last() {
     )
     .unwrap();
     let mut s = opening(&pair, Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     add_minors(&mut w, 15);
     let [a, b, c, patron, minor] = [0, 1, 2, 4, 9].map(PlayerId::new);
     let followers = [8, 10, 11, 12, 14, 15].map(PlayerId::new);
@@ -358,8 +358,8 @@ fn gotm_218_opening_blocks_survive_defeat_and_reverse_declarations() {
     )
     .unwrap();
     let mut s = opening(&pair, Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     add_minors(&mut w, 15);
     let [a, one, two, seven, m, dead, preslav] = [0, 1, 2, 7, 12, 13, 15].map(PlayerId::new);
     // Isolate the direct reset and the later reverse declaration. The
@@ -427,8 +427,8 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     add_minors(&mut w, 15);
     let [a, one, two, six, seven, z, m, preslav] = [0, 1, 2, 6, 7, 11, 12, 15].map(PlayerId::new);
     w.set_turn(52);
@@ -449,8 +449,8 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
     w.mark_defeated(z);
     w.reset_wars_on_defeat(z);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(114);
     w.revive(z);
     // Probe a saved donor-only plot. The warrior is a control source.
@@ -482,8 +482,7 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
         let mask = visibility::recipients(r, w.state(), BitMask64::bit(donor.index()));
         assert!(!mask.contains(viewer.index()));
     }
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     assert!(
         w.state()
             .players()
@@ -511,7 +510,7 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
             .discovered
             .contains(site.index())
     );
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     assert!(
         w.state()
             .players()
@@ -525,13 +524,6 @@ fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
 #[test]
 #[ignore = "requires C6_GOTM_218_OPENING with explicit hidden layers"]
 fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
-    fn publish(game: &mut Simulator) {
-        game.runtime
-            .sync_spatial(&game.rules, &game.state, &mut game.deltas);
-        game.publish_sight();
-        game.runtime
-            .sync_spatial(&game.rules, &game.state, &mut game.deltas);
-    }
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
     )
@@ -555,18 +547,17 @@ fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
     let mut state = opening(&pair, Leader::Gitarja);
     let [six, seven] = [6, 7].map(PlayerId::new);
     let [old, new, remote] = [3594, 3671, 327].map(PlotId::new);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(142);
     w.set_met(six, seven);
     // Isolate one sightless explicit contribution and a moving source.
     // The earlier positions and registration dates are control inputs.
     w.retain_detection(&[(seven, remote)]);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     let unit = world::spawn_unit(r, &mut w, six, i.warrior, old, None);
     w.set_emergency_access(six, seven, true);
-    publish(&mut sim);
     let check = |sim: &Simulator, viewer, plot: PlotId, sight, detection| {
         let p = sim.state.players().get(viewer).unwrap();
         assert_eq!(
@@ -579,11 +570,10 @@ fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
     };
     check(&sim, six, remote, false, true);
     check(&sim, seven, old, true, true);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_turn(143);
     w.set_war(seven, six, true);
     w.move_unit(unit, new);
-    publish(&mut sim);
     check(&sim, six, remote, false, true);
     check(&sim, seven, old, false, true);
     check(&sim, seven, new, false, false);
@@ -593,22 +583,19 @@ fn gotm_218_opening_live_detection_across_the_turn_143_declaration() {
     for game in [&mut sim, &mut resumed] {
         // Counterfactual peace, then ordinary grant removal and renewal.
         game.state
-            .world_mut(&mut game.deltas)
+            .world_mut(&mut game.runtime)
             .end_war(seven, six, true);
-        publish(game);
         check(game, seven, new, true, false);
         check(game, seven, old, false, true);
         check(game, six, remote, false, true);
         game.state
-            .world_mut(&mut game.deltas)
+            .world_mut(&mut game.runtime)
             .set_emergency_access(six, seven, false);
-        publish(game);
         check(game, six, remote, false, false);
         check(game, seven, old, false, true);
         game.state
-            .world_mut(&mut game.deltas)
+            .world_mut(&mut game.runtime)
             .set_emergency_access(six, seven, true);
-        publish(game);
         check(game, seven, new, true, true);
         check(game, six, remote, false, true);
     }
@@ -626,27 +613,22 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::Gitarja);
     let [a, one, z] = [0, 1, 11].map(PlayerId::new);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     add_minors(&mut w, 11);
     w.set_turn(111);
     w.begin_war(z, a, WarCause::Suzerain(one));
     w.mark_defeated(z);
     w.reset_wars_on_defeat(z);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    let publish = |g: &mut Simulator| {
-        g.runtime.sync_spatial(&g.rules, &g.state, &mut g.deltas);
-        g.publish_sight();
-        g.runtime.sync_spatial(&g.rules, &g.state, &mut g.deltas);
-    };
+
     let [old, new] = [1808, 1812].map(PlotId::new);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_turn(114);
     w.revive(z);
     // As in the ordinary sight control, the warrior is hypothetical.
     let unit = world::spawn_unit(r, &mut w, z, i.warrior, old, None);
     crate::diplomacy::influence::grant(r, &mut w, a, z, 3);
-    publish(&mut sim);
     let report = |g: &Simulator, plot: PlotId| {
         let p = g.state.players().get(a).unwrap();
         (
@@ -657,17 +639,15 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     assert_eq!(report(&sim, old), (false, false));
     crate::diplomacy::influence::take_suzerainty(
         r,
-        &mut sim.state.world_mut(&mut sim.deltas),
+        &mut sim.state.world_mut(&mut sim.runtime),
         a,
         z,
         &mut Vec::new(),
     );
-    publish(&mut sim);
     assert_eq!(report(&sim, old), (true, false));
     let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     for g in [&mut sim, &mut cold] {
-        g.state.world_mut(&mut g.deltas).move_unit(unit, new);
-        publish(g);
+        g.state.world_mut(&mut g.runtime).move_unit(unit, new);
         assert_eq!(report(g, old), (false, false));
         assert_eq!(report(g, new), (true, true));
         assert!(

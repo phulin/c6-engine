@@ -14,8 +14,7 @@ fn credit(sim: &mut Simulator, city: CityId, production: i32) -> Option<Producti
     let mut state = sim.snapshot();
     let result = economy::credit_production(
         stock_rules().0,
-        &mut state.world_mut(&mut DeltaLog::new()),
-        sim.runtime(),
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
         city,
         production * 100,
     );
@@ -38,7 +37,6 @@ fn repair_price_controls_credit_on_the_following_library() {
             economy::complete_item(
                 r,
                 w,
-                &SimRuntime::rebuild(w.state()),
                 city,
                 ProductionItem::District {
                     kind: i.campus,

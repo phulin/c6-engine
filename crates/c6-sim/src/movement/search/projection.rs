@@ -6,25 +6,23 @@ use crate::movement::StepCost;
 #[derive(Clone, Copy)]
 pub(super) struct Projection<'a> {
     pub origin: PlotId,
-    pub future: bool,
-    pub attack: Option<Attack<'a>>,
+    pub policy: MovementPolicy,
+    pub u: &'a Unit,
+    pub rules: &'a CompiledRules,
+    pub state: &'a GameState,
+    pub runtime: &'a SimRuntime,
+    pub prefer_land: bool,
     pub visible: &'a c6_core::BitSet,
     pub revealed: &'a c6_core::BitSet,
 }
-#[derive(Clone, Copy)]
-pub(super) struct Attack<'a> {
-    pub issued: bool,
-    pub r: &'a CompiledRules,
-    pub state: &'a GameState,
-    pub runtime: &'a SimRuntime,
-    pub u: &'a Unit,
-}
-
-impl Attack<'_> {
+impl Projection<'_> {
+    pub fn can_attack(&self) -> bool {
+        self.policy.attack != AttackPermission::None
+    }
     /// TestAttackInto uses the ordered unit, even if a different member
     /// supplied the formation's ability to attack. A spent attacker can
     /// approach for next turn, but cannot strike with a partner's points.
-    pub fn valid(self, from: Arrival, to: PlotId, refill: Option<Mp>) -> bool {
+    pub fn valid_attack(&self, from: Arrival, to: PlotId, refill: Option<Mp>) -> bool {
         let Some(pool) = from.unit_remaining else {
             return false;
         };
@@ -33,7 +31,12 @@ impl Attack<'_> {
         // crowd a garrison (Standard 43, 68240). Later nodes have
         // already passed the projected stacking check.
         if from.plot == self.u.plot
-            && crate::movement::orders::observed_crowded(self.r, self.state, self.runtime, self.u)
+            && crate::movement::orders::observed_crowded(
+                self.rules,
+                self.state,
+                self.runtime,
+                self.u,
+            )
         {
             return false;
         }
@@ -42,16 +45,17 @@ impl Attack<'_> {
         preview.embarked = from.embarked;
         preview.movement = refill.unwrap_or(pool);
         if refill.is_some() || from.turn > 0 {
-            preview.attacks_remaining = crate::combat::attacks_per_turn(self.r, self.state, self.u);
+            preview.attacks_remaining =
+                crate::combat::attacks_per_turn(self.rules, self.state, self.u);
         }
-        let def = self.r.unit(preview.kind);
+        let def = self.rules.unit(preview.kind);
         // An issued ALLOW_ATTACK can approach a defender. A preview
         // must not advertise this as an available melee attack. The
         // actual shot still requires a separate ranged attack order
         // (Standard seed 45, actions 95156 and 95212).
         let mode = if def.religious_strength > 0 {
             c6_rules::AttackMode::Theological
-        } else if self.issued
+        } else if self.policy.attack == AttackPermission::Issued
             && !def.supports_attack_mode(c6_rules::AttackMode::Melee)
             && def.supports_attack_mode(c6_rules::AttackMode::Ranged)
         {
@@ -65,7 +69,7 @@ impl Attack<'_> {
             crate::combat::Approach::Projected
         };
         crate::combat::prepare_attack_from(
-            self.r,
+            self.rules,
             self.state,
             self.runtime,
             preview.owner,
@@ -101,7 +105,7 @@ impl Projection<'_> {
             return ordinary();
         }
         let district = edge.guarded == Some(true);
-        let theology = self.attack.is_some()
+        let theology = self.can_attack()
             && q.goal == Some(to)
             && profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
             && edge.occupants.foreign_religious();
@@ -110,7 +114,7 @@ impl Projection<'_> {
         }
         // TestAttackInto can fail against an exposed civilian. MoveTo
         // still tries normal entry when IsEnemyAt finds no defender.
-        if self.attack.is_some()
+        if self.can_attack()
             && q.goal == Some(to)
             && !district
             && !theology
@@ -121,8 +125,8 @@ impl Projection<'_> {
         // IsValidLocation with ALLOW_ATTACK still rejects a ranged-
         // dominant member at a defensible site and embarked duels.
         if !(q.planning()
-            || self.future
-            || self.attack.is_some() && q.goal == Some(to) && edge.dir != 6)
+            || self.policy.ignore_future
+            || self.can_attack() && q.goal == Some(to) && edge.dir != 6)
             || !profile.moving_members().any(|m| m.projects_attack)
             || profile.moving_members().any(|m| {
                 district && m.ranged_dominant
@@ -144,6 +148,6 @@ impl Projection<'_> {
         edge.occupants.without_enemy();
         let mut step = profile.step(edge, embarked)?;
         step.triggers_zoc = q.nav.in_control_zone(profile, to, step.next_embarked);
-        Some((step, self.attack.is_none() && !q.planning()))
+        Some((step, !self.can_attack() && !q.planning()))
     }
 }

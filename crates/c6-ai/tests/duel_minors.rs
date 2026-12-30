@@ -8,7 +8,7 @@ use c6_sim::{
     progression::great_people::{Currency, Order},
 };
 use c6_state::{
-    DeltaLog, GameState, PlayerKind,
+    GameState, PlayerKind,
     income::{CENT, TICK},
     quests::Quest,
 };
@@ -183,8 +183,8 @@ fn first_contacts_quests_influence_and_city_bonuses() {
     let i = sim.stock_ids();
     let mut s = sim.snapshot();
     let cost = view(&sim, ROME).technology_cost(i.wheel).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     // This scenario tests expiration on research and fulfillment on
     // patronage. Only these two objectives change after the real meetings.
     rounds::assign(&mut w, ROME, AYUTTHAYA, Quest::Eureka(i.wheel));
@@ -269,8 +269,8 @@ fn bologna_doubles_the_library_scientist_point_at_three_envoys() {
         }),
     );
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.add_city_building(view(&sim, QIN).player().capital, sim.stock_ids().library);
     w.set_met(QIN, bologna);
     w.add_envoys(QIN, bologna, 2);
@@ -300,8 +300,8 @@ fn mohenjo_daro_grants_coastal_rome_fresh_water_housing_at_three_envoys() {
     step(&mut sim, 606);
     assert_eq!(view(&sim, ROME).effective_envoys(mohenjo), Some(1));
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(ROME).unwrap().set_envoys_available(2);
     let mut sim = restore(&s);
     let housing = |sim: &Simulator| {
@@ -321,9 +321,9 @@ fn recalled_information_and_war() {
         .remembered_city_state_centers(ZANZIBAR)
         .next()
         .unwrap();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     let mut s = sim.snapshot();
-    s.world_mut(&mut log).transfer_city(city, ROME);
+    s.world_mut(&mut context).transfer_city(city, ROME);
     let changed = restore(&s);
     assert_eq!(
         view(&changed, QIN)
@@ -347,8 +347,8 @@ fn recalled_information_and_war() {
 fn fogged_post_levy_expiry_and_rival_takeover() {
     let sim = opening();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     // Stage Rome on the hill where Qin met Zanzibar. Recompute actual
     // contact, without touching diplomacy or filling the quest log.
     let warrior = |id| {
@@ -362,8 +362,7 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     w.move_unit(warrior(ROME), PlotId::new(541));
     w.player_mut(QIN).unwrap().set_governor_titles(1);
     w.player_mut(ROME).unwrap().set_envoys_available(4);
-    let mut runtime = c6_sim::SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(sim.rules(), &mut w, &mut runtime);
+    c6_sim::visibility::refresh_all(sim.rules(), &mut w);
     let mut sim = restore(&s);
     assert_eq!(view(&sim, ROME).effective_envoys(ZANZIBAR), Some(0));
     assert!(view(&sim, ROME).city_state_quest(ZANZIBAR).is_some());
@@ -393,12 +392,12 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     let levy = Command::Diplomacy(DiplomacyOrder::Levy {
         city_state: ZANZIBAR,
     });
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .player_mut(QIN)
         .unwrap()
         .set_gold(cost);
     assert!(restore(&s).validate(QIN, &levy).is_err());
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .player_mut(QIN)
         .unwrap()
         .set_gold_precise(cost * CENT + TICK);
@@ -424,7 +423,7 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     };
     // The last tick belongs to the provider, after Ayutthaya's turn.
     let mut end = sim.snapshot();
-    end.world_mut(&mut log).set_turn(army.expires);
+    end.world_mut(&mut context).set_turn(army.expires);
     let mut expiration = restore(&end);
     until(&mut expiration, AYUTTHAYA);
     assert_eq!(expiration.state().diplomacy().levies().len(), 1);
@@ -457,8 +456,8 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
         &[Leader::Trajan, Leader::QinShiHuang],
     );
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     // Put the same patrols one step before contact while Zanzibar still
     // has its starting Settler. The visibility survey is a one-time event.
     for (a, to) in [(ZANZIBAR, 498), (QIN, 540)] {
@@ -469,8 +468,7 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
             .0;
         w.move_unit(unit, PlotId::new(to));
     }
-    let mut runtime = c6_sim::SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(sim.rules(), &mut w, &mut runtime);
+    c6_sim::visibility::refresh_all(sim.rules(), &mut w);
     let mut sim = restore(&s);
     until(&mut sim, QIN);
     assert!(!view(&sim, QIN).has_met(ZANZIBAR));

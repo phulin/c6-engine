@@ -10,8 +10,8 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
     let pair: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, ids) = stock_rules();
     let mut state = load_map(&pair, "end", Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let p = PlotId::new;
     w.set_turn(147);
@@ -79,13 +79,8 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     // A checkpoint already includes current sight, including Builder 58.
     // Initialize that layer explicitly for this partial reconstruction.
-    visibility::refresh_all(
-        r,
-        &mut sim.state.world_mut(&mut sim.deltas),
-        &mut sim.runtime,
-    );
-    sim.runtime
-        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
+    visibility::refresh_all(r, &mut sim.state.world_mut(&mut sim.runtime));
+
     assert!(
         sim.state()
             .players()
@@ -139,8 +134,8 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
 fn human_move_rechecks_the_destination_after_tactical_orders() {
     let (r, ids) = stock_rules();
     let (mut state, actor, other) = human_seats();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let p = PlotId::new;
     for (owner, at) in [(actor, 27), (other, 69)] {
         crate::lifecycle::apply_found_city(
@@ -190,8 +185,8 @@ fn closing_move_uses_a_new_hill_road_only_after_the_traders_slot() {
     let p = PlotId::new;
     for trader_first in [false, true] {
         let (mut state, actor, other) = human_seats();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_turn(2);
         crate::lifecycle::apply_found_city(
             r,
@@ -239,13 +234,8 @@ fn closing_move_uses_a_new_hill_road_only_after_the_traders_slot() {
             };
         });
         let mut sim = Simulator::from_snapshot(state);
-        visibility::refresh_all(
-            r,
-            &mut sim.state.world_mut(&mut sim.deltas),
-            &mut sim.runtime,
-        );
-        sim.runtime
-            .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
+        visibility::refresh_all(r, &mut sim.state.world_mut(&mut sim.runtime));
+
         sim.execute(actor, Command::ForceEndTurn).unwrap();
         assert_eq!(sim.state().units().get(trader).unwrap().plot, p(40));
         assert_eq!(
@@ -268,8 +258,8 @@ fn human_seats() -> (GameState, PlayerId, PlayerId) {
         Board::new(12, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [actor, other] = [(); 2].map(|_| {
         w.add_player(Player::new(
             PlayerId::NONE,

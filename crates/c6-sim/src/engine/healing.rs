@@ -75,7 +75,7 @@ fn religious(r: &CompiledRules, s: &GameState, u: &Unit) -> i16 {
                 return None;
             }
             let mut ctx = EvalContext::for_city(city.owner, district.city);
-            ctx.plot = Some(plot);
+            ctx.plot.id = Some(plot);
             // Holy Waters attaches to each eligible Holy Site and affects all
             // religious units nearby. The district base rate only helps its owner.
             aura += modifiers::sum_i32(r, s, TargetKind::City, Channel::Healing, &ctx);

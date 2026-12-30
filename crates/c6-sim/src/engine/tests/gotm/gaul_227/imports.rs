@@ -9,8 +9,8 @@ fn gotm_227_imported_resources() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut cities = Vec::new();
     let mut continents = Vec::new();
     for c in pair["cities"].as_array().unwrap() {
@@ -290,11 +290,10 @@ fn gotm_227_imported_resources() {
     assert_eq!(history["Population"]["220"], 12);
     w.set_turn(221);
     w.edit_city(id, |c| c.population = 12);
-    let rt = SimRuntime::rebuild(w.state());
     let mut opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
     opening.food_q8 = i64::from(num(&history["Food"]["220"])) * 256;
-    let step = economy::settle_opening(r, &mut w, &rt, id, opening).unwrap();
+    let step = economy::settle_opening(r, &mut w, id, opening).unwrap();
     assert_eq!(step.food_change_q8, 22 * 172);
     assert_eq!(
         w.state().cities().get(id).unwrap().growth_notices.housing,
@@ -313,8 +312,8 @@ fn bonus_import_reallocates_existing_luxuries_without_granting_an_amenity() {
         Board::new(40, 6, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -520,7 +519,7 @@ fn closing_amenities(pair: &Value, w: &mut WorldMut<'_>, cities: &[(u32, c6_core
 
 #[test]
 fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
-    use c6_state::delta::GrowthWarning::*;
+    use c6_state::reports::GrowthWarning::*;
     let (r, i) = stock_rules();
     let mut s = GameState::new(
         1,
@@ -529,8 +528,8 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
         Board::new(10, 10, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -555,7 +554,6 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
         c.population = 8;
         c.culture_stored = 999;
     });
-    let rt = SimRuntime::rebuild(w.state());
     for (t, food, expected) in [
         (19, 15, vec![Starvation, Housing, Amenities]),
         (20, 14, vec![FoodFocus]),
@@ -563,15 +561,15 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
         (29, 13, vec![Starvation, Housing, Amenities]),
         (30, 14, vec![FoodFocus]),
     ] {
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_turn(t);
         let mut y =
             economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
         y.food_q8 = food * 256;
-        economy::settle_opening(r, &mut w, &rt, id, y).unwrap();
+        economy::settle_opening(r, &mut w, id, y).unwrap();
         let mut events = Vec::new();
-        crate::engine::turn::income::report_city_changes(&log, &mut events);
+        crate::engine::turn::income::report_city_changes(&context.reports().cities, &mut events);
         if t == 19 {
             // Reassigning jobs can itself send plot reports before the
             // population signal. Border expansion follows all warnings.
@@ -587,7 +585,7 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
             assert!(
                 events[warning + 3..].iter().any(|e| {
                     matches!(e, GameEvent::CityPlot(row)
-                    if row.change == c6_state::delta::CityPlotChange::Acquired)
+                    if row.change == c6_state::reports::CityPlotChange::Acquired)
                 }),
                 "{events:?}"
             );
@@ -614,8 +612,8 @@ fn gotm_227_cardiff_rechecks_harbor_loads() {
     let data = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&data, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let _ = minor(&mut w, CityState::Granada);
     let cardiff = minor(&mut w, CityState::Cardiff);
     assert_eq!(cardiff.index(), 9);
@@ -713,8 +711,8 @@ fn strategic_accounts(
 ) {
     use economy::stockpile;
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let records = &pair["strategic_accounts"];
     let kinds: Vec<_> = r
         .resources
@@ -735,11 +733,9 @@ fn strategic_accounts(
         let plot = PlotId::new(n as u32);
         w.transfer_territory(city, plot);
         if p["strategic_campus"] == true {
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 &mut w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind: i.campus,

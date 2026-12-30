@@ -1,9 +1,10 @@
 //! Temporary command of a city-state army. Only current replacements of the
 //! original cohort return when control ends.
+use crate::WorldMut;
 use crate::movement::ownership::{Source, change};
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{CompiledRules, FormationClass};
-use c6_state::{GameState, PlayerKind, WorldMut, diplomacy::Levy};
+use c6_state::{GameState, PlayerKind, diplomacy::Levy};
 
 fn troops<'a>(
     rules: &'a CompiledRules,

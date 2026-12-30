@@ -249,7 +249,7 @@ pub(super) fn scan<const ORDERED: bool>(
 mod tests {
     use super::*;
     use c6_core::{BitSet, EntityId};
-    use c6_state::{DeltaLog, GameState};
+    use c6_state::GameState;
     #[test]
     fn open_rings_match_disks_on_edges_and_seams() {
         for (w, wrap) in [(13, false), (13, true), (6, true)] {
@@ -275,7 +275,7 @@ mod tests {
     fn sight_does_not_bend_around_a_mountain() {
         let mut s = GameState::new(0, 0, 10, Board::new(13, 11, false, Terrain::Grassland), 0);
         let p = |x: u32| PlotId::new(5 * 13 + x);
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut crate::SimRuntime::setup())
             .set_terrain(p(6), Terrain::Mountain, false);
         let mut seen = BitSet::new(143);
         super::super::visit_sight(s.board(), p(5), 5, |i, _| {

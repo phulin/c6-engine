@@ -127,8 +127,8 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
     let start = runner.sim.state().turn();
     runner.run_until(start).unwrap();
     let mut state = runner.sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let cap = w.state().players().get(B).unwrap().capital;
     let center = w.state().cities().get(cap).unwrap().plot;
     let b = w.state().board();
@@ -153,8 +153,7 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
     w.player_mut(A).unwrap().insert_tech(ids.iron_working);
     w.edit_city(city, |c| c.loyalty = 1);
     w.edit_city(cap, |c| c.population = 30);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     let mut run = MatchRunner::new(
         Simulator::from_snapshot(state).with_runtime_verification(true),
         policies(),
@@ -380,8 +379,8 @@ fn only_the_last_primary_arrival_can_trigger_the_independent_city_pillage_respon
             (home, target)
         });
         let mut saved = restore(&sim).snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = saved.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = saved.world_mut(&mut context);
         w.damage_improvement_with_rules(r, plot(9));
         let incident = w
             .state()

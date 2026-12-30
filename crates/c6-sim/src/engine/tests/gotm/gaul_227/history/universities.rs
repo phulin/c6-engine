@@ -144,8 +144,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                 );
                 credits::production(&mut opening, history[0], t, 38);
                 assert_eq!(opening.food_q8, 27 * 256);
-                let rt = SimRuntime::rebuild(w.state());
-                let step = economy::settle_opening(r, w, &rt, capital, opening).unwrap();
+                let step = economy::settle_opening(r, w, capital, opening).unwrap();
                 assert_eq!(step.food_change_q8, 9 * 345);
                 assert!(
                     w.state()
@@ -284,8 +283,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
             // 15% of production with the fraction truncated in Q8.
             opening.production_q8 = 22 * 256 * 120 / 100;
             opening.overflow_cap_q8 = opening.production_q8;
-            let rt = SimRuntime::rebuild(w.state());
-            let step = economy::settle_opening(r, w, &rt, third, opening).unwrap();
+            let step = economy::settle_opening(r, w, third, opening).unwrap();
             assert!(step.completed.is_none());
             assert_eq!(
                 w.state().cities().get(third).unwrap().project_yields_q8

@@ -15,11 +15,9 @@ fn building(key: &str) -> BuildingKind {
 
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
     let (r, _) = stock_rules();
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         w,
-        &rt,
         city,
         District {
             kind,
@@ -84,7 +82,7 @@ fn pearl_of_the_danube_uses_the_shared_river_edge_and_remembers_an_unfunded_site
         assert_eq!(credit(&mut sim, city, 9000 - expected), Some(item));
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .pillage_building(city, i.library);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         set(&mut sim, city, RepairBuilding(i.library));
@@ -307,8 +305,8 @@ fn workshop_of_the_world_requires_power_at_the_source_and_does_not_duplicate_reg
         assert_eq!(economy::city_net_amenities(r, w.state(), neighbor), 0);
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let neighbor = w.state().players().get(A).unwrap().cities[1];
     let yields = |s: &GameState| [host, neighbor].map(|id| economy::city_yields(r, s, id));
     let compare = |w: &mut WorldMut<'_>, expected: [Yields; 2]| {

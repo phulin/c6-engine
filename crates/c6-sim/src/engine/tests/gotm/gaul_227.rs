@@ -1,8 +1,8 @@
 //! Controlled checks of the two Game 227 snapshots and intervening city reports.
 use super::*;
+use crate::WorldMut;
 use crate::{SimRuntime, economy, progression::culture};
 use c6_rules::{CityState, Era};
-use c6_state::WorldMut;
 
 mod accessions;
 mod actions;
@@ -84,13 +84,12 @@ fn campus_forecast(
             "factor {factor}"
         );
         let mut trial = s.clone();
-        let mut log = DeltaLog::new();
-        let mut w = trial.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = trial.world_mut(&mut context);
         order(&mut w, id, item);
-        let rt = SimRuntime::rebuild(w.state());
         for t in 1..=turns {
             assert_eq!(
-                economy::credit_production(r, &mut w, &rt, id, credit),
+                economy::credit_production(r, &mut w, id, credit),
                 (t == turns).then_some(item),
                 "factor {factor}, credit {t}"
             );
@@ -108,8 +107,8 @@ fn district_forecast_uses_the_optional_factor_once() {
         Board::new(10, 10, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let owner = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -141,8 +140,7 @@ fn district_forecast_uses_the_optional_factor_once() {
         plot: site,
     };
     order(&mut w, id, item);
-    let rt = SimRuntime::rebuild(w.state());
-    assert_eq!(economy::credit_production(r, &mut w, &rt, id, 1500), None);
+    assert_eq!(economy::credit_production(r, &mut w, id, 1500), None);
     w.player_mut(owner).unwrap().insert_tech(i.mining);
     let check = |s: &GameState| {
         let city = s.cities().get(id).unwrap();
@@ -191,8 +189,8 @@ fn gotm_227_opening() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let leader = r.leader(Some(Leader::Ambiorix)).unwrap();
     crate::traits::initialize(r, &mut w, A, leader);
     let faith = minor(&mut w, CityState::Jerusalem);
@@ -239,8 +237,8 @@ fn gotm_227_opening() {
     // assignment evident in the yields. Neither branch issues worker orders.
     for supply_jade in [false, true] {
         let mut replay = founded.clone();
-        let mut log = DeltaLog::new();
-        let mut w = replay.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = replay.world_mut(&mut context);
         let mut others = vec![];
         let last = if supply_jade { 46 } else { 28 };
         for turn in 5..=last {
@@ -357,8 +355,7 @@ fn gotm_227_opening() {
                 w.advance_governors(A);
             }
             economy::allocate_luxuries(r, &mut w, A);
-            let rt = SimRuntime::rebuild(w.state());
-            let item = economy::settle_city_activation(r, &mut w, &rt, id);
+            let item = economy::settle_city_activation(r, &mut w, id);
             if turn == 19 {
                 let notices = w.state().cities().get(id).unwrap().growth_notices;
                 assert_eq!(
@@ -394,7 +391,7 @@ fn gotm_227_opening() {
                 if turn == num(&record["founded"]) + 1 {
                     order(&mut w, other, monument);
                 }
-                let item = economy::settle_city_activation(r, &mut w, &rt, other);
+                let item = economy::settle_city_activation(r, &mut w, other);
                 assert_eq!(
                     item,
                     (turn == 46 && record["plot"] == 3338).then_some(monument)
@@ -470,16 +467,18 @@ fn gotm_227_opening() {
                 _ => {}
             }
         }
-        let warnings = log
-            .entries()
+        let warnings = context
+            .reports()
+            .cities
+            .as_slice()
             .iter()
             .filter(|e| {
-                matches!(e, c6_state::Delta::CityGrowth(row)
-                if row.city == id && row.warning == c6_state::delta::GrowthWarning::Amenities)
+                matches!(e, c6_state::Report::CityGrowth(row)
+                if row.city == id && row.warning == c6_state::reports::GrowthWarning::Amenities)
             })
             .count();
         assert_eq!(warnings, 1);
-        let w = replay.world_mut(&mut log);
+        let w = replay.world_mut(&mut context);
         let current = w.state().cities().get(id).unwrap();
         assert_eq!(current.population, 5);
         if supply_jade {
@@ -539,8 +538,8 @@ fn gotm_227_impassable_border_yields() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = pair["cities"]
         .as_array()
         .unwrap()
@@ -575,8 +574,8 @@ fn gotm_227_final_tourism() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let cardiff = minor(&mut w, CityState::Cardiff);
     w.add_envoys(A, cardiff, 3);
     assert_eq!(

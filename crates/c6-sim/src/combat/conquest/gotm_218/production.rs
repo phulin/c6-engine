@@ -1,7 +1,8 @@
 //! The only empty submitted queue retains the Water Park as previous
 //! production. Its exact turn and the pre-completion credit are controls.
 use super::*;
-use c6_state::{PreviousProduction as Previous, ProductionItem as Item, ProductionOrder, WorldMut};
+use crate::WorldMut;
+use c6_state::{PreviousProduction as Previous, ProductionItem as Item, ProductionOrder};
 
 fn enqueue(w: &mut WorldMut<'_>, city: c6_core::CityId, item: Item) {
     let (r, _) = stock_rules();
@@ -58,8 +59,8 @@ fn gotm_218_water_park_after_tax_and_before_growth() {
         .unwrap()
         .kind;
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(owner);
     w.set_turn(147);
     let id = lifecycle::apply_found_city(
@@ -90,10 +91,7 @@ fn gotm_218_water_park_after_tax_and_before_growth() {
         w.state().cities().get(id).unwrap().previous_production,
         None
     );
-    assert_eq!(
-        economy::settle_city_activation(r, &mut w, &rt, id),
-        Some(item)
-    );
+    assert_eq!(economy::settle_city_activation(r, &mut w, id), Some(item));
     assert_eq!(economy::city_net_amenities(r, w.state(), id), before + 1);
     let c = w.state().cities().get(id).unwrap();
     assert!(c.queue.is_empty());
@@ -103,7 +101,7 @@ fn gotm_218_water_park_after_tax_and_before_growth() {
         100
     );
     let mut restored: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-    let mut w = restored.world_mut(&mut log);
+    let mut w = restored.world_mut(&mut context);
     let district = w.state().board().district(plot).unwrap();
     w.damage_district(r, district);
     assert_eq!(
@@ -117,9 +115,8 @@ fn gotm_218_water_park_after_tax_and_before_growth() {
         None
     );
     let cost = w.state().cities().get(id).unwrap().queue[0].cost;
-    let rt = SimRuntime::rebuild(w.state());
     assert_eq!(
-        economy::credit_production(r, &mut w, &rt, id, cost),
+        economy::credit_production(r, &mut w, id, cost),
         Some(repair)
     );
     assert_eq!(
@@ -133,8 +130,8 @@ fn gotm_218_previous_production_persists_through_successor_and_purchase() {
     let (r, ids) = stock_rules();
     let owner = PlayerId::new(0);
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(owner);
     let id = lifecycle::apply_found_city(
         r,
@@ -150,8 +147,7 @@ fn gotm_218_previous_production_persists_through_successor_and_purchase() {
     let granary = Item::Building(ids.granary);
     enqueue(&mut w, id, monument);
     enqueue(&mut w, id, granary);
-    let rt = SimRuntime::rebuild(w.state());
-    let credit = |w: &mut WorldMut<'_>, gain| economy::credit_production(r, w, &rt, id, gain);
+    let credit = |w: &mut WorldMut<'_>, gain| economy::credit_production(r, w, id, gain);
     assert_eq!(
         credit(&mut w, r.building(ids.monument).cost * 100),
         Some(monument)
@@ -162,7 +158,7 @@ fn gotm_218_previous_production_persists_through_successor_and_purchase() {
         previous
     );
     assert_eq!(credit(&mut w, 100), None);
-    economy::purchase(r, &mut w, &rt, id, granary);
+    economy::purchase(r, &mut w, id, granary);
     assert!(w.state().cities().get(id).unwrap().queue.is_empty());
     assert_eq!(
         w.state().cities().get(id).unwrap().previous_production,
@@ -182,8 +178,8 @@ fn gotm_218_builder_production_after_ilkum_and_public_works() {
     let (r, i) = stock_rules();
     let owner = PlayerId::new(0);
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let home = lifecycle::apply_found_city(
         r,
         i,
@@ -213,8 +209,7 @@ fn gotm_218_builder_production_after_ilkum_and_public_works() {
     p.active_policies_mut().push(public.kind);
     // A government change clears the old slot even if it can restore it.
     let credit = |w: &mut WorldMut<'_>, expected| {
-        let rt = SimRuntime::rebuild(w.state());
-        economy::credit_production(r, w, &rt, home, 100);
+        economy::credit_production(r, w, home, 100);
         let order = w
             .state()
             .cities()
@@ -242,11 +237,11 @@ fn gotm_218_builder_production_after_ilkum_and_public_works() {
     credit(&mut w, 331 + 254);
     // Independent branch: remove the second card without restoring it.
     let mut s: GameState = serde_json::from_slice(&branch).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     government::retract_policy_modifiers(r, &mut w, owner, public.kind);
     w.player_mut(owner).unwrap().remove_policy(0);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let p = w.state().players().get(owner).unwrap();
     for unit in &r.units {
         assert_eq!(
@@ -280,8 +275,8 @@ fn gotm_218_builder_inventory_across_pyramids_transfer() {
     assert_eq!(pair["totals"]["UnitsTrainedByType"]["UNIT_BUILDER"], 55);
     let (r, i) = stock_rules();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [a, b, source] = [0, 2, 6].map(PlayerId::new);
     for _ in 2..=6 {
         w.add_player(Player::new(

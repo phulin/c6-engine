@@ -55,8 +55,8 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let iz = district(&mut w, home, i.industrial_zone);
     let site = w.state().districts().get(iz).unwrap().plot;
     let other = found(&mut w, site, 5);
@@ -101,7 +101,7 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     let factory = RepairBuilding(i.factory);
     let market = RepairBuilding(i.market);
     let mut s = orders(s, &[(home, factory), (other, market)]);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(CHINA).unwrap();
     p.set_gold(0);
     p.strategic_stock_mut()[i.coal.index()] = 3;
@@ -109,7 +109,7 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     drop(p);
     let mut solvent = s.clone();
     solvent
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .player_mut(CHINA)
         .unwrap()
         .set_gold(100000);
@@ -150,7 +150,7 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     assert!(second.military_shortages.contains(i.oil.index()));
     next(&mut sim);
     let mut s = sim.snapshot();
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .player_mut(CHINA)
         .unwrap()
         .set_gold(10000);
@@ -168,8 +168,8 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
     let (_, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let turn = w.state().turn();
     w.set_met(ROME, CHINA);
     w.player_mut(ROME)
@@ -245,8 +245,8 @@ fn restoration_keeps_god_king_slotted_without_faith_after_taxable_upkeep() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(home).unwrap().plot;
     spawn_unit(r, &mut w, CHINA, i.archer, center, None);
     let turn = w.state().turn();
@@ -284,8 +284,8 @@ fn mobilization_expires_conscription_after_charging_the_discounted_corps() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(home).unwrap().plot;
     let archer = spawn_unit(r, &mut w, CHINA, i.archer, center, None);
     w.edit_unit(archer, |u| u.formation = c6_rules::MilitaryFormation::Corps);
@@ -309,8 +309,8 @@ fn opening_god_king_credits_faith_after_tax_on_civic_completion() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let cost = crate::progression::civic_cost(&s, r.civic(i.c_code_of_laws));
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(CHINA).unwrap();
     p.set_current_civic(Some(i.c_code_of_laws));
     p.set_culture_overflow(cost);
@@ -339,8 +339,8 @@ fn opening_government_rebuilds_slots_before_faith_and_city_growth() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let cost = crate::progression::civic_cost(&s, r.civic(i.c_political_philosophy));
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(2);
     let mut p = w.player_mut(CHINA).unwrap();
     p.insert_civic(i.c_code_of_laws);
@@ -373,8 +373,8 @@ fn opening_policy_waits_for_a_district_inspiration_before_the_next_city() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let origin = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, origin, 5);
     let cost = crate::progression::civic_cost(w.state(), r.civic(i.c_state_workforce));
@@ -393,7 +393,7 @@ fn opening_policy_waits_for_a_district_inspiration_before_the_next_city() {
             .find(|item| matches!(item,District{kind,..} if *kind==i.campus))
             .unwrap();
     let mut s = orders(s, &[(home, campus), (other, Unit(i.builder))]);
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .edit_city(other, |c| c.queue[0].progress = 0);
     assert!(crate::progression::policy_unlock_cost(r, &s, CHINA) > 0);
     let activate = |change| {
@@ -429,8 +429,8 @@ fn growth_can_unlock_policies_without_finishing_production() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let origin = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, origin, 5);
     // The capital's new citizen brings the empire to six.
@@ -448,7 +448,7 @@ fn growth_can_unlock_policies_without_finishing_production() {
     policy(&mut w, "urban_planning");
     let mut s = orders(s, &[(home, Unit(i.builder)), (other, Unit(i.builder))]);
     for city in [home, other] {
-        s.world_mut(&mut log)
+        s.world_mut(&mut context)
             .edit_city(city, |c| c.queue[0].progress = 0);
     }
     let activate = |change| {

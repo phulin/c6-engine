@@ -16,8 +16,8 @@ fn observe(w: &mut WorldMut<'_>, origin: CityId, port: CityId) -> trade::Foreign
 fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes() {
     let (r, ids) = stock_rules();
     let (mut s, origin, port, inland, trader) = crossing();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     unlock(&mut w);
     // Leave exactly two duplicate luxuries and one strategic in the port.
     for p in w.state().cities().get(port).unwrap().territory.clone() {
@@ -50,7 +50,7 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
         Yields::whole(0, 0, 7, 1, 1, 0)
     );
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.player_mut(ROME).unwrap().active_policies_mut().clear();
     policy(&mut w, ROME, "trade_confederation");
     let revised = refreshed.offer(r, w.state(), ROME, &[]).unwrap();
@@ -65,8 +65,8 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
 fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_post() {
     let (r, _) = stock_rules();
     let (mut s, origin, port, _, trader) = crossing();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     unlock(&mut w);
     policy(&mut w, ROME, "wisselbanken");
     let start = w.state().turn();
@@ -88,7 +88,7 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
     send(&mut sim, trader, port);
     let mut s = sim.snapshot();
     for step in 2..=34 {
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         w.set_turn(start + step - 1);
         crate::diplomacy::deals::settle(&mut w, &mut vec![]);
         trade::settle_routes(r, &mut w, ROME);
@@ -123,11 +123,10 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
         }
     }
     let mut s = checkpoint(&s).snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(start + 34);
     w.edit_unit(trader, |u| u.movement = u.movement_start);
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     let mut sim = checkpoint(w.state());
     send(&mut sim, trader, port);
     assert_eq!(
@@ -157,8 +156,8 @@ fn center_resurvey_retires_old_terms_and_post_without_peeking_through_fog() {
     let r = stock_rules().0;
     for visible in [false, true] {
         let (mut s, origin, port, inland, _) = crossing();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         unlock(&mut w);
         trade::establish_post(r, &mut w, ROME, port);
         let market = observe(&mut w, origin, port);
@@ -222,8 +221,8 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
     use c6_rules::{Age, Dedication};
     let (r, ids) = stock_rules();
     let (mut s, origin, port, _, _) = crossing();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     unlock(&mut w);
     let market = observe(&mut w, origin, port);
     let ordinary = market.offer(r, w.state(), ROME, &[]).unwrap();

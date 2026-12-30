@@ -374,7 +374,7 @@ impl Board {
 
     /// Annexation rebuilds capturable improvements for the new owner,
     /// clearing pillage only when the builder changes.
-    pub(crate) fn annex(&mut self, p: PlotId, owner: PlayerId, log: &mut crate::DeltaLog) {
+    pub(crate) fn annex(&mut self, p: PlotId, owner: PlayerId) {
         let i = p.index();
         self.outside_improvements.retain(|&id| id != p);
         self.owner[i] = owner;
@@ -383,13 +383,12 @@ impl Board {
         {
             // AnnexPlot removes and reconstructs a foreign improvement.
             // Even an intact tunnel loses and regains its portal links.
-            let site = crate::delta::SightImprovement::read(self, p);
+
             let kind = self.improvement(p);
             self.clear_improvement(p);
             self.record_mountain_transition(p, kind);
             self.improvement[i] = kind.unwrap_or(ImprovementKind::NONE);
             self.assign_improvement(p, owner);
-            log.improvement_change(self, p, site);
         }
     }
 

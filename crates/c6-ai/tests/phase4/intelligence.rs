@@ -54,7 +54,7 @@ fn snapshot_is_private_and_unmet_participants_stay_redacted_after_meeting() {
         assert!(view(&sim, p).gossip_reports().is_empty());
     }
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new()).set_met(A, C);
+    s.world_mut(&mut c6_sim::SimRuntime::setup()).set_met(A, C);
     assert_eq!(
         view(&Simulator::from_snapshot(s), A).gossip_reports(),
         &[news]
@@ -67,7 +67,7 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
     sim.execute(A, Command::EndTurn).unwrap();
     assert_eq!(view(&sim, A).gossip_contact(B).unwrap().level, 0);
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .insert_tech(stock_rules().1.printing);
@@ -158,8 +158,8 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     use c6_state::espionage::{Assignment, Mission as Operation, Station};
     let (mut sim, city) = crate::espionage::training();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(A).unwrap().set_leader(Some(Leader::Catherine));
     w.player_mut(A)
         .unwrap()
@@ -194,8 +194,8 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     );
     let spy = v.player().espionage.spies[0].unwrap().citizen.unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let home = w.state().players().get(A).unwrap().capital;
     w.edit_city(home, |c| {
         c.queue.push(c6_state::ProductionOrder {
@@ -249,7 +249,6 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
         economy::complete_item(
             r,
             w,
-            &SimRuntime::rebuild(w.state()),
             city,
             ProductionItem::District {
                 kind: ids.industrial_zone,
@@ -273,7 +272,7 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
     );
     assert!(sim.execute(C, Command::Espionage(order(wrong))).is_err());
     let mut cap = sim.snapshot();
-    cap.world_mut(&mut DeltaLog::new())
+    cap.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_spies(C, |s| s[0].as_mut().unwrap().rank = 3);
     // ESPIONAGE_MAX_LEVEL gates new mission awards in LevelUpSpy. An
     // external XP grant can still supply a valid offer at this rank.
@@ -291,8 +290,8 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
                 .unwrap();
         }
         let mut state = branch.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let city = w.state().players().get(B).unwrap().capital;
         w.edit_spies(C, |spies| {
             let spy = spies[0].as_mut().unwrap();
@@ -355,7 +354,7 @@ fn unchanged_sources_skip_draws_and_lost_contact_levels_reuse_the_least_named_po
     assert_eq!(sim.state().intelligence().usage(A).iter().sum::<u32>(), 1);
     let mut state = reload(&sim, A, 3).snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_representation(A, B, Representation::None);
     let mut rng = state.rng().gameplay;
     let index = rng.below(39) as usize;

@@ -205,7 +205,7 @@ fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
     assert!(sim.validate(C, &request(vec![])).is_err());
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_tribe(t, |t| t.boldness = 10);
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let before = sim.snapshot();
@@ -267,8 +267,8 @@ fn target_transfer_cancels_sightings_deliveries_and_musters_but_keeps_other_targ
         (first, second)
     });
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    s.world_mut(&mut log).transfer_city(first, B);
+    let mut context = c6_sim::SimRuntime::setup();
+    s.world_mut(&mut context).transfer_city(first, B);
     let t = &s.tribes()[0];
     assert!(t.report.is_none() && t.muster.is_none());
     // Cancelled records keep their LIFO position until OnTurnActivate.
@@ -276,16 +276,14 @@ fn target_transfer_cancels_sightings_deliveries_and_musters_but_keeps_other_targ
         t.delivered.iter().map(|r| r.city).collect::<Vec<_>>(),
         [CityId::NONE, second, CityId::NONE]
     );
-    s.world_mut(&mut log).remove_city(second);
+    s.world_mut(&mut context).remove_city(second);
     assert!(s.tribes()[0].delivered.iter().all(|r| r.city.is_none()));
 }
 
 fn resume(mut state: GameState) -> Simulator {
-    let mut rt = SimRuntime::rebuild(&state);
     c6_sim::visibility::refresh_all(
         stock_rules().0,
-        &mut state.world_mut(&mut DeltaLog::new()),
-        &mut rt,
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
     );
     Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap())
         .with_runtime_verification(true)
@@ -373,15 +371,15 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
     let return_order = Command::Raid(RaidOrder::ReturnRaid { tribe: id });
     assert!(sim.validate(C, &return_order).is_err());
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(2);
     w.move_unit(members[0], plot(12));
     // A single returning member is short of a strict majority.
     sim = resume(s);
     assert!(sim.validate(C, &return_order).is_err());
     let mut s = sim.snapshot();
-    s.world_mut(&mut log).move_unit(members[1], plot(8));
+    s.world_mut(&mut context).move_unit(members[1], plot(8));
     // The second member is five from the camp, but only four from the first.
     sim = resume(s);
     assert_eq!(choose(&sim, &mut driver), return_order);
@@ -392,7 +390,7 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
     assert_eq!(t.raided[0].city, city);
     assert!(t.raid_target(2).is_none());
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(3);
     w.edit_tribe(id, |t| t.boldness = 25);
     for uid in members {
@@ -445,8 +443,8 @@ fn losing_the_last_member_cancels_the_force_and_preserves_waiting_reports() {
     .unwrap();
     let mut s = sim.snapshot();
     assert!(s.tribes()[0].raid_target(2).is_none());
-    let mut log = DeltaLog::new();
-    s.world_mut(&mut log).remove_unit(u);
+    let mut context = c6_sim::SimRuntime::setup();
+    s.world_mut(&mut context).remove_unit(u);
     assert!(s.tribes()[0].expedition.is_none());
     assert!(s.tribes()[0].raid_target(2).is_some());
 }
@@ -490,15 +488,15 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
         assert!(sim.state() == &before);
     }
     let mut s = before;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     // Time spent on the approach does not run down the pillage timer.
     w.set_turn(20);
     w.edit_tribe(id, |t| t.raid_score = 10);
     sim = resume(s);
     assert!(sim.validate(C, &recall).is_err());
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.edit_tribe(id, |t| t.raid_score = 0);
     w.move_unit(u, plot(7));
     // Reaching the ring with zero movement is not an early arrival.
@@ -506,13 +504,13 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
     sim = resume(s);
     assert!(sim.validate(C, &arrival).is_err());
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.move_unit(u, plot(6));
     w.edit_unit(u, |u| u.movement = MovementPoints::ONE);
     sim = resume(s);
     assert!(sim.validate(C, &arrival).is_err());
     let mut s = sim.snapshot();
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .edit_unit(u, |u| u.movement = u.movement_start);
     sim = resume(s);
     // One step to the second ring now leaves one movement point.
@@ -528,7 +526,7 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
         ExpeditionProgress::AtTarget { since: 20 }
     );
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.move_unit(u, plot(12));
     w.set_turn(30);
     sim = resume(s);
@@ -544,7 +542,7 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
     ));
     assert!(sim.validate(C, &recall).is_err());
     let mut s = sim.snapshot();
-    s.world_mut(&mut log).set_turn(31);
+    s.world_mut(&mut context).set_turn(31);
     sim = resume(s);
     assert_eq!(choose(&sim, &mut NpcDriver::new()), recall);
     sim.execute(C, recall).unwrap();
@@ -587,8 +585,8 @@ fn city_assault_must_assemble_before_target_arrival_and_never_counts_as_a_return
     .unwrap();
     assert!(sim.validate(C, &advance).is_err());
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    s.world_mut(&mut log).move_unit(units[1], plot(10));
+    let mut context = c6_sim::SimRuntime::setup();
+    s.world_mut(&mut context).move_unit(units[1], plot(10));
     sim = resume(s);
     for milestone in [
         ExpeditionProgress::Assembled,
@@ -609,7 +607,7 @@ fn city_assault_must_assemble_before_target_arrival_and_never_counts_as_a_return
         );
     }
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.edit_tribe(id, |t| t.raid_score = 20);
     w.set_turn(22);
     sim = resume(s);
@@ -654,12 +652,11 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
     );
     assert_eq!(ai.state(), restored.state());
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(2);
     w.move_unit(scout, next);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     let sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, C).unwrap();
     let mut copy = rng.clone();
@@ -728,7 +725,7 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
     assert!(sim.validate(C, &staffed).is_err());
     let mut snapshot = sim.snapshot();
     snapshot
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_tribe(tribe, |t| t.report = None);
     let mut sim = resume(snapshot);
     assert_eq!(choose(&sim, &mut ai), staffed);

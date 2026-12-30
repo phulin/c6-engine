@@ -6,8 +6,8 @@ fn station_completion_changes_dispatch_after_this_turns_travel_and_replays() {
     let (r, i) = stock_rules();
     let mut seed = duel();
     let home = capital(&seed, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = seed.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = seed.world_mut(&mut context);
     district(&mut w, home, i.spaceport);
     district(&mut w, home, i.industrial_zone);
     district(&mut w, home, i.campus);
@@ -30,8 +30,7 @@ fn station_completion_changes_dispatch_after_this_turns_travel_and_replays() {
         p.insert_tech(r.project(k).prereq_tech.unwrap());
     }
     drop(p);
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     for (k, fuel, opening, after, demand, missing) in [
         (i.exoplanet, 2, 0, 1, 5, 0),
         (i.lagrange_laser, 2, 1, 2, 5, 0),
@@ -39,9 +38,9 @@ fn station_completion_changes_dispatch_after_this_turns_travel_and_replays() {
         (i.terrestrial_laser, 3, 1, 2, 10, 0),
     ] {
         let mut s = seed.clone();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         if k != i.exoplanet {
-            economy::complete_item(r, &mut w, &rt, home, Project(i.exoplanet));
+            economy::complete_item(r, &mut w, home, Project(i.exoplanet));
         }
         w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = fuel;
         let item = Project(k);

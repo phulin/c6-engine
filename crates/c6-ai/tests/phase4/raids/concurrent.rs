@@ -308,8 +308,8 @@ fn incident_uses_recycled_first_enemy_city_slot_and_does_not_retarget_after_tran
         (home, replacement)
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.transfer_city(replacement, B);
     w.record_aggressor(plot(15), B);
     let sim = resume(state);
@@ -356,8 +356,8 @@ fn ten_unstaffed_incidents_fill_capacity_and_an_eleventh_can_retry_after_release
     assert!(homes[..10].iter().all(|&id| active(sim.state(), id)));
     assert!(!active(sim.state(), homes[10]));
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.transfer_city(enemy, B);
     w.record_aggressor(plot(22), B);
     assert!(active(&state, homes[10]));
@@ -391,8 +391,8 @@ fn retaliation_keeps_activation_damage_bids_until_the_team_is_assigned() {
     }
     assert!(mobilized);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.edit_unit(left, |u| u.hp = 40);
     w.edit_unit(right, |u| u.hp = 100);
     let mut sim = resume(state);
@@ -470,8 +470,8 @@ fn partial_retaliation_holds_the_first_fighter_and_recruits_from_its_advanced_ra
     }
     assert_eq!(sim.state().units().get(first).unwrap().plot, plot(9));
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(w.state().turn() + 1);
     w.record_aggressor(plot(19), B);
     let near_home = spawn(&mut w, C, ids.warrior, 14);
@@ -546,8 +546,8 @@ fn an_empty_marching_team_keeps_its_operation_slot_until_the_target_changes_owne
     assert!(ai.state().seats[C.index()].operations.iter().any(|op| matches!(op,
         c6_ai::npc::NpcOperation::FreeCityAssault{home_city,units,..} if *home_city==home && units.is_empty())));
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for x in [2, 4, 6, 8, 10, 12, 16, 18, 20] {
         independent(&mut w, x);
         w.record_aggressor(plot(x), B);

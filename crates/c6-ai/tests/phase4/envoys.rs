@@ -60,7 +60,7 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
     sim.execute(A, send.clone()).unwrap();
     assert_eq!(sim.state().effective_envoys(A, C), 5);
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_city(second, |c| c.add_religion_pressure(ReligionId::NONE, 2000));
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(A, send).unwrap();
@@ -142,10 +142,9 @@ fn quarter_is_one_per_player_and_consulate_and_chancery_serve_each_category() {
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(quarter.prereq_tech.unwrap());
         p.insert_civic(r.building(chancery).prereq_civic.unwrap());
-        let rt = SimRuntime::rebuild(w.state());
         assert!(economy::can_produce(r, w.state(), home, item(3)).is_ok());
         let first = w.state().players().get(A).unwrap().envoys_available;
-        economy::complete_item(r, w, &rt, home, item(3));
+        economy::complete_item(r, w, home, item(3));
         assert_eq!(
             w.state().players().get(A).unwrap().envoys_available,
             first + 1
@@ -154,7 +153,7 @@ fn quarter_is_one_per_player_and_consulate_and_chancery_serve_each_category() {
         assert!(economy::can_produce(r, w.state(), home, Item::Building(chancery)).is_err());
         for kind in [consulate, chancery] {
             assert!(economy::can_produce(r, w.state(), home, Item::Building(kind)).is_ok());
-            economy::complete_item(r, w, &rt, home, Item::Building(kind));
+            economy::complete_item(r, w, home, Item::Building(kind));
         }
         let before = economy::city_yields(r, w.state(), home);
         for id in [B, C] {
@@ -261,14 +260,10 @@ fn production_is_filtered_before_chops_and_overflow_for_wonders_districts_and_un
         order(w, train);
         w.add_envoys(A, C, 3);
         assert_eq!(prod(w), boosted_ticks * 100 / 256);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::credit_production(r, w, &rt, city, 100);
+        economy::credit_production(r, w, city, 100);
         assert_eq!(w.state().cities().get(city).unwrap().queue[0].progress, 100);
         w.edit_city(city, |c| c.queue[0].progress = 3900);
-        assert_eq!(
-            economy::settle_city_activation(r, w, &rt, city),
-            Some(train)
-        );
+        assert_eq!(economy::settle_city_activation(r, w, city), Some(train));
         assert_eq!(
             w.state().cities().get(city).unwrap().production_overflow,
             base - 100
@@ -295,12 +290,11 @@ fn spy_defense_uses_target_hex_and_chancery_rewards_intercepted_level() {
         .unwrap();
     let run = |x, consulate, rank, range| {
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         economy::complete_item(
             r,
             &mut w,
-            sim.runtime(),
             city,
             Item::District {
                 kind: quarter.kind,

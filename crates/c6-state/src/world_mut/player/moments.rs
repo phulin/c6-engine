@@ -1,6 +1,6 @@
-use super::{Delta, PlayerId, WorldMut};
+use super::{PlayerId, WorldMut};
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub fn record_government_moment(
         &mut self,
         player: PlayerId,
@@ -24,7 +24,7 @@ impl WorldMut<'_> {
                 era_score,
             },
         ));
-        self.deltas.push(Delta::AgeChanged { player });
+        self.systems.invalidate_navigation();
     }
 
     /// Attach the payload to the first just accepted by remember_moment.
@@ -55,6 +55,6 @@ impl WorldMut<'_> {
                 era_score,
             },
         ));
-        self.deltas.push(Delta::AgeChanged { player });
+        self.systems.invalidate_navigation();
     }
 }

@@ -38,8 +38,8 @@ fn vote(sim: &mut Simulator, actor: PlayerId, issue: Issue, support: bool, votes
 
 fn games() -> Simulator {
     let mut state = opening();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_world_era(Era::Atomic);
     w.set_turn(331);
     congress::advance(&mut w, &mut vec![]);
@@ -123,7 +123,9 @@ fn games_split_ballots_refund_the_loser_and_only_unlock_the_supporters_project()
         let mut sim = boundary(sim.snapshot(), 332);
         for id in [A, B] {
             let mut state = sim.snapshot();
-            state.world_mut(&mut DeltaLog::new()).set_active_player(id);
+            state
+                .world_mut(&mut c6_sim::SimRuntime::setup())
+                .set_active_player(id);
             sim = resume(restore(&state));
             let v = PlayerView::from_simulator(&sim, id).unwrap();
             let city = v.player().capital;
@@ -147,7 +149,7 @@ fn equal_projects_award_both_first_places_then_leave_the_current_list_during_loc
     for actor in [A, B] {
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .set_active_player(actor);
         sim = restore(&state);
         let city = capital(sim.state(), actor);
@@ -160,8 +162,7 @@ fn equal_projects_award_both_first_places_then_leave_the_current_list_during_loc
         assert_eq!(
             economy::credit_production(
                 sim.rules(),
-                &mut state.world_mut(&mut DeltaLog::new()),
-                sim.runtime(),
+                &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
                 city,
                 20000
             ),
@@ -230,15 +231,15 @@ fn eliminate(w: &mut WorldMut<'_>, actor: PlayerId) {
 #[test]
 fn pending_injection_survives_loss_of_a_voter_but_new_contests_require_both_seats() {
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Information);
     w.set_turn(391);
     congress::advance(&mut w, &mut vec![]);
     let mut sim = restore(&s);
     vote_all(&mut sim);
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let remaining = w
         .state()
         .congress()
@@ -279,8 +280,8 @@ fn losing_the_only_supporter_before_activation_averts_the_event_without_a_result
         (Stage::Active, Stage::Completed),
     ] {
         let mut state = duel();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_world_era(Era::Modern);
         let kind = Kind::WorldsFair;
         let turn = if stage == Stage::Approved { 301 } else { 302 };
@@ -320,8 +321,8 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
     let mut s = opening();
     let city = capital(&s, A);
     let plot = nearby(&s, city, 1, 1);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Information);
     w.set_turn(391);
     w.edit_congress(|c| {
@@ -336,11 +337,9 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
         .unwrap()
         .kind;
     w.player_mut(A).unwrap().set_government(gov);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: ids.spaceport,
@@ -358,7 +357,7 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
         sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
             .unwrap();
         let mut state = sim.snapshot();
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         w.edit_city(city, |c| {
             c.production_overflow = 0;
             c.overflow_fraction = 0;
@@ -368,7 +367,7 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
             economy::production_turns(r, w.state(), c, item, 1000),
             Some((900 * 256 + 10 * scale - 1) / (10 * scale))
         );
-        economy::credit_production(r, &mut w, sim.runtime(), city, 25600);
+        economy::credit_production(r, &mut w, city, 25600);
         assert_eq!(
             w.state().cities().get(city).unwrap().queue[0].progress,
             100 * scale

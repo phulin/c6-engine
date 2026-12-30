@@ -2,6 +2,7 @@
 //! order. Re-resolve the named target after movement, including on resume.
 use super::*;
 use c6_sim::combat::occupation::Action;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 pub(super) fn exposed(v: &PlayerView<'_>, targets: &Targets, plot: PlotId, action: Action) -> bool {
     if v.is_visible_camp(plot) || v.is_visible_goody(plot) {
@@ -370,7 +371,7 @@ impl MinorSeat {
                     true,
                 )
             } else {
-                let Some(path) = q.ordered_route(id, order.destination) else {
+                let Some(path) = q.ordered(id, order.destination, MovePolicy::MOVE, None) else {
                     continue;
                 };
                 let Some(stop) = path.last() else { continue };

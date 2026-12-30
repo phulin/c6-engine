@@ -54,8 +54,8 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         ai.observe_major(&v);
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         // Switching to the opposite pressure after activation must not
         // affect the condition, even if deactivation updates sightings.
         w.set_war(A, B, !pressure);
@@ -65,7 +65,7 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
         let changed = Simulator::from_snapshot(state);
         ai.finish_major(&PlayerView::from_simulator(&changed, A).unwrap());
         let mut state = changed.snapshot();
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         w.set_active_player(C);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         {
@@ -143,8 +143,8 @@ fn later_revelation_and_restored_strike_do_not_restart_city_tree() {
         }
         assert!(sim.state().units().get(first).is_none());
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.edit_city(city, |c| c.strikes_remaining = 1);
         let next = spawn(&mut w, A, ids.warrior, 9);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -219,8 +219,8 @@ fn transfer_ends_the_city_tree_even_when_reacquired_before_the_next_command() {
         })
     );
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.transfer_city(city, B);
     w.transfer_city(city, C);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);

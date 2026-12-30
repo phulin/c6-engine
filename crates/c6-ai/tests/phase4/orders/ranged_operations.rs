@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn fire(attacker: UnitId) -> Command {
     Command::Combat(CombatOrder::RangeAttack {
@@ -74,8 +75,14 @@ fn held_operation_rechecks_the_plot_instead_of_following_a_unit() {
         )
         .unwrap();
         let mut s = sim.snapshot();
-        let replacement =
-            replace.then(|| spawn(&mut s.world_mut(&mut DeltaLog::new()), B, i.warrior, 7));
+        let replacement = replace.then(|| {
+            spawn(
+                &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+                B,
+                i.warrior,
+                7,
+            )
+        });
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         sim.execute(B, Command::EndTurn).unwrap();
         assert_eq!(sim.state().units().get(target).unwrap().hp, 100);
@@ -155,8 +162,10 @@ fn visible_attack_and_exploration_goals_can_cross_unseen_intermediates() {
         assert!(!v.is_discovered(plot(6)) && v.is_visible(plot(11)));
         let mut q = v.spatial_queries();
         let paths = (
-            q.attack_route(unit, plot(11)).unwrap().to_vec(),
-            q.exploration_route(unit, plot(10), true, true)
+            q.ordered(unit, plot(11), MovePolicy::PREVIEW, None)
+                .unwrap()
+                .to_vec(),
+            q.ordered(unit, plot(10), MovePolicy::explore(true, true), None)
                 .unwrap()
                 .to_vec(),
         );

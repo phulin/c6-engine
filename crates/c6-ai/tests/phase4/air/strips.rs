@@ -95,7 +95,6 @@ fn neutral_strip_grants_sight_and_three_slots_across_a_snapshot() {
     let (mut sim, planes) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         found(w, B, 21);
-        let rt = SimRuntime::rebuild(w.state());
         let kind = r
             .districts
             .iter()
@@ -105,7 +104,6 @@ fn neutral_strip_grants_sight_and_three_slots_across_a_snapshot() {
         economy::complete_item(
             r,
             w,
-            &rt,
             home,
             ProductionItem::District {
                 kind,

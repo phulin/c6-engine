@@ -1,8 +1,9 @@
 use super::*;
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{Terrain, stock_rules};
+use c6_sim::WorldMut;
 use c6_sim::{SimRuntime, lifecycle, visibility};
-use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit, WorldMut};
+use c6_state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 fn plot(x: u32) -> PlotId {
     PlotId::new(3 * 24 + x)
 }
@@ -50,8 +51,8 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
         Board::new(24, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [me, rival, barb] = [
         PlayerKind::CityState,
         PlayerKind::Major,
@@ -76,8 +77,8 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
     spawn(&mut w, me, ids.warrior, 7);
     let enemy = spawn(&mut w, rival, ids.scout, 8);
     spawn(&mut w, barb, ids.swordsman, 5);
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    let rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w);
     let view = PlayerView::new(r, ids, &s, &rt, me).unwrap();
     let mut memory = Vec::new();
     crate::npc::homeland::observe(&view, &mut memory, true);
@@ -180,8 +181,8 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
         Board::new(24, 8, false, Terrain::Plains),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let me = w.add_player(Player::new(
         PlayerId::NONE,
         "Minor".into(),

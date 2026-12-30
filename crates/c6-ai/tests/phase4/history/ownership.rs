@@ -77,8 +77,8 @@ fn levy_uses_provider_radius_and_a_tie_can_end_an_enemy_levy() {
         assert_eq!(sim.state().units().get(warrior).unwrap().owner, A);
         let mut saved: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-        let mut log = DeltaLog::new();
-        let mut w = saved.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = saved.world_mut(&mut context);
         let start = score(w.state(), B);
         apply_send_envoy(&mut w, B, C);
         assert_eq!(w.state().suzerain(C), None);

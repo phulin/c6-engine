@@ -292,8 +292,8 @@ fn raid_records_the_player_and_raw_turn_across_reload() {
     let saved = serde_json::to_vec(sim.state()).unwrap();
     for (turn, owner, can_raid) in [(10, A, false), (10, B, true), (11, A, true)] {
         let mut s: GameState = serde_json::from_slice(&saved).unwrap();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_turn(turn);
         w.set_active_player(owner);
         w.remove_unit(unit);

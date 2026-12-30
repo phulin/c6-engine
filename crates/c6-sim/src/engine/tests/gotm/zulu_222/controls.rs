@@ -21,7 +21,7 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
         Board::new(74, 46, true, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let actor = w.add_player(Player::new(
         PlayerId::NONE,
@@ -56,11 +56,9 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
     w.set_feature(PlotId::new(1084), Feature::Floodplains);
     let venue = PlotId::new(937);
     w.claim_plot_for_city(host, venue);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         host,
         ProductionItem::District {
             kind: i.entertainment_complex,
@@ -150,7 +148,7 @@ fn gotm_222_capital_worker_locks_after_population_loss() {
         Board::new(74, 46, true, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let actor = w.add_player(Player::new(
         PlayerId::NONE,
@@ -204,7 +202,7 @@ fn gotm_222_capital_worker_locks_after_population_loss() {
         // Compare immediate regrowth with the next full reassignment.
         // Only the single bulk loss left a sixth lock at population five.
         let mut branch = w.state().clone();
-        let mut branch_log = DeltaLog::new();
+        let mut branch_log = crate::SimRuntime::setup();
         let mut growth = branch.world_mut(&mut branch_log);
         crate::progression::religion::benefits::change(r, &mut growth, id, |c| c.population += 1);
         let grown = growth.state().cities().get(id).unwrap();
@@ -239,7 +237,7 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
         Board::new(74, 46, true, Terrain::Desert),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let kind = r
         .wonders
@@ -281,15 +279,14 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
         order(&mut w, id, ProductionItem::Wonder { kind, plot });
         (owner, id)
     });
-    let rt = SimRuntime::rebuild(w.state());
     for (credit, loss) in [(0, false), (99, false), (100, true)] {
         let mut branch = w.state().clone();
-        let mut deltas = DeltaLog::new();
-        let mut trial = branch.world_mut(&mut deltas);
+        let mut context = crate::SimRuntime::setup();
+        let mut trial = branch.world_mut(&mut context);
         trial.set_active_player(a);
-        economy::credit_production(r, &mut trial, &rt, capital, credit);
+        economy::credit_production(r, &mut trial, capital, credit);
         trial.set_active_player(b);
-        economy::credit_production(r, &mut trial, &rt, rival, 22000);
+        economy::credit_production(r, &mut trial, rival, 22000);
         let p = trial.state().players().get(a).unwrap();
         assert_eq!(p.wonders_lost_plots.len(), usize::from(loss));
         assert_eq!(
@@ -303,10 +300,10 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
         );
     }
     w.set_active_player(a);
-    economy::credit_production(r, &mut w, &rt, capital, 16199);
+    economy::credit_production(r, &mut w, capital, 16199);
     assert_eq!(w.state().cities().get(capital).unwrap().worked_plots, [job]);
     w.set_active_player(b);
-    economy::credit_production(r, &mut w, &rt, rival, 22000);
+    economy::credit_production(r, &mut w, rival, 22000);
     assert_eq!(w.state().wonder_city(kind), Some(rival));
     let c = w.state().cities().get(capital).unwrap();
     assert!(c.wonder_districts.is_empty());
@@ -315,8 +312,7 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
     w.set_active_player(a);
     w.player_mut(a).unwrap().insert_tech(i.pottery);
     order(&mut w, capital, ProductionItem::Building(i.granary));
-    let rt = SimRuntime::rebuild(w.state());
-    economy::settle_city_activation(r, &mut w, &rt, capital);
+    economy::settle_city_activation(r, &mut w, capital);
     let c = w.state().cities().get(capital).unwrap();
     assert_eq!(c.production_salvage, 0);
     assert_eq!(c.worked_plots, [site]);
@@ -333,7 +329,7 @@ fn gotm_222_first_activation_allocates_even_without_strategic_deposits() {
         Board::new(74, 46, true, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let actor = w.add_player(Player::new(
         PlayerId::NONE,
@@ -347,7 +343,7 @@ fn gotm_222_first_activation_allocates_even_without_strategic_deposits() {
         i.chiefdom,
     ));
     w.player_mut(actor).unwrap().set_leader(Some(Leader::Shaka));
-    let found = |w: &mut c6_state::WorldMut<'_>, n| {
+    let found = |w: &mut crate::WorldMut<'_>, n| {
         crate::lifecycle::apply_found_city(
             r,
             i,
@@ -405,7 +401,7 @@ fn gotm_222_neighborhood_over_antiquity() {
             Board::new(74, 46, true, Terrain::Plains),
             r.wonders.len(),
         );
-        let mut log = DeltaLog::new();
+        let mut log = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut log);
         let [zulu, old] = [0, 1].map(|_| {
             w.add_player(Player::new(
@@ -453,9 +449,8 @@ fn gotm_222_neighborhood_over_antiquity() {
             w.player_mut(old).unwrap().insert_civic(a.history);
         }
         assert_eq!(w.state().board().resource(plot), Some(a.antiquity));
-        let rt = SimRuntime::rebuild(w.state());
         assert_eq!(
-            economy::credit_production(r, &mut w, &rt, city, 100000),
+            economy::credit_production(r, &mut w, city, 100000),
             Some(item)
         );
         assert_eq!(

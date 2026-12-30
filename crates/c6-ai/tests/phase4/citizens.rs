@@ -21,11 +21,9 @@ fn campus(w: &mut WorldMut<'_>, population: u16, slots: usize) -> CityId {
     let (r, ids) = stock_rules();
     let city = found(w, A, 3);
     found(w, B, 18);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         w,
-        &rt,
         city,
         ProductionItem::District {
             kind: ids.campus,
@@ -79,10 +77,12 @@ fn campus_slots_come_from_buildings_and_each_specialist_earns_the_lab_bonus() {
         }
         assert_eq!(job(&sim, city, p).unwrap().workers, slots as u8);
         let mut vacant = sim.snapshot();
-        vacant.world_mut(&mut DeltaLog::new()).edit_city(city, |c| {
-            c.locked_plots.clear();
-            c.worked_plots.retain(|&tile| tile != p);
-        });
+        vacant
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .edit_city(city, |c| {
+                c.locked_plots.clear();
+                c.worked_plots.retain(|&tile| tile != p);
+            });
         let (_, pct) = economy::amenity_modifiers(economy::city_net_amenities(r, &vacant, city));
         assert_eq!(
             economy::city_yields(r, sim.state(), city).science
@@ -152,12 +152,11 @@ fn lost_slots_and_population_release_locks_and_repair_restores_specialist_capaci
         sim.execute(A, manage(city, plot(4))).unwrap();
     }
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let district = w.state().board().district(plot(4)).unwrap();
     w.pillage_building(city, ids.research_lab);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::settle_city_activation(r, &mut w, &rt, city);
+    economy::settle_city_activation(r, &mut w, city);
     let jobs = economy::citizens::managed_plots(r, w.state(), A, city).unwrap();
     let lab = jobs.iter().find(|j| j.plot == plot(4)).unwrap();
     assert_eq!((lab.capacity, lab.locked, lab.workers), (2, 2, 2));
@@ -182,17 +181,10 @@ fn lost_slots_and_population_release_locks_and_repair_restores_specialist_capaci
         economy::citizens::next_lock(r, w.state(), A, city, plot(4)),
         None
     );
+    economy::complete_item(r, &mut w, city, ProductionItem::RepairDistrict(district));
     economy::complete_item(
         r,
         &mut w,
-        &rt,
-        city,
-        ProductionItem::RepairDistrict(district),
-    );
-    economy::complete_item(
-        r,
-        &mut w,
-        &rt,
         city,
         ProductionItem::RepairBuilding(ids.research_lab),
     );
@@ -258,13 +250,12 @@ fn assignment_refreshes_each_activation_and_ignores_empty_or_impassable_plots() 
     assert_eq!(job(&sim, city, plot(2)), None);
     assert_eq!(job(&sim, city, plot(4)), None);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_terrain(plot(2), Terrain::Grassland, true);
     w.set_feature(plot(2), Feature::Woods);
     w.set_improvement(plot(2), ids.lumber_mill);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::settle_city_activation(r, &mut w, &rt, city);
+    economy::settle_city_activation(r, &mut w, city);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.population, 1);
     assert_eq!(c.worked_plots, [plot(2)]);
@@ -289,11 +280,9 @@ fn unique_district_and_building_keep_slots_without_a_free_base_worker() {
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: lavra,
@@ -370,7 +359,7 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.iter_swappable_plots(b).any(|tile| tile == p));
     assert!(!view.iter_swappable_plots(a).any(|tile| tile == p));
-    use c6_state::delta::CityPlotChange::{Acquired, ImprovementWorked, Released, Workers};
+    use c6_state::reports::CityPlotChange::{Acquired, ImprovementWorked, Released, Workers};
     let changes = |events: Vec<GameEvent>| {
         events
             .into_iter()
@@ -443,11 +432,9 @@ fn swap_requires_range_contiguity_and_an_unoccupied_donor_and_excludes_urban_sit
             }
             w.edit_city(a, |c| c.occupied = occupied);
             if district {
-                let rt = SimRuntime::rebuild(w.state());
                 economy::complete_item(
                     r,
                     w,
-                    &rt,
                     a,
                     ProductionItem::District {
                         kind: ids.campus,
@@ -529,8 +516,8 @@ fn closed_specialist_slots_allow_one_immediate_reset_after_damage() {
             if locked { 2 } else { 1 }
         );
         let mut saved = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = saved.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = saved.world_mut(&mut context);
         for building in [ids.university, ids.library] {
             w.pillage_building(city, building);
         }

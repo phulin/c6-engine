@@ -36,7 +36,7 @@ fn use_charge(w: &mut WorldMut<'_>, unit: UnitId, plot: PlotId) {
     let rt = SimRuntime::rebuild(w.state());
     gp::actions::prepare(i, r, w.state(), &rt, ACTOR, unit)
         .unwrap()
-        .apply(r, i, w, &rt, ACTOR, &mut vec![]);
+        .apply(r, i, w, ACTOR, &mut vec![]);
 }
 
 pub(super) fn activate(pair: &Value, w: &mut WorldMut<'_>, key: &str, cost: i32) {
@@ -63,8 +63,8 @@ pub(super) fn activate(pair: &Value, w: &mut WorldMut<'_>, key: &str, cost: i32)
 fn gotm_226_crassus_resolves_two_equal_distance_cities_after_replacement() {
     let (r, i) = stock_rules();
     let (mut state, _) = synthetic_capital();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let found = |w: &mut WorldMut<'_>, n| {
         let site = PlotId::new(n);
         let unit = spawn_unit(r, w, ACTOR, i.settler, site, None);
@@ -180,11 +180,9 @@ fn egypt(
     let settler = spawn_unit(r, w, owner, i.settler, center, None);
     let destination =
         crate::lifecycle::apply_found_city(r, i, w, owner, settler, center, String::new());
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         w,
-        &rt,
         destination,
         ProductionItem::District {
             kind: i.campus,
@@ -219,15 +217,11 @@ fn gotm_226_tawdenni_egyptian_routes() {
         .find(|e| e["uid"] == pair["cities"][1]["uid"])
         .unwrap();
     let (r, _) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for turn in 90..100 {
         w.set_turn(turn);
-        let rt = SimRuntime::rebuild(w.state());
-        assert_eq!(
-            economy::settle_city_activation(r, &mut w, &rt, origin),
-            None
-        );
+        assert_eq!(economy::settle_city_activation(r, &mut w, origin), None);
         trade::settle_routes(r, &mut w, ACTOR);
         changes(&pair, &mut w, origin, turn);
         w.set_turn(turn + 1);

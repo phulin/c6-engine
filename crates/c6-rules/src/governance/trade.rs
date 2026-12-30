@@ -7,12 +7,7 @@ use crate::{
 use c6_core::Yields;
 
 pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
-    let effect = |target, channel, predicate, op| ModifierDef {
-        target,
-        channel,
-        predicate,
-        op,
-    };
+    let effect = ModifierDef::new;
     let sent = |p, y| effect(City, TradeSent, p, AddYields(y));
     let domestic = |food, production| {
         sent(

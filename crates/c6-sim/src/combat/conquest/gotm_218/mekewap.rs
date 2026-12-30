@@ -65,12 +65,12 @@ fn exercise_sites() {
         .kind;
     let tea = r.resources.iter().find(|i| i.key == "tea").unwrap().kind;
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     // Stand-in seat for the Cree. Only their surviving city and the
     // Indonesian capital are needed. Technology and sight are controls.
     let [indonesia, cree] = [PlayerId::new(0), PlayerId::new(1)];
-    let found = |w: &mut c6_state::WorldMut<'_>, owner, plot| {
+    let found = |w: &mut crate::WorldMut<'_>, owner, plot| {
         lifecycle::apply_found_city(
             r,
             ids,
@@ -99,7 +99,7 @@ fn exercise_sites() {
     let base = |s: &GameState| economy::city_housing(r, s, city);
     let initial = base(w.state());
     let site = |s: &GameState, p| economy::improvement_site(r, s, cree, p, kind);
-    let reveal = |w: &mut c6_state::WorldMut<'_>, p: PlotId| {
+    let reveal = |w: &mut crate::WorldMut<'_>, p: PlotId| {
         let m = crate::visibility::snapshot_plot_for_player(r, w.state(), cree, p);
         w.update_player_sight(cree, |player, _, _| {
             player.discovered.insert(p.index());

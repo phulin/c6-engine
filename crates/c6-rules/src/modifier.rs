@@ -38,314 +38,313 @@ pub enum TargetKind {
     Combat = 4,
 }
 }
-indexed_enum! {
-#[repr(u8)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Channel {
-    YieldFlat = 0,
-    YieldPercent = 1,
-    CombatStrength = 2,
-    MovementAllowance = 3,
-    UnitProductionPercent = 4,
-    BuildingProductionPercent = 5,
-    DistrictProductionPercent = 6,
-    WonderProductionPercent = 7,
-    PurchaseDiscountPercent = 8,
-    Amenities = 9,
-    Housing = 10,
-    SightRange = 11,
-    MaintenanceDiscount = 12,
-    BuilderCharges = 13,
-    InfluencePerTurn = 14,
-    GrowthPercent = 15,
-    LoyaltyPerTurn = 16,
-    CitizenPressurePercent = 17,
-    EurekaPercent = 18,
-    InspirationPercent = 19,
-    AttackRange = 20,
-    ExtraAttacks = 21,
-    Abilities = 22,
-    AirSlots = 23,
-    SpreadCharges = 24,
-    BorderGrowthPercent = 25,
-    HolySiteAdjacency = 26,
-    FaithPurchaseDiscount = 27,
-    PressureRange = 28,
-    PressurePercent = 29,
-    TheologicalStrength = 30,
-    DistrictAdjacencyPercent = 31,
-    HolySiteProductionPercent = 32,
-    SpreadStrength = 33,
-    TradeSent = 34,
-    TradeReceived = 35,
-    GreatPersonPointsPercent = 36,
-    SpyTimePercent = 37,
-    SpyOffense = 38,
-    SpyDefense = 39,
-    WildcardSlots,
-    MilitarySlots,
-    DistrictCapacity,
-    PoweredRegionalProduction,
-    LevyDiscount,
-    GarrisonLoyalty,
-    DistrictAdjacencyFlat,
-    LocalYieldPercent,
-    GpFavor,
-    ForeignWorkPressure,
-    TradeCapacity,
-    HarvestFaith,
-    Healing,
-    EnemyHealing,
-    NeutralHealing,
-    NavalKillGoldPercent,
-    GreatPersonPointsFlat,
-    EnvoyPressure,
-    ConversionEnvoys,
-    RelicPercent,
-    RelicFaithPercent,
-    EconomicSlots,
-    DiplomaticSlots,
-    Appeal,
-    FavorPerSuzerainty,
-    MomentScore,
-    GreatPersonFlat,
-    LoyaltyFloor,
-    PressureRemoval,
-    ConversionGold,
-    ReligiousTourismPenalty,
-    ProjectProductionPercent,
-    SpaceProductionPercent,
-    CityPower,
-    TourismPercent,
-    PillageYieldPercent,
-    PlunderYieldPercent,
-    TradePost,
-    TradeToDestination,
-    TradeToOrigin,
-    TradeYieldPercent,
-    TradeTourismPercent,
-    TourismFlat,
-    TourismPerFeature,
-    ForeignPressurePercent,
-    ConquestPopulationPercent,
-    StockpileCapacity,
-    ResourceExtraction,
-    DistrictYieldFlat,
-    DistrictProductionYieldPercent,
-    BuildingYieldPercent,
-    FreeResource,
-    LuxuryImport,
-    DiplomaticFavor,
-    DiplomaticVoteRefundPercent,
-    UpgradeGoldDiscount,
-    UnitCo2Reduction,
-    UpgradeResourceDiscount,
-    LeviedUpgradeDiscount,
-    WeaponMaintenanceDiscount,
-    ExperiencePercent,
-    ExtraTechBoosts,
-    FirstEnvoyBonus,
-    RivalEnvoyBonus,
-    SameReligionEnvoyBonus,
-    EncampmentSpyDefense,
-    CounterspySciencePerLevel,
-    WorkTourismPercent,
-    TourismReduction,
-    WoundPenaltyDiscount,
-    OuterDefenseStrength,
-    RangedStrikeStrength,
-    UnitPurchaseDiscount,
-    PeaceConcertPercent,
-    WearinessPercent,
-    PlotCostPercent,
-    LoyaltyPerTitle,
-    InquisitionCharges,
-    AlliancePoints,
-    AllianceTradePoints,
-    AllianceWarPoints,
-    DiplomaticVisibility,
-    StrengthPerVisibilityLevel,
-    SpyCapacity,
-    HarvestPercent,
-    TradePressurePercent,
-    AntiAirStrength,
-    EmbarkedMovement,
-    OverseasPopulation,
-    SpyEstablishReduction,
-    ParkTourismPercent,
-    WonderTourismPercent,
-    GoldAdjacencySciencePercent,
-    ScienceAdjacencyProductionPercent,
-    GreatPersonRefundPercent,
-    FaithPatronageDiscount,
-    Triggered,
-    RaidGold,
-    PlunderScience,
-    PlunderCulture,
-    ReligiousTourismPercent,
-    FaithAdjacencyFoodPercent,
-    JumpRange,
-    FlankingPercent,
-    JointWarExperienceRange,
-    KillFaithPercent,
-    DistrictChargePercent,
-    WonderChargePercent,
-    WonderEraTechBoosts,
-    WonderEraCivicBoosts,
-    OwnedLuxuryAmenities,
-    OwnedLuxuryAttack,
-    WorkYield,
-    MilitaryToWildcard,
-    MaxWarmongerPercent,
-    MartialLawLoyalty,
-    SupportPercent,
-    AdjacentAntiCavalry,
-    GeneralPointsOnKill,
-    TrainedSciencePercent,
-    ImprovedRouteLevel,
-    FeatureAppeal,
-    FreePowerPercent,
-    GreenEnergyTourismPercent,
-    DeferredSpreadCharges,
-    HealingAura,
-    FormationDiscount,
-    ImprovementTourismPercent,
-    ResortTourismPercent,
-    ProjectChargePercent,
-    PostCombatHeal,
-    SuzerainUnitStrength,
-    FaithOnImprovementPlunder,
-    FaithOnDistrictPlunder,
-    WorshipDiscount,
-    FaithOnBuildingPercent,
-    FaithPerDistrict,
-    InternationalTradeYieldPercent,
-    TradeWaterRange,
-    TradeCapacityOnMeeting,
-    RiverCrossingBuildingProductionPercent,
-    RiverCrossingDistrictProductionPercent,
-    NonWonderProductionPercent,
-    TrainedBuilderCharges,
-    FoundingTiles,
-    GreatPersonActivationTiles,
-    InfluencePercent,
-    FriendlyNavalHealing,
-    TradeRouteBonus,
-    LoyaltyGrowthPercent,
-    ClearTerrainStartMovement,
-    DistrictPlacementGoldPerAppeal,
-    KillGoldPercent,
-    NeighborCombatStrength,
-    TrainedCulturePercent,
-    AllDiplomaticToWildcard,
-    FavorPerWildcard,
-    // Changes city output while training any unit, before queue multipliers.
-    CityUnitProductionPercent,
-    // Intrinsic melee and ranged ratings of corps and armies.
-    FormationStrength,
-    CultureOnBuildingPercent,
-    CultureOnWonderPercent,
-    EmergencyFavorPercent,
-    TourismPerFavor,
-    PopulationOnTraining,
-    // Local to each matching building, before regional competition.
-    BuildingYieldChange,
-    AdjacentSameUnitStrength,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ChannelUnit {
+    Flat,
+    Percent,
+    Yields,
+    Special,
 }
+
+// Each row declares the serialized channel, scalar unit and any additional
+// (target, operation) combinations. Keep the declaration in save-file order.
+macro_rules! channels {
+    ($($name:ident $(= $id:literal)? : $unit:ident $([$(($target:pat, $op:pat)),+])?),+ $(,)?) => {
+        indexed_enum! {
+            #[repr(u8)]
+            #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+            pub enum Channel { $($name $(= $id)?),+ }
+        }
+        impl Channel {
+            const fn unit(self) -> ChannelUnit {
+                match self { $(Self::$name => ChannelUnit::$unit,)+ }
+            }
+            fn accepts(self, target: TargetKind, op: &ModifierOp) -> bool {
+                use TargetKind::*;
+                use ModifierOp::*;
+                match op {
+                    Add(_) => self.unit() == ChannelUnit::Flat,
+                    AddPercent(_) => self.unit() == ChannelUnit::Percent,
+                    AddYields(_) | GreatWorks | PerWonder(_) | PerAdjacentFeature(..)
+                    | PerAdjacentTerrain(..) | PerAdjacentTerrainPair(..) | PerSuzerainty(_)
+                    | PerEnvoy(_) | PerPopulation(_) | PerTerritoryTerrain(..)
+                    | PoweredBuildingBonus(_) => self.unit() == ChannelUnit::Yields,
+                    Grant(g) => self == Self::Triggered
+                        && target == ModifierDef::grant(*g, Predicate::Always).target,
+                    SetFlag(f) => self == Self::Abilities && target == f.target(),
+                    PerReligion(ReligionMetric::FollowersPer(0), _) | TradeProgressDifference(0) => false,
+                    _ => match (self, target, op) {
+                        $($($( (Self::$name, $target, $op) => true, )+)?)+
+                        _ => false,
+                    },
+                }
+            }
+        }
+    }
+}
+
+channels! {
+    YieldFlat = 0: Yields [
+        (City, PerForeignRoutePassingThrough(_)
+            | PerImprovedResourceType(..)
+            | PerMajorTradingPartner(_)
+            | PerCityTerrainPair(..)
+            | PerSpecialtyDistrict(_)),
+        (Player | City, PerReligion(..))
+    ],
+    YieldPercent = 1: Percent,
+    CombatStrength = 2: Flat [
+        (Player, HandicapScale { .. })
+    ],
+    MovementAllowance = 3: Flat,
+    UnitProductionPercent = 4: Percent,
+    BuildingProductionPercent = 5: Percent,
+    DistrictProductionPercent = 6: Percent,
+    WonderProductionPercent = 7: Percent,
+    PurchaseDiscountPercent = 8: Percent,
+    Amenities = 9: Flat [
+        (City, PerCompletedDistrict(..) | ResourceDiversity(crate::ResourceClass::Luxury, _)),
+        (_, BankruptcyAmenities | ParkAmenities | ImprovementAmenities(..))
+    ],
+    Housing = 10: Flat [
+        (City, PerCompletedDistrict(..))
+    ],
+    SightRange = 11: Flat,
+    MaintenanceDiscount = 12: Flat,
+    BuilderCharges = 13: Flat,
+    InfluencePerTurn = 14: Flat,
+    GrowthPercent = 15: Percent,
+    LoyaltyPerTurn = 16: Flat,
+    CitizenPressurePercent = 17: Percent,
+    EurekaPercent = 18: Percent,
+    InspirationPercent = 19: Percent,
+    AttackRange = 20: Flat,
+    ExtraAttacks = 21: Flat,
+    Abilities = 22: Special,
+    AirSlots = 23: Flat,
+    SpreadCharges = 24: Flat,
+    BorderGrowthPercent = 25: Percent,
+    HolySiteAdjacency = 26: Flat,
+    FaithPurchaseDiscount = 27: Percent,
+    PressureRange = 28: Flat,
+    PressurePercent = 29: Percent,
+    TheologicalStrength = 30: Flat,
+    DistrictAdjacencyPercent = 31: Percent [
+        (City, PerHighestAllianceLevel(_))
+    ],
+    HolySiteProductionPercent = 32: Percent,
+    SpreadStrength = 33: Percent,
+    TradeSent = 34: Yields [
+        (City, TradeProgressDifference(_)
+            | PerFlatOriginTerrain(..)
+            | PerOriginSpecialtyDistrict(_)
+            | PerOriginResource(..)
+            | PerOriginFollower(_)
+            | PerSpecialtyDistrict(_)
+            | PerDestinationImprovement(..)
+            | PerDestinationResource(..))
+    ],
+    TradeReceived = 35: Yields [
+        (City, PerDestinationImprovement(..)
+            | PerDestinationResource(..))
+    ],
+    GreatPersonPointsPercent = 36: Percent,
+    SpyTimePercent = 37: Percent,
+    SpyOffense = 38: Flat,
+    SpyDefense = 39: Flat,
+    WildcardSlots: Flat,
+    MilitarySlots: Flat,
+    DistrictCapacity: Flat,
+    PoweredRegionalProduction: Flat,
+    LevyDiscount: Percent,
+    GarrisonLoyalty: Flat,
+    DistrictAdjacencyFlat: Yields,
+    LocalYieldPercent: Yields [
+        (City, HandicapYields { .. }
+            | PerImprovedResourceType(..)),
+        (Player, PerEarnedGreatPerson { .. })
+    ],
+    GpFavor: Flat,
+    ForeignWorkPressure: Flat,
+    TradeCapacity: Flat,
+    HarvestFaith: Percent,
+    Healing: Flat,
+    EnemyHealing: Flat,
+    NeutralHealing: Flat,
+    NavalKillGoldPercent: Percent,
+    GreatPersonPointsFlat: Flat,
+    EnvoyPressure: Flat,
+    ConversionEnvoys: Flat,
+    RelicPercent: Percent,
+    RelicFaithPercent: Percent,
+    EconomicSlots: Flat,
+    DiplomaticSlots: Flat,
+    Appeal: Flat,
+    FavorPerSuzerainty: Flat,
+    MomentScore: Flat,
+    GreatPersonFlat: Flat [
+        (City, GreatPersonPoints(..))
+    ],
+    LoyaltyFloor: Flat,
+    PressureRemoval: Percent,
+    ConversionGold: Flat,
+    ReligiousTourismPenalty: Percent,
+    ProjectProductionPercent: Percent [
+        (City, PerTechCompletion(..))
+    ],
+    SpaceProductionPercent: Percent,
+    CityPower: Flat,
+    TourismPercent: Percent,
+    PillageYieldPercent: Percent,
+    PlunderYieldPercent: Percent,
+    TradePost: Yields,
+    TradeToDestination: Yields,
+    TradeToOrigin: Yields,
+    TradeYieldPercent: Percent,
+    TradeTourismPercent: Percent,
+    TourismFlat: Flat [
+        (City, PerCoastalWonder(_))
+    ],
+    TourismPerFeature: Flat,
+    ForeignPressurePercent: Percent,
+    ConquestPopulationPercent: Percent,
+    StockpileCapacity: Flat,
+    ResourceExtraction: Flat [
+        (City, ResourceDiversity(crate::ResourceClass::Strategic, _))
+    ],
+    DistrictYieldFlat: Yields,
+    DistrictProductionYieldPercent: Percent,
+    BuildingYieldPercent: Percent,
+    FreeResource: Special [
+        (City | Player, ResourceGrant(..))
+    ],
+    LuxuryImport: Special [
+        (Player, ResourceGrant(..))
+    ],
+    DiplomaticFavor: Flat,
+    DiplomaticVoteRefundPercent: Percent,
+    UpgradeGoldDiscount: Percent,
+    UnitCo2Reduction: Percent,
+    UpgradeResourceDiscount: Percent,
+    LeviedUpgradeDiscount: Percent,
+    WeaponMaintenanceDiscount: Percent,
+    ExperiencePercent: Percent [
+        (Unit, HandicapScale { .. })
+    ],
+    ExtraTechBoosts: Flat,
+    FirstEnvoyBonus: Flat,
+    RivalEnvoyBonus: Flat,
+    SameReligionEnvoyBonus: Flat,
+    EncampmentSpyDefense: Flat,
+    CounterspySciencePerLevel: Flat,
+    WorkTourismPercent: Percent,
+    TourismReduction: Percent,
+    WoundPenaltyDiscount: Percent,
+    OuterDefenseStrength: Flat,
+    RangedStrikeStrength: Flat,
+    UnitPurchaseDiscount: Percent,
+    PeaceConcertPercent: Percent,
+    WearinessPercent: Percent,
+    PlotCostPercent: Percent,
+    LoyaltyPerTitle: Flat,
+    InquisitionCharges: Flat,
+    AlliancePoints: Flat,
+    AllianceTradePoints: Flat,
+    AllianceWarPoints: Flat,
+    DiplomaticVisibility: Flat,
+    StrengthPerVisibilityLevel: Flat,
+    SpyCapacity: Flat,
+    HarvestPercent: Percent,
+    TradePressurePercent: Percent,
+    AntiAirStrength: Flat,
+    EmbarkedMovement: Flat,
+    OverseasPopulation: Flat,
+    SpyEstablishReduction: Percent,
+    ParkTourismPercent: Percent,
+    WonderTourismPercent: Percent,
+    GoldAdjacencySciencePercent: Percent,
+    ScienceAdjacencyProductionPercent: Percent,
+    GreatPersonRefundPercent: Percent,
+    FaithPatronageDiscount: Percent,
+    Triggered: Special,
+    RaidGold: Flat,
+    PlunderScience: Flat,
+    PlunderCulture: Flat,
+    ReligiousTourismPercent: Percent,
+    FaithAdjacencyFoodPercent: Percent,
+    JumpRange: Flat,
+    FlankingPercent: Percent,
+    JointWarExperienceRange: Flat,
+    KillFaithPercent: Percent,
+    DistrictChargePercent: Percent,
+    WonderChargePercent: Percent,
+    WonderEraTechBoosts: Flat,
+    WonderEraCivicBoosts: Flat,
+    OwnedLuxuryAmenities: Flat,
+    OwnedLuxuryAttack: Flat,
+    WorkYield: Yields,
+    MilitaryToWildcard: Flat,
+    MaxWarmongerPercent: Percent,
+    MartialLawLoyalty: Flat,
+    SupportPercent: Percent,
+    AdjacentAntiCavalry: Flat,
+    GeneralPointsOnKill: Flat,
+    TrainedSciencePercent: Percent,
+    ImprovedRouteLevel: Flat,
+    FeatureAppeal: Flat,
+    FreePowerPercent: Percent,
+    GreenEnergyTourismPercent: Percent,
+    DeferredSpreadCharges: Flat,
+    HealingAura: Flat,
+    FormationDiscount: Percent,
+    ImprovementTourismPercent: Percent,
+    ResortTourismPercent: Percent,
+    ProjectChargePercent: Percent,
+    PostCombatHeal: Flat,
+    SuzerainUnitStrength: Flat,
+    FaithOnImprovementPlunder: Flat,
+    FaithOnDistrictPlunder: Flat,
+    WorshipDiscount: Flat,
+    FaithOnBuildingPercent: Percent,
+    FaithPerDistrict: Flat,
+    InternationalTradeYieldPercent: Percent,
+    TradeWaterRange: Flat,
+    TradeCapacityOnMeeting: Flat,
+    RiverCrossingBuildingProductionPercent: Percent,
+    RiverCrossingDistrictProductionPercent: Percent,
+    NonWonderProductionPercent: Percent,
+    TrainedBuilderCharges: Flat,
+    FoundingTiles: Flat,
+    GreatPersonActivationTiles: Flat,
+    InfluencePercent: Percent,
+    FriendlyNavalHealing: Flat,
+    TradeRouteBonus: Yields,
+    LoyaltyGrowthPercent: Percent,
+    ClearTerrainStartMovement: Flat,
+    DistrictPlacementGoldPerAppeal: Flat,
+    KillGoldPercent: Percent,
+    NeighborCombatStrength: Flat,
+    TrainedCulturePercent: Percent,
+    AllDiplomaticToWildcard: Flat,
+    FavorPerWildcard: Flat,
+    // Changes city output while training any unit, before queue multipliers.
+    CityUnitProductionPercent: Percent,
+    // Intrinsic melee and ranged ratings of corps and armies.
+    FormationStrength: Flat,
+    CultureOnBuildingPercent: Percent,
+    CultureOnWonderPercent: Percent,
+    EmergencyFavorPercent: Percent,
+    TourismPerFavor: Flat,
+    PopulationOnTraining: Flat,
+    // Local to each matching building, before regional competition.
+    BuildingYieldChange: Yields,
+    AdjacentSameUnitStrength: Flat,
 }
 
 impl Channel {
-    /// The scalar unit belongs to the channel, including percentage discounts.
     pub const fn scalar(self, value: i32) -> ModifierOp {
-        use Channel::*;
-        match self {
-            YieldPercent
-            | UnitProductionPercent
-            | CityUnitProductionPercent
-            | BuildingProductionPercent
-            | RiverCrossingBuildingProductionPercent
-            | RiverCrossingDistrictProductionPercent
-            | NonWonderProductionPercent
-            | DistrictProductionPercent
-            | WonderProductionPercent
-            | FormationDiscount
-            | UnitPurchaseDiscount
-            | PeaceConcertPercent
-            | NavalKillGoldPercent
-            | SupportPercent
-            | TrainedSciencePercent
-            | TrainedCulturePercent
-            | FlankingPercent
-            | WearinessPercent
-            | MaxWarmongerPercent
-            | PlotCostPercent
-            | PurchaseDiscountPercent
-            | GrowthPercent
-            | LoyaltyGrowthPercent
-            | CitizenPressurePercent
-            | EurekaPercent
-            | InspirationPercent
-            | BorderGrowthPercent
-            | CultureOnBuildingPercent
-            | CultureOnWonderPercent
-            | FaithOnBuildingPercent
-            | FaithPurchaseDiscount
-            | PressurePercent
-            | TradePressurePercent
-            | DistrictAdjacencyPercent
-            | SpyEstablishReduction
-            | ImprovementTourismPercent
-            | ResortTourismPercent
-            | ParkTourismPercent
-            | WonderTourismPercent
-            | GoldAdjacencySciencePercent
-            | ScienceAdjacencyProductionPercent
-            | HolySiteProductionPercent
-            | SpreadStrength
-            | GreatPersonRefundPercent
-            | FaithPatronageDiscount
-            | GreatPersonPointsPercent
-            | SpyTimePercent
-            | LevyDiscount
-            | HarvestPercent
-            | HarvestFaith
-            | RelicPercent
-            | RelicFaithPercent
-            | PressureRemoval
-            | ReligiousTourismPercent
-            | FaithAdjacencyFoodPercent
-            | ReligiousTourismPenalty
-            | ProjectProductionPercent
-            | SpaceProductionPercent
-            | PillageYieldPercent
-            | PlunderYieldPercent
-            | InternationalTradeYieldPercent
-            | TradeYieldPercent
-            | ConquestPopulationPercent
-            | ForeignPressurePercent
-            | TradeTourismPercent
-            | DistrictProductionYieldPercent
-            | BuildingYieldPercent
-            | EmergencyFavorPercent
-            | DiplomaticVoteRefundPercent
-            | UpgradeGoldDiscount
-            | UnitCo2Reduction
-            | UpgradeResourceDiscount
-            | LeviedUpgradeDiscount
-            | WeaponMaintenanceDiscount
-            | WorkTourismPercent
-            | TourismReduction
-            | ProjectChargePercent
-            | DistrictChargePercent
-            | WonderChargePercent
-            | KillGoldPercent
-            | KillFaithPercent
-            | WoundPenaltyDiscount
-            | InfluencePercent
-            | ExperiencePercent
-            | FreePowerPercent
-            | GreenEnergyTourismPercent
-            | TourismPercent => ModifierOp::AddPercent(value),
+        match self.unit() {
+            ChannelUnit::Percent => ModifierOp::AddPercent(value),
             _ => ModifierOp::Add(value),
         }
     }
@@ -545,113 +544,21 @@ pub struct CompiledModifier {
 }
 
 impl ModifierDef {
+    pub fn new(target: TargetKind, channel: Channel, predicate: Predicate, op: ModifierOp) -> Self {
+        Self {
+            target,
+            channel,
+            predicate,
+            op,
+        }
+    }
+
     pub fn flag(flag: RuleFlag, predicate: Predicate) -> Self {
         Self {
             target: flag.target(),
             channel: Channel::Abilities,
             predicate,
             op: ModifierOp::SetFlag(flag),
-        }
-    }
-
-    fn compatible(&self) -> bool {
-        use Channel::*;
-        use ModifierOp::*;
-        let yields = matches!(
-            self.channel,
-            YieldFlat
-                | WorkYield
-                | LocalYieldPercent
-                | TradeSent
-                | TradeReceived
-                | TradePost
-                | TradeToDestination
-                | TradeToOrigin
-                | TradeRouteBonus
-                | BuildingYieldChange
-                | DistrictYieldFlat
-                | DistrictAdjacencyFlat
-        );
-        match self.op {
-            HandicapScale { .. } => matches!(
-                (self.target, self.channel),
-                (TargetKind::Player, CombatStrength) | (TargetKind::Unit, ExperiencePercent)
-            ),
-            HandicapYields { .. } => {
-                self.target == TargetKind::City && self.channel == LocalYieldPercent
-            }
-            PerCompletedDistrict(..) => {
-                self.target == TargetKind::City && matches!(self.channel, Housing | Amenities)
-            }
-            PerForeignRoutePassingThrough(_) => {
-                self.target == TargetKind::City && self.channel == YieldFlat
-            }
-            PerCoastalWonder(_) => self.target == TargetKind::City && self.channel == TourismFlat,
-            PerHighestAllianceLevel(_) => {
-                self.target == TargetKind::City && self.channel == DistrictAdjacencyPercent
-            }
-            PerEarnedGreatPerson { .. } => {
-                self.target == TargetKind::Player && self.channel == LocalYieldPercent
-            }
-            ResourceDiversity(class, _) => {
-                self.target == TargetKind::City
-                    && matches!(
-                        (class, self.channel),
-                        (crate::ResourceClass::Strategic, ResourceExtraction)
-                            | (crate::ResourceClass::Luxury, Amenities)
-                    )
-            }
-            PerImprovedResourceType(..) => {
-                self.target == TargetKind::City
-                    && matches!(self.channel, LocalYieldPercent | YieldFlat)
-            }
-            PerTechCompletion(..) => {
-                self.target == TargetKind::City && self.channel == ProjectProductionPercent
-            }
-            GreatPersonPoints(..) => {
-                self.target == TargetKind::City && self.channel == GreatPersonFlat
-            }
-            ResourceGrant(..) => {
-                matches!(self.target, TargetKind::City | TargetKind::Player)
-                    && self.channel == FreeResource
-                    || self.target == TargetKind::Player && self.channel == LuxuryImport
-            }
-            Grant(g) => {
-                self.channel == Triggered && self.target == Self::grant(g, Predicate::Always).target
-            }
-            SetFlag(f) => self.channel == Abilities && self.target == f.target(),
-            Add(n) | AddPercent(n) => {
-                !yields
-                    && !matches!(
-                        self.channel,
-                        Triggered | Abilities | FreeResource | LuxuryImport
-                    )
-                    && self.op == self.channel.scalar(n)
-            }
-            TradeProgressDifference(0) => false,
-            TradeProgressDifference(_)
-            | PerFlatOriginTerrain(..)
-            | PerOriginSpecialtyDistrict(_)
-            | PerOriginResource(..)
-            | PerOriginFollower(_) => self.target == TargetKind::City && self.channel == TradeSent,
-            PerMajorTradingPartner(_) | PerCityTerrainPair(..) => {
-                self.target == TargetKind::City && self.channel == YieldFlat
-            }
-            PerSpecialtyDistrict(_) => {
-                self.target == TargetKind::City && matches!(self.channel, YieldFlat | TradeSent)
-            }
-            PerDestinationImprovement(..) | PerDestinationResource(..) => {
-                self.target == TargetKind::City && matches!(self.channel, TradeSent | TradeReceived)
-            }
-            BankruptcyAmenities | ParkAmenities | ImprovementAmenities(..) => {
-                self.channel == Amenities
-            }
-            PerReligion(metric, _) => {
-                self.channel == YieldFlat
-                    && matches!(self.target, TargetKind::Player | TargetKind::City)
-                    && metric != ReligionMetric::FollowersPer(0)
-            }
-            _ => yields,
         }
     }
 
@@ -855,7 +762,10 @@ impl CompiledModifiers {
             entries.append(&mut bucket);
             offsets.push(u32::try_from(entries.len()).expect("modifier index overflow"));
         }
-        if let Some(m) = entries.iter().find(|m| !m.def.compatible()) {
+        if let Some(m) = entries
+            .iter()
+            .find(|m| !m.def.channel.accepts(m.def.target, &m.def.op))
+        {
             return Err((m.source, m.def.channel, m.def.op));
         }
         Ok(Self {

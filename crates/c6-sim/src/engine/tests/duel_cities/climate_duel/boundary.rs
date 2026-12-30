@@ -11,8 +11,8 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
     let city = capital(&s, CHINA);
     let farm = PlotId::new(492);
     let bank = PlotId::new(448);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     // Both grassland banks have accumulated food from earlier floods.
     for p in [farm, bank] {
         assert_eq!(w.state().board().floodplain_rivers(p)[0].river, 1);
@@ -25,8 +25,7 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
     economy::reassign_citizens(r, &mut w, city);
     let jobs = |s: &GameState| s.cities().get(city).unwrap().worked_plots.clone();
     assert_eq!(jobs(w.state()), [farm]);
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     // Select the first moderate flood interval, preserving the actual
     // five-plot river and the stock roster of eligible hazards.
     *w.gameplay_rng() = StockRng::from_seed(600);

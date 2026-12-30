@@ -40,8 +40,8 @@ pub(super) fn start(pair: &Value, w: &mut WorldMut<'_>, second: CityId, capital:
     // same two signals as the live branch. Only test the research here.
     for prior in [MIN - 1, LIMIT - 1, LIMIT] {
         let mut state = w.state().clone();
-        let mut log = DeltaLog::new();
-        let mut probe = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut probe = state.world_mut(&mut context);
         prepare(&mut probe, prior);
         for turn in 68..=77 {
             let rate = pair["graphs"]["SCIENCEPERTURN"][turn - 1][1]

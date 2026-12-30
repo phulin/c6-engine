@@ -41,11 +41,9 @@ fn regime(w: &mut WorldMut<'_>, g: GovernmentKind, legacy: bool) {
     }
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, x: u32) {
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         stock_rules().0,
         w,
-        &rt,
         city,
         ProductionItem::District {
             kind,
@@ -427,8 +425,8 @@ fn government_production_is_an_investment_factor_absent_from_turn_previews() {
             sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
                 .unwrap();
             let mut state = sim.snapshot();
-            let mut deltas = DeltaLog::new();
-            let mut w = state.world_mut(&mut deltas);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = state.world_mut(&mut context);
             let before = w.state().cities().get(city).unwrap();
             let cost = economy::city_production_cost_hundredths(r, w.state(), before, item);
             let expected = (((i64::from(cost) * 64 / 25) + base_q8 - 1) / base_q8) as i32;
@@ -436,8 +434,7 @@ fn government_production_is_an_investment_factor_absent_from_turn_previews() {
                 economy::production_turns(r, w.state(), before, item, 100),
                 Some(expected)
             );
-            let rt = SimRuntime::rebuild(w.state());
-            economy::credit_production(r, &mut w, &rt, city, 100);
+            economy::credit_production(r, &mut w, city, 100);
             let q = w
                 .state()
                 .cities()

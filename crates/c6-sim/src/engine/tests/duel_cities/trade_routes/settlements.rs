@@ -16,8 +16,8 @@ fn sovereignty(w: &mut WorldMut<'_>, support: bool) {
 fn sovereignty_applies_only_to_a_major_sending_to_the_selected_category() {
     let r = stock_rules().0;
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let destination = capital(w.state(), PlayerId::new(2));
     let minor = capital(w.state(), PlayerId::new(3));
     let major = capital(w.state(), ROME);
@@ -36,8 +36,8 @@ fn sovereignty_applies_only_to_a_major_sending_to_the_selected_category() {
 fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transfer() {
     let (r, ids) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let minor = PlayerId::new(2);
     let destination = capital(w.state(), minor);
     let plot = w.state().cities().get(destination).unwrap().plot;
@@ -50,8 +50,7 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
         p.visible.insert(plot.index());
     });
     let market = trade::ForeignMarket::observe(r, w.state(), origin, destination).unwrap();
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     assert!(
         !w.state()
             .players()
@@ -75,7 +74,7 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
     let mut sim = checkpoint(w.state());
     send(&mut sim, trader, destination);
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert_eq!(
         trade::city_trade_route_yields(r, w.state(), origin),
         offer.dispatched
@@ -97,8 +96,8 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
 fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
     let (r, ids) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     survey(&mut w, (32..=37).map(row));
     let origin = found(&mut w, ROME, 32);
     let destination = capital(w.state(), ROME);
@@ -117,8 +116,7 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
     let trader = spawn_unit(r, &mut w, ROME, ids.trader, row(32), None);
     w.player_mut(ROME).unwrap().set_trade_capacity(1);
     policy(&mut w, ROME, "letters_of_marque");
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     let offer = trade::offer(r, w.state(), origin, destination, &[]).unwrap();
     assert_eq!(
         offer.dispatched,
@@ -135,7 +133,7 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
     let mut sim = checkpoint(w.state());
     send(&mut sim, trader, destination);
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert_eq!(
         trade::city_trade_route_yields(r, w.state(), origin),
         offer.dispatched

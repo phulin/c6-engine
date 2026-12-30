@@ -110,8 +110,8 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
         );
         assert_eq!(u.standing_order, StandingOrder::None);
         assert!(u.escort.is_none() && restored.units().get(builder).unwrap().escort.is_none());
-        let mut log = DeltaLog::new();
-        let mut w = restored.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = restored.world_mut(&mut context);
         assert!(w.take_waypoints(old).is_empty() && w.take_waypoints(new).is_empty());
     }
 }

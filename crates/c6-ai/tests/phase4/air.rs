@@ -13,8 +13,7 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
         w.player_mut(owner).unwrap().strategic_stock_mut()[resource.index()] +=
             i32::from(def.resource_cost);
     }
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(stock_rules().0, w, &rt, city, ProductionItem::Unit(kind));
+    economy::complete_item(stock_rules().0, w, city, ProductionItem::Unit(kind));
     w.state().flights().last().unwrap().unit
 }
 
@@ -62,11 +61,10 @@ fn carrier_moves_and_sinks_with_its_aircraft() {
     .unwrap();
     assert_eq!(sim.state().units().get(plane).unwrap().plot, plot(6));
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut rt = SimRuntime::rebuild(&s);
-    s.world_mut(&mut log).remove_unit(carrier);
-    rt.sync_spatial(r, &s, &mut log);
-    rt.verify_matches_rebuild(&s).unwrap();
+    let mut context = c6_sim::SimRuntime::setup();
+    s.world_mut(&mut context).remove_unit(carrier);
+
+    context.verify_matches_rebuild(&s).unwrap();
     assert!(s.units().get(plane).is_none() && s.flights().is_empty());
 }
 
@@ -112,11 +110,9 @@ fn patrol_intercepts_repeatedly_from_the_deployed_plot() {
         let enemy = found(w, B, 13);
         w.set_war(A, B, true);
         let fighter = train(w, home, ids.fighter);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             enemy,
             ProductionItem::District {
                 kind: r
@@ -143,7 +139,8 @@ fn patrol_intercepts_repeatedly_from_the_deployed_plot() {
     )
     .unwrap();
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new()).set_active_player(B);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_active_player(B);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     for (i, attacker) in bombers.into_iter().enumerate() {
         let mode = AttackMode::Bombard;
@@ -203,11 +200,9 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
             let city = found(w, A, 3);
             found(w, B, 19);
             if district {
-                let rt = SimRuntime::rebuild(w.state());
                 economy::complete_item(
                     rules,
                     w,
-                    &rt,
                     city,
                     ProductionItem::District {
                         kind,

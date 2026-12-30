@@ -203,8 +203,8 @@ fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
             .collect::<Vec<_>>(),
         [(428, false), (451, true)]
     );
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for p in [610, 743, 828, 451] {
         geography::discover(r, &mut w, PlayerId::new(1), PlotId::new(p));
     }

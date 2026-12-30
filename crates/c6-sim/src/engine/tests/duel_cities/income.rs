@@ -5,8 +5,8 @@ use c6_state::income::{CENT, TICK};
 fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let first = capital(w.state(), CHINA);
     let center = w.state().cities().get(first).unwrap().plot;
     let b = w.state().board();
@@ -58,8 +58,8 @@ fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {
 fn a_single_tick_below_minus_nine_reaches_the_next_disband_line() {
     let (r, _) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for (initial, penalty) in [(TICK, 1), (0, 2)] {
         w.player_mut(CHINA).unwrap().set_gold_precise(initial);
         economy::treasury::settle_precise(r, &mut w, CHINA, -900 * CENT - TICK, 0, &mut Vec::new());

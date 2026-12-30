@@ -1,7 +1,8 @@
 use super::*;
+use crate::WorldMut;
 use crate::progression::works;
 use c6_rules::{StockIds, works::Product};
-use c6_state::{MomentKey, ProductionItem, WorldMut};
+use c6_state::{MomentKey, ProductionItem};
 
 fn merchant(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, key: &str, turn: u32) -> UnitId {
     let owner = PlayerId::new(0);
@@ -35,8 +36,8 @@ pub(super) fn follow_on(r: &CompiledRules, ids: StockIds, mut state: GameState) 
     let owner = PlayerId::new(0);
     let mode = r.industry.as_ref().unwrap();
     let corp = mode.corporation;
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let tobacco = PlotId::new(3234);
     let silver = PlotId::new(3908);
     let irene = merchant(r, &mut w, tobacco, "irene_of_athens", 118);
@@ -90,7 +91,7 @@ pub(super) fn follow_on(r: &CompiledRules, ids: StockIds, mut state: GameState) 
     let origin = w.state().board().city_owner(silver).unwrap();
     let other = w.state().board().city_owner(tobacco).unwrap();
     let mut ctx = EvalContext::for_city(owner, other);
-    ctx.target_unit_kind = Some(ids.galley);
+    ctx.unit.target = Some(ids.galley);
     assert_eq!(
         modifiers::production_bonus_q8(r, w.state(), Channel::UnitProductionPercent, &ctx),
         152 // +76 -77 +153
@@ -129,8 +130,7 @@ pub(super) fn follow_on(r: &CompiledRules, ids: StockIds, mut state: GameState) 
     w.set_improvement_pillaged(silver, false);
     for n in 1..=5 {
         can(w.state(), origin).unwrap();
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, &mut w, &rt, origin, item);
+        economy::complete_item(r, &mut w, origin, item);
         assert_eq!(
             w.state().available_products(Product::Silver).count_ones(),
             5 - n
@@ -160,8 +160,8 @@ pub(super) fn follow_on(r: &CompiledRules, ids: StockIds, mut state: GameState) 
 fn corporation_takeover_and_transfer() {
     let (r, ids) = enabled();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     let mode = r.industry.as_ref().unwrap();
@@ -200,7 +200,7 @@ fn corporation_takeover_and_transfer() {
     assert!(can(w.state()).is_err());
     let construction = |w: &mut WorldMut<'_>| {
         crate::progression::constructed_improvement(&r, w, PlotId::new(2058));
-        w.take_progress().filter(|d|matches!(d,c6_state::Delta::EnterpriseOpportunity { player, resource, opportunity:c6_state::delta::EnterpriseOpportunity::Takeover } if *player==a && *resource==k)).count()
+        w.take_progress().filter(|d|matches!(d,c6_state::Report::EnterpriseOpportunity { player, resource, opportunity:c6_state::reports::EnterpriseOpportunity::Takeover } if *player==a && *resource==k)).count()
     };
     assert_eq!(construction(&mut w), 0);
     w.damage_improvement_with_rules(&r, PlotId::new(2481));

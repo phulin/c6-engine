@@ -1,5 +1,6 @@
 //! Economic::DoTurnActivate allocates the change in treasury, not the
 //! balance, once per activation. Q8 accounts retain fractions across turns.
+use c6_core::Q8;
 use serde::{Deserialize, Serialize};
 
 const PLOTS: usize = 2;
@@ -16,7 +17,7 @@ pub struct Savings {
 }
 
 fn q8(gold: i64) -> i64 {
-    gold * 256 / 100
+    Q8::from_hundredths(gold).0
 }
 
 impl Savings {

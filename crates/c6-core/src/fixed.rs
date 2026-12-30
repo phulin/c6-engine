@@ -3,6 +3,80 @@
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, AddAssign, Sub, SubAssign};
 
+/// Signed economic balance. A point is exactly 100 hundredths or 256 Q8 ticks.
+/// Use the common denominator while accumulating mixed credits and remainders.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Precise(pub i64);
+
+pub const CENT: i64 = 64;
+pub const TICK: i64 = 25;
+
+impl Precise {
+    pub fn from_hundredths(n: i32) -> Self {
+        Self(i64::from(n) * CENT)
+    }
+    pub fn from_parts(n: impl Into<i64>, carry: u8) -> Self {
+        Self(
+            n.into()
+                .saturating_mul(CENT)
+                .saturating_add(i64::from(carry)),
+        )
+    }
+    /// Saved balances use a nonnegative carry even for negative credits.
+    pub fn parts(self) -> (i64, u8) {
+        (self.0.div_euclid(CENT), self.0.rem_euclid(CENT) as u8)
+    }
+    pub fn parts_i32(self) -> (i32, u8) {
+        let (n, fraction) = self.parts();
+        (n as i32, fraction)
+    }
+    pub fn clamped_parts(self, min: i32) -> (i32, u8) {
+        Self(
+            self.0
+                .clamp(i64::from(min) * CENT, i64::from(i32::MAX) * CENT),
+        )
+        .parts_i32()
+    }
+    pub fn trunc_q8(self) -> Q8 {
+        Q8(self.0 / TICK)
+    }
+    pub fn trunc_whole(self) -> i64 {
+        self.0 / (100 * CENT)
+    }
+    pub fn add_clamped_q8(self, delta: i64) -> Self {
+        Self(
+            self.0
+                .saturating_add(delta)
+                .clamp(i64::from(i32::MIN) * TICK, i64::from(i32::MAX) * TICK),
+        )
+    }
+}
+
+/// Signed economic ticks. Both conversions to and from hundredths truncate
+/// toward zero. Keep each conversion at the boundary used by its caller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Q8(pub i64);
+impl Q8 {
+    pub const ONE: i64 = 256;
+    pub fn from_hundredths(n: impl Into<i64>) -> Self {
+        Self(n.into() * Self::ONE / 100)
+    }
+    pub fn trunc_hundredths(self) -> i64 {
+        self.0 * 100 / Self::ONE
+    }
+    pub fn precise(self) -> Precise {
+        Precise(self.0 * TICK)
+    }
+    /// AI values have a signed 32-bit intermediate.
+    pub const fn ticks_i32(hundredths: i32) -> i32 {
+        hundredths * 256 / 100
+    }
+    /// Round down to a multiple of one point, retaining the Q8 scale.
+    pub const fn floor_whole(ticks: i32) -> i32 {
+        ticks & !255
+    }
+}
+
 /// Q8 movement. JSON checkpoints keep the original quarter-point scale,
 /// including exact binary fractions for values between quarter-points.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

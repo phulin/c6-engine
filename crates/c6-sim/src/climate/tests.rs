@@ -1,7 +1,7 @@
 use super::*;
 use crate::{MapProfile, MatchConfig, Simulator};
 use c6_rules::stock_rules;
-use c6_state::{DeltaLog, climate::MapSize};
+use c6_state::climate::MapSize;
 
 const A: PlayerId = PlayerId::new(0);
 const B: PlayerId = PlayerId::new(1);
@@ -28,8 +28,8 @@ fn climate_stock_map_baseline_and_thresholds() {
 fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() {
     let (rules, ids) = stock_rules();
     let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut events = Vec::new();
     // 763 coal -> 2502, less 20% from light clearing -> 2001.
     consume(rules, &mut w, A, ids.coal, 763, Usage::Power);
@@ -66,8 +66,8 @@ fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() 
 fn climate_sums_rounded_major_footprints_and_keeps_eliminated_emissions() {
     let (r, ids) = stock_rules();
     let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     consume(r, &mut w, PlayerId::new(2), ids.coal, 100, Usage::Power);
     consume(r, &mut w, A, ids.iron, 100, Usage::Unit);
     assert!(w.state().climate().accounts.is_empty());
@@ -123,8 +123,8 @@ fn climate_speed_normalizes_each_payment_but_accumulates_full_fuel_before_player
         (Marathon, 326, 109),
     ] {
         let mut state = Simulator::new_stock_at_speed(MatchConfig::default(), speed).snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         consume(r, &mut w, A, ids.coal, 100, Usage::Power);
         consume(r, &mut w, A, ids.oil, 1, Usage::Unit);
         consume(r, &mut w, A, ids.coal, 0, Usage::Power);
@@ -165,8 +165,8 @@ fn quick_climate_divides_before_scaling_and_subtracts_unscaled_capture() {
     let (r, ids) = stock_rules();
     let speed = GameSpeed::Quick;
     let mut s = Simulator::new_stock_at_speed(MatchConfig::default(), speed).snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     consume(r, &mut w, A, ids.coal, 1, Usage::Power);
     consume(r, &mut w, A, ids.oil, 1, Usage::Route);
     let account = w.state().climate().account(A).unwrap();
@@ -194,8 +194,8 @@ fn climate_later_opening_waits_one_round_even_when_a_sea_event_is_due() {
     )
     .unwrap()
     .snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let start = w.state().start_turn();
     assert_eq!(w.state().turn(), start);
     assert!(start > 2);

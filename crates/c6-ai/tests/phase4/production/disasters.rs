@@ -41,8 +41,8 @@ fn floodplain(w: &mut WorldMut<'_>, x: u32) {
 fn roll_round(sim: &mut Simulator, accept: impl Fn(&mut StockRng) -> bool) -> Option<Occurrence> {
     sim.execute(A, Command::EndTurn).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    *state.world_mut(&mut log).gameplay_rng() = (1..100000)
+    let mut context = c6_sim::SimRuntime::setup();
+    *state.world_mut(&mut context).gameplay_rng() = (1..100000)
         .map(StockRng::from_seed)
         .find(|r| accept(&mut r.clone()))
         .unwrap();
@@ -163,11 +163,9 @@ fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
                 .find(|d| d.role == DistrictRole::Dam)
                 .unwrap()
                 .kind;
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 District {
                     kind,
@@ -274,11 +272,9 @@ fn reinforced_materials_protects_structures_only_during_major_floods() {
         let (mut sim, (city, unit)) = prepared(|w, city| {
             floodplain(w, 2);
             floodplain(w, 3);
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 District {
                     kind: ids.campus,
@@ -361,11 +357,9 @@ fn major_flood_damages_fort_walls_built_after_the_district() {
     let (mut sim, fort) = prepared(|w, city| {
         floodplain(w, 2);
         floodplain(w, 3);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             District {
                 kind: ids.encampment,

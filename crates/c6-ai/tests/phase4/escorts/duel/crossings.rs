@@ -1,5 +1,6 @@
 use super::*;
 use MovementOrder::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn replay(sim: &mut Simulator, order: MovementOrder) {
     let bytes = bincode::serialize(sim.state()).unwrap();
@@ -92,7 +93,7 @@ fn embarkation_prices_the_departure_domain_and_locks_in_the_arrival_domain() {
         });
         let to = if landing { p.beach } else { p.sea };
         let mut q = view(&sim).spatial_queries();
-        let path = q.ordered_route(unit, to).unwrap();
+        let path = q.ordered(unit, to, MovePolicy::MOVE, None).unwrap();
         assert_eq!(path[0].remaining.is_zero(), landing);
         let at = q.reach(unit, 1).iter().find(|a| a.plot == to).unwrap();
         assert_eq!(at.remaining, Mp::ZERO);

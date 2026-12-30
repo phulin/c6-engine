@@ -21,8 +21,8 @@ fn gotm_227_kilwa_at_granada() {
     let data = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&data, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let granada = minor(&mut w, CityState::Granada);
     assert_eq!(data["granada"], granada.index());
     let rival = PlayerId::new(7);
@@ -96,8 +96,8 @@ fn kilwa_withdraws_shared_and_local_production_separately() {
         Board::new(12, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for _ in 0..2 {
         w.add_player(Player::new(
             PlayerId::NONE,

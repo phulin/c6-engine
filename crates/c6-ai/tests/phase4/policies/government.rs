@@ -7,7 +7,7 @@ use c6_state::{
     intelligence::{Contact, Gossip, Source},
 };
 
-use c6_state::delta::GovernmentEvent::{self, *};
+use c6_state::reports::GovernmentEvent::{self, *};
 
 fn government_events(events: &[c6_sim::GameEvent]) -> Vec<GovernmentEvent> {
     events
@@ -239,11 +239,9 @@ fn a_new_policy_slot_reopens_the_loadout_and_preserves_existing_cards() {
             .find(|d| d.key == "forbidden_city")
             .unwrap()
             .kind;
-        let runtime = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &runtime,
             city,
             ProductionItem::Wonder {
                 kind,
@@ -427,19 +425,18 @@ fn delayed_plaza_building_unlocks_the_last_government_of_its_tier() {
     });
     sim.execute(A, govern(higher.kind)).unwrap();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(A).unwrap();
     p.set_policy_unlocked_this_turn(false);
     p.set_last_policy_change(Some(1));
-    let rt = SimRuntime::rebuild(w.state());
     let hall = r
         .buildings
         .iter()
         .find(|b| b.key == "gov_wide")
         .unwrap()
         .kind;
-    economy::complete_item(r, &mut w, &rt, city, ProductionItem::Building(hall));
+    economy::complete_item(r, &mut w, city, ProductionItem::Building(hall));
     let sim = Simulator::from_snapshot(s);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.available_policies().contains(&i.oligarchic_legacy));
@@ -478,7 +475,7 @@ fn exhausted_great_person_class_releases_exactly_its_own_slot_during_culture() {
     )
     .unwrap();
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_great_people(|g| g.current[c6_rules::GreatPersonClass::Scientist as usize] = None);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     assert!(

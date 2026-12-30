@@ -1,9 +1,10 @@
 //! A queued operation belongs to its issuer. Activity (waiting, awake)
 //! and the remaining movement of a formation are independent of its queue.
+use crate::WorldMut;
 pub use crate::engine::healing::recovery;
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain};
-use c6_state::{GameState, StandingOrder, Unit, WorldMut};
+use c6_state::{GameState, StandingOrder, Unit};
 
 fn interruptible(s: &GameState, actor: PlayerId, id: UnitId) -> Option<&Unit> {
     s.units().get(id).filter(|u| {

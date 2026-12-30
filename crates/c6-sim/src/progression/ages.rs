@@ -5,9 +5,10 @@ pub(crate) mod military;
 pub(crate) mod ownership;
 pub mod quests;
 pub(crate) mod settlement;
+use crate::WorldMut;
 use c6_core::PlayerId;
 use c6_rules::{Age, Dedication, Era};
-use c6_state::{MomentKey, Player, PlayerKind, WorldMut};
+use c6_state::{MomentKey, Player, PlayerKind};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Recruitment {

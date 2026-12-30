@@ -1,8 +1,9 @@
 //! Script contact and envoy decisions with two explicit random city-state seats.
+use crate::WorldMut;
 use crate::{SimRuntime, Simulator, combat, diplomacy, economy, lifecycle, progression};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{CityState, GovernorKind, GreatPersonClass, Leader, stock_rules};
-use c6_state::{DeltaLog, GameState, WorldMut, diplomacy::WarCause};
+use c6_state::{GameState, diplomacy::WarCause};
 
 const ROME: PlayerId = PlayerId::new(0);
 const CHINA: PlayerId = PlayerId::new(1);
@@ -22,8 +23,8 @@ fn duel() -> GameState {
     let r = sim.rules();
     let ids = sim.stock_ids();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for (id, identity) in [
         (ROME, None),
         (CHINA, None),
@@ -60,8 +61,8 @@ fn send(w: &mut WorldMut<'_>, major: PlayerId, minor: PlayerId, n: u16) {
 fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for (minor, first, second) in [(MOHENJO, ROME, CHINA), (BOLOGNA, CHINA, ROME)] {
         for major in [first, second] {
             let city = capital(&w, major);
@@ -131,8 +132,8 @@ fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
 fn inherited_war_meets_and_surveys_before_canceling_the_new_quest() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     progression::boosts::met(r, &mut w, ROME, CHINA);
     for (major, minor) in [(ROME, MOHENJO), (CHINA, BOLOGNA)] {
         progression::boosts::met(r, &mut w, major, minor);
@@ -165,8 +166,8 @@ fn inherited_war_meets_and_surveys_before_canceling_the_new_quest() {
 fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence() {
     let (r, _) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for minor in [MOHENJO, BOLOGNA] {
         for major in [CHINA, ROME] {
             progression::boosts::met(r, &mut w, major, minor);

@@ -1,5 +1,6 @@
 use super::*;
-use c6_state::{MomentKey, WorldMut};
+use crate::WorldMut;
+use c6_state::MomentKey;
 use economy::luxuries::monopolies::{bonus, record};
 
 fn player(w: &mut WorldMut<'_>, kind: PlayerKind) -> PlayerId {
@@ -28,8 +29,8 @@ fn gotm_218_final_monopolies() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, ids) = enabled();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let owner = PlayerId::new(0);
     let entities = d["city_entities"].as_array().unwrap();
     for i in 1..8 {
@@ -128,8 +129,8 @@ fn gotm_218_monopoly_control_and_moments() {
     let (r, ids) = enabled();
     let (plain, _) = stock_rules();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     let m = player(&mut w, PlayerKind::CityState);
@@ -212,8 +213,8 @@ fn gotm_218_monopoly_control_and_moments() {
 fn gotm_218_cocoa_handoffs() {
     let (r, ids) = enabled();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     player(&mut w, PlayerKind::Major);
@@ -263,11 +264,11 @@ fn gotm_218_cocoa_handoffs() {
 #[test]
 fn currency_and_new_deposits_report_enterprise_opportunities() {
     use crate::progression::{constructed_improvement, grant_technology};
-    use c6_state::delta::EnterpriseOpportunity::{Corporation, Industry};
+    use c6_state::reports::EnterpriseOpportunity::{Corporation, Industry};
     let (r, ids) = enabled();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     let mode = r.industry.as_ref().unwrap();
     let k = resource(&r, "cocoa");
@@ -284,7 +285,7 @@ fn currency_and_new_deposits_report_enterprise_opportunities() {
     let notices = |w: &mut WorldMut<'_>| {
         w.take_progress()
             .filter_map(|d| match d {
-                c6_state::Delta::EnterpriseOpportunity {
+                c6_state::Report::EnterpriseOpportunity {
                     player,
                     resource,
                     opportunity,

@@ -52,8 +52,8 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
     let id = capital(&s, ROME);
     let center = s.cities().get(id).unwrap().plot;
     let sites = ring(&s, id);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let library = kind("great_library");
     let oxford = kind("oxford_university");
     let theater = r
@@ -110,7 +110,7 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
         assert_eq!(s.operating_wonder_city(k), None);
         assert_eq!(economy::plot_yields(r, &s, p, Some(ROME)), Yields::ZERO);
     }
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     capture(&mut w, id, CHINA);
     assert!(!scientist(w.state(), CHINA));
     assert_eq!(work(w.state()), output);
@@ -149,8 +149,8 @@ fn kilwa_repair_restores_bologna_without_repeating_envoys_or_random_draws() {
     let mut s = duel();
     let id = capital(&s, ROME);
     let plot = ring(&s, id)[0];
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let k = kind("kilwa_kisiwani");
     let item = Wonder { kind: k, plot };
     let bologna = PlayerId::new(3);
@@ -165,8 +165,7 @@ fn kilwa_repair_restores_bologna_without_repeating_envoys_or_random_draws() {
     let before = w.state().players().get(ROME).unwrap();
     let initial = before.envoys_available;
     let buildings = before.buildings_constructed;
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, &mut w, &rt, id, item);
+    economy::complete_item(r, &mut w, id, item);
     assert_eq!(science(w.state()), 15);
     assert_eq!(
         w.state().players().get(ROME).unwrap().envoys_available,
@@ -221,8 +220,8 @@ fn ruhr_eiffel_and_forbidden_city_move_together_and_stop_on_blast() {
     let id = capital(&s, CHINA);
     let center = s.cities().get(id).unwrap().plot;
     let plots = ring(&s, id);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for (n, key) in ["ruhr_valley", "eiffel_tower", "forbidden_city"]
         .into_iter()
         .enumerate()
@@ -234,7 +233,7 @@ fn ruhr_eiffel_and_forbidden_city_move_together_and_stop_on_blast() {
         let n = i32::from(on);
         assert_eq!(rate(s, id).production, 20 + 20 * n);
         let mut ctx = EvalContext::for_player(owner);
-        ctx.plot = Some(plots[3]);
+        ctx.plot.id = Some(plots[3]);
         assert_eq!(
             modifiers::sum_i32(r, s, TargetKind::Plot, Channel::Appeal, &ctx),
             2 * n
@@ -264,8 +263,8 @@ fn unfinished_wonder_blocks_plot_yields_and_keeps_its_investment_through_fallout
     let (r, i) = stock_rules();
     let mut s = duel();
     let id = capital(&s, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let plot = ring(w.state(), id)[0];
     w.set_terrain(plot, c6_rules::Terrain::Desert, false);
     w.set_feature(plot, c6_rules::Feature::None);
@@ -315,8 +314,8 @@ fn blast_disables_the_bridge_in_live_and_remembered_navigation_but_not_panama() 
     let mut s = duel();
     let id = capital(&s, ROME);
     let plots = ring(&s, id);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let bridge = r.wonders.iter().find(|d| d.bridge).unwrap().kind;
     let canal = r.wonders.iter().find(|d| d.canal).unwrap().kind;
     w.complete_wonder(bridge, id, plots[0]);
@@ -345,8 +344,8 @@ fn powered_biosphere_and_regional_colosseum_drop_and_reactivate_without_losing_t
     let mut s = duel();
     let id = capital(&s, CHINA);
     let plots = ring(&s, id);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let hydro = r
         .buildings
         .iter()
@@ -378,8 +377,8 @@ fn acquiring_damaged_wonders_keeps_permanent_training_but_charges_wait_for_repai
     let plots = ring(&s, city);
     let home = capital(&s, CHINA);
     let units = ring(&s, home);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let k = kind("terracotta_army");
     let archaeologist = r
         .units
@@ -431,8 +430,8 @@ fn inherited_marsh_bonus_waits_for_building_restoration() {
     let (r, _) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let sites = ring(w.state(), city);
     for &q in &sites {
         w.set_terrain(q, c6_rules::Terrain::Grassland, false);

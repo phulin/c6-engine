@@ -59,7 +59,7 @@ fn bonus(sim: &Simulator, id: UnitId, ch: Channel) -> i32 {
 
 fn production(sim: &Simulator, city: CityId, k: UnitKind) -> i32 {
     let mut ctx = EvalContext::for_city(A, city);
-    ctx.target_unit_kind = Some(k);
+    ctx.unit.target = Some(k);
     modifiers::sum_i32(
         stock_rules().0,
         sim.state(),
@@ -157,10 +157,10 @@ fn promotion_requires_matching_domain_and_persists_training_on_one_unit() {
             .is_err()
         );
         let mut s = sim.snapshot();
-        let id = spawn(&mut s.world_mut(&mut DeltaLog::new()), A, k, 3);
+        let id = spawn(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()), A, k, 3);
         let mut locked = s.clone();
         locked
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(id, |u| u.xp = u.xp_for_next_level());
         assert!(
             Simulator::from_snapshot(locked)
@@ -200,7 +200,7 @@ fn formation_retirements_require_a_single_and_bypass_civic_gates() {
         });
         let id = sim.state().players().get(A).unwrap().units[0];
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(id, |u| u.formation = Rank::Corps);
         assert!(
             Simulator::from_snapshot(s)
@@ -255,7 +255,7 @@ fn reinforcements_use_local_unique_overrides_promotion_thresholds_and_resource_g
             }
         });
         let mut s = sim.snapshot();
-        spawn(&mut s.world_mut(&mut DeltaLog::new()), B, k, 3);
+        spawn(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()), B, k, 3);
         assert!(
             Simulator::from_snapshot(s)
                 .validate(
@@ -279,7 +279,11 @@ fn reinforcements_use_local_unique_overrides_promotion_thresholds_and_resource_g
         }
         if let Some(res) = res {
             let mut s = sim.snapshot();
-            economy::collect_strategic_resources(r, &mut s.world_mut(&mut DeltaLog::new()), A);
+            economy::collect_strategic_resources(
+                r,
+                &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+                A,
+            );
             assert_eq!(s.players().get(A).unwrap().strategic_stock[res.index()], 1);
         }
     }
@@ -297,8 +301,8 @@ fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formati
         .is_err()
     );
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     add_raiders(&mut w);
     let old = spawn(&mut w, C, ids.warrior, 4);
     w.edit_unit(old, |u| {
@@ -312,8 +316,7 @@ fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formati
     let far = spawn(&mut w, C, ids.slinger, 5);
     let other = spawn(&mut w, B, ids.warrior, 2);
     // Publish the staged arrivals before taking the pre-activation snapshot.
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     assert!(w.state().diplomacy().has_met(A, B));
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     activate(&mut sim, gp);
@@ -452,7 +455,8 @@ fn magellan_requires_water_and_copies_the_visible_luxury() {
         w.set_resource(plot(2), ids.wine);
     });
     let mut land = sim.snapshot();
-    land.world_mut(&mut DeltaLog::new()).move_unit(gp, plot(2));
+    land.world_mut(&mut c6_sim::SimRuntime::setup())
+        .move_unit(gp, plot(2));
     assert!(
         Simulator::from_snapshot(land)
             .validate(
@@ -512,7 +516,7 @@ fn naval_and_land_legacies_apply_to_their_respective_units() {
     activate(&mut sim, gp);
     for home in [false, true] {
         let mut ctx = EvalContext::for_player(A);
-        ctx.friendly_territory = Some(home);
+        ctx.plot.friendly = Some(home);
         assert_eq!(
             modifiers::sum_i32(
                 r,
@@ -595,8 +599,8 @@ fn admiral_bonuses_do_not_stack_or_reach_land_units() {
         spawn(w, A, ids.swordsman, 5);
     });
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let admiral = w.state().units().get(gp).unwrap().kind;
     let other = spawn(&mut w, A, admiral, 4);
     let person = individuals()
@@ -615,7 +619,8 @@ fn admiral_bonuses_do_not_stack_or_reach_land_units() {
     let ship = sim.state().players().get(A).unwrap().units[0];
     let land = sim.state().players().get(A).unwrap().units[1];
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new()).remove_unit(gp);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .remove_unit(gp);
     let none = Simulator::from_snapshot(s);
     for stage in [&sim, &both] {
         assert_eq!(strength(stage, ship) - strength(&none, ship), 5);
@@ -649,7 +654,7 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
     let mut state = sim.snapshot();
     for id in [guard, charge] {
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(id, |u| u.movement = MovementPoints::ZERO);
     }
     let mut sim = Simulator::from_snapshot(
@@ -727,7 +732,7 @@ fn nihang_uses_current_owner_era_for_commanders() {
         (Era::Renaissance, 0),
     ] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
             .set_era(era);
@@ -769,8 +774,8 @@ fn converted_horse_archer_gets_the_generals_promotion_but_no_training_ability() 
     for key in ["timur", "john_monash", "vijaya_wimalaratne"] {
         let person = individuals().find(|(_, d)| d.key == key).unwrap().0;
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.edit_great_people(|gp| gp.current[G::General as usize].as_mut().unwrap().person = person);
         let cost = w.state().great_people().offer(G::General).unwrap().cost;
         w.change_person_points(A, G::General, cost * 100);
@@ -778,7 +783,7 @@ fn converted_horse_archer_gets_the_generals_promotion_but_no_training_ability() 
         perform(&mut branch, A, Recruit(person));
         let mut s = branch.snapshot();
         let general = *s.players().get(A).unwrap().units.last().unwrap();
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
             .move_unit(general, plot(4));
         let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
         activate(&mut branch, general);

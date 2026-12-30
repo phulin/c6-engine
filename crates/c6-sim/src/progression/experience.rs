@@ -1,9 +1,10 @@
 //! XP2 locks experience at each threshold until a promotion is chosen.
 //! Combat rounds modified awards up. Recon discovery awards truncate.
+use crate::WorldMut;
 use crate::modifiers;
 use c6_core::UnitId;
 use c6_rules::{Channel, CityState, CompiledRules, ModifierOp, TargetKind, UnitClass};
-use c6_state::{GameState, PlayerKind, Unit, WorldMut};
+use c6_state::{GameState, PlayerKind, Unit};
 
 pub(crate) fn eligible(r: &CompiledRules, u: &Unit) -> bool {
     r.unit(u.kind).earns_experience() && !u.can_promote()

@@ -7,7 +7,7 @@ use c6_rules::{
     MilitaryFormation::{self, *},
     Terrain, stock_rules,
 };
-use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
+use c6_state::{Board, GameState, Player, PlayerKind};
 
 struct Site {
     width: u16,
@@ -27,8 +27,8 @@ impl Site {
         let (r, ids) = stock_rules();
         let board = Board::new(self.width, self.height, self.wrap, Terrain::Grassland);
         let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let mut player = || {
             w.add_player(Player::new(
                 PlayerId::NONE,
@@ -71,8 +71,7 @@ impl Site {
             .unwrap();
         let unit = world::spawn_unit(r, &mut w, owner, ids.warrior, from, None);
         w.edit_unit(unit, |u| u.formation = rank);
-        let rt = SimRuntime::rebuild(w.state());
-        assert_eq!(super::take_city(r, &mut w, &rt, unit, city), Some(city));
+        assert_eq!(super::take_city(r, &mut w, unit, city), Some(city));
         let formed = w.state().units().get(unit).unwrap().formation;
         w.move_unit(unit, self.plot);
         let rt = SimRuntime::rebuild(w.state());
@@ -167,8 +166,8 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
     for (leader, base) in [(Leader::Shaka, 1), (Leader::LadyTrieu, 0)] {
         let board = Board::new(74, 46, true, Terrain::Grassland);
         let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let [owner, defender] = [0, 1].map(|_| {
             w.add_player(Player::new(
                 PlayerId::NONE,
@@ -190,11 +189,9 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
         w.set_turn(175);
         w.edit_city(city, |c| c.population = 13);
         w.claim_plot_for_city(city, camp);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             &mut w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: ids.encampment,
@@ -212,8 +209,7 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
         w.complete_wonder(ids.oracle, city, oracle);
         w.set_war(owner, defender, true);
         let unit = world::spawn_unit(r, &mut w, owner, ids.warrior, PlotId::new(1236), None);
-        let rt = SimRuntime::rebuild(w.state());
-        assert_eq!(super::take_city(r, &mut w, &rt, unit, city), Some(city));
+        assert_eq!(super::take_city(r, &mut w, unit, city), Some(city));
         let c = w.state().cities().get(city).unwrap();
         assert_eq!((c.owner, c.population), (owner, 9));
         let district = w.state().board().district(camp).unwrap();
@@ -221,7 +217,7 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
             w.state().districts().get(district).unwrap().kind,
             recipient.district(ids.encampment)
         );
-        let points = |w: &mut c6_state::WorldMut<'_>| {
+        let points = |w: &mut crate::WorldMut<'_>| {
             settle_great_people(r, ids, w, owner);
             w.state().players().get(owner).unwrap().gp_earned[G::General as usize]
         };
@@ -236,14 +232,7 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
             .kind;
         w.pillage_building(city, academy);
         assert_eq!(capacity(w.state(), owner), 70);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(
-            r,
-            &mut w,
-            &rt,
-            city,
-            ProductionItem::RepairBuilding(academy),
-        );
+        economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(academy));
         assert_eq!(capacity(w.state(), owner), 80);
         // Each of the three operating buildings contributes one point.
         assert_eq!(points(&mut w), (3 + base + 2) * 100);
@@ -271,8 +260,8 @@ fn captured_capital_pressure_and_surviving_buildings() {
     let (r, ids) = stock_rules();
     let board = Board::new(74, 46, true, Terrain::Grassland);
     let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [owner, defender] = [0, 1].map(|_| {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -311,14 +300,7 @@ fn captured_capital_pressure_and_surviving_buildings() {
     ] {
         let plot = PlotId::new(site);
         w.claim_plot_for_city(city, plot);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(
-            r,
-            &mut w,
-            &rt,
-            city,
-            ProductionItem::District { kind, plot },
-        );
+        economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
     }
     for key in [
         "monument",
@@ -353,8 +335,7 @@ fn captured_capital_pressure_and_surviving_buildings() {
         .insert(defender.index());
     assert_eq!(preview(w.state()), 2760);
     let unit = world::spawn_unit(r, &mut w, owner, ids.warrior, PlotId::new(1236), None);
-    let rt = SimRuntime::rebuild(w.state());
-    assert_eq!(super::take_city(r, &mut w, &rt, unit, city), Some(city));
+    assert_eq!(super::take_city(r, &mut w, unit, city), Some(city));
     let c = w.state().cities().get(city).unwrap();
     assert_eq!((c.population, c.loyalty_q8()), (9, 50 * 256));
     assert_eq!(c.buildings.iter_ones().count(), 12);

@@ -44,8 +44,8 @@ fn field_privateer_moves_offshore_and_rechecks_the_visible_defender_before_raidi
     // A forced relocation can leave the same target legal from another
     // origin. The saved continuation belongs to the original approach.
     let mut displaced = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = displaced.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = displaced.world_mut(&mut context);
     w.set_terrain(plot(8), Terrain::Coast, false);
     w.move_unit(unit, plot(8));
     let displaced = Simulator::from_snapshot(displaced);
@@ -62,7 +62,7 @@ fn field_privateer_moves_offshore_and_rechecks_the_visible_defender_before_raidi
     ));
     let mut defended = sim.snapshot();
     spawn(
-        &mut defended.world_mut(&mut DeltaLog::new()),
+        &mut defended.world_mut(&mut c6_sim::SimRuntime::setup()),
         A,
         ids.warrior,
         9,
@@ -180,8 +180,8 @@ fn field_pillager_does_not_learn_an_unseen_mine_was_destroyed_but_revalidates_on
     });
     for destroyed in [false, true] {
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.update_player_sight(C, |p, _, _| {
             p.visible.remove(plot(9).index());
         });

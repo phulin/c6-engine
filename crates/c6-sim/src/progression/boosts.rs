@@ -1,9 +1,10 @@
 //! Gathering Storm research events. Count live possessions only when a stock
 //! trigger fires. A completed boost may itself finish a prerequisite.
 use super::{boost_civic, boost_tech};
+use crate::WorldMut;
 use c6_core::{CityId, CivicKind, EntityId, PlayerId, PlotId, TechKind};
 use c6_rules::{CompiledRules, StockIds, boosts::Reward};
-use c6_state::{GameState, Player, PlayerKind, WorldMut};
+use c6_state::{GameState, Player, PlayerKind};
 
 mod construction;
 mod military;

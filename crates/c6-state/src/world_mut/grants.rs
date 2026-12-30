@@ -1,4 +1,4 @@
-use super::{Delta, GameState, WorldMut};
+use super::{GameState, WorldMut};
 use c6_core::{PlayerId, UnitId};
 use c6_rules::training::TrainingFlags;
 use serde::{Deserialize, Serialize};
@@ -58,7 +58,7 @@ impl GameState {
             .unwrap_or_default()
     }
 }
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub fn check_promotion_notification(&mut self, id: UnitId) {
         let Some(u) = self.state.units.get(id) else {
             return;
@@ -76,7 +76,7 @@ impl WorldMut<'_> {
             && !self.state.promotion_notices.contains(&(owner, id))
         {
             self.state.promotion_notices.push((owner, id));
-            self.deltas.push(Delta::PlayerChanged { player: owner });
+            self.systems.invalidate_navigation();
         }
     }
 
@@ -85,26 +85,25 @@ impl WorldMut<'_> {
         let before = notices.len();
         notices.retain(|&(p, _)| p != owner);
         if notices.len() != before {
-            self.deltas.push(Delta::PlayerChanged { player: owner });
+            self.systems.invalidate_navigation();
         }
     }
 
     pub(super) fn forget_promotion_notice(&mut self, id: UnitId) {
         let notices = &mut self.state.promotion_notices;
         if let Some(index) = notices.iter().position(|&(_, u)| u == id) {
-            let (player, _) = notices.remove(index);
-            self.deltas.push(Delta::PlayerChanged { player });
+            notices.remove(index);
+            self.systems.invalidate_navigation();
         }
     }
 
     pub fn name_veteran(&mut self, id: UnitId, name: String) {
-        let Some(u) = self.state.units().get(id) else {
+        if self.state.units().get(id).is_none() {
             return;
-        };
-        let owner = u.owner;
+        }
         if !name.is_empty() && self.state.unit_name(id).is_none() {
             self.state.veteran_names.push((id, name));
-            self.deltas.push(Delta::UnitChanged { id, owner });
+            self.systems.invalidate_navigation();
         }
     }
 
@@ -126,9 +125,9 @@ impl WorldMut<'_> {
         grants[id.index()] = next;
         if before.concealment_forfeited != next.concealment_forfeited {
             // A stationary observer may now see this unit on a known tile.
-            self.deltas.push(Delta::SightChanged { owner });
+            S::sight(self, owner);
         }
-        self.deltas.push(Delta::UnitChanged { id, owner });
+        self.systems.invalidate_navigation();
     }
     pub(super) fn clear_unit_grants(&mut self, id: UnitId) {
         self.forget_promotion_notice(id);

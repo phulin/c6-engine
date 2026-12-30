@@ -1,8 +1,7 @@
 use super::*;
 
 fn activate(w: &mut WorldMut<'_>, city: CityId) {
-    let rt = SimRuntime::rebuild(w.state());
-    economy::settle_city_activation(stock_rules().0, w, &rt, city);
+    economy::settle_city_activation(stock_rules().0, w, city);
 }
 
 #[test]
@@ -22,11 +21,9 @@ fn wonder_annexation_draws_in_axial_order_without_spending_culture_and_does_not_
         let mut rng = w.state().rng().gameplay;
         let first = ring.remove(rng.draw_index(12));
         let second = ring[rng.draw_index(11)];
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             c6_state::ProductionItem::Wonder {
                 kind: ids.pyramids,
@@ -70,8 +67,8 @@ fn culture_previews_redraw_after_a_rival_claim_and_clear_on_own_purchase() {
         (city, other)
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.transfer_territory(other, plot(12));
     assert_eq!(
         w.state().cities().get(city).unwrap().next_culture_plot,
@@ -99,7 +96,7 @@ fn culture_previews_redraw_after_a_rival_claim_and_clear_on_own_purchase() {
         None
     );
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.edit_city(city, |c| c.culture_stored = 1000);
     let calls = w.state().rng().gameplay.call_count();
     activate(&mut w, city);
@@ -132,11 +129,11 @@ fn pending_annexation_survives_capture_and_reload_and_only_redraws_after_expansi
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     let calls = state.rng().gameplay.call_count();
     let preview = state.cities().get(city).unwrap().next_culture_plot.unwrap();
-    activate(&mut state.world_mut(&mut DeltaLog::new()), city);
+    activate(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()), city);
     assert_eq!(state.rng().gameplay.call_count(), calls + 1);
     assert_eq!(state.board().owner(preview), Some(B));
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for i in 0..192 {
         let p = PlotId::new(i);
         if w.state().board().owner(p).is_none() {
@@ -260,11 +257,9 @@ fn border_control_restores_a_stolen_pillaged_mine_without_mining() {
                 support: true,
             })
         });
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             a,
             c6_state::ProductionItem::District {
                 kind: ids.campus,

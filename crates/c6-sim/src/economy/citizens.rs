@@ -1,10 +1,11 @@
 //! City workers and specialists. Each occupied job contributes the plot
 //! yield once. The city center contributes separately without using population.
+use crate::WorldMut;
 use crate::modifiers::{PlotSources, YieldBatch};
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::{CompiledRules, DistrictRole};
-use c6_state::{City, GameState, WorldMut, YieldMask};
+use c6_state::{City, GameState, YieldMask};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Jobs {
@@ -245,7 +246,7 @@ pub(super) fn ordinary(c: &City, plot: PlotId) -> u8 {
 }
 
 fn report_workers(w: &mut WorldMut<'_>, id: CityId, plot: PlotId, before: u8, after: u8) {
-    use c6_state::delta::CityPlotChange;
+    use c6_state::reports::CityPlotChange;
     if before == after {
         return;
     }

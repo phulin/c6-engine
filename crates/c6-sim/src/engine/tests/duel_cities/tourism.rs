@@ -64,8 +64,8 @@ fn equal_visitor_and_domestic_counts_do_not_grant_dominance_or_victory() {
     let (r, _) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     writer(&mut w, city);
     w.set_met(ROME, CHINA);
     w.player_mut(ROME).unwrap().set_lifetime_culture(20_000);
@@ -90,8 +90,8 @@ fn activation_records_before_contact_and_resolves_foreign_visitors_at_next_major
     let (r, ids) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let work = writer(&mut w, city);
     assert_eq!(work.slot.venue, Venue::Building(ids.palace));
     settle_tourism(r, &mut w, CHINA);
@@ -189,8 +189,8 @@ fn capture_keeps_themed_museum_but_destroys_palace_writing_before_transfer() {
     let (r, ids) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let plot = w.state().cities().get(city).unwrap().plot;
     let site = w
         .state()
@@ -233,7 +233,7 @@ fn capture_keeps_themed_museum_but_destroys_palace_writing_before_transfer() {
     // Without combat destruction, the same work moves to the oldest
     // compatible collection of the previous owner's new capital.
     let mut peaceful = checkpoint(w.state()).snapshot();
-    let mut changes = DeltaLog::new();
+    let mut changes = crate::SimRuntime::setup();
     lifecycle::ownership::transfer(r, &mut peaceful.world_mut(&mut changes), city, ROME, 100);
     let relocated = peaceful.cities().get(successor).unwrap().works[0];
     assert_eq!(relocated.authorship, original.authorship);
@@ -287,8 +287,8 @@ fn district_and_collection_round_separately_before_plot_distribution() {
     let (r, ids) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     writer(&mut w, city);
     economy::create_building(r, &mut w, city, ids.ancient_walls);
     economy::create_building(r, &mut w, city, ids.medieval_walls);
@@ -330,8 +330,8 @@ fn alliance_share_samples_at_application_and_preserves_q8_carry() {
     let mut s = duel();
     let city = capital(&s, CHINA);
     let destination = capital(&s, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     writer(&mut w, city);
     w.set_met(ROME, CHINA);
     w.add_deal(Deal {
@@ -380,8 +380,8 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
     let mut s = duel();
     let original = capital(&s, CHINA);
     let plot = s.cities().get(original).unwrap().plot;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = PlotId::new(498);
     let settler = spawn_unit(r, &mut w, CHINA, i.settler, site, None);
     let next = lifecycle::apply_found_city(r, i, &mut w, CHINA, settler, site, String::new());
@@ -406,7 +406,7 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
     assert!(w.state().cities().get(original).unwrap().works.is_empty());
     capture(&mut w, original, CHINA);
     let mut s = checkpoint(w.state()).snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert_eq!(
         w.state().players().get(CHINA).unwrap().cities,
         [next, original]
@@ -468,8 +468,8 @@ fn domestic_sample_precedes_civic_progress_even_without_tourism() {
     use crate::engine::turn::income::{Scope, opening_income};
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
     p.set_lifetime_culture(19_999);
     p.set_current_civic(Some(ids.c_code_of_laws));
@@ -488,8 +488,8 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
     use crate::GameEvent;
     let (r, _) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(ROME, CHINA);
     // Two visitors, one last turn. With steady domestic counts of
     // eleven or ten, the estimated time is eleven or ten respectively.

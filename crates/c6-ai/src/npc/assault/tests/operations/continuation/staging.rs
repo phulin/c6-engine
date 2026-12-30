@@ -27,8 +27,7 @@ fn duel_coastal_team_stages_on_water_and_survives_a_backup_switch() {
             galley.kind = sim.stock_ids().galley;
             galley.plot = water;
             ship = w.spawn_unit(galley);
-            let mut rt = c6_sim::SimRuntime::rebuild(w.state());
-            c6_sim::visibility::refresh_all(sim.rules(), w, &mut rt);
+            c6_sim::visibility::refresh_all(sim.rules(), w);
         });
         // Reopen the launch bid after the coast is revealed. The existing
         // controller cannot acquire an additional team on its own.

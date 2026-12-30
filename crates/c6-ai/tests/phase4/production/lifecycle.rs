@@ -9,13 +9,8 @@ fn queue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
 
 fn settle(sim: &Simulator, city: CityId) -> GameState {
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    economy::settle_city_activation(
-        sim.rules(),
-        &mut state.world_mut(&mut log),
-        sim.runtime(),
-        city,
-    );
+    let mut context = c6_sim::SimRuntime::setup();
+    economy::settle_city_activation(sim.rules(), &mut state.world_mut(&mut context), city);
     state
 }
 
@@ -43,12 +38,14 @@ fn unhappy_city_keeps_signed_q8_rate_through_forecast_credit_and_overflow() {
     assert_eq!(order.progress * 64 + i32::from(order.fraction), ticks * 25);
 
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).edit_city(city, |c| {
-        let remaining = ticks * 25;
-        let progress = c.queue[0].cost * 64 - remaining;
-        c.queue[0].progress = progress / 64;
-        c.queue[0].fraction = (progress % 64) as u8;
-    });
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_city(city, |c| {
+            let remaining = ticks * 25;
+            let progress = c.queue[0].cost * 64 - remaining;
+            c.queue[0].progress = progress / 64;
+            c.queue[0].fraction = (progress % 64) as u8;
+        });
     let sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.production_turns(city, item), Some(1));
@@ -142,11 +139,9 @@ fn projects_preview_the_current_kind_then_use_untyped_production_and_repeat_once
                 .set_city_state(Some(CityState::Kabul));
             w.set_met(A, B);
             w.add_envoys(A, B, 1);
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 District {
                     kind: project.district,
@@ -204,8 +199,7 @@ fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() 
     let mut state = sim.snapshot();
     economy::complete_item(
         r,
-        &mut state.world_mut(&mut DeltaLog::new()),
-        sim.runtime(),
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
         rival,
         oracle_at(18),
     );
@@ -244,11 +238,11 @@ fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote()
     assert_eq!(turns(sim.state()), Some(quote));
     set(&mut sim, city, item);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(A).unwrap().insert_tech(i.mining);
     assert_eq!(turns(w.state()), Some((quote * 2 + 2) / 3));
-    economy::credit_production(r, &mut w, sim.runtime(), city, 100);
+    economy::credit_production(r, &mut w, city, 100);
     let order = w.state().cities().get(city).unwrap().queue[0];
     assert_eq!((order.cost, order.progress), (quote * 100, 150));
 }

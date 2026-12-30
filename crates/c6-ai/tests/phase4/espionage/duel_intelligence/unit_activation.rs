@@ -15,7 +15,7 @@ fn replay(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<GameEvent>) 
         A
     };
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_active_player(previous);
     let save = MatchSnapshot {
         policy_rng: state.rng().policy,
@@ -41,8 +41,7 @@ fn replay(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<GameEvent>) 
 fn recruit(w: &mut WorldMut<'_>, actor: PlayerId) {
     let (r, ids) = stock_rules();
     let home = capital(w.state(), actor);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, w, &rt, home, ProductionItem::Unit(ids.spy));
+    economy::complete_item(r, w, home, ProductionItem::Unit(ids.spy));
 }
 
 // A second manually granted spy must leave room for setup's production queue.
@@ -61,16 +60,15 @@ fn dispatch_to(index: u16, city: CityId) -> Command {
 }
 
 fn refresh(w: &mut WorldMut<'_>) {
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, w);
 }
 
 #[test]
 fn travel_returns_in_departure_order_but_operations_walk_reused_slots() {
     for (actor, host) in [(A, B), (B, A)] {
         let mut state = setup();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_active_player(actor);
         reserve_training_slot(&mut w, actor);
         recruit(&mut w, actor);
@@ -84,7 +82,7 @@ fn travel_returns_in_departure_order_but_operations_walk_reused_slots() {
         // end. Return creates the first traveler in the highest such slot.
         until(&mut sim, 2, actor);
         let mut state = sim.snapshot();
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         w.set_turn(10);
         let (mut sim, events) = replay(state, actor);
         let sequence = |events: &[GameEvent]| {
@@ -119,7 +117,7 @@ fn travel_returns_in_departure_order_but_operations_walk_reused_slots() {
         )
         .unwrap();
         let mut state = sim.snapshot();
-        state.world_mut(&mut log).set_turn(31);
+        state.world_mut(&mut context).set_turn(31);
         let (_, events) = replay(state, actor);
         assert_eq!(sequence(&events), [0, 1]);
     }
@@ -130,8 +128,8 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
     let (r, ids) = stock_rules();
     for (actor, host, held) in [(A, B, false), (B, A, false), (A, B, true), (B, A, true)] {
         let mut state = setup();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_active_player(actor);
         let city = capital(w.state(), host);
         let center = w.state().cities().get(city).unwrap().plot;
@@ -161,7 +159,6 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
                 (adjacent.len() >= 2).then_some((p, adjacent))
             })
             .unwrap();
-        let rt = SimRuntime::rebuild(w.state());
         let kind = r
             .districts
             .iter()
@@ -171,7 +168,6 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
         economy::complete_item(
             r,
             &mut w,
-            &rt,
             city,
             ProductionItem::District { kind, plot: site },
         );
@@ -182,7 +178,7 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
         let mut sim = restore(w.state());
         dispatch(&mut sim, actor, host);
         let mut state = sim.snapshot();
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         let early = spawn_at(&mut w, actor, ids.warrior, positions[0]);
         recruit(&mut w, actor);
         w.set_turn(10);
@@ -214,7 +210,7 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
         )
         .unwrap();
         let mut state = sim.snapshot();
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         w.set_turn(27);
         w.update_player_sight(barb, |p, _, _| {
             p.discovered.clear();

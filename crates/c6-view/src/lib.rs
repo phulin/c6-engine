@@ -93,11 +93,12 @@ impl<'a> PlayerView<'a> {
             .then(|| c6_sim::Decision::preview(self.state, self.actor, choose))
     }
     pub fn from_simulator(sim: &'a Simulator, actor: PlayerId) -> Option<Self> {
+        let world = sim.world();
         let mut view = Self::new(
-            sim.rules(),
+            world.rules(),
             sim.stock_ids(),
-            sim.state(),
-            sim.runtime(),
+            world.state(),
+            world.runtime(),
             actor,
         )?;
         view.simulator = Some(sim);
@@ -860,14 +861,9 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn gold_purchase_cost(&self, city: CityId, item: ProductionItem) -> Option<i64> {
-        self.state
-            .cities()
-            .get(city)
-            .filter(|c| c.owner == self.actor)?;
-        if item.unit().is_some() || matches!(item, ProductionItem::Building(_)) {
-            economy::can_produce(self.rules, self.state, city, item).ok()?;
-        }
-        economy::gold_purchase_cost_hundredths(self.rules, self.state, city, item)
+        economy::Currency::Gold
+            .quote(self.rules, self.state, self.actor, city, item)
+            .ok()
     }
 
     pub fn can_upgrade_unit(&self, unit: UnitId) -> bool {

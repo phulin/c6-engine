@@ -5,7 +5,7 @@ use crate::PlayerKind;
 
 const SLOTS: usize = 64;
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     /// Both hidden participants are configured even when camps are disabled
     /// or no Free City has yet been created.
     pub fn initialize_first_impressions(&mut self, majors_and_minors: usize) {
@@ -23,7 +23,6 @@ impl WorldMut<'_> {
             rolls.extend((0..SLOTS).map(|_| rng.below(100) as u8));
         }
         self.state.diplomacy.first_impressions = rolls;
-        self.deltas.push(Delta::FirstImpressionsInitialized);
     }
 }
 
@@ -64,18 +63,12 @@ mod tests {
             Board::new(4, 4, false, Terrain::Grassland),
             0,
         );
-        let mut log = DeltaLog::new();
+        let mut log = crate::world_mut::Output::default();
         let mut w = state.world_mut(&mut log);
         w.initialize_first_impressions(4);
         assert_eq!(w.state().rng().gameplay.call_count(), 768);
         assert_eq!(w.state().rng().gameplay.seed(), 4258001662);
-        assert!(matches!(
-            w.pending_changes().entries(),
-            [
-                Delta::GameplayRngAccessed,
-                Delta::FirstImpressionsInitialized
-            ]
-        ));
+        assert!(w.systems().random_access);
         use PlayerKind::*;
         let ids = [Major, Major, CityState, CityState, Barbarian, FreeCities].map(|kind| {
             w.add_player(Player::new(

@@ -53,8 +53,8 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
         let city = capital(&state, CHINA);
         let plots = ring(&state, city);
         let (plot, site) = (plots[0], plots[1]);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_active_player(CHINA);
         w.set_terrain(plot, Terrain::Desert, false);
         w.set_feature(plot, Feature::None);
@@ -87,7 +87,7 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
         )
         .unwrap();
         let mut state = sim.snapshot();
-        state.world_mut(&mut log).edit_city(city, |c| {
+        state.world_mut(&mut context).edit_city(city, |c| {
             c.queue[0].progress = c.queue[0].cost - 1000;
             c.queue[0].fraction = 25;
             c.production_overflow = 400;
@@ -115,7 +115,7 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
                 _ => None,
             })
             .collect();
-        use c6_state::delta::BuilderChange::{self, Charges};
+        use c6_state::reports::BuilderChange::{self, Charges};
         assert_eq!(
             changes,
             [
@@ -166,8 +166,8 @@ fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
     let mut state = duel();
     let city = capital(&state, ROME);
     let site = ring(&state, city)[0];
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let legion = r.leader(Some(Leader::Trajan)).unwrap().unit(i.swordsman);
     let unit = spawn_unit(r, &mut w, ROME, legion, site, None);
     w.set_terrain(site, Terrain::Tundra, false);
@@ -254,8 +254,8 @@ fn swapped_rainforest_rewards_its_new_owner_and_only_assigns_the_new_worker() {
                 .map(|q| (p, q))
         })
         .unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let settler = spawn_unit(r, &mut w, ROME, i.settler, outpost, None);
     lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();
     let city = lifecycle::apply_found_city(r, i, &mut w, ROME, settler, outpost, String::new());
@@ -279,7 +279,7 @@ fn swapped_rainforest_rewards_its_new_owner_and_only_assigns_the_new_worker() {
     // The existing citizen keeps a low-yield assignment through growth.
     let mut s = sim.snapshot();
     let poor = ring(&s, city)[0];
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_terrain(poor, Terrain::Tundra, false);
     w.set_feature(poor, Feature::None);
     w.set_resource(poor, ResourceKind::NONE);
@@ -315,8 +315,8 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
     let city = capital(&state, ROME);
     let sites = ring(&state, city);
     let (plot, poor) = (sites[0], sites[1]);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(ROME).unwrap().insert_tech(i.animal_husbandry);
     w.player_mut(ROME).unwrap().insert_tech(i.mining);
     w.set_terrain(poor, Terrain::Tundra, false);
@@ -338,7 +338,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
             }),
         )
         .unwrap();
-    use c6_state::delta::{BuilderChange, BuilderReport};
+    use c6_state::reports::{BuilderChange, BuilderReport};
     let event = |change| {
         GameEvent::Builder(BuilderReport {
             player: ROME,
@@ -377,7 +377,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
         before + r.improvement(i.camp).yields
     );
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.edit_unit(builder, |u| {
         u.movement = u.movement_start;
         u.acted_this_turn = false;
@@ -419,8 +419,8 @@ fn planting_waits_for_roman_activation_to_move_workers_and_second_growth_pays_no
     let city = capital(&s, ROME);
     let sites = ring(&s, city);
     let (plot, poor) = (sites[0], sites[1]);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for (p, t, hills) in [
         (plot, Terrain::Grassland, true),
         (poor, Terrain::Tundra, false),

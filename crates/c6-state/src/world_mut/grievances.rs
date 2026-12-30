@@ -4,7 +4,7 @@ use crate::{
     diplomacy::{GrievanceEntry, GrievanceReason},
 };
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub(crate) fn adjusted_grievances(&self, a: PlayerId, b: PlayerId, amount: i32) -> i32 {
         let c = self.state().congress();
         match c

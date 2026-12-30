@@ -2,9 +2,10 @@
 //! Generation freezes the boundaries. A major's first unit sight names
 //! the entire territory, including tiles the major hasn't seen.
 use super::{MapScript, MapSize, landscape};
+use crate::WorldMut;
 use c6_core::{EntityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, Terrain, TerritoryClass as Class};
-use c6_state::{Board, WorldMut};
+use c6_state::Board;
 
 #[derive(Default)]
 struct Labels {
@@ -342,13 +343,13 @@ pub(crate) fn discover(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use c6_state::{DeltaLog, GameState};
+    use c6_state::GameState;
 
     #[test]
     fn geography_wraps_land_and_distinguishes_lakes_from_narrow_seas() {
         let mut state = GameState::new(1, 1, 500, Board::new(20, 12, true, Terrain::Grassland), 0);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         for i in [38, 39, 20, 21] {
             w.set_terrain(PlotId::new(i), Terrain::Desert, false);
         }
@@ -378,8 +379,8 @@ mod tests {
             Default::default(),
             &[Leader::Trajan, Leader::QinShiHuang],
         );
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let mut indices = vec![0; w.state().board().plot_count()];
         for i in 1..=55 {
             indices[i] = i as u16;

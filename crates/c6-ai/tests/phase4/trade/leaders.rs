@@ -36,7 +36,10 @@ fn delta_with_leader(s: &GameState, leader: Leader, origin: CityId, dest: CityId
     let r = stock_rules().0;
     let base = economy::trade::route_yields(r, s, origin, dest);
     let mut copy = s.clone();
-    choose(&mut copy.world_mut(&mut DeltaLog::new()), leader);
+    choose(
+        &mut copy.world_mut(&mut c6_sim::SimRuntime::setup()),
+        leader,
+    );
     economy::trade::route_yields(r, &copy, origin, dest) - base
 }
 
@@ -101,7 +104,7 @@ fn grand_embassy_live_route_loses_science_when_its_owner_catches_up() {
     send(&mut sim, trader, dest);
     assert_eq!(income(&sim, origin), before);
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .insert_tech(i.mining);
@@ -179,11 +182,11 @@ fn foreign_foundings_use_the_latest_researched_melee_even_without_resources_and_
     });
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .transfer_city(first, B);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     found(&mut w, A, 12);
     assert_eq!(w.state().players().get(A).unwrap().trade_capacity, 1);
     found(&mut w, A, 17);
@@ -238,13 +241,7 @@ fn acquiring_a_foreign_city_marks_the_continent_without_granting_settlement_rewa
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(
-        stock_rules().0,
-        w,
-        &SimRuntime::rebuild(w.state()),
-        city,
-        item,
-    );
+    economy::complete_item(stock_rules().0, w, city, item);
 }
 
 #[test]
@@ -327,7 +324,7 @@ fn eleanor_gets_dockyard_training_and_foreign_base_yields_without_victoria_grant
         assert!(p.units.is_empty());
         let yields = |s: &GameState| {
             let mut ctx = EvalContext::for_city(A, city);
-            ctx.plot = Some(site);
+            ctx.plot.id = Some(site);
             let loyalty = sum_i32(r, s, TargetKind::City, Channel::LoyaltyPerTurn, &ctx);
             let gold = c6_sim::modifiers::sum_yields(
                 r,
@@ -382,8 +379,8 @@ fn ortoo_counts_post_owners_once_and_follows_city_transfers() {
             c6_sim::diplomacy::intelligence::visibility(stock_rules().0, s, A, target)
         })
     };
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     economy::trade::cancel_routes_between(&mut w, A, B);
     assert_eq!(scores(w.state()), [1, 0]);
     // Transfer creates a fresh trade component. A new post must be

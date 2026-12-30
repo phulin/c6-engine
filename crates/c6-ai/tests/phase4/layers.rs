@@ -243,10 +243,10 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
     assert!(sim.state().units().get(foreign).is_none());
     assert!(sim.state().units().get(own).is_some());
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    state.world_mut(&mut log).set_war(A, B, true);
+    let mut context = c6_sim::SimRuntime::setup();
+    state.world_mut(&mut context).set_war(A, B, true);
     state
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
     let sim = Simulator::from_snapshot(state);
     assert!(
@@ -381,12 +381,12 @@ fn world_religion_support_boosts_units_by_carried_faith_and_expires() {
         .unwrap();
     }
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     assert_eq!(
         forecast(&Simulator::from_snapshot(state.clone())),
         (a + 10, b)
     );
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_world_era(c6_rules::Era::Modern);
     w.set_turn(31);
     advance(&mut w, &mut vec![]);

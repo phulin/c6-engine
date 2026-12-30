@@ -1,13 +1,14 @@
 //! XP2 alliance points use quarter units and belong to the pair, independently
 //! of the agreement type. Only active alliances change the balance.
 use super::deals::treaty_duration;
+use crate::WorldMut;
 use crate::{
     modifiers::{self, EvalContext},
     progression,
 };
 use c6_core::PlayerId;
 use c6_rules::{Alliance, Channel, CompiledRules, StockIds, TargetKind};
-use c6_state::{GameState, PlayerKind, WorldMut};
+use c6_state::{GameState, PlayerKind};
 
 pub(super) fn has_route(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
     s.trade_routes().iter().any(|(_, route)| {

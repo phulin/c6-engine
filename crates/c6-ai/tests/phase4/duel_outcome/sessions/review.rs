@@ -5,8 +5,8 @@ use c6_state::congress::{Competition, Entrant, Tier};
 #[test]
 fn decisions_are_sealed_then_move_to_the_previous_vote_of_each_type() {
     let mut s = opening();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Modern);
     w.set_turn(301);
     *w.gameplay_rng() = StockRng::from_seed(96);
@@ -49,7 +49,7 @@ fn decisions_are_sealed_then_move_to_the_previous_vote_of_each_type() {
     assert_eq!(view.active_discussions().count(), 0);
     assert_eq!(view.diplomatic_victory_progress(), Some((3, 20)));
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(302);
     let next = restore(&s);
     assert_eq!(
@@ -58,7 +58,7 @@ fn decisions_are_sealed_then_move_to_the_previous_vote_of_each_type() {
             .turns_until_congress(),
         29
     );
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Atomic);
     w.set_turn(331);
     congress::advance(&mut w, &mut vec![]);
@@ -81,7 +81,7 @@ fn decisions_are_sealed_then_move_to_the_previous_vote_of_each_type() {
         review[2]
     );
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(361);
     congress::advance(&mut w, &mut vec![]);
     let sim = restore(&s);
@@ -100,8 +100,8 @@ fn decisions_are_sealed_then_move_to_the_previous_vote_of_each_type() {
 #[test]
 fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
     let mut s = opening();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Future);
     w.set_turn(500);
     w.player_mut(A).unwrap().set_diplomatic_victory_points(18);
@@ -127,7 +127,6 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
         }
     });
     let (r, _) = stock_rules();
-    let rt = SimRuntime::rebuild(w.state());
     for (kind, amount, actors) in [
         (Kind::SpaceStation, 30, &[A, B][..]),
         (Kind::WorldGames, 50, &[A][..]),
@@ -139,7 +138,7 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
             .unwrap();
         for &actor in actors {
             let city = capital(w.state(), actor);
-            economy::complete_item(r, &mut w, &rt, city, ProductionItem::Project(project.kind));
+            economy::complete_item(r, &mut w, city, ProductionItem::Project(project.kind));
             assert_eq!(
                 w.state().congress().competition(kind).unwrap().score(actor),
                 Some(amount)
@@ -209,8 +208,8 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
 #[test]
 fn unmet_delegates_have_anonymous_votes_and_negative_points_display_as_zero() {
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Modern);
     w.set_turn(300);
     w.edit_congress(|c| {
@@ -229,7 +228,7 @@ fn unmet_delegates_have_anonymous_votes_and_negative_points_display_as_zero() {
     assert_eq!(row.selections[1].0, None);
     assert_eq!(row.totals(), (0, 2));
     let mut s = sim.snapshot();
-    s.world_mut(&mut log).set_met(A, B);
+    s.world_mut(&mut context).set_met(A, B);
     let sim = restore(&s);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(

@@ -21,11 +21,9 @@ fn macedon(w: &mut WorldMut<'_>, owner: PlayerId) {
     p.unique_buildings_mut().insert(barracks.index());
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, p: PlotId) {
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         stock_rules().0,
         w,
-        &rt,
         city,
         ProductionItem::District { kind, plot: p },
     );
@@ -223,8 +221,7 @@ fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promot
             assert_eq!(
                 economy::credit_production(
                     r,
-                    &mut state.world_mut(&mut DeltaLog::new()),
-                    sim.runtime(),
+                    &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
                     city,
                     10000
                 ),

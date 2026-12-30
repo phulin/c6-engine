@@ -24,8 +24,8 @@ fn restore(s: &GameState) -> Simulator {
 fn setup(owner: PlayerId, pop: u16) -> (GameState, CityId, Vec<PlotId>) {
     let (r, i) = stock_rules();
     let mut s = start().snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let settler = w
         .state()
         .units()
@@ -70,8 +70,8 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
         (5, true, false, 1500),
     ] {
         let (mut s, city, plots) = setup(A, 2);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.edit_governors(A, |g, sites| {
             sites[Magnus as usize] = city;
             g.earned[Magnus as usize] = 1 | if promoted { Provision.bit() } else { 0 };
@@ -90,7 +90,7 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
         sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
             .unwrap();
         let mut s = sim.snapshot();
-        s.world_mut(&mut log).edit_city(city, |c| {
+        s.world_mut(&mut context).edit_city(city, |c| {
             c.food_stored = 500;
             c.queue[0].progress = c.queue[0].cost - credit;
         });
@@ -135,8 +135,8 @@ fn settler_purchase_retries_idle_workers_before_payment_and_provision_keeps_mini
     let (_, i) = stock_rules();
     for (pop, turns) in [(1, 5), (2, 4), (2, 5)] {
         let (mut s, city, plots) = setup(A, pop);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_treasury(A, 100000, 0);
         w.edit_governors(A, |g, posts| {
             posts[Magnus as usize] = city;
@@ -183,8 +183,8 @@ fn settler_purchase_retries_idle_workers_before_payment_and_provision_keeps_mini
 fn exhausted_food_plot_stays_locked_until_a_full_assignment_pass() {
     let (_, i) = stock_rules();
     let (mut s, city, plots) = setup(A, 1);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let p = plots[0];
     w.set_terrain(p, Terrain::Desert, false);
     w.set_resource(p, i.wheat);
@@ -220,14 +220,12 @@ fn exhausted_food_plot_stays_locked_until_a_full_assignment_pass() {
 fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
     let (r, i) = stock_rules();
     let (mut s, city, plots) = setup(B, 3);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let p = plots[0];
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         District {
             kind: i.campus,
@@ -255,7 +253,7 @@ fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
     );
     for delta in [-1, 0, 1] {
         let mut s = sim.snapshot();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         w.set_active_player(A);
         let food = (loss + delta) * TICK;
         w.edit_city(city, |c| {
@@ -314,8 +312,8 @@ fn district_entertainment_and_half_housing_change_rates_only_while_operating() {
         "water_entertainment_complex",
     ] {
         let (mut s, city, plots) = setup(A, 5);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let housing = |s: &GameState| economy::city_housing(r, s, city);
         let net = |s: &GameState| economy::city_net_amenities(r, s, city);
         let h = housing(w.state());
@@ -327,15 +325,14 @@ fn district_entertainment_and_half_housing_change_rates_only_while_operating() {
         w.set_improvement_pillaged(plots[0], true);
         assert_eq!(housing(w.state()), h);
         let kind = r.districts.iter().find(|d| d.key == key).unwrap().kind;
-        let rt = SimRuntime::rebuild(w.state());
         let plot = plots[2];
-        economy::complete_item(r, &mut w, &rt, city, District { kind, plot });
+        economy::complete_item(r, &mut w, city, District { kind, plot });
         let id = w.state().board().district(plot).unwrap();
         assert_eq!(net(w.state()), 0, "{key}");
         assert_eq!(housing(w.state()), h + if key == "dam" { 3 } else { 0 });
         w.edit_district(id, |d| d.pillaged = true);
         assert_eq!((net(w.state()), housing(w.state())), (-1, h));
-        economy::complete_item(r, &mut w, &rt, city, RepairDistrict(id));
+        economy::complete_item(r, &mut w, city, RepairDistrict(id));
         assert_eq!(net(w.state()), 0);
     }
 }
@@ -535,8 +532,8 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
 fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
     let (_, i) = stock_rules();
     let (mut s, city, plots) = setup(B, 2);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let c = w.state().cities().get(city).unwrap();
     let home = c.plot;
     let b = w.state().board();
@@ -579,7 +576,7 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
         sim.execute(B, cmd).unwrap();
     }
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(A);
     w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 100);
     let mut sim = restore(&s);
@@ -610,8 +607,8 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
 fn resuming_a_campus_rescores_the_open_jobs_without_disturbing_a_lock() {
     let (_, i) = stock_rules();
     let (mut s, city, plots) = setup(A, 2);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(A).unwrap().insert_tech(i.writing);
     let (site, locked, rich) = (plots[0], plots[1], plots[2]);
     let c = w.state().cities().get(city).unwrap();
@@ -644,7 +641,7 @@ fn resuming_a_campus_rescores_the_open_jobs_without_disturbing_a_lock() {
         sim.execute(A, cmd).unwrap();
     }
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_resource(rich, i.cattle);
     w.set_feature(rich, Feature::Marsh);
     w.edit_city(city, |c| c.worked_plots = vec![locked, poor]);
@@ -659,8 +656,8 @@ fn resuming_a_campus_rescores_the_open_jobs_without_disturbing_a_lock() {
 fn production_priority_can_replace_a_fed_bundle_and_food_focus_recovers_it() {
     let (_, i) = stock_rules();
     let (mut s, city, plots) = setup(A, 2);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let home = w.state().cities().get(city).unwrap().plot;
     let (lock, food, ore) = (plots[0], plots[1], plots[2]);
     for p in w.state().cities().get(city).unwrap().territory.clone() {

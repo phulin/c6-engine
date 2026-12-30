@@ -1,7 +1,8 @@
 //! Construction terrain and resource checks shared by site selection and reservation.
+use crate::WorldMut;
 use c6_core::{DistrictKind, EntityId, PlayerId, PlotId, ResourceKind};
 use c6_rules::{CompiledRules, DistrictDef, DistrictRole, Feature, Terrain};
-use c6_state::{City, District, GameState, Player, WorldMut};
+use c6_state::{City, District, GameState, Player};
 
 #[derive(Clone, Copy)]
 pub(super) struct Clearing {

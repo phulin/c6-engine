@@ -4,7 +4,7 @@ use c6_rules::MilitaryFormation;
 use c6_state::congress::UnitCost;
 fn discount(r: &CompiledRules, s: &GameState, city: &c6_state::City, k: UnitKind) -> i32 {
     let mut ctx = EvalContext::for_city(city.owner, city.id);
-    ctx.target_unit_kind = Some(k);
+    ctx.unit.target = Some(k);
     modifiers::sum_i32(r, s, TargetKind::City, Channel::FormationDiscount, &ctx)
 }
 /// Pre-filter the construction menu before expanding units into ranks.
@@ -351,7 +351,7 @@ pub fn gold_purchase_cost_hundredths(
 
             let mut ctx = EvalContext::for_city(owner, city_id);
             let unit_discount = if let Some(k) = item.unit() {
-                ctx.target_unit_kind = Some(k);
+                ctx.unit.target = Some(k);
                 modifiers::sum_i32(
                     rules,
                     state,
@@ -442,7 +442,7 @@ pub fn faith_order_cost(
     }
     if def.promotion_class == c6_rules::UnitClass::Monk {
         let mut ctx = EvalContext::for_city(city.owner, city_id);
-        ctx.target_unit_kind = Some(unit_kind);
+        ctx.unit.target = Some(unit_kind);
         if !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithUnit, &ctx) {
             return Err("monastery requires Warrior Monks and a Temple");
         }
@@ -452,7 +452,7 @@ pub fn faith_order_cost(
     }
     if def.faith_cost <= 0 {
         let mut ctx = EvalContext::for_city(city.owner, city_id);
-        ctx.target_unit_kind = Some(unit_kind);
+        ctx.unit.target = Some(unit_kind);
         if !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithUnit, &ctx)
             && !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithMilitaryUnit, &ctx)
         {
@@ -479,9 +479,9 @@ pub fn faith_order_cost(
         });
     }
     let mut ctx = EvalContext::for_city(city.owner, city_id);
-    ctx.target_unit_kind = Some(unit_kind);
+    ctx.unit.target = Some(unit_kind);
     let mut founder_ctx = EvalContext::for_player(city.owner);
-    founder_ctx.target_unit_kind = Some(unit_kind);
+    founder_ctx.unit.target = Some(unit_kind);
     let discount = modifiers::sum_i32(
         rules,
         state,

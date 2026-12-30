@@ -55,11 +55,10 @@ fn setup() -> (Simulator, CityId) {
 
 fn relocate(sim: &Simulator, unit: UnitId, x: u32) -> Simulator {
     let mut state = sim.state().clone();
-    let mut deltas = DeltaLog::new();
-    let mut w = state.world_mut(&mut deltas);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.move_unit(unit, plot(x));
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
@@ -103,7 +102,7 @@ fn purchase_dig_resume_choose_and_theme() {
     assert!(sim.state().units().get(unit).unwrap().movement.is_zero());
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(unit, |u| u.movement = u.movement_start);
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(
@@ -289,7 +288,7 @@ fn shipwreck_requires_heritage_and_home_loss_cancels_excavation() {
             .is_err()
     );
     let mut state = sim.state().clone();
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     w.player_mut(A).unwrap().insert_civic(d.heritage);
     w.set_war(A, B, true);
@@ -327,7 +326,7 @@ fn battle_seeds_first_research_sites_once_with_spacing_and_origin() {
     });
     attack(&mut sim, unit, 8);
     let mut state = sim.state().clone();
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     let record = w.state().archaeology().moments[0];
     assert_eq!(record.plot, plot(8));
@@ -388,7 +387,7 @@ fn lost_ship_and_early_clearings_seed_separate_civic_unlocks() {
     }
     attack(&mut sim, ship, 14);
     let mut state = sim.state().clone();
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     let events = w.state().archaeology().moments.clone();
     assert_eq!(
@@ -405,8 +404,7 @@ fn lost_ship_and_early_clearings_seed_separate_civic_unlocks() {
     for id in [soldier, other, ship] {
         w.remove_unit(id);
     }
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     let remembered = w.state().players().get(A).unwrap().remembered[plot(6).index()];
     w.set_terrain(plot(6), Terrain::Plains, true);
     for (civic, remaining) in [(d.history, 1), (d.heritage, 0)] {
@@ -445,7 +443,7 @@ fn excavator_needs_an_operating_home_and_releases_capacity_on_loss() {
     let d = stock_rules().0.archaeology.unwrap();
     let (mut sim, city) = setup();
     let mut state = sim.state().clone();
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     state.world_mut(&mut log).pillage_building(city, d.museum);
     assert!(
         Simulator::from_snapshot(state)
@@ -497,7 +495,7 @@ fn excavation_warning_belongs_to_the_plot_owner_and_breaks_before_attribution() 
     use c6_state::diplomacy::PromiseKind::{Excavation, Settlement};
     let (sim, city) = setup();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     w.set_met(A, B);
     w.set_met(A, C);
@@ -601,7 +599,7 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
     assert_eq!(targets(&sim, A), [plot(3)]);
     assert!(targets(&sim, B).is_empty());
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     w.update_player_sight(A, |p, _, _| {
         for x in [10, 11, 13] {

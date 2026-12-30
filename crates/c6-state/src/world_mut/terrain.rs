@@ -1,26 +1,13 @@
 //! Changes to terrain, features and resources.
-use super::{Delta, WorldMut};
+use super::WorldMut;
 use c6_core::{EntityId, NaturalWonderKind, PlotId, ResourceKind};
 use c6_rules::{Feature, Terrain};
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub fn set_terrain(&mut self, plot: PlotId, terrain: Terrain, hills: bool) {
         let i = plot.index();
-        if self.state.board.terrain[i].is_water() != terrain.is_water() {
-            for center in self
-                .state
-                .board
-                .geometry()
-                .neighbors_raw(plot)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-            {
-                if self.state.city_at_plot(center).is_some() {
-                    self.deltas.push(Delta::PlotChanged { plot: center });
-                }
-            }
-        }
-        let before = crate::delta::SightTerrain::read(&self.state.board, plot);
+        let water_changed = self.state.board.terrain[i].is_water() != terrain.is_water();
+        let before = crate::reports::SightTerrain::read(&self.state.board, plot);
         let was_land = self.state.board.terrain[i].is_passable_land();
         self.state.board.terrain[i] = terrain;
         if was_land != terrain.is_passable_land() {
@@ -31,16 +18,28 @@ impl WorldMut<'_> {
         } else {
             self.state.board.hills.remove(i);
         }
-        if before != crate::delta::SightTerrain::read(&self.state.board, plot) {
-            self.deltas
-                .push(Delta::SightGeometryChanged { plot, before });
+        if before != crate::reports::SightTerrain::read(&self.state.board, plot) {
+            S::terrain(self, plot, before);
         }
-        self.deltas.push(Delta::PlotChanged { plot });
+        if water_changed {
+            for center in self
+                .state
+                .board
+                .geometry()
+                .neighbors_raw(plot)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+            {
+                if self.state.city_at_plot(center).is_some() {
+                    self.plot_changed(center, true);
+                }
+            }
+        }
+        self.plot_changed(plot, true);
     }
 
     pub fn edit_climate(&mut self, update: impl FnOnce(&mut crate::climate::Climate)) {
         update(&mut self.state.climate);
-        self.deltas.push(Delta::ClimateChanged);
     }
 
     pub fn plant_forest(&mut self, plot: PlotId) {
@@ -98,7 +97,7 @@ impl WorldMut<'_> {
             // never reaches the planted-forest counter.
             self.observe_land_use(owner, removals, 0);
         }
-        let before = crate::delta::SightTerrain::read(&self.state.board, plot);
+        let before = crate::reports::SightTerrain::read(&self.state.board, plot);
         let old = self.state.board.feature(plot);
         let source = self.state.board.supplies_fresh_water(plot);
         self.state.board.feature[plot.index()] = feature;
@@ -108,11 +107,10 @@ impl WorldMut<'_> {
         {
             self.refresh_water_source(plot, source);
         }
-        if before != crate::delta::SightTerrain::read(&self.state.board, plot) {
-            self.deltas
-                .push(Delta::SightGeometryChanged { plot, before });
+        if before != crate::reports::SightTerrain::read(&self.state.board, plot) {
+            S::terrain(self, plot, before);
         }
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.plot_changed(plot, true);
     }
 
     fn refresh_water_source(&mut self, plot: PlotId, supplied: bool) {
@@ -125,8 +123,8 @@ impl WorldMut<'_> {
                 .into_iter()
                 .filter_map(PlotId::into_option)
             {
-                if b.refresh_fresh_water(neighbor) {
-                    self.deltas.push(Delta::PlotChanged { plot: neighbor });
+                if self.state.board.refresh_fresh_water(neighbor) {
+                    self.plot_changed(neighbor, true);
                 }
             }
         }
@@ -137,37 +135,37 @@ impl WorldMut<'_> {
         if resource != self.state.board.resource[i] {
             // Resource::Builder::UpdateRevealedAt also updates fogged tiles.
             // This is a resource-layer change, not a new sight report.
-            for (player, p) in self.state.players.iter_mut() {
+            for (_, p) in self.state.players.iter_mut() {
                 if p.alive && p.discovered.contains(i) {
                     let mapped = p.surveyed_without_resources.remove(i);
-                    if resource.is_none() && p.remembered[i].resource.is_some() {
+                    if p.remembered[i].resource.is_some() && p.remembered[i].resource != resource {
                         p.remembered[i].resource = ResourceKind::NONE;
                     } else if !mapped {
                         continue;
                     }
-                    self.deltas.push(Delta::FogUpdated { player });
+                    self.systems.invalidate_navigation();
                 }
             }
         }
         self.state.board.resource[i] = resource;
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.plot_changed(plot, true);
     }
 
     pub fn set_natural_wonder(&mut self, plot: PlotId, wonder: NaturalWonderKind) {
         let source = self.state.board.supplies_fresh_water(plot);
         self.state.board.natural_wonder[plot.index()] = wonder;
         self.refresh_water_source(plot, source);
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.plot_changed(plot, true);
     }
 }
 
 #[test]
 fn fresh_water_tracks_local_sources_and_receiving_terrain() {
-    use crate::{Board, DeltaLog, GameState};
+    use crate::{Board, GameState};
     use c6_core::Direction;
 
     let mut s = GameState::new(1, 1, 500, Board::new(5, 5, true, Terrain::Grassland), 0);
-    let mut log = DeltaLog::new();
+    let mut log = crate::world_mut::Output::default();
     let mut w = s.world_mut(&mut log);
     let [lake, bank, oasis] = [14, 10, 11].map(PlotId::new);
     w.set_terrain(lake, Terrain::Coast, false);

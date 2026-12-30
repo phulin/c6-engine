@@ -17,7 +17,7 @@ fn exploration_forecast_and_choice_do_not_consult_unknown_elevations() {
     let (sim, scout) = frontier(100);
     let mut hidden = sim.snapshot();
     hidden
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_terrain(plot(12), Terrain::Mountain, false);
     let forecast = |sim: &Simulator| {
         let v = PlayerView::from_simulator(sim, C).unwrap();
@@ -323,7 +323,7 @@ fn only_the_active_tribal_scout_gets_terrain_aware_counts_at_known_stops() {
     };
     let mut hidden = sim.snapshot();
     hidden
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_terrain(plot(12), Terrain::Mountain, false);
     assert_eq!(count(&sim), count(&resume(hidden)) + 1);
     let (major, unit) = scenario(PLAYERS, |w| {

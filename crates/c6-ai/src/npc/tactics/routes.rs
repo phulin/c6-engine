@@ -2,6 +2,7 @@
 //! A hint may choose between equally good paths. GameState never holds it.
 use super::*;
 use c6_sim::movement::Arrival;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Route {
@@ -38,7 +39,7 @@ impl Routes {
         goal: PlotId,
     ) -> Option<&'a [Arrival]> {
         self.select(u, Some(goal), |_| {
-            q.exploration_route(u.id, goal, v.turn() < 1, false)
+            q.ordered(u.id, goal, MovePolicy::explore(v.turn() < 1, false), None)
         })
     }
 
@@ -49,7 +50,18 @@ impl Routes {
         goal: PlotId,
         exposure: Option<(&[u16], bool)>,
     ) -> Option<&'a [Arrival]> {
-        self.select(u, Some(goal), |_| q.known_route(u.id, goal, exposure))
+        self.select(u, Some(goal), |_| {
+            q.ordered(
+                u.id,
+                goal,
+                if matches!(exposure, Some((_, false))) {
+                    MovePolicy::KNOWN_SAFE
+                } else {
+                    MovePolicy::KNOWN
+                },
+                exposure.map(|(e, _)| e),
+            )
+        })
     }
 
     fn select<'a>(

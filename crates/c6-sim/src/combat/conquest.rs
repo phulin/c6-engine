@@ -1,9 +1,10 @@
 //! XP2 melee overkill, city-center destruction and transfer.
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use crate::{SimRuntime, economy, lifecycle::ownership};
+use crate::{economy, lifecycle::ownership};
 use c6_core::{CityId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::{PendingCapture, PlayerKind, WorldMut};
+use c6_state::{PendingCapture, PlayerKind};
 
 /// Compare overkill before applying the non-major raze protection.
 /// A tie favors the attacker.
@@ -27,7 +28,7 @@ pub(super) fn resolve_lethal(
 pub(super) fn take_city(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
+
     attacker: UnitId,
     city: CityId,
 ) -> Option<CityId> {
@@ -53,10 +54,10 @@ pub(super) fn take_city(
         .filter(|d| d.plot != plot && !d.pillaged && d.max_hp > 0)
         .map(|d| d.plot)
         .collect();
-    clear_garrison(rules, w, rt, attacker, plot, previous_owner, Some(city));
+    clear_garrison(rules, w, attacker, plot, previous_owner, Some(city));
     destroy_buildings(rules, w, city, plot);
     for p in defended {
-        clear_garrison(rules, w, rt, attacker, p, previous_owner, Some(city));
+        clear_garrison(rules, w, attacker, p, previous_owner, Some(city));
     }
     if major {
         // XP2 truncates the surviving population. Trait overrides set the
@@ -109,13 +110,13 @@ pub(super) fn take_city(
 fn clear_garrison(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
+
     attacker: UnitId,
     plot: c6_core::PlotId,
     owner: c6_core::PlayerId,
     offlimits: Option<CityId>,
 ) {
-    let mut units: Vec<_> = rt.units_at(plot).collect();
+    let mut units: Vec<_> = w.systems().units_at(plot).collect();
     // Each layer resolves in reverse arrival order. A stationed spy
     // belongs to the separate spy roster, handled on city transfer.
     units.reverse();
@@ -193,13 +194,13 @@ fn destroy_buildings(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot
 pub(super) fn take_district(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
+
     attacker: UnitId,
     id: c6_core::DistrictId,
 ) {
     let d = *w.state().districts().get(id).unwrap();
     let owner = w.state().cities().get(d.city).unwrap().owner;
-    clear_garrison(r, w, rt, attacker, d.plot, owner, None);
+    clear_garrison(r, w, attacker, d.plot, owner, None);
     destroy_buildings(r, w, d.city, d.plot);
     w.damage_district(r, id);
 }

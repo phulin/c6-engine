@@ -37,7 +37,7 @@ fn ordinary_tactics_occupy_exposed_layers_and_resume_only_at_the_named_target() 
         );
         sim.execute(C, cmd).unwrap();
         let mut copy = sim.snapshot();
-        copy.world_mut(&mut DeltaLog::new())
+        copy.world_mut(&mut c6_sim::SimRuntime::setup())
             .move_unit(target, plot(6));
         let moved = Simulator::from_snapshot(copy);
         assert!(!matches!(
@@ -155,8 +155,8 @@ fn return_forecast_uses_proposed_hill_then_matches_live_move_and_preserves_fog()
     assert!(hill.defender_damage < plain.defender_damage);
     assert!(v.forecast_return_at(unit, opponent, plot(18)).is_none());
     let mut unseen = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = unseen.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = unseen.world_mut(&mut context);
     w.update_player_sight(C, |p, _, _| {
         p.visible.remove(plot(9).index());
     });
@@ -371,7 +371,7 @@ fn religious_parent_requires_a_live_swap_or_an_alternative_approach() {
         sim.execute(C, cmd).unwrap();
         let mut moved = sim.snapshot();
         moved
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .move_unit(target, plot(6));
         let advance = Command::Movement(MovementOrder::MoveUnit { unit, to: plot(8) });
         assert_ne!(
@@ -487,7 +487,7 @@ fn secondary_support_cannot_recruit_a_source_outside_the_first_enemys_reach() {
     );
     sim.execute(C, cmd).unwrap();
     let mut gone = sim.snapshot();
-    gone.world_mut(&mut DeltaLog::new())
+    gone.world_mut(&mut c6_sim::SimRuntime::setup())
         .move_unit(ram, plot(19));
     let finish = Command::Movement(MovementOrder::MoveUnit {
         unit: other,
@@ -623,7 +623,7 @@ fn flanking_responders_keep_roster_order_and_live_target_identity() {
         });
         let mut stale = sim.snapshot();
         stale
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .move_unit(target, plot(5));
         assert_ne!(
             npc_order(&Simulator::from_snapshot(stale), &mut resume(&ai)),
@@ -670,8 +670,8 @@ fn occupation_and_support_bids_belong_to_the_original_pair_across_capture_and_re
         sim.execute(C, release).unwrap();
         for replace in [None, Some(unit), Some(target)] {
             let mut state = sim.snapshot();
-            let mut log = DeltaLog::new();
-            let mut w = state.world_mut(&mut log);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = state.world_mut(&mut context);
             let mut actor = unit;
             if let Some(old) = replace {
                 let u = w.remove_unit(old).unwrap();

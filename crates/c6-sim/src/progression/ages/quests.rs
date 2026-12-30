@@ -1,11 +1,12 @@
 //! Dedication quests award score directly, independently of historic moments.
+use crate::WorldMut;
 use crate::modifiers::{EvalContext, has_flag};
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{
     BuildingDef, CompiledRules, Dedication, DistrictRole, Domain, Era, MilitaryFormation, RuleFlag,
     UnitClass,
 };
-use c6_state::{EraQuest, GameState, PlayerKind, WorldMut};
+use c6_state::{EraQuest, GameState, PlayerKind};
 
 pub(super) fn active(
     rules: &CompiledRules,

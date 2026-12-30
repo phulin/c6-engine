@@ -2,10 +2,9 @@ use super::*;
 use crate::archaeology::Archaeology;
 use c6_core::BuildingKind;
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub fn edit_archaeology(&mut self, edit: impl FnOnce(&mut Archaeology)) {
         edit(&mut self.state.archaeology);
-        self.deltas.push(Delta::ArchaeologyChanged);
     }
 
     pub(super) fn end_assignments(&mut self, city: CityId, building: Option<BuildingKind>) {

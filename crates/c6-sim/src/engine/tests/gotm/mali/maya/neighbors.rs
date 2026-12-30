@@ -16,8 +16,8 @@ fn gotm_226_maya_neighbor_centers() {
     assert_eq!(pair["end"]["turn"], 243);
     let mut s = opening(&pair, Leader::MansaMusa);
     let [mali, observer] = [0, 6].map(PlayerId::new);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     maya(&mut w, observer);
     // Use the first Population sample as evidence of presence. This
     // includes acquisitions and does not identify the founding action.
@@ -100,8 +100,8 @@ fn neighbor_requirement_keeps_the_destroy_signal_sample_until_another_pair_city_
         Board::new(40, 6, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for _ in 0..3 {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -131,7 +131,7 @@ fn neighbor_requirement_keeps_the_destroy_signal_sample_until_another_pair_city_
     opinion::start(&mut w, owner);
     assert_eq!(scores(w.state(), owner, other), [0, 0]);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(30);
     opinion::start(&mut w, other);
     assert_eq!(scores(w.state(), owner, other), [0, 0]);

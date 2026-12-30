@@ -47,13 +47,13 @@ pub struct MapOptions {
 
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
-use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit};
+use c6_state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 
 /// City founding, culture, plot purchases and trait-driven annexation
 /// activate improvements only after the new owning city is recorded.
 pub(crate) fn activate_annexed_plot(
     rules: &CompiledRules,
-    world: &mut c6_state::WorldMut<'_>,
+    world: &mut crate::WorldMut<'_>,
     plot: PlotId,
 ) {
     crate::movement::borders::annexed(rules, world, plot);
@@ -62,10 +62,10 @@ pub(crate) fn activate_annexed_plot(
 }
 
 /// Placement from a grant, forced relocation or raid has no movement report.
-/// Carry its rewards on the delta log for publication at action settlement.
+/// Include rewards in the command report at action settlement.
 pub(crate) fn activate_site(
     rules: &CompiledRules,
-    world: &mut c6_state::WorldMut<'_>,
+    world: &mut crate::WorldMut<'_>,
     plot: PlotId,
     unit: Option<UnitId>,
 ) -> bool {
@@ -216,7 +216,7 @@ pub fn generate_at_speed(
 }
 
 pub(crate) fn resolve_minors(
-    world: &mut c6_state::WorldMut<'_>,
+    world: &mut crate::WorldMut<'_>,
     setup: StockSetup<'_>,
     majors: u8,
     count: u8,
@@ -264,8 +264,8 @@ pub(crate) fn generate_seats(
         setup.start_era,
         setup.custom_turn_limit,
     );
-    let mut deltas = DeltaLog::new();
-    let mut world = state.world_mut(&mut deltas);
+    let mut context = crate::SimRuntime::setup();
+    let mut world = state.world_mut(&mut context);
     let roster = resolve_minors(
         &mut world,
         setup,
@@ -500,7 +500,7 @@ pub(crate) fn generate_seats(
 fn populate(
     rules: &CompiledRules,
     ids: StockIds,
-    world: &mut c6_state::WorldMut<'_>,
+    world: &mut crate::WorldMut<'_>,
     cfg: MatchConfig,
     setup: StockSetup<'_>,
     roster: &[c6_rules::CityState],
@@ -556,8 +556,8 @@ pub(crate) fn populate_recording(
     setup: StockSetup<'_>,
     starts: &[PlotId],
 ) -> Result<(), CityStateSelectionError> {
-    let mut deltas = DeltaLog::new();
-    let mut world = state.world_mut(&mut deltas);
+    let mut context = crate::SimRuntime::setup();
+    let mut world = state.world_mut(&mut context);
     let roster = resolve_minors(
         &mut world,
         setup,
@@ -577,7 +577,7 @@ pub(crate) fn populate_recording(
 
 pub(crate) fn spawn_unit(
     rules: &CompiledRules,
-    world: &mut c6_state::WorldMut<'_>,
+    world: &mut crate::WorldMut<'_>,
     owner: PlayerId,
     kind: c6_core::UnitKind,
     plot: PlotId,

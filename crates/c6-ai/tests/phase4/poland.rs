@@ -27,8 +27,7 @@ fn poland(w: &mut WorldMut<'_>) {
         .insert(l.building(ids.market).index());
 }
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(stock_rules().0, w, &rt, city, item);
+    economy::complete_item(stock_rules().0, w, city, item);
 }
 fn found_faith(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> ReligionId {
     let ids = stock_rules().1;
@@ -95,8 +94,8 @@ fn sukiennice_replaces_market_and_pays_origin_only_for_each_route_type() {
         .producible_items(home);
     assert!(items.contains(&Building(k)) && !items.contains(&Building(ids.market)));
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     complete(&mut w, home, Building(k));
     let before = economy::trade::trade_capacity(r, sim.state(), A);
     assert_eq!(economy::trade::trade_capacity(r, w.state(), A), before + 1);
@@ -486,7 +485,7 @@ fn neutral_fort_has_no_bombing_city_and_grants_two_turns_on_entry_until_pillaged
     for pillaged in [false, true] {
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .set_improvement_pillaged(plot(6), pillaged);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         sim.execute(

@@ -1,6 +1,6 @@
 use super::*;
+use crate::WorldMut;
 use crate::lifecycle::{apply_found_city, ownership::transfer};
-use c6_state::WorldMut;
 
 pub(super) fn read(name: &str) -> Value {
     serde_json::from_reader(std::fs::File::open(std::env::var(name).unwrap()).unwrap()).unwrap()
@@ -38,8 +38,8 @@ fn gotm_222_chichen_itza_first_job() {
     let pair = read("C6_GOTM_222");
     let (r, _) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     found(&mut w, 0, 1578);
     let city = found(&mut w, 3, 1454);
@@ -88,8 +88,8 @@ fn gotm_222_marshes_before_potala() {
     let rows = &ratings["production"]["science"];
     let (r, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     found(&mut w, 0, 1578);
     let palace = found(&mut w, 4, 2602);
@@ -106,14 +106,7 @@ fn gotm_222_marshes_before_potala() {
     for (q, kind) in [(2237, i.campus), (2311, zone), (2310, i.commercial_hub)] {
         let plot = PlotId::new(q);
         w.transfer_territory(city, plot);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(
-            r,
-            &mut w,
-            &rt,
-            city,
-            ProductionItem::District { kind, plot },
-        );
+        economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
     }
     for k in [i.library, i.university] {
         economy::create_building(r, &mut w, city, k);
@@ -226,8 +219,8 @@ fn gotm_222_locked_specialists_and_population_threshold() {
     let rows = &ratings["production"]["science"];
     let (r, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     found(&mut w, 0, 1578);
     let palace = found(&mut w, 4, 2602);
@@ -279,14 +272,7 @@ fn gotm_222_locked_specialists_and_population_threshold() {
                 .unwrap()
                 .kind;
             w.transfer_territory(city, plot);
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(
-                r,
-                &mut w,
-                &rt,
-                city,
-                ProductionItem::District { kind, plot },
-            );
+            economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
         }
         let buildings: &[&str] = match j {
             0 => &["library"],
@@ -407,8 +393,8 @@ fn gotm_222_automatic_jobs_at_last_conquest() {
     assert_eq!(data["locked"], serde_json::json!([]));
     let (r, _) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     found(&mut w, 0, 1578);
     let city = found(&mut w, 4, 2602);
@@ -469,8 +455,7 @@ pub(super) fn capital_sites(
                 .unwrap()
                 .kind
         };
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, city, ProductionItem::District { kind, plot });
+        economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
     }
     for key in ["library", "university", "shrine", "temple", "synagogue"] {
         let kind = r.buildings.iter().find(|b| b.key == key).unwrap().kind;

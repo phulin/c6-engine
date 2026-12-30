@@ -98,7 +98,6 @@ fn ordu_replaces_stable_in_both_exclusions_and_operating_prerequisites() {
             economy::complete_item(
                 r,
                 w,
-                &SimRuntime::rebuild(w.state()),
                 city,
                 District {
                     kind: i.encampment,
@@ -131,7 +130,6 @@ fn enemy_combat_blocks_construction_and_repair_and_a_military_engineer_needs_a_w
                 economy::complete_item(
                     r,
                     w,
-                    &SimRuntime::rebuild(w.state()),
                     city,
                     District {
                         kind: i.encampment,
@@ -160,13 +158,7 @@ fn enemy_combat_blocks_construction_and_repair_and_a_military_engineer_needs_a_w
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(
-        stock_rules().0,
-        w,
-        &SimRuntime::rebuild(w.state()),
-        city,
-        item,
-    );
+    economy::complete_item(stock_rules().0, w, city, item);
 }
 
 #[test]
@@ -911,8 +903,7 @@ fn navigation_school_boosts_only_local_naval_production_when_operating() {
         let mut state = sim.snapshot();
         economy::credit_production(
             r,
-            &mut state.world_mut(&mut DeltaLog::new()),
-            sim.runtime(),
+            &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
             city,
             1000,
         );

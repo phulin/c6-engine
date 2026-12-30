@@ -260,13 +260,13 @@ impl Activation {
         r: &CompiledRules,
         ids: StockIds,
         w: &mut WorldMut<'_>,
-        rt: &SimRuntime,
+
         actor: PlayerId,
         events: &mut Vec<GameEvent>,
     ) {
         match self.0 {
             Plan::Publish(work) => progression::works::publish(r, w, work, events),
-            Plan::SpendCharge(plan) => plan.apply(r, ids, w, rt, actor, events),
+            Plan::SpendCharge(plan) => plan.apply(r, ids, w, actor, events),
         }
     }
 }
@@ -277,7 +277,7 @@ impl ChargedAction {
         r: &CompiledRules,
         ids: StockIds,
         w: &mut WorldMut<'_>,
-        rt: &SimRuntime,
+
         actor: PlayerId,
         events: &mut Vec<GameEvent>,
     ) {
@@ -378,7 +378,7 @@ impl ChargedAction {
                 NavalMeleeMovement(n) => super::military::grant_ship(r, w, actor, plot, n),
                 ReinforceDistricts => {
                     if let Some(id) = self.city {
-                        super::military::reinforce_districts(r, w, rt, actor, id, ids.musketman);
+                        super::military::reinforce_districts(r, w, actor, id, ids.musketman);
                     }
                 }
                 Grant(building) => {
@@ -395,7 +395,7 @@ impl ChargedAction {
                         Building::Factory => ids.factory,
                     };
                     let k = replacement(base);
-                    economy::construction::grant_building(r, w, rt, city(), k);
+                    economy::construction::grant_building(r, w, city(), k);
                 }
                 ExtraDistrict => w.edit_city(city(), |c| c.engineers.districts += 1),
                 HousingAmenities(h, a) => w.edit_city(city(), |c| {
@@ -505,7 +505,7 @@ impl ChargedAction {
                 ),
                 AirSlot => w.edit_great_people(|gp| gp.extra_air_slot = self.district),
                 Loyalty(n) => w.edit_city(city(), |c| c.military_loyalty += n),
-                Convert => super::military::convert(r, w, rt, actor, plot),
+                Convert => super::military::convert(r, w, actor, plot),
                 Form(rank) => {
                     let unit = self.target.unwrap();
                     crate::combat::formations::set_rank(r, w, unit, rank);
@@ -571,7 +571,7 @@ impl ChargedAction {
                         }
                         _ => unreachable!(),
                     };
-                    if let Some(item) = economy::grant_production(r, w, rt, city, amount) {
+                    if let Some(item) = economy::grant_production(r, w, city, amount) {
                         events.push(GameEvent::ProductionCompleted { city, item });
                     }
                     if effect == PurchaseProduction {

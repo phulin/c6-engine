@@ -1,9 +1,10 @@
 //! City ownership moments read the former owner's roster before the transfer.
 //! A cultural accession awards the return and accession only on acceptance.
 use super::{Moment, record_with_rules as record};
+use crate::WorldMut;
 use c6_core::{CityId, PlayerId};
 use c6_rules::CompiledRules;
-use c6_state::{MomentKey, PlayerKind, WorldMut};
+use c6_state::{MomentKey, PlayerKind};
 
 pub(crate) fn returned(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, owner: PlayerId) {
     if let Some(c) = w.state().cities().get(city)

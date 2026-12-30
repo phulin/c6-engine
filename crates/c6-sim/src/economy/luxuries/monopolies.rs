@@ -1,9 +1,10 @@
 //! XP2 Economic::Manager counts deposits, independently of the inventory
 //! available for trade, consumption or amenities.
 use super::{CompiledRules, GameState, Player, PlayerKind, PlotId, ResourceClass, extracted};
+use crate::WorldMut;
 use crate::progression::ages;
 use c6_core::{BitMask64, EntityId, PlayerId};
-use c6_state::{MomentKey, WorldMut};
+use c6_state::MomentKey;
 
 pub(crate) mod opportunities;
 

@@ -1,12 +1,12 @@
 //! Shared execution, turn barriers and runtime settlement.
-use super::{Command, CommandReport, commands::Plan};
+use super::{Command, CommandReport};
+use crate::combat;
 use crate::engine::{CommandError, GameEvent, Simulator};
-use crate::{combat, diplomacy, progression};
 use c6_core::PlayerId;
 
 // Cities::DoSetTurnComplete clears unassigned overflow on forced human
 // turn completion, before deactivation. Paused builds keep their investment.
-pub(super) fn clear_unassigned_overflow(world: &mut c6_state::WorldMut<'_>, actor: PlayerId) {
+pub(super) fn clear_unassigned_overflow(world: &mut crate::WorldMut<'_>, actor: PlayerId) {
     let player = world.state().players().get(actor).unwrap();
     if player.human_difficulty.is_none() {
         return;
@@ -31,7 +31,7 @@ impl Simulator {
         strike: combat::weapons::Strike,
         events: &mut Vec<GameEvent>,
     ) {
-        let mut world = self.state.world_mut(&mut self.deltas);
+        let mut world = self.state.world_mut(&mut self.runtime);
         if let combat::weapons::Launcher::Unit(id) = strike.launcher
             && world.state().units().get(id).unwrap().movement.is_zero()
         {
@@ -47,7 +47,6 @@ impl Simulator {
             &self.rules,
             self.stock_ids,
             &mut world,
-            &self.runtime,
             actor,
             strike,
             events,
@@ -70,8 +69,7 @@ impl Simulator {
     }
 
     fn resume_barbarians(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
-        self.state
-            .world_mut(&mut self.deltas)
+        self.world_mut()
             .player_mut(actor)
             .unwrap()
             .clear_research_reports();
@@ -113,7 +111,7 @@ impl Simulator {
         }
         let mut events = Vec::new();
         if let Some(cursor) = cursor {
-            *staged.state.world_mut(&mut staged.deltas).gameplay_rng() = cursor;
+            *staged.world_mut().gameplay_rng() = cursor;
         }
         staged.resume_barbarians(actor, &mut events);
         Some((staged, events))
@@ -131,13 +129,13 @@ impl Simulator {
         cursor: Option<c6_core::StockRng>,
     ) -> Result<(), CommandError> {
         if let Some((staged, _)) = self.direct_barbarian_order(actor, command, cursor) {
-            return staged.prepare(actor, command).map(|_| ());
+            return Dispatch::Check(&staged).order(actor, command);
         }
-        self.prepare(actor, command).map(|_| ())
+        Dispatch::Check(self).order(actor, command)
     }
 
-    /// Atomically validate, apply, settle events, reconcile invariants, sync `SimRuntime`,
-    /// and check victory. Guaranteed zero state mutation on `Err`.
+    /// Validate the order before applying it and settling command effects.
+    /// An error leaves the simulation unchanged.
     pub fn execute(
         &mut self,
         actor: PlayerId,
@@ -193,174 +191,62 @@ impl Simulator {
             return Ok(CommandReport { events });
         }
         let pending = self.awaiting_barbarian_research(actor);
-        let plan = self.prepare(actor, &command)?;
-        self.deltas.clear();
-        #[cfg(feature = "native-replay")]
-        self.runtime.scratch.spawn_draws.clear();
-        if let Some(cursor) = cursor {
-            *self.state.world_mut(&mut self.deltas).gameplay_rng() = cursor;
-        }
-        // An in-turn discovery also asks Research for an exclusive choice.
-        // Consume its signals only after validation. The units already have
-        // their movement budgets and camps have already acted this turn.
-        if !pending
-            && matches!(
-                &command,
-                Command::Progression(
-                    super::ProgressionOrder::ChooseTech { .. }
-                        | super::ProgressionOrder::QueueTech { .. }
-                )
-            )
-            && self.state.players().get(actor).is_some_and(|p| {
-                p.kind == c6_state::PlayerKind::Barbarian && !p.research_reports.is_empty()
-            })
-        {
-            self.state
-                .world_mut(&mut self.deltas)
-                .player_mut(actor)
-                .unwrap()
-                .clear_research_reports();
-        }
-        let mut events = Vec::new();
-        if let Some(id) = command.operation_issuer()
-            && self
-                .state
-                .units()
-                .get(id)
-                .is_some_and(|u| u.standing_order != c6_state::StandingOrder::None)
-        {
-            crate::movement::orders::clear(&mut self.state.world_mut(&mut self.deltas), id, true);
-        }
 
-        if let Some(report) = command.activation_report(&self.state) {
-            events.push(report);
+        let mut events = Vec::new();
+        Dispatch::Execute {
+            sim: self,
+            events: &mut events,
+            actor,
+            command: &command,
+            cursor,
         }
-        let unit_order = matches!(&plan, Plan::Movement(order) if order.can_sync_spatial());
-        match plan {
-            Plan::Movement(p) => self.apply_movement(actor, p, &mut events),
-            Plan::Combat(p) => self.apply_combat(actor, p, &mut events),
-            Plan::Unit(p) => self.apply_unit(actor, p, &mut events),
-            Plan::City(p) => self.apply_city(actor, p, &mut events),
-            Plan::Progression(p) => self.apply_progression(actor, p, &mut events),
-            Plan::Religion(p) => self.apply_religion(actor, p),
-            Plan::Culture(p) => self.apply_culture(actor, p, &mut events),
-            Plan::Diplomacy(p) => self.apply_diplomacy(actor, p, &mut events),
-            Plan::Raid(p) => self.apply_raid(p),
-            Plan::GreatPerson(order) => progression::great_people::apply(
-                &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
-                actor,
-                order,
-            ),
-            Plan::Launch(strike) => self.launch_or_hold(actor, strike, &mut events),
-            Plan::Air(plan) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                combat::air::apply(&self.rules, &mut world, plan);
-            }
-            Plan::Espionage(order) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                crate::espionage::apply(
-                    &self.rules,
-                    self.stock_ids,
-                    &mut world,
-                    actor,
-                    order,
-                    &mut events,
-                );
-            }
-            Plan::GreatWork(order) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                progression::works::apply(&self.rules, &mut world, order, &mut events);
-            }
-            Plan::Congress(op) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::congress::operations::apply(&mut world, actor, op, &mut events);
-            }
-            Plan::EndCongress => {
-                self.continue_session(&mut events);
+        .order(actor, &command)?;
+        match command {
+            Command::EndTurn | Command::ForceEndTurn => {
+                if !self.state.congress().agenda.is_empty() {
+                    self.continue_session(&mut events);
+                } else {
+                    if matches!(command, Command::ForceEndTurn) {
+                        clear_unassigned_overflow(&mut self.world_mut(), actor);
+                    }
+                    if pending {
+                        self.resume_barbarians(actor, &mut events);
+                    }
+                    self.finish_activation(actor, &mut events);
+                }
                 return Ok(CommandReport { events });
             }
-            Plan::Vote(vote) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::congress::cast(&mut world, actor, vote);
-                // Reconcile before selecting the next voter or tallying.
+            Command::Vote(_) => {
                 // An eliminated seat cannot hold the session open.
-                self.settle_after_action(&mut events);
+                self.finish_action(&mut events);
                 if self.state.phase() != c6_state::Phase::Finished {
                     self.continue_session(&mut events);
                 }
                 return Ok(CommandReport { events });
             }
-            Plan::Deal(plan) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::deals::apply(&self.rules, self.stock_ids, &mut world, plan, &mut events);
-            }
-            Plan::OneMoreTurn => {
-                self.state
-                    .world_mut(&mut self.deltas)
-                    .set_phase(c6_state::Phase::Decisions);
-                events.push(GameEvent::ExtendedPlay { player: actor });
-                if !self.state.congress().agenda.is_empty() {
-                    self.continue_session(&mut events);
-                    return Ok(CommandReport { events });
-                }
-            }
-            Plan::ConsiderGovernors | Plan::ConsiderEnvoys => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                let mut player = world.player_mut(actor).unwrap();
-                if matches!(plan, Plan::ConsiderGovernors) {
-                    player.consider_governors();
-                } else {
-                    player.set_envoys_considered(true);
-                }
-            }
-            Plan::EndTurn { forced } => {
-                if forced {
-                    clear_unassigned_overflow(&mut self.state.world_mut(&mut self.deltas), actor);
-                }
-                if pending {
-                    self.resume_barbarians(actor, &mut events);
-                }
-                self.finish_activation(actor, &mut events);
+            Command::OneMoreTurn if !self.state.congress().agenda.is_empty() => {
+                self.continue_session(&mut events);
                 return Ok(CommandReport { events });
             }
+            _ => {}
         }
-
+        let unit_order = matches!(&command, Command::Movement(order) if order.is_unit_order());
         if pending {
             self.resume_barbarians(actor, &mut events);
             return Ok(CommandReport { events });
         }
-        // A pure displacement or change of orders cannot alter victory or
-        // elimination. Captures, village rewards and cold loads still reconcile.
         if unit_order
             && self.reconciled
             && !self.verify_runtime
-            && self.deltas.entries().iter().all(|d| {
-                matches!(
-                    d,
-                    c6_state::Delta::UnitChanged { .. } | c6_state::Delta::UnitMoved { .. }
-                )
-            })
+            && !self.runtime.output.supply_changed
+            && !self.runtime.output.roster_changed
+            && self.runtime.output.reports.sites.is_empty()
+            && self.runtime.output.reports.eliminated.is_empty()
         {
-            self.resolve_arrivals();
-            self.runtime
-                .sync_spatial(&self.rules, &self.state, &mut self.deltas);
-            self.publish_sight();
-            if self.deltas.dirty().has(c6_state::DirtyMask::AMENITIES) {
-                // Sight callbacks crossed into diplomacy, research or
-                // ownership. Finish the same settlement as a cold move.
-                self.settle_after_action(&mut events);
-            } else {
-                self.runtime
-                    .sync_spatial(&self.rules, &self.state, &mut self.deltas);
-                super::turn::income::report_progress(
-                    &mut self.state.world_mut(&mut self.deltas),
-                    &mut events,
-                );
-                self.deltas.clear();
-            }
+            super::turn::income::report_progress(&mut self.world_mut(), &mut events);
+            self.runtime.output.clear();
         } else {
-            self.settle_after_action(&mut events);
+            self.finish_action(&mut events);
         }
         // A disposition may give away the active player's only city.
         // Extended play can also resume on a seat lost during activation.
@@ -371,5 +257,110 @@ impl Simulator {
             self.advance_roster(active, &mut events);
         }
         Ok(CommandReport { events })
+    }
+}
+
+// A command validates against one shared borrow. Only the successful branch
+// consumes the dispatch and receives write access, including the RNG cursor.
+pub(super) enum Dispatch<'a> {
+    Check(&'a Simulator),
+    Execute {
+        sim: &'a mut Simulator,
+        events: &'a mut Vec<GameEvent>,
+        actor: PlayerId,
+        command: &'a Command,
+        cursor: Option<c6_core::StockRng>,
+    },
+    Internal(&'a mut Simulator, &'a mut Vec<GameEvent>),
+}
+impl Dispatch<'_> {
+    pub(super) fn sim(&self) -> &Simulator {
+        match self {
+            Self::Check(sim) => sim,
+            Self::Execute { sim, .. } => sim,
+            Self::Internal(sim, _) => sim,
+        }
+    }
+    pub(super) fn apply(
+        self,
+        f: impl FnOnce(&mut Simulator, &mut Vec<GameEvent>),
+    ) -> Result<(), CommandError> {
+        match self {
+            Self::Check(_) => {}
+            Self::Internal(sim, events) => f(sim, events),
+            Self::Execute {
+                sim,
+                events,
+                actor,
+                command,
+                cursor,
+            } => {
+                sim.begin_order(actor, command, cursor, events);
+                f(sim, events);
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn edit(
+        self,
+        f: impl FnOnce(&c6_rules::CompiledRules, &mut crate::WorldMut<'_>, &mut Vec<GameEvent>),
+    ) -> Result<(), CommandError> {
+        self.apply(|sim, events| {
+            f(
+                &sim.rules,
+                &mut sim.state.world_mut(&mut sim.runtime),
+                events,
+            )
+        })
+    }
+}
+impl Simulator {
+    fn begin_order(
+        &mut self,
+        actor: PlayerId,
+        command: &Command,
+        cursor: Option<c6_core::StockRng>,
+        events: &mut Vec<GameEvent>,
+    ) {
+        self.runtime.output.clear();
+        #[cfg(feature = "native-replay")]
+        self.runtime.scratch.spawn_draws.clear();
+        if let Some(cursor) = cursor {
+            *self.world_mut().gameplay_rng() = cursor;
+        }
+        // An in-turn discovery also asks Research for an exclusive choice.
+        // Consume its signals only after validation. The units already have
+        // their movement budgets and camps have already acted this turn.
+        if !self.awaiting_barbarian_research(actor)
+            && matches!(
+                command,
+                Command::Progression(
+                    super::ProgressionOrder::ChooseTech { .. }
+                        | super::ProgressionOrder::QueueTech { .. }
+                )
+            )
+            && self.state.players().get(actor).is_some_and(|p| {
+                p.kind == c6_state::PlayerKind::Barbarian && !p.research_reports.is_empty()
+            })
+        {
+            self.world_mut()
+                .player_mut(actor)
+                .unwrap()
+                .clear_research_reports();
+        }
+
+        if let Some(id) = command.operation_issuer()
+            && self
+                .state
+                .units()
+                .get(id)
+                .is_some_and(|u| u.standing_order != c6_state::StandingOrder::None)
+        {
+            crate::movement::orders::clear(&mut self.world_mut(), id, true);
+        }
+
+        if let Some(report) = command.activation_report(&self.state) {
+            events.push(report);
+        }
     }
 }

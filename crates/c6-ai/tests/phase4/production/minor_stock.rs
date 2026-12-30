@@ -134,7 +134,9 @@ fn minor_holds_survive_cancellation_restore_first_credit_completion_and_transfer
     assert_eq!(credit(&mut sim, city, 10000), Some(sword));
     check(sim.state(), 40, 0);
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).transfer_city(city, B);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .transfer_city(city, B);
     check(&state, 40, 0);
     assert!(
         state

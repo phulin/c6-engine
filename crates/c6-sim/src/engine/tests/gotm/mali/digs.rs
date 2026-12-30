@@ -20,8 +20,8 @@ fn gotm_226_first_mali_excavations() {
     let (r, _) = stock_rules();
     let def = r.archaeology.unwrap();
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = shows::found(&mut w, MALI, 2896);
     let row = pair["city_entities"]
         .as_array()
@@ -98,8 +98,8 @@ fn excavation_syncs_an_escort_only_when_the_archaeologist_spends_moves() {
     let d = r.archaeology.unwrap();
     for spent in [false, true] {
         let (mut s, city) = synthetic_capital();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let plot = PlotId::new(56);
         let site = Record {
             plot,
@@ -141,8 +141,8 @@ fn gotm_226_museum_exchange_keeps_both_excavators() {
     let (r, _) = stock_rules();
     let d = r.archaeology.unwrap();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     // Home assignments, arrivals and rolls are supplied. The names and finds
     // are recorded independently of the final museum slots.
     let [a, b] = [2708, 3476].map(|center| shows::found(&mut w, MALI, center));

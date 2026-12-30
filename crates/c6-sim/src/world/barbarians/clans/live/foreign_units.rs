@@ -9,7 +9,6 @@ use crate::{
     },
 };
 use c6_rules::{AttackMode, RuleFlag, stock_rules};
-use c6_state::DeltaLog;
 
 fn unit(index: u8) -> UnitKind {
     stock_rules()
@@ -105,8 +104,8 @@ fn gotm_222_clan_claim_roles() {
 fn naval_claim_precedes_shipbuilding_but_quadrireme_wins_the_tie() {
     let (r, i) = stock_rules();
     let mut s = setup();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_clan_claim_counter(0);
     let id = w
         .start_tribe(
@@ -132,8 +131,8 @@ fn naval_claim_precedes_shipbuilding_but_quadrireme_wins_the_tie() {
 fn foreign_replacements_and_hills() {
     let (r, _) = stock_rules();
     let mut s = setup();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(1);
     let oromo = unit(141);
     let mut p = w.player_mut(a).unwrap();
@@ -158,8 +157,8 @@ fn foreign_replacements_and_hills() {
 fn dromon_targets_units_and_llaneros_count_only_owned_neighbors() {
     let (r, _) = stock_rules();
     let mut s = setup();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(1);
     let p = PlotId::new;
     for n in [41, 42] {
@@ -210,8 +209,8 @@ fn dromon_targets_units_and_llaneros_count_only_owned_neighbors() {
 fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
     let (r, i) = stock_rules();
     let mut s = setup();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let p = PlotId::new;
     let warakaq = spawn_unit(r, &mut w, BARB, unit(125), p(81), None);
     assert_eq!(

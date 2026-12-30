@@ -180,8 +180,8 @@ mod tests {
             });
             let board = c6_state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
             let mut state = GameState::new(3, 1, 500, board, rules.wonders.len());
-            let mut log = c6_state::DeltaLog::new();
-            let mut w = state.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut w = state.world_mut(&mut context);
             initialize(&rules, &mut w);
             let general = |s: &GameState| s.great_people().offer(Class::General).unwrap();
             assert_eq!(general(w.state()).person.definition().unwrap().key, first);
@@ -203,8 +203,8 @@ mod tests {
         let rules = c6_rules::stock_rules().0;
         let board = c6_state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
         let mut state = GameState::new(1, 1, 500, board, rules.wonders.len());
-        let mut log = c6_state::DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.edit_climate(|c| c.map_size = Some(MapSize::Duel));
         initialize(rules, &mut w);
         let keys = |s: &GameState| {

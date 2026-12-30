@@ -114,8 +114,8 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
     );
     let (rules, i) = stock_rules();
     let mut state = s.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [a, b, city] = [A, B, C].map(|actor| {
         let settler = w
             .state()
@@ -148,8 +148,7 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
     captive(&mut w, B, A);
     w.player_mut(A).unwrap().strategic_stock_mut()[i.iron.index()] = 3;
     economy::reconcile_luxury_amenities(rules, &mut w);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(rules, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(rules, &mut w);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut terms = view(&sim, A).peace_terms(B).unwrap();
     terms.give = Payment {
@@ -174,7 +173,9 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
     assert!(view(&sim, observer).deal_assets(A, B).is_none());
     let order = AcceptOffer { proposal };
     let mut stale = sim.snapshot();
-    stale.world_mut(&mut log).remove_city_building(b, theater);
+    stale
+        .world_mut(&mut context)
+        .remove_city_building(b, theater);
     let mut stale = Simulator::from_snapshot(stale);
     assert!(!view(&stale, B).can_order_deal(order.clone()));
     reject(&mut stale, B, Command::Deal(order.clone()));

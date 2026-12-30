@@ -1,8 +1,8 @@
 //! GOTM 226 controlled orders after the T58 opening sample.
 use super::*;
+use crate::WorldMut;
 use c6_core::{CityId, DistrictKind};
 use c6_rules::CityState;
-use c6_state::WorldMut;
 
 const ACTOR: PlayerId = PlayerId::new(0);
 
@@ -74,8 +74,7 @@ pub(super) fn district(
             .iter()
             .any(|d| d["plot"] == n && d["type"] == name)
     );
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, w, &rt, id, ProductionItem::District { kind, plot });
+    economy::complete_item(r, w, id, ProductionItem::District { kind, plot });
 }
 
 pub(super) fn hub() -> DistrictKind {
@@ -179,8 +178,7 @@ pub(super) fn orders(pair: &Value, w: &mut WorldMut<'_>, turn: u32, cities: &[Ci
                 .find(|b| b.key == "gov_wide")
                 .unwrap()
                 .kind;
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, w, &rt, home, ProductionItem::Building(hall));
+            economy::complete_item(r, w, home, ProductionItem::Building(hall));
             w.promote_governor(ACTOR, c6_rules::GovernorPromotion::Connoisseur);
             envoy(w, CityState::Geneva);
             envoy(w, CityState::Jerusalem);
@@ -219,8 +217,8 @@ pub(super) fn honey(pair: &Value, w: &mut WorldMut<'_>, site: PlotId) {
 fn gotm_226_unit_yield_precedes_investment() {
     let (r, i) = stock_rules();
     let (mut s, city) = synthetic_capital();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_city(city, |c| c.engineers.amenities = 2);
     assert_eq!(economy::city_net_amenities(r, w.state(), city), 3);
     let warrior = ProductionItem::Unit(i.warrior);
@@ -238,10 +236,9 @@ fn gotm_226_unit_yield_precedes_investment() {
         329
     );
     // The harvest receives only Agoge. The next turn invests floor(615 * 1.5) ticks.
-    let rt = SimRuntime::rebuild(w.state());
-    economy::credit_production(r, &mut w, &rt, city, 100);
+    economy::credit_production(r, &mut w, city, 100);
     assert_eq!(w.state().cities().get(city).unwrap().queue[0].progress, 150);
-    economy::settle_city_activation(r, &mut w, &rt, city);
+    economy::settle_city_activation(r, &mut w, city);
     let q = w.state().cities().get(city).unwrap().queue[0];
     assert_eq!((q.progress, q.fraction), (510, 10));
 }
@@ -250,8 +247,8 @@ fn gotm_226_unit_yield_precedes_investment() {
 fn gotm_226_flower_power_uses_the_same_unit_yield_channel() {
     let (r, i) = stock_rules();
     let (mut s, city) = synthetic_capital();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_city(city, |c| c.engineers.amenities = 2);
     let policy = r
         .policies

@@ -43,7 +43,7 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
     }
     for charges in [1, 2] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(engineer, |u| u.charges = charges);
         let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
         branch.execute(A, build(engineer)).unwrap();
@@ -65,8 +65,8 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
         (1, 1, false, true),
     ] {
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(ids.steam_power);
         p.strategic_stock_mut()[ids.iron.index()] = iron;
@@ -146,7 +146,7 @@ fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_
     let mut state = sim.snapshot();
     for ((owner, units), points) in pairs.into_iter().zip([3, 2]) {
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .set_active_player(owner);
         let start = score(&state, owner);
         let x = if owner == A { 1 } else { 13 };
@@ -171,7 +171,7 @@ fn railroad_tracks_include_pillaged_segments_and_foreign_centers_but_only_count_
             );
             let id = state.city_at_plot(plot(x)).unwrap().0;
             state
-                .world_mut(&mut DeltaLog::new())
+                .world_mut(&mut c6_sim::SimRuntime::setup())
                 .edit_city(id, |c| c.name = "Renamed".into());
         }
     }
@@ -203,11 +203,9 @@ fn era_upgrades_keep_pillage_and_higher_tiers_and_only_touch_owned_routes() {
             [Railroad, ModernRoad, ModernRoad, AncientRoad, AncientRoad]
         );
         assert!(b.is_route_pillaged(plot(3)));
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: ids.campus,

@@ -206,7 +206,7 @@ fn resume(
     edit: impl FnOnce(&mut WorldMut<'_>),
 ) -> Simulator {
     let mut state = sim.state().clone();
-    let mut changes = DeltaLog::new();
+    let mut changes = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut changes);
     w.set_active_player(actor);
     w.set_turn(sim.state().turn() + 1);
@@ -218,8 +218,7 @@ fn resume(
         });
     }
     edit(&mut w);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 

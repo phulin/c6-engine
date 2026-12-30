@@ -24,8 +24,8 @@ fn gotm_226_niani_seventh_site_and_reserved_purchase() {
     assert_eq!(history["BuildingsConstructed"]["190"], 14);
     assert_eq!(history["BuildingsConstructed"]["197"], 16);
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let home = w.state().players().get(ACTOR).unwrap().capital;
     let plot = PlotId::new(3056);
     w.set_turn(189);
@@ -117,8 +117,7 @@ fn gotm_226_niani_seventh_site_and_reserved_purchase() {
     });
     let price = economy::gold_purchase_cost_hundredths(r, w.state(), home, item).unwrap();
     w.player_mut(ACTOR).unwrap().set_gold(price);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::purchases::purchase_with_payment(r, &mut w, &rt, home, item, |w| {
+    economy::purchases::purchase_with_payment(r, &mut w, home, item, |w| {
         w.player_mut(ACTOR).unwrap().change_gold(-price);
     });
     assert_eq!(w.state().board().district(plot), Some(id));

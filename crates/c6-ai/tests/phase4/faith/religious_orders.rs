@@ -13,8 +13,8 @@ fn position<T>(
     let (_, i) = stock_rules();
     let (sim, rome, ostia, china) = start();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut establish = |founder, holy_city, founder_belief, follower_belief| {
         w.insert_religion(c6_state::Religion {
             id: ReligionId::NONE,
@@ -36,8 +36,7 @@ fn position<T>(
         .unwrap()
         .set_pantheon(Some(belief("divine_spark")));
     let result = setup(&mut w, ostia, china, ours, theirs);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),
         result,

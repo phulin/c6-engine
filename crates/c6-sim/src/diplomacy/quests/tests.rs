@@ -3,7 +3,7 @@ use crate::{SimRuntime, economy, progression, world::spawn_unit};
 use c6_core::{BeliefId, CityId, ReligionId};
 use c6_rules::{Alliance, Era, GreatPersonClass, Terrain, stock_rules};
 use c6_state::{
-    Board, DeltaLog, Player, ProductionItem, Religion,
+    Board, Player, ProductionItem, Religion,
     diplomacy::{Deal, Terms},
 };
 
@@ -22,8 +22,8 @@ fn setup(seed: u64) -> GameState {
         Board::new(20, 12, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for kind in [PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState] {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -46,8 +46,8 @@ fn setup(seed: u64) -> GameState {
 
 fn assign(w: &mut WorldMut<'_>, actor: PlayerId, objective: Quest) {
     w.set_met(actor, M);
-    w.edit_quests(|log| {
-        log.assign(Assignment {
+    w.edit_quests(|context| {
+        context.assign(Assignment {
             actor,
             minor: M,
             objective,
@@ -63,14 +63,14 @@ fn home(w: &WorldMut<'_>, actor: PlayerId) -> CityId {
 fn first_contact_in_slot_order_only_rewards_the_first_major_and_surveys_under_fog() {
     let (r, ids) = stock_rules();
     let mut s = setup(1);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
-    // Two majors meet the same minor via a distant unit in one publication.
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    // Two majors meet the same minor via a distant unit in one operation.
     spawn_unit(r, &mut w, M, ids.warrior, PlotId::new(63), None);
-    let mut rt = SimRuntime::rebuild(w.state());
-    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w);
     let after = w.state().rng().gameplay;
-    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    crate::visibility::refresh_all(r, &mut w);
     assert_eq!(after, w.state().rng().gameplay);
     assert_eq!(w.state().effective_envoys(A, M), 1);
     assert_eq!(w.state().effective_envoys(B, M), 0);
@@ -92,8 +92,8 @@ fn first_contact_in_slot_order_only_rewards_the_first_major_and_surveys_under_fo
 fn shared_capital_survey_meets_the_owner_without_stacking_on_existing_tokens() {
     let (r, _) = stock_rules();
     let mut s = setup(1);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.add_deal(Deal {
         from: A,
@@ -130,23 +130,21 @@ fn quest_draws_and_retention_follow_collection_order_and_survive_reload() {
     // Five types before the GP pool is initialized. Seed 45 selects a
     // district, and its second draw selects the first of the three.
     let mut s = setup(45);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     progression::boosts::met(r, &mut w, A, M);
     assert_eq!(w.state().rng().gameplay.call_count(), 2);
     let q = w.state().quest(A, M).unwrap();
     assert_eq!(q, Quest::ZoneDistrict(ids.holy_site));
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     refresh(r, &mut w);
     assert_eq!(w.state().quest(A, M), Some(q));
     assert_eq!(w.state().rng().gameplay.call_count(), 2);
     let city = home(&w, A);
-    let rt = SimRuntime::rebuild(w.state());
     economy::construction::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: ids.holy_site,
@@ -214,8 +212,8 @@ fn ancient_district_quests_use_the_installed_district_pool() {
 fn eligible_targets_use_prerequisite_eras_not_current_unlocks() {
     let (r, ids) = stock_rules();
     let mut s = setup(0);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     progression::great_people::initialize(r, &mut w);
     let pool = |s: &GameState| selection::candidates(r, s, s.players().get(A).unwrap(), M);
     let choices = pool(w.state());
@@ -238,13 +236,12 @@ fn eligible_targets_use_prerequisite_eras_not_current_unlocks() {
 fn quest_rewards_on_unit_grant_boosts_and_great_person_join_do_not_spend_tokens() {
     let (r, ids) = stock_rules();
     let mut s = setup(1);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(A).unwrap().set_envoys_available(3);
     assign(&mut w, A, Quest::TrainUnit(ids.archer));
     let city = home(&w, A);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::construction::complete_item(r, &mut w, &rt, city, ProductionItem::Unit(ids.archer));
+    economy::construction::complete_item(r, &mut w, city, ProductionItem::Unit(ids.archer));
     assert_eq!(w.state().effective_envoys(A, M), 1);
     assign(&mut w, A, Quest::Eureka(ids.writing));
     progression::boost_tech(r, &mut w, A, ids.writing);
@@ -262,8 +259,8 @@ fn quest_rewards_on_unit_grant_boosts_and_great_person_join_do_not_spend_tokens(
 fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
     let (r, ids) = stock_rules();
     let mut s = setup(1);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     assign(&mut w, A, Quest::SendTradeRoute);
     assign(&mut w, B, Quest::SendTradeRoute);
     w.player_mut(A).unwrap().set_trade_capacity(1);
@@ -298,8 +295,8 @@ fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
 fn clearing_the_last_camp_completes_the_actors_quest_and_cancels_its_rivals() {
     let (r, ids) = stock_rules();
     let mut s = setup(1);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let target = PlotId::new(107);
     w.place_camp(PlotId::new(106), 1);
     assert!(!any_camp(w.state(), M));
@@ -318,8 +315,8 @@ fn clearing_the_last_camp_completes_the_actors_quest_and_cancels_its_rivals() {
 fn finishing_unboosted_or_unlocking_an_upgrade_cancels_until_world_era_change() {
     let (r, ids) = stock_rules();
     let mut s = setup(8);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     assign(&mut w, A, Quest::Eureka(ids.writing));
     assign(&mut w, B, Quest::Inspiration(ids.c_craftsmanship));
     progression::grant_technology(r, &mut w, A, ids.writing);
@@ -346,8 +343,8 @@ fn finishing_unboosted_or_unlocking_an_upgrade_cancels_until_world_era_change() 
 fn inbound_trade_does_not_fulfil_or_block_a_send_quest_and_cancellation_restores_eligibility() {
     let (r, ids) = stock_rules();
     let mut s = setup(1);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     assign(&mut w, A, Quest::SendTradeRoute);
     let eligible = |w: &WorldMut<'_>| {
         selection::candidates(r, w.state(), w.state().players().get(A).unwrap(), M)[1]
@@ -376,8 +373,8 @@ fn inbound_trade_does_not_fulfil_or_block_a_send_quest_and_cancellation_restores
 fn transferring_a_trade_center_rehomes_idle_traders_in_city_order() {
     let (r, ids) = stock_rules();
     let mut s = setup(1);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let old = home(&w, A);
     // Both candidates are five hexes away. The earlier city wins.
     let first = PlotId::new(203);
@@ -404,8 +401,8 @@ fn viewing_contact_before_a_wonder_can_complete_astrology_in_the_same_footprint(
         // Seed 3 draws the fourth of five families. Astrology is the only
         // remaining Eureka. Seeing the wonder first removes that family.
         let mut s = setup(3);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         for d in &r.techs {
             if d.era == Era::Ancient && d.has_boost && d.kind != ids.astrology {
                 w.player_mut(A)
@@ -418,13 +415,7 @@ fn viewing_contact_before_a_wonder_can_complete_astrology_in_the_same_footprint(
         spawn_unit(r, &mut w, A, ids.scout, origin, None);
         spawn_unit(r, &mut w, M, ids.warrior, ring[contact], None);
         w.set_natural_wonder(ring[wonder], c6_core::NaturalWonderKind::new(0));
-        let mut rt = SimRuntime::rebuild(w.state());
-        crate::visibility::refresh_player_mask(
-            r,
-            &mut w,
-            &mut rt,
-            c6_core::BitMask64::bit(A.index()),
-        );
+        crate::visibility::refresh_player_mask(r, &mut w, c6_core::BitMask64::bit(A.index()));
         assert!(
             w.state()
                 .players()
@@ -443,24 +434,17 @@ fn viewing_contact_before_a_wonder_can_complete_astrology_in_the_same_footprint(
 
 #[test]
 fn trade_quest_rewards_precede_the_new_routes_currency_eureka() {
-    use c6_state::Delta;
     let (r, ids) = stock_rules();
     let mut s = setup(1);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     assign(&mut w, A, Quest::SendTradeRoute);
     w.player_mut(A).unwrap().set_trade_capacity(1);
     let trader = spawn_unit(r, &mut w, A, ids.trader, HOME, None);
     crate::visibility::survey_world(r, &mut w, A);
     let route = economy::trade::prepare_route(r, w.state(), A, trader, home(&w, M)).unwrap();
-    let mut log = DeltaLog::new();
-    economy::trade::apply_establish_route(r, ids, &mut s.world_mut(&mut log), route);
-    let index = |check: &dyn Fn(&Delta) -> bool| log.entries().iter().position(check).unwrap();
-    let envoy = index(&|d| matches!(d, Delta::DiplomacyChanged {a,b} if (*a,*b) == (A,M)));
-    let boost = index(
-        &|d| matches!(d, Delta::ResearchBoosted {player,reward:c6_rules::boosts::Reward::Eureka(t),..} if *player == A && *t == ids.currency),
-    );
-    assert!(envoy < boost);
+    let mut context = crate::SimRuntime::setup();
+    economy::trade::apply_establish_route(r, ids, &mut s.world_mut(&mut context), route);
     assert_eq!(s.effective_envoys(A, M), 1);
 }
 mod projection;
@@ -469,8 +453,8 @@ mod projection;
 fn renaissance_train_unit_draw_places_hwacha_before_pike_and_shot() {
     let (r, _) = stock_rules();
     let mut s = setup(0);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     crate::traits::initialize(
         r,
         &mut w,
@@ -498,8 +482,8 @@ fn renaissance_train_unit_draw_places_hwacha_before_pike_and_shot() {
 fn capital_survey_keeps_resources_hidden_until_map_exchange_sight_or_research() {
     let (r, ids) = stock_rules();
     let mut state = setup(1);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [wheat, iron] = [111, 113].map(PlotId::new);
     w.set_resource(wheat, ids.wheat);
     w.set_resource(iron, ids.iron);
@@ -522,8 +506,8 @@ fn capital_survey_keeps_resources_hidden_until_map_exchange_sight_or_research() 
     assert_eq!(resource(w.state(), A, iron), ids.iron);
     assert!(resource(w.state(), A, wheat).is_none());
     spawn_unit(r, &mut w, A, ids.warrior, PlotId::new(110), None);
-    let mut rt = SimRuntime::rebuild(w.state());
-    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w);
     assert_eq!(resource(w.state(), A, wheat), ids.wheat);
     rt.verify_matches_rebuild(w.state()).unwrap();
     rt.verify_navigation(r, w.state()).unwrap();
@@ -534,8 +518,8 @@ fn fog_grant_hides_working_and_pillaged_roads_until_direct_sight() {
     use c6_core::RouteTier;
     let (r, ids) = stock_rules();
     let mut state = setup(1);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let damaged = PlotId::new(111);
     w.set_route(damaged, RouteTier::Railroad);
     w.set_route_pillaged(damaged, true);

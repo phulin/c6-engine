@@ -61,8 +61,8 @@ fn blocked_destination_is_not_a_firing_origin_even_if_friendly_transit_is_legal(
     let cmd = npc_order(&sim, &mut ai);
     sim.execute(C, cmd).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let block = spawn(&mut w, C, stock_rules().1.warrior, 10);
     w.edit_unit(block, |u| u.movement = MovementPoints::ZERO);
     let sim = Simulator::from_snapshot(state);
@@ -86,9 +86,9 @@ fn unseen_target_is_not_a_projection_and_a_lost_spotter_cancels_queued_approach(
     let cmd = npc_order(&sim, &mut ai);
     sim.execute(C, cmd).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     state
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .update_player_sight(C, |p, _, _| p.visible.clear());
     let sim = Simulator::from_snapshot(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
@@ -192,7 +192,7 @@ fn queued_melee_does_not_rebid_after_a_change_to_the_attackers_health() {
         matches!(npc_order(&sim,&mut resume(&ai)),Command::Combat(CombatOrder::Attack{attacker,..}) if attacker==unit)
     );
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(unit, |u| u.hp = 1);
     let sim = Simulator::from_snapshot(s);
     // Survival is tested by PlanCombatMoves, before either command.
@@ -271,7 +271,7 @@ fn swap_into_occupied_firing_position_then_recheck_after_resume() {
         .kind;
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(friend, |u| {
             u.promotions.insert(elite.index());
         });

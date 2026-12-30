@@ -1,9 +1,10 @@
 //! XP2 Free Cities retain the previous city's build options through one
 //! period of independence. Their reinforcement clock is per city.
+use crate::WorldMut;
 use crate::{combat, economy, movement, visibility};
 use c6_core::{CityId, PlayerId, UnitId};
 use c6_rules::{CompiledRules, barbarians::RecruitTag};
-use c6_state::{GameState, PlayerKind, ProductionItem, WorldMut, entities::FreeCity};
+use c6_state::{GameState, PlayerKind, ProductionItem, entities::FreeCity};
 use std::cmp::Reverse;
 
 /// OnCityTransferred runs while the old districts and units still occupy
@@ -150,12 +151,7 @@ fn needs_repair(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, city: 
     })
 }
 
-pub(crate) fn activate(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    rt: &crate::SimRuntime,
-    actor: PlayerId,
-) {
+pub(crate) fn activate(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
     // A retaliation controller can recruit across the player's cities.
     // Resolve losses before counting idle units at ANY source city.
     let cities = w.state().players().get(actor).unwrap().cities.clone();
@@ -237,7 +233,7 @@ pub(crate) fn activate(
                 }
             }
             if idle < 6 {
-                let slot = if !builder && needs_repair(r, s, rt, id) {
+                let slot = if !builder && needs_repair(r, s, w.systems(), id) {
                     3
                 } else {
                     w.gameplay_rng().draw_index(3)

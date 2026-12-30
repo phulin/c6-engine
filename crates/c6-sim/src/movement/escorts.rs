@@ -7,16 +7,16 @@ use c6_state::{GameState, Unit};
 
 /// FinishMoves spends only this member's points. A nonzero debit
 /// synchronizes the formation's moved flag even on a fresh replacement.
-pub(crate) fn finish_unit_moves(world: &mut c6_state::WorldMut<'_>, id: UnitId) {
+pub(crate) fn finish_unit_moves(world: &mut crate::WorldMut<'_>, id: UnitId) {
     finish_member(world, id, true);
 }
 
 /// Promote and FormCorps/FormArmy do not mark the issuer processed.
-pub(crate) fn finish_preserving_activity(world: &mut c6_state::WorldMut<'_>, id: UnitId) {
+pub(crate) fn finish_preserving_activity(world: &mut crate::WorldMut<'_>, id: UnitId) {
     finish_member(world, id, false);
 }
 
-fn finish_member(world: &mut c6_state::WorldMut<'_>, id: UnitId, processed: bool) {
+fn finish_member(world: &mut crate::WorldMut<'_>, id: UnitId, processed: bool) {
     let spent = !world.state().units().get(id).unwrap().movement.is_zero();
     world.edit_unit(id, |u| {
         u.movement = Mp::ZERO;
@@ -103,13 +103,9 @@ pub fn can_escort(
 }
 
 /// SetTech refreshes every formation before research completion events.
-/// Only a newly set moved flag needs a delta. The new allowance applies
-/// immediately to the comparison, but the unit keeps its current points.
-pub(crate) fn technology_updated(
-    r: &CompiledRules,
-    w: &mut c6_state::WorldMut<'_>,
-    actor: PlayerId,
-) {
+/// Compare against the new allowance immediately. The unit keeps its
+/// current movement points.
+pub(crate) fn technology_updated(r: &CompiledRules, w: &mut crate::WorldMut<'_>, actor: PlayerId) {
     let s = w.state();
     let changed: Vec<_> = s
         .players()
@@ -145,7 +141,7 @@ fn below_maximum(r: &CompiledRules, s: &GameState, u: &Unit, view: super::NavVie
 /// can have changed since activation (Logistics, commanders, convoys).
 pub(crate) fn change_escort(
     r: &CompiledRules,
-    w: &mut c6_state::WorldMut<'_>,
+    w: &mut crate::WorldMut<'_>,
     first: UnitId,
     second: Option<UnitId>,
 ) {
@@ -175,7 +171,7 @@ pub(crate) fn change_escort(
 /// to heal. A zero delta skips SyncMovesRemaining entirely.
 pub(crate) fn spend_unit_moves(
     r: &CompiledRules,
-    w: &mut c6_state::WorldMut<'_>,
+    w: &mut crate::WorldMut<'_>,
     id: UnitId,
     cost: Mp,
 ) {
@@ -188,7 +184,7 @@ pub(crate) fn spend_unit_moves(
 
 fn refresh(
     r: &CompiledRules,
-    w: &mut c6_state::WorldMut<'_>,
+    w: &mut crate::WorldMut<'_>,
     member: UnitId,
     joining: Option<UnitId>,
     inherited: bool,

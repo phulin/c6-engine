@@ -16,11 +16,9 @@ fn title(w: &mut WorldMut<'_>, city: CityId, kind: Title, turns: u8) {
 
 fn temple(w: &mut WorldMut<'_>, city: CityId, x: u32) {
     let (r, i) = stock_rules();
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         w,
-        &rt,
         city,
         District {
             kind: i.holy_site,
@@ -94,7 +92,7 @@ fn worship_is_selected_by_majority_and_credit_does_not_survive_purchase() {
     assert!(c.queue.is_empty() && c.suspended.is_empty() && c.has_operating_building(mosque));
     assert!(sim.validate(A, &buy(city, "mosque")).is_err());
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_religion(c.majority_religion().unwrap(), |r| {
             r.worship = Some(belief("pagoda"))
         });
@@ -205,11 +203,11 @@ fn dar_e_mehr_uses_world_era_at_completion_and_preserves_age_on_transfer() {
     sim.execute(A, buy(city, "dar_e_mehr")).unwrap();
     let sim = crate::pacts::reload(&sim, A, 2);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     let before = economy::city_yields(r, &s, city).faith;
-    s.world_mut(&mut log).set_world_era(Era::Renaissance);
+    s.world_mut(&mut context).set_world_era(Era::Renaissance);
     assert_eq!(economy::city_yields(r, &s, city).faith - before, 200);
-    s.world_mut(&mut log).transfer_city(city, B);
+    s.world_mut(&mut context).transfer_city(city, B);
     assert!(
         s.cities()
             .get(city)
@@ -218,7 +216,7 @@ fn dar_e_mehr_uses_world_era_at_completion_and_preserves_age_on_transfer() {
             .contains(&(worship("dar_e_mehr"), Era::Classical))
     );
     let after = economy::city_yields(r, &s, city).faith;
-    s.world_mut(&mut log).set_world_era(Era::Industrial);
+    s.world_mut(&mut context).set_world_era(Era::Industrial);
     assert_eq!(economy::city_yields(r, &s, city).faith - after, 100);
 }
 
@@ -241,17 +239,11 @@ fn moksha_faith_uses_completed_specialties_and_only_new_non_wonder_buildings() {
         200_000 - 38_000 + 4_750
     );
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let before = w.state().players().get(A).unwrap().faith;
     w.pillage_building(city, i.temple);
-    economy::complete_item(
-        r,
-        &mut w,
-        sim.runtime(),
-        city,
-        ProductionItem::RepairBuilding(i.temple),
-    );
+    economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(i.temple));
     let kind = r
         .wonders
         .iter()
@@ -261,7 +253,6 @@ fn moksha_faith_uses_completed_specialties_and_only_new_non_wonder_buildings() {
     economy::complete_item(
         r,
         &mut w,
-        sim.runtime(),
         city,
         ProductionItem::Wonder {
             kind,
@@ -299,7 +290,7 @@ fn warrior_monk_inherits_faith_and_patron_saint_waits_for_earned_promotion() {
     assert_eq!(sim.state().unit_grants(id).stored_promotions, 1);
     super::pilgrimage::next(&mut sim, A);
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(id, |u| u.xp = u.xp_for_next_level());
     let mut sim = Simulator::from_snapshot(s);
     let promotion = PlayerView::from_simulator(&sim, A)
@@ -349,8 +340,8 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
             .unwrap();
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let did = w.state().board().district(plot(3)).unwrap();
         let original = w.state().districts().get(did).unwrap().construction_cost;
         w.edit_governors(A, |g, _| g.sites[0].2 = 5);
@@ -517,12 +508,9 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
-    assert_eq!(
-        economy::credit_production(r, &mut w, sim.runtime(), city, 1350),
-        None
-    );
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    assert_eq!(economy::credit_production(r, &mut w, city, 1350), None);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let other = District {
         kind: i.holy_site,

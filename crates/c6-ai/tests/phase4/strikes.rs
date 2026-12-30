@@ -9,12 +9,10 @@ fn city_and_encampment_have_independent_origins_and_cooldowns() {
     let (mut sim, (city, district, near, far)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, city, ProductionItem::Building(ids.ancient_walls));
+        economy::complete_item(r, w, city, ProductionItem::Building(ids.ancient_walls));
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: ids.encampment,
@@ -46,15 +44,15 @@ fn city_and_encampment_have_independent_origins_and_cooldowns() {
         Command::Combat(CombatOrder::CityStrike { city, target: near }),
     )
     .unwrap();
-    let mut log = DeltaLog::new();
-    let mut world = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut world = state.world_mut(&mut context);
     world.set_turn(2);
     assert!(
         Simulator::from_snapshot(world.state().clone())
             .validate(A, &shot)
             .is_err()
     );
-    economy::settle_city_activation(r, &mut world, sim.runtime(), city);
+    economy::settle_city_activation(r, &mut world, city);
     assert!(
         Simulator::from_snapshot(world.state().clone())
             .validate(A, &shot)

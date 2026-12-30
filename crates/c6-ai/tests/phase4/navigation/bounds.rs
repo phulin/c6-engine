@@ -110,7 +110,7 @@ fn only_current_reach_exposes_labels_and_wait_does_not_begin_a_path() {
     assert_eq!(q.step_bound(id, 1), 0);
     assert_eq!(q.step_bound(id, 2), 2);
     assert_eq!(q.step_bound(other, 2), 0);
-    for n in 0..7 {
+    for n in 0..8 {
         q.reach(id, 2);
         assert_eq!(q.arrival(plot(4)).unwrap().turn, 1);
         assert!(!q.can_begin_path(plot(4)));
@@ -134,6 +134,18 @@ fn only_current_reach_exposes_labels_and_wait_does_not_begin_a_path() {
             }
             5 => {
                 q.danger();
+            }
+            6 => {
+                assert!(
+                    q.ordered(
+                        other,
+                        plot(4),
+                        c6_sim::movement::search::MovementPolicy::MOVE,
+                        None
+                    )
+                    .is_none()
+                );
+                assert!(q.take_path_to(id, plot(4)).is_none());
             }
             _ => {
                 q = v.spatial_queries_with_scratch(q.into_scratch(None));

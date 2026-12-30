@@ -1,8 +1,9 @@
 //! Appeal, legal four-tile sites, visitor output and nearby amenities.
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{CityId, Direction, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, Terrain};
-use c6_state::{GameState, WorldMut, works::Park};
+use c6_state::{GameState, works::Park};
 
 /// Forestry Management rewards the featured tile and supplies appeal
 /// to all its neighbors. A lake is a water-body tag, not an XP2 feature.
@@ -87,7 +88,7 @@ fn base_appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
         .map_or(0, |c| i32::from(c.engineers.appeal));
     if let Some(owner) = b.owner(plot) {
         let mut ctx = crate::modifiers::EvalContext::for_player(owner);
-        ctx.plot = Some(plot);
+        ctx.plot.id = Some(plot);
         extra += crate::modifiers::sum_i32(
             rules,
             state,
@@ -125,7 +126,7 @@ fn base_appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
             && let Some(city) = b.city_owner(n).and_then(|id| state.cities().get(id))
         {
             let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
-            ctx.plot = Some(n);
+            ctx.plot.id = Some(n);
             total += crate::modifiers::sum_i32(
                 rules,
                 state,

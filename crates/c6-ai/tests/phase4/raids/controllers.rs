@@ -110,8 +110,8 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
     });
     assert!(sim.validate(C, &close).is_err());
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.remove_unit(ally);
     w.set_turn(2);
     w.edit_unit(guard, |u| u.acted_this_turn = false);
@@ -138,7 +138,7 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
     let mut state = sim.snapshot();
     assert!(
         state
-            .world_mut(&mut log)
+            .world_mut(&mut context)
             .remove_camp(stock_rules().0, plot(12))
     );
     let mut sim = resume(state);
@@ -416,7 +416,7 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
     for leader in [guard, civilian] {
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(leader, |u| {
                 u.standing_order = c6_state::StandingOrder::MoveTo {
                     destination: plot(12),
@@ -438,7 +438,9 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
         assert!(camp.expedition.is_none());
         assert_eq!(s.barbarian_captures()[0].captor, guard);
         let mut state = sim.snapshot();
-        state.world_mut(&mut DeltaLog::new()).set_turn(turn);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_turn(turn);
         sim = resume(state);
     }
     sim.execute(C, order(vec![horseman, archer])).unwrap();

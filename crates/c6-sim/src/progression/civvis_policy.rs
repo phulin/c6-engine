@@ -40,13 +40,13 @@ fn install_opening(s: GameState) -> GameState {
 fn first_deck_and_later_civic_preserve_the_price_clock() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(17);
     w.player_mut(ROME).unwrap().insert_tech(i.animal_husbandry);
     grant_civic(r, &mut w, ROME, i.c_code_of_laws);
     s = install_opening(s);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
     w.player_mut(ROME)
         .unwrap()
@@ -82,12 +82,12 @@ fn recorded() {
     assert_eq!((opening.len(), dark.len()), (102, 6));
     for (start, polls) in [(1, opening), (66, dark)] {
         let mut s = duel();
-        let mut log = DeltaLog::new();
+        let mut context = crate::SimRuntime::setup();
         let mut previous = (start - 1, 0);
         for poll in polls {
             let key = (poll.turn, poll.frame);
             assert!(key == (previous.0 + 1, 0) || key == (previous.0, previous.1 + 1));
-            let mut w = s.world_mut(&mut log);
+            let mut w = s.world_mut(&mut context);
             w.set_turn(poll.turn);
             if poll.turn != previous.0 {
                 w.player_mut(ROME)

@@ -1,5 +1,6 @@
 //! Surviving Messenger attachments, travel and city-state recipients.
 use super::*;
+use crate::WorldMut;
 use crate::{
     CaptureDisposition,
     diplomacy::{influence, loyalty},
@@ -7,7 +8,6 @@ use crate::{
 };
 use c6_core::CityId;
 use c6_rules::{CityState, GovernorKind::Amani};
-use c6_state::WorldMut;
 
 fn evidence() -> Value {
     serde_json::from_reader(
@@ -42,8 +42,8 @@ fn gotm_218_opening_zanzibar_keeps_the_visitor_through_the_senders_defeat() {
     let pair = evidence();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     add_minors(&mut w, 11);
     let [a, conqueror, sender, host] = [0, 2, 3, 11].map(PlayerId::new);
     w.player_mut(host)
@@ -85,7 +85,7 @@ fn gotm_218_opening_zanzibar_keeps_the_visitor_through_the_senders_defeat() {
     };
     assert_eq!(gold(w.state()), 0);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(135);
     w.set_active_player(a);
     w.set_met(a, sender);
@@ -117,8 +117,8 @@ fn gotm_218_opening_granada_declares_before_both_lead_reports() {
     let pair = evidence();
     let (r, _) = stock_rules();
     let mut s = opening(&pair, Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     add_minors(&mut w, 14);
     let [a, four, five, six, host, sam, bol] = [0, 4, 5, 6, 8, 10, 14].map(PlayerId::new);
     for (id, kind) in [

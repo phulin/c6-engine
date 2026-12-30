@@ -1,9 +1,9 @@
 //! Controlled T49 purchase and T50 Governor Title. The save dates
 //! neither the Iron claim nor its Mine, and records no posting orders.
 use super::*;
+use crate::WorldMut;
 use c6_core::CityId;
 use c6_rules::{GovernorKind::Pingala, GovernorPromotion::Connoisseur};
-use c6_state::WorldMut;
 
 pub(super) fn mine(d: &Value, w: &mut WorldMut<'_>, second: CityId) {
     let (r, i) = stock_rules();
@@ -114,8 +114,7 @@ pub(super) fn educator(d: &Value, w: &mut WorldMut<'_>, capital: CityId) {
         .find(|b| b.key == "gov_wide")
         .unwrap()
         .kind;
-    let rt = crate::SimRuntime::rebuild(w.state());
-    economy::complete_item(r, w, &rt, capital, ProductionItem::Building(hall));
+    economy::complete_item(r, w, capital, ProductionItem::Building(hall));
     assert!(
         w.state()
             .players()

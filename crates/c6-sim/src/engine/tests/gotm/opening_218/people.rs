@@ -25,8 +25,8 @@ fn gotm_218_opening_person_actions() {
     );
     let (r, i) = stock_rules();
     let mut state = load_map(&pair, "end", Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let a = PlayerId::new(0);
     let p = PlotId::new;
     w.set_active_player(a);
@@ -45,11 +45,9 @@ fn gotm_218_opening_person_actions() {
     w.update_player_sight(a, |s, _, _| {
         s.discovered.insert(2877);
     });
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         capital,
         ProductionItem::District {
             kind: i.campus,
@@ -92,7 +90,7 @@ fn gotm_218_opening_person_actions() {
         let mut events = Vec::new();
         crate::engine::turn::income::report_progress(&mut w, &mut events);
         events.clear();
-        plan.apply(r, i, &mut w, &rt, a, &mut events);
+        plan.apply(r, i, &mut w, a, &mut events);
         crate::engine::turn::income::report_progress(&mut w, &mut events);
         let player = w.state().players().get(a).unwrap();
         if d.class == GreatPersonClass::Scientist {
@@ -170,8 +168,8 @@ fn gotm_218_opening_admiral_retirements() {
 
     let (r, i) = stock_rules();
     let mut state = load_map(&pair, "end", Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let a = PlayerId::new(0);
     let p = PlotId::new;
     w.set_turn(147);
@@ -211,10 +209,9 @@ fn gotm_218_opening_admiral_retirements() {
     assert!(plan(w.state()).is_none());
     w.move_unit(other, p(2629));
     let before = w.state().players().get(a).unwrap().ages.era_score;
-    let rt = SimRuntime::rebuild(w.state());
     plan(w.state())
         .unwrap()
-        .apply(r, i, &mut w, &rt, a, &mut Vec::new());
+        .apply(r, i, &mut w, a, &mut Vec::new());
     assert!(w.state().units().get(unit).is_none());
     assert_eq!(w.state().units().get(other).unwrap().formation, Corps);
     assert_eq!(w.state().units().get(archer).unwrap().formation, Single);

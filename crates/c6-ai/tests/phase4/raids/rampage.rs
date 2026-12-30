@@ -11,7 +11,9 @@ fn clear(sim: &mut Simulator, unit: UnitId) -> Simulator {
     let t = &state.tribes()[0];
     assert!(!t.alive);
     assert_eq!(t.rampage_target, Some(A));
-    state.world_mut(&mut DeltaLog::new()).set_active_player(C);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_active_player(C);
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
@@ -274,8 +276,8 @@ fn a_survivor_does_not_retarget_a_replacement_between_rampage_orders() {
         plot: plot(10),
     });
     let mut saved = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = saved.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = saved.world_mut(&mut context);
     w.remove_unit(victim);
     spawn(&mut w, A, ids.warrior, 10);
     let replacement = Simulator::from_snapshot(saved);

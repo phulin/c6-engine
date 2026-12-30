@@ -123,7 +123,9 @@ fn peace_cannot_bypass_an_outstanding_offer_or_its_cession_charges() {
     );
     let mut sim = reload(&sim, A, 11);
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).remove_deal(0);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .remove_deal(0);
     let offer = terms(&sim);
     assert_eq!(
         offer.peace.as_ref().unwrap()[0].settlement,
@@ -254,7 +256,7 @@ fn negotiated_peace_requires_a_complete_current_and_unique_set_before_any_mutati
     .unwrap();
     let mut state = reload(&sim, B, 12).snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_city(give, |c| c.occupied = false);
     let mut stale = Simulator::from_snapshot(state).with_runtime_verification(true);
     let before = stale.snapshot();
@@ -436,8 +438,8 @@ fn a_returned_city_expelled_formation_preserves_reverse_arrival_order_and_links(
     let (mut sim, city) = pending(WarCause::Formal, |_, _, _| {});
     resolve(&mut sim, city, Choice::Keep);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let guard = w
         .state()
         .units()

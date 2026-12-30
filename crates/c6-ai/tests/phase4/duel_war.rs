@@ -21,7 +21,10 @@ fn view(sim: &Simulator, p: PlayerId) -> PlayerView<'_> {
 }
 fn decay(sim: &Simulator) -> GameState {
     let mut s = sim.snapshot();
-    diplomacy::decay_grievances(stock_rules().0, &mut s.world_mut(&mut DeltaLog::new()));
+    diplomacy::decay_grievances(
+        stock_rules().0,
+        &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+    );
     s
 }
 
@@ -41,16 +44,14 @@ fn capture_peace_checkpoint_and_reconquest_preserve_claim_until_return() {
         .unwrap();
     let mut state = sim.snapshot();
     let unit = spawn(
-        &mut state.world_mut(&mut DeltaLog::new()),
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
         A,
         ids.warrior,
         7,
     );
-    let mut rt = SimRuntime::rebuild(&state);
     c6_sim::visibility::refresh_all(
         stock_rules().0,
-        &mut state.world_mut(&mut DeltaLog::new()),
-        &mut rt,
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
     );
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     attack(&mut sim, unit, 8);
@@ -95,7 +96,8 @@ fn capture_peace_checkpoint_and_reconquest_preserve_claim_until_return() {
     sim.execute(B, war).unwrap();
     assert_eq!(sim.state().diplomacy().get(B, A).grievances, 25);
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new()).transfer_city(city, B);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .transfer_city(city, B);
     assert!(!s.diplomacy().get(A, B).occupies_original_city);
 }
 
@@ -117,8 +119,8 @@ fn only_met_major_balances_decay_and_possession_is_distinct_from_a_gift() {
     assert_eq!(s.diplomacy().get(A, C).grievances, 90);
     assert_eq!(s.diplomacy().get(A, D).grievances, 90);
     assert_eq!(s.diplomacy().get(A, B).grievances, 80);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Future);
     let cap = w.state().players().get(B).unwrap().capital;
     w.transfer_city(cap, A);
@@ -150,8 +152,8 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
     assert_eq!(sim.state().effective_envoys(A, C), 0);
     assert!(sim.state().is_at_war(D, C));
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let visitor = spawn(&mut w, A, ids.warrior, 7);
     w.edit_unit(visitor, |u| u.standing_order = StandingOrder::Sleep);
     w.set_active_player(B);
@@ -202,8 +204,8 @@ fn a_tied_envoy_ends_inherited_wars_on_both_fronts_without_a_major_truce() {
     sim.execute(A, Command::Diplomacy(DeclareWar { target: B }))
         .unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.change_weariness(A, C, 2050);
     let visitor = spawn(&mut w, A, ids.warrior, 7);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);

@@ -138,12 +138,14 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
             .contains(&Attachment::Work { city, work: art })
     );
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_active_player(B);
     w.set_resource(plot(9), i.wine);
     let mut stale = state.clone();
-    stale.world_mut(&mut log).edit_works(city, |v| v.clear());
+    stale
+        .world_mut(&mut context)
+        .edit_works(city, |v| v.clear());
     reject(&mut Simulator::from_snapshot(stale), B, accept(A));
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     replay(&mut sim, B, Command::Deal(AcceptOffer { proposal }));
@@ -202,8 +204,8 @@ fn live_access_cannot_be_resold_and_peaceful_elimination_keeps_dated_payments() 
     reject(&mut sim, B, offer(A, Payment::default(), border.clone()));
     replay(&mut sim, B, propose(A, border));
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.mark_defeated(A);
     for turn in [2, 30, 31] {
         w.set_turn(turn);
@@ -245,8 +247,8 @@ fn locked_luxury_quantity_counts_after_an_extractor_is_lost() {
         ),
     );
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_active_player(B);
     w.set_resource(plot(9), i.silk);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -307,7 +309,7 @@ fn peace_counter_returns_a_city_and_releases_its_prisoner_only_on_acceptance() {
     let mut sim = reload(&sim, A, 13);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_city(city, |c| c.occupied = false);
     reject(&mut Simulator::from_snapshot(state), A, accept(B));
     let proposal = incoming(&sim, A);

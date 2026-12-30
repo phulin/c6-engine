@@ -2,22 +2,19 @@
 //! base yields. Each subject contributes an integer ExpectedBonusValue before
 //! the next subject is visited, including unworked tiles.
 use super::*;
+use c6_core::Q8;
 use c6_core::Yields;
 use c6_rules::{
     BuildingDef, Channel, Domain, Feature, ModifierDef, ModifierOp, Predicate, TargetKind,
     training::TrainingFlags,
 };
 
-fn whole(q: i32) -> i32 {
-    (q >> 8) << 8
-}
-
 fn formation_bonus(unit: i32, percentage: i32, corps: bool, army: bool) -> i32 {
-    let amount = ((i64::from(unit) * i64::from(percentage * 256 / 100)) >> 8) as i32;
+    let amount = ((i64::from(unit) * i64::from(Q8::ticks_i32(percentage))) >> 8) as i32;
     if !army && !corps {
-        whole(amount / 2)
+        Q8::floor_whole(amount / 2)
     } else {
-        whole(amount) * (i32::from(corps) + i32::from(army))
+        Q8::floor_whole(amount) * (i32::from(corps) + i32::from(army))
     }
 }
 
@@ -30,7 +27,9 @@ impl Evaluation<'_> {
             .into_iter()
             .enumerate()
             .filter(|(_, x)| *x != 0)
-            .map(|(i, x)| whole(self.stream(x * 256 / 100, turn) >> if i == 5 { 2 } else { 1 }))
+            .map(|(i, x)| {
+                Q8::floor_whole(self.stream(Q8::ticks_i32(x), turn) >> if i == 5 { 2 } else { 1 })
+            })
             .sum()
     }
 
@@ -41,9 +40,9 @@ impl Evaluation<'_> {
         let Some(t) = building.training else { return 0 };
         let mut flags = TrainingFlags::default();
         flags.insert(t);
-        let rate = (flags.xp_bonus() * 256 / 100) / 2;
-        let base = self.production * 256 / 100;
-        whole(self.stream((base * rate) >> 8, turn))
+        let rate = (Q8::ticks_i32(flags.xp_bonus())) / 2;
+        let base = Q8::ticks_i32(self.production);
+        Q8::floor_whole(self.stream((base * rate) >> 8, turn))
     }
 
     fn best_unit(&self, domain: Domain) -> i32 {
@@ -99,12 +98,12 @@ impl Evaluation<'_> {
         let deficit = self.v.free_city_power(self.c.id).unwrap_or(0)
             < i32::from(self.c.required_power(self.v.rules()));
         let current = if deficit {
-            self.stream((self.production * 256 / 100) / 2, turn)
+            self.stream((Q8::ticks_i32(self.production)) / 2, turn)
         } else {
             0
         };
         // ValueManager::PowerValue floors positive power at GPP_SCIENTIST.
-        whole(current.max(self.stream(amount * 128, turn)))
+        Q8::floor_whole(current.max(self.stream(amount * 128, turn)))
     }
 
     fn feature_adjacency(&self, role: DistrictRole, feature: Feature, y: Yields, turn: i32) -> i32 {
@@ -129,11 +128,11 @@ impl Evaluation<'_> {
         } else {
             tiles().count()
         };
-        whole(self.stream(value::normalize(y) * count as i32, turn))
+        Q8::floor_whole(self.stream(value::normalize(y) * count as i32, turn))
     }
 
     fn amenities(&self, amount: i32, turn: i32) -> i32 {
-        whole(
+        Q8::floor_whole(
             value::amenity(self.forecast, amount, self.discount, self.horizon)
                 - value::amenity(self.forecast, amount, self.discount, turn),
         )
@@ -161,13 +160,13 @@ impl Evaluation<'_> {
                 .trade_route_blocker
                 .is_some_and(|k| self.c.has_building(k))
         {
-            pv += whole(self.trade_route(1, turn, self.horizon));
+            pv += Q8::floor_whole(self.trade_route(1, turn, self.horizon));
         }
         if let Some((era, percent)) = b.enhanced_tourism {
             let current = v.city_tourism(self.c.id).unwrap_or(0);
             let base = (percent as f32 * 0.01 * current as f32 * 256.0) as i32;
             let multiplier = (1.0 - 0.1 * (era as i32 - v.player().era as i32) as f32).max(1.0);
-            pv += whole(self.stream((base * (multiplier * 256.0) as i32) >> 8, turn));
+            pv += Q8::floor_whole(self.stream((base * (multiplier * 256.0) as i32) >> 8, turn));
         }
         for (index, m) in b.modifiers.iter().chain(&b.empire_modifiers).enumerate() {
             // GameRequirementSetAnalyzer omits unregistered tests. Empty ALL
@@ -187,7 +186,7 @@ impl Evaluation<'_> {
                     self.plot_effect(*y, turn) * subjects
                 }
                 (YieldFlat, AddYields(y), Predicate::CityLoyalty { .. }) => {
-                    whole(self.stream(value::normalize(*y), turn))
+                    Q8::floor_whole(self.stream(value::normalize(*y), turn))
                 }
                 (YieldFlat, AddYields(y), test @ (Predicate::HasTech(_) | Predicate::Any(_))) => {
                     if matches!(test, Predicate::Any(_)) && !v.player().ages.age.is_golden() {
@@ -195,7 +194,7 @@ impl Evaluation<'_> {
                     }
                     let rate =
                         value::normalize(*y) / if self.c.has_building(b.kind) { 1 } else { 2 };
-                    whole(self.stream(rate, turn))
+                    Q8::floor_whole(self.stream(rate, turn))
                 }
                 (
                     DistrictAdjacencyFlat,
@@ -203,7 +202,7 @@ impl Evaluation<'_> {
                     Predicate::DistrictRole(role),
                 ) => self.feature_adjacency(*role, *feature, *y, turn),
                 (CityPower, Add(amount), _) => self.power(*amount, turn),
-                (StockpileCapacity, Add(_), _) => whole(
+                (StockpileCapacity, Add(_), _) => Q8::floor_whole(
                     v.rules()
                         .units
                         .iter()
@@ -213,15 +212,17 @@ impl Evaluation<'_> {
                         .unwrap_or(0)
                         .max(0),
                 ),
-                (InfluencePerTurn, Add(points), _) => whole(self.stream(128 * points, turn)),
-                (DiplomaticFavor, Add(favor), _) => whole(self.stream(179 * favor, turn)),
-                (SpyCapacity, Add(n), _) => whole(self.stream(20 * 256 * n, turn)),
+                (InfluencePerTurn, Add(points), _) => {
+                    Q8::floor_whole(self.stream(128 * points, turn))
+                }
+                (DiplomaticFavor, Add(favor), _) => Q8::floor_whole(self.stream(179 * favor, turn)),
+                (SpyCapacity, Add(n), _) => Q8::floor_whole(self.stream(20 * 256 * n, turn)),
                 (SpyOffense, Add(amount), _) => {
                     let spies = v
                         .owned_units()
                         .filter(|(_, u)| v.rules().unit(u.kind).flags.spy)
                         .count() as i32;
-                    whole(value::fixed(
+                    Q8::floor_whole(value::fixed(
                         (spies * amount * 256 / 20) * 20,
                         self.discount,
                         turn,
@@ -234,7 +235,7 @@ impl Evaluation<'_> {
                         .filter(|f| v.player().governor_assignments.contains(&f.city().id))
                         .map(|&forecast| {
                             let h = value::Housing::forecast(v, forecast);
-                            whole(h.interval(delta, self.discount, turn, self.horizon))
+                            Q8::floor_whole(h.interval(delta, self.discount, turn, self.horizon))
                         })
                         .sum()
                 }
@@ -261,7 +262,7 @@ impl Evaluation<'_> {
                             })
                         })
                         .count() as i32;
-                    whole(self.stream((features + n) * 256, turn))
+                    Q8::floor_whole(self.stream((features + n) * 256, turn))
                 }
                 // OwnerCity isn't registered for Lighthouse housing. Domain
                 // production reads UnitDomain but the stock row sets Domain.
@@ -279,13 +280,13 @@ pub(super) mod tests {
     use c6_core::{PlayerId, UnitId};
     use c6_rules::{Terrain, stock_rules};
     use c6_sim::{SimRuntime, lifecycle, visibility};
-    use c6_state::{Board, DeltaLog, GameState, Player};
+    use c6_state::{Board, GameState, Player};
 
     fn fixture(test: impl FnOnce(&Evaluation<'_>)) {
         with_city(|_, _, _| {}, test);
     }
     pub(in crate::npc::production) fn with_city(
-        setup: impl FnOnce(&mut c6_state::WorldMut<'_>, PlayerId, CityId),
+        setup: impl FnOnce(&mut c6_sim::WorldMut<'_>, PlayerId, CityId),
         test: impl FnOnce(&Evaluation<'_>),
     ) {
         let (r, ids) = stock_rules();
@@ -296,8 +297,8 @@ pub(super) mod tests {
             Board::new(10, 10, false, Terrain::Grassland),
             r.wonders.len(),
         );
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let actor = w.add_player(Player::new(
             PlayerId::NONE,
             "Minor".into(),
@@ -333,8 +334,8 @@ pub(super) mod tests {
         w.set_resource(PlotId::new(57), ids.wheat);
         w.edit_city(city, |c| c.worked_plots.clear());
         setup(&mut w, actor, city);
-        let mut rt = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(r, &mut w, &mut rt);
+        let rt = SimRuntime::rebuild(w.state());
+        visibility::refresh_all(r, &mut w);
         let v = PlayerView::new(r, ids, &state, &rt, actor).unwrap();
         let c = v.own_city(city).unwrap();
         let mut prior = c6_core::BitMask128::default();
@@ -355,7 +356,7 @@ pub(super) mod tests {
             let r = eval.v.rules();
             let building = |key: &str| r.buildings.iter().find(|b| b.key == key).unwrap();
             let turn = (1..30).find(|&t| eval.stream(256, t) % 512 >= 256).unwrap();
-            let per = whole(eval.stream(256, turn) / 2);
+            let per = Q8::floor_whole(eval.stream(256, turn) / 2);
             let water = building("water_mill");
             assert_eq!(eval.v.city_plot_count(eval.c.id, None), Some(6));
             assert_eq!(eval.building_effects(water, turn), 2 * per);
@@ -364,10 +365,10 @@ pub(super) mod tests {
             let projected = eval.stream(base, turn) + 2 * per;
             assert_eq!(eval.building_at(water.kind, turn, false), projected);
             assert_eq!(eval.building_at(water.kind, turn, true), 2 * projected);
-            assert_ne!(2 * per, whole(eval.stream(256, turn)));
+            assert_ne!(2 * per, Q8::floor_whole(eval.stream(256, turn)));
             assert_eq!(eval.building_effects(building("zoo"), turn), per);
             let lighthouse = building("lighthouse");
-            let capacity = whole(eval.trade_route(1, turn, eval.horizon));
+            let capacity = Q8::floor_whole(eval.trade_route(1, turn, eval.horizon));
             assert!(capacity > 0);
             let no_quotes = Evaluation::new(
                 eval.v,
@@ -413,21 +414,22 @@ pub(super) mod tests {
             };
             let turn = 3;
             assert_eq!(eval.v.owned_units().count(), 0);
-            let prod = eval.production * 256 / 100;
+            let prod = Q8::ticks_i32(eval.production);
             assert!(prod > 0);
             for (key, divisor) in [("barracks", 8), ("airport", 4)] {
                 assert_eq!(
                     eval.training(find(key), turn),
-                    whole(eval.stream(prod / divisor, turn))
+                    Q8::floor_whole(eval.stream(prod / divisor, turn))
                 );
             }
             assert_eq!(
                 eval.building_effects(find("hydroelectric_dam"), turn),
-                whole(eval.stream(3 * 256, turn)) + whole(eval.stream(256, turn))
+                Q8::floor_whole(eval.stream(3 * 256, turn))
+                    + Q8::floor_whole(eval.stream(256, turn))
             );
             assert_eq!(
                 eval.building_effects(find("monument"), turn),
-                whole(eval.stream(256, turn))
+                Q8::floor_whole(eval.stream(256, turn))
             );
         });
     }
@@ -492,7 +494,7 @@ pub(super) mod tests {
                     assert_eq!(horse > 0, supply);
                     let b = eval.v.rules().building(ids.barracks);
                     let bonus = eval.building_effects(b, 2) - eval.training(b, 2);
-                    assert_eq!(bonus, whole(horse));
+                    assert_eq!(bonus, Q8::floor_whole(horse));
                     assert_eq!(bonus > 0, supply);
                 },
             );
@@ -565,11 +567,9 @@ pub(super) mod tests {
             with_city(
                 |w, actor, city| {
                     if retained {
-                        let rt = SimRuntime::rebuild(w.state());
                         c6_sim::economy::complete_item(
                             rules,
                             w,
-                            &rt,
                             city,
                             ProductionItem::Unit(ids.warrior),
                         );

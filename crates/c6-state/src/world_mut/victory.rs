@@ -1,15 +1,13 @@
 use super::*;
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub fn set_victory_options(&mut self, options: crate::VictoryOptions) {
         self.state.victory_options = options;
-        self.deltas.push(Delta::PhaseChanged);
     }
 
     pub fn set_victory(&mut self, victory: Victory) {
         self.state.victory_order.first = None;
         self.state.victory = Some(victory);
         self.state.phase = Phase::Finished;
-        self.deltas.push(Delta::PhaseChanged);
     }
 
     /// Remove the defeated seat before publishing the player destruction
@@ -19,6 +17,7 @@ impl WorldMut<'_> {
             return;
         }
         self.player_mut(id).unwrap().set_alive(false);
+        S::roster(self);
         self.close_diplomatic_sessions(id);
         let mut teams = self
             .state
@@ -30,7 +29,7 @@ impl WorldMut<'_> {
         if teams.all(|team| Some(team) == survivor) {
             self.state.victory_order.sole_survivor = survivor;
         }
-        self.deltas.push(Delta::PlayerEliminated { player: id });
+        self.systems.output().reports.eliminated.push(id);
     }
 
     pub fn revive(&mut self, id: PlayerId) {
@@ -40,8 +39,9 @@ impl WorldMut<'_> {
         self.register_return(id);
         // Player::Processor::SetPlayerRevived completes this seat's turn.
         self.state.revived_this_turn.insert(id.index());
-        self.deltas.push(Delta::PhaseChanged);
+
         self.player_mut(id).unwrap().set_alive(true);
+        S::roster(self);
     }
 
     fn register_return(&mut self, id: PlayerId) {
@@ -69,6 +69,5 @@ impl WorldMut<'_> {
             return;
         }
         self.state.victory_order.first = Some(result);
-        self.deltas.push(Delta::PhaseChanged);
     }
 }

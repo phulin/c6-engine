@@ -14,8 +14,8 @@ pub(super) fn change(
     edit: impl FnOnce(&mut WorldMut<'_>),
 ) -> Simulator {
     let mut state = s.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_active_player(actor);
     edit(&mut w);
     Simulator::from_snapshot(state).with_runtime_verification(true)

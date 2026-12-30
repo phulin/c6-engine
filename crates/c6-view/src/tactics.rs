@@ -1001,9 +1001,9 @@ fn war_history_exposes_only_the_observers_direction_after_contact() {
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = c6_state::DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     let [a, b] = [0, 1].map(PlayerId::new);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.change_war_score_q8(a, b, 17);
     w.change_war_score_q8(b, a, -24);
     let observe = |s: &GameState, actor, other| {

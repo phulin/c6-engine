@@ -3,6 +3,7 @@ mod overview;
 pub use overview::{MoveStatus, MuseumProgress, move_status, museum_progress};
 
 use crate::GameEvent;
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{BuildingKind, PlayerId, UnitId, Yields};
 use c6_rules::{
@@ -10,7 +11,7 @@ use c6_rules::{
     works::{Artwork, Collection, Object, WorkId},
 };
 use c6_state::{
-    City, GameState, WorldMut,
+    City, GameState,
     works::{Authorship, Slot, Venue, Work},
 };
 use serde::{Deserialize, Serialize};
@@ -74,7 +75,7 @@ pub(super) fn split_output(
         |venue| auto && auto_eligible(rules, city, venue),
         |kind| {
             let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
-            ctx.work = Some(kind);
+            ctx.city.work = Some(kind);
             let extra = crate::modifiers::sum_i32(
                 rules,
                 state,
@@ -820,8 +821,8 @@ pub(crate) fn relic(
 fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
     let (rules, ids) = c6_rules::stock_rules();
     let mut s = crate::world::generate_game(rules, ids, Default::default());
-    let mut log = c6_state::DeltaLog::new();
-    let mut world = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut world = s.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let (settler, plot) = world
         .state()

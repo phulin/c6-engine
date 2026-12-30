@@ -42,8 +42,8 @@ fn geothermal_plant_requires_a_fissure_and_gets_two_extra_power_from_reyna() {
     )
     .unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let read = |w: &mut WorldMut<'_>| {
         economy::power::settle(r, w, A);
         let y = economy::plot_yields(r, w.state(), plot(2), Some(A));
@@ -84,11 +84,9 @@ fn geothermal_campus_aqueduct_and_thermal_bath_have_different_ownership_checks()
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             District {
                 kind: aqueduct,

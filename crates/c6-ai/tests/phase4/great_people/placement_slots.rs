@@ -7,11 +7,9 @@ fn port(w: &mut WorldMut<'_>, owner: PlayerId, x: u32, districts: bool) -> CityI
     let city = found(w, owner, x);
     if districts {
         for (kind, site) in [(i.harbor, x + 1), (i.campus, x - 1)] {
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind,

@@ -33,27 +33,13 @@ impl SpatialQueries<'_> {
     }
 
     pub(super) fn threat_origins(&mut self, u: &Unit, next: bool, target: Target<'_>) -> bool {
-        self.indexed_reach = false;
-        self.last_reach = None;
-        self.last_path = None;
         // A projected activation already has its restored formation
         // balance. Re-reading the live escorts would reapply last turn's
         // expenses and attack lock.
         let mut fresh = next.then(|| {
             search::Start::restored(self.rules, self.state, *u, NavView::Observed(self.actor))
         });
-        search::run_prepared::<true>(
-            self.rules,
-            self.state,
-            self.runtime,
-            &mut self.scratch.nav,
-            &mut self.scratch.paths,
-            u,
-            NavView::Observed(self.actor),
-            target,
-            usize::MAX,
-            fresh.as_mut(),
-        )
+        self.run::<true>(u, target, fresh.as_mut())
     }
 
     fn coverage(&mut self, next: bool, local: Option<&dyn Fn(&Unit) -> bool>) -> &[u16] {

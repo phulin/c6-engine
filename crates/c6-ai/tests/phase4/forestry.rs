@@ -16,7 +16,7 @@ fn rested(sim: &Simulator, builder: UnitId) -> Simulator {
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     assert_eq!(&state, sim.state());
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(builder, |u| {
             u.movement = u.movement_start;
             u.acted_this_turn = false;
@@ -41,7 +41,7 @@ fn planting_adjusts_neighbor_appeal_but_never_gives_old_growth_or_chop_credit() 
     let nearby = appeal(r, sim.state(), adjacent);
     let mut native = sim.snapshot();
     native
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_feature(tile, Feature::Woods);
     assert_eq!(appeal(r, &native, tile), before + 1);
     assert!(
@@ -193,8 +193,8 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
             r.wonders.len(),
             speed,
         );
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.add_player(Player::new(
             A,
             "A".into(),
@@ -238,8 +238,7 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
             posts[governor as usize] = city;
             g.sites.push((governor, city, 20));
         });
-        let mut rt = SimRuntime::rebuild(w.state());
-        c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+        c6_sim::visibility::refresh_all(r, &mut w);
         let sim = Simulator::from_snapshot(
             bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
         );

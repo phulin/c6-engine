@@ -10,8 +10,8 @@ fn torre_clears_paid_work_without_refund_and_activates_the_next_order_once() {
     let center = s.cities().get(city).unwrap().plot;
     let home = s.players().get(CHINA).unwrap().home_continent.unwrap();
     let site = ring(&s, city)[0];
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_continent(center, home + 1);
     w.set_terrain(site, Terrain::Coast, false);
     let item = Building(i.monument);
@@ -24,9 +24,8 @@ fn torre_clears_paid_work_without_refund_and_activates_the_next_order_once() {
         plot: site,
     };
     let mut s = reload(w.state());
-    let mut w = s.world_mut(&mut log);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, &mut w, &rt, city, order);
+    let mut w = s.world_mut(&mut context);
+    economy::complete_item(r, &mut w, city, order);
     let s = reload(w.state());
     let c = s.cities().get(city).unwrap();
     assert!(c.has_operating_building(i.monument));
@@ -43,27 +42,25 @@ fn aquatics_center_records_at_each_coastal_wonder_district_even_when_the_buildin
     let mut s = duel();
     let city = capital(&s, ROME);
     let plots = ring(&s, city);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let pool = r
         .buildings
         .iter()
         .find(|b| b.key == "aquatics_center")
         .unwrap();
-    let rt = SimRuntime::rebuild(w.state());
     let port = plots[2];
     w.set_terrain(port, Terrain::Coast, false);
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         District {
             kind: pool.district,
             plot: port,
         },
     );
-    economy::complete_item(r, &mut w, &rt, city, Building(pool.kind));
+    economy::complete_item(r, &mut w, city, Building(pool.kind));
     for (plot, k) in [(plots[0], i.oracle), (plots[1], i.pyramids)] {
         w.set_terrain(plot, Terrain::Coast, false);
         w.complete_wonder(k, city, plot);
@@ -82,7 +79,7 @@ fn aquatics_center_records_at_each_coastal_wonder_district_even_when_the_buildin
     };
     let mut s = reload(w.state());
     assert_eq!([plots[0], plots[1], port].map(|p| at(&s, p)), [4, 2, 0]);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.pillage_building(city, pool.kind);
     economy::wonders::set_damage(r, &mut w, plots[1], false);
     culture::settle_tourism(r, &mut w, ROME);
@@ -112,8 +109,8 @@ fn arsenal_applies_to_naval_combat_tags_across_capture_and_damage() {
         ]
         .map(|k| economy::trained_copies(r, s, id, k))
     };
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.complete_wonder(kind("venetian_arsenal"), city, site);
     let double = [2, 2, 2, 2, 1, 1];
     assert_eq!(copies(w.state(), city), double);
@@ -122,7 +119,7 @@ fn arsenal_applies_to_naval_combat_tags_across_capture_and_damage() {
     lifecycle::ownership::transfer(r, &mut w, city, CHINA, 100);
     let mut s = reload(w.state());
     assert_eq!(copies(&s, other), double);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     economy::wonders::set_damage(r, &mut w, site, true);
     assert_eq!(copies(w.state(), other), [1; 6]);
     economy::wonders::set_damage(r, &mut w, site, false);
@@ -145,14 +142,14 @@ fn lighthouse_moves_with_its_owner_and_only_modifies_the_embarked_base() {
             })
         })
     };
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.complete_wonder(kind("great_lighthouse"), city, site);
     assert_eq!(moves(w.state()), [[2, 3], [2, 2]]);
     lifecycle::ownership::transfer(r, &mut w, city, CHINA, 100);
     let mut s = reload(w.state());
     assert_eq!(moves(&s), [[2, 2], [2, 3]]);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     economy::wonders::set_damage(r, &mut w, site, true);
     assert_eq!(moves(w.state()), [[2, 2]; 2]);
     economy::wonders::set_damage(r, &mut w, site, false);
@@ -169,8 +166,8 @@ fn bridge_reinstalls_missing_roads_at_transfer_and_repair_but_keeps_better_route
     let g = s.board().geometry();
     let east = g.neighbor(site, Direction::East).unwrap();
     let west = g.neighbor(site, Direction::West).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let k = kind("golden_gate_bridge");
     w.set_terrain(site, Terrain::Coast, false);
     for p in [east, west] {
@@ -193,7 +190,7 @@ fn bridge_reinstalls_missing_roads_at_transfer_and_repair_but_keeps_better_route
     w.set_route_pillaged(east, true);
     w.set_route(west, RouteTier::Ancient);
     let mut s = reload(w.state());
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     economy::wonders::set_damage(r, &mut w, site, false);
     let b = w.state().board();
     assert_eq!(b.route_tier(east), RouteTier::Railroad);
@@ -206,8 +203,8 @@ fn transferred_library_only_pays_for_foreign_scientists_while_operating() {
     use crate::progression::great_people::free_person;
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let capital = capital(w.state(), CHINA);
     let center = w.state().cities().get(capital).unwrap().plot;
     let b = w.state().board();
@@ -231,11 +228,10 @@ fn transferred_library_only_pays_for_foreign_scientists_while_operating() {
         kind: kind("great_library"),
         plot,
     };
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, &mut w, &rt, host, item);
+    economy::complete_item(r, &mut w, host, item);
     lifecycle::ownership::transfer(r, &mut w, host, ROME, 100);
     let mut s = reload(w.state());
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let boosts = |s: &GameState| s.players().get(ROME).unwrap().tech_boosts.clone();
     let mut before = boosts(w.state());
     assert!(r.techs.iter().any(|t| t.era == c6_rules::Era::Ancient

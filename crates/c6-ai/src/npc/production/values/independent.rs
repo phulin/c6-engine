@@ -4,7 +4,7 @@ use crate::npc::homeland::Reviews;
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{Era, Terrain, stock_rules};
 use c6_sim::{SimRuntime, lifecycle, visibility};
-use c6_state::{Board, DeltaLog, GameState, Player};
+use c6_state::{Board, GameState, Player};
 
 fn independent(
     saved: Option<&serde_json::Value>,
@@ -18,8 +18,8 @@ fn independent(
         Board::new(20, 10, false, Terrain::Plains),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut add = |kind| {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -89,8 +89,8 @@ fn independent(
             });
         }
     }
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    let rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w);
     let v = PlayerView::new(r, ids, &s, &rt, actor).unwrap();
     test(&v, &s, first, second, major);
 }

@@ -40,8 +40,8 @@ fn allocations(s: &GameState, owner: PlayerId, n: usize) -> Vec<usize> {
     let mut branch = loaded(s).snapshot();
     let (r, i) = stock_rules();
     let plot = center(s, owner);
-    let mut log = DeltaLog::new();
-    let mut w = branch.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = branch.world_mut(&mut context);
     (0..n)
         .map(|_| {
             let id = spawn_unit(r, &mut w, owner, i.scout, plot, None);
@@ -66,8 +66,8 @@ fn upgrade_uses_an_immediate_delete_but_never_either_source_slot() {
     for actor in [ROME, CHINA] {
         let mut s = duel();
         let sites = ring(&s, actor);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_active_player(actor);
         w.player_mut(actor).unwrap().insert_tech(i.archery);
         w.player_mut(actor).unwrap().set_gold(100000);
@@ -108,8 +108,8 @@ fn merge_charge_and_departure_release_in_reverse_slot_order_after_wrap() {
     let mut s = duel();
     let sites = ring(&s, ROME);
     let home = center(&s, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let target = contact(&mut w, CHINA);
     let civic = r
         .civics
@@ -165,8 +165,8 @@ fn lethal_melee_and_capture_remove_both_occupants_before_the_losers_activation()
     let mut s = duel();
     let home = center(&s, ROME);
     let site = ring(&s, ROME)[0];
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_terrain(site, Terrain::Grassland, false);
     w.set_feature(site, Feature::None);
     w.set_war(ROME, CHINA, true);
@@ -177,8 +177,7 @@ fn lethal_melee_and_capture_remove_both_occupants_before_the_losers_activation()
     let attacker = spawn_unit(r, &mut w, ROME, i.warrior, home, None);
     let lost = [worker, guard].map(|id| slot(w.state(), CHINA, Unit(id)));
     let expected = allocations(w.state(), ROME, 1);
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     let mut sim = loaded(w.state());
     issue(
         &mut sim,
@@ -212,8 +211,8 @@ fn radiation_death_during_the_sweep_survives_as_a_reserved_slot_for_one_round() 
     let (r, i) = stock_rules();
     let mut s = duel();
     let site = ring(&s, CHINA)[0];
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let victim = spawn_unit(r, &mut w, CHINA, i.warrior, site, None);
     w.edit_unit(victim, |u| u.hp = 50);
     w.set_fallout(site, 1);
@@ -253,8 +252,8 @@ fn repeated_deficit_rescans_can_choose_the_same_delayed_unit() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let sites = ring(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let first = spawn_unit(r, &mut w, CHINA, i.archer, sites[0], None);
     let second = spawn_unit(r, &mut w, CHINA, i.archer, sites[1], None);
     w.player_mut(CHINA).unwrap().set_gold(-5000);
@@ -272,12 +271,12 @@ fn repeated_deficit_rescans_can_choose_the_same_delayed_unit() {
     assert_eq!(losses, [first]);
     assert!(sim.state().units().get(second).is_some());
     let mut state = loaded(sim.state()).snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     economy::treasury::settle(r, &mut w, CHINA, -3000, 0, &mut vec![]);
     assert!(w.state().units().get(second).is_some());
     let (sim, _) = activate(state, ROME);
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     economy::treasury::settle(r, &mut w, CHINA, -3000, 0, &mut vec![]);
     assert!(w.state().units().get(second).is_none());
 }
@@ -288,8 +287,8 @@ fn insolvency_considers_spies_at_their_live_or_departed_local_slot() {
     for travel in [false, true] {
         let mut state = duel();
         let site = ring(&state, CHINA)[0];
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let target = capital(w.state(), ROME);
         let plot = center(w.state(), ROME);
         w.set_met(CHINA, ROME);
@@ -302,7 +301,7 @@ fn insolvency_considers_spies_at_their_live_or_departed_local_slot() {
             issue(&mut sim, dispatch(0, target));
         }
         let mut s = sim.snapshot();
-        s.world_mut(&mut log)
+        s.world_mut(&mut context)
             .player_mut(CHINA)
             .unwrap()
             .set_gold(-5000);
@@ -323,8 +322,8 @@ fn insolvency_considers_spies_at_their_live_or_departed_local_slot() {
 #[test]
 fn agent_exposure_uses_the_post_and_releases_the_slot_only_after_the_following_sweep() {
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     recruit(&mut w, CHINA);
     let site = center(w.state(), CHINA);
     let lost = slot(w.state(), CHINA, Spy(0));
@@ -342,8 +341,8 @@ fn agent_exposure_uses_the_post_and_releases_the_slot_only_after_the_following_s
 #[test]
 fn home_agent_recovers_after_decay_and_travel_drops_wounds() {
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     recruit(&mut w, ROME);
     let city = contact(&mut w, CHINA);
     let site = center(w.state(), ROME);

@@ -75,12 +75,9 @@ impl<'a> ReachPlan<'_, 'a> {
     /// Open the same arrival index as SpatialQueries::reach. A consumed
     /// predecessor chain still requires a fresh search.
     pub fn reach(&mut self) -> &SpatialQueries<'a> {
-        if self.q.last_reach != Some((self.unit.id, self.turns.into())) {
+        self.q.indexed_reach =
             self.q
-                .open_reach(self.unit, self.turns, self.start.as_mut());
-        } else {
-            self.q.indexed_reach = true;
-        }
+                .search_reach(self.unit, self.turns.into(), self.start.as_mut());
         self.q
     }
 

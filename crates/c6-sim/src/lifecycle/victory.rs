@@ -170,7 +170,7 @@ pub(crate) fn action_victory(s: &GameState, lost_major: bool) -> Option<Victory>
 /// The transferred city dispatches OnCityBuilt before population and
 /// religion are restored. A satisfied TeamDominationVictory is permanent,
 /// even if the subsequent disposition gives the capital away.
-pub(super) fn city_acquired(world: &mut c6_state::WorldMut<'_>) {
+pub(super) fn city_acquired(world: &mut crate::WorldMut<'_>) {
     let s = world.state();
     if s.victory_options().domination
         && s.victory().is_none()

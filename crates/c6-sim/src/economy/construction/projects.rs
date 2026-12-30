@@ -1,9 +1,9 @@
 //! XP2 building costs are paid on project completion.
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use crate::runtime::SimRuntime;
 use c6_core::{BuildingKind, CityId, DistrictKind, PlayerId, ProjectKind};
 use c6_rules::{CompiledRules, PlantProject};
-use c6_state::{City, GameState, Player, ProductionItem, WorldMut, disasters::Reactor};
+use c6_state::{City, GameState, Player, ProductionItem, disasters::Reactor};
 
 /// CanAdvance resolves the completed prerequisite before checking damage.
 /// A pillaged base district still takes priority over any replacement.
@@ -77,7 +77,7 @@ pub(super) fn register(
 pub(super) fn finish(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
+
     city_id: CityId,
     owner: PlayerId,
     kind: ProjectKind,
@@ -212,13 +212,7 @@ pub(super) fn finish(
                         world.remove_city_building(city_id, kind);
                     }
                 }
-                super::finish_funded(
-                    rules,
-                    world,
-                    runtime,
-                    city_id,
-                    ProductionItem::Building(create),
-                );
+                super::finish_funded(rules, world, city_id, ProductionItem::Building(create));
             }
         }
     }

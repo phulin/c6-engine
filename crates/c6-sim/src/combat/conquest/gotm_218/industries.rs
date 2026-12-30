@@ -23,8 +23,8 @@ fn gotm_218_final_industries() {
     let r = &*rules;
     let industry = r.industry.as_ref().unwrap().kind;
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let owner = PlayerId::new(0);
     let plots = d["end"]["plots"].as_array().unwrap();
     assert_eq!(
@@ -131,16 +131,15 @@ fn gotm_218_final_industries() {
             assert!(prepare_builder_action(r, w.state(), owner, unit, RemoveImprovement).is_err());
             w.damage_improvement_with_rules(r, p);
             assert_eq!(economy::plot_yields(r, w.state(), p, Some(owner)), base);
-            let rt = SimRuntime::rebuild(w.state());
             let plan = repair(w.state()).unwrap();
-            apply_builder_action(r, &mut w, &rt, owner, plan);
+            apply_builder_action(r, &mut w, owner, plan);
             let u = w.state().units().get(unit).unwrap();
             assert!(u.movement.is_zero());
             assert_eq!((u.charges, u.build_charges(r)), (1, 1));
             assert_eq!(w.state().great_people().individual(unit), Some(person));
             assert!(!w.state().board().is_improvement_pillaged(p));
         }
-        ctx.target_unit_kind = Some(ids.galley);
+        ctx.unit.target = Some(ids.galley);
         assert_eq!(
             modifiers::production_bonus_q8(r, w.state(), Channel::UnitProductionPercent, &ctx),
             match index {
@@ -149,7 +148,7 @@ fn gotm_218_final_industries() {
                 _ => 0,
             }
         );
-        ctx.target_unit_kind = Some(ids.builder);
+        ctx.unit.target = Some(ids.builder);
         assert_eq!(
             modifiers::production_bonus_q8(r, w.state(), Channel::UnitProductionPercent, &ctx),
             0
@@ -172,10 +171,10 @@ fn gotm_218_industry_construction_and_transfer() {
     assert_eq!(industry.kind.index(), plain.improvements.len());
     assert_eq!(industry.effects.iter().flatten().count(), 28);
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let (owner, recipient) = (PlayerId::new(1), PlayerId::new(0));
-    let found = |w: &mut c6_state::WorldMut<'_>, owner, plot| {
+    let found = |w: &mut crate::WorldMut<'_>, owner, plot| {
         lifecycle::apply_found_city(
             r,
             ids,
@@ -283,10 +282,10 @@ fn industry_mode_and_water_site() {
     let (r, ids) = enabled();
     let industry = r.industry.as_ref().unwrap().kind;
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let owner = PlayerId::new(0);
-    let found = |w: &mut c6_state::WorldMut<'_>, n| {
+    let found = |w: &mut crate::WorldMut<'_>, n| {
         lifecycle::apply_found_city(
             &r,
             ids,
@@ -332,8 +331,8 @@ fn gotm_218_industry_foreign_sites() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, ids) = enabled();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let owner = PlayerId::new(1);
     // The map gives foreign seats but no purchased-city IDs. Use one
     // controlled city for the modifier check, one deposit at a time.
@@ -348,7 +347,7 @@ fn gotm_218_industry_foreign_sites() {
     );
     let p = PlotId::new(2483);
     let mut ctx = EvalContext::for_city(owner, city);
-    ctx.target_unit_kind = Some(ids.builder);
+    ctx.unit.target = Some(ids.builder);
     for (i, key, seat, pillaged) in [
         (567, "furs", 7, false),
         (1024, "tea", 4, true),
@@ -389,8 +388,8 @@ fn gotm_218_merchant_repairs_use_build_charges_independently_of_activations() {
     use crate::economy::actions::{apply_builder_action, prepare_builder_action};
     for (r, ids) in [enabled(), (stock_rules().0.clone(), stock_rules().1)] {
         let mut s = world_for_pair();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let owner = PlayerId::new(0);
         let p = PlotId::new(3908);
         lifecycle::apply_found_city(
@@ -420,8 +419,7 @@ fn gotm_218_merchant_repairs_use_build_charges_independently_of_activations() {
         let plan = action(w.state(), RepairImprovement);
         assert_eq!(plan.is_ok(), r.industry.is_some());
         if let Ok(plan) = plan {
-            let rt = SimRuntime::rebuild(w.state());
-            apply_builder_action(&r, &mut w, &rt, owner, plan);
+            apply_builder_action(&r, &mut w, owner, plan);
             let u = w.state().units().get(unit).unwrap();
             assert_eq!((u.charges, u.build_charges(&r)), (2, 1));
             assert!(w.state().board().is_route_pillaged(p));
@@ -439,8 +437,8 @@ fn gotm_218_local_unit_production_after_site_loss() {
     let (r, i) = enabled();
     let mode = r.industry.as_ref().unwrap();
     let mut state = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     // Furs at 567 are foreign. Supply a controlled second city for that effect.
@@ -471,7 +469,7 @@ fn gotm_218_local_unit_production_after_site_loss() {
             (i.trader, civilian),
             (i.missionary, 0),
         ] {
-            ctx.target_unit_kind = Some(kind);
+            ctx.unit.target = Some(kind);
             assert_eq!(
                 modifiers::production_bonus_q8(&r, s, Channel::UnitProductionPercent, &ctx),
                 ticks,
@@ -487,7 +485,7 @@ fn gotm_218_local_unit_production_after_site_loss() {
     }
     let mut state: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     check(w.state(), home, -1, 0);
     check(w.state(), other, 0, -1);
 
@@ -512,8 +510,7 @@ fn gotm_218_local_unit_production_after_site_loss() {
         },
         false,
     );
-    let rt = SimRuntime::rebuild(w.state());
-    economy::credit_production(&r, &mut w, &rt, home, 100);
+    economy::credit_production(&r, &mut w, home, 100);
     let order = w
         .state()
         .cities()

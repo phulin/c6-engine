@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 #[test]
 fn a_controlled_parent_retains_attack_movement_and_the_defender_ends_the_branch() {
@@ -32,7 +33,7 @@ fn a_controlled_parent_retains_attack_movement_and_the_defender_ends_the_branch(
     assert_eq!(origins.len(), 1);
     assert_eq!((origins[0].plot, origins[0].turn), (plot(6), 1));
     assert_eq!(
-        q.attack_route(unit, plot(7)).unwrap()[0].remaining,
+        q.ordered(unit, plot(7), MovePolicy::PREVIEW, None).unwrap()[0].remaining,
         MovementPoints::ONE
     );
     assert_eq!(q.planning_reach(unit)[0].plot, plot(5));
@@ -89,7 +90,11 @@ fn roads_extend_recruitment_beyond_setup_targets_but_cannot_restore_live_movemen
             .is_empty()
     );
     assert_eq!(
-        q.ordered_route(unit, plot(8)).unwrap().last().unwrap().turn,
+        q.ordered(unit, plot(8), MovePolicy::MOVE, None)
+            .unwrap()
+            .last()
+            .unwrap()
+            .turn,
         1
     );
     assert_eq!(v.own_unit(unit).unwrap().movement, MovementPoints::QUARTER);

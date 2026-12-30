@@ -1,7 +1,7 @@
 //! Same scout and stacked Builder as the phase4 clan movement control.
-//! Here publication can be deferred across forced relocation and removal.
+//! Check what a scout observes before forced relocation or removal.
 use super::*;
-use crate::{SimRuntime, movement::placement, world::spawn_unit};
+use crate::{movement::placement, world::spawn_unit};
 use c6_core::{CityId, ImprovementKind, PlotId, TribeId};
 use c6_rules::{
     Terrain,
@@ -9,12 +9,7 @@ use c6_rules::{
 };
 use c6_state::{Board, Player};
 
-fn publish(sim: &mut Simulator) {
-    sim.runtime
-        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
-    sim.publish_sight();
-    sim.runtime
-        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
+fn verify_index(sim: &mut Simulator) {
     sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
 }
 
@@ -41,8 +36,8 @@ fn frontier() -> Frontier {
         Board::new(20, 12, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [payer, trader, barb] =
         [PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian].map(|kind| {
             w.add_player(Player::new(
@@ -98,8 +93,7 @@ fn frontier() -> Frontier {
         t.scout = scout;
         t.bribes.push((payer, 20));
     });
-    let mut runtime = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut runtime);
+    visibility::refresh_all(r, &mut w);
     Frontier {
         state: s,
         payer,
@@ -131,12 +125,11 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
         builder,
         scout,
     } = frontier();
-    let mut log = DeltaLog::new();
-    let mut runtime = SimRuntime::rebuild(&s);
+    let mut context = crate::SimRuntime::setup();
     // A claim following the sight cannot change who was throttled or
     // redirect a messenger to a city the scout did not see.
     let mut transferred = s.clone();
-    let mut w = transferred.world_mut(&mut log);
+    let mut w = transferred.world_mut(&mut context);
     let other_city = crate::lifecycle::apply_found_city(
         r,
         i,
@@ -146,27 +139,27 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
         PlotId::new(175),
         String::new(),
     );
-    visibility::refresh_all(r, &mut w, &mut runtime);
+    visibility::refresh_all(r, &mut w);
     let mut sim = Simulator::from_snapshot(transferred).with_runtime_verification(true);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.move_unit(scout, at);
     w.transfer_territory(other_city, farm);
-    publish(&mut sim);
+    verify_index(&mut sim);
     assert_eq!(sim.state().raid_allowed_turn(payer), sim.state().turn() + 9);
     assert_eq!(sim.state().raid_allowed_turn(trader), 0);
-    assert!(sim.state().tribes()[one.index()].report.is_none());
+    assert_eq!(sim.state().tribes()[one.index()].report.unwrap().city, city);
 
     for split in [false, true] {
         let mut sim = Simulator::from_snapshot(s.clone()).with_runtime_verification(true);
-        placement::relocate(r, &mut sim.state.world_mut(&mut sim.deltas), scout, at);
+        placement::relocate(r, &mut sim.state.world_mut(&mut sim.runtime), scout, at);
         if split {
-            publish(&mut sim);
+            verify_index(&mut sim);
             assert_eq!(sim.state().tribes()[one.index()].report.unwrap().city, city);
         }
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.transfer_unit(builder, trader);
         w.remove_unit(scout);
-        publish(&mut sim);
+        verify_index(&mut sim);
         let t = &sim.state().tribes()[one.index()];
         assert!(t.report.is_none());
         assert_eq!(t.report_sequence, 1);
@@ -177,18 +170,18 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
         );
         let allowed = sim.state().turn() + 9;
         assert_eq!(sim.state().raid_allowed_turn(payer), allowed);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         let replacement = spawn_unit(r, &mut w, barb, i.scout, PlotId::new(108), Some(two));
         w.edit_tribe(two, |t| t.scout = replacement);
         w.move_unit(replacement, PlotId::new(107));
-        publish(&mut sim);
+        verify_index(&mut sim);
         assert!(sim.state().tribes()[two.index()].report.is_none());
         assert_eq!(sim.state().raid_allowed_turn(payer), allowed);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_turn(allowed);
         w.move_unit(replacement, at);
         w.move_unit(replacement, PlotId::new(107));
-        publish(&mut sim);
+        verify_index(&mut sim);
         let report = sim.state().tribes()[two.index()].report.unwrap();
         assert_eq!((report.city, report.owner), (city, payer));
     }
@@ -211,7 +204,7 @@ fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
     for split in [false, true] {
         for built in [false, true] {
             let mut sim = Simulator::from_snapshot(state.clone()).with_runtime_verification(true);
-            let mut w = sim.state.world_mut(&mut sim.deltas);
+            let mut w = sim.state.world_mut(&mut sim.runtime);
             w.set_improvement(farm, ImprovementKind::NONE);
             if built {
                 w.set_improvement(farm, i.farm);
@@ -219,13 +212,13 @@ fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
             }
             w.move_unit(scout, at);
             if split {
-                publish(&mut sim);
+                verify_index(&mut sim);
             }
-            let mut w = sim.state.world_mut(&mut sim.deltas);
+            let mut w = sim.state.world_mut(&mut sim.runtime);
             // Lose sight before the site changes again.
             w.move_unit(scout, PlotId::new(109));
             w.set_improvement(farm, if built { ImprovementKind::NONE } else { i.farm });
-            publish(&mut sim);
+            verify_index(&mut sim);
             let s = sim.state();
             let report = s.tribes()[one.index()].report;
             assert_eq!(report.map(|r| r.city), built.then_some(city));
@@ -258,13 +251,13 @@ fn building_under_continuous_observation_changes_memory_without_another_reveal()
         ..
     } = frontier();
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_improvement(farm, ImprovementKind::NONE);
     w.move_unit(scout, at);
     w.set_improvement(farm, i.farm);
     w.move_unit(scout, PlotId::new(109));
     w.set_improvement_pillaged(farm, true);
-    publish(&mut sim);
+    verify_index(&mut sim);
     let s = sim.state();
     assert!(s.tribes()[one.index()].report.is_none());
     assert_eq!(s.raid_allowed_turn(payer), 0);
@@ -278,7 +271,7 @@ fn arrivals_before_a_camp_or_its_first_tribe_receive_no_retroactive_credit() {
     let (r, i) = stock_rules();
     let Frontier { state, trader, .. } = frontier();
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     let site = PlotId::new(170);
     let unit = spawn_unit(r, &mut w, trader, i.trader, PlotId::new(169), None);
     w.place_camp(site, 1);
@@ -292,11 +285,11 @@ fn arrivals_before_a_camp_or_its_first_tribe_receive_no_retroactive_credit() {
             },
         )
         .unwrap();
-    publish(&mut sim);
+    verify_index(&mut sim);
     assert!(sim.state().tribes()[id.index()].incite_targets.is_empty());
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.move_unit(unit, PlotId::new(169));
-    publish(&mut sim);
+    verify_index(&mut sim);
     assert_eq!(
         sim.state().tribes()[id.index()].incite_targets,
         [(trader, 1)]
@@ -325,8 +318,10 @@ fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
                 .visible
                 .contains(farm.index())
         );
-        let mut w = sim.state.world_mut(&mut sim.deltas);
-        let scout = spawn_unit(r, &mut w, barb, ids.scout, PlotId::new(107), Some(two));
+        let mut w = sim.state.world_mut(&mut sim.runtime);
+        let unit =
+            crate::world::fresh_unit(r, w.state(), barb, ids.scout, PlotId::new(107), Some(two));
+        let scout = w.spawn_recruit(r, unit, assigned);
         w.edit_unit(scout, |u| {
             u.acted_this_turn = true;
             u.movement = c6_core::MovementPoints::ZERO;
@@ -334,7 +329,7 @@ fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
         if assigned {
             w.edit_tribe(two, |t| t.scout = scout);
         }
-        publish(&mut sim);
+        verify_index(&mut sim);
         let s = sim.state();
         assert!(
             s.players()

@@ -1,6 +1,7 @@
 //! Return reports to the camp and move the operation's own roster as a team.
 use super::*;
 use crate::npc::RaidPhase;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use c6_view::DeploymentRegion;
 
 #[derive(Clone, Copy)]
@@ -424,7 +425,7 @@ impl MinorSeat {
                     return None;
                 }
                 let to = workers::safest_plot(v, u, self.activation.stops(u.id), danger, &[])?;
-                let cmd = movement(v, u, q.ordered_route(u.id, to)?)?;
+                let cmd = movement(v, u, q.ordered(u.id, to, MovePolicy::MOVE, None)?)?;
                 Some((u.id, to, cmd))
             });
 

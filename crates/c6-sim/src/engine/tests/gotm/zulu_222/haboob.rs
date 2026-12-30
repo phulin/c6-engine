@@ -17,8 +17,8 @@ fn gotm_222_haboob_notices() {
     assert_eq!(dust["damage"], serde_json::json!([5, 2, 0, 24]));
     let (r, _) = stock_rules();
     let mut s = opening(&pair, Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     // Synthetic exploration. The Campus at 1062 was crossed in transit.
     // Each of the other players knows a neighbor of just one endpoint.
     for (id, q) in [840, 1062, 986, 1279].into_iter().enumerate() {
@@ -115,8 +115,8 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     crate::lifecycle::apply_found_city(
         r,
         i,
@@ -161,12 +161,10 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
         .unwrap()
         .active_policies_mut()
         .push(card);
-    let rt = SimRuntime::rebuild(w.state());
     w.set_turn(114);
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.campus,
@@ -188,7 +186,7 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
                         economy::gold_purchase_cost_hundredths(r, w.state(), city, item),
                         Some(price)
                     );
-                    economy::complete_item(r, &mut w, &rt, city, ProductionItem::Building(b));
+                    economy::complete_item(r, &mut w, city, ProductionItem::Building(b));
                 }
                 continue;
             }
@@ -236,9 +234,8 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
         );
         if (134..140).contains(&t) {
             let gain = num(&record["Production"][&key]) as i32 * 100;
-            let rt = SimRuntime::rebuild(w.state());
             assert_eq!(
-                economy::credit_production(r, &mut w, &rt, city, gain),
+                economy::credit_production(r, &mut w, city, gain),
                 (t == 139).then_some(repair)
             );
         }

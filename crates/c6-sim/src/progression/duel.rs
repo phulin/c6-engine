@@ -2,7 +2,6 @@
 use super::*;
 use crate::{GameEvent, MatchConfig, Simulator, diplomacy::congress};
 use c6_rules::{Age, CityState, Era, Leader, stock_rules};
-use c6_state::DeltaLog;
 
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
@@ -26,8 +25,8 @@ fn duel() -> GameState {
 fn instant_rewards_leave_opening_overflow_alone_until_an_overshoot() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
     let baseline = p.lifetime_culture;
     p.set_science_overflow(117);
@@ -64,8 +63,8 @@ fn instant_rewards_leave_opening_overflow_alone_until_an_overshoot() {
 fn qins_construction_inspiration_can_finish_a_second_tree_without_spending_overflow() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let civic = i.c_games_and_recreation;
     for actor in [QIN, ROME] {
         let mut p = w.player_mut(actor).unwrap();
@@ -102,8 +101,8 @@ fn qins_construction_inspiration_can_finish_a_second_tree_without_spending_overf
 fn a_late_discovery_waits_for_activation_then_starts_the_medieval_countdown() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(41);
     ages::advance(&mut w, Era::Classical);
     let feudalism = r
@@ -151,8 +150,8 @@ fn a_late_discovery_waits_for_activation_then_starts_the_medieval_countdown() {
 fn era_discount_settles_existing_progress_even_with_no_income() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
     p.set_current_tech(Some(i.pottery));
     p.set_current_civic(Some(i.c_code_of_laws));
@@ -177,8 +176,8 @@ fn era_discount_settles_existing_progress_even_with_no_income() {
 fn opening_uses_the_higher_of_both_trees_and_does_not_repeat_a_completed_grant() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(QIN).unwrap();
     p.set_techs(r.tech(i.iron_working).prereqs);
     p.set_current_tech(Some(i.iron_working));
@@ -211,8 +210,8 @@ mod government_lifecycle;
 fn research_queues_keep_banked_income_and_skip_completed_tail_entries() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
     p.set_tech_queue(&[i.mining, i.pottery, i.writing]);
     p.set_civic_queue(&[i.c_code_of_laws, i.c_foreign_trade, i.c_craftsmanship]);
@@ -248,8 +247,8 @@ fn research_queues_keep_banked_income_and_skip_completed_tail_entries() {
 fn research_queues_advance_on_qins_cross_tree_boost() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(QIN).unwrap();
     let civic = i.c_games_and_recreation;
     p.set_techs(r.tech(i.construction).prereqs);
@@ -266,12 +265,12 @@ fn research_queues_advance_on_qins_cross_tree_boost() {
 
 #[test]
 fn civic_title_reports_before_discovery_even_at_the_lifetime_limit() {
-    use c6_state::{Delta, delta::ResearchCompletion, governors::GovernorEvent};
+    use c6_state::{Report, governors::GovernorEvent, reports::ResearchCompletion};
     let (r, i) = stock_rules();
     let limit = c6_rules::GovernorKind::TITLE_LIMIT;
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
     p.set_governor_titles(limit - 1);
     p.set_civics(r.civic(i.c_early_empire).prereqs);
@@ -288,13 +287,13 @@ fn civic_title_reports_before_discovery_even_at_the_lifetime_limit() {
         let mut events = w.take_progress();
         assert!(matches!(
             events.next(),
-            Some(Delta::GovernorChanged {
+            Some(Report::GovernorChanged {
                 player: ROME,
                 event: GovernorEvent::TitlesGranted(1)
             })
         ));
         assert!(
-            matches!(events.next(),Some(Delta::ResearchCompleted(ResearchCompletion::Civic{player:ROME,civic:k})) if k==civic)
+            matches!(events.next(),Some(Report::ResearchCompleted(ResearchCompletion::Civic{player:ROME,civic:k})) if k==civic)
         );
     }
 }

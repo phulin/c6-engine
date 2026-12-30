@@ -1,10 +1,11 @@
 //! Forced alternate placement. Unlike a normal step, this
 //! searches revealed locations by distance, without charging movement.
 use super::{borders, infrastructure, profile::Member};
+use crate::WorldMut;
 use c6_core::EntityId;
 use c6_core::{BitSet, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain};
-use c6_state::{GameState, StandingOrder, Unit, WorldMut};
+use c6_state::{GameState, StandingOrder, Unit};
 
 pub(crate) fn fortification(r: &CompiledRules, s: &GameState, to: PlotId) -> u8 {
     defenses(r, s, to, None).1
@@ -192,7 +193,7 @@ pub(super) fn cancel_active_trade(w: &mut WorldMut<'_>, id: UnitId) -> bool {
 pub(crate) fn founding_origin(r: &CompiledRules, w: &WorldMut<'_>, u: &Unit) -> Option<PlotId> {
     let s = w.state();
     let member = Member::resolve(r, s, u).ok()?;
-    let seen = crate::visibility::units::placement_discoveries(r, s, w.pending_changes(), u.owner);
+    let seen = &s.players().get(u.owner).unwrap().discovered;
     alternate_within(r, s, u, &member, 1, &seen, |_| false)
 }
 
@@ -201,7 +202,6 @@ pub(crate) fn founding_origin(r: &CompiledRules, w: &WorldMut<'_>, u: &Unit) -> 
 pub(super) fn alternate_for(
     r: &CompiledRules,
     s: &GameState,
-    log: &c6_state::DeltaLog,
     u: &Unit,
     member: &Member,
     range: i32,
@@ -212,7 +212,7 @@ pub(super) fn alternate_for(
         u,
         member,
         range,
-        &crate::visibility::units::placement_discoveries(r, s, log, u.owner),
+        &s.players().get(u.owner).unwrap().discovered,
         |p| p == u.plot,
     )
 }
@@ -222,7 +222,7 @@ pub(crate) fn expel_from_camp(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitI
     let Some(u) = s.units().get(id) else { return };
     let to = Member::resolve(r, s, u)
         .ok()
-        .and_then(|m| alternate_for(r, s, w.pending_changes(), u, &m, 2));
+        .and_then(|m| alternate_for(r, s, u, &m, 2));
     if let Some(to) = to {
         relocate(r, w, id, to);
         super::finish_preserving_activity(w, id);
@@ -231,17 +231,12 @@ pub(crate) fn expel_from_camp(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitI
     }
 }
 
-pub(crate) fn recruit_location(
-    r: &CompiledRules,
-    s: &GameState,
-    log: &c6_state::DeltaLog,
-    u: &Unit,
-) -> Option<PlotId> {
+pub(crate) fn recruit_location(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<PlotId> {
     let member = Member::resolve(r, s, u).ok()?;
     if initial(r, s, u, &member) {
         return Some(u.plot);
     }
-    alternate_for(r, s, log, u, &member, 2)
+    alternate_for(r, s, u, &member, 2)
 }
 
 fn alternate_within(
@@ -531,6 +526,7 @@ pub(crate) fn retreat(
                 NavView::Actual,
                 search::Target::Plot(p),
                 usize::MAX,
+                None,
             )
         })
 }

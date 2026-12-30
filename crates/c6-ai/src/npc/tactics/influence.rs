@@ -36,9 +36,10 @@ mod tests {
     use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
     use c6_rules::barbarians::{TribeKind, TribeName};
     use c6_rules::{Terrain, stock_rules};
+    use c6_sim::WorldMut;
     use c6_sim::{RaidOrder, Simulator};
-    use c6_sim::{SimRuntime, lifecycle, visibility};
-    use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit, WorldMut};
+    use c6_sim::{lifecycle, visibility};
+    use c6_state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
     fn plot(x: u32) -> PlotId {
         PlotId::new(3 * 24 + x)
     }
@@ -86,8 +87,8 @@ mod tests {
             Board::new(24, 8, false, Terrain::Grassland),
             r.wonders.len(),
         );
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let [enemy, barb] = [PlayerKind::Major, PlayerKind::Barbarian].map(|kind| {
             w.add_player(Player::new(
                 PlayerId::NONE,
@@ -143,10 +144,9 @@ mod tests {
     }
 
     fn restore(mut state: GameState) -> Simulator {
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
-        let mut rt = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
+        visibility::refresh_all(stock_rules().0, &mut w);
         Simulator::from_snapshot(
             bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
         )
@@ -158,8 +158,8 @@ mod tests {
             let (mut state, guard, worker) = position();
             let scout = state.tribes()[0].scout;
             let tribe = state.units().get(scout).unwrap().tribe.unwrap();
-            let mut log = DeltaLog::new();
-            let mut w = state.world_mut(&mut log);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = state.world_mut(&mut context);
             w.move_unit(scout, plot(14));
             w.move_unit(guard, plot(1));
             w.move_unit(worker, plot(4));
@@ -204,8 +204,8 @@ mod tests {
         let (mut state, _, _) = position();
         let scout = state.tribes()[0].scout;
         let tribe = state.units().get(scout).unwrap().tribe.unwrap();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.edit_tribe(tribe, |t| t.report = None);
         let mut labels = vec![2; 192];
         labels[plot(3).index()] = 1;
@@ -222,7 +222,8 @@ mod tests {
     #[test]
     fn tribal_response_and_shelter_share_the_direct_observed_projection() {
         let (mut s, guard, _) = position();
-        s.world_mut(&mut DeltaLog::new()).move_unit(guard, plot(13));
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .move_unit(guard, plot(13));
         let sim = restore(s);
         let v = PlayerView::from_simulator(&sim, BARB).unwrap();
         let expected = v.spatial_queries().observed_influence();
@@ -271,8 +272,8 @@ mod tests {
         .into_iter()
         .enumerate()
         {
-            let mut log = DeltaLog::new();
-            let mut w = s.world_mut(&mut log);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = s.world_mut(&mut context);
             w.move_unit(guard, plot(guard_x));
             w.move_unit(worker, plot(worker_x));
             let sim = restore(s);
@@ -296,7 +297,8 @@ mod tests {
     fn pending_holds_preempt_tribal_response_but_always_retain_the_field_review() {
         use crate::npc::dispatch::Review;
         let (mut s, guard, _) = position();
-        s.world_mut(&mut DeltaLog::new()).move_unit(guard, plot(13));
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .move_unit(guard, plot(13));
         let sim = restore(s);
         let v = PlayerView::from_simulator(&sim, BARB).unwrap();
         let unit = PendingActor::for_unit(&v, &[], guard);

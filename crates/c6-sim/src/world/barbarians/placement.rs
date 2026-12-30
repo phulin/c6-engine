@@ -187,7 +187,7 @@ mod tests {
         barbarians::{TribeKind, TribeName},
         stock_rules,
     };
-    use c6_state::{DeltaLog, Player};
+    use c6_state::Player;
 
     #[test]
     fn target_truncates_before_first_wave_percentage_and_then_refills_one_at_a_time() {
@@ -203,9 +203,9 @@ mod tests {
     #[test]
     fn live_outposts_exclude_seven_tiles_and_history_counts_after_dispersal() {
         let mut s = setup();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
-        let start = |w: &mut c6_state::WorldMut<'_>, p, number| {
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
+        let start = |w: &mut crate::WorldMut<'_>, p, number| {
             w.start_tribe(
                 p,
                 TribeName {
@@ -232,8 +232,8 @@ mod tests {
     fn city_scores_use_farthest_nearby_major_and_lowest_human_handicap() {
         let (r, ids) = stock_rules();
         let mut s = setup();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let major = PlayerId::new(1);
         for i in [103, 114] {
             let p = PlotId::new(i);
@@ -253,8 +253,8 @@ mod tests {
     #[test]
     fn occupied_sites_and_invalid_features_are_excluded_even_without_an_observer() {
         let mut s = setup();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let p = PlotId::new(60);
         for f in [
             Feature::VolcanicSoil,
@@ -282,8 +282,8 @@ mod tests {
         let draw = |full: bool| {
             let (r, ids) = stock_rules();
             let mut s = setup();
-            let mut log = DeltaLog::new();
-            let mut w = s.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut w = s.world_mut(&mut context);
             w.remove_camp(r, CAMP);
             w.add_player(Player::new(
                 PlayerId::NONE,
@@ -330,8 +330,8 @@ mod tests {
     fn visibility_is_a_live_veto_and_first_wave_draws_each_region_only_once() {
         let (r, ids) = stock_rules();
         let mut s = setup();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.remove_camp(c6_rules::stock_rules().0, CAMP);
         w.update_player_sight(PlayerId::new(1), |p, _, _| p.visible.clear());
         for _ in 0..5 {
@@ -354,7 +354,7 @@ mod tests {
         });
         run(&mut s, 1);
         assert!(s.camps().is_empty());
-        s.world_mut(&mut log)
+        s.world_mut(&mut context)
             .update_player_sight(BARB, |p, _, _| p.visible.clear());
         run(&mut s, 1);
         assert_eq!(s.camps().len(), 1);
@@ -364,7 +364,7 @@ mod tests {
         run(&mut s, 1);
         assert_eq!(s.camps().len(), 2);
         assert!(s.board().geometry().distance(first, s.camps()[1].plot) > 7);
-        s.world_mut(&mut log)
+        s.world_mut(&mut context)
             .remove_camp(c6_rules::stock_rules().0, first);
         run(&mut s, 1);
         assert_eq!(s.camps().len(), 2);
@@ -378,13 +378,13 @@ mod eligibility {
     use super::*;
     use crate::world::barbarians::scenarios::setup;
     use c6_core::{CityId, NaturalWonderKind, WonderKind};
-    use c6_state::{DeltaLog, WonderSite, climate::Lowland};
+    use c6_state::{WonderSite, climate::Lowland};
 
     #[test]
     fn flooded_plots_and_even_passable_natural_wonders_cannot_host_camps() {
         let mut state = setup();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let p = PlotId::new(60);
         w.set_lowland(p, Lowland::OneMeter);
         w.set_flooded(p, true);

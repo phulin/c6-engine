@@ -35,8 +35,8 @@ fn pair(w: &mut WorldMut<'_>, kind: Alliance, points: i32) -> (CityId, CityId) {
 fn resume(sim: &Simulator, turn: u32, actor: PlayerId) -> Simulator {
     let mut s: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(turn);
     w.set_active_player(actor);
     Simulator::from_snapshot(s).with_runtime_verification(true)
@@ -170,8 +170,8 @@ fn alliance_renewal_requires_consent_and_restarts_the_research_timer() {
     assert_eq!(sim.state().diplomacy().deals().len(), 1);
     assert_eq!(sim.state().diplomacy().deals()[0].expires, 56);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for turn in 27..=56 {
         w.set_turn(turn);
         deals::settle(&mut w, &mut vec![]);
@@ -203,7 +203,7 @@ fn alliance_military_production_requires_a_major_war_and_promotions_require_leve
     scenario(&[PlayerKind::Major; 3], |w| {
         let (a, _) = pair(w, Alliance::Military, 320);
         let mut ctx = EvalContext::for_city(A, a);
-        ctx.target_unit_kind = Some(ids.warrior);
+        ctx.unit.target = Some(ids.warrior);
         let bonus = |w: &WorldMut<'_>, ctx: &EvalContext| {
             modifiers::sum_i32(
                 rules,
@@ -216,18 +216,11 @@ fn alliance_military_production_requires_a_major_war_and_promotions_require_leve
         assert_eq!(bonus(w, &ctx), 0);
         w.set_war(B, C, true);
         assert_eq!(bonus(w, &ctx), 15);
-        ctx.target_unit_kind = Some(ids.builder);
+        ctx.unit.target = Some(ids.builder);
         assert_eq!(bonus(w, &ctx), 0);
         for points in [959, 960] {
             w.set_alliance_points(A, B, points);
-            let rt = SimRuntime::rebuild(w.state());
-            economy::construction::complete_item(
-                rules,
-                w,
-                &rt,
-                a,
-                ProductionItem::Unit(ids.warrior),
-            );
+            economy::construction::complete_item(rules, w, a, ProductionItem::Unit(ids.warrior));
             let id = *w.state().players().get(A).unwrap().units.last().unwrap();
             assert_eq!(
                 w.state().units().get(id).unwrap().can_promote(),

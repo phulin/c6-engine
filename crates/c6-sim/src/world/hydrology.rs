@@ -4,13 +4,14 @@ use super::{
     MapScript, MapSettings, MapSize,
     landscape::{areas, neighbors},
 };
+use crate::WorldMut;
 use c6_core::{
     BitSet,
     Direction::{self, *},
     EntityId, PlotId, StockRng,
 };
 use c6_rules::{Feature, Terrain};
-use c6_state::{Board, WorldMut};
+use c6_state::Board;
 
 type Bank = (PlotId, u32, u8);
 

@@ -30,8 +30,7 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
         w.player_mut(owner).unwrap().strategic_stock_mut()[res.index()] +=
             i32::from(d.resource_cost);
     }
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, w, &rt, city, ProductionItem::Unit(kind));
+    economy::complete_item(r, w, city, ProductionItem::Unit(kind));
     *w.state()
         .players()
         .get(owner)
@@ -295,10 +294,11 @@ fn jump_cannot_escape_zone_of_control_or_land_in_fog() {
         assert!(!view.can_jump(robot, plot(4)));
         let mp = view.movement_allowance(robot).unwrap();
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new()).edit_unit(robot, |u| {
-            u.movement = mp;
-            u.movement_start = mp;
-        });
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .edit_unit(robot, |u| {
+                u.movement = mp;
+                u.movement_start = mp;
+            });
         let sim = Simulator::from_snapshot(s);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.can_jump(robot, plot(4)), !zoc);
@@ -376,10 +376,12 @@ fn a_hidden_landing_guard_cannot_be_probed_with_jump_previews() {
         .unwrap()
         .movement_allowance(robot)
         .unwrap();
-    state.world_mut(&mut DeltaLog::new()).edit_unit(robot, |u| {
-        u.movement = mp;
-        u.movement_start = mp;
-    });
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_unit(robot, |u| {
+            u.movement = mp;
+            u.movement_start = mp;
+        });
     let mut sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.is_visible(plot(7)));

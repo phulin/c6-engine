@@ -8,7 +8,8 @@ use diplomacy::{opinion, statements};
 
 fn pair() -> GameState {
     let mut s = duel();
-    s.world_mut(&mut DeltaLog::new()).set_met(ROME, CHINA);
+    s.world_mut(&mut crate::SimRuntime::setup())
+        .set_met(ROME, CHINA);
     s
 }
 fn tick(w: &mut WorldMut<'_>, id: PlayerId) {
@@ -30,8 +31,8 @@ fn save(s: &GameState) -> GameState {
 #[test]
 fn independent_access_and_treaty_expiry_with_reactivation() {
     let mut s = pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let deal = |terms| Deal {
         from: ROME,
         to: CHINA,
@@ -94,7 +95,7 @@ fn independent_access_and_treaty_expiry_with_reactivation() {
         tick(&mut w, CHINA);
     }
     let mut s = save(w.state());
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     tick(&mut w, CHINA);
     assert_eq!(score(&w, Friendship).value, 8);
     assert_eq!(score(&w, Opinion::Alliance).value, 17);
@@ -125,8 +126,8 @@ fn independent_access_and_treaty_expiry_with_reactivation() {
 #[test]
 fn denouncement_war_and_peace_use_the_holders_signed_balance() {
     let mut s = pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     statements::denounce(&mut w, ROME, CHINA, &mut vec![]);
     assert_eq!(score(&w, Denounced).value, -9);
     assert_eq!(
@@ -173,8 +174,8 @@ fn denouncement_war_and_peace_use_the_holders_signed_balance() {
 #[test]
 fn promise_refusal_and_breach_use_grievances_while_each_incursion_ages_separately() {
     let mut s = pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut events = vec![];
     w.set_turn(2);
     w.player_mut(CHINA).unwrap().set_diplomatic_favor(60);
@@ -199,7 +200,7 @@ fn promise_refusal_and_breach_use_grievances_while_each_incursion_ages_separatel
     assert_eq!(score(&w, SettledNearby).value, -6);
     assert_eq!(score(&w, Archaeology).value, -10);
     let mut s = save(w.state());
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(53);
     tick(&mut w, CHINA);
     assert_eq!(score(&w, SettledNearby).value, -6);
@@ -218,8 +219,8 @@ fn promise_refusal_and_breach_use_grievances_while_each_incursion_ages_separatel
 #[test]
 fn spy_incidents_accumulate_and_recover_only_on_host_turns() {
     let mut s = pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(4);
     statements::detected(&mut w, CHINA, ROME);
     statements::detected(&mut w, CHINA, ROME);
@@ -239,8 +240,8 @@ fn spy_incidents_accumulate_and_recover_only_on_host_turns() {
 #[test]
 fn hostile_emergency_and_city_losses_have_distinct_clocks() {
     let mut s = pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_emergency_access(ROME, CHINA, true);
     w.set_joint_emergency_opinion(ROME, CHINA, true);
     assert_eq!(score(&w, SharedEmergency).value, 4);
@@ -257,7 +258,7 @@ fn hostile_emergency_and_city_losses_have_distinct_clocks() {
     assert_eq!(score(&w, CultureBomb).value, -8);
     assert_eq!(score(&w, RazedCity).value, -19);
     let mut s = save(w.state());
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     opinion::incident(&mut w, CHINA, ROME, RazedCity);
     assert_eq!(score(&w, RazedCity).value, -19);
     assert_eq!(
@@ -275,8 +276,8 @@ fn hostile_emergency_and_city_losses_have_distinct_clocks() {
 #[test]
 fn notice_ends_on_issuer_activation_but_recovers_on_recipient_activations() {
     let mut s = pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(3);
     statements::denounce(&mut w, ROME, CHINA, &mut vec![]);
     w.set_turn(33);

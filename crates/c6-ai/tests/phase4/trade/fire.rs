@@ -3,6 +3,7 @@ use c6_rules::{
     Difficulty,
     Feature::{self, *},
 };
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 // The only crossing between (2,3) and (6,3) runs through (4,4).
 const CROSSING: PlotId = PlotId::new(4 * 24 + 4);
@@ -20,8 +21,8 @@ fn corridor(w: &mut WorldMut<'_>, feature: Feature) {
 // independently of the live terrain.
 fn observe(sim: &Simulator, live: Feature, visible: bool) -> Simulator {
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for raw in 0..192 {
         let p = PlotId::new(raw);
         let memory = c6_sim::visibility::snapshot_plot_for_player(sim.rules(), w.state(), A, p);
@@ -73,7 +74,11 @@ fn fire_blocks_computer_and_automated_crossings_except_on_either_destination_axi
                     .any(|a| a.plot == CROSSING)
             );
         }
-        assert_eq!(q.known_route(id, plot(6), Option::None).is_none(), blocked);
+        assert_eq!(
+            q.ordered(id, plot(6), MovePolicy::KNOWN, Option::None)
+                .is_none(),
+            blocked
+        );
         assert_eq!(q.reach(id, 2).iter().any(|a| a.plot == CROSSING), !blocked);
         assert_eq!(q.observed_influence()[CROSSING.index()], 80);
         let cooled = observe(&sim, BurntWoods, true);

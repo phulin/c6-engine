@@ -49,8 +49,8 @@ fn restored() -> (Value, GameState) {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let mut state = final_map(&d);
     let (r, ids) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let mut p = w.player_mut(actor).unwrap();
     p.insert_tech(ids.flight);
@@ -142,8 +142,8 @@ fn gotm_228_works_city_totals_and_recorded_theaters() {
     let (d, mut state) = restored();
     let (r, _) = stock_rules();
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut centers = 0;
     for e in d["city_entities"]
         .as_array()
@@ -183,8 +183,8 @@ fn gotm_228_works_city_totals_and_recorded_theaters() {
 fn gotm_228_works_counterfactual_tange_theater() {
     let (_, mut state) = restored();
     let (r, _) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = w.state().city_at_plot(PlotId::new(3662)).unwrap().0;
     let theater = PlotId::new(3829);
     let district = w.state().board().district(theater).unwrap();
@@ -211,8 +211,8 @@ fn gotm_228_works_counterfactual_tange_theater() {
 fn tange_adjacency_alone_does_not_create_a_tourist_location() {
     let (mut state, actor, city) = grassland_city();
     let (r, ids) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().districts[0];
     let mut square = *w.state().districts().get(center).unwrap();
     square.kind = ids.theater_square;
@@ -241,8 +241,8 @@ fn gotm_228_tourists_and_concert_history() {
     // No cities during the recomputation, so there is no new tourism.
     let mut state = load_map(&d, "end", Leader::BullMoose);
     let (r, ids) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(203);
     let rows = d["major_culture"].as_array().unwrap();
     assert_eq!(w.state().starting_majors(), 8);
@@ -472,8 +472,8 @@ fn replay_shows(mut state: GameState, d: &Value, kind: c6_core::UnitKind) {
     use crate::progression::concerts;
     let (r, _) = stock_rules();
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     // Two nearby cities from the same third party. With final locations
     // held fixed the share is paid only once.
     let neighbor = PlayerId::new(3);
@@ -641,8 +641,8 @@ fn gotm_228_excavation_targets_and_classical_museum() {
     let d = r.archaeology.unwrap();
     let actor = PlayerId::new(0);
     let mut state = opening(&pair, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let center = PlotId::new(2741);
     let city = crate::lifecycle::apply_found_city(
         r,
@@ -750,8 +750,8 @@ fn gotm_228_museum_progress_and_artifact_exchanges() {
         .find(|b| b.key == "museum_art")
         .unwrap()
         .kind;
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(num(&pair["end"]["turn"]));
     let city = |s: &GameState, q| s.city_at_plot(PlotId::new(q)).unwrap().0;
     let progress = |s: &GameState, q, b| {

@@ -52,7 +52,7 @@ fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicativ
     assert_eq!(sim.state(), &before);
     let mut state = before;
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .set_gold(2601);
@@ -122,8 +122,8 @@ fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_aft
     assert!(view.legal_promotions(new).is_empty());
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let check = |s: &GameState, id| {
         let u = s.units().get(id).unwrap();
         assert_eq!((u.level, u.hp, u.promotions), (1, 48, saved));
@@ -175,8 +175,8 @@ fn carrier_kill_removes_cargo_before_later_handoffs_and_recall_removes_new_cargo
     assert!(state.units().get(carrier).is_none());
     let borrowed = state.diplomacy().levies()[0].units.clone();
     assert_eq!(borrowed.len(), 1);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let next = spawn(&mut w, A, i.fighter, 12);
     w.base_aircraft(next, Base::Carrier(borrowed[0]));
     w.set_war(A, C, true);
@@ -204,10 +204,12 @@ fn aircraft_processed_before_carrier_can_rebase_after_replacement() {
     let new = state.diplomacy().levies()[0].units[0];
     assert!(state.units().get(plane).is_none() && state.flight(new).is_none());
     assert_eq!(state.units().get(new).unwrap().plot, plot(10));
-    state.world_mut(&mut DeltaLog::new()).edit_unit(new, |u| {
-        u.movement = u.movement_start;
-        u.acted_this_turn = false;
-    });
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_unit(new, |u| {
+            u.movement = u.movement_start;
+            u.acted_this_turn = false;
+        });
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let order = Order::Rebase {
         unit: new,
@@ -238,8 +240,8 @@ fn levy_moves_to_valid_ground_and_provider_defeat_removes_replacements() {
     let unit = state.units().get(new).unwrap();
     assert!(state.board().is_passable_land(unit.plot));
     assert!(!unit.embarked && unit.movement.is_zero());
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(C).unwrap().set_alive(false);
     levy::settle(&mut w);
     assert!(state.units().get(new).is_none());
@@ -261,12 +263,14 @@ fn returned_archer_cannot_inherit_the_providers_interrupted_activation() {
     assert_ne!(first, Command::EndTurn);
     sim.execute(C, first).unwrap();
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).set_active_player(A);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_active_player(A);
     let mut major = Simulator::from_snapshot(state);
     major.execute(A, borrow()).unwrap();
     let mut state = major.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_met(B, C);
     w.add_envoys(B, C, 4);
     levy::settle(&mut w);
@@ -293,8 +297,7 @@ fn returned_archer_cannot_inherit_the_providers_interrupted_activation() {
         u.has_moved = false;
         u.attacks_remaining = 1;
     });
-    let mut runtime = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut runtime);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     let mut sim = Simulator::from_snapshot(state);
     let attack = Command::Combat(CombatOrder::Attack {
         attacker: returned,
@@ -337,10 +340,12 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
     sim.execute(A, borrow()).unwrap();
     let unit = sim.state().diplomacy().levies()[0].units[0];
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).edit_unit(unit, |u| {
-        u.movement = u.movement_start;
-        u.acted_this_turn = false;
-    });
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_unit(unit, |u| {
+            u.movement = u.movement_start;
+            u.acted_this_turn = false;
+        });
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
         .unwrap();
@@ -357,8 +362,8 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
         StandingOrder::HeldFortify
     );
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let escort = spawn(&mut w, A, i.builder, 13);
     w.link_escort(upgraded, escort);
     let late = spawn(&mut w, C, i.archer, 12);
@@ -400,8 +405,8 @@ fn voluntary_return_resets_an_empty_contract_without_transferring_reinforcements
     sim.execute(A, borrow()).unwrap();
     let lost = sim.state().diplomacy().levies()[0].units[0];
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.delay_unit_death(lost);
     let fresh = spawn(&mut w, C, i.archer, 14);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -472,8 +477,8 @@ fn return_checks_the_subject_id_and_resets_the_timer_independently_of_unit_flags
     );
     sim.execute(B, give_back()).unwrap();
     let mut s: GameState = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(A);
     spawn(&mut w, C, stock_rules().1.archer, 14);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);

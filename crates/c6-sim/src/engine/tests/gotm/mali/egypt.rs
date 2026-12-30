@@ -12,8 +12,8 @@ fn gotm_226_ramses_early_moments() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let owner = PlayerId::new(3);
     crate::traits::initialize(r, &mut w, owner, r.leader(Some(Leader::Ramses)).unwrap());
     let mut found = |turn, site| {
@@ -69,11 +69,9 @@ fn gotm_226_ramses_early_moments() {
     w.claim_plot_for_city(capital, plot);
     assert_eq!(w.state().board().feature(plot), Feature::Floodplains);
     let before = w.state().players().get(owner).unwrap().culture_overflow;
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         capital,
         ProductionItem::Wonder { kind: bath, plot },
     );
@@ -110,8 +108,8 @@ fn gotm_226_ramses_and_sphinx_conditions() {
     let (r, i) = stock_rules();
     let (mut s, city) = synthetic_capital();
     let owner = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let d = r.improvements.iter().find(|d| d.key == "sphinx").unwrap();
     let plot = PlotId::new(56);
     let site = |s: &GameState| economy::improvement_site(r, s, owner, plot, d.kind);
@@ -155,20 +153,13 @@ fn gotm_226_ramses_and_sphinx_conditions() {
         w.set_wonder_pillaged(PlotId::new(p), true);
     }
     assert_eq!(yields(w.state()), (300, 100));
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, &mut w, &rt, city, ProductionItem::Building(i.monument));
+    economy::complete_item(r, &mut w, city, ProductionItem::Building(i.monument));
     assert_eq!(
         w.state().players().get(owner).unwrap().culture_overflow,
         900
     );
     w.pillage_building(city, i.monument);
-    economy::complete_item(
-        r,
-        &mut w,
-        &rt,
-        city,
-        ProductionItem::RepairBuilding(i.monument),
-    );
+    economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(i.monument));
     assert_eq!(
         w.state().players().get(owner).unwrap().culture_overflow,
         900

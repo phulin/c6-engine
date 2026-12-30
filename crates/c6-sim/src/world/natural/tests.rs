@@ -5,7 +5,7 @@ use c6_rules::{
     natural::{Landmark, SITES},
     stock_rules,
 };
-use c6_state::{Board, DeltaLog, GameState};
+use c6_state::{Board, GameState};
 
 fn site(name: &str) -> &'static Landmark {
     &SITES.iter().find(|(n, _)| *n == name).unwrap().1
@@ -35,7 +35,7 @@ fn custom_pair_wraps_and_checks_both_cells_against_other_wonders_and_rivers() {
     assert_eq!(torres(&s, &[]), Some(vec![at(23), at(0)]));
     assert!(torres(&s, &[at(8)]).is_none());
     assert!(torres(&s, &[at(9)]).is_some());
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut crate::SimRuntime::setup())
         .set_river(at(1), Direction::East);
     assert!(torres(&s, &[]).is_none());
 }
@@ -67,17 +67,17 @@ fn native_and_custom_rotations_validate_each_tile() {
     let se = n(p, SouthEast);
     assert!(footprint(&s, p, "Piopiotahi", &[]).is_none());
     for q in [n(se, SouthEast), n(sw, SouthEast), n(sw, SouthWest)] {
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut crate::SimRuntime::setup())
             .set_terrain(q, Terrain::Coast, false);
     }
     assert_eq!(footprint(&s, p, "Piopiotahi", &[]), Some(vec![p, se, sw]));
     let mut s = field(Terrain::Grassland);
     for q in [sw, se] {
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut crate::SimRuntime::setup())
             .set_terrain(q, Terrain::Coast, false);
     }
     for q in [p, e] {
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut crate::SimRuntime::setup())
             .set_terrain(q, Terrain::Plains, true);
     }
     assert_eq!(footprint(&s, p, "Cliffs of Dover", &[]), Some(vec![p, e]));
@@ -117,7 +117,7 @@ fn generated_footprints_match_sight_and_navigation_across_restart() {
                 );
             }
             let mut rt = SimRuntime::rebuild(&state);
-            visibility::refresh_all(r, &mut state.world_mut(&mut DeltaLog::new()), &mut rt);
+            visibility::refresh_all(r, &mut state.world_mut(&mut rt));
             let mut mask = BitMask64::EMPTY;
             for (id, _) in state.players().iter() {
                 mask.insert(id.index());
@@ -143,29 +143,32 @@ fn dlc_rotations_and_terrain_restrictions_include_secondary_tiles() {
     let [_, e, se, sw, _, _] = s.board().geometry().neighbors_raw(p);
     assert_eq!(footprint(&s, p, "Paititi", &[]), Some(vec![p, se, sw]));
     assert_eq!(footprint(&s, p, "Fountain of Youth", &[]), Some(vec![p]));
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     for q in [sw, se] {
-        s.world_mut(&mut log).set_terrain(q, Terrain::Coast, false);
+        s.world_mut(&mut context)
+            .set_terrain(q, Terrain::Coast, false);
     }
     assert_eq!(footprint(&s, p, "Giant's Causeway", &[]), Some(vec![p, sw]));
     assert!(footprint(&s, p, "Paititi", &[]).is_none());
     let mut s = field(Terrain::Tundra);
     assert_eq!(footprint(&s, p, "Eyjafjallajökull", &[]), Some(vec![p, e]));
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .set_terrain(e, Terrain::Grassland, false);
     assert!(footprint(&s, p, "Eyjafjallajökull", &[]).is_none());
     let mut s = field(Terrain::Desert);
     assert!(footprint(&s, p, "Uluru", &[]).is_some());
-    s.world_mut(&mut log).set_terrain(e, Terrain::Plains, true);
+    s.world_mut(&mut context)
+        .set_terrain(e, Terrain::Plains, true);
     assert!(footprint(&s, p, "Uluru", &[]).is_none());
     let mut s = field(Terrain::Ocean);
     assert_eq!(footprint(&s, p, "Bermuda Triangle", &[]).unwrap().len(), 3);
-    s.world_mut(&mut log).set_terrain(e, Terrain::Coast, false);
+    s.world_mut(&mut context)
+        .set_terrain(e, Terrain::Coast, false);
     assert!(footprint(&s, p, "Bermuda Triangle", &[]).is_none());
     let mut s = field(Terrain::Plains);
     for (q, d) in [(se, SouthEast), (sw, SouthEast), (sw, SouthWest)] {
         let water = s.board().geometry().neighbor(q, d).unwrap();
-        s.world_mut(&mut log)
+        s.world_mut(&mut context)
             .set_terrain(water, Terrain::Coast, false);
     }
     assert_eq!(footprint(&s, p, "Lysefjord", &[]), Some(vec![p, se, sw]));
@@ -185,8 +188,8 @@ fn collection_order_preserves_board_ids_and_ha_long_bay_allows_river_mouths() {
     let mut s = field(Terrain::Grassland);
     let p = PlotId::new(24 * 7 + 8);
     let e = s.board().geometry().neighbor(p, Direction::East).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for q in [p, e] {
         w.set_terrain(q, Terrain::Coast, false);
     }
@@ -210,7 +213,7 @@ fn ice_exclusion_matches_the_direct_distance_scan_across_wrap_and_radius_boundar
             let ice = [(0, 0), (0, height / 2), (width - 1, height - 1)]
                 .map(|(x, y)| g.plot_at(x, y).unwrap());
             for p in ice {
-                s.world_mut(&mut DeltaLog::new())
+                s.world_mut(&mut crate::SimRuntime::setup())
                     .set_feature(p, Feature::Ice);
             }
             let near = footprint::ice_exclusion(s.board());
@@ -237,8 +240,8 @@ fn automatic_setter_rebuilds_the_pair_over_a_reef_after_strict_admission() {
         .neighbor(p, Direction::NorthEast)
         .unwrap();
     let e = s.board().geometry().neighbor(p, Direction::East).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for q in [p, ne, e] {
         w.set_terrain(q, Terrain::Coast, false);
     }

@@ -255,7 +255,6 @@ mod tests {
     };
     use c6_core::{Direction, MovementPoints as Mp, PlayerId, RouteTier};
     use c6_rules::{Terrain, stock_rules};
-    use c6_state::DeltaLog;
 
     #[test]
     fn boundary_tracks_discovery_rollback_and_different_wrapped_maps() {
@@ -309,8 +308,8 @@ mod tests {
             for n in [0, 1, 3, 6, 10, 40] {
                 let mut state = sim.snapshot();
                 let units = state.players().get(actor).unwrap().units.clone();
-                let mut log = DeltaLog::new();
-                let mut w = state.world_mut(&mut log);
+                let mut context = crate::SimRuntime::setup();
+                let mut w = state.world_mut(&mut context);
                 let center = w.state().units().get(units[0]).unwrap().plot;
                 if n == 0 {
                     w.update_player_sight(actor, |p, _, _| {
@@ -382,6 +381,7 @@ mod tests {
                         NavView::Observed(actor),
                         Target::ExhaustiveFrontier,
                         usize::MAX,
+                        None,
                     );
                     let expected = success.then_some(paths.results.as_slice());
                     if seed > 12 {

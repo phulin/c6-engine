@@ -88,7 +88,9 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
     for id in [A, B] {
         let mut state: GameState =
             serde_json::from_value(serde_json::to_value(sim.state()).unwrap()).unwrap();
-        state.world_mut(&mut DeltaLog::new()).set_active_player(id);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_active_player(id);
         sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         for tier in 1..=4 {
             let mut choices = r.governments.iter().filter(|g| g.tier == tier);
@@ -97,7 +99,7 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
             // Announcing the next tier before enactment cannot claim its first.
             let mut preview = sim.snapshot();
             ages::record(
-                &mut preview.world_mut(&mut DeltaLog::new()),
+                &mut preview.world_mut(&mut c6_sim::SimRuntime::setup()),
                 id,
                 Moment::GovernmentTier(tier),
             );
@@ -105,9 +107,9 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
             assert_eq!(preview.history(), sim.state().history());
             for government in [first, second] {
                 let mut state = sim.snapshot();
-                let mut log = DeltaLog::new();
+                let mut context = c6_sim::SimRuntime::setup();
                 let turn = state.turn() + 1;
-                let mut w = state.world_mut(&mut log);
+                let mut w = state.world_mut(&mut context);
                 w.set_turn(turn);
                 w.player_mut(id)
                     .unwrap()

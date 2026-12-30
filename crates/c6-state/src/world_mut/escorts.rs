@@ -46,7 +46,7 @@ impl GameState {
     }
 }
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub(super) fn clear_displacement(&mut self, id: UnitId) {
         if let Some(i) = self.state.displaced.iter().position(|&(uid, _)| uid == id) {
             self.state.displaced.swap_remove(i);
@@ -92,11 +92,7 @@ impl WorldMut<'_> {
                 }
             }
         } else {
-            for uid in remaining.members() {
-                let owner = self.state.units.get(uid).unwrap().owner;
-                self.deltas
-                    .push(super::Delta::UnitChanged { id: uid, owner });
-            }
+            self.systems.invalidate_navigation();
         }
     }
 

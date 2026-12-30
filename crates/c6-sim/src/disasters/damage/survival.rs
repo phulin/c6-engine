@@ -1,7 +1,7 @@
 use super::*;
 use crate::{Simulator, world::spawn_unit};
 use c6_rules::{Leader, UnitClass, disasters::EVENTS, stock_rules};
-use c6_state::{DeltaLog, StandingOrder, game::Waypoint};
+use c6_state::{StandingOrder, game::Waypoint};
 
 const ROME: PlayerId = PlayerId::new(0);
 const CHINA: PlayerId = PlayerId::new(1);
@@ -16,8 +16,8 @@ fn opening() -> GameState {
 fn eruption_skips_retreating_civilians_and_secondary_layers() {
     let (r, i) = stock_rules();
     let mut state = opening();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let band = r
         .units
         .iter()
@@ -84,8 +84,8 @@ fn eruption_skips_retreating_civilians_and_secondary_layers() {
 fn river_clears_shared_path_without_cancelling_the_surviving_builders_destination() {
     let (r, i) = stock_rules();
     let mut state = opening();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let soldier = spawn_unit(r, &mut w, ROME, i.warrior, BANK, None);
     let builder = spawn_unit(r, &mut w, ROME, i.builder, BANK, None);
     w.link_escort(soldier, builder);
@@ -125,8 +125,8 @@ fn river_clears_shared_path_without_cancelling_the_surviving_builders_destinatio
 fn settlement_loss_filters_only_the_eliminated_players_rows_at_signal_time() {
     let (r, i) = stock_rules();
     let mut state = opening();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let settler = w
         .state()
         .units()
@@ -151,8 +151,8 @@ fn settlement_loss_filters_only_the_eliminated_players_rows_at_signal_time() {
 fn hurricane_rolls_embarked_infantry_as_land_then_naval_damage_for_its_escort() {
     let (r, i) = stock_rules();
     let mut state = opening();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let sea = (0..w.state().board().plot_count())
         .map(|n| PlotId::new(n as u32))
         .find(|&p| w.state().board().is_navigable_water(p))

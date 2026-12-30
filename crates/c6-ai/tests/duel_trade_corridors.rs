@@ -1,8 +1,9 @@
 //! Actual seed-one capital sites, with full reconnaissance before dispatch.
 use c6_core::{CityId, PlayerId, PlotId, RouteTier, UnitId, Yields};
 use c6_rules::{Leader, stock_rules};
+use c6_sim::WorldMut;
 use c6_sim::{Command, Simulator, UnitOrder, economy::trade, lifecycle, visibility};
-use c6_state::{DeltaLog, GameState, WorldMut};
+use c6_state::GameState;
 use c6_view::PlayerView;
 
 const ROME: PlayerId = PlayerId::new(0);
@@ -44,8 +45,8 @@ fn pair(a: PlayerId, b: PlayerId) -> (GameState, [(CityId, UnitId, PlotId); 2]) 
     )
     .snapshot();
     let (r, ids) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let ends = [a, b].map(|actor| {
         let p = w.state().players().get(actor).unwrap();
         let settler = *p
@@ -101,8 +102,8 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
         let mut sim = reload(&s);
         send(&mut sim, a, first, home);
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let mut path = w.state().trade_itinerary(dest, home).unwrap().to_vec();
         path.reverse();
         faster_rails(&mut w, &path);
@@ -140,7 +141,7 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
         let (market, prior): (trade::ForeignMarket, trade::ObservedItinerary) =
             bincode::deserialize(&saved).unwrap();
         let mut s = sim.snapshot();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         w.update_player_sight(b, |p, _, _| {
             p.visible.remove(center.index());
         });
@@ -174,8 +175,8 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
 fn hidden_reverse_edge_does_not_change_any_observed_terms() {
     let r = stock_rules().0;
     let (mut s, [(home, trader, _), (dest, _, _)]) = pair(ROME, AYUTTHAYA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut path = trade::prepare_route(r, w.state(), ROME, trader, dest)
         .unwrap()
         .path;
@@ -214,8 +215,8 @@ fn hidden_reverse_edge_does_not_change_any_observed_terms() {
 fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     let r = stock_rules().0;
     let (mut s, [(home, trader, _), (dest, _, center)]) = pair(ROME, AYUTTHAYA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.transfer_city(dest, ROME);
     w.edit_city(dest, |city| {
         city.trading_posts.insert(ROME.index());
@@ -234,7 +235,7 @@ fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     let mut sim = reload(w.state());
     send(&mut sim, ROME, trader, dest);
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_route_pillaged(path[1], true);
     reveal(&mut w, ROME);
     let current = trade::offer(r, w.state(), home, dest, &[]).unwrap();

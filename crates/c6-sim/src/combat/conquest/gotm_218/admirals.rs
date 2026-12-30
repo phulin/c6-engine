@@ -22,8 +22,8 @@ fn gotm_218_jong_credits_nelson_with_an_earlier_admirals_aura() {
     // the tie control put him one tile away and recycle an earlier slot.
     for tie in [false, true] {
         let mut state = world_for_pair();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         for plot in [2628, 2629, 2712, 2713] {
             w.set_terrain(p(plot), Terrain::Coast, false);
         }
@@ -92,8 +92,8 @@ fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
 
     let (r, ids) = stock_rules();
     let mut state = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [a, b] = [0, 1].map(PlayerId::new);
     let p = PlotId::new;
     w.set_turn(140);

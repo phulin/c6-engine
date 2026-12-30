@@ -10,7 +10,7 @@ use super::{
 use crate::SimRuntime;
 use c6_core::{BitMask64, BitSet, EntityId, HexGeometry, MovementPoints as Mp, PlayerId, PlotId};
 use c6_rules::{CompiledRules, Domain};
-use c6_state::{Delta, GameState};
+use c6_state::GameState;
 
 mod live;
 pub(crate) use live::LiveMap;
@@ -322,32 +322,8 @@ impl Navigation {
         Ok(())
     }
 
-    pub(crate) fn invalidate(&mut self, d: &Delta) {
-        if LiveMap::affected(d).is_some()
-            || matches!(
-                d,
-                Delta::FullRebuild
-                    | Delta::UnitChanged { .. }
-                    | Delta::UnitMoved { .. }
-                    | Delta::UnitRemoved { .. }
-                    | Delta::UnitSpawned { .. }
-                    | Delta::DiplomacyChanged { .. }
-                    | Delta::PlayerAdded { .. }
-                    | Delta::PlayerChanged { .. }
-                    | Delta::PlayerPoliciesChanged { .. }
-                    | Delta::PlayerResearchChanged { .. }
-                    | Delta::FogUpdated { .. }
-                    | Delta::AgeChanged { .. }
-                    | Delta::ReligionChanged { .. }
-                    | Delta::CityBuildingsChanged { .. }
-            )
-        {
-            self.layer.key = None;
-        }
-    }
-
     /// Start a batch on another snapshot. Regions carry their own identity.
-    pub(super) fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.layer.key = None;
     }
 

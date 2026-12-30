@@ -3,11 +3,10 @@
 use super::*;
 use crate::lifecycle;
 use c6_core::{PlotId, UnitId};
-use c6_state::DeltaLog;
 
 pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json::Value) {
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let id = |i| PlayerId::new(i as u32);
     let actor = id(0);
     w.set_turn(147);
@@ -191,8 +190,8 @@ fn payments(r: &CompiledRules, mut s: GameState, pair: &serde_json::Value) {
     use c6_state::diplomacy::{Deal, Terms};
     use c6_state::income::TICK;
     let ids = c6_rules::stock_rules().1;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let actor = PlayerId::new(0);
     w.set_active_player(actor);
     let graph = pair["graphs"]["TOTALGOLD"]

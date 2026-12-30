@@ -35,7 +35,7 @@ fn switch(sim: &Simulator, actor: PlayerId) -> Simulator {
     let mut state: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_active_player(actor);
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
@@ -68,8 +68,8 @@ fn agreements_recheck_balances_and_expire_without_a_second_lump_sum() {
     );
     assert!(sim.execute(A, Command::Deal(Accept { from: A })).is_err());
     let mut bad = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = bad.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = bad.world_mut(&mut context);
     w.set_active_player(B);
     w.player_mut(A).unwrap().set_gold(0);
     let mut stale = Simulator::from_snapshot(bad);
@@ -99,7 +99,7 @@ fn agreements_recheck_balances_and_expire_without_a_second_lump_sum() {
         5
     );
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     for turn in 2..=31 {
         w.set_turn(turn);
         deals::settle(&mut w, &mut Vec::new());
@@ -181,8 +181,8 @@ fn declarations_use_both_friends_and_the_alliance_recipient_as_sources() {
     use c6_state::intelligence::{Contact, Gossip, Source};
     let (sim, _) = partners();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for (p, source) in [(A, Source::Printing), (B, Source::Mission)] {
         w.set_met(C, p);
         w.edit_intelligence(|intel| {

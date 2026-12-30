@@ -1,8 +1,8 @@
-use super::{Delta, PlotId, WorldMut};
+use super::{PlotId, WorldMut};
 use crate::disasters::{River, Volcano};
 use c6_rules::Feature;
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     /// Restore the ordinary XP2 feature manager vector after loading plots.
     /// Both activity rolls and per-severity tickets use insertion order.
     /// Rows contain the plot, name presence and signed turn of activation.
@@ -101,12 +101,13 @@ impl WorldMut<'_> {
     pub fn decay_fallout(&mut self) -> Vec<c6_core::CityId> {
         let mut reopened = Vec::new();
         let turn = self.state.turn;
+        let mut expired = Vec::new();
         self.state.fallout.retain_mut(|(plot, until)| {
             *until -= 1;
             if *until > turn {
                 return true;
             }
-            self.deltas.push(Delta::PlotChanged { plot: *plot });
+            expired.push(*plot);
             if let Some(city) = self.state.board.city_owner(*plot)
                 && !reopened.contains(&city)
             {
@@ -114,6 +115,9 @@ impl WorldMut<'_> {
             }
             false
         });
+        for p in expired {
+            self.plot_changed(p, true);
+        }
         reopened
     }
 
@@ -132,7 +136,7 @@ impl WorldMut<'_> {
             .partition_point(|f| f.plot.index() < plot.index());
         let end = start + board.floodplain_rivers(plot).len();
         board.floodplains.splice(start..end, [record]);
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.plot_changed(plot, true);
     }
 
     /// Record one river segment without changing the primary assignment at a confluence.
@@ -158,7 +162,7 @@ impl WorldMut<'_> {
                 .floodplains
                 .insert(end, crate::board::Floodplain { plot, river, edges });
         }
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.plot_changed(plot, true);
     }
 
     pub fn add_river_bank(&mut self, plot: PlotId, river: u32) {
@@ -179,7 +183,6 @@ impl WorldMut<'_> {
             });
         if !rivers[idx].banks.contains(&plot) {
             rivers[idx].banks.push(plot);
-            self.deltas.push(Delta::ClimateChanged);
         }
     }
 
@@ -207,7 +210,6 @@ impl WorldMut<'_> {
             }
         }
         if draws > 0 {
-            self.deltas.push(Delta::ClimateChanged);
             let stream = self.gameplay_rng();
             for _ in 0..draws {
                 stream.advance();
@@ -245,11 +247,10 @@ impl WorldMut<'_> {
         } else {
             return;
         }
-        self.deltas.push(Delta::ClimateChanged);
     }
 
     pub fn add_fertility(&mut self, plot: PlotId, delta: c6_core::Yields) {
         self.state.climate.disasters.add_fertility(plot, delta);
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.plot_changed(plot, true);
     }
 }

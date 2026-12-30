@@ -1,4 +1,4 @@
-use super::{Delta, PlayerId, WorldMut};
+use super::{PlayerId, Report, WorldMut};
 use crate::diplomacy::WarCause;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -8,7 +8,7 @@ pub enum TeamSetupError {
     AlreadyStarted,
 }
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     /// Envoy counts change before UpdateSuzerain resolves inherited wars.
     /// Keep the old grant through peace, then no grant during declarations.
     /// War listeners can trigger another city's transition in this scope.
@@ -44,11 +44,7 @@ impl WorldMut<'_> {
         if self.state.diplomacy.get(donor, viewer).sight_blockers != 0 {
             return;
         }
-        self.deltas.push(Delta::SharedSightChanged {
-            donor,
-            viewer,
-            added,
-        });
+        S::share(self, donor, viewer, added, false);
     }
 
     pub(super) fn alliance_sight(
@@ -69,13 +65,7 @@ impl WorldMut<'_> {
                     .is_some_and(|p| p.kind == crate::PlayerKind::Major)
                     && self.state.diplomacy.get(donor, viewer).sight_blockers == 0
                 {
-                    self.deltas.push(Delta::AllianceSightChanged {
-                        donor,
-                        viewer,
-                        blocker: false,
-                        before,
-                        after,
-                    });
+                    S::alliance(self, donor, viewer, before, after, false);
                 }
             }
         }
@@ -93,7 +83,9 @@ impl WorldMut<'_> {
             .expect("renewal requires an active alliance");
         deal.expires = expires;
         self.declaration(a, b, false, true);
-        self.deltas.push(Delta::DiplomacyChanged { a, b });
+        self.state.waypoints.clear();
+        self.systems.invalidate_navigation();
+        self.systems.output().diplomacy_changed(a, b);
     }
 
     /// Set all major team assignments together, after generating starts
@@ -122,15 +114,16 @@ impl WorldMut<'_> {
         }
         for (i, &id) in ids.iter().enumerate() {
             self.state.players.get_mut(id).unwrap().team = teams[i];
-            self.deltas.push(Delta::PlayerChanged { player: id });
+            self.systems.invalidate_navigation();
             for (j, &other) in ids[..i].iter().enumerate() {
                 if teams[i] == teams[j] {
                     self.state
                         .diplomacy
                         .permanent_alliance(id, other, self.state.turn);
                     self.declaration(id, other, true, false);
-                    self.deltas
-                        .push(Delta::DiplomacyChanged { a: id, b: other });
+                    self.state.waypoints.clear();
+                    self.systems.invalidate_navigation();
+                    self.systems.output().diplomacy_changed(id, other);
                 }
             }
         }
@@ -148,7 +141,6 @@ impl WorldMut<'_> {
         } else {
             sessions.push(meeting);
         }
-        self.deltas.push(Delta::DiplomaticOpinionChanged { a, b });
     }
 
     /// Close unanswered statements in both directions. Closing does not
@@ -194,10 +186,7 @@ impl WorldMut<'_> {
             if !close(m) {
                 return true;
             }
-            self.deltas.push(Delta::DiplomaticOpinionChanged {
-                a: m.human,
-                b: m.computer,
-            });
+
             false
         });
     }
@@ -210,7 +199,9 @@ impl WorldMut<'_> {
     ) {
         if self.state.diplomacy.get(a, b).representation != value {
             self.state.diplomacy.set_representation(a, b, value);
-            self.deltas.push(Delta::DiplomacyChanged { a, b });
+            self.state.waypoints.clear();
+            self.systems.invalidate_navigation();
+            self.systems.output().diplomacy_changed(a, b);
         }
     }
     pub fn set_promise(
@@ -221,7 +212,6 @@ impl WorldMut<'_> {
         status: crate::diplomacy::PromiseStatus,
     ) {
         self.state.diplomacy.set_promise(a, b, kind, status);
-        self.deltas.push(Delta::DiplomaticOpinionChanged { a, b });
     }
     pub fn set_diplomatic_history(
         &mut self,
@@ -240,15 +230,9 @@ impl WorldMut<'_> {
                 let other = PlayerId::new(i as u32);
                 let d = &mut self.state.diplomacy;
                 let active = d.get(other, b).history.denounced_on.is_some();
-                let old = d.opinion(b, other, Denounced);
                 d.requirement(b, other, Denounced, active);
-                if other != a && old != d.opinion(b, other, Denounced) {
-                    self.deltas
-                        .push(Delta::DiplomaticOpinionChanged { a: b, b: other });
-                }
             }
         }
-        self.deltas.push(Delta::DiplomaticOpinionChanged { a, b });
     }
 
     pub fn set_occupation_claim(&mut self, owner: PlayerId, prior: PlayerId, value: bool) {
@@ -263,8 +247,6 @@ impl WorldMut<'_> {
             self.state
                 .diplomacy
                 .set_occupation_claim(owner, prior, value);
-            self.deltas
-                .push(Delta::DiplomaticOpinionChanged { a: owner, b: prior });
         }
     }
 
@@ -280,7 +262,11 @@ impl WorldMut<'_> {
     }
 
     pub fn report_patronage_war(&mut self, a: PlayerId, b: PlayerId, declared: bool) {
-        self.deltas.push(Delta::PatronageWar { a, b, declared });
+        self.systems
+            .output()
+            .reports
+            .progress
+            .push(Report::PatronageWar { a, b, declared });
     }
 
     pub fn set_war(&mut self, a: PlayerId, b: PlayerId, at_war: bool) {
@@ -309,10 +295,9 @@ impl WorldMut<'_> {
                 turns,
                 minor && p.alive && p.kind == crate::PlayerKind::Major,
             );
-            self.deltas.push(Delta::DiplomacyChanged {
-                a: other,
-                b: defeated,
-            });
+            self.state.waypoints.clear();
+            self.systems.invalidate_navigation();
+            self.systems.output().diplomacy_changed(other, defeated);
         }
     }
 
@@ -320,7 +305,7 @@ impl WorldMut<'_> {
     // caller's once. Peace removes counts in the order of the peace
     // request. A defeat reset has no living pair and leaves both intact.
     fn war_sight(&mut self, a: PlayerId, b: PlayerId, add: bool) {
-        use crate::delta::AllianceSight;
+        use crate::reports::AllianceSight;
         if a == b
             || ![a, b]
                 .into_iter()
@@ -346,13 +331,14 @@ impl WorldMut<'_> {
                     .sight(self.state.game_speed())
             };
             if link != AllianceSight::None {
-                self.deltas.push(Delta::AllianceSightChanged {
+                S::alliance(
+                    self,
                     donor,
                     viewer,
-                    blocker: true,
-                    before: if add { link } else { AllianceSight::None },
-                    after: if add { AllianceSight::None } else { link },
-                });
+                    if add { link } else { AllianceSight::None },
+                    if add { AllianceSight::None } else { link },
+                    true,
+                );
             }
         }
     }
@@ -377,7 +363,9 @@ impl WorldMut<'_> {
         {
             self.state.diplomacy.set_influence_blocked(a, b, false);
         }
-        self.deltas.push(Delta::DiplomacyChanged { a, b });
+        self.state.waypoints.clear();
+        self.systems.invalidate_navigation();
+        self.systems.output().diplomacy_changed(a, b);
     }
 
     pub fn begin_war(&mut self, a: PlayerId, b: PlayerId, cause: WarCause) {
@@ -433,6 +421,8 @@ impl WorldMut<'_> {
         self.state
             .diplomacy
             .set_war(a, b, Some(cause), self.state.turn, 0);
-        self.deltas.push(Delta::DiplomacyChanged { a, b });
+        self.state.waypoints.clear();
+        self.systems.invalidate_navigation();
+        self.systems.output().diplomacy_changed(a, b);
     }
 }

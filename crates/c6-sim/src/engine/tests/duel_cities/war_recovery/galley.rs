@@ -25,8 +25,8 @@ fn native_galley_hits_and_rome_repairs_after_barbarians() {
     let plot = PlotId::new(741);
     for (turn, from, calls, retaliation, hit) in [(9, 785, 1320, 18, 34), (20, 742, 1662, 25, 37)] {
         let mut s = start.clone();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let p = w.state().players().get(ROME).unwrap();
         let (settler, warrior) = (p.units[0], p.units[1]);
         let site = lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();

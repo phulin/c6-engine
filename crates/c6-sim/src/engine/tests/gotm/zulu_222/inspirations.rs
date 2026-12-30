@@ -14,8 +14,8 @@ fn participants() -> (GameState, [PlayerId; 6]) {
         Board::new(10, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let ids = std::array::from_fn(|index| {
         let kind = if index < 2 {
             PlayerKind::Major
@@ -41,8 +41,8 @@ fn participants() -> (GameState, [PlayerId; 6]) {
 fn major_and_following_minor_attack_one_city_state() {
     let (_, i) = stock_rules();
     let (mut s, [major, _, follower, target, _, _]) = participants();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(58);
     w.set_world_era(Era::Classical);
     w.set_met(major, follower);
@@ -66,8 +66,8 @@ fn major_and_following_minor_attack_one_city_state() {
 fn minor_progress() -> [i32; 2] {
     let (r, i) = stock_rules();
     let (mut s, [patron, opponent, minor, a, b, c]) = participants();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Industrial);
     w.set_turn(188);
     w.set_met(patron, minor);
@@ -183,8 +183,8 @@ fn gotm_222_inspirations() {
     }
     let (r, _) = stock_rules();
     let (mut s, [actor, ..]) = participants();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Modern);
     for (key, ticks) in saved["progress_q8"].as_object().unwrap() {
         let d = r

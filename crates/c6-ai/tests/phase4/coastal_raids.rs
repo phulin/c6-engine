@@ -413,9 +413,7 @@ fn a_late_arriving_low_id_waits_behind_support_on_the_shore_even_after_reload() 
     assert!(builder < support);
     let mut state = sim.snapshot();
     let mut rt = SimRuntime::rebuild(&state);
-    let mut deltas = DeltaLog::new();
-    state.world_mut(&mut deltas).move_unit(builder, plot(9));
-    rt.sync_spatial(stock_rules().0, &state, &mut deltas);
+    state.world_mut(&mut rt).move_unit(builder, plot(9));
     rt.verify_matches_rebuild(&state).unwrap();
     assert_eq!(rt.units_at(plot(9)).collect::<Vec<_>>(), [support, builder]);
     let wire = bincode::serialize(&state).unwrap();
@@ -482,7 +480,7 @@ fn annexation_reassigns_the_improvement_then_conquest_preserves_pillage_and_raze
     )
     .unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     assert_eq!(w.state().board().improvement_owner(plot(4)), Some(A));
     assert!(!w.state().board().is_improvement_pillaged(plot(4)));

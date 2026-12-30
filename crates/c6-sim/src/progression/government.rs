@@ -1,11 +1,12 @@
 //! Government changes, restored policy slots and the anarchy interval.
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{GovernmentKind, PlayerId, PolicyKind};
 use c6_rules::{CompiledRules, PolicySlotKind as Slot};
-use c6_state::delta::GovernmentEvent;
-use c6_state::{Anarchy, GameState, GovernmentReview, Player, PolicyPlacement, WorldMut};
+use c6_state::reports::GovernmentEvent;
+use c6_state::{Anarchy, GameState, GovernmentReview, Player, PolicyPlacement};
 mod positions;
-pub(crate) use positions::{Loadout, PolicyChange, prepare};
+pub(crate) use positions::{Loadout, prepare};
 pub use positions::{placements, validate_policies};
 
 pub fn policy_available(
@@ -76,7 +77,7 @@ pub(crate) fn retract_policy_modifiers(
         }
         let mut ctx = crate::modifiers::EvalContext::for_player(actor);
         for unit in &r.units {
-            ctx.target_unit_kind = Some(unit.kind);
+            ctx.unit.target = Some(unit.kind);
             if crate::modifiers::predicate_matches(r, w.state(), &ctx, &row.predicate) {
                 w.player_mut(actor)
                     .unwrap()

@@ -3,6 +3,7 @@
 //! teams. Within each team forced retreats precede individual recovery.
 use super::*;
 use crate::npc::{NpcOperation, homeland};
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc) struct Pass {
@@ -535,7 +536,7 @@ impl MinorSeat {
                 goal,
                 retain,
             )?;
-            movement(v, u, q.ordered_route(unit, to)?)
+            movement(v, u, q.ordered(unit, to, MovePolicy::MOVE, None)?)
         };
         let mut cmd = None;
         if action == Action::Retreat {
@@ -599,7 +600,9 @@ impl MinorSeat {
                                     Some(home),
                                     false,
                                 )
-                                .and_then(|to| movement(v, u, q.ordered_route(unit, to)?));
+                                .and_then(|to| {
+                                    movement(v, u, q.ordered(unit, to, MovePolicy::MOVE, None)?)
+                                });
                             }
                         }
                     }
@@ -615,7 +618,9 @@ impl MinorSeat {
                     if danger || owner.is_some_and(|p| v.is_at_war(p)) {
                         let power = targets.influence.get(&mut q);
                         cmd = workers::safest_plot(v, u, self.activation.stops(u.id), power, &[])
-                            .and_then(|to| movement(v, u, q.ordered_route(unit, to)?));
+                            .and_then(|to| {
+                                movement(v, u, q.ordered(unit, to, MovePolicy::MOVE, None)?)
+                            });
                     }
                 }
                 Action::Rest => {

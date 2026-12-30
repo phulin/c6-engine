@@ -4,6 +4,7 @@ pub mod actions;
 pub(crate) mod military;
 mod pool;
 use super::ages::Recruitment;
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{PlayerId, PlotId, UnitId};
@@ -12,7 +13,7 @@ use c6_rules::{
     great_people::IndividualId,
 };
 use c6_state::{
-    GameState, PlayerKind, StandingOrder, Unit, WorldMut,
+    GameState, PlayerKind, StandingOrder, Unit,
     great_people::Offer,
     income::{CENT, TICK},
 };
@@ -336,11 +337,7 @@ pub(crate) fn project_points(
     settlement.credit(rules, w, actor, class, i64::from(points) * CENT);
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Currency {
-    Gold,
-    Faith,
-}
+pub use crate::economy::Currency;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Order {

@@ -113,7 +113,7 @@ pub(crate) fn grant_at_origin(
             rules, world, owner, false,
         ));
         let mut ctx = EvalContext::for_player(owner);
-        ctx.target_unit_kind = Some(kind);
+        ctx.unit.target = Some(kind);
         if promotion
             || modifiers::has_flag(
                 rules,
@@ -160,7 +160,7 @@ pub(crate) fn grant_at_origin(
         super::trained_builder_bonus(rules, world.state(), &ctx).max(0) as u8
     } else if def.flags.engineer {
         let mut ctx = EvalContext::for_city(owner, city_id);
-        ctx.target_unit_kind = Some(kind);
+        ctx.unit.target = Some(kind);
         modifiers::sum_i32(
             rules,
             world.state(),
@@ -358,7 +358,7 @@ fn spread_bonus(
         return 0;
     }
     let mut ctx = EvalContext::for_city(city.owner, city.id);
-    ctx.target_unit_kind = Some(def.kind);
+    ctx.unit.target = Some(def.kind);
     [TargetKind::Player, TargetKind::City]
         .into_iter()
         .map(|target| modifiers::sum_i32(r, s, target, Channel::SpreadCharges, &ctx))

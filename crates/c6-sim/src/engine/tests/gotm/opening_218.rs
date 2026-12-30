@@ -23,8 +23,8 @@ fn gotm_218_opening_through_foreign_trade() {
     });
     let r = &rules;
     let mut state = opening(&pair, Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let a = PlayerId::new(0);
     let p = PlotId::new;
     let capital = &pair["cities"][0];
@@ -148,8 +148,7 @@ fn gotm_218_opening_through_foreign_trade() {
         let mut owner = w.player_mut(a).unwrap();
         owner.set_faith_precise(owner.faith_precise() + b.total.faith * 25);
         economy::allocate_luxuries(r, &mut w, a);
-        let rt = SimRuntime::rebuild(w.state());
-        let completed = economy::settle_city_activation(r, &mut w, &rt, city);
+        let completed = economy::settle_city_activation(r, &mut w, city);
         assert_eq!(
             completed,
             match t {
@@ -163,8 +162,7 @@ fn gotm_218_opening_through_foreign_trade() {
             "T{t}"
         );
         if let Some(id) = second_city {
-            let rt = SimRuntime::rebuild(w.state());
-            economy::settle_city_activation(r, &mut w, &rt, id);
+            economy::settle_city_activation(r, &mut w, id);
         }
         dark::capacity(r, &mut w, t);
         match t {
@@ -548,8 +546,7 @@ fn gotm_218_opening_through_foreign_trade() {
         }
 
         if (69..=74).contains(&t) {
-            let rt = SimRuntime::rebuild(w.state());
-            assert_eq!(economy::settle_city_activation(r, &mut w, &rt, city), None);
+            assert_eq!(economy::settle_city_activation(r, &mut w, city), None);
             let lighthouse = ProductionItem::Building(i.lighthouse);
             let before = w
                 .state()
@@ -559,19 +556,13 @@ fn gotm_218_opening_through_foreign_trade() {
                 .active_order()
                 .copied();
             assert_eq!(
-                economy::settle_city_activation(r, &mut w, &rt, second),
+                economy::settle_city_activation(r, &mut w, second),
                 (t == 70).then_some(lighthouse),
                 "T{t} {before:?}"
             );
             if t == 71 {
                 domestic::check(r, i, w.state().clone(), &towns, trader.unwrap(), &pair);
-                economy::complete_item(
-                    r,
-                    &mut w,
-                    &rt,
-                    city,
-                    ProductionItem::Building(i.water_mill),
-                );
+                economy::complete_item(r, &mut w, city, ProductionItem::Building(i.water_mill));
             }
             if t == 74 {
                 assert_eq!(
@@ -581,9 +572,8 @@ fn gotm_218_opening_through_foreign_trade() {
             }
         }
         if (69..=71).contains(&t) {
-            let rt = SimRuntime::rebuild(w.state());
             for &id in &towns[2..] {
-                assert_eq!(economy::settle_city_activation(r, &mut w, &rt, id), None);
+                assert_eq!(economy::settle_city_activation(r, &mut w, id), None);
             }
         }
 
@@ -779,8 +769,7 @@ fn gotm_218_opening_through_foreign_trade() {
                 progression::grant_civic(r, &mut w, a, i.c_defensive_tactics);
             }
             64 => {
-                let rt = SimRuntime::rebuild(w.state());
-                economy::grant_building(r, &mut w, &rt, towns[3], i.monument);
+                economy::grant_building(r, &mut w, towns[3], i.monument);
             }
             66 => {
                 let player = w.state().players().get(a).unwrap();
@@ -789,14 +778,7 @@ fn gotm_218_opening_through_foreign_trade() {
                 assert_eq!(w.state().suzerain(bologna), Some(a));
             }
             73 => {
-                let rt = SimRuntime::rebuild(w.state());
-                economy::complete_item(
-                    r,
-                    &mut w,
-                    &rt,
-                    city,
-                    ProductionItem::Building(i.lighthouse),
-                );
+                economy::complete_item(r, &mut w, city, ProductionItem::Building(i.lighthouse));
             }
             _ => {}
         }
@@ -903,8 +885,7 @@ fn gotm_218_opening_through_foreign_trade() {
                 .find(|b| b.key.eq_ignore_ascii_case(key))
                 .unwrap()
                 .kind;
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, &mut w, &rt, city, ProductionItem::Building(building));
+            economy::complete_item(r, &mut w, city, ProductionItem::Building(building));
         }
         events.clear();
         crate::engine::turn::income::report_progress(&mut w, &mut events);

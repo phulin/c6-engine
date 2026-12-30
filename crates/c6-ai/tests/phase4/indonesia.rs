@@ -22,11 +22,9 @@ fn indonesia(w: &mut WorldMut<'_>) {
     p.unique_units_mut().insert(unit("indonesian_jong").index());
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         stock_rules().0,
         w,
-        &rt,
         city,
         c6_state::ProductionItem::District {
             kind,
@@ -79,7 +77,7 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
                 .faith,
             y.faith
         );
-        ctx.plot = Some(plot(4));
+        ctx.plot.id = Some(plot(4));
         assert_eq!(
             sum_yields(
                 r,
@@ -92,7 +90,7 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
         );
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
             .set_leader(None);
@@ -113,8 +111,8 @@ fn exalted_goddess_counts_each_coastal_center_once_and_excludes_deep_water() {
         found(w, A, 3)
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let faith = |s: &GameState| {
         let center = s.board().district(plot(3)).unwrap();
         (
@@ -149,8 +147,7 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
             economy::can_build_improvement(r, w.state(), A, builder, ids.kampung).is_ok()
         };
         w.set_resource(plot(5), ids.fish);
-        let mut rt = SimRuntime::rebuild(w.state());
-        c6_sim::visibility::refresh_all(r, w, &mut rt);
+        c6_sim::visibility::refresh_all(r, w);
         assert!(!legal(w));
         w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
         assert!(legal(w));
@@ -187,8 +184,8 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
     assert_eq!(tourism(sim.state()), original);
     assert_eq!(economy::city_housing(r, sim.state(), city), housing + 1);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut p = w.player_mut(A).unwrap();
     p.insert_tech(ids.flight);
     p.insert_tech(
@@ -568,8 +565,8 @@ fn jong_promotion_notice_is_private_ordered_and_dismissible() {
             .is_none()
     );
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.remove_unit(second);
     assert!(w.state().promotion_notice(A).eq([first]));
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -577,7 +574,7 @@ fn jong_promotion_notice_is_private_ordered_and_dismissible() {
     sim.execute(A, dismiss.clone()).unwrap();
     assert!(sim.validate(A, &dismiss).is_err());
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.check_promotion_notification(first);
     assert!(w.state().promotion_notice(A).next().is_none());
     assert!(w.state().units().get(first).unwrap().can_promote());
@@ -619,8 +616,8 @@ fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
         (old, spawn(w, A, jong, 5))
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     assert!(w.state().promotion_notice(A).eq([old]));
     let plan = economy::actions::prepare_upgrade(r, w.state(), A, old).unwrap();
     assert_eq!(plan.next_kind, jong);
@@ -640,7 +637,7 @@ fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
     )
     .unwrap();
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     assert!(w.state().promotion_notice(A).next().is_none());
     w.check_promotion_notification(new);
     assert!(w.state().promotion_notice(A).eq([new]));

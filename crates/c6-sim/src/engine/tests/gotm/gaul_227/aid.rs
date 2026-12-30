@@ -12,8 +12,8 @@ fn gotm_227_simultaneous_aid_awards() {
         serde_json::json!([[7, 186, [6], []], [0, 186, [6], [7]]])
     );
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let canada = PlayerId::new(6);
     let other = PlayerId::new(7);
     w.player_mut(canada)
@@ -102,8 +102,8 @@ fn faces_of_peace_uses_emergency_owner_and_live_tourism() {
         Board::new(9, 9, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let id = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -125,11 +125,9 @@ fn faces_of_peace_uses_emergency_owner_and_live_tourism() {
         PlotId::new(40),
         String::new(),
     );
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.campus,
@@ -178,8 +176,8 @@ fn gotm_227_congress_receipts_and_activation_totals() {
     let accounts = pair["favor_accounts"].as_array().unwrap();
     let (r, _) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(210);
     w.edit_congress(|c| {
         c.agenda = vec![

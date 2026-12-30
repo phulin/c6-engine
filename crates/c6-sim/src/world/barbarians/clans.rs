@@ -1,12 +1,13 @@
 //! Barbarian Clans activation and conversion.
 pub(super) mod live;
+use crate::WorldMut;
 use crate::{
     lifecycle,
     movement::{ownership, placement},
 };
 use c6_core::{EntityId, GovernmentKind, PlayerId, TribeId};
 use c6_rules::{CompiledRules, StockIds};
-use c6_state::{Player, PlayerKind, WorldMut};
+use c6_state::{Player, PlayerKind};
 
 // XP2 refreshes all records on tribe creation, city founding and post-load.
 // Retirement alone does not stop a later payment contributing to conversion.
@@ -177,14 +178,14 @@ mod tests {
         barbarians::{TribeKind, TribeName},
         stock_rules,
     };
-    use c6_state::{Clan, DeltaLog};
+    use c6_state::Clan;
 
     #[test]
     fn progress_roll_boundary_invalid_sites_and_last_slot() {
         let (r, i) = stock_rules();
         let mut s = setup();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let id = w
             .start_tribe(
                 CAMP,
@@ -276,8 +277,8 @@ mod tests {
     fn foreign_occupants_leave_before_conversion_and_cannot_claim_clearance() {
         let (r, i) = stock_rules();
         let mut s = setup();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let major = PlayerId::new(1);
         let id = w
             .start_tribe(
@@ -313,8 +314,8 @@ mod tests {
     fn conversion_recomputes_personal_era_without_changing_standard_minor_starts() {
         let (r, i) = stock_rules();
         let mut s = setup();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_world_era(c6_rules::Era::Modern);
         let mut regular = Player::new(
             PlayerId::NONE,

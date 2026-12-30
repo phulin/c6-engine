@@ -104,12 +104,7 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
     use ModifierOp::*;
     use Predicate::*;
     use TargetKind::*;
-    let effect = |target, channel, predicate, op| ModifierDef {
-        target,
-        channel,
-        predicate,
-        op,
-    };
+    let effect = ModifierDef::new;
     let city = |ch, pred, n| effect(City, ch, pred, crate::Channel::scalar(ch, n));
     let building = |key: &str| HasBuilding(r.buildings.iter().find(|b| b.key == key).unwrap().kind);
     let improvement =

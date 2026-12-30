@@ -41,12 +41,7 @@ pub(crate) fn populate(
         ModifierDef, ModifierOp::*, Predicate::*, TargetKind::*, Terrain as T, UnitClass as U,
     };
     use c6_core::Yields as Y;
-    let effect = |target, channel, predicate, op| ModifierDef {
-        target,
-        channel,
-        predicate,
-        op,
-    };
+    let effect = ModifierDef::new;
     let player = |channel, n| effect(Player, channel, Always, crate::Channel::scalar(channel, n));
     let combat = |p, n| effect(Combat, CombatStrength, p, Add(n));
     let city = |channel, p, n| effect(City, channel, p, crate::Channel::scalar(channel, n));

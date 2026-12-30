@@ -47,8 +47,8 @@ fn reported(w: &mut WorldMut<'_>, n: usize) -> Vec<c6_core::UnitId> {
 }
 fn setup() -> GameState {
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_met(ROME, CHINA);
     w.set_turn(10);
     w.player_mut(ROME)
@@ -101,8 +101,8 @@ fn answer(w: &mut WorldMut<'_>, accept: bool) {
 #[test]
 fn observed_support_counts_civilians_do_not_and_hidden_movement_uses_last_plot() {
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let (r, i) = stock_rules();
     let ids = reported(&mut w, 6);
     let plot = w.state().units().get(ids[0]).unwrap().plot;
@@ -118,7 +118,7 @@ fn observed_support_counts_civilians_do_not_and_hidden_movement_uses_last_plot()
         w.observe_armies(CHINA, &[], true);
     }
     let mut copy = reload(&w);
-    let mut w = copy.world_mut(&mut log);
+    let mut w = copy.world_mut(&mut context);
     assert_eq!(start(&mut w, 12).len(), 1);
     w.observe_armies(CHINA, &[], true);
     w.observe_armies(CHINA, &[ids[4], ids[5], civilian], false);
@@ -138,8 +138,8 @@ fn observed_support_counts_civilians_do_not_and_hidden_movement_uses_last_plot()
 #[test]
 fn five_turn_allowance_delayed_breach_no_grievances_or_retribution() {
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     request(&mut w);
     let mut sim = Simulator::from_snapshot(reload(&w)).with_runtime_verification(true);
     let cmd = Command::Diplomacy(DiplomacyOrder::AnswerPromise {
@@ -150,12 +150,12 @@ fn five_turn_allowance_delayed_breach_no_grievances_or_retribution() {
     sim.execute(ROME, cmd.clone()).unwrap();
     assert!(sim.execute(ROME, cmd).is_err());
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     start(&mut w, 15);
     assert!(tick(&mut w).is_empty());
     start(&mut w, 16);
     let mut state = reload(&w);
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     assert_eq!(
         tick(&mut w),
         [GameEvent::PromiseBroken {
@@ -185,8 +185,8 @@ fn five_turn_allowance_delayed_breach_no_grievances_or_retribution() {
 fn withdrawal_and_ignore_use_distinct_opinions_and_expire_on_owner_turn() {
     for accepted in [false, true] {
         let mut state = setup();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         request(&mut w);
         answer(&mut w, accepted);
         assert_eq!(score(&w, NoPledge), 0);
@@ -225,8 +225,8 @@ fn withdrawal_and_ignore_use_distinct_opinions_and_expire_on_owner_turn() {
 fn war_breaks_only_the_declarers_pledge_even_on_the_day_it_was_made() {
     for (a, b) in [(ROME, CHINA), (CHINA, ROME)] {
         let mut state = setup();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         request(&mut w);
         answer(&mut w, true);
         w.begin_war(a, b, WarCause::Surprise);
@@ -244,8 +244,8 @@ fn war_breaks_only_the_declarers_pledge_even_on_the_day_it_was_made() {
 fn busy_pair_drops_message_and_still_throttles_for_twenty_turns() {
     for t in [30, 31] {
         let mut state = setup();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let ids = reported(&mut w, 3);
         w.set_first_meeting(FirstMeeting {
             human: ROME,
@@ -274,8 +274,8 @@ fn busy_pair_drops_message_and_still_throttles_for_twenty_turns() {
 fn human_observer_and_recent_liberator_do_not_send_warnings() {
     for human in [true, false] {
         let mut state = setup();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         reported(&mut w, 3);
         if human {
             w.player_mut(CHINA)
@@ -294,8 +294,8 @@ fn human_observer_and_recent_liberator_do_not_send_warnings() {
 fn government_requirement_changes_on_contact_and_enactment_for_both_sides() {
     let (r, i) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(CHINA).unwrap().set_government(i.communism);
     w.player_mut(ROME).unwrap().set_government(i.oligarchy);
     progression::boosts::met(r, &mut w, ROME, CHINA);
@@ -320,8 +320,8 @@ fn government_requirement_changes_on_contact_and_enactment_for_both_sides() {
 fn ally_check_tracks_the_subject_activation_while_war_ends_the_modifier_immediately() {
     use c6_state::diplomacy::{Deal, Terms};
     let mut s = setup();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     reported(&mut w, 3);
     w.add_deal(Deal {
         from: ROME,
@@ -354,8 +354,8 @@ fn ally_check_tracks_the_subject_activation_while_war_ends_the_modifier_immediat
 fn different_governments_do_not_reapply_until_the_equality_requirement_changes() {
     let (r, ids) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(CHINA).unwrap().set_government(ids.autocracy);
     w.player_mut(ROME).unwrap().set_government(ids.oligarchy);
     progression::boosts::met(r, &mut w, CHINA, ROME);
@@ -386,8 +386,8 @@ fn border_signal_follows_first_contact_and_respects_an_open_offer() {
     use c6_state::diplomacy::{DiplomaticMission::Delegation, Representation};
     for meeting in [true, false] {
         let mut state = duel();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.player_mut(ROME)
             .unwrap()
             .set_human_difficulty(Some(Difficulty::Prince));
@@ -426,13 +426,13 @@ fn border_signal_follows_first_contact_and_respects_an_open_offer() {
 fn forced_war_does_not_break_an_accepted_border_pledge() {
     for cause in [WarCause::Emergency, WarCause::DefensivePact] {
         let mut state = setup();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         request(&mut w);
         answer(&mut w, true);
         w.begin_war(ROME, CHINA, cause);
         let mut state = reload(&w);
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         assert!(tick(&mut w).is_empty());
         assert_eq!(score(&w, BrokenPledge), 0);
         w.set_turn(40);

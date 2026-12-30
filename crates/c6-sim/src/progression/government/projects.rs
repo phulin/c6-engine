@@ -1,9 +1,10 @@
 //! BuildQueue and city growth add each signed change in Q8.
 //! Reconstruct active bonuses normally and keep only the uncancelled ticks.
+use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use c6_core::{BuildingKind, CityId, PlayerId};
 use c6_rules::{Channel, CompiledRules, ModifierDef, ModifierOp, ModifierSource, TargetKind};
-use c6_state::{GameState, WorldMut};
+use c6_state::GameState;
 
 fn remainder(row: &ModifierDef) -> i32 {
     let ModifierOp::AddPercent(percent) = row.op else {

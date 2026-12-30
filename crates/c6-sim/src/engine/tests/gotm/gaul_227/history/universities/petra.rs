@@ -14,8 +14,7 @@ fn moment<'a>(pair: &'a Value, t: u32, key: &str) -> &'a Value {
 }
 
 fn finish(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(stock_rules().0, w, &rt, city, item);
+    economy::complete_item(stock_rules().0, w, city, item);
 }
 
 fn wonder(pair: &Value, w: &mut WorldMut<'_>, city: CityId, n: usize, t: u32, site: u32) {
@@ -68,8 +67,7 @@ fn grants_credit(w: &mut WorldMut<'_>, city: CityId) {
     // Industrialization adds one to each of the five worked Mines.
     opening.production_q8 = 31 * 256 * 110 / 100;
     opening.overflow_cap_q8 = opening.production_q8;
-    let rt = SimRuntime::rebuild(w.state());
-    economy::settle_opening(r, w, &rt, city, opening).unwrap();
+    economy::settle_opening(r, w, city, opening).unwrap();
     w.edit_city(city, |c| c.worked_plots = jobs);
 }
 

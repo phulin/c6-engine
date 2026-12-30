@@ -1,4 +1,5 @@
-use crate::engine::{CommandError, GameEvent, Simulator};
+use crate::engine::dispatch::Dispatch;
+use crate::engine::{CommandError, Simulator};
 use crate::progression;
 use c6_core::{PlayerId, PlotId, UnitId};
 use serde::{Deserialize, Serialize};
@@ -12,18 +13,10 @@ pub enum CultureOrder {
     ChooseArtifactPlayer { player: PlayerId },
 }
 
-pub(in crate::engine) enum Plan {
-    CreatePark(UnitId, c6_state::works::Park),
-    NameBand(UnitId, String),
-    PerformConcert(crate::progression::concerts::Concert),
-    ExtractArtifact(UnitId, c6_state::archaeology::Record),
-    ChooseArtifactPlayer(PlayerId),
-}
-
 impl Simulator {
     pub(super) fn name_unit(&mut self, actor: PlayerId, unit: UnitId, name: String) {
         let kind = self.state.units().get(unit).unwrap().kind;
-        let mut w = self.state.world_mut(&mut self.deltas);
+        let mut w = self.state.world_mut(&mut self.runtime);
         if self.rules.unit(kind).promotion_class == c6_rules::UnitClass::RockBand {
             w.player_mut(actor)
                 .unwrap()
@@ -42,79 +35,51 @@ impl Simulator {
             w.name_veteran(unit, name);
         }
     }
+}
 
-    pub(in crate::engine) fn prepare_culture(
-        &self,
+impl Dispatch<'_> {
+    pub(in crate::engine) fn culture(
+        self,
         actor: PlayerId,
         command: &CultureOrder,
-    ) -> Result<Plan, CommandError> {
-        match command {
-            CultureOrder::NameBand { unit, name } => {
-                if !progression::concerts::can_name(&self.rules, &self.state, actor, *unit)
-                    || name.trim().is_empty()
-                {
-                    return Err(CommandError::Rule("cannot name this band".into()));
+    ) -> Result<(), CommandError> {
+        let sim = self.sim();
+        let (r, s) = (sim.rules(), &sim.state);
+        match *command {
+            CultureOrder::NameBand { unit, ref name } => {
+                if !progression::concerts::can_name(r, s, actor, unit) || name.trim().is_empty() {
+                    return Err("cannot name this band".into());
                 }
-                Ok(Plan::NameBand(*unit, name.clone()))
-            }
-            CultureOrder::PerformConcert { unit } => {
-                progression::concerts::prepare(&self.rules, &self.state, actor, *unit)
-                    .map(Plan::PerformConcert)
-                    .ok_or_else(|| CommandError::Rule("concert unavailable".into()))
-            }
-            CultureOrder::ExtractArtifact { unit } => {
-                crate::progression::archaeology::extractable(&self.rules, &self.state, actor, *unit)
-                    .map(|site| Plan::ExtractArtifact(*unit, site))
-                    .ok_or_else(|| CommandError::Rule("cannot excavate this site".into()))
+                self.apply(|sim, _| sim.name_unit(actor, unit, name.clone()))
             }
             CultureOrder::ChooseArtifactPlayer { player } => {
-                crate::progression::archaeology::choices(&self.state, actor)
-                    .any(|id| id == *player)
-                    .then_some(Plan::ChooseArtifactPlayer(*player))
-                    .ok_or_else(|| CommandError::Rule("invalid artifact origin".into()))
+                if !crate::progression::archaeology::choices(s, actor).any(|id| id == player) {
+                    return Err("invalid artifact origin".into());
+                }
+                self.edit(|r, w, events| {
+                    progression::archaeology::choose(r, w, actor, player, events);
+                })
+            }
+            CultureOrder::PerformConcert { unit } => {
+                let plan = progression::concerts::prepare(r, s, actor, unit)
+                    .ok_or("concert unavailable")?;
+                self.edit(|r, w, events| {
+                    events.push(progression::concerts::apply(r, w, plan));
+                })
+            }
+            CultureOrder::ExtractArtifact { unit } => {
+                let site = crate::progression::archaeology::extractable(r, s, actor, unit)
+                    .ok_or("cannot excavate this site")?;
+                self.edit(|r, w, events| {
+                    progression::archaeology::extract(r, w, actor, unit, site, events);
+                })
             }
             CultureOrder::CreatePark { naturalist, north } => {
-                progression::parks::prepare(&self.rules, &self.state, actor, *naturalist, *north)
-                    .map(|site| Plan::CreatePark(*naturalist, site))
-                    .ok_or_else(|| CommandError::Rule("invalid park".into()))
-            }
-        }
-    }
-
-    pub(in crate::engine) fn apply_culture(
-        &mut self,
-        actor: PlayerId,
-        plan: Plan,
-        events: &mut Vec<GameEvent>,
-    ) {
-        match plan {
-            Plan::NameBand(unit, name) => self.name_unit(actor, unit, name),
-            Plan::PerformConcert(plan) => {
-                let mut w = self.state.world_mut(&mut self.deltas);
-                events.push(progression::concerts::apply(&self.rules, &mut w, plan));
-            }
-            Plan::ExtractArtifact(unit, site) => {
-                progression::archaeology::extract(
-                    &self.rules,
-                    &mut self.state.world_mut(&mut self.deltas),
-                    actor,
-                    unit,
-                    site,
-                    events,
-                );
-            }
-            Plan::ChooseArtifactPlayer(player) => {
-                progression::archaeology::choose(
-                    &self.rules,
-                    &mut self.state.world_mut(&mut self.deltas),
-                    actor,
-                    player,
-                    events,
-                );
-            }
-            Plan::CreatePark(unit, site) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                progression::parks::apply(&self.rules, &mut world, actor, unit, site);
+                let site = progression::parks::prepare(r, s, actor, naturalist, north)
+                    .ok_or("invalid park")?;
+                self.edit(|r, w, _| {
+                    progression::parks::apply(r, w, actor, naturalist, site);
+                })
             }
         }
     }

@@ -297,8 +297,8 @@ fn receiving_a_work_before_giving_away_its_host_and_damage_after_negotiation() {
     assert_eq!(received.works[0].identity(), Some(item));
     sim.execute(A, propose(B, city_payment(city))).unwrap();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(B);
     let id = w.state().board().district(plot(10)).unwrap();
     w.edit_district(id, |d| d.hp -= 1);

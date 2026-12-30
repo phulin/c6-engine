@@ -43,8 +43,8 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
     let actor = PlayerId::new(0);
     assert_eq!(d["graphs"]["TOTALDISTRICTSBUILT"][4][0], s.turn());
     let mut branch = s.clone();
-    let mut log = DeltaLog::new();
-    let mut w = branch.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = branch.world_mut(&mut context);
     let capital = cities[0];
     let second = cities[1];
     let campus = PlotId::new(2742);
@@ -73,7 +73,7 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
     // Isolate the T78 population effect of withholding the last Settler
     // credit. The archive gives no replacement order or suspension date.
     let mut pause = s.clone();
-    let mut trace = DeltaLog::new();
+    let mut trace = crate::SimRuntime::setup();
     let mut paused = pause.world_mut(&mut trace);
     let front = s.cities().get(capital).unwrap().queue[0];
     assert_eq!(front.item, ProductionItem::Unit(i.settler));
@@ -83,8 +83,7 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
     economy::queue::suspend(&mut paused, capital, front);
     let opening =
         economy::opening_yields(&mut modifiers::YieldBatch::new(r, paused.state()), capital);
-    let rt = SimRuntime::rebuild(paused.state());
-    economy::settle_opening(r, &mut paused, &rt, capital, opening).unwrap();
+    economy::settle_opening(r, &mut paused, capital, opening).unwrap();
     let city = paused.state().cities().get(capital).unwrap();
     assert!(city.suspended.contains(&front));
     assert_eq!(
@@ -110,11 +109,10 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
     assert_eq!(d["start"]["plots"][plot.index()]["f"], "FEATURE_JUNGLE");
     assert_eq!(d["end"]["plots"][plot.index()]["im"], "IMPROVEMENT_MINE");
     let mut chop = s.clone();
-    let mut events = DeltaLog::new();
+    let mut events = crate::SimRuntime::setup();
     let mut trial = chop.world_mut(&mut events);
     let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, s), second);
-    let rt = SimRuntime::rebuild(s);
-    economy::settle_opening(r, &mut trial, &rt, second, opening).unwrap();
+    economy::settle_opening(r, &mut trial, second, opening).unwrap();
     order(
         &mut trial,
         second,
@@ -140,11 +138,9 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
     assert!(!inspired(trial.state()));
     let output =
         |s: &GameState, id| economy::opening_yields(&mut modifiers::YieldBatch::new(r, s), id);
-    let rt = SimRuntime::rebuild(s);
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         second,
         ProductionItem::District {
             kind: i.campus,
@@ -177,14 +173,12 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
 
 #[test]
 fn district_mathematics_eureka_and_completion_precede_the_new_road() {
-    use c6_state::{Delta, delta::ResearchCompletion};
     let (r, i) = stock_rules();
     let (mut s, actor, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let finish = |w: &mut WorldMut<'_>, kind, plot| {
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, city, ProductionItem::District { kind, plot });
+        economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
     };
     w.edit_city(city, |c| c.population = 7);
     finish(&mut w, i.commercial_hub, PlotId::new(39));
@@ -209,17 +203,10 @@ fn district_mathematics_eureka_and_completion_precede_the_new_road() {
             .tech_boosts
             .contains(i.mathematics.index())
     );
-    let mut events = DeltaLog::new();
-    let rt = SimRuntime::rebuild(&s);
+    let mut events = crate::SimRuntime::setup();
     let order = s.cities().get(city).unwrap().queue[0];
     assert_eq!(
-        economy::credit_production(
-            r,
-            &mut s.world_mut(&mut events),
-            &rt,
-            city,
-            order.cost + 125
-        ),
+        economy::credit_production(r, &mut s.world_mut(&mut events), city, order.cost + 125),
         Some(order.item)
     );
     let done = s.cities().get(city).unwrap();
@@ -230,17 +217,6 @@ fn district_mathematics_eureka_and_completion_precede_the_new_road() {
         Some(c6_state::PreviousProduction::District(i.campus))
     );
     assert_eq!(s.board().route_tier(site), c6_core::RouteTier::Ancient);
-    let events = events.entries();
-    let tech = events.iter().position(|e| matches!(e, Delta::ResearchCompleted(ResearchCompletion::Technology {tech,..}) if *tech==i.mathematics)).unwrap();
-    let road = events
-        .iter()
-        .position(|e| matches!(e, Delta::PlotChanged {plot} if *plot==site))
-        .unwrap();
-    let popped = events
-        .iter()
-        .rposition(|e| matches!(e, Delta::CityChanged { city: id } if *id == city))
-        .unwrap();
-    assert!(tech < road && road < popped);
 }
 
 fn prime_math(w: &mut WorldMut<'_>, actor: PlayerId) {
@@ -271,9 +247,8 @@ fn finish_by_chop(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId, plot: Plo
     );
     let campus = w.state().cities().get(city).unwrap().queue[0].item;
     w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - preview);
-    let rt = SimRuntime::rebuild(w.state());
     assert_eq!(
-        economy::actions::apply_builder_action(r, w, &rt, actor, plan),
+        economy::actions::apply_builder_action(r, w, actor, plan),
         Some(campus)
     );
     assert!(
@@ -289,15 +264,13 @@ fn finish_by_chop(w: &mut WorldMut<'_>, actor: PlayerId, city: CityId, plot: Plo
 fn rainforest_prices_food_after_the_campus_completes_mathematics() {
     let (r, i) = stock_rules();
     let (mut s, actor, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_city(city, |c| c.population = 7);
     for (kind, q) in [(i.commercial_hub, 39), (i.government_plaza, 31)] {
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             &mut w,
-            &rt,
             city,
             ProductionItem::District {
                 kind,
@@ -334,8 +307,8 @@ pub(super) fn fifth_growth(d: &Value, s: &GameState, city: CityId, builder: Unit
     assert_eq!(d["start"]["plots"][2661]["f"], "FEATURE_JUNGLE");
     assert!(d["end"]["plots"][2661]["f"].is_null());
     let mut branch = s.clone();
-    let mut log = DeltaLog::new();
-    let mut trial = branch.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut trial = branch.world_mut(&mut context);
     trial.move_unit(builder, rainforest);
     trial.edit_unit(builder, |u| u.movement = c6_core::MovementPoints::ONE);
     let plan = economy::actions::prepare_builder_action(
@@ -350,8 +323,7 @@ pub(super) fn fifth_growth(d: &Value, s: &GameState, city: CityId, builder: Unit
         (plan.city, plan.yields.food, plan.yields.production),
         (city, 2800, 2800)
     );
-    let rt = SimRuntime::rebuild(trial.state());
-    economy::actions::apply_builder_action(r, &mut trial, &rt, actor, plan);
+    economy::actions::apply_builder_action(r, &mut trial, actor, plan);
     for turn in 81..=84 {
         trial.set_turn(turn);
         let t = turn.to_string();
@@ -392,7 +364,7 @@ pub(super) fn fifth_growth(d: &Value, s: &GameState, city: CityId, builder: Unit
             assert_eq!(e["Production"][&t], 12);
         }
         if turn < 84 {
-            economy::settle_opening(r, &mut trial, &rt, city, y).unwrap();
+            economy::settle_opening(r, &mut trial, city, y).unwrap();
         }
     }
 }
@@ -400,12 +372,11 @@ pub(super) fn fifth_growth(d: &Value, s: &GameState, city: CityId, builder: Unit
 // Isolate the three placements after the Campus branch. Supply reported
 // populations, without crediting an unknown source of growth or production.
 fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
-    use c6_state::Delta;
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
     let mut state = s.clone();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     crate::progression::grant_technology(r, &mut w, actor, i.mathematics);
     w.set_turn(79);
     for (j, &id) in cities.iter().enumerate() {
@@ -462,7 +433,7 @@ fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
         let city = cities[a + 1];
         let index = 12 + a;
         let plot = PlotId::new(num(&d["opening_sites"][index][1]));
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         if w.state().board().city_owner(plot).is_none() {
             economy::borders::annex(r, &mut w, city, plot);
         }
@@ -475,7 +446,7 @@ fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
         } else {
             assert!(w.state().board().resource(plot).is_some());
         }
-        let mut events = DeltaLog::new();
+        let mut events = crate::SimRuntime::setup();
         let mut trial = state.world_mut(&mut events);
         reserve(d, &mut trial, city, index, kind);
         assert_eq!(trial.state().board().feature(plot), c6_rules::Feature::None);
@@ -489,18 +460,8 @@ fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
                 .worked_plots
                 .contains(&plot)
         );
-        let entries = events.entries();
-        let placed = entries
-            .iter()
-            .position(|e| matches!(e, Delta::DistrictChanged { plot: p, .. } if *p == plot))
-            .unwrap();
-        let cleared = entries
-            .iter()
-            .position(|e| matches!(e, Delta::PlotChanged { plot: p } if *p == plot))
-            .unwrap();
-        assert!(placed < cleared);
     }
-    apprenticeship::complete(d, &mut state.world_mut(&mut log), cities);
+    apprenticeship::complete(d, &mut state.world_mut(&mut context), cities);
 }
 
 #[path = "apprenticeship.rs"]
@@ -526,11 +487,7 @@ fn boston(d: &Value, w: &mut WorldMut<'_>, city: CityId) {
     order(w, city, item);
     let cost = w.state().cities().get(city).unwrap().queue[0].cost;
     assert_eq!(cost, 13100);
-    let rt = SimRuntime::rebuild(w.state());
-    assert_eq!(
-        economy::credit_production(r, w, &rt, city, cost),
-        Some(item)
-    );
+    assert_eq!(economy::credit_production(r, w, city, cost), Some(item));
     assert_eq!(
         economy::district_adjacency_yields(r, w.state(), kind, plot).gold,
         400

@@ -20,11 +20,9 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
             w.player_mut(B)
                 .unwrap()
                 .insert_civic(rules.district(kind).prereq_civic.unwrap());
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 rules,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind,
@@ -137,8 +135,8 @@ fn rebellion_levels_use_fractional_loyalty_and_original_ownership() {
 fn failed_placements_consume_ids_and_exposed_success_pillages_mbanza_before_escape() {
     let (sim, _) = setup("mbanza", false, 12800, false);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.edit_spies(A, |spies| {
         let p = &mut spies[0].as_mut().unwrap().promotions;
         p.insert(promotion("spy_guerilla_leader"));
@@ -172,8 +170,8 @@ fn interrupted_recruitment_rolls_immediately_at_the_center_after_reset() {
     let (mut sim, city) = setup("neighborhood", false, 12800, true);
     sim.execute(A, operate(RecruitPartisans)).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let kind = w
         .state()
         .districts()
@@ -183,7 +181,6 @@ fn interrupted_recruitment_rolls_immediately_at_the_center_after_reset() {
     economy::complete_item(
         sim.rules(),
         &mut w,
-        sim.runtime(),
         city,
         ProductionItem::District {
             kind,
@@ -193,7 +190,7 @@ fn interrupted_recruitment_rolls_immediately_at_the_center_after_reset() {
     let other = state.board().district(plot(17)).unwrap();
     for fallout in [true, false] {
         let mut snapshot = state.clone();
-        let mut w = snapshot.world_mut(&mut log);
+        let mut w = snapshot.world_mut(&mut context);
         if fallout {
             w.set_fallout(plot(17), 20)
         } else {
@@ -238,8 +235,8 @@ fn escape_after_interrupted_recruitment_has_no_active_operation_to_update() {
     let (mut sim, _) = setup("neighborhood", false, 12800, true);
     sim.execute(A, operate(RecruitPartisans)).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_fallout(plot(15), 20);
     *w.gameplay_rng() = roll_seed(181..196);
     let (mut after, _) = advance(state, sim.state().turn() + 1);

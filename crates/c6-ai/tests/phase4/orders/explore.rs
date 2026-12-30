@@ -64,7 +64,7 @@ fn human_exploration_runs_resumes_and_cancels_without_exposing_a_queued_goal() {
     assert!(view(&sim).player().discovered.count_ones() > known);
     assert!(
         sim.snapshot()
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .take_waypoints(unit)
             .is_empty()
     );

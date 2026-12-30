@@ -1,11 +1,12 @@
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{AttackMode, Terrain, stock_rules};
+use c6_sim::WorldMut;
 use c6_sim::{
     CaptureDisposition as Choice, Command, CommandError, GameEvent, Obligation, SimRuntime,
     Simulator, economy, lifecycle,
 };
 use c6_sim::{CityOrder, CombatOrder, MovementOrder, ProgressionOrder, UnitOrder};
-use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit, WorldMut};
+use c6_state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 use c6_view::PlayerView;
 
 const A: PlayerId = PlayerId::new(0);
@@ -80,7 +81,7 @@ fn scenario_at_speed<T>(
         rules.wonders.len(),
         speed,
     );
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     for &kind in players {
         w.add_player(Player::new(
@@ -96,8 +97,7 @@ fn scenario_at_speed<T>(
         ));
     }
     let out = setup(&mut w);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(rules, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(rules, &mut w);
     (
         Simulator::from_snapshot(state).with_runtime_verification(true),
         out,
@@ -309,7 +309,7 @@ fn loyalty_thresholds_scale_non_food_and_surplus_separately() {
         (0, -100, 0),
     ] {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
+        let mut log = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut log);
         w.edit_city(city, |c| c.loyalty = level);
         let mut expected = base.scale_percent(pct);
@@ -319,7 +319,7 @@ fn loyalty_thresholds_scale_non_food_and_surplus_separately() {
         let culture_ticks = 332 * (100 + pct) / 100;
         expected.culture = culture_ticks * 100 / 256;
         assert_eq!(economy::city_yields(sim.rules(), w.state(), city), expected);
-        economy::settle_city_activation(sim.rules(), &mut w, sim.runtime(), city);
+        economy::settle_city_activation(sim.rules(), &mut w, city);
         assert_eq!(w.state().cities().get(city).unwrap().food_stored, growth);
     }
 }
@@ -505,11 +505,9 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
             let near = found(w, A, 8);
             let far = found(w, A, 14);
             found(w, B, 20);
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 rules,
                 w,
-                &rt,
                 home,
                 District {
                     kind: ids.industrial_zone,
@@ -526,7 +524,7 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
             (home, near, far, spawn(w, A, ids.infantry, 2))
         });
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
+        let mut log = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut log);
         let strength = |s: &GameState| {
             evaluate_unit_strength(
@@ -574,7 +572,7 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
         (army, minor)
     });
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     economy::power::settle(rules, &mut w, B);
     assert_eq!(
@@ -639,11 +637,9 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 14);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             rules,
             w,
-            &rt,
             city,
             District {
                 kind: ids.encampment,
@@ -790,8 +786,8 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
         );
     }
     let mut state = sim.snapshot();
-    let mut deltas = DeltaLog::new();
-    let mut w = state.world_mut(&mut deltas);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     diplomacy::settle_influence_with_rules(r, &mut w, A);
     let p = w.state().players().get(A).unwrap();
     assert_eq!(
@@ -842,8 +838,7 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
             .find(|b| b.key == "gov_tall")
             .unwrap()
             .kind;
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, home, ProductionItem::Building(plaza));
+        economy::complete_item(r, w, home, ProductionItem::Building(plaza));
     });
     let policy = Command::Progression(ProgressionOrder::SetPolicies {
         policies: vec![ids.oligarchic_legacy],

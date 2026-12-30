@@ -16,7 +16,7 @@ pub fn district_output(
         return Some(Yields::ZERO);
     }
     let mut ctx = EvalContext::for_city(city.owner, city.id);
-    ctx.plot = Some(district.plot);
+    ctx.plot.id = Some(district.plot);
     Some(output(&mut modifiers::YieldBatch::new(rules, state), district, ctx).1)
 }
 
@@ -145,7 +145,7 @@ pub(crate) fn adjacency_tourism(
     if (copies == 0 && !culture) || !d.completed || d.pillaged {
         return 0;
     }
-    ctx.plot = Some(d.plot);
+    ctx.plot.id = Some(d.plot);
     let (_, y) = adjacency(r, s, d, ctx);
     i32::from(culture) * (y.culture / 100)
         + (y.production / 100 + y.culture / 100 + y.science / 100) * copies

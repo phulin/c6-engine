@@ -1,11 +1,9 @@
 //! Each reward checks its own requirement. A tied winner can qualify
 //! for a placement reward and a separate bracket reward.
+use crate::WorldMut;
 use crate::progression::{self, great_people};
 use c6_rules::{CompetitionKind as Kind, CompiledRules, Era, GreatPersonClass as Class};
-use c6_state::{
-    WorldMut,
-    congress::{Competition, Standing, standings},
-};
+use c6_state::congress::{Competition, Standing, standings};
 
 /// AddFavor checks the modifier owner. All rewards owned by an
 /// emergency use the member bonus, even when the recipient is its target.

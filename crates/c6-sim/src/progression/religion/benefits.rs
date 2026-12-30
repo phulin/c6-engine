@@ -312,7 +312,7 @@ impl Majority {
 /// Finish RecomputeFollowers after the city-change subscribers. Even
 /// NO_RELIGION has an initiation bit and sends both cache updates.
 pub(crate) fn report_followers(w: &mut WorldMut<'_>, city: CityId, majority: Option<ReligionId>) {
-    use c6_state::delta::CityReligionChange;
+    use c6_state::reports::CityReligionChange;
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
@@ -340,7 +340,7 @@ pub fn building_cost(
     crate::economy::can_produce(rules, state, city, ProductionItem::Building(building))?;
     let b = rules.building(building);
     let mut ctx = EvalContext::for_city(actor, city);
-    ctx.production = Some(ProductionItem::Building(building));
+    ctx.city.production = Some(ProductionItem::Building(building));
     let role = rules.district(b.district).role;
     let mut discount = modifiers::sum_i32(
         rules,

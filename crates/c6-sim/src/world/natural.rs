@@ -1,9 +1,9 @@
 //! NaturalWonderGenerator scores all eligible anchors before placing
 //! the first wonder. Only the highest ranked anchor is rechecked.
 mod footprint;
+use crate::WorldMut;
 use c6_core::{Direction, EntityId, NaturalWonderKind, PlotId};
 use c6_rules::{CompiledRules, Feature, Terrain, natural::Footprint};
-use c6_state::WorldMut;
 use footprint::Sites;
 
 pub(super) fn place(r: &CompiledRules, w: &mut WorldMut<'_>, bases: &[Terrain]) {

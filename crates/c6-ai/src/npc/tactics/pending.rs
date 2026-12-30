@@ -345,8 +345,8 @@ mod tests {
             .find(|(_, u)| !v.rules().unit(u.kind).is_combat())
             .unwrap();
         let mut state = sim.snapshot();
-        let mut log = c6_state::DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.move_unit(charge, u.plot);
         w.link_escort(guard, charge);
         let saved = Simulator::from_snapshot(state);
@@ -359,7 +359,7 @@ mod tests {
         let mut restored: Activation =
             bincode::deserialize(&bincode::serialize(&a).unwrap()).unwrap();
         let mut changed = saved.snapshot();
-        let mut w = changed.world_mut(&mut log);
+        let mut w = changed.world_mut(&mut context);
         w.break_escort(guard);
         let replacement = w.spawn_unit(Unit {
             id: UnitId::NONE,

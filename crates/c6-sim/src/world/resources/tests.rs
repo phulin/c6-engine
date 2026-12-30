@@ -1,10 +1,9 @@
 use super::*;
-use c6_state::DeltaLog;
 
 fn fixture() -> GameState {
     let mut state = GameState::new(1, 17, 100, Board::new(32, 20, true, Terrain::Coast), 0);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for i in 0..640 {
         let p = PlotId::from_index(i);
         let y = i / 32;
@@ -75,7 +74,7 @@ fn abundance_matches_stock_lua_on_a_two_continent_fixture() {
         let before = state.clone();
         place(
             r,
-            &mut state.world_mut(&mut DeltaLog::new()),
+            &mut state.world_mut(&mut crate::SimRuntime::setup()),
             Some((MapSize::Huge, MapScript::Continents)),
             abundance,
             mode,
@@ -106,8 +105,8 @@ fn abundance_matches_stock_lua_on_a_two_continent_fixture() {
 fn duplicate_removal_is_immediate_wraps_and_only_targets_bonuses() {
     let (r, ids) = c6_rules::stock_rules();
     let mut state = GameState::new(1, 17, 100, Board::new(8, 6, true, Terrain::Grassland), 0);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let columns = Candidates::new(r, w.state()).columns;
     // A four-plot run across the seam. Clearing x=0 leaves x=1 with
     // only one matching neighbor by the time the scan reaches it.
@@ -169,7 +168,7 @@ fn start_position_changes_strategic_draws_only_if_passed_to_resource_generation(
         let mut state = fixture();
         place(
             r,
-            &mut state.world_mut(&mut DeltaLog::new()),
+            &mut state.world_mut(&mut crate::SimRuntime::setup()),
             Some((MapSize::Standard, script)),
             ResourceAbundance::Standard,
             starts,

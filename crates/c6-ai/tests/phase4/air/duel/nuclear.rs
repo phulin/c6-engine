@@ -20,11 +20,11 @@ fn launch(sim: &mut Simulator, strike: Strike, stopped: bool) {
 
 pub(super) fn fund(sim: &Simulator, city: CityId, item: ProductionItem) -> Simulator {
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let cost = w.state().cities().get(city).unwrap().queue[0].cost;
     assert_eq!(
-        economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, cost),
+        economy::credit_production(sim.rules(), &mut w, city, cost),
         Some(item)
     );
     checkpoint(&Simulator::from_snapshot(s))
@@ -89,14 +89,14 @@ fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints(
         assert_eq!(budget(&sim) - initial, upkeep);
     }
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     let card = r
         .policies
         .iter()
         .find(|p| p.key == "second_strike_capability")
         .unwrap()
         .kind;
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .player_mut(A)
         .unwrap()
         .active_policies_mut()
@@ -161,11 +161,10 @@ fn pillaged_center_evacuates_a_surviving_patrol_and_needs_cleanup_then_repair() 
     }
     assert!(sim.state() == replay.state());
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let builder = spawn_at(&mut w, B, i.builder, target);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     let mut game = checkpoint(&Simulator::from_snapshot(state));
     game.execute(
         B,
@@ -446,11 +445,9 @@ fn remote_encampment_keeps_training_available_until_both_sites_are_hit() {
         let camp = strip_site(w.state(), target, 2, 3);
         let staging = strip_site(w.state(), target, 4, 7);
         w.transfer_territory(qin, camp);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             qin,
             ProductionItem::District {
                 kind: i.encampment,

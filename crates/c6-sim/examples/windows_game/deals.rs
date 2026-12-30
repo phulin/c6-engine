@@ -121,8 +121,8 @@ mod tests {
     fn upfront_payments_settle_once_after_both_parties_consent() {
         let (_, ids) = c6_rules::stock_rules();
         let mut state = Simulator::new_stock(Default::default()).snapshot();
-        let mut log = c6_state::DeltaLog::new();
-        let mut world = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut world = state.world_mut(&mut context);
         let (seller, buyer) = (seat(0), seat(1));
         world.set_met(seller, buyer);
         world.player_mut(seller).unwrap().set_gold(0);
@@ -147,8 +147,8 @@ mod tests {
     #[test]
     fn favor_uses_the_working_offer_amount_once_and_requires_a_valid_balance() {
         let mut state = Simulator::new_stock(Default::default()).snapshot();
-        let mut log = c6_state::DeltaLog::new();
-        let mut world = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut world = state.world_mut(&mut context);
         let (buyer, seller) = (seat(0), seat(1));
         world.set_met(buyer, seller);
         world.player_mut(buyer).unwrap().set_diplomatic_favor(0);

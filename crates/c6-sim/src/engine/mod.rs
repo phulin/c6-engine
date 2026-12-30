@@ -1,6 +1,6 @@
 //! Simulation host and public engine interface.
 
-mod arrivals;
+pub(crate) mod arrivals;
 mod commands;
 mod decision;
 pub use decision::{Decision, DecisionDraws};
@@ -23,7 +23,7 @@ use crate::world::MatchConfig;
 use c6_core::PlayerId;
 use c6_rules::GameSpeed;
 use c6_rules::{CompiledRules, StockIds, stock_rules};
-use c6_state::{DeltaLog, GameState, PlayerKind};
+use c6_state::{GameState, PlayerKind};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,7 +66,6 @@ pub struct Simulator {
     stock_ids: StockIds,
     state: GameState,
     runtime: SimRuntime,
-    deltas: DeltaLog,
     pub(crate) verify_runtime: bool,
     reconciled: bool,
     #[cfg(feature = "native-replay")]
@@ -193,7 +192,7 @@ impl Simulator {
     }
 
     /// Configure speed, team membership and each participant's handicap
-    /// before starting units or their visibility are published.
+    /// before placing starting units and initializing their sight.
     pub fn new_stock_with_setup(
         cfg: MatchConfig,
         setup: crate::StockSetup<'_>,
@@ -203,12 +202,12 @@ impl Simulator {
             .map_err(TeamMatchError::CityStates)?;
         if let Some(teams) = setup.teams {
             state
-                .world_mut(&mut DeltaLog::new())
+                .world_mut(&mut crate::SimRuntime::setup())
                 .initialize_teams(teams)
                 .map_err(TeamMatchError::Teams)?;
         }
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut crate::SimRuntime::setup())
             .set_victory_options(setup.victories);
         let mut sim = Self::from_parts(Arc::clone(rules), stock_ids, state);
         sim.initialize_match();
@@ -229,8 +228,8 @@ impl Simulator {
         let (rules, ids) = catalog;
         crate::world::populate_recording(&rules, ids, &mut state, cfg, setup, starts)
             .map_err(TeamMatchError::CityStates)?;
-        let mut deltas = DeltaLog::new();
-        let mut world = state.world_mut(&mut deltas);
+        let mut context = crate::SimRuntime::setup();
+        let mut world = state.world_mut(&mut context);
         if let Some(teams) = setup.teams {
             world
                 .initialize_teams(teams)
@@ -255,8 +254,7 @@ impl Simulator {
         let actor = self.state.active_player();
         assert!(self.external_ai && self.finished_orders.is_none());
         self.finish_orders_and_contacts(actor, &mut Vec::new());
-        self.runtime
-            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
+
         self.finished_orders = Some(actor);
     }
 
@@ -264,10 +262,7 @@ impl Simulator {
     /// Advance normally, with no way to load a later seed or skip to a count.
     #[cfg(feature = "native-replay")]
     pub fn replay_choice(&mut self, bound: u16) -> u32 {
-        self.state
-            .world_mut(&mut self.deltas)
-            .gameplay_rng()
-            .below(u32::from(bound))
+        self.world_mut().gameplay_rng().below(u32::from(bound))
     }
 
     /// XP2 can choose policies during civic completion, before faith and production.
@@ -327,7 +322,7 @@ impl Simulator {
                 .get(*actor)
                 .ok_or(CommandError::PlayerEliminated)?;
             let order = cmd.resolve(&self.rules, &self.state, player)?;
-            self.prepare_progression(*actor, &order, player)?;
+            dispatch::Dispatch::Check(self).progression(*actor, &order)?;
             return Err(CommandError::Rule(
                 "policy request did not run during activation".into(),
             ));
@@ -340,20 +335,19 @@ impl Simulator {
         stock_ids: StockIds,
         mut state: GameState,
     ) -> Self {
-        if state.pantheon_founder().is_none() {
-            progression::religion::select_pantheon_founder(
-                &mut state.world_mut(&mut DeltaLog::new()),
-            );
+        let mut context = SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
+        if w.state().pantheon_founder().is_none() {
+            progression::religion::select_pantheon_founder(&mut w);
         }
-        progression::research::initialize(&rules, &mut state.world_mut(&mut DeltaLog::new()));
-        progression::great_people::initialize(&rules, &mut state.world_mut(&mut DeltaLog::new()));
-        let runtime = SimRuntime::rebuild(&state);
+        progression::research::initialize(&rules, &mut w);
+        progression::great_people::initialize(&rules, &mut w);
+        let runtime = SimRuntime::live(&state, rules.clone());
         Self {
             rules,
             stock_ids,
             state,
             runtime,
-            deltas: DeltaLog::new(),
             verify_runtime: false,
             reconciled: false,
             #[cfg(feature = "native-replay")]
@@ -373,8 +367,8 @@ impl Simulator {
 
     pub fn from_snapshot(mut state: GameState) -> Self {
         let (rules, stock_ids) = stock_rules();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.extend_catalog(rules);
         crate::world::barbarians::refresh_conversion(rules, &mut w);
         Self::from_parts(Arc::clone(rules), stock_ids, state)
@@ -406,6 +400,16 @@ impl Simulator {
     }
 
     #[inline]
+    pub fn world_mut(&mut self) -> crate::WorldMut<'_> {
+        self.state.world_mut(&mut self.runtime)
+    }
+    pub fn world(&self) -> crate::World<'_> {
+        crate::World {
+            rules: &self.rules,
+            state: &self.state,
+            runtime: &self.runtime,
+        }
+    }
     pub fn runtime_mut(&mut self) -> &mut SimRuntime {
         &mut self.runtime
     }

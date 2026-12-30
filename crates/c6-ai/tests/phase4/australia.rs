@@ -21,7 +21,7 @@ fn australia(w: &mut WorldMut<'_>) {
 fn baseline(s: &GameState) -> GameState {
     let mut other = s.clone();
     other
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .set_leader(None);
@@ -42,11 +42,9 @@ fn coastal_housing_and_appeal_thresholds_apply_only_to_the_four_eligible_distric
             let city = found(w, A, 3);
             found(w, B, 18);
             w.set_terrain(plot(2), Terrain::Coast, false);
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind,
@@ -62,7 +60,7 @@ fn coastal_housing_and_appeal_thresholds_apply_only_to_the_four_eligible_distric
             3
         );
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .set_feature(plot(2), Feature::Lake);
         assert_eq!(
             economy::city_housing(r, &state, city),
@@ -70,7 +68,7 @@ fn coastal_housing_and_appeal_thresholds_apply_only_to_the_four_eligible_distric
         );
         for (appeal, n) in [(1, 0), (2, 1), (3, 1), (4, 3)] {
             state
-                .world_mut(&mut DeltaLog::new())
+                .world_mut(&mut c6_sim::SimRuntime::setup())
                 .edit_city(city, |c| c.engineers.appeal = appeal);
             let delta = economy::city_yields(r, &state, city)
                 - economy::city_yields(r, &baseline(&state), city);
@@ -114,7 +112,8 @@ fn pasture_annexes_foreign_tiles_but_an_outback_station_does_not() {
         for event in report.events {
             if let GameEvent::CityPlot(row) = event {
                 assert_eq!((row.player, row.city), (A, home));
-                if row.plot == plot(5) && row.change == c6_state::delta::CityPlotChange::Acquired {
+                if row.plot == plot(5) && row.change == c6_state::reports::CityPlotChange::Acquired
+                {
                     captured += 1;
                 }
             }
@@ -215,8 +214,8 @@ fn stations_and_pastures_count_intact_neighbors_using_the_new_owners_research() 
         (foreign, ring)
     });
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let y = |w: &WorldMut<'_>| {
         economy::plot_yields(r, w.state(), plot(4), w.state().board().owner(plot(4)))
     };
@@ -346,7 +345,7 @@ fn defense_and_liberation_refresh_production_without_stacking_through_the_tenth_
     let mut s: GameState = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     assert_eq!(s.players().get(A).unwrap().city_liberated_turn, Some(6));
     for (turn, factor) in [(12, 2), (13, 2), (16, 2), (17, 1)] {
-        s.world_mut(&mut DeltaLog::new()).set_turn(turn);
+        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_turn(turn);
         check(&s, factor);
     }
 }

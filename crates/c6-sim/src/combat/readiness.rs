@@ -6,31 +6,7 @@ use crate::movement::{NavView, allowance_in};
 
 /// Validate the plot operation separately from an immediate attack. The
 /// operation selects the stronger weapon, preferring ranged on ties.
-pub fn range_order(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
-    actor: PlayerId,
-    id: UnitId,
-    plot: PlotId,
-) -> Result<Option<AttackPlan>, CombatError> {
-    plot_order(r, s, rt, actor, id, plot, false)
-}
-
-/// AirAttack::CanStart checks attacks remaining, range and visibility.
-/// Its Update only runs after the aircraft regains movement.
-pub fn air_order(
-    r: &CompiledRules,
-    s: &GameState,
-    rt: &SimRuntime,
-    actor: PlayerId,
-    id: UnitId,
-    plot: PlotId,
-) -> Result<Option<AttackPlan>, CombatError> {
-    plot_order(r, s, rt, actor, id, plot, true)
-}
-
-fn plot_order(
+pub fn plot_order(
     r: &CompiledRules,
     s: &GameState,
     rt: &SimRuntime,

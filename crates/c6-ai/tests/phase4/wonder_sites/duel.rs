@@ -15,12 +15,11 @@ fn checkpoint(s: &GameState) -> Simulator {
 
 fn stage<T>(sim: &mut Simulator, actor: PlayerId, f: impl FnOnce(&mut WorldMut<'_>) -> T) -> T {
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(actor);
     let result = f(&mut w);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     *sim = checkpoint(&s);
     result
 }
@@ -647,7 +646,7 @@ fn turn_completion_drops_a_blocked_roman_fallback_before_storing_salvage() {
     assert_eq!(view.production_turns(china, item), Some(1));
     let events = replay(&mut sim, Command::EndTurn);
     let s = sim.state();
-    use c6_state::delta::{WonderNotice, WonderReport};
+    use c6_state::reports::{WonderNotice, WonderReport};
     let notices: Vec<_> = events
         .iter()
         .filter_map(|e| match e {

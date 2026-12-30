@@ -75,8 +75,8 @@ fn returning_approaching_exhausted_and_unassigned_ships_cannot_be_released() {
     let cmd = Command::Raid(RaidOrder::ReleaseRaider { tribe, unit });
     for variant in 0..4 {
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         match variant {
             0 => w.edit_tribe(tribe, |t| t.raid_score = 10),
             1 => w.edit_tribe(tribe, |t| {
@@ -265,8 +265,8 @@ fn support_is_measured_when_battle_lines_are_drawn_and_survives_restore() {
         Command::Combat(CombatOrder::Pillage { unit })
     );
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.move_unit(ally.unwrap(), plot(10 + 48));
     w.edit_unit(ally.unwrap(), |u| u.has_moved = true);
     let sim = resume(s);
@@ -283,7 +283,8 @@ fn support_is_measured_when_battle_lines_are_drawn_and_survives_restore() {
     assert_eq!(cmd, Command::Combat(CombatOrder::Pillage { unit }));
     assert_eq!(cmd, choose(&resume(sim.snapshot()), &mut saved));
     let mut next = sim.snapshot();
-    next.world_mut(&mut log).set_turn(sim.state().turn() + 1);
+    next.world_mut(&mut context)
+        .set_turn(sim.state().turn() + 1);
     let cmd = choose(&resume(next), &mut saved);
     assert!(
         matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit:id,..}|MovementOrder::MoveVia{unit:id,..}) if id==unit),
@@ -343,8 +344,8 @@ fn saved_retreat_only_finishes_for_the_same_expedition_and_phase() {
         None,
     ] {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
         w.edit_tribe(tribe, |t| {
             if let Some(p) = phase {
@@ -369,8 +370,8 @@ fn lethal_contact_later_in_the_team_preempts_an_earlier_healing_pillage() {
     let (sim, (exposed, _)) = exposed(29, false, false);
     let mut state = sim.snapshot();
     let tribe = state.units().get(exposed).unwrap().tribe.unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let ids = stock_rules().1;
     w.set_improvement(plot(8), ids.farm);
     let wounded = spawn(&mut w, C, ids.warrior, 8);

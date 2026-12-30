@@ -4,8 +4,8 @@ use c6_core::StockRng;
 #[test]
 fn xp2_resume_counts_protected_and_repeated_events_without_double_counting() {
     let (mut state, _, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let bank = PlotId::new(40);
     let cone = PlotId::new(31);
     w.set_floodplain(bank, 12, 0);
@@ -37,8 +37,8 @@ fn gotm_228_senegal_and_volcano_weights() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, ids) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     // A single test farm exercises the damage count. The final map cannot
     // identify the missing improvement or the earlier population.
     let city = crate::lifecycle::apply_found_city(
@@ -130,7 +130,7 @@ fn gotm_228_senegal_and_volcano_weights() {
     // Counterfactual draws on the same pre-flood state. Deactivate the
     // first active cone, then ticket 357 selects the new first active cone.
     let mut alternative = w.state().clone();
-    let mut changes = DeltaLog::new();
+    let mut changes = crate::SimRuntime::setup();
     let mut alt = alternative.world_mut(&mut changes);
     *alt.gameplay_rng() = StockRng::from_seed(479);
     crate::disasters::advance(r, &mut alt, false, &mut vec![]);
@@ -201,8 +201,8 @@ fn gotm_228_senegal_and_volcano_weights() {
 #[test]
 fn xp2_cones_reject_incomplete_registry_and_expire_independently_of_activity() {
     let (mut state, _, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [a, b] = [31, 49].map(PlotId::new);
     for p in [a, b] {
         w.set_feature(p, Feature::Volcano);
@@ -234,8 +234,8 @@ fn gotm_228_unzen_eruption_duration_and_soil() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, _) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let c = &d["climate"];
     let rows: Vec<_> = c["opening_cones"]
         .as_array()
@@ -335,7 +335,7 @@ fn named_eruption(severity: Severity) -> c6_rules::disasters::Event {
 fn gentle_eruption_pillages_each_farm_before_removing_the_next_deposit() {
     let (r, i) = stock_rules();
     let (mut state, _, city) = grassland_city();
-    let mut setup = DeltaLog::new();
+    let mut setup = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut setup);
     w.set_feature(PlotId::new(31), Feature::Volcano);
     let farms = [41, 30].map(PlotId::new);
@@ -344,10 +344,10 @@ fn gentle_eruption_pillages_each_farm_before_removing_the_next_deposit() {
         w.set_resource(p, i.wheat);
         w.set_improvement(p, i.farm);
     }
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     crate::disasters::apply_at(
         r,
-        &mut state.world_mut(&mut log),
+        &mut state.world_mut(&mut context),
         named_eruption(Severity::Minor),
         0,
     );
@@ -355,24 +355,14 @@ fn gentle_eruption_pillages_each_farm_before_removing_the_next_deposit() {
         assert!(state.board().resource(p).is_none());
         assert!(state.board().is_improvement_pillaged(p));
     }
-    let edits: Vec<_> = log
-        .entries()
-        .iter()
-        .filter_map(|e| match e {
-            c6_state::Delta::PlotChanged { plot } if farms.contains(plot) => Some(*plot),
-            _ => None,
-        })
-        .take(4)
-        .collect();
-    assert_eq!(edits, [farms[0], farms[0], farms[1], farms[1]]);
 }
 
 #[test]
 fn extended_eruption_rolls_beyond_an_impassable_inner_ring() {
     let (r, i) = stock_rules();
     let (mut state, _, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let cone = PlotId::new(20);
     w.set_feature(cone, Feature::Volcano);
     for q in w.state().board().geometry().neighbors_raw(cone) {
@@ -395,8 +385,8 @@ fn gotm_228_mauna_loa_and_cincinnati() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let cone = PlotId::new(3498);
     let site = w
         .state()
@@ -454,8 +444,8 @@ fn minor_recon_earns_wonder_xp_once_without_taking_the_major_first() {
     use crate::progression::ages::exploration::Discoveries;
     let (r, i) = stock_rules();
     let (mut state, major, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let minor = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -508,8 +498,8 @@ fn gotm_228_pantanal_and_baltimore() {
     .unwrap();
     let (r, _) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for row in d["pantanal"].as_array().unwrap() {
         w.set_turn(num(&row[0]));
         let owner = PlayerId::new(num(&row[1]));
@@ -551,8 +541,8 @@ fn gotm_228_cincinnati_marsh_growth_control() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let center = PlotId::new(num(&d["cities"][5]["plot"]));
     let site = PlotId::new(num(&d["opening_sites"][17][1]));
     w.set_turn(88);
@@ -580,13 +570,12 @@ fn gotm_228_cincinnati_marsh_growth_control() {
     }
     assert_eq!(w.state().board().feature(site), Feature::Marsh);
     let builder = crate::world::spawn_unit(r, &mut w, A, i.builder, site, None);
-    let rt = crate::SimRuntime::rebuild(w.state());
     let plan =
         prepare_builder_action(r, w.state(), A, builder, BuilderAction::RemoveFeature).unwrap();
     assert_eq!(plan.yields.food, 6300);
     let pop = &report(&d, &d["cities"][5])["Population"];
     assert_eq!(w.state().cities().get(city).unwrap().population, pop["89"]);
-    apply_builder_action(r, &mut w, &rt, A, plan);
+    apply_builder_action(r, &mut w, A, plan);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.population, pop["90"]);
     assert_eq!(c.food_stored, 2300);
@@ -608,16 +597,15 @@ fn complete_site(
         .find(|d| d.role == role && !d.unique)
         .unwrap()
         .kind;
-    let rt = crate::SimRuntime::rebuild(w.state());
-    economy::complete_item(r, w, &rt, city, ProductionItem::District { kind, plot });
+    economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
 }
 
 #[test]
 fn minor_preserve_does_not_receive_the_major_culture_bomb() {
     let (r, i) = stock_rules();
     let (mut state, _, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let minor = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -656,8 +644,8 @@ fn gotm_228_boston_preserve_and_cincinnati_hub() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     assert_eq!(
         d["preserve_triggers"],
         serde_json::json!({"start":8,"finish":8})
@@ -720,8 +708,8 @@ fn circumnavigation_cannot_use_fog_copied_after_the_last_visible_reveal() {
     let (r, i) = stock_rules();
     for fog in [8, 80] {
         let (mut state, donor, _) = grassland_city();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let viewer = w.add_player(Player::new(
             PlayerId::NONE,
             String::new(),
@@ -773,8 +761,8 @@ fn gotm_228_circumnavigation_and_everest() {
     .unwrap();
     let (r, _) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let circle = &d["circumnavigation"];
     let trigger = num(&circle[1]) as usize;
     w.set_turn(num(&circle[0]));

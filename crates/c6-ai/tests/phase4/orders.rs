@@ -61,7 +61,7 @@ fn cancel_removes_the_path_without_restore_spending_or_revealing() {
     let mut state = game.snapshot();
     assert!(
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .take_waypoints(unit)
             .is_empty()
     );
@@ -203,7 +203,7 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
     for id in [guard, charge] {
         assert!(
             state
-                .world_mut(&mut DeltaLog::new())
+                .world_mut(&mut c6_sim::SimRuntime::setup())
                 .take_waypoints(id)
                 .is_empty()
         );
@@ -234,8 +234,8 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
 fn healing_order_finishes_on_full_health_and_cannot_be_started_by_a_civilian() {
     let (sim, unit) = fresh();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.edit_unit(unit, |u| u.hp = 99);
     let builder = spawn(&mut w, A, stock_rules().1.builder, 5);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -346,11 +346,12 @@ mod operation_queue;
 fn healing_order_held_without_moves_can_be_cancelled_before_automation() {
     let (sim, unit) = fresh();
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new()).edit_unit(unit, |u| {
-        u.hp = 60;
-        u.movement = MovementPoints::ZERO;
-        u.eligible_to_heal = false;
-    });
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_unit(unit, |u| {
+            u.hp = 60;
+            u.movement = MovementPoints::ZERO;
+            u.eligible_to_heal = false;
+        });
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     issue(&mut sim, FortifyUntilHealed { unit });
     assert!(view(&sim).can_wake(unit));

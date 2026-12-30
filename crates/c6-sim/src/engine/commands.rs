@@ -173,6 +173,12 @@ pub enum CommandError {
     Rule(String),
 }
 
+impl From<&str> for CommandError {
+    fn from(message: &str) -> Self {
+        Self::Rule(message.into())
+    }
+}
+
 impl From<MoveError> for CommandError {
     fn from(e: MoveError) -> Self {
         Self::Move(format!("{e:?}"))
@@ -311,7 +317,7 @@ pub enum GameEvent {
     EnterpriseOpportunity {
         player: PlayerId,
         resource: c6_core::ResourceKind,
-        opportunity: c6_state::delta::EnterpriseOpportunity,
+        opportunity: c6_state::reports::EnterpriseOpportunity,
     },
     /// XP2's advisor compares activation extraction to unit and power demand.
     NegativeResourceRate {
@@ -473,11 +479,11 @@ pub enum GameEvent {
         plot: PlotId,
     },
     /// Only published to the command issuer for their own village.
-    VillageReward(c6_state::delta::VillageReward),
-    CityPlot(c6_state::delta::CityPlotReport),
-    CityPopulation(c6_state::delta::CityPopulationReport),
-    CityReligion(c6_state::delta::CityReligionReport),
-    CityGrowth(c6_state::delta::GrowthReport),
+    VillageReward(c6_state::reports::VillageReward),
+    CityPlot(c6_state::reports::CityPlotReport),
+    CityPopulation(c6_state::reports::CityPopulationReport),
+    CityReligion(c6_state::reports::CityReligionReport),
+    CityGrowth(c6_state::reports::GrowthReport),
     /// Private warning on entering loss or crossing the quarter mark.
     CityLosingLoyalty {
         player: PlayerId,
@@ -487,12 +493,12 @@ pub enum GameEvent {
     TradeRouteAvailable {
         player: PlayerId,
     },
-    TradingPostCreated(c6_state::delta::TradingPostReport),
-    WonderNotice(c6_state::delta::WonderReport),
-    Builder(c6_state::delta::BuilderReport),
+    TradingPostCreated(c6_state::reports::TradingPostReport),
+    WonderNotice(c6_state::reports::WonderReport),
+    Builder(c6_state::reports::BuilderReport),
     Government {
         player: PlayerId,
-        event: c6_state::delta::GovernmentEvent,
+        event: c6_state::reports::GovernmentEvent,
     },
     VillageClaimed {
         player: PlayerId,
@@ -621,30 +627,4 @@ pub enum GameEvent {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommandReport {
     pub events: Vec<GameEvent>,
-}
-
-/// Prepared infallible execution plan built during validation against `&GameState`.
-pub(super) enum Plan {
-    Movement(super::domains::movement::Plan),
-    Combat(super::domains::combat::Plan),
-    Unit(super::domains::unit::Plan),
-    City(super::domains::city::Plan),
-    Progression(super::domains::progression::Plan),
-    Religion(super::domains::religion::Plan),
-    Culture(super::domains::culture::Plan),
-    Diplomacy(super::domains::diplomacy::Plan),
-    Raid(super::domains::raid::Plan),
-    Launch(crate::combat::weapons::Strike),
-    Air(crate::combat::air::Plan),
-    GreatPerson(crate::progression::great_people::Order),
-    Espionage(crate::espionage::Order),
-    GreatWork(crate::progression::works::Order),
-    Vote(c6_state::congress::Vote),
-    Congress(crate::diplomacy::congress::operations::Operation),
-    EndCongress,
-    Deal(crate::diplomacy::deals::Plan),
-    EndTurn { forced: bool },
-    OneMoreTurn,
-    ConsiderGovernors,
-    ConsiderEnvoys,
 }

@@ -1,14 +1,12 @@
-use super::{Delta, WorldMut};
+use super::WorldMut;
 use c6_core::{BeliefId, PlayerId};
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub fn set_pantheon_founder(&mut self, next: Option<PlayerId>) {
         let previous = self.state.pantheon_founder;
         if previous != next {
             self.state.pantheon_founder = next;
-            for player in previous.into_iter().chain(next) {
-                self.deltas.push(Delta::ReligionChanged { player });
-            }
+            self.systems.invalidate_navigation();
         }
     }
 
@@ -16,7 +14,7 @@ impl WorldMut<'_> {
         self.state.pantheons_claimed.insert(belief.index());
         if let Some(p) = self.state.players.get_mut(player) {
             p.pantheon = Some(belief);
-            self.deltas.push(Delta::ReligionChanged { player });
+            self.systems.invalidate_navigation();
         }
     }
 }

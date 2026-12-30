@@ -1,6 +1,7 @@
 //! The retained path is a forecast. Its coordinates are observations,
 //! never supplied to the engine as waypoints.
 use super::*;
+use crate::movement::search::MovementPolicy as Policy;
 use crate::{MovementOrder, movement};
 use c6_core::RouteTier;
 
@@ -12,8 +13,8 @@ fn gotm_228_engineer_path() {
     let (r, i) = stock_rules();
     let (mut state, _) = before_parks(&d);
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(actor)
         .unwrap()
         .set_human_difficulty(Some(c6_rules::Difficulty::Deity));
@@ -46,15 +47,12 @@ fn gotm_228_engineer_path() {
         None,
     );
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    visibility::refresh_all(
-        r,
-        &mut sim.state.world_mut(&mut sim.deltas),
-        &mut sim.runtime,
-    );
-    sim.runtime
-        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
+    visibility::refresh_all(r, &mut sim.state.world_mut(&mut sim.runtime));
+
     let mut query = movement::SpatialQueries::new(r, &sim.state, &sim.runtime, actor);
-    let path = query.attack_route(unit, destination).unwrap();
+    let path = query
+        .ordered(unit, destination, Policy::PREVIEW, None)
+        .unwrap();
     let forecast: Vec<_> = path
         .iter()
         .map(|a| [a.plot.index() as u32, a.turn + 1, a.remaining.q8()])
@@ -78,7 +76,7 @@ fn gotm_228_engineer_path() {
         )
     );
     assert!(!movement::orders::ready_to_move(&sim.state, actor, unit));
-    let steps = sim.state.world_mut(&mut sim.deltas).take_waypoints(unit);
+    let steps = sim.state.world_mut(&mut sim.runtime).take_waypoints(unit);
     assert_eq!(steps.len(), nodes.len() - 1);
     for (step, row) in steps.iter().rev().zip(&nodes[1..]) {
         assert_eq!(
@@ -97,8 +95,8 @@ fn gotm_228_railroad_endpoints() {
     let (r, i) = stock_rules();
     let (mut state, _) = before_parks(&d);
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let record = &d["first_railroad"];
     let turn = num(&record["turn"]);
     let plot = PlotId::new(num(&record["plot"]));

@@ -180,8 +180,8 @@ pub(super) fn rank_modifier(r: &CompiledRules, s: &GameState, u: &Unit) -> i32 {
     }
     if u.id == c6_core::UnitId::NONE {
         let mut ctx = modifiers::EvalContext::for_player(u.owner);
-        ctx.target_unit_kind = Some(u.kind);
-        ctx.delayed_formation = Some(u.formation);
+        ctx.unit.target = Some(u.kind);
+        ctx.unit.delayed_formation = Some(u.formation);
         return modifiers::sum_i32(r, s, TargetKind::Unit, Channel::FormationStrength, &ctx);
     }
     modifiers::unit_bonus(r, s, u, Channel::FormationStrength)
@@ -584,23 +584,17 @@ pub(super) fn observed_strength_q8(
             memory.map_or_else(|| state.board().is_hills(defender_plot), |m| m.hills)
         });
     let eval_ctx = EvalContext {
-        prior_city_state_bonus: None,
-        friendly_territory: None,
-        unit_ground: None,
-        aura_observer: observer,
-        enemy_territory: None,
-        at_war_with_plot_owner: None,
-        adjacency: 0,
-        work: None,
-        player: unit.owner,
         foreign_player: opp_owner,
-        city: state.board().city_owner(unit_plot),
-        unit: Some(unit_id),
-        plot: Some(unit_plot),
-        target_unit_kind: Some(unit.kind),
-        delayed_formation: None,
-        production: None,
-        great_person: None,
+        city: crate::modifiers::CityContext {
+            id: state.board().city_owner(unit_plot),
+            ..Default::default()
+        },
+        unit: crate::modifiers::UnitContext {
+            id: Some(unit_id),
+            target: Some(unit.kind),
+            aura_observer: observer,
+            ..Default::default()
+        },
         combat: Some(CombatEvalFacts {
             observer,
             attacking,
@@ -638,6 +632,7 @@ pub(super) fn observed_strength_q8(
             attacker_plot,
             defender_plot,
         }),
+        ..EvalContext::for_unit(unit.owner, unit_id, unit_plot)
     };
     total += modifiers::sum_i32(
         rules,
@@ -995,7 +990,7 @@ fn scythia_only_gains_strength_when_attacking_a_wounded_unit() {
     };
     let attack = strength(&s, true);
     let defense = strength(&s, false);
-    s.world_mut(&mut c6_state::DeltaLog::new())
+    s.world_mut(&mut crate::SimRuntime::setup())
         .edit_unit(enemy, |u| u.hp = 76);
     assert_eq!(strength(&s, true), attack + 5);
     assert_eq!(strength(&s, false), defense);

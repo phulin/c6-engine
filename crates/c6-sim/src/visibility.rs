@@ -10,11 +10,12 @@ mod rays;
 pub use forecast::projected_sight;
 pub(crate) use forecast::scout_counts;
 pub(crate) mod units;
+use crate::WorldMut;
 use crate::progression::ages::exploration::Discoveries;
 use crate::runtime::SimRuntime;
 use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId};
 use c6_rules::CompiledRules;
-use c6_state::{Board, Delta, GameState, Player, RememberedPlot, WorldMut};
+use c6_state::{Board, GameState, Player, RememberedPlot};
 
 /// Computes visible tiles from a single observer plot with `sight` radius,
 /// honoring Civ VI hill elevation and Woods/Rainforest/Mountain line-of-sight blocking.
@@ -79,13 +80,14 @@ fn elevation(
     board: &Board,
     districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
     p: PlotId,
-    future: &[Delta],
+    previous: Option<units::geometry::Previous>,
 ) -> u8 {
-    if units::geometry::district_at(board, districts, p, future).is_some_and(|d| d.elevated(rules))
+    if units::geometry::district_at(board, districts, p, previous)
+        .is_some_and(|d| d.elevated(rules))
     {
         1
     } else {
-        let tile = units::terrain_at(board, p, future);
+        let tile = units::terrain_at(board, p, previous);
         rays::elevation(tile.terrain, tile.hills)
     }
 }
@@ -166,8 +168,7 @@ pub(crate) fn refresh_resource(
     });
 }
 
-/// GetRevealedResourceType on owned or currently visible plots. During
-/// construction the ownership footprint may still await publication.
+/// GetRevealedResourceType on owned or currently visible plots.
 /// Overlapping sight does not fill a prior survey's empty resource layer.
 #[inline]
 pub(crate) fn live_resource_report(
@@ -301,7 +302,7 @@ fn unit_sight(
     eye: u8,
     through: bool,
     source: &c6_rules::UnitDef,
-    terrain: impl Fn(PlotId) -> c6_state::delta::SightTerrain,
+    terrain: impl Fn(PlotId) -> c6_state::reports::SightTerrain,
     mut visit: impl FnMut(usize, bool),
 ) {
     // XP2 enumerates each ring clockwise starting one step northeast
@@ -366,7 +367,7 @@ pub(crate) fn fire_arc(
     let b = s.board();
     let i = origin.index();
     let high = if observer.visible.contains(i) {
-        elevation(r, b, s.districts(), origin, &[])
+        elevation(r, b, s.districts(), origin, None)
     } else {
         remembered_elevation(r, &observer.remembered[i])
     };
@@ -469,7 +470,12 @@ pub(crate) fn allied_sight(
         .sight(state.game_speed())
         .resolve(|| alliance_trait(rules, state, a, b))
 }
-fn alliance_trait(rules: &CompiledRules, state: &GameState, a: PlayerId, b: PlayerId) -> bool {
+pub(crate) fn alliance_trait(
+    rules: &CompiledRules,
+    state: &GameState,
+    a: PlayerId,
+    b: PlayerId,
+) -> bool {
     [a, b].into_iter().any(|id| {
         crate::modifiers::has_flag(
             rules,
@@ -617,7 +623,7 @@ fn add_sources(
     mut add: impl FnMut(usize, bool, Option<c6_core::UnitId>, PlayerId, PlotId),
 ) {
     for &id in &player.units {
-        if let Some(u) = state.units().get(id) {
+        if let Some(u) = state.units().get(id).filter(|u| u.plot.is_some()) {
             let source = units::Source::resolve(rules, state, u);
             if let Some(index) = &mut sources {
                 index[id.index()] = Some(source);
@@ -630,14 +636,12 @@ fn add_sources(
                 state,
                 c6_state::UnitInstance::Unit(id),
                 source,
-                &[],
-                0,
                 |i, d| add(i, d, unit, player.id, u.plot),
             );
         }
     }
     units::stationed_spies(rules, state, player, |key, src| {
-        units::geometry::visit(rules, state, key, src, &[], 0, |i, d| {
+        units::geometry::visit(rules, state, key, src, |i, d| {
             add(i, d, None, player.id, src.plot)
         });
     });
@@ -696,10 +700,9 @@ pub(crate) fn refresh_memory(
 pub fn refresh_player_mask(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &mut SimRuntime,
     player_mask: BitMask64,
 ) {
-    refresh_changed(rules, world, runtime, player_mask, player_mask);
+    refresh_changed(rules, world, player_mask, player_mask);
 }
 
 /// Rebuild the affected footprints. Warm observers with unchanged reveal
@@ -707,48 +710,49 @@ pub fn refresh_player_mask(
 pub(crate) fn refresh_changed(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &mut SimRuntime,
     player_mask: BitMask64,
     rescan: BitMask64,
 ) {
-    let state = world.state();
+    let (state, runtime) = world.split();
     let plots = state.board().plot_count();
     runtime.unit_sight.resize(state.units().slot_count(), None);
     runtime
         .sight_paths
         .resize_with(state.players().slot_count(), Vec::new);
+    let mut batch = std::mem::take(&mut runtime.scratch.introductions);
     for idx in player_mask.iter_ones() {
+        let (state, runtime) = world.split();
         let pid = PlayerId::from_index(idx);
-        let Some(player) = world.state().players().get(pid).filter(|p| p.alive) else {
+        let Some(player) = state.players().get(pid).filter(|p| p.alive) else {
             continue;
         };
         let paths = &mut runtime.sight_paths[idx];
-        let all = paths.len() != plots || rescan.contains(idx);
+        let all = paths.len() != plots || rescan.contains(idx) || runtime.cold.contains(idx);
         paths.resize(plots, SightCount::default());
         let visible = &mut runtime.scratch.sight_buf;
         let detection = &mut runtime.scratch.detection_buf;
         let districts_seen = rebuild_paths(
             rules,
-            world.state(),
+            state,
             player,
             paths,
             visible,
             detection,
             Some(&mut runtime.unit_sight),
-            Some(&mut runtime.scratch.introductions),
+            Some(&mut batch),
         );
-        runtime
-            .scratch
-            .introductions
-            .collect(world.state(), pid, &[]);
+        batch.collect(state, pid);
+        let mut paths = std::mem::take(paths);
+        let visible = std::mem::take(visible);
+        let mut detection = std::mem::take(detection);
         world.update_player_sight(pid, |p, b, districts| {
             if p.detection.len() != plots {
                 *p.detection = BitSet::new(plots);
             }
-            units::detection::refresh_offsets(p.detection_offsets, paths, detection);
+            units::detection::refresh_offsets(p.detection_offsets, &mut paths, &mut detection);
             p.detection.clear();
-            p.detection.union_with(detection);
-            p.discovered.union_with(visible);
+            p.detection.union_with(&detection);
+            p.discovered.union_with(&visible);
             // A rescan or reload is not a sight transition. Only newly
             // gained ordinary sight fills a survey's resource layer here.
             for i in visible.difference(p.visible) {
@@ -763,49 +767,72 @@ pub(crate) fn refresh_changed(
                 let memory = report(rules, b, districts, &p, plot);
                 p.remembered[i] = memory;
             }
-            if !all {
-                for &plot in &runtime.scratch.seen_changes {
-                    if visible.contains(plot.index()) && p.visible.contains(plot.index()) {
-                        p.remembered[plot.index()] = report(rules, b, districts, &p, plot);
-                    }
-                }
-            }
             p.visible.clear();
-            p.visible.union_with(visible);
+            p.visible.union_with(&visible);
         });
+        let rt = world.systems_mut();
+        rt.cold.remove(idx);
+        rt.sight_paths[idx] = paths;
+        rt.scratch.sight_buf = visible;
+        rt.scratch.detection_buf = detection;
         for district in districts_seen {
             crate::combat::history::revealed(rules, world, pid, district);
         }
     }
-    runtime
-        .scratch
-        .introductions
-        .finish(rules, world, player_mask);
+    batch.finish(rules, world, player_mask);
+    world.systems_mut().scratch.introductions = batch;
 }
 
-/// ViewPlot runs when sight is gained. Another player's border can expand
-/// into uninterrupted sight without introducing its new owner.
-pub(crate) fn verify_territory_contacts(
-    state: &GameState,
-    before: &[(PlayerId, BitSet)],
-    changes: &[Delta],
-) {
-    for (viewer, previous) in before {
-        let Some(p) = state.players().get(*viewer).filter(|p| p.alive) else {
-            continue;
-        };
-        for i in p.visible.difference(previous) {
-            let plot = PlotId::from_index(i);
-            // If the owner changed during this batch, the view can
-            // precede the claim. Final masks alone cannot imply contact.
-            if let Some(owner) = state.board().owner(plot)
-                && !changes.iter().any(|d| {
-                    matches!(*d, Delta::PlotOwnerChanged { plot: p, before, .. }
-                        if plot == p && before != owner)
-                })
-            {
-                verify_contact(state, *viewer, owner, plot);
-            }
+/// Recreate only derived counts when loading a snapshot. No discoveries or RNG.
+pub(crate) fn hydrate(r: &CompiledRules, s: &GameState, rt: &mut SimRuntime) {
+    let n = s.board().plot_count();
+    rt.unit_sight.resize(s.units().slot_count(), None);
+    for (id, u) in s.units().iter().filter(|(_, u)| u.plot.is_some()) {
+        rt.unit_sight[id.index()] = Some(units::Source::resolve(r, s, u));
+    }
+    for (id, p) in s.players().iter().filter(|(_, p)| p.alive) {
+        let row = &mut rt.sight_paths[id.index()];
+        row.resize(n, SightCount::default());
+        rebuild_paths(
+            r,
+            s,
+            p,
+            row,
+            &mut rt.scratch.sight_buf,
+            &mut rt.scratch.detection_buf,
+            None,
+            None,
+        );
+        units::detection::refresh_offsets(
+            &mut p.detection_offsets.clone(),
+            row,
+            &mut rt.scratch.detection_buf,
+        );
+        if rt.scratch.sight_buf != p.visible
+            || rt.scratch.detection_buf != p.detection
+            || s.units().iter().any(|(_, u)| {
+                u.plot.is_some()
+                    && u.owner != id
+                    && p.visible.contains(u.plot.index())
+                    && s.players()
+                        .get(u.owner)
+                        .is_some_and(|other| other.alive && other.human_difficulty.is_none())
+                    && !s.diplomacy().has_met(id, u.owner)
+            })
+            || p.visible.iter_ones().any(|i| {
+                let plot = PlotId::from_index(i);
+                let mut expected = snapshot_plot_for_player(r, s, id, plot);
+                if p.surveyed_without_resources.contains(i)
+                    || (p.kind == c6_state::PlayerKind::CityState
+                        && (p.remembered[i].resource.is_none()
+                            || s.board().resource(plot) == Some(p.remembered[i].resource)))
+                {
+                    expected.resource = p.remembered[i].resource;
+                }
+                expected != p.remembered[i]
+            })
+        {
+            rt.cold.insert(id.index());
         }
     }
 }
@@ -855,7 +882,7 @@ pub(crate) fn verify_sight(
             "unresolved detection deficit"
         );
         for &id in &player.units {
-            if let Some(u) = state.units().get(id) {
+            if let Some(u) = state.units().get(id).filter(|u| u.plot.is_some()) {
                 assert_eq!(
                     runtime.unit_sight[id.index()],
                     Some(units::Source::resolve(rules, state, u)),
@@ -896,14 +923,14 @@ pub(crate) fn verify_sight(
     }
 }
 
-pub fn refresh_all(rules: &CompiledRules, world: &mut WorldMut<'_>, runtime: &mut SimRuntime) {
+pub fn refresh_all(rules: &CompiledRules, world: &mut WorldMut<'_>) {
     let mut mask = BitMask64::EMPTY;
     for (id, p) in world.state().players().iter() {
         if p.alive {
             mask.insert(id.index());
         }
     }
-    refresh_player_mask(rules, world, runtime, mask);
+    refresh_player_mask(rules, world, mask);
 }
 
 #[cfg(test)]

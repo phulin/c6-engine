@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::{StockRng, Yields};
 use c6_rules::{disasters::Intensity, stock_rules};
-use c6_state::{Board, DeltaLog};
+use c6_state::Board;
 
 fn board() -> GameState {
     GameState::new(
@@ -23,8 +23,8 @@ fn one_off_weights_and_empty_fire_site_do_not_draw_a_location() {
         ONE_OFFS.map(|k| k.one_off_weight(Intensity::Moderate, 84 * 54, 1.0)),
         [60, 90, 90]
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let initial = *w.gameplay_rng();
     let mut events = Vec::new();
     start(r, &mut w, Source::ForestFire, &mut events);
@@ -39,13 +39,13 @@ fn one_off_weights_and_empty_fire_site_do_not_draw_a_location() {
 fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
     let (r, _) = stock_rules();
     let mut s = board();
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     let center = PlotId::new(27);
     let next = PlotId::new(28);
     let woods = PlotId::new(26);
     let mut events = Vec::new();
     {
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         w.set_turn(10);
         w.edit_climate(|c| c.phase = 7);
         w.set_feature(center, Feature::Rainforest);
@@ -95,7 +95,7 @@ fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
     }
     let mut restored: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     for turn in 12..=20 {
-        let mut w = restored.world_mut(&mut log);
+        let mut w = restored.world_mut(&mut context);
         w.set_turn(turn);
         resume(r, &mut w, &mut events);
         let d = &w.state().climate().disasters;
@@ -123,8 +123,8 @@ fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
 fn xp2_climate_resume_uses_next_turn_and_preserves_player_fuel() {
     let (r, _) = stock_rules();
     let mut state = board();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let actor = c6_core::PlayerId::new(0);
     w.set_turn(20);
     w.edit_climate(|c| {

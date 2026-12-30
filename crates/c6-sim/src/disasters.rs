@@ -15,10 +15,10 @@ pub(crate) use weather::{
     wind_options,
 };
 mod weather;
+use crate::WorldMut;
 use crate::economy::queue::prioritize_repair;
 use c6_core::{DistrictId, PlotId};
 use c6_rules::{CompiledRules, DistrictRole, GovernorPromotion};
-use c6_state::WorldMut;
 pub(crate) use events::advance;
 pub(crate) use weather::drought_penalty;
 

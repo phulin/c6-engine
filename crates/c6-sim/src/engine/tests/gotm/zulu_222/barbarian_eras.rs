@@ -14,8 +14,8 @@ fn gotm_222_barbarian_battle_eras() {
     let moments = read("C6_GOTM_222_MOMENTS");
     let mut s = opening(&pair, Leader::Shaka);
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let barb = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -127,8 +127,8 @@ fn gotm_222_clan_dispersals_after_theft() {
         let turn = num(&m["turn"]);
         let site = PlotId::new(num(&m["x"]) + num(&pair["start"]["width"]) * num(&m["y"]));
         let mut s = opening(&pair, Leader::Shaka);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_clan_claim_counter(0);
         w.player_mut(actor)
             .unwrap()
@@ -211,7 +211,7 @@ fn gotm_222_clan_dispersals_after_theft() {
         };
         for (prior, tech, science) in cases {
             let mut branch = s.clone();
-            let mut w = branch.world_mut(&mut log);
+            let mut w = branch.world_mut(&mut context);
             if let Some(k) = prior {
                 w.player_mut(actor)
                     .unwrap()
@@ -313,8 +313,8 @@ fn gotm_222_clan_bribe() {
     let actor = PlayerId::new(local as _);
     let mut state = opening(&pair, Leader::Shaka);
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let sample = &pair["turns"][turn as usize - 1];
     // Recreate the city count at the recorded sites. The four acquired
     // cities need no previous owners for this price calculation.
@@ -433,8 +433,8 @@ fn gotm_222_clan_bribes_after_retirement() {
             assert!(turn > retired);
             assert_eq!(payment["left"], 20);
             let mut state = opening(&pair, Leader::Shaka);
-            let mut log = DeltaLog::new();
-            let mut w = state.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut w = state.world_mut(&mut context);
             let player = |kind| {
                 Player::new(
                     PlayerId::NONE,
@@ -546,8 +546,8 @@ fn gotm_222_clan_replacement_sight() {
     let camp = PlotId::new(num(&old["x"]) + num(&pair["start"]["width"]) * num(&old["y"]));
     let mut state = opening(&pair, Leader::Shaka);
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let barb = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -596,18 +596,17 @@ fn gotm_222_clan_replacement_sight() {
     w.edit_unit(hidden, |u| {
         u.promotions.insert(camo.index());
     });
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let guard = crate::world::spawn_unit(
         r,
-        &mut sim.state.world_mut(&mut sim.deltas),
+        &mut sim.state.world_mut(&mut sim.runtime),
         barb,
         i.warrior,
         camp,
         Some(second),
     );
-    sim.publish_sight();
+
     let s = sim.state();
     let viewer = s.players().get(barb).unwrap();
     assert!(viewer.visible.contains(target.index()));
@@ -623,21 +622,21 @@ fn gotm_222_clan_replacement_sight() {
     // this camp. Entering an adjacent plot credits only the old record.
     let trader = crate::world::spawn_unit(
         r,
-        &mut sim.state.world_mut(&mut sim.deltas),
+        &mut sim.state.world_mut(&mut sim.runtime),
         other,
         i.trader,
         target,
         None,
     );
-    sim.publish_sight();
+
     assert_eq!(
         sim.state().tribes()[second.index()].incite_targets,
         [(actor, 1)]
     );
     sim.state
-        .world_mut(&mut sim.deltas)
+        .world_mut(&mut sim.runtime)
         .move_unit(trader, PlotId::new(1463));
-    sim.publish_sight();
+
     assert_eq!(
         sim.state().tribes()[first.index()].incite_targets,
         [(other, 1)]
@@ -645,21 +644,21 @@ fn gotm_222_clan_replacement_sight() {
     // The camp hill cuts off the Trader as well as the more distant
     // Scout. Returning to the hill reacquires both in one batch.
     assert!(sim.state().board().is_hills(camp));
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.move_unit(guard, PlotId::new(1461));
     w.move_unit(guard, camp);
-    sim.publish_sight();
+
     assert_eq!(
         sim.state().tribes()[second.index()].incite_targets,
         [(actor, 2), (other, 1)]
     );
 
     // Repeat this visibility transition across the actual ownership
-    // replacement path. The source is gone when publication runs.
+    // replacement path. The source is gone by the end of the command.
     use crate::movement::ownership::{self, Source as Transfer};
     let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     for game in [&mut sim, &mut cold] {
-        let mut w = game.state.world_mut(&mut game.deltas);
+        let mut w = game.state.world_mut(&mut game.runtime);
         w.move_unit(guard, PlotId::new(1461));
         w.move_unit(guard, camp);
         // The foreign arrival precedes removal. The Trader leaves sight
@@ -671,11 +670,7 @@ fn gotm_222_clan_replacement_sight() {
         let new_guard = ownership::change(r, &mut w, guard, actor, Transfer::Clan).unwrap();
         assert!(w.state().units().get(guard).is_none());
         assert!(w.state().units().get(new_guard).unwrap().tribe.is_none());
-        game.runtime
-            .sync_spatial(&game.rules, &game.state, &mut game.deltas);
-        game.publish_sight();
-        game.runtime
-            .sync_spatial(&game.rules, &game.state, &mut game.deltas);
+
         game.runtime.verify_matches_rebuild(game.state()).unwrap();
         assert_eq!(
             game.state().tribes()[first.index()].incite_targets,

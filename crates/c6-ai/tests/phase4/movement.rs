@@ -97,7 +97,9 @@ fn escorts_validate_both_stacks_move_together_and_unlink_on_loss() {
         );
     }
     let mut restored = sim.snapshot();
-    restored.world_mut(&mut DeltaLog::new()).remove_unit(guard);
+    restored
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .remove_unit(guard);
     assert!(restored.units().get(charge).unwrap().escort.is_none());
     sim.execute(
         A,
@@ -167,11 +169,9 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
             .find(|d| d.role == c6_rules::DistrictRole::Canal)
             .unwrap()
             .kind;
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             c6_state::ProductionItem::District {
                 kind,
@@ -220,11 +220,11 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     assert_eq!(step.cost, MovementPoints::HALF);
     assert!(step.triggers_zoc && !step.next_embarked);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.edit_district(canal, |d| d.pillaged = true);
     w.remove_unit(guard);
-    navigation.sync_spatial(r, &state, &mut log);
+    navigation = c6_sim::SimRuntime::rebuild(&state);
     assert!(
         route(
             r,
@@ -309,7 +309,7 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
     });
     let mut state = sim.snapshot();
     let mut rt = SimRuntime::rebuild(&state);
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     for (key, moves) in [
         ("", 2),
         ("square_rigging", 3),
@@ -318,11 +318,11 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
     ] {
         if let Some(t) = rules.techs.iter().find(|t| t.key == key) {
             state
-                .world_mut(&mut log)
+                .world_mut(&mut context)
                 .player_mut(A)
                 .unwrap()
                 .insert_tech(t.kind);
-            rt.sync_spatial(rules, &state, &mut log);
+            rt = c6_sim::SimRuntime::rebuild(&state);
         }
         assert_eq!(
             c6_sim::movement::max_movement(rules, &state, unit),
@@ -346,11 +346,9 @@ fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
                 w.claim_plot_for_city(city, plot(5));
                 w.set_terrain(plot(5), Terrain::Coast, false);
                 w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
-                let rt = SimRuntime::rebuild(w.state());
                 economy::complete_item(
                     r,
                     w,
-                    &rt,
                     city,
                     c6_state::ProductionItem::District {
                         kind: ids.harbor,
@@ -427,11 +425,12 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
     assert!(captive.movement.is_zero() && captive.has_moved);
     let mut s = sim.snapshot();
     // Supply a fresh activation, including the formation's first step.
-    s.world_mut(&mut DeltaLog::new()).edit_unit(id, |u| {
-        u.movement = u.movement_start;
-        u.has_moved = false;
-        u.acted_this_turn = false;
-    });
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_unit(id, |u| {
+            u.movement = u.movement_start;
+            u.has_moved = false;
+            u.acted_this_turn = false;
+        });
     let before = Simulator::from_snapshot(s.clone());
     assert!(
         !PlayerView::from_simulator(&before, A)
@@ -439,8 +438,8 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
             .can_step(id, plot(11))
     );
     {
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.player_mut(B).unwrap().insert_tech(i.sailing);
         w.player_mut(B).unwrap().insert_tech(r.ocean_tech.unwrap());
     }
@@ -464,7 +463,7 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
     )
     .unwrap();
     assert!(game.state().units().get(id).unwrap().embarked);
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .set_terrain(plot(11), Terrain::Ocean, false);
     let ocean = Simulator::from_snapshot(s);
     assert!(
@@ -511,8 +510,8 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
     );
     let mut s = sim.snapshot();
     {
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.move_unit(id, plot(19));
         w.edit_unit(id, |u| {
             u.movement = u.movement_start;
@@ -527,10 +526,11 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
     assert_ne!(id, upgraded);
     assert_eq!(sim.state().captured_from(upgraded), Some(C));
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new()).edit_unit(upgraded, |u| {
-        u.movement = u.movement_start;
-        u.acted_this_turn = false;
-    });
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_unit(upgraded, |u| {
+            u.movement = u.movement_start;
+            u.acted_this_turn = false;
+        });
     let sim = Simulator::from_snapshot(s);
     assert!(prepare_step(r, sim.state(), sim.runtime(), A, upgraded, plot(18)).is_ok());
 }
@@ -554,15 +554,15 @@ fn mathematics_extends_next_turn_sea_routes_for_admirals_and_warships_only() {
     });
     let mut state = sim.snapshot();
     let mut rt = SimRuntime::rebuild(&state);
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     for (learned, moves) in [(false, [4, 3, 2]), (true, [5, 4, 2])] {
         if learned {
             state
-                .world_mut(&mut log)
+                .world_mut(&mut context)
                 .player_mut(A)
                 .unwrap()
                 .insert_tech(ids.mathematics);
-            rt.sync_spatial(r, &state, &mut log);
+            rt = c6_sim::SimRuntime::rebuild(&state);
         }
         for (id, mp) in units.into_iter().zip(moves) {
             let path = route(r, &state, &mut rt, id, plot(4), NavView::Actual, 32).unwrap();

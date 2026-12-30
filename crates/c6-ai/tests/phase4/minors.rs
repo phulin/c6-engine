@@ -58,8 +58,8 @@ fn levy_replaces_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty
         let mut state: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
         let turn = state.turn();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.remove_unit(archer);
         w.set_turn(turn + 29);
         levy::settle(&mut w);
@@ -145,16 +145,15 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
         );
         let mut state: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_turn(2);
         if survive {
             w.move_unit(scout, plot(10));
         } else {
             w.remove_unit(scout);
         }
-        let mut rt = SimRuntime::rebuild(w.state());
-        c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+        c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         assert!(
             !PlayerView::from_simulator(&sim, C)
@@ -280,8 +279,8 @@ fn attach_expedition(
 ) {
     use c6_rules::barbarians::{TribeKind, TribeName};
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let owner = w.state().cities().get(city).unwrap().owner;
     w.place_camp(plot(17), 1);
     let tribe = w
@@ -677,8 +676,8 @@ fn occupation_predecessor_survives_wartime_recapture_and_peace_ends_occupation()
     )
     .unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     c6_sim::diplomacy::apply_make_peace(&mut w, A, B);
     let c = w.state().cities().get(city).unwrap();
     assert!(c.occupied);
@@ -703,10 +702,9 @@ fn stationary_npc_needs_a_new_activation_to_plan_against_a_new_target() {
     });
     let _ = npc_order(&sim, &mut ai);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    spawn(&mut state.world_mut(&mut log), A, ids.warrior, 9);
-    let mut rt = SimRuntime::rebuild(&state);
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut state.world_mut(&mut log), &mut rt);
+    let mut context = c6_sim::SimRuntime::setup();
+    spawn(&mut state.world_mut(&mut context), A, ids.warrior, 9);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut state.world_mut(&mut context));
     let sim = Simulator::from_snapshot(state);
     let mut fresh = c6_ai::NpcDriver::from_state(ai.state().clone());
     let cmd = npc_order(&sim, &mut ai);
@@ -719,7 +717,9 @@ fn stationary_npc_needs_a_new_activation_to_plan_against_a_new_target() {
     sim.validate(C, &fire).unwrap();
     assert_ne!(cmd, fire);
     let mut state = sim.snapshot();
-    state.world_mut(&mut log).set_turn(sim.state().turn() + 1);
+    state
+        .world_mut(&mut context)
+        .set_turn(sim.state().turn() + 1);
     let sim = Simulator::from_snapshot(state);
     assert_eq!(npc_order(&sim, &mut ai), fire);
 }

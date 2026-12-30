@@ -11,11 +11,9 @@ fn orbit(kind: PlayerKind, stock: i32, speed: GameSpeed) -> (Simulator, (CityId,
         found(w, B, 14);
         found(w, C, 20);
         for (city, x) in [(a, 3), (b, 9)] {
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 District {
                     kind: i.spaceport,
@@ -147,7 +145,7 @@ fn invalidated_project_drops_its_credit_and_does_not_fund_the_promoted_order() {
     queue(&mut sim, a, Building(i.monument));
     let mut s = sim.snapshot();
     let spaceport = s.board().district(plot(3)).unwrap();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_district(spaceport, |d| d.pillaged = true);
     sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     assert_eq!(credit(&mut sim, a, 1300), None);
@@ -209,8 +207,8 @@ fn stock_start_costs_use_each_speed_and_charge_exactly_the_project_rows() {
                 .unwrap();
             let item = Project(def.kind);
             let mut state = sim.snapshot();
-            let mut log = DeltaLog::new();
-            let mut w = state.world_mut(&mut log);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = state.world_mut(&mut context);
             w.edit_arsenal(A, |a| a.weapon_programs[device as usize] = true);
             let mut p = w.player_mut(A).unwrap();
             if let Some(t) = def.prereq_tech {
@@ -245,11 +243,9 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
         found(w, A, 2);
         let city = found(w, B, 8);
         found(w, B, 17);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             District {
                 kind: i.spaceport,
@@ -280,7 +276,9 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
         0
     );
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).set_active_player(A);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_active_player(A);
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     attack(&mut sim, warrior, 8);
     assert_eq!(sim.state().cities().get(city).unwrap().owner, A);

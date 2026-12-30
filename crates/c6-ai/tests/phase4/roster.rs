@@ -28,8 +28,8 @@ fn check_research_after_shuffle(s: &GameState, count: usize, shuffles: usize) ->
         Board::new(8, 6, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = control.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = control.world_mut(&mut context);
     for _ in 0..shuffles {
         for i in (1..=count).rev() {
             w.gameplay_rng().below(i as u32);
@@ -218,7 +218,9 @@ fn identity_is_revealed_at_contact_and_survives_reload() {
             .city_state(minor),
         None
     );
-    state.world_mut(&mut DeltaLog::new()).set_met(A, minor);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_met(A, minor);
     let resumed = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
     )

@@ -18,8 +18,8 @@ fn start() -> (Simulator, CityId, CityId, CityId) {
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut capital = |actor, location, name: &str| {
         let p = w.state().players().get(actor).unwrap();
         assert_eq!(p.start_plot, Some(PlotId::new(location)));
@@ -47,11 +47,9 @@ fn start() -> (Simulator, CityId, CityId, CityId) {
         lifecycle::apply_found_city(r, ids, &mut w, A, settler, PlotId::new(498), "Ostia".into());
     w.edit_city(china, |c| c.population = 5);
     for (city, site) in [(rome, 697), (frontier, 497), (china, 539)] {
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             &mut w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: ids.holy_site,
@@ -62,8 +60,7 @@ fn start() -> (Simulator, CityId, CityId, CityId) {
         w.add_city_building(city, ids.temple);
     }
     w.change_person_points(A, Prophet, 6000);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),
         rome,
@@ -418,11 +415,9 @@ fn religious_formation_counts_faith_across_owners_and_defends_with_local_site_yi
             belief("pilgrimage"),
             i.belief_choral_music,
         );
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             away,
             ProductionItem::District {
                 kind: i.holy_site,

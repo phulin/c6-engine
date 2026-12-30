@@ -1,10 +1,11 @@
 //! Bilateral consent and settlement. A proposal never reserves assets.
 mod resources;
 use crate::GameEvent;
+use crate::WorldMut;
 use c6_core::PlayerId;
 use c6_rules::{CompiledRules, StockIds};
 use c6_state::diplomacy::{Deal, Payment, Terms};
-use c6_state::{GameState, PlayerKind, WorldMut};
+use c6_state::{GameState, PlayerKind};
 pub use resources::tradable_resources;
 use serde::{Deserialize, Serialize};
 

@@ -23,7 +23,6 @@ fn port(w: &mut WorldMut<'_>, city: CityId, x: u32, pillaged: bool) {
     economy::complete_item(
         r,
         w,
-        &SimRuntime::rebuild(w.state()),
         city,
         District {
             kind,
@@ -140,7 +139,7 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
     for (id, owner, winner) in [(old, B, None), (new, C, None), (new, B, Some(B))] {
         let mut after = sim.snapshot();
         after
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .transfer_city(id, owner);
         assert_eq!(
             lifecycle::evaluate_victory(&after).map(|v| v.winner),
@@ -250,7 +249,6 @@ fn plaza_capacity_counts_owned_tiers_and_only_an_operating_district_accelerates_
             economy::complete_item(
                 r,
                 w,
-                &SimRuntime::rebuild(w.state()),
                 city,
                 District {
                     kind: i.government_plaza,

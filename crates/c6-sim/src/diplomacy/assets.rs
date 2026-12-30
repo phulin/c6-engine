@@ -1,11 +1,12 @@
 //! One-shot exchanges are checked as a group so outgoing works can make
 //! room for incoming ones without applying any part of a rejected deal.
 mod settlement;
+use crate::WorldMut;
 use crate::{GameEvent, espionage, progression::works};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{CompiledRules, StockIds};
 use c6_state::{
-    GameState, PlayerKind, WorldMut,
+    GameState, PlayerKind,
     diplomacy::{Attachment, CitySettlement, CityTerm, Deal, Exchange, Payment, Terms},
     works::{Work, WorkIdentity},
 };

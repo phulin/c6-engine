@@ -12,8 +12,7 @@ use c6_state::{
 fn recruit(w: &mut WorldMut<'_>, actor: PlayerId) {
     let (r, ids) = stock_rules();
     let home = capital(w.state(), actor);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, w, &rt, home, ProductionItem::Unit(ids.spy));
+    economy::complete_item(r, w, home, ProductionItem::Unit(ids.spy));
 }
 
 fn slot(sim: &Simulator, owner: PlayerId, index: u16) -> usize {
@@ -61,7 +60,9 @@ fn command(sim: &mut Simulator, cmd: Command) {
 fn activation(s: &Simulator, owner: PlayerId, outcome: Outcome) -> Simulator {
     for seed in 0..128 {
         let mut state = s.snapshot();
-        *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = StockRng::from_seed(seed);
+        *state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .gameplay_rng() = StockRng::from_seed(seed);
         let mut branch = Simulator::from_snapshot(state.clone());
         branch
             .execute(state.active_player(), Command::EndTurn)
@@ -84,8 +85,8 @@ fn activation(s: &Simulator, owner: PlayerId, outcome: Outcome) -> Simulator {
 fn exposed_agent_and_direct_interception_trade_back_after_round_wrap() {
     let (r, ids) = stock_rules();
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for owner in [A, B] {
         recruit(&mut w, owner);
         let spare = r
@@ -118,7 +119,7 @@ fn exposed_agent_and_direct_interception_trade_back_after_round_wrap() {
     assert_eq!(sim.obligations(A).first(), Some(&Obligation::EscapeSpy(0)));
     assert_eq!(view(&sim, A).spy_history()[0].level, 2);
     let mut state = sim.snapshot();
-    *state.world_mut(&mut log).gameplay_rng() = (0..10000)
+    *state.world_mut(&mut context).gameplay_rng() = (0..10000)
         .map(StockRng::from_seed)
         .find(|&seed| {
             let mut rng = seed;
@@ -208,8 +209,8 @@ fn imprison(w: &mut WorldMut<'_>, owner: PlayerId, i: usize, jailer: PlayerId) {
 fn destruction_returns_in_prison_order_and_leaves_indefinite_capacity_records() {
     let (r, ids) = stock_rules();
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     recruit(&mut w, A);
     for i in [1, 0] {
         imprison(&mut w, A, i, B);
@@ -217,7 +218,7 @@ fn destruction_returns_in_prison_order_and_leaves_indefinite_capacity_records() 
     imprison(&mut w, B, 0, A);
     let sim = restore(&state);
     assert_eq!(view(&sim, A).deal_assets(B, A).unwrap().captives, [1, 0]);
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     let city = capital(w.state(), B);
     w.transfer_city(city, A);
     assert!(lifecycle::reconcile_defeats(r, &mut w).contains(&B));
@@ -228,7 +229,7 @@ fn destruction_returns_in_prison_order_and_leaves_indefinite_capacity_records() 
         capital(sim.state(), A)
     );
     assert_eq!(view(&sim, A).player().espionage.occupied_slots(), 4);
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.transfer_city(city, B);
     w.edit_spies(A, |agents| agents[1] = None);
     let home = capital(w.state(), A);
@@ -266,8 +267,8 @@ fn destruction_returns_in_prison_order_and_leaves_indefinite_capacity_records() 
 #[test]
 fn simultaneous_escapes_follow_replacement_slots_before_and_after_restoration() {
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     recruit(&mut w, A);
     imprison(&mut w, A, 0, B);
     w.set_active_player(B);
@@ -278,7 +279,7 @@ fn simultaneous_escapes_follow_replacement_slots_before_and_after_restoration() 
     );
     assert!(slot(&sim, A, 1) < slot(&sim, A, 0));
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     let target = capital(w.state(), B);
     w.set_active_player(A);
     w.edit_spies(A, |agents| {
@@ -313,8 +314,8 @@ fn simultaneous_escapes_follow_replacement_slots_before_and_after_restoration() 
 fn second_roman_city() -> GameState {
     let (r, ids) = stock_rules();
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let old = capital(w.state(), A);
     let center = w.state().cities().get(old).unwrap().plot;
     let b = w.state().board();
@@ -347,10 +348,10 @@ fn second_roman_city() -> GameState {
 fn exchange_uses_current_capital_and_a_capitalless_recipient_stays_in_prison() {
     let (r, _) = stock_rules();
     let mut state = second_roman_city();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     let old = capital(&state, A);
     let other = state.players().get(A).unwrap().cities[1];
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     imprison(&mut w, A, 0, B);
     imprison(&mut w, B, 0, A);
     recruit(&mut w, A);
@@ -359,15 +360,14 @@ fn exchange_uses_current_capital_and_a_capitalless_recipient_stays_in_prison() {
     command(&mut sim, exchange());
     for transfer in [true, false] {
         let mut state = sim.snapshot();
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         if transfer {
             w.transfer_city(old, B)
         } else {
             w.remove_city(old).unwrap();
         }
         w.set_active_player(B);
-        let mut rt = SimRuntime::rebuild(w.state());
-        c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+        c6_sim::visibility::refresh_all(r, &mut w);
         let mut branch = restore(&state);
         assert_eq!(view(&branch, B).deal_assets(B, A).unwrap().captives, [0]);
         command(&mut branch, Command::Deal(Accept { from: A }));
@@ -398,8 +398,8 @@ fn exchange_uses_current_capital_and_a_capitalless_recipient_stays_in_prison() {
 #[test]
 fn first_live_listener_supplies_the_level_even_when_a_senior_agent_was_released() {
     let mut state = second_roman_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     recruit(&mut w, B);
     w.edit_spies(B, |v| {
         let spy = v[0].as_mut().unwrap();
@@ -422,7 +422,7 @@ fn first_live_listener_supplies_the_level_even_when_a_senior_agent_was_released(
     );
     assert!(slot(&sim, B, 1) < slot(&sim, B, 0));
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_active_player(B);
     let cities = w.state().players().get(A).unwrap().cities.clone();
     w.edit_spies(B, |v| {
@@ -447,8 +447,8 @@ fn first_live_listener_supplies_the_level_even_when_a_senior_agent_was_released(
 fn deal_binds_the_citizen_and_returns_only_the_first_matching_prison_record() {
     use c6_state::intelligence::CitizenId;
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     recruit(&mut w, B);
     imprison(&mut w, B, 1, A);
     imprison(&mut w, B, 0, A);
@@ -476,7 +476,7 @@ fn deal_binds_the_citizen_and_returns_only_the_first_matching_prison_record() {
     command(&mut sim, offer(vec![0]));
     until(&mut sim, 1, B);
     let mut stale = sim.snapshot();
-    stale.world_mut(&mut log).edit_spies(B, |agents| {
+    stale.world_mut(&mut context).edit_spies(B, |agents| {
         for a in agents.iter_mut().flatten() {
             a.citizen = Some(CitizenId(8));
         }

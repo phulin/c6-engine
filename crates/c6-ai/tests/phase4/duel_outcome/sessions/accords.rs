@@ -34,8 +34,8 @@ fn programs() -> [ProductionItem; 3] {
 fn session() -> Simulator {
     let (r, i) = stock_rules();
     let mut state = opening();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_world_era(Era::Information);
     w.set_turn(391);
     // The prior Games lockout leaves the Accords as the sole eligible draw.
@@ -62,11 +62,9 @@ fn session() -> Simulator {
         let city = capital(w.state(), actor);
         let plot = nearby(w.state(), city, 1, 1);
         let center = w.state().cities().get(city).unwrap().plot;
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             &mut w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: i.industrial_zone,
@@ -74,7 +72,7 @@ fn session() -> Simulator {
             },
         );
         for k in [i.workshop, i.factory, i.coal_plant] {
-            economy::complete_item(r, &mut w, &rt, city, ProductionItem::Building(k));
+            economy::complete_item(r, &mut w, city, ProductionItem::Building(k));
         }
         // Stage high production in Rome to finish several 400-cost projects.
         if actor == A {
@@ -324,11 +322,9 @@ fn next_dispatch_establishes_the_governor_before_burning_fuel() {
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 16);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: i.industrial_zone,
@@ -354,8 +350,8 @@ fn next_dispatch_establishes_the_governor_before_burning_fuel() {
     assert_eq!(forecast.owner_co2, 3);
     assert_eq!(forecast.cities[0].temporary, 5);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.advance_governors(A);
     economy::power::settle(r, &mut w, A);
     assert_eq!(s.cities().get(city).unwrap().temporary_power(), 5);

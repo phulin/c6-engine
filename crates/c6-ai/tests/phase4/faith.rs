@@ -49,7 +49,7 @@ fn pantheon_grants_one_free_unit_without_charging_population() {
                 .events
                 .iter()
                 .any(|e| matches!(e, c6_sim::GameEvent::CityReligion(row)
-            if row.city == home && row.change == c6_state::delta::CityReligionChange::Pantheon))
+            if row.city == home && row.change == c6_state::reports::CityReligionChange::Pantheon))
         );
         assert_eq!(sim.state().cities().get(home).unwrap().population, 3);
         assert_eq!(
@@ -76,11 +76,9 @@ fn evangelization_controls_worship_and_faith_purchases() {
     let (mut sim, (home, prophet)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         found(w, B, 18);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             home,
             ProductionItem::District {
                 kind: ids.holy_site,
@@ -108,7 +106,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
         )
         .unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 3);
-    use c6_state::delta::CityReligionChange::{Followers, Religion};
+    use c6_state::reports::CityReligionChange::{Followers, Religion};
     let faith = sim.state().players().get(A).unwrap().religion;
     let updates = report
         .events
@@ -270,11 +268,9 @@ fn faith_building_purchase_checks_majority_and_prerequisites_and_charges_once() 
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 14);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: ids.campus,
@@ -390,8 +386,8 @@ fn religious_unity_rewards_a_city_state_only_once_even_after_reload() {
     assert_eq!(sim.state().diplomacy().get(A, C).envoys_sent, 2);
     let mut state: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     // Lose the majority without erasing the religion's prior initiation.
     w.edit_city(minor, |c| {
         c.add_religion_pressure(c6_core::ReligionId::NONE, 200)
@@ -459,11 +455,10 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
         .unwrap()
         .kind;
     let mut branch = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = branch.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = branch.world_mut(&mut context);
     w.complete_wonder(basil, capital, plot(18));
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     let mut branch = Simulator::from_snapshot(branch).with_runtime_verification(true);
     branch
         .execute(
@@ -572,7 +567,7 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
         assert_eq!(income(sim.state()), expected, "{key}");
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_district(damaged, |d| d.pillaged = false);
         assert_eq!(income(&state), expected, "{key} after repair");
     }

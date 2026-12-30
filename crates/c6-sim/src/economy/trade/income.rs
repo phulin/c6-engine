@@ -3,6 +3,7 @@
 use super::{active_post, path::Search};
 use crate::modifiers::{EvalContext, TradeDestination, YieldBatch};
 use crate::movement::infrastructure::{bridge, canal};
+use c6_core::Q8;
 use c6_core::{CityId, PlayerId, PlotId, RouteTier, Yields};
 use c6_rules::{Channel, CompiledRules};
 use c6_state::{City, GameState};
@@ -45,7 +46,7 @@ pub struct RouteYieldsQ8 {
 
 impl RouteYieldsQ8 {
     pub fn hundredths(self) -> Yields {
-        let display = |x: i32| (i64::from(x) * 100 / 256) as i32;
+        let display = |x: i32| (Q8(i64::from(x)).trunc_hundredths()) as i32;
         Yields {
             food: display(self.food),
             production: display(self.production),
@@ -191,9 +192,7 @@ fn by_partner(
     partner: PlayerId,
     channel: Channel,
 ) -> Yields {
-    let mut ctx = crate::modifiers::EvalContext::for_city(orig.owner, orig.id);
-    ctx.foreign_player = Some(partner);
-    ctx.friendly_territory = Some(partner == orig.owner);
+    let ctx = EvalContext::for_trade(orig, partner);
     crate::modifiers::sum_yields(rules, state, c6_rules::TargetKind::City, channel, &ctx)
 }
 
@@ -261,9 +260,8 @@ fn sender(
     partner: PlayerId,
     survey: TradeDestination,
 ) -> Yields {
-    let mut ctx = EvalContext::for_city(orig.owner, orig.id);
-    ctx.foreign_player = Some(partner);
-    ctx.friendly_territory = Some(false);
+    let mut ctx = EvalContext::for_trade(orig, partner);
+    ctx.plot.friendly = Some(false);
     international_origin(rules, state, orig)
         + YieldBatch::new(rules, state).sum_with_destination(
             c6_rules::TargetKind::City,
@@ -385,7 +383,7 @@ impl Rates {
         };
         // Rules::Economic scales the scalar destination in reverse order.
         // Factor conversion and both fixed-point products each truncate.
-        let factor = |pct: i32| 256 + i64::from(pct) * 256 / 100;
+        let factor = |pct: i32| 256 + Q8::from_hundredths(i64::from(pct)).0;
         let (first, second) = if destination_scalar {
             (factor(foreign_pct), factor(pct))
         } else {
@@ -396,7 +394,7 @@ impl Rates {
     fn apply(self, sum: Yields, transport_gold_q8: i32) -> RouteYieldsQ8 {
         let (first, second) = (i64::from(self.0), i64::from(self.1));
         let scaled = |n: i32, extra: i32| {
-            let raw = i64::from(n) * 256 / 100 + i64::from(extra);
+            let raw = Q8::from_hundredths(i64::from(n)).0 + i64::from(extra);
             ((((raw * first) >> 8) * second) >> 8) as i32
         };
         RouteYieldsQ8 {
@@ -487,7 +485,7 @@ fn route_modifiers(
     channel: c6_rules::Channel,
 ) -> Yields {
     let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);
-    ctx.plot = Some(partner.plot);
+    ctx.plot.id = Some(partner.plot);
     crate::modifiers::sum_yields(rules, state, c6_rules::TargetKind::City, channel, &ctx)
 }
 

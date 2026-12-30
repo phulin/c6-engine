@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use c6_state::congress::{Emergency, EmergencyKey, EmergencyKind, Entrant, Stage};
 
 #[test]
@@ -32,7 +33,11 @@ fn occupied_approach_cannot_stage_an_attack_even_when_movement_would_allow_trans
         let v = view(&sim);
         assert!(v.is_visible(plot(7)));
         let mut q = v.spatial_queries();
-        assert!(q.attack_route(unit, plot(7)).is_none(), "{blocker:?}");
+        assert!(
+            q.ordered(unit, plot(7), MovePolicy::PREVIEW, None)
+                .is_none(),
+            "{blocker:?}"
+        );
         assert!(
             q.attack_origins(unit, AttackMode::Melee, plot(7), 1)
                 .is_empty()
@@ -62,14 +67,18 @@ fn city_projects_across_a_river_but_a_ranged_order_cannot_use_melee() {
                 .is_zero()
         );
         if kind == i.archer {
-            assert!(q.attack_route(unit, plot(7)).is_none(), "{kind:?}");
+            assert!(
+                q.ordered(unit, plot(7), MovePolicy::PREVIEW, None)
+                    .is_none(),
+                "{kind:?}"
+            );
             assert!(
                 q.attack_origins(unit, AttackMode::Melee, plot(7), 1)
                     .is_empty()
             );
         } else {
             assert_eq!(
-                q.attack_route(unit, plot(7)).unwrap()[0].remaining,
+                q.ordered(unit, plot(7), MovePolicy::PREVIEW, None).unwrap()[0].remaining,
                 MovementPoints::ONE
             );
             let mut copy = restore(&sim);
@@ -112,7 +121,11 @@ fn peaceful_theological_destination_checks_the_carried_faith() {
                 .contains(&plot(6)),
             !same
         );
-        assert_eq!(q.attack_route(unit, plot(7)).is_some(), !same);
+        assert_eq!(
+            q.ordered(unit, plot(7), MovePolicy::PREVIEW, None)
+                .is_some(),
+            !same
+        );
         issue(
             &mut sim,
             AttackMove {
@@ -181,7 +194,11 @@ fn stacked_emergency_refill_matches_individual_formation_and_shared_reach() {
                 .any(|p| p.plot == plot(8) && p.next_turn)
         );
         assert_eq!(
-            q.attack_route(unit, plot(9)).unwrap().last().unwrap().turn,
+            q.ordered(unit, plot(9), MovePolicy::PREVIEW, None)
+                .unwrap()
+                .last()
+                .unwrap()
+                .turn,
             1
         );
     }
@@ -198,7 +215,10 @@ fn ranged_pursuit_can_reach_a_defender_without_booking_an_illegal_melee_attack()
     let v = view(&sim);
     let mut q = v.spatial_queries();
     assert!(q.can_reach_defender(unit, plot(7), 2));
-    assert!(q.attack_route(unit, plot(7)).is_none());
+    assert!(
+        q.ordered(unit, plot(7), MovePolicy::PREVIEW, None)
+            .is_none()
+    );
     assert!(
         q.attack_origins(unit, AttackMode::Melee, plot(7), 1)
             .is_empty()

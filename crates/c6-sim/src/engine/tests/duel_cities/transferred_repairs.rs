@@ -39,8 +39,7 @@ fn price(s: &GameState, id: CityId, item: ProductionItem) -> i32 {
 }
 
 fn invest(w: &mut WorldMut<'_>, id: CityId, amount: i32) -> Option<ProductionItem> {
-    let rt = SimRuntime::rebuild(w.state());
-    economy::credit_production(stock_rules().0, w, &rt, id, amount)
+    economy::credit_production(stock_rules().0, w, id, amount)
 }
 
 fn strike(w: &mut WorldMut<'_>, target: PlotId) {
@@ -71,15 +70,7 @@ fn strike(w: &mut WorldMut<'_>, target: PlotId) {
         device: Device::Nuclear,
     };
     weapons::validate(r, i, w.state(), &rt, CHINA, attack).unwrap();
-    assert!(!weapons::apply(
-        r,
-        i,
-        w,
-        &rt,
-        CHINA,
-        attack,
-        &mut Vec::new()
-    ));
+    assert!(!weapons::apply(r, i, w, CHINA, attack, &mut Vec::new()));
 }
 
 #[test]
@@ -95,8 +86,8 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
         .unwrap();
     let repair = RepairBuilding(barrier.kind);
     let build = Building(barrier.kind);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let farm = PlotId::new(697);
     climate::coast::claim(r, &mut w, id, farm);
     economy::create_building(r, &mut w, id, barrier.kind);
@@ -108,7 +99,7 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     assert_eq!(price(w.state(), id, repair), price(w.state(), id, build));
     assert!(economy::can_produce(r, w.state(), id, repair).is_err());
     let mut s = reload(w.state());
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_fallout(center, 0);
     w.set_flooded(farm, true);
     capture(&mut w, id, CHINA);
@@ -127,7 +118,7 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     queue(&mut w, id, Unit(i.warrior), false);
     w.edit_climate(|climate| climate.phase = 1);
     let mut s = reload(w.state());
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert_eq!(price(w.state(), id, build), 2 * full);
     let due = 2 * full - 3 * full / 4;
     assert_eq!(price(w.state(), id, repair), due);
@@ -136,8 +127,7 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     assert_eq!((order.cost, order.progress), (due, 250));
     let engineer = spawn_unit(r, &mut w, CHINA, i.military_engineer, center, None);
     let charge = economy::district_charge::prepare_building(r, w.state(), CHINA, engineer).unwrap();
-    let rt = SimRuntime::rebuild(w.state());
-    assert_eq!(charge.apply(r, &mut w, &rt), None);
+    assert_eq!(charge.apply(r, &mut w), None);
     let invested = 250 + 2 * full / 5;
     assert_eq!(
         w.state().cities().get(id).unwrap().queue[0].progress,
@@ -156,8 +146,8 @@ fn a_blast_of_a_second_dam_interrupts_the_types_first_repair_without_erasing_wor
     let (r, _) = stock_rules();
     let mut s = duel();
     let id = capital(&s, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let dam = r
         .districts
         .iter()
@@ -194,11 +184,9 @@ fn a_blast_of_a_second_dam_interrupts_the_types_first_repair_without_erasing_wor
     for (p, river) in [(a, 1), (b, 2)] {
         w.set_feature(p, c6_rules::Feature::Floodplains);
         w.set_floodplain(p, river, 0x3f);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             &mut w,
-            &rt,
             id,
             District {
                 kind: dam.kind,
@@ -215,7 +203,7 @@ fn a_blast_of_a_second_dam_interrupts_the_types_first_repair_without_erasing_wor
     queue(&mut w, id, Unit(stock_rules().1.warrior), true);
     strike(&mut w, b);
     let mut s = reload(w.state());
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert!(w.state().districts().get(second).unwrap().pillaged);
     assert_eq!(
         w.state().cities().get(id).unwrap().queue[0].item,
@@ -231,8 +219,8 @@ fn a_center_blast_promotes_the_repair_successor_before_clearing_production() {
     let mut s = duel();
     let id = capital(&s, ROME);
     let center = s.cities().get(id).unwrap().plot;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(ROME).unwrap().insert_tech(i.pottery);
     w.pillage_building(id, i.monument);
     let repair = RepairBuilding(i.monument);
@@ -250,7 +238,7 @@ fn a_center_blast_promotes_the_repair_successor_before_clearing_production() {
     assert_eq!(c.building_plot(i.granary), Some(center));
     assert!(!c.has_building(i.granary));
     assert_eq!(price(&s, id, repair), r.building(i.monument).cost * 100);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_fallout(center, 0);
     capture(&mut w, id, CHINA);
     let c = w.state().cities().get(id).unwrap();
@@ -260,12 +248,8 @@ fn a_center_blast_promotes_the_repair_successor_before_clearing_production() {
     assert_eq!(w.state().cities().get(id).unwrap().queue[0].progress, 0);
     assert_eq!(invest(&mut w, id, 1499), None);
     let mut s = reload(w.state());
-    let mut w = s.world_mut(&mut log);
-    let rt = SimRuntime::rebuild(w.state());
-    assert_eq!(
-        economy::settle_city_activation(r, &mut w, &rt, id),
-        Some(repair)
-    );
+    let mut w = s.world_mut(&mut context);
+    assert_eq!(economy::settle_city_activation(r, &mut w, id), Some(repair));
     let c = w.state().cities().get(id).unwrap();
     assert!(c.has_operating_building(i.monument));
     assert!(!c.worked_plots.is_empty());

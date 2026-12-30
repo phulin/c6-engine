@@ -132,20 +132,6 @@ impl Start {
     }
 }
 
-pub(in crate::movement) fn run<const SINGLE: bool>(
-    r: &CompiledRules,
-    state: &GameState,
-    rt: &SimRuntime,
-    nav: &mut Navigation,
-    s: &mut PathScratch,
-    u: &Unit,
-    view: NavView,
-    target: Target<'_>,
-    limit: usize,
-) -> bool {
-    run_prepared::<SINGLE>(r, state, rt, nav, s, u, view, target, limit, None)
-}
-
 impl Query<'_> {
     #[inline]
     pub(super) fn water<const SOLO: bool>(&self, p: PlotId, embarked: bool) -> bool {

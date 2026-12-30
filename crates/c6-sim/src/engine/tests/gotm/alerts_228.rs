@@ -14,8 +14,8 @@ fn gotm_228_alerts_and_first_aircraft() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, i) = stock_rules();
     let (mut state, _) = before_parks(&d);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = w.state().city_at_plot(PlotId::new(2916)).unwrap().0;
     let hangar = r.buildings.iter().find(|b| b.key == "hangar").unwrap().kind;
     w.add_city_building(city, hangar);
@@ -52,7 +52,7 @@ fn gotm_228_alerts_and_first_aircraft() {
     // each ground unit. Supply closing ranks and locations throughout.
     for (&unit, row) in roster.iter().zip(rows) {
         sim.state
-            .world_mut(&mut sim.deltas)
+            .world_mut(&mut sim.runtime)
             .set_turn(num(&row["turn"]));
         alert(&mut sim, unit);
         assert_eq!(sim.state.units().get(unit).unwrap().fortified_turns, 1);
@@ -63,14 +63,14 @@ fn gotm_228_alerts_and_first_aircraft() {
             (2, StandingOrder::Alert)
         );
     }
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_turn(num(&rows[3]["turn"]));
     w.remember_moment(PlayerId::new(6), MomentKey::StrategicUnit(i.oil));
     let before = w.state().players().get(A).unwrap().ages.era_score;
     let kind = r.units.iter().find(|u| u.key == "biplane").unwrap().kind;
     let item = ProductionItem::Unit(kind);
     economy::can_produce(r, w.state(), city, item).unwrap();
-    economy::complete_item(r, &mut w, &sim.runtime, city, item);
+    economy::complete_item(r, &mut w, city, item);
     let plane = w.state().flights()[0].unit;
     roster.push(plane);
     let p = w.state().players().get(A).unwrap();
@@ -84,7 +84,7 @@ fn gotm_228_alerts_and_first_aircraft() {
     alert(&mut sim, plane);
     for turn in [202, 203] {
         sim.finish_unit_orders(A, &mut events);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_turn(turn);
         economy::power::military_upkeep(r, &mut w, A);
         combat::history::snapshot(r, &mut w, A);
@@ -145,19 +145,19 @@ fn gotm_228_alerts_and_first_aircraft() {
 fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
     let (r, i) = stock_rules();
     let (mut state, actor, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     human_and_rival(&mut w, actor);
     let unit = spawn_unit(r, &mut w, actor, i.warrior, PlotId::new(41), None);
     let held = spawn_unit(r, &mut w, actor, i.warrior, PlotId::new(43), None);
     w.edit_unit(held, |u| u.movement = MovementPoints::ZERO);
-    let mut rt = crate::SimRuntime::rebuild(&state);
-    visibility::refresh_all(r, &mut state.world_mut(&mut log), &mut rt);
+    let rt = crate::SimRuntime::rebuild(&state);
+    visibility::refresh_all(r, &mut state.world_mut(&mut context));
     // Isolate order processing from victory checks on the tiny map.
     for id in [unit, held] {
         assert!(orders::can_alert(r, &state, &rt, actor, id));
         state
-            .world_mut(&mut log)
+            .world_mut(&mut context)
             .edit_unit(id, |u| orders::alert(r, u));
     }
     let mut sim = Simulator::from_snapshot(state);
@@ -173,14 +173,13 @@ fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
     let mut state = sim.snapshot();
     spawn_unit(
         r,
-        &mut state.world_mut(&mut log),
+        &mut state.world_mut(&mut context),
         actor,
         i.warrior,
         PlotId::new(43),
         None,
     );
-    let mut rt = crate::SimRuntime::rebuild(&state);
-    visibility::refresh_all(r, &mut state.world_mut(&mut log), &mut rt);
+    visibility::refresh_all(r, &mut state.world_mut(&mut context));
     let mut sim = Simulator::from_snapshot(state);
     sim.finish_unit_orders(actor, &mut events);
     assert!(orders::can_wake(sim.state(), actor, unit));
@@ -192,8 +191,8 @@ fn human_alert_updates_at_closing_and_rechecks_a_held_start() {
 fn human_air_alert_rechecks_enemy_before_handing_off_the_turn() {
     let (r, i) = stock_rules();
     let (mut state, actor, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let rival = human_and_rival(&mut w, actor);
     let kind = r.units.iter().find(|u| u.key == "biplane").unwrap().kind;
     let plane = spawn_unit(r, &mut w, actor, kind, PlotId::new(40), None);
@@ -201,20 +200,19 @@ fn human_air_alert_rechecks_enemy_before_handing_off_the_turn() {
     let target = PlotId::new(44);
     spawn_unit(r, &mut w, rival, i.warrior, target, None);
     w.set_terrain(PlotId::new(42), Terrain::Mountain, false);
-    let mut rt = crate::SimRuntime::rebuild(&state);
-    visibility::refresh_all(r, &mut state.world_mut(&mut log), &mut rt);
+    visibility::refresh_all(r, &mut state.world_mut(&mut context));
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         actor,
         Command::Movement(MovementOrder::Alert { unit: plane }),
     )
     .unwrap();
-    assert!(combat::air_order(r, sim.state(), sim.runtime(), actor, plane, target).is_err());
+    assert!(combat::plot_order(r, sim.state(), sim.runtime(), actor, plane, target, true).is_err());
     sim.state
-        .world_mut(&mut sim.deltas)
+        .world_mut(&mut sim.runtime)
         .set_war(actor, rival, true);
     assert!(
-        combat::air_order(r, sim.state(), sim.runtime(), actor, plane, target)
+        combat::plot_order(r, sim.state(), sim.runtime(), actor, plane, target, true)
             .unwrap()
             .is_some()
     );
@@ -227,7 +225,7 @@ fn human_air_alert_rechecks_enemy_before_handing_off_the_turn() {
     );
 }
 
-fn human_and_rival(w: &mut c6_state::WorldMut<'_>, actor: PlayerId) -> PlayerId {
+fn human_and_rival(w: &mut crate::WorldMut<'_>, actor: PlayerId) -> PlayerId {
     let (r, i) = stock_rules();
     let rival = w.add_player(Player::new(
         PlayerId::NONE,
@@ -265,8 +263,8 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
         .unwrap();
     assert_eq!(alliance["kind"], "RESEARCH");
     let (mut state, _) = before_parks(&d);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
         r,
         i,
@@ -309,7 +307,7 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
     let mut events = Vec::new();
     for turn in num(&h["turn"]) + 1..=num(&d["end"]["turn"]) {
         sim.finish_unit_orders(A, &mut events);
-        sim.state.world_mut(&mut sim.deltas).set_turn(turn);
+        sim.state.world_mut(&mut sim.runtime).set_turn(turn);
         sim.continue_activation(A, &mut events);
     }
     let u = sim.state().units().get(id).unwrap();
@@ -331,8 +329,8 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
 fn human_held_heal_rechecks_the_stack_at_closing_only() {
     let (r, i) = stock_rules();
     let (mut state, actor, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     human_and_rival(&mut w, actor);
     let mut units = vec![];
     for plot in [41, 43, 45] {
@@ -349,7 +347,7 @@ fn human_held_heal_rechecks_the_stack_at_closing_only() {
     let mut sim = Simulator::from_snapshot(state);
     sim.continue_activation(actor, &mut vec![]);
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     for id in &units {
         assert!(orders::can_cancel(w.state(), actor, *id));
         assert!(!orders::can_wake(w.state(), actor, *id));
@@ -360,7 +358,7 @@ fn human_held_heal_rechecks_the_stack_at_closing_only() {
     }
     let mut sim = Simulator::from_snapshot(state);
     sim.finish_unit_orders(actor, &mut vec![]);
-    let w = sim.state.world_mut(&mut sim.deltas);
+    let w = sim.state.world_mut(&mut sim.runtime);
     assert!(w.front_teleport(units[0]).is_some());
     for (id, defense) in units.into_iter().zip([1, 0, 2]) {
         let u = w.state().units().get(id).unwrap();
@@ -373,8 +371,8 @@ fn human_held_heal_rechecks_the_stack_at_closing_only() {
 fn full_heal_clears_the_shared_path_and_only_the_healers_queue() {
     let (r, i) = stock_rules();
     let (mut state, actor, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let site = PlotId::new(41);
     let unit = spawn_unit(r, &mut w, actor, i.warrior, site, None);
     let escort = spawn_unit(r, &mut w, actor, i.builder, site, None);
@@ -423,8 +421,8 @@ fn gotm_228_unit_moments() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, i) = stock_rules();
     let mut s = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut count = 0;
     let rows = d["unit_moments"].as_array().unwrap();
     for row in rows {

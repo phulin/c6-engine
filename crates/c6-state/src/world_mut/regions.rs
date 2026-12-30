@@ -1,8 +1,8 @@
 //! Land-region assignment and city exploration history.
-use super::{Delta, WorldMut};
+use super::WorldMut;
 use c6_core::{PlayerId, PlotId};
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub fn set_territories(&mut self, ids: Vec<u16>, classes: Vec<c6_rules::TerritoryClass>) {
         assert_eq!(ids.len(), self.state.board.plot_count());
         assert!(ids.iter().all(|&i| usize::from(i) <= classes.len()));
@@ -11,7 +11,6 @@ impl WorldMut<'_> {
             .into_iter()
             .map(|class| crate::board::Territory { class, name: None })
             .collect();
-        self.deltas.push(Delta::RegionsChanged);
     }
 
     pub fn name_territory(&mut self, plot: PlotId, player: PlayerId, name: u16) {
@@ -20,7 +19,6 @@ impl WorldMut<'_> {
         let t = &mut board.territories[i];
         assert!(t.name.is_none() && name < t.class.name_count());
         t.name = Some((name, player));
-        self.deltas.push(Delta::RegionsChanged);
     }
 
     pub fn set_camp_regions(&mut self, labels: Vec<u16>) {
@@ -53,7 +51,6 @@ impl WorldMut<'_> {
         );
         self.state.board.camp_regions = labels;
         self.state.board.camp_eligible = camp_eligible;
-        self.deltas.push(Delta::RegionsChanged);
     }
 
     /// Targets collects known regions once at activation. A later discovery
@@ -78,7 +75,7 @@ impl WorldMut<'_> {
         let regions = &mut self.state.exploration[owner.index()];
         if known != regions.known {
             regions.known = known;
-            self.deltas.push(Delta::PlayerChanged { player: owner });
+            self.systems.invalidate_navigation();
         }
     }
 

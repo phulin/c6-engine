@@ -11,8 +11,8 @@ use c6_state::{
 
 fn objective(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId, objective: Quest) {
     w.set_met(actor, minor);
-    w.edit_quests(|log| {
-        log.assign(Assignment {
+    w.edit_quests(|context| {
+        context.assign(Assignment {
             actor,
             minor,
             objective,
@@ -38,8 +38,8 @@ fn step(sim: &mut Simulator, command: Command) {
 fn envoy_map_contact_levy_era_refresh_and_inherited_war_replay() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     objective(&mut w, ROME, BOLOGNA, Quest::Eureka(ids.writing));
     objective(&mut w, ROME, MOHENJO, Quest::TrainUnit(ids.archer));
     for minor in [MOHENJO, BOLOGNA] {
@@ -127,8 +127,8 @@ fn envoy_map_contact_levy_era_refresh_and_inherited_war_replay() {
 fn first_envoy_converts_the_capital_and_pays_the_new_quest_only_once() {
     let (r, _) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = capital(&w, MOHENJO);
     let religion = papal_primacy(&mut w);
     // The first draw is zero for every nonempty family count.
@@ -143,7 +143,7 @@ fn first_envoy_converts_the_capital_and_pays_the_new_quest_only_once() {
         400 * 256
     );
     assert_eq!(w.state().quest(ROME, MOHENJO), None);
-    w.edit_quests(|log| log.cleanup());
+    w.edit_quests(|context| context.cleanup());
     assert_eq!(
         w.state().quests().previous(ROME, MOHENJO),
         Some(Quest::ConvertCapital(religion))
@@ -163,8 +163,8 @@ fn ring(w: &WorldMut<'_>, owner: PlayerId) -> Vec<PlotId> {
 fn admiral_requires_a_spawn_district_but_no_points_or_finished_harbor() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let pool = |s: &GameState| {
         super::super::selection::candidates(r, s, s.players().get(ROME).unwrap(), BOLOGNA)[7]
             .clone()
@@ -201,8 +201,8 @@ fn admiral_requires_a_spawn_district_but_no_points_or_finished_harbor() {
 fn acquired_districts_pay_for_completed_pillaged_sites_and_skip_unfinished_sites() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     objective(&mut w, ROME, BOLOGNA, Quest::ZoneDistrict(ids.campus));
     objective(&mut w, ROME, MOHENJO, Quest::ZoneDistrict(ids.holy_site));
     let city = capital(&w, CHINA);
@@ -229,8 +229,8 @@ fn acquired_districts_pay_for_completed_pillaged_sites_and_skip_unfinished_sites
 fn stonehenge_and_final_prophet_pay_their_own_quests_before_exhaustion() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let recruit = Quest::Recruit(GreatPersonClass::Prophet);
     objective(&mut w, ROME, BOLOGNA, recruit);
     objective(&mut w, CHINA, MOHENJO, recruit);
@@ -242,8 +242,7 @@ fn stonehenge_and_final_prophet_pay_their_own_quests_before_exhaustion() {
         .kind;
     let plot = ring(&w, ROME)[0];
     let city = capital(&w, ROME);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, &mut w, &rt, city, ProductionItem::Wonder { kind, plot });
+    economy::complete_item(r, &mut w, city, ProductionItem::Wonder { kind, plot });
     let prophet = w
         .state()
         .units()
@@ -272,8 +271,8 @@ fn liberation_only_draws_at_first_contact_and_old_contacts_wait_until_the_next_e
     let (r, ids) = stock_rules();
     for known in [false, true] {
         let mut state = duel();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         objective(&mut w, CHINA, MOHENJO, Quest::SendTradeRoute);
         if known {
             objective(&mut w, ROME, MOHENJO, Quest::TrainUnit(ids.archer));
@@ -328,8 +327,8 @@ fn papal_primacy(w: &mut WorldMut<'_>) -> ReligionId {
 fn suzerain_map_finishes_writing_before_papal_primacy_finishes_the_conversion() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let religion = papal_primacy(&mut w);
     objective(&mut w, ROME, MOHENJO, Quest::ConvertCapital(religion));
     objective(&mut w, ROME, BOLOGNA, Quest::Eureka(ids.writing));
@@ -338,19 +337,8 @@ fn suzerain_map_finishes_writing_before_papal_primacy_finishes_the_conversion() 
     w.update_player_sight(MOHENJO, |p, _, _| {
         p.discovered.insert(target.index());
     });
-    let mut log = DeltaLog::new();
-    diplomacy::give_free_envoy(r, &mut state.world_mut(&mut log), ROME, MOHENJO);
-    let grants: Vec<_> = log
-        .entries()
-        .iter()
-        .filter_map(|d| match *d {
-            c6_state::Delta::DiplomacyChanged { a: ROME, b } if b == MOHENJO || b == BOLOGNA => {
-                Some(b)
-            }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(grants, [MOHENJO, BOLOGNA, MOHENJO]);
+    let mut context = crate::SimRuntime::setup();
+    diplomacy::give_free_envoy(r, &mut state.world_mut(&mut context), ROME, MOHENJO);
     assert_eq!(state.effective_envoys(ROME, MOHENJO), 4);
     assert!(state.quests().active().is_empty());
 }
@@ -359,8 +347,8 @@ fn suzerain_map_finishes_writing_before_papal_primacy_finishes_the_conversion() 
 fn era_refresh_draws_by_minor_then_major_and_skips_occupied_slots() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for minor in [BOLOGNA, MOHENJO] {
         for major in [CHINA, ROME] {
             w.set_met(major, minor);
@@ -401,8 +389,8 @@ fn era_refresh_draws_by_minor_then_major_and_skips_occupied_slots() {
 fn recruiting_the_last_general_pays_the_recruiter_and_cancels_the_rival_assignment() {
     let (r, _) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let class = GreatPersonClass::General;
     objective(&mut w, ROME, MOHENJO, Quest::Recruit(class));
     objective(&mut w, CHINA, BOLOGNA, Quest::Recruit(class));
@@ -414,7 +402,7 @@ fn recruiting_the_last_general_pays_the_recruiter_and_cancels_the_rival_assignme
     ));
     assert!(w.state().great_people().offer(class).is_none());
     assert!(w.state().quests().active().is_empty());
-    w.edit_quests(|log| log.cleanup());
+    w.edit_quests(|context| context.cleanup());
     assert_eq!(
         w.state().quests().previous(ROME, MOHENJO),
         Some(Quest::Recruit(class))

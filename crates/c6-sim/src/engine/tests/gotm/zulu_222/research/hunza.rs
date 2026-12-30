@@ -40,8 +40,8 @@ fn reserve(w: &mut WorldMut<'_>, plot: PlotId, points: i32) -> TribeId {
 fn conversion_enters_roster_after_barbarian_activation() {
     let (r, i) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = add(&mut w, PlayerKind::Major);
     let b = add(&mut w, PlayerKind::Major);
     let barb = add(&mut w, PlayerKind::Barbarian);
@@ -92,8 +92,8 @@ fn gotm_222_hunza() {
     let g = &h["graphs"];
     let mut s = opening(&pair, Leader::Shaka);
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let barb = add(&mut w, PlayerKind::Barbarian);
     let plot = PlotId::new(num(&h["plot"]));
     assert_eq!(h["founded"], 182);
@@ -158,11 +158,10 @@ fn gotm_222_hunza() {
             .unwrap();
         w.player_mut(barb).unwrap().grant_barbarian_tech(tech);
     }
-    let mut rt = SimRuntime::rebuild(&s);
-    world::barbarians::activate(r, i, &mut s, &mut log, &mut rt, barb, &mut vec![]);
-    rt.sync_spatial(r, &s, &mut log);
-    rt.verify_matches_rebuild(&s).unwrap();
-    let mut w = s.world_mut(&mut log);
+    world::barbarians::activate(r, i, &mut s.world_mut(&mut context), barb, &mut vec![]);
+
+    context.verify_matches_rebuild(&s).unwrap();
+    let mut w = s.world_mut(&mut context);
     let city = w.state().city_at_plot(plot).unwrap().0;
     let owner = w.state().cities().get(city).unwrap().owner;
     let p = w.state().players().get(owner).unwrap();
@@ -292,8 +291,8 @@ fn era_signals(s: &GameState, player: PlayerId) -> Vec<Value> {
 fn ancient_conversion_has_one_initial_era_after_reload() {
     let (r, i) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     add(&mut w, PlayerKind::Major);
     add(&mut w, PlayerKind::Major);
     let barb = add(&mut w, PlayerKind::Barbarian);
@@ -301,11 +300,10 @@ fn ancient_conversion_has_one_initial_era_after_reload() {
     w.set_turn(80);
     let site = PlotId::new(34);
     reserve(&mut w, site, 120);
-    let mut rt = SimRuntime::rebuild(&s);
-    world::barbarians::activate(r, i, &mut s, &mut log, &mut rt, barb, &mut vec![]);
+    world::barbarians::activate(r, i, &mut s.world_mut(&mut context), barb, &mut vec![]);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     let owner = s.city_at_plot(site).unwrap().1.owner;
-    progression::activate_era(r, &mut s.world_mut(&mut log), owner);
+    progression::activate_era(r, &mut s.world_mut(&mut context), owner);
     assert_eq!(
         era_signals(&s, owner),
         [serde_json::json!([80, 3, null, 0])]
@@ -326,7 +324,7 @@ fn gotm_222_seven_initial_eras_and_shaka() {
     let actions = &ratings["actions"];
     let ledger = actions["eras"].as_array().unwrap();
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     // Independent conversions on recorded camp sites. No assumptions
     // about the interval before a lost minor regained its original city.
     for (n, identity) in [Venice, Vilnius, Muscat, Cardiff, Yerevan, HongKong, Hunza]
@@ -366,7 +364,7 @@ fn gotm_222_seven_initial_eras_and_shaka() {
             Era::Industrial,
         ][n];
         let mut s = opening(&pair, Leader::Shaka);
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         begin_archive(&mut w);
         let barb = add(&mut w, PlayerKind::Barbarian);
         while w.state().players().slot_count() < seat {
@@ -376,16 +374,15 @@ fn gotm_222_seven_initial_eras_and_shaka() {
         w.set_world_era(start);
         reserve(&mut w, PlotId::new(site), 120);
         w.set_clan_seats(vec![(identity, Difficulty::Deity)]);
-        let mut rt = SimRuntime::rebuild(&s);
-        world::barbarians::activate(r, i, &mut s, &mut log, &mut rt, barb, &mut vec![]);
+        world::barbarians::activate(r, i, &mut s.world_mut(&mut context), barb, &mut vec![]);
         let owner = s.city_at_plot(PlotId::new(site)).unwrap().1.owner;
         assert_eq!(s.players().get(owner).unwrap().era, start);
         assert_eq!(era_signals(&s, owner), expected[..1]);
-        progression::activate_era(r, &mut s.world_mut(&mut log), owner);
+        progression::activate_era(r, &mut s.world_mut(&mut context), owner);
         assert_eq!(era_signals(&s, owner), expected);
     }
     let mut s = opening(&pair, Leader::Shaka);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     begin_archive(&mut w);
     let actor = PlayerId::new(0);
     // The T177 Steel occurrence follows an influence signal. An
@@ -447,8 +444,8 @@ fn gotm_222_clan_conversion_balances() {
     let rows = ledger[1].as_array().unwrap();
     let (r, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     add(&mut w, PlayerKind::Barbarian);
     w.set_turn(211);
     w.set_clan_claim_counter(0);

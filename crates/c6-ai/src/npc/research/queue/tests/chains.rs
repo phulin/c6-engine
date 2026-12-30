@@ -1,6 +1,6 @@
 use super::*;
 use c6_sim::progression;
-use c6_state::{delta::ResearchCompletion, income::CENT};
+use c6_state::{income::CENT, reports::ResearchCompletion};
 
 fn bid<K: Copy>(goal: K, value: i32) -> Bid<K> {
     Bid {
@@ -28,8 +28,8 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
     let global = civic("globalization");
     let synthetic = civic("synthetic_technocracy");
     let robotics = r.techs.iter().find(|t| t.key == "robotics").unwrap().kind;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(me).unwrap();
     p.clear_research_reports();
     p.insert_civic(civic("social_media"));
@@ -104,7 +104,7 @@ fn globalization_and_robotics_vote_before_synthetic_technocracy() {
     assert_eq!(sim.state(), cold.state());
     assert_eq!(driver.state(), other.state());
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.player_mut(me).unwrap().complete_civic(i.c_foreign_trade);
     assert_eq!(state.players().get(me).unwrap().current_civic, None);
 }
@@ -114,8 +114,8 @@ fn fallback_draw_uses_original_pool_then_the_new_unlocks() {
     let (_, i) = stock_rules();
     let (start, me) = minor();
     let mut s = start.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(me).unwrap();
     p.clear_research_reports();
     p.insert_civic(i.c_code_of_laws);
@@ -166,8 +166,8 @@ fn exclusive_vote_consumed_by_later_grant_clears_the_old_tail() {
     let (_, i) = stock_rules();
     let (start, me) = minor();
     let mut s = start.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(me).unwrap();
     p.set_tech_queue(&[i.mining, i.animal_husbandry]);
     p.complete_tech(i.writing);

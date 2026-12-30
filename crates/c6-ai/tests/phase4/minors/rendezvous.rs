@@ -32,7 +32,9 @@ fn occupied_ram_meeting_swaps_the_blocker_then_rechecks_both_orders() {
     let mut replay = restore(&ai);
     let mut lost = restore(&ai);
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).remove_unit(ram);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .remove_unit(ram);
     let interrupted = Simulator::from_snapshot(state);
     let next = npc_order(&interrupted, &mut lost);
     assert!(!matches!(next,Command::Movement(MovementOrder::Escort{charge,..}) if charge==ram));
@@ -93,7 +95,7 @@ fn independent_advance_uses_the_furthest_member_and_abandons_a_transferred_targe
     sim.validate_decision(C, &next).unwrap();
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .transfer_city(target, B);
     let sim = Simulator::from_snapshot(state);
     let next = interrupted.decide(&sim);
@@ -170,8 +172,8 @@ fn failed_meetings_visit_both_members_then_clear_orders_and_retry_next_turn() {
         }
         assert_eq!(checkpoint_order(&sim, &mut ai), Command::EndTurn);
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_turn(sim.state().turn() + 1);
         for id in blocks {
             w.remove_unit(id);
@@ -219,8 +221,8 @@ fn a_new_expedition_to_the_same_city_cannot_complete_the_old_pair() {
     sim.execute(C, first).unwrap();
     let mut s = sim.snapshot();
     let tribe = s.units().get(ram).unwrap().tribe.unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut expedition = sim.state().tribes()[tribe.index()]
         .expedition
         .clone()
@@ -288,8 +290,8 @@ fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
         Command::Movement(MovementOrder::BreakEscort { .. })
     ));
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
     for (kind, x) in [
         (i.warrior, 13),
@@ -344,8 +346,8 @@ fn raid_move_clears_only_live_members_before_the_approach_and_after_restore() {
     attach_expedition(&mut sim, city, plot(2), vec![scout, guard], false);
     let mut state = sim.snapshot();
     let tribe = state.units().get(guard).unwrap().tribe.unwrap();
-    let mut log = DeltaLog::new();
-    state.world_mut(&mut log).edit_tribe(tribe, |t| {
+    let mut context = c6_sim::SimRuntime::setup();
+    state.world_mut(&mut context).edit_tribe(tribe, |t| {
         t.scout = scout;
         let e = t.expedition.as_mut().unwrap();
         e.progress = c6_state::ExpeditionProgress::Recruited;

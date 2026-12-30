@@ -35,8 +35,8 @@ fn private_occurrences_outlive_delivery_and_include_unreported_era_changes() {
         Board::new(8, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for _ in 0..2 {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -93,8 +93,8 @@ fn gotm_227_private_occurrences() {
     let rows = pair["actions"].as_array().unwrap();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let found = |w: &mut WorldMut<'_>, n: usize| {
         let row = &pair["cities"][n];
         let site = num(&row["plot"]);
@@ -118,7 +118,7 @@ fn gotm_227_private_occurrences() {
     w.set_turn(6);
     contact(&mut w, 0);
     let mut trial = s.clone();
-    let mut w = trial.world_mut(&mut log);
+    let mut w = trial.world_mut(&mut context);
     for _ in 8..=17 {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -179,7 +179,7 @@ fn gotm_227_private_occurrences() {
             continue;
         }
         let mut trial = s.clone();
-        let mut w = trial.world_mut(&mut log);
+        let mut w = trial.world_mut(&mut context);
         w.set_turn(turn);
         let mut p = w.player_mut(A).unwrap();
         p.set_government(prior);
@@ -313,7 +313,7 @@ fn gotm_227_private_occurrences() {
     assert_eq!(totals, [8, 4, 33]);
     assert_eq!(colonial, [112, 114, 120]);
     // Supply continued use and same-slot clears on this branch only.
-    let overseas = found(&mut s.world_mut(&mut log), 4);
+    let overseas = found(&mut s.world_mut(&mut context), 4);
     let def = r
         .policies
         .iter()
@@ -324,7 +324,7 @@ fn gotm_227_private_occurrences() {
         index: 0,
     };
     for (n, turn) in colonial.into_iter().enumerate() {
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         w.set_turn(turn);
         let mut p = w.player_mut(A).unwrap();
         if n == 0 {
@@ -359,8 +359,8 @@ fn gotm_227_camp_and_resort_same_site() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let moments = pair["gaul_moments"].as_array().unwrap();
     let at = |kind: &str| moments.iter().find(|m| m["kind"] == kind).unwrap();
     let camp = at("MOMENT_BARBARIAN_CAMP_DESTROYED_NEAR_YOUR_CITY");

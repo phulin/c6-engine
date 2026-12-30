@@ -34,7 +34,7 @@ pub struct Report {
     /// Direct grants suspend barbarian activation before units refresh.
     /// Progress completions can also arrive later, during a raid.
     pub activation_grant: bool,
-    pub completion: crate::delta::ResearchCompletion,
+    pub completion: crate::reports::ResearchCompletion,
     #[serde(with = "words")]
     pub known: BitMask128,
 }

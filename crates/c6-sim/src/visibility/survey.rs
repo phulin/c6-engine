@@ -3,9 +3,9 @@
 use super::{
     Discoveries, add_rings, allied_sight, contacts::Observation, shares_with, snapshot, units,
 };
+use crate::WorldMut;
 use c6_core::{BitSet, EntityId, PlayerId, PlotId};
 use c6_rules::CompiledRules;
-use c6_state::WorldMut;
 
 fn collect(
     r: &CompiledRules,
@@ -41,7 +41,7 @@ fn collect(
                 .then_some((u.plot, u.owner))
         })
         .collect();
-    let mut changed = false;
+
     w.update_player_sight(observer, |p, b, districts| {
         for (order, i) in plots.by_ref().enumerate() {
             let visible = direct.is_some_and(|sight| sight.contains(i));
@@ -96,12 +96,8 @@ fn collect(
             if let Some(found) = discovery {
                 observations.push((order, Observation::Discover(observer, found)));
             }
-            changed = true;
         }
     });
-    if changed {
-        w.mark_map_surveyed(observer);
-    }
 }
 
 /// ChangeVisibilityCount handles the source and direct recipients before
@@ -156,14 +152,13 @@ pub(crate) fn grant_map(
         return;
     }
     let mut direct = BitSet::new(s.board().plot_count());
-    let log = w.pending_changes();
-    units::geometry::at_step(r, s, log, donor, &[], |i, _| {
+    units::geometry::direct(r, s, donor, |i, _| {
         direct.insert(i);
     });
     add_rings(s, source, |i, _, _, _, _| {
         direct.insert(i);
     });
-    let mut known = units::placement_discoveries(r, s, log, donor).into_owned();
+    let mut known = source.discovered.clone();
     known.union_with(&direct);
     survey(r, w, observer, || known.iter_ones(), Some(&direct));
 }

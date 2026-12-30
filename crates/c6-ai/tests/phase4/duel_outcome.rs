@@ -52,8 +52,8 @@ fn points(sim: &Simulator, id: PlayerId) -> i32 {
 #[test]
 fn qin_wins_on_activation_after_the_modern_congress() {
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.set_world_era(Era::Modern);
     w.edit_congress(|c| c.next_session = 331);
@@ -127,8 +127,8 @@ fn qin_wins_on_activation_after_the_modern_congress() {
 fn negative_resolution_precedes_agreement_and_survives_recovery() {
     let mut s = duel();
     for (turn, support, expected) in [(300, false, -1), (330, true, 2)] {
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_met(A, B);
         w.set_world_era(Era::Modern);
         w.set_turn(turn);
@@ -151,8 +151,8 @@ fn negative_resolution_precedes_agreement_and_survives_recovery() {
 #[test]
 fn crossing_twenty_during_tally_does_not_beat_the_later_penalty() {
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.set_world_era(Era::Modern);
     w.set_turn(331);
@@ -186,8 +186,8 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
             .find(|(_, p)| p.kind == PlayerKind::Barbarian)
             .unwrap()
             .0;
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_turn(500);
         w.set_active_player(last);
         for id in [A, B] {
@@ -228,8 +228,8 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
 #[test]
 fn first_acquisition_counts_as_a_city_even_before_settling() {
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let (rules, ids) = stock_rules();
     let (settler, plot) = w
         .state()

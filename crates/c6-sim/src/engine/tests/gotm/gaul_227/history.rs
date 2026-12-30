@@ -32,8 +32,8 @@ fn assign(w: &mut WorldMut<'_>, city: CityId, sites: &[u32]) {
 pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
     let (r, i) = stock_rules();
     let mut trial = s.clone();
-    let mut log = DeltaLog::new();
-    let mut w = trial.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = trial.world_mut(&mut context);
     let [capital, second, third] = cities;
     let mut cities = cities.to_vec();
     let records = &pair["cities"];
@@ -170,7 +170,11 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 // step even on a turn without annexation. Compare that pass
                 // with retaining the T91 jobs through the next report.
                 let mut probe = w.state().clone();
-                economy::reassign_citizens(r, &mut probe.world_mut(&mut DeltaLog::new()), second);
+                economy::reassign_citizens(
+                    r,
+                    &mut probe.world_mut(&mut crate::SimRuntime::setup()),
+                    second,
+                );
                 assert_eq!(economy::city_output_whole(r, &probe, second)[1], 38);
                 assert_eq!(sample["Production"]["92"], 31);
             }
@@ -233,8 +237,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
         }
         if t <= 54 {
             let credit = economy::city_output_whole(r, w.state(), capital)[1] * 100;
-            let rt = SimRuntime::rebuild(w.state());
-            let done = economy::credit_production(r, &mut w, &rt, capital, credit);
+            let done = economy::credit_production(r, &mut w, capital, credit);
             assert_eq!(done, (t == 54).then_some(campus));
         }
         if matches!(t, 78..=80 | 89..=94) {
@@ -247,8 +250,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             let before = (t == 90).then(|| adjacent(w.state()));
             let titles = w.state().players().get(A).unwrap().governor_titles;
             let credit = num(&report(pair, &records[0])["Production"][t.to_string()]) as i32 * 100;
-            let rt = SimRuntime::rebuild(w.state());
-            let built = economy::credit_production(r, &mut w, &rt, capital, credit);
+            let built = economy::credit_production(r, &mut w, capital, credit);
             assert_eq!(
                 built,
                 match t {
@@ -289,8 +291,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             .production_q8;
             assert_eq!(rate % 256, 0);
             let credit = (rate / 256) as i32 * 100;
-            let rt = SimRuntime::rebuild(w.state());
-            let built = economy::credit_production(r, &mut w, &rt, second, credit);
+            let built = economy::credit_production(r, &mut w, second, credit);
             assert_eq!(
                 built,
                 (t == 72).then_some(ProductionItem::Building(i.library))
@@ -327,21 +328,20 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 &mut crate::modifiers::YieldBatch::new(r, w.state()),
                 second,
             );
-            let rt = SimRuntime::rebuild(w.state());
             if t == 85 {
                 let mut branch = w.state().clone();
-                let mut log = DeltaLog::new();
-                let mut probe = branch.world_mut(&mut log);
+                let mut context = crate::SimRuntime::setup();
+                let mut probe = branch.world_mut(&mut context);
                 probe.edit_city(second, |c| c.queue[0].progress += extra_carry);
                 assert_eq!(
-                    economy::settle_opening(r, &mut probe, &rt, second, opening)
+                    economy::settle_opening(r, &mut probe, second, opening)
                         .unwrap()
                         .completed,
                     Some(gardens)
                 );
                 assert_eq!(report(pair, &records[1])["WondersConstructed"]["86"], 0);
             }
-            let step = economy::settle_opening(r, &mut w, &rt, second, opening).unwrap();
+            let step = economy::settle_opening(r, &mut w, second, opening).unwrap();
             if (77..=84).contains(&t) {
                 if let Some(crate::GameEvent::ProductionCredited { added, .. }) = step.receipt {
                     assert_eq!(
@@ -667,14 +667,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     capital,
                     &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3176],
                 );
-                let rt = SimRuntime::rebuild(w.state());
-                economy::complete_item(
-                    r,
-                    &mut w,
-                    &rt,
-                    third,
-                    ProductionItem::Building(i.ancient_walls),
-                );
+                economy::complete_item(r, &mut w, third, ProductionItem::Building(i.ancient_walls));
                 assign(&mut w, third, &[3008, 2840, 2839, 2923, 2757]);
                 assert!(
                     !w.state()
@@ -800,8 +793,8 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
 fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
     let (r, i) = stock_rules();
     let mut trial = s.clone();
-    let mut log = DeltaLog::new();
-    let mut w = trial.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = trial.world_mut(&mut context);
     let leader = r.leader(Some(Leader::Ambiorix)).unwrap();
 
     let kind = leader.district(i.industrial_zone);
@@ -840,7 +833,7 @@ fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
     // Either of the first two cities could have built the first Oppidum.
     for (n, site) in [(0, 3424), (1, 3592)] {
         let mut trial = w.state().clone();
-        let mut events = DeltaLog::new();
+        let mut events = crate::SimRuntime::setup();
         let mut branch = trial.world_mut(&mut events);
         let city = cities[n];
         let plot = PlotId::new(site);
@@ -891,8 +884,8 @@ fn chamber_posting(pair: &Value, state: &GameState, source: CityId, destination:
     assert_eq!(observed["Science"]["95"], science / 256);
     assert_eq!(observed["Culture"]["95"], culture / 256);
     let mut branch = state.clone();
-    let mut log = DeltaLog::new();
-    let mut w = branch.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = branch.world_mut(&mut context);
     let target = |s: &GameState| economy::city_net_amenities(r, s, destination);
     let before = target(state);
     assert_eq!(

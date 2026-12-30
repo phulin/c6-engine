@@ -23,8 +23,8 @@ fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycle
     let (r, i) = stock_rules();
     let mut s = duel();
     let holy = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let next = second(&mut w);
     let c = w.state().cities().get(next).unwrap();
     let mut d = *w.state().districts().get(c.districts[0]).unwrap();
@@ -68,7 +68,7 @@ fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycle
     assert_eq!(culture::city_tourism_per_turn(r, s, holy), Some(0));
     assert_eq!(culture::city_tourism_per_turn(r, s, next), Some(8));
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     culture::settle_tourism(r, &mut w, CHINA);
     let history = &w.state().players().get(CHINA).unwrap().tourism.locations;
     assert_eq!((history[0].plot, history[0].lifetime), (d.plot, 8));
@@ -127,8 +127,8 @@ fn simultaneous_digs_use_recycled_unit_order_and_only_the_full_museum_retires_it
     let a = r.archaeology.unwrap();
     let mut s = duel();
     let first = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let next = second(&mut w);
     w.set_active_player(CHINA);
     let p = museum(&mut w, first);
@@ -169,7 +169,7 @@ fn simultaneous_digs_use_recycled_unit_order_and_only_the_full_museum_retires_it
     let swap = Command::GreatWork(works::Order::Move { from: x.slot, to });
     assert!(sim.validate(CHINA, &swap).is_err());
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     exhibit(&mut w, first, ROME, 2);
     exhibit(&mut w, first, BOLOGNA, 3);
     let mut sim = ready(s);
@@ -195,8 +195,8 @@ fn complete_mission(sim: &Simulator) -> Simulator {
         .assignment
         .unwrap()
         .completes;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(completes);
     *w.gameplay_rng() = (0..)
         .map(StockRng::from_seed)
@@ -211,8 +211,8 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = second(&mut w);
     w.set_met(ROME, CHINA);
     let home_plot = museum(&mut w, home);
@@ -227,8 +227,7 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
         .unwrap()
         .insert_civic(i.c_diplomatic_service);
     visibility::survey_world(r, &mut w, ROME);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, &mut w, &rt, home, ProductionItem::Unit(i.spy));
+    economy::complete_item(r, &mut w, home, ProductionItem::Unit(i.spy));
     culture::settle_tourism(r, &mut w, CHINA);
     assert_eq!(culture::player_tourism_per_turn(r, w.state(), CHINA), 18);
     let mut sim = ready(s);
@@ -260,7 +259,7 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
             .contains(r.archaeology.unwrap().heritage.index())
     );
     let mut s = after.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_war(ROME, CHINA, true);
     capture(&mut w, city, ROME);
     w.player_mut(CHINA).unwrap().set_lifetime_culture(10_000);
@@ -290,8 +289,8 @@ fn copied_museum_rows_share_one_theme_and_only_the_first_row_is_addressable() {
     let (r, _) = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     museum(&mut w, city);
     let first = exhibit(&mut w, city, CHINA, 0);
     exhibit(&mut w, city, ROME, 1);

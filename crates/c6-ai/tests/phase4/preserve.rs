@@ -29,13 +29,7 @@ fn at(x: u32) -> ProductionItem {
     }
 }
 fn finish(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(
-        stock_rules().0,
-        w,
-        &SimRuntime::rebuild(w.state()),
-        city,
-        item,
-    );
+    economy::complete_item(stock_rules().0, w, city, item);
 }
 fn plot_output(w: &WorldMut<'_>, x: u32) -> Yields {
     economy::plot_yields(stock_rules().0, w.state(), plot(x), Some(A))

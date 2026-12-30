@@ -23,8 +23,7 @@ fn first_domain_and_strategic_cost_stack_and_dedupe_independently() {
                 .zip(expected)
             {
                 let before = score(w.state(), owner);
-                let rt = SimRuntime::rebuild(w.state());
-                economy::complete_item(r, w, &rt, home, ProductionItem::Unit(kind));
+                economy::complete_item(r, w, home, ProductionItem::Unit(kind));
                 assert_eq!(
                     score(w.state(), owner),
                     before + points,
@@ -75,7 +74,7 @@ fn fleets_armadas_corps_and_armies_have_distinct_world_firsts_even_in_future_era
         let mut state = sim.snapshot();
         for ((owner, primary, reinforcement), points) in pairs.into_iter().zip([2, 1]) {
             state
-                .world_mut(&mut DeltaLog::new())
+                .world_mut(&mut c6_sim::SimRuntime::setup())
                 .set_active_player(owner);
             let before = score(&state, owner);
             let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -132,7 +131,7 @@ fn promotion_thresholds_use_one_based_level_for_units_and_spies() {
         .kind;
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_spies(A, |agents| {
             for rank in [1, 2, 2] {
                 let mut agent = c6_state::espionage::Spy {
@@ -209,8 +208,8 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
         for (used, level, points) in [(0, 2, 2), (1, 2, 2), (2, 2, 3), (2, 1, 1)] {
             let mut state = original.clone();
             let victim = state.players().get(B).unwrap().units[0];
-            let mut log = DeltaLog::new();
-            let mut w = state.world_mut(&mut log);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = state.world_mut(&mut context);
             for &id in people.iter().rev().take(used) {
                 w.remember_moment(A, MomentKey::CommanderVictory(id));
             }

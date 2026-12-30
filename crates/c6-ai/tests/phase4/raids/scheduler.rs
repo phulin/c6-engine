@@ -44,8 +44,8 @@ fn report_slots_are_reused_in_reverse_release_order_after_reload() {
     // another activation. Checkpoint the vacancies as well as live trees.
     let _ = choose(&sim, &mut driver);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(2);
     for &(id, _) in &camps[2..] {
         w.edit_tribe(id, |t| t.report = Some(target(city)));
@@ -84,8 +84,8 @@ fn an_older_raid_keeps_its_slot_from_muster_through_pillage_before_a_new_muster(
     assert!(matches!(&cmd,Command::Raid(RaidOrder::MusterRaid{tribe,..}) if *tribe==late));
     sim.execute(C, cmd).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(2);
     let target = w.state().tribes()[late.index()].muster.unwrap().target;
     w.edit_tribe(early, |t| {
@@ -162,7 +162,9 @@ fn assault_volley_beats_a_waiting_report_and_cancellation_releases_the_next_slot
     );
     sim.execute(C, next).unwrap();
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).transfer_city(city, B);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .transfer_city(city, B);
     let sim = resume(state);
     let mut cold = restore(&driver);
     let next = choose(&sim, &mut driver);
@@ -291,12 +293,19 @@ fn a_scout_joining_after_homeland_recruitment_waits_for_the_next_activation() {
         StandingOrder::Skip
     );
     let mut state = sim.snapshot();
-    let late = spawn(&mut state.world_mut(&mut DeltaLog::new()), C, ids.scout, 16);
+    let late = spawn(
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        C,
+        ids.scout,
+        16,
+    );
     let sim = resume(state);
     assert_eq!(choose(&sim, &mut restore(&ai)), Command::EndTurn);
     assert_eq!(choose(&sim, &mut ai), Command::EndTurn);
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).set_turn(2);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_turn(2);
     let mut sim = resume(state);
     let expected = Command::Movement(MovementOrder::SkipUnit { unit: late });
     for _ in 0..15 {

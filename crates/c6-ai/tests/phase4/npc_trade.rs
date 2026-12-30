@@ -40,12 +40,11 @@ fn choose(sim: &Simulator, ai: &mut NpcDriver) -> Command {
 
 fn edit(sim: &Simulator, elapsed: u32, update: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(sim.state().turn() + elapsed);
     update(&mut w);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     Simulator::from_snapshot(s).with_runtime_verification(true)
 }
 

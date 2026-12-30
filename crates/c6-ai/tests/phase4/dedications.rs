@@ -98,8 +98,7 @@ fn offers_follow_world_era_even_for_advanced_players_and_heroic_choices_are_dist
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(stock_rules().0, w, &rt, city, item);
+    economy::complete_item(stock_rules().0, w, city, item);
 }
 
 #[test]
@@ -308,14 +307,13 @@ fn exploration_counts_each_continent_and_wonder_once_across_sight_rebuilds() {
         w.set_natural_wonder(plot(3), c6_core::NaturalWonderKind::new(0));
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     assert_eq!(score(&w), 9); // Two quest events and first discovery of the wonder.
     w.set_continent(plot(10), 2);
     spawn(&mut w, A, ids.scout, 10);
     for _ in 0..2 {
-        let mut rt = SimRuntime::rebuild(w.state());
-        c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+        c6_sim::visibility::refresh_all(r, &mut w);
         assert_eq!(score(&w), 16); // Another quest event plus world-first continent discovery.
     }
 }
@@ -357,8 +355,8 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
             c6_rules::UnitClass::GiantDeathRobot
         );
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         for (resource, x) in [(ids.uranium, 1), (ids.aluminum, 3)] {
             let def = r.resource(resource);
             w.player_mut(A)
@@ -537,7 +535,7 @@ fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
         assert_eq!(after.production - before.production, 100);
         let mut ctx = c6_sim::modifiers::EvalContext::for_city(A, city);
         for (kind, pct) in [(ids.warrior, 15), (ids.builder, 0)] {
-            ctx.target_unit_kind = Some(kind);
+            ctx.unit.target = Some(kind);
             assert_eq!(
                 c6_sim::modifiers::sum_i32(
                     r,
@@ -549,7 +547,7 @@ fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
                 pct
             );
         }
-        ctx.target_unit_kind = None;
+        ctx.unit.target = None;
         for wonder in &r.wonders {
             w.edit_city(city, |c| {
                 c.queue.clear();
@@ -611,18 +609,17 @@ fn shared_alliance_sight_awards_a_new_continent_once() {
     );
     let mut state = sim.snapshot();
     dedicate(
-        &mut state.world_mut(&mut DeltaLog::new()),
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
         Age::Normal,
         &[HicSuntDracones],
     );
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(C, Command::EndTurn).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     assert_eq!(score(&w), 3);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     assert_eq!(score(&w), 3);
 }
 
@@ -681,9 +678,9 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
         );
     });
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     // Isolate the interval before the first survey of the adjacent hex.
-    s.world_mut(&mut log).update_player_sight(A, |p, _, _| {
+    s.world_mut(&mut context).update_player_sight(A, |p, _, _| {
         p.visible.remove(sea.index());
         p.discovered.remove(sea.index());
         p.remembered[sea.index()] = Default::default();
@@ -721,22 +718,21 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
         assert_eq!((output.gold, output.science), (amount, amount));
     };
     check(&s, 0, false);
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .set_terrain(sea, Terrain::Coast, false);
     check(&s, 0, false);
-    s.world_mut(&mut log).set_resource(sea, fish);
+    s.world_mut(&mut context).set_resource(sea, fish);
     check(&s, 0, false);
-    let mut rt = SimRuntime::rebuild(&s);
-    c6_sim::visibility::refresh_all(r, &mut s.world_mut(&mut log), &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut s.world_mut(&mut context));
     check(&s, 100, true);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.update_player_sight(A, |p, _, _| {
         p.visible.remove(sea.index());
     });
     w.set_terrain(sea, Terrain::Grassland, false);
     check(&s, 100, true);
     // Resource removal updates the surveyed resource layer even in fog.
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .set_resource(sea, c6_core::ResourceKind::NONE);
     check(&s, 0, true);
 }

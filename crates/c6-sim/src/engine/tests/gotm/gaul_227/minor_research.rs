@@ -9,8 +9,8 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
     let accounts = pair["research_accounts"].as_array().unwrap();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Modern);
     w.edit_archaeology(|a| {
         a.land_generated = true;
@@ -147,12 +147,11 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
         }
     }
     assert_eq!(copied, 33);
-    let mut rt = SimRuntime::rebuild(&s);
     for _ in 0..2 {
-        log.clear();
-        barbarians::activate_research(r, &mut s.world_mut(&mut log), barb);
-        rt.sync_spatial(r, &s, &mut log);
-        rt.verify_matches_rebuild(&s).unwrap();
+        context.clear_reports();
+        barbarians::activate_research(r, &mut s.world_mut(&mut context), barb);
+
+        context.verify_matches_rebuild(&s).unwrap();
         let p = s.players().get(barb).unwrap();
         assert_eq!((p.techs.count(), p.civics.count()), (50, 33));
         let row = &accounts[21];
@@ -227,7 +226,7 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
     );
     // Isolate the saved queues at zero city income, as between tenures.
     // This is a branch, since the final city is still independent.
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(free).unwrap();
     p.clear_research_reports();
     p.set_era(Era::Industrial);

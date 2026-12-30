@@ -29,15 +29,14 @@ pub(super) fn complete(
     );
     let plot = PlotId::new(site);
     w.transfer_territory(city, plot);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, w, &rt, city, ProductionItem::District { kind, plot });
+    economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
 }
 
 pub(super) fn campuses(pair: &Value, s: &GameState, cities: [CityId; 3]) {
     let (r, i) = stock_rules();
     let mut trial = s.clone();
-    let mut log = DeltaLog::new();
-    let mut w = trial.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = trial.world_mut(&mut context);
     let graph = |key: &str, t: usize| {
         let entry = &pair["graphs"][key][t - 1];
         assert_eq!(entry[0], t);
@@ -142,8 +141,8 @@ fn alliance(w: &mut WorldMut<'_>) {
 pub(super) fn theaters(pair: &Value, s: &GameState, cities: &[(CityId, &Value)]) {
     let (r, i) = stock_rules();
     let mut trial = s.clone();
-    let mut log = DeltaLog::new();
-    let mut w = trial.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = trial.world_mut(&mut context);
     let (third, record) = cities[2];
     complete(&mut w, third, record, i.entertainment_complex, 3090);
     assert_eq!(
@@ -181,8 +180,8 @@ fn theater_truncates_alliance_adjacency_before_city_income() {
         Board::new(10, 10, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for _ in 0..2 {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -212,11 +211,9 @@ fn theater_truncates_alliance_adjacency_before_city_income() {
         w.set_terrain(PlotId::new(p), Terrain::Grassland, true);
         w.set_improvement(PlotId::new(p), i.mine);
     }
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.theater_square,
@@ -255,8 +252,8 @@ fn industrial_replacement_rebuilds_the_garrison_in_both_directions() {
         Board::new(12, 10, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [gaul, other] = [13, 21].map(|center| {
         let owner = w.add_player(Player::new(
             PlayerId::NONE,
@@ -294,24 +291,10 @@ fn industrial_replacement_rebuilds_the_garrison_in_both_directions() {
     let [zone, fort] = [(i.industrial_zone, 76), (i.encampment, 80)].map(|(kind, n)| {
         let plot = PlotId::new(n);
         w.claim_plot_for_city(city, plot);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(
-            r,
-            &mut w,
-            &rt,
-            city,
-            ProductionItem::District { kind, plot },
-        );
+        economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
         w.state().board().district(plot).unwrap()
     });
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(
-        r,
-        &mut w,
-        &rt,
-        city,
-        ProductionItem::Building(i.ancient_walls),
-    );
+    economy::complete_item(r, &mut w, city, ProductionItem::Building(i.ancient_walls));
     w.edit_district(fort, |d| d.hp = 63);
     let initial = *w.state().districts().get(zone).unwrap();
     assert_eq!(initial.max_hp, 0);

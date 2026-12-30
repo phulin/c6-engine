@@ -14,8 +14,8 @@ fn gotm_218_research_in_personal_era_order() {
     // Isolate the age filter with a qualified observer. Project each
     // major onto the same subject, updating its era in ledger order.
     let mut state = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [observer, subject] = [0, 1].map(PlayerId::new);
     w.set_met(observer, subject);
     w.edit_intelligence(|i| {
@@ -87,8 +87,8 @@ fn gotm_218_research_in_personal_era_order() {
 fn gotm_218_vietnam_research_during_secret_access() {
     let (r, ids) = stock_rules();
     let mut state = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [observer, host] = [0, 1].map(PlayerId::new);
     w.set_met(observer, host);
     w.player_mut(host).unwrap().set_era(Era::Renaissance);

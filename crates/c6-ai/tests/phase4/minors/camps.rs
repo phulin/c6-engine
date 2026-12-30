@@ -127,8 +127,8 @@ fn ranged_guard_stays_against_multiple_threats_but_can_move_to_finish_the_last()
         );
         sim.execute(C, cmd).unwrap();
         let mut moved = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = moved.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = moved.world_mut(&mut context);
         w.move_unit(victim, plot(19));
         spawn(&mut w, A, i.warrior, 7);
         let mut stale = NpcDriver::from_state(ai.state().clone());

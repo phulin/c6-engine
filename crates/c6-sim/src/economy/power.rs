@@ -1,10 +1,10 @@
 //! Pay military upkeep before dispatching regional power plants. A plant's
 //! leftover generation can supply other eligible cities during this activation.
+use crate::WorldMut;
 use crate::climate::{Usage, consume};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{BitMask64, CityId, PlayerId, ResourceKind};
 use c6_rules::CompiledRules;
-use c6_state::WorldMut;
 
 mod harbors;
 pub(crate) use harbors::{Cardiff, building_change};

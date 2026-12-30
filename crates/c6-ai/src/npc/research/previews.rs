@@ -161,7 +161,7 @@ mod tests {
     use c6_core::{PlayerId, PlotId, UnitId};
     use c6_rules::{Terrain, stock_rules};
     use c6_sim::{SimRuntime, lifecycle, visibility};
-    use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
+    use c6_state::{Board, GameState, Player, PlayerKind};
 
     fn fixture(island: bool, test: impl FnOnce(&PlayerView<'_>)) {
         npc_fixture(PlayerKind::CityState, island, test);
@@ -176,8 +176,8 @@ mod tests {
             Board::new(12, 12, false, Terrain::Grassland),
             r.wonders.len(),
         );
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let me = w.add_player(Player::new(
             PlayerId::NONE,
             "Minor".into(),
@@ -200,8 +200,8 @@ mod tests {
             }
         }
         lifecycle::apply_found_city(r, ids, &mut w, me, UnitId::NONE, center, "Minor".into());
-        let mut runtime = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(r, &mut w, &mut runtime);
+        let runtime = SimRuntime::rebuild(w.state());
+        visibility::refresh_all(r, &mut w);
         let view = PlayerView::new(r, ids, &s, &runtime, me).unwrap();
         test(&view);
     }

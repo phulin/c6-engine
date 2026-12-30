@@ -1,4 +1,5 @@
 //! City-specific XP2 grievances, measured at disposition and replayed on cession.
+use crate::WorldMut;
 use crate::{
     GameEvent,
     lifecycle::{self, ownership},
@@ -6,7 +7,7 @@ use crate::{
 use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::{CompiledRules, Era};
 use c6_state::{
-    City, GameState, PlayerKind, WorldMut,
+    City, GameState, PlayerKind,
     diplomacy::{CitySettlement, CityTerm, GrievanceReason, Terms, WarCause},
 };
 
@@ -242,7 +243,7 @@ pub(crate) fn liberate(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId
         let observer = PlayerId::from_index(i);
         if restore_envoys && w.state().diplomacy().get(observer, recipient).envoys_sent != 0 {
             let before = super::influence::Influence::before(w.state(), recipient, observer);
-            w.remove_envoys(observer, recipient, u16::MAX);
+            w.debit_envoys(observer, recipient, u16::MAX);
             before.resolve(rules, w, observer);
         }
         if observer != actor && w.state().diplomacy().has_met(observer, actor) {

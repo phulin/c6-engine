@@ -1,8 +1,9 @@
 //! Deterministic hydrology, terrain features and start scoring. Only the
 //! map random stream is consumed, before any players are activated.
+use crate::WorldMut;
 use c6_core::{Direction, EntityId, PlotId};
 use c6_rules::{CompiledRules, Feature, Terrain};
-use c6_state::{Board, WorldMut};
+use c6_state::Board;
 
 pub(super) fn neighbors(b: &Board, p: PlotId) -> impl Iterator<Item = PlotId> {
     b.geometry()
@@ -297,13 +298,13 @@ pub fn starts(
 mod tests {
     use super::*;
     use c6_core::Direction;
-    use c6_state::{DeltaLog, GameState};
+    use c6_state::GameState;
 
     #[test]
     fn mouth_first_run_skips_short_stretches_and_caps_at_ten_banks() {
         let mut state = GameState::new(1, 1, 500, Board::new(16, 2, false, Terrain::Plains), 0);
-        let mut log = DeltaLog::new();
-        let mut world = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut world = state.world_mut(&mut context);
         let mut segments = Vec::new();
         for i in 0..15 {
             world.set_river(PlotId::new(i), Direction::East);

@@ -2,8 +2,7 @@ use super::*;
 use c6_core::NaturalWonderKind;
 
 fn refresh(w: &mut WorldMut<'_>) {
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, w);
 }
 
 #[test]
@@ -31,8 +30,8 @@ fn final_contact_replaces_ordinary_contact_and_counts_other_living_majors() {
         (a, b)
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let scores = |s: &GameState| [A, B, C].map(|id| score(s, id));
     assert_eq!(scores(w.state()), [1, 1, 0]);
     w.move_unit(a, plot(19));
@@ -67,8 +66,8 @@ fn discoveries_track_wonder_kinds_and_continents_across_reload_and_elimination()
     assert_eq!(score(sim.state(), A), 7);
     let json = serde_json::to_vec(sim.state()).unwrap();
     let mut state: GameState = serde_json::from_slice(&json).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(A).unwrap().set_alive(false);
     for x in [12, 2, 20, 2] {
         w.move_unit(b, plot(x));

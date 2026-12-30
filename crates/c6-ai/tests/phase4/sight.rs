@@ -109,12 +109,11 @@ fn destroyer_reveals_a_submarine_to_other_attackers_then_loses_it() {
             .any(|a| a.target_plot == plot(6))
     );
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
 
     w.remove_unit(ship);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     let sim = Simulator::from_snapshot(state);
     assert!(
         PlayerView::from_simulator(&sim, A)
@@ -188,16 +187,9 @@ fn suzerain_receives_direct_city_state_sight_and_loses_it_on_an_envoy_tie() {
     );
     let mut state = sim.snapshot();
     let mut rt = SimRuntime::rebuild(&state);
-    let mut log = DeltaLog::new();
-    state.world_mut(&mut log).add_envoys(B, C, 3);
-    let dirty = rt.dirty_visibility_mask(&state, &log);
-    assert!(dirty.contains(A.index()));
-    c6_sim::visibility::refresh_player_mask(
-        stock_rules().0,
-        &mut state.world_mut(&mut log),
-        &mut rt,
-        dirty,
-    );
+    let mut w = state.world_mut(&mut rt);
+    w.add_envoys(B, C, 3);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     let p = state.players().get(A).unwrap();
     assert!(!p.visible.contains(plot(8).index()));
     assert!(p.discovered.contains(plot(8).index()));

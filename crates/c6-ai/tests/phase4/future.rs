@@ -17,7 +17,7 @@ fn layout(seed: u64) -> GameState {
         Board::new(8, 6, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    progression::research::initialize(r, &mut s.world_mut(&mut DeltaLog::new()));
+    progression::research::initialize(r, &mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
     s
 }
 
@@ -68,7 +68,7 @@ fn both_trees_roll_in_columns_allow_empty_costs_and_persist_once() {
             assert!(d.random_costs.is_some_and(|pair| pair.contains(&n.cost)) || n.cost == d.cost);
         }
         let before = s.clone();
-        progression::research::initialize(r, &mut s.world_mut(&mut DeltaLog::new()));
+        progression::research::initialize(r, &mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
         assert_eq!(s, before);
     }
     assert!(different && empty);
@@ -98,7 +98,8 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
             Some((tree, node))
         })
         .unwrap();
-    s.world_mut(&mut DeltaLog::new()).set_research(tree);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_research(tree);
     let tech = r.techs[node.index as usize].kind;
     let cmd = Command::Progression(ProgressionOrder::ChooseTech { tech });
     let mut sim = Simulator::from_snapshot(s);
@@ -109,7 +110,7 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
     for (i, idx) in node.prereqs.iter_ones().enumerate() {
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
             .insert_tech(c6_core::TechKind::new(idx as u16));
@@ -129,8 +130,8 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
     }
     sim.execute(A, cmd).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     assert_eq!(
         progression::credit_science(r, &mut w, A, node.cost * 120 - 1),
         None
@@ -154,8 +155,8 @@ fn boosted_hidden_tech_uses_the_rolled_cost_without_unlocking_its_prerequisites(
         })
         .unwrap();
     let tech = r.techs[node.index as usize].kind;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_research(tree);
     assert!(progression::boost_tech(r, &mut w, A, tech));
     let sim = Simulator::from_snapshot(s);
@@ -182,7 +183,8 @@ fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
         .unwrap();
     let civic = r.civics[node.index as usize].kind;
     let cmd = Command::Progression(ProgressionOrder::ChooseCivic { civic });
-    s.world_mut(&mut DeltaLog::new()).set_research(tree);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_research(tree);
     let mut sim = Simulator::from_snapshot(s);
     assert!(
         PlayerView::from_simulator(&sim, A)
@@ -193,8 +195,8 @@ fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
     assert!(sim.validate(A, &cmd).is_err());
     for (i, idx) in node.prereqs.iter_ones().enumerate() {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_world_era(Era::Future);
         w.player_mut(A)
             .unwrap()
@@ -209,8 +211,8 @@ fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
     }
     sim.execute(A, cmd).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     assert_eq!(progression::credit_culture(r, &mut w, A, 329999), None);
     assert_eq!(progression::credit_culture(r, &mut w, A, 1), Some(civic));
 }
@@ -225,8 +227,8 @@ fn repeatables_reset_progress_and_accumulate_grants_and_project_production() {
     let tech = r.techs.iter().find(|t| t.repeatable).unwrap();
     let civic = r.civics.iter().find(|c| c.repeatable).unwrap();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let prereqs = (
         w.state().technology_node(tech).prereqs,
         w.state().civic_node(civic).prereqs,
@@ -281,8 +283,8 @@ fn seasteads_and_mitigation_award_diplomatic_victory_points() {
         found(w, B, 15);
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let t = r.techs.iter().find(|t| t.key == "seasteads").unwrap();
     let civic = r
         .civics
@@ -368,7 +370,9 @@ fn future_civic_replaces_both_information_era_defaults_across_restore() {
             Some((tree, node))
         })
         .unwrap();
-    state.world_mut(&mut DeltaLog::new()).set_research(tree);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_research(tree);
     let sim = Simulator::from_snapshot(state);
     assert!(
         PlayerView::from_simulator(&sim, A)
@@ -381,7 +385,7 @@ fn future_civic_replaces_both_information_era_defaults_across_restore() {
         let parent = &r.civics[index];
         assert_eq!(parent.era, Era::Future);
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(B)
             .unwrap()
             .insert_civic(parent.kind);

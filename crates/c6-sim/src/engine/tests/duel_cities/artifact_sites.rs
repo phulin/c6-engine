@@ -19,8 +19,8 @@ fn battles_feed_separate_reveals_in_explored_fog() {
     let (r, ids) = stock_rules();
     let a = r.archaeology.unwrap();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
     w.player_mut(ROME).unwrap().set_era(Era::Modern);
@@ -57,12 +57,12 @@ fn battles_feed_separate_reveals_in_explored_fog() {
         if water {
             w.edit_unit(target, |u| u.hp = 1);
         }
-        let mut rt = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(r, &mut w, &mut rt);
+        let rt = SimRuntime::rebuild(w.state());
+        visibility::refresh_all(r, &mut w);
         let order =
             combat::prepare_unit_attack(r, w.state(), &rt, ROME, attacker, AttackMode::Melee, plot)
                 .unwrap();
-        let result = combat::apply_unit_attack(r, &mut w, &rt, order);
+        let result = combat::apply_unit_attack(r, &mut w, order);
         assert_eq!(result.defender_killed, water);
         let source = if water {
             Source::Shipwreck
@@ -161,7 +161,7 @@ fn work(w: &mut WorldMut<'_>, city: CityId, origin: PlayerId, kind: u8) -> Work 
 fn switch(sim: Simulator, actor: PlayerId) -> Simulator {
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut crate::SimRuntime::setup())
         .set_active_player(actor);
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
@@ -171,8 +171,8 @@ fn temporary_theme_during_trade_inspires_then_return_and_conquest_preserve_origi
     let (r, _) = stock_rules();
     let a = r.archaeology.unwrap();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(ROME, CHINA);
     let rome = capital(w.state(), ROME);
     let china = capital(w.state(), CHINA);
@@ -214,7 +214,7 @@ fn temporary_theme_during_trade_inspires_then_return_and_conquest_preserve_origi
     sim.execute(CHINA, Command::Deal(Order::Accept { from: ROME }))
         .unwrap();
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let museum = w.state().cities().get(china).unwrap();
     assert!(museum.works.contains(&y));
     assert_eq!(works::owner_output(r, w.state(), museum).0.culture, 1800);
@@ -230,12 +230,12 @@ fn temporary_theme_during_trade_inspires_then_return_and_conquest_preserve_origi
 #[test]
 fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() {
     use c6_rules::Dedication::{PenBrushAndVoice, WishYouWereHere};
-    use c6_state::Delta;
+    use c6_state::Report;
     let (r, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let museum = r.archaeology.unwrap().museum;
     let gallery = r
         .buildings
@@ -295,11 +295,13 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
             .civic_boosts
             .contains(r.archaeology.unwrap().heritage.index())
     );
-    let prizes = log
-        .entries()
+    let prizes = context
+        .reports()
+        .progress
+        .as_slice()
         .iter()
         .filter_map(|d| match d {
-            Delta::EraScoreAwarded {
+            Report::EraScoreAwarded {
                 player: ROME,
                 dedication: Some(d),
                 ..
@@ -309,13 +311,15 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
         .collect::<Vec<_>>();
     // Each inspiration also scores. Only the surviving Amphitheater
     // and Archaeological Museum grant construction awards.
-    let inspirations = log
-        .entries()
+    let inspirations = context
+        .reports()
+        .progress
+        .as_slice()
         .iter()
         .filter(|d| {
             matches!(
                 d,
-                Delta::ResearchBoosted {
+                Report::ResearchBoosted {
                     player: ROME,
                     reward: c6_rules::boosts::Reward::Inspiration(_),
                     ..
@@ -331,8 +335,8 @@ fn artifact_theme_compares_work_definitions_even_without_distinct_site_records()
     let (r, _) = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     tourism::theater(&mut w, city);
     economy::create_building(r, &mut w, city, r.archaeology.unwrap().museum);
     // Use the same recorded event era for every site. The displayed

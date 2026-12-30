@@ -6,13 +6,13 @@ impl Retaliation {
     pub const LIMIT: usize = 10;
 }
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub fn edit_free_city_research<T>(
         &mut self,
         edit: impl FnOnce(&mut crate::game::FreeCityResearch) -> T,
     ) -> T {
         let result = edit(&mut self.state.free_city_research);
-        self.deltas.push(Delta::FreeCityResearchChanged);
+
         result
     }
 

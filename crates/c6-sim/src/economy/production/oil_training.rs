@@ -1,10 +1,10 @@
 //! GOTM 222 supplies unit types and well locations, not the active army or orders.
-use crate::{SimRuntime, economy, lifecycle, traits, world};
+use crate::{economy, lifecycle, traits, world};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Leader, MilitaryFormation, Terrain, stock_rules};
-use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, ProductionItem, ProductionOrder};
+use c6_state::{Board, GameState, Player, PlayerKind, ProductionItem, ProductionOrder};
 
-fn shaka_city(w: &mut c6_state::WorldMut<'_>, center: PlotId) -> (PlayerId, c6_core::CityId) {
+fn shaka_city(w: &mut crate::WorldMut<'_>, center: PlotId) -> (PlayerId, c6_core::CityId) {
     let (r, ids) = stock_rules();
     let owner = w.add_player(Player::new(
         PlayerId::NONE,
@@ -30,8 +30,8 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
         let def = r.units.iter().find(|u| u.key == key).unwrap();
         let board = Board::new(74, 46, true, Terrain::Grassland);
         let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let center = PlotId::new(1064);
         let (owner, city) = shaka_city(&mut w, center);
         let well = PlotId::new(1140);
@@ -63,10 +63,9 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
             economy::stockpile::available(w.state().players().get(owner).unwrap(), oil),
             2
         );
-        let rt = SimRuntime::rebuild(w.state());
         // Two zero credits, the first positive credit, then an invested order.
         for (gain, remaining, paid) in [(0, 2, 1), (0, 1, 2), (100, 0, 3), (100, 0, 3)] {
-            assert_eq!(economy::credit_production(r, &mut w, &rt, city, gain), None);
+            assert_eq!(economy::credit_production(r, &mut w, city, gain), None);
             let s = w.state();
             assert_eq!(stock(s), remaining);
             assert_eq!(
@@ -120,17 +119,15 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
     ] {
         let board = Board::new(74, 46, true, Terrain::Grassland);
         let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let (owner, city) = shaka_city(&mut w, PlotId::new(1235));
         let leader = r.leader(Some(Leader::Shaka)).unwrap();
         let plot = PlotId::new(1307);
         w.claim_plot_for_city(city, plot);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             &mut w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: leader.district(ids.encampment),
@@ -160,7 +157,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
             kind: artillery.kind,
             rank,
         };
-        let queue = |w: &mut c6_state::WorldMut<'_>, item, append| {
+        let queue = |w: &mut crate::WorldMut<'_>, item, append| {
             economy::can_produce(r, w.state(), city, item).unwrap();
             let cost = economy::city_production_cost_hundredths(
                 r,
@@ -183,8 +180,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
         };
         // No Niter. Steel makes the Trebuchet obsolete and the unlocked chain skips Bombard.
         queue(&mut w, initial, false);
-        let rt = SimRuntime::rebuild(w.state());
-        assert_eq!(economy::credit_production(r, &mut w, &rt, city, 700), None);
+        assert_eq!(economy::credit_production(r, &mut w, city, 700), None);
         let tank = unit("tank");
         let next = ProductionItem::Unit(tank.kind);
         if waiting {
@@ -200,7 +196,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
         w.player_mut(owner)
             .unwrap()
             .insert_tech(artillery.prereq_tech.unwrap());
-        assert_eq!(economy::credit_production(r, &mut w, &rt, city, 200), None);
+        assert_eq!(economy::credit_production(r, &mut w, city, 200), None);
         let c = w.state().cities().get(city).unwrap();
         if oil > 0 {
             assert_eq!(
@@ -227,7 +223,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
                 if oil == 2 {
                     assert_eq!((c.queue[0].item, c.queue[0].progress), (next, 0));
                     // Reuse the T176 integer sample as a controlled credit.
-                    economy::credit_production(r, &mut w, &rt, city, 1500);
+                    economy::credit_production(r, &mut w, city, 1500);
                     assert_eq!(
                         w.state().cities().get(city).unwrap().queue[0].progress,
                         1500
@@ -240,7 +236,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
                 assert_eq!(c.queue[1].item, next);
                 let remaining = c.queue[0].cost - 900;
                 assert_eq!(
-                    economy::credit_production(r, &mut w, &rt, city, remaining),
+                    economy::credit_production(r, &mut w, city, remaining),
                     Some(target)
                 );
                 let c = w.state().cities().get(city).unwrap();
@@ -276,7 +272,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
             .active_order()
             .unwrap();
         assert_eq!((active.item, active.progress), (target, 900));
-        assert_eq!(economy::credit_production(r, &mut w, &rt, city, 100), None);
+        assert_eq!(economy::credit_production(r, &mut w, city, 100), None);
         let p = w.state().players().get(owner).unwrap();
         assert_eq!(p.strategic_amount(ids.oil), 0);
         assert_eq!(economy::stockpile::available(p, ids.oil), 0);

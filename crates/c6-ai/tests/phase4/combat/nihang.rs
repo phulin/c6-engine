@@ -107,7 +107,8 @@ fn faith_only_cost_scales_by_research_and_ties_remove_the_unlock() {
         );
         let cmd = Command::City(CityOrder::PurchaseFaith { city: home, unit });
         let mut tied = sim.snapshot();
-        tied.world_mut(&mut DeltaLog::new()).add_envoys(B, C, 3);
+        tied.world_mut(&mut c6_sim::SimRuntime::setup())
+            .add_envoys(B, C, 3);
         let tied = Simulator::from_snapshot(tied);
         assert!(tied.validate(A, &cmd).is_err());
         assert_eq!(
@@ -156,18 +157,20 @@ fn empire_building_grants_are_distinct_and_live_without_suzerainty() {
     let mut s = sim.snapshot();
     let cities = s.players().get(A).unwrap().cities.clone();
     for (i, city) in cities.into_iter().enumerate() {
-        s.world_mut(&mut DeltaLog::new()).edit_city(city, |c| {
-            c.pillaged_buildings.insert(ids.barracks.index());
-        });
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .edit_city(city, |c| {
+                c.pillaged_buildings.insert(ids.barracks.index());
+            });
         let sim = Simulator::from_snapshot(s.clone());
         assert_eq!(forecast(&sim, id), if i == 0 { 70 } else { 55 });
     }
     let stable = r.buildings.iter().find(|b| b.key == "stable").unwrap().kind;
     let home = s.players().get(A).unwrap().cities[0];
-    s.world_mut(&mut DeltaLog::new()).edit_city(home, |c| {
-        c.buildings.remove(ids.barracks.index());
-        c.buildings.insert(stable.index());
-    });
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_city(home, |c| {
+            c.buildings.remove(ids.barracks.index());
+            c.buildings.insert(stable.index());
+        });
     assert_eq!(forecast(&Simulator::from_snapshot(s), id), 55);
 }
 
@@ -190,8 +193,8 @@ fn special_tree_checks_flanks_wounds_movement_and_actual_lahore_control() {
         .legal_promotions(id);
     assert_eq!(options, [flanked, faith]);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_unit(id, |u| {
         for p in [
             flanked,
@@ -212,8 +215,7 @@ fn special_tree_checks_flanks_wounds_movement_and_actual_lahore_control() {
         35
     );
     spawn(&mut w, C, ids.warrior, 6);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     assert_eq!(
         forecast(&Simulator::from_snapshot(w.state().clone()), id),
         42

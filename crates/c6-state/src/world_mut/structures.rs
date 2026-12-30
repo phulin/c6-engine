@@ -1,5 +1,5 @@
 //! Building, district and wonder mutations with board and city membership updates.
-use super::{Base, Delta, District, SightImprovement, WonderStatus, WorldMut};
+use super::{Base, District, Report, SightImprovement, WonderStatus, WorldMut};
 use crate::governors::RenewableSource;
 use c6_core::{
     BuildingKind, CityId, DistrictId, EntityId, ImprovementKind, PlayerId, PlotId, WonderKind,
@@ -15,7 +15,7 @@ fn clear_repair(city: &mut crate::City, kind: BuildingKind) {
     }
 }
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub fn create_relic(
         &mut self,
         slot: crate::works::Slot,
@@ -47,14 +47,15 @@ impl WorldMut<'_> {
         });
     }
 
-    pub fn report_builder(&mut self, unit: c6_core::UnitId, change: crate::delta::BuilderChange) {
+    pub fn report_builder(&mut self, unit: c6_core::UnitId, change: crate::reports::BuilderChange) {
         if let Some(u) = self.state.units.get(unit) {
-            self.deltas
-                .push(Delta::Builder(crate::delta::BuilderReport {
+            self.systems.output().reports.cities.push(Report::Builder(
+                crate::reports::BuilderReport {
                     player: u.owner,
                     unit,
                     change,
-                }));
+                },
+            ));
         }
     }
 
@@ -69,7 +70,7 @@ impl WorldMut<'_> {
         self.edit_unit(unit, |u| u.charges = remaining);
         self.report_builder(
             unit,
-            crate::delta::BuilderChange::Charges {
+            crate::reports::BuilderChange::Charges {
                 previous,
                 remaining,
             },
@@ -79,39 +80,50 @@ impl WorldMut<'_> {
 
     /// Single-player completion summaries precede removal of competing orders.
     pub fn report_wonder_completion(&mut self, owner: PlayerId, kind: WonderKind, plot: PlotId) {
-        use crate::delta::{WonderNotice, WonderReport};
+        use crate::reports::{WonderNotice, WonderReport};
         for (player, p) in self.state.players.iter() {
             if player == owner || !p.alive || p.human_difficulty.is_none() {
                 continue;
             }
             let met = self.state.diplomacy.has_met(player, owner);
-            self.deltas.push(Delta::WonderNotice(WonderReport {
-                player,
-                kind,
-                notice: WonderNotice::Completed {
-                    builder: met.then_some(owner),
-                    plot: (met && p.visible.contains(plot.index())).then_some(plot),
-                },
-            }));
+            self.systems
+                .output()
+                .reports
+                .cities
+                .push(Report::WonderNotice(WonderReport {
+                    player,
+                    kind,
+                    notice: WonderNotice::Completed {
+                        builder: met.then_some(owner),
+                        plot: (met && p.visible.contains(plot.index())).then_some(plot),
+                    },
+                }));
         }
     }
 
     pub fn report_wonder_loss(&mut self, city: CityId, kind: WonderKind, salvage: i32) {
-        use crate::delta::{WonderNotice, WonderReport};
+        use crate::reports::{WonderNotice, WonderReport};
         if let Some(c) = self.state.cities.get(city) {
-            self.deltas.push(Delta::WonderNotice(WonderReport {
-                player: c.owner,
-                kind,
-                notice: WonderNotice::Failed { city, salvage },
-            }));
+            self.systems
+                .output()
+                .reports
+                .cities
+                .push(Report::WonderNotice(WonderReport {
+                    player: c.owner,
+                    kind,
+                    notice: WonderNotice::Failed { city, salvage },
+                }));
         }
     }
 
     /// Keep the warning in sequence with population and border changes.
-    pub fn report_growth_warning(&mut self, city: CityId, warning: crate::delta::GrowthWarning) {
+    pub fn report_growth_warning(&mut self, city: CityId, warning: crate::reports::GrowthWarning) {
         if let Some(c) = self.state.cities.get(city) {
-            self.deltas
-                .push(Delta::CityGrowth(crate::delta::GrowthReport {
+            self.systems
+                .output()
+                .reports
+                .cities
+                .push(Report::CityGrowth(crate::reports::GrowthReport {
                     player: c.owner,
                     city,
                     warning,
@@ -122,14 +134,25 @@ impl WorldMut<'_> {
     pub fn report_loyalty_warning(&mut self, city: CityId) {
         if let Some(c) = self.state.cities.get(city) {
             let player = c.owner;
-            self.deltas.push(Delta::CityLosingLoyalty { player, city });
+            self.systems
+                .output()
+                .reports
+                .cities
+                .push(Report::CityLosingLoyalty { player, city });
         }
     }
 
-    pub fn report_city_religion(&mut self, city: CityId, change: crate::delta::CityReligionChange) {
+    pub fn report_city_religion(
+        &mut self,
+        city: CityId,
+        change: crate::reports::CityReligionChange,
+    ) {
         if let Some(c) = self.state.cities.get(city) {
-            self.deltas
-                .push(Delta::CityReligion(crate::delta::CityReligionReport {
+            self.systems
+                .output()
+                .reports
+                .cities
+                .push(Report::CityReligion(crate::reports::CityReligionReport {
                     player: c.owner,
                     city,
                     change,
@@ -139,12 +162,17 @@ impl WorldMut<'_> {
 
     pub fn report_city_population(&mut self, city: CityId) {
         if let Some(c) = self.state.cities.get(city) {
-            self.deltas
-                .push(Delta::CityPopulation(crate::delta::CityPopulationReport {
-                    player: c.owner,
-                    city,
-                    population: c.population,
-                }));
+            self.systems
+                .output()
+                .reports
+                .cities
+                .push(Report::CityPopulation(
+                    crate::reports::CityPopulationReport {
+                        player: c.owner,
+                        city,
+                        population: c.population,
+                    },
+                ));
         }
     }
 
@@ -152,16 +180,17 @@ impl WorldMut<'_> {
         &mut self,
         city: CityId,
         plot: PlotId,
-        change: crate::delta::CityPlotChange,
+        change: crate::reports::CityPlotChange,
     ) {
         if let Some(c) = self.state.cities.get(city) {
-            self.deltas
-                .push(Delta::CityPlot(crate::delta::CityPlotReport {
+            self.systems.output().reports.cities.push(Report::CityPlot(
+                crate::reports::CityPlotReport {
                     player: c.owner,
                     city,
                     plot,
                     change,
-                }));
+                },
+            ));
         }
     }
 
@@ -179,7 +208,7 @@ impl WorldMut<'_> {
             if self.state.city_at_plot(plot).is_some() && !self.state.board.center_sea_access(plot)
             {
                 self.state.board.canal_centers.push(plot);
-                self.deltas.push(Delta::PlotChanged { plot });
+                self.plot_changed(plot, true);
             }
         }
     }
@@ -195,9 +224,7 @@ impl WorldMut<'_> {
                     .contains(&(faith.founder, crate::MomentKey::ReligionFounded(id, plot)))
             {
                 faith.holy_city = city;
-                self.deltas.push(Delta::ReligionChanged {
-                    player: faith.founder,
-                });
+                self.systems.invalidate_navigation();
             }
         }
     }
@@ -206,9 +233,7 @@ impl WorldMut<'_> {
         for (_, faith) in self.state.religions.iter_mut() {
             if faith.holy_city == city {
                 faith.holy_city = CityId::NONE;
-                self.deltas.push(Delta::ReligionChanged {
-                    player: faith.founder,
-                });
+                self.systems.invalidate_navigation();
             }
         }
     }
@@ -222,17 +247,12 @@ impl WorldMut<'_> {
             reactor.age = 0;
             reactor.last_accident_turn = None;
             reactors.push(reactor);
-            self.deltas.push(Delta::ClimateChanged);
         }
     }
 
     pub(super) fn remove_reactors(&mut self, remove: impl Fn(&crate::disasters::Reactor) -> bool) {
         let reactors = &mut self.state.climate.disasters.reactors;
-        let before = reactors.len();
         reactors.retain(|r| !remove(r));
-        if reactors.len() != before {
-            self.deltas.push(Delta::ClimateChanged);
-        }
     }
 
     pub fn set_improvement(&mut self, plot: PlotId, kind: ImprovementKind) {
@@ -341,27 +361,18 @@ impl WorldMut<'_> {
             // It updates this layer for all living explorers, even outside
             // sight. Damage, repair and removal do not issue that report.
             let after = SightImprovement::read(b, plot);
-            self.deltas.push(Delta::SightImprovementChanged {
-                plot,
-                before: site,
-                after,
-                constructed: true,
-            });
-            for (player, p) in self.state.players.iter_mut() {
+
+            for (_, p) in self.state.players.iter_mut() {
                 if p.alive && p.discovered.contains(i) && !p.visible.contains(i) {
                     after.remember(&mut p.remembered[i]);
-                    self.deltas.push(Delta::FogUpdated { player });
+                    self.systems.invalidate_navigation();
                 }
             }
-        } else if kind.is_some() {
-            self.deltas.improvement_change(b, plot, site);
         }
-        self.deltas.plot_sight(plot, before, b.sight_owners(plot));
+        let after = b.sight_owners(plot);
+        self.plot_sight(plot, before, after);
         // SetImprovementType releases the old owner's sight before destruction.
-        if kind.is_none() {
-            self.deltas.improvement_change(b, plot, site);
-        }
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.plot_changed(plot, true);
     }
 
     /// Stock setup convenience. Simulations use the active rules for pillage attribution.
@@ -384,7 +395,6 @@ impl WorldMut<'_> {
 
     fn change_improvement_damage(&mut self, rules: &CompiledRules, plot: PlotId, pillaged: bool) {
         let i = plot.index();
-        let site = SightImprovement::read(&self.state.board, plot);
         let active = self.state.board.improvement(plot).filter(|_| !pillaged);
         self.state.board.record_mountain_transition(plot, active);
         if pillaged {
@@ -398,9 +408,8 @@ impl WorldMut<'_> {
         } else {
             self.state.board.improvement_pillaged.remove(i);
         }
-        self.deltas
-            .improvement_change(&self.state.board, plot, site);
-        self.deltas.push(Delta::PlotChanged { plot });
+
+        self.plot_changed(plot, true);
     }
 
     /// OnPlotAnnexed destroys the old improvement modifier owner and
@@ -417,7 +426,7 @@ impl WorldMut<'_> {
         } else {
             board.annexed_power.retain(|&p| p != plot);
         }
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.plot_changed(plot, true);
     }
 
     pub fn pillage_building(&mut self, city_id: CityId, kind: BuildingKind) {
@@ -439,9 +448,7 @@ impl WorldMut<'_> {
             city.suspended
                 .retain(|o| o.item != crate::ProductionItem::Building(kind));
             city.pillaged_buildings.insert(kind.index());
-            let owner = city.owner;
-            self.deltas
-                .push(Delta::CityBuildingsChanged { id: city_id, owner });
+            self.systems.output().supply_changed = true;
             self.pillage_incident(rules, center);
         }
     }
@@ -473,8 +480,7 @@ impl WorldMut<'_> {
             city.building_plots.retain(|&(k, _)| k != kind);
             city.building_eras.retain(|&(id, _)| id != kind);
             clear_repair(city, kind);
-            let owner = city.owner;
-            self.deltas.push(Delta::CityBuildingsChanged { id, owner });
+            self.systems.output().supply_changed = true;
         }
     }
 
@@ -496,14 +502,13 @@ impl WorldMut<'_> {
         player.capital = to;
         player.original_capital = to;
         player.home_continent = Some(self.state.board.continent(city.plot));
-        self.deltas.push(Delta::PlayerChanged { player: owner });
+        self.systems.invalidate_navigation();
         self.edit_city(original, |c| c.is_original_capital = false);
         self.edit_city(to, |c| c.is_original_capital = true);
     }
 
     pub fn add_city_building(&mut self, city_id: CityId, kind: BuildingKind) {
         let city = self.state.cities.get_mut(city_id).expect("live city");
-        let owner = city.owner;
         if !city.has_operating_building(kind) {
             let era = self.state.world_era;
             city.building_eras.retain(|&(id, _)| id != kind);
@@ -513,8 +518,7 @@ impl WorldMut<'_> {
         }
         city.buildings.insert(kind.index());
         clear_repair(city, kind);
-        self.deltas
-            .push(Delta::CityBuildingsChanged { id: city_id, owner });
+        self.systems.output().supply_changed = true;
     }
 
     pub fn insert_district(&mut self, mut district: District) -> DistrictId {
@@ -523,8 +527,7 @@ impl WorldMut<'_> {
         let city_id = district.city;
         let constructed = district.completed;
         let plot = district.plot;
-        self.deltas
-            .push(Delta::SightOriginChanged { plot, before: None });
+
         let inserted = self.state.districts.insert(district);
         debug_assert_eq!(id, inserted);
         self.state.board.district[plot.index()] = id;
@@ -545,12 +548,8 @@ impl WorldMut<'_> {
             .get_mut(owner)
             .unwrap()
             .attach_district(id);
-        self.deltas.push(Delta::DistrictChanged {
-            id,
-            city: city_id,
-            owner,
-            plot,
-        });
+        S::district(self, plot, None);
+        self.plot_changed(plot, true);
         id
     }
 
@@ -645,17 +644,9 @@ impl WorldMut<'_> {
             }
             c.zoning.retain(|&did| did != id);
             c.building_plots.retain(|&(_, plot)| plot != d.plot);
-            self.deltas.push(Delta::DistrictChanged {
-                id,
-                city: d.city,
-                owner: c.owner,
-                plot: d.plot,
-            });
         }
-        self.deltas.push(Delta::SightOriginChanged {
-            plot: d.plot,
-            before: Some((&d).into()),
-        });
+        S::district(self, d.plot, Some((&d).into()));
+        self.plot_changed(d.plot, true);
     }
 
     pub fn edit_district(&mut self, id: DistrictId, f: impl FnOnce(&mut District)) {
@@ -688,14 +679,9 @@ impl WorldMut<'_> {
             let plot = d.plot;
             let damaged = d.pillaged;
             let completed = d.completed;
-            let before = crate::delta::SightDistrict::from(&*d);
+            let before = crate::reports::SightDistrict::from(&*d);
             f(d);
-            if before != (&*d).into() {
-                self.deltas.push(Delta::SightOriginChanged {
-                    plot,
-                    before: Some(before),
-                });
-            }
+            let changed = before != (&*d).into();
             if (d.pillaged != damaged || (d.completed && !completed))
                 && let Some(c) = self.state.cities.get(city)
             {
@@ -708,17 +694,10 @@ impl WorldMut<'_> {
             if d.pillaged && !damaged {
                 self.pillage_incident(rules(), plot);
             }
-            let owner = self
-                .state
-                .cities
-                .get(city)
-                .map_or(PlayerId::NONE, |c| c.owner);
-            self.deltas.push(Delta::DistrictChanged {
-                id,
-                city,
-                owner,
-                plot,
-            });
+            if changed {
+                S::district(self, plot, Some(before));
+            }
+            self.plot_changed(plot, true);
         }
     }
 
@@ -758,16 +737,14 @@ impl WorldMut<'_> {
                 self.state.wonders_built[kind.index()] = WonderStatus::Destroyed;
             }
             b.wonder[i] = WonderKind::NONE;
-            let site = SightImprovement::read(b, p);
             b.improvement[i] = ImprovementKind::NONE;
             b.improvement_owner[i] = PlayerId::NONE;
             b.improvement_pillaged.remove(i);
-            self.deltas.improvement_change(b, p, site);
         }
         place(self);
-        let city = self.state.cities.get_mut(id).unwrap();
-        let b = &mut self.state.board;
         for (p, district, wonder, improvement, builder, pillaged) in sites {
+            let city = self.state.cities.get_mut(id).unwrap();
+            let b = &mut self.state.board;
             let i = p.index();
             let before = b.sight_owners(p);
             if b.city_owner(p) != Some(id) {
@@ -780,17 +757,17 @@ impl WorldMut<'_> {
             if let Some(kind) = b.wonder(p) {
                 self.state.wonders_built[kind.index()] = WonderStatus::Standing(id);
             }
-            let site = SightImprovement::read(b, p);
             b.improvement[i] = improvement;
             b.improvement_owner[i] = builder;
             if pillaged {
                 b.improvement_pillaged.insert(i);
             }
-            self.deltas.improvement_change(b, p, site);
-            self.deltas.plot_sight(p, before, b.sight_owners(p));
-            self.deltas.push(Delta::PlotChanged { plot: p });
+
+            let after = b.sight_owners(p);
+            self.plot_sight(p, before, after);
+            self.plot_changed(p, true);
         }
-        self.deltas.push(Delta::CityTerritoryChanged { id, owner });
+        self.systems.output().supply_changed = true;
     }
 
     /// Move the territorial indexes together. The caller resolves any
@@ -814,10 +791,7 @@ impl WorldMut<'_> {
                 c.territory.retain(|&p| p != plot);
                 c.worked_plots.retain(|&p| p != plot);
                 c.locked_plots.retain(|&p| p != plot);
-                self.deltas.push(Delta::CityTerritoryChanged {
-                    id: old,
-                    owner: c.owner,
-                });
+                self.systems.output().supply_changed = true;
             }
         }
         self.claim_plot_for_city(new_city, plot);
@@ -849,7 +823,7 @@ impl WorldMut<'_> {
             owner.refresh_specialties(site.city);
         }
         self.state.board.wonder_sites.push(site);
-        self.deltas.push(Delta::PlotChanged { plot: site.plot });
+        self.plot_changed(site.plot, true);
     }
 
     pub fn take_wonder_site(&mut self, plot: PlotId) -> Option<crate::WonderSite> {
@@ -866,8 +840,8 @@ impl WorldMut<'_> {
     fn clear_wonder_marker(&mut self, plot: PlotId) -> Option<crate::WonderSite> {
         let sites = &mut self.state.board.wonder_sites;
         let i = sites.iter().position(|s| s.plot == plot)?;
-        self.deltas.push(Delta::PlotChanged { plot });
         let site = sites.swap_remove(i);
+        self.plot_changed(plot, true);
         if let Some(d) = self
             .state
             .board
@@ -925,7 +899,6 @@ impl WorldMut<'_> {
         let Some(c) = self.state.cities.get(id) else {
             return;
         };
-        let owner = c.owner;
         let was_damaged = self.state.board.wonder_pillaged(kind);
         self.state.board.clear_wonder_damage(kind);
         if damaged {
@@ -941,8 +914,8 @@ impl WorldMut<'_> {
                 self.pillage_incident(rules, c.plot);
             }
         }
-        self.deltas.push(Delta::CityBuildingsChanged { id, owner });
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.systems.output().supply_changed = true;
+        self.plot_changed(plot, true);
     }
 
     pub fn destroy_wonder(&mut self, plot: PlotId) {
@@ -964,11 +937,8 @@ impl WorldMut<'_> {
         let owner = self.state.players.get_mut(city.owner).unwrap();
         owner.detach_wonder(plot);
         owner.refresh_specialties(id);
-        self.deltas.push(Delta::CityBuildingsChanged {
-            id,
-            owner: city.owner,
-        });
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.systems.output().supply_changed = true;
+        self.plot_changed(plot, true);
         self.edit_works(id, |works| works.retain(|work| work.slot.venue != venue));
     }
 
@@ -986,13 +956,7 @@ impl WorldMut<'_> {
         }
         self.state.wonders_built[kind.index()] = WonderStatus::Standing(city_id);
         self.state.board.wonder[plot.index()] = kind;
-        let owner = self
-            .state
-            .cities
-            .get(city_id)
-            .map_or(PlayerId::NONE, |c| c.owner);
-        self.deltas
-            .push(Delta::CityBuildingsChanged { id: city_id, owner });
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.systems.output().supply_changed = true;
+        self.plot_changed(plot, true);
     }
 }

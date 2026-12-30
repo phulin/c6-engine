@@ -5,8 +5,7 @@ use c6_sim::UnitOrder;
 use c6_state::ProductionItem::{self, Building, District, Wonder};
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    let runtime = SimRuntime::rebuild(w.state());
-    economy::complete_item(stock_rules().0, w, &runtime, city, item);
+    economy::complete_item(stock_rules().0, w, city, item);
 }
 
 fn district(key: &str) -> DistrictKind {
@@ -94,8 +93,8 @@ fn growth_milestones_ignore_minors_and_survive_regrowth_and_restore() {
         },
     );
     let mut state = Simulator::from_snapshot(sim.snapshot()).snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for id in [a, b] {
         w.edit_city(id, |city| city.population = 9);
         assert!(economy::credit_food(&mut w, id, 1000000));

@@ -79,7 +79,6 @@ fn completed_aqueduct_prevents_food_penalty_but_not_drought_destruction() {
     let (r, ids) = stock_rules();
     let (mut sim, builder) = prepared(|w, city| {
         isolate(w, plot(3));
-        let rt = SimRuntime::rebuild(w.state());
         let kind = r
             .districts
             .iter()
@@ -89,7 +88,6 @@ fn completed_aqueduct_prevents_food_penalty_but_not_drought_destruction() {
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             District {
                 kind,

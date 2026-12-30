@@ -6,7 +6,7 @@ use crate::{CityOrder, CombatOrder, ProgressionOrder, UnitOrder};
 use crate::{combat, visibility};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{AttackMode, stock_rules};
-use c6_state::{DeltaLog, GameState, PlayerKind, ProductionItem, StandingOrder, Unit};
+use c6_state::{GameState, PlayerKind, ProductionItem, StandingOrder, Unit};
 use std::sync::Arc;
 
 #[test]
@@ -105,9 +105,9 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
         c6_state::Board::new(10, 8, false, c6_rules::Terrain::Grassland),
         rules.wonders.len(),
     );
-    let mut deltas = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     let (p0, p1, u0, u1, p_atk, p_def) = {
-        let mut w = state.world_mut(&mut deltas);
+        let mut w = state.world_mut(&mut context);
         let p0 = w.add_player(c6_state::Player::new(
             PlayerId::NONE,
             "A".into(),
@@ -175,9 +175,9 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
     let mut sim =
         Simulator::from_parts(Arc::clone(rules), ids, state).with_runtime_verification(true);
     {
-        let mut d = DeltaLog::new();
+        let mut d = crate::SimRuntime::setup();
         let mut w = sim.state.world_mut(&mut d);
-        visibility::refresh_all(&sim.rules, &mut w, &mut sim.runtime);
+        visibility::refresh_all(&sim.rules, &mut w);
     }
     let plan = combat::prepare_unit_attack(
         sim.rules(),
@@ -237,53 +237,25 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
             .unwrap(),
     );
     let memory = p.remembered[hidden.index()];
-    let mut district = DeltaLog::new();
-    district.push(c6_state::Delta::SightOriginChanged {
-        plot: hidden,
-        before: None,
-    });
-    assert!(
-        !sim.runtime
-            .dirty_visibility_mask(&sim.state, &district)
-            .contains(actor.index())
-    );
-    district.push(c6_state::Delta::SightOriginChanged {
-        plot: seen,
-        before: None,
-    });
-    assert!(
-        sim.runtime
-            .dirty_visibility_mask(&sim.state, &district)
-            .contains(actor.index())
-    );
     let before = sim.runtime.sight_paths.clone();
-    let mut world = sim.state.world_mut(&mut sim.deltas);
+    let mut world = sim.state.world_mut(&mut sim.runtime);
     world.set_route(seen, RouteTier::Railroad);
     world.set_route(hidden, RouteTier::Modern);
-    let (paths, update) = sim.runtime.sight_updates(&sim.state, &sim.deltas);
-    assert!(paths.is_empty());
-    assert!(update.contains(actor.index()));
-    sim.publish_sight();
+
     assert_eq!(sim.runtime.sight_paths, before);
     let p = sim.state.players().get(actor).unwrap();
     assert_eq!(p.remembered[seen.index()].route, RouteTier::Railroad);
     assert_eq!(p.remembered[hidden.index()], memory);
-    sim.deltas.clear();
+    sim.runtime.output.clear();
     sim.state
-        .world_mut(&mut sim.deltas)
+        .world_mut(&mut sim.runtime)
         .set_feature(hidden, c6_rules::Feature::Woods);
-    let (paths, update) = sim.runtime.sight_updates(&sim.state, &sim.deltas);
-    assert!(update.is_empty());
-    assert_eq!(paths.count() as usize, sim.state.players().len());
-    sim.publish_sight();
+
     let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
     cold.state
-        .world_mut(&mut cold.deltas)
+        .world_mut(&mut cold.runtime)
         .set_route(seen, RouteTier::Ancient);
-    let (paths, update) = cold.runtime.sight_updates(&cold.state, &cold.deltas);
-    assert!(paths.contains(actor.index()));
-    assert!(update.is_empty());
-    cold.publish_sight();
+
     assert_eq!(
         cold.state.players().get(actor).unwrap().remembered[seen.index()].route,
         RouteTier::Ancient
@@ -291,7 +263,7 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
 }
 
 #[test]
-fn intermediate_publication_consumes_only_sight_and_preserves_new_moves() {
+fn each_move_updates_occupancy_and_sight_immediately() {
     let mut sim = Simulator::new_stock(MatchConfig {
         seed: 42,
         map_seed: 42,
@@ -304,7 +276,6 @@ fn intermediate_publication_consumes_only_sight_and_preserves_new_moves() {
     })
     .with_runtime_verification(true);
     let a = PlayerId::new(0);
-    let b = PlayerId::new(1);
     let uid = sim.state.players().get(a).unwrap().units[0];
     let at = sim.state.units().get(uid).unwrap().plot;
     let other = sim
@@ -317,54 +288,16 @@ fn intermediate_publication_consumes_only_sight_and_preserves_new_moves() {
         .unwrap();
     let baseline = sim.runtime.sight_paths.clone();
     for to in [other, at] {
-        sim.state.world_mut(&mut sim.deltas).move_unit(uid, to);
-        sim.runtime
-            .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
-        assert!(
-            sim.runtime
-                .dirty_visibility_mask(&sim.state, &sim.deltas)
-                .contains(a.index())
-        );
-        sim.publish_sight();
-        assert!(
-            sim.runtime
-                .dirty_visibility_mask(&sim.state, &sim.deltas)
-                .is_empty()
-        );
-        let n = sim.deltas.entries().len();
-        sim.publish_sight();
-        assert_eq!(sim.deltas.entries().len(), n);
+        sim.state.world_mut(&mut sim.runtime).move_unit(uid, to);
+        assert!(sim.world().units_at(to).any(|v| v == uid));
+        sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
     }
     assert_eq!(sim.runtime.sight_paths, baseline);
-    assert_eq!(
-        sim.deltas
-            .entries()
-            .iter()
-            .filter(|d| matches!(d, c6_state::Delta::UnitMoved { .. }))
-            .count(),
-        2
-    );
-    sim.deltas.clear();
-    let mut w = sim.state.world_mut(&mut sim.deltas);
-    w.change_weariness(a, b, 50);
-    w.add_grievances(b, a, 10);
-    assert!(
-        sim.runtime
-            .dirty_visibility_mask(&sim.state, &sim.deltas)
-            .is_empty()
-    );
-    sim.state.world_mut(&mut sim.deltas).move_unit(uid, other);
-    assert!(
-        sim.runtime
-            .dirty_visibility_mask(&sim.state, &sim.deltas)
-            .contains(a.index())
-    );
 }
 
 #[test]
-fn roads_and_district_edits_during_shared_movement_use_incremental_sight() {
-    use c6_core::{DistrictId, RouteTier};
-    use c6_state::Delta;
+fn roads_during_shared_movement_update_both_memories() {
+    use c6_core::RouteTier;
     let mut sim = Simulator::new_stock(MatchConfig::default()).with_runtime_verification(true);
     let major = PlayerId::new(0);
     let minor = PlayerId::new(2);
@@ -379,52 +312,23 @@ fn roads_and_district_edits_during_shared_movement_use_incremental_sight() {
         .find(|p| p.is_some())
         .unwrap();
     sim.state
-        .world_mut(&mut sim.deltas)
+        .world_mut(&mut sim.runtime)
         .add_envoys(major, minor, 3);
-    sim.publish_sight();
-    sim.deltas.clear();
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    visibility::refresh_all(&sim.rules, &mut sim.state.world_mut(&mut sim.runtime));
+    sim.runtime.output.clear();
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.move_unit(id, next);
     w.set_route(plot, RouteTier::Railroad);
-    sim.deltas.push(Delta::DistrictChanged {
-        id: DistrictId::NONE,
-        city: c6_core::CityId::NONE,
-        owner: minor,
-        plot,
-    });
-    sim.runtime
-        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
-    let (mask, memory) = sim.runtime.sight_updates(&sim.state, &sim.deltas);
-    for player in [major, minor] {
-        assert!(mask.contains(player.index()) && memory.contains(player.index()));
-    }
-    assert!(visibility::units::plan(
-        &sim.rules,
-        &sim.state,
-        &mut sim.runtime,
-        mask,
-        sim.deltas.pending_sight()
-    ));
-    sim.publish_sight();
     for player in [major, minor] {
         assert_eq!(
             sim.state.players().get(player).unwrap().remembered[plot.index()].route,
             RouteTier::Railroad
         );
     }
-    sim.deltas.clear();
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    sim.runtime.output.clear();
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.move_unit(id, plot);
     w.set_feature(next, c6_rules::Feature::Woods);
-    sim.deltas
-        .push(Delta::SightOriginChanged { plot, before: None });
-    assert!(!visibility::units::plan(
-        &sim.rules,
-        &sim.state,
-        &mut sim.runtime,
-        mask,
-        sim.deltas.pending_sight()
-    ));
 }
 
 mod duel_captives;

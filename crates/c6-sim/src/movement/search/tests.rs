@@ -1,7 +1,6 @@
 use super::*;
 use crate::{MapProfile, MatchConfig, Simulator};
 use c6_core::{EntityId, PlayerId, RouteTier};
-use c6_state::DeltaLog;
 
 #[test]
 fn attack_reach_equals_full_reach_filtered_after_search() {
@@ -21,8 +20,8 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
         .snapshot();
         let id = state.players().get(actor).unwrap().units[1];
         let start = state.units().get(id).unwrap().plot;
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         if seed % 3 == 0 {
             for i in 0..w.state().board().plot_count() {
                 w.set_route(PlotId::from_index(i), RouteTier::Railroad);
@@ -64,7 +63,8 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
                     unit,
                     NavView::Observed(actor),
                     target,
-                    usize::MAX
+                    usize::MAX,
+                    None
                 ));
                 paths.results.clone()
             };

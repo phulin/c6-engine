@@ -53,11 +53,9 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
             .find(|d| d.role == c6_rules::DistrictRole::Aerodrome)
             .unwrap()
             .kind;
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             home,
             c6_state::ProductionItem::District {
                 kind,
@@ -80,8 +78,8 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
     // Record the progression-scaled faith price before unlocking the gold purchases.
     let mut state = sim.snapshot();
     {
-        let mut log = DeltaLog::new();
-        let mut world = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut world = state.world_mut(&mut context);
         let mut player = world.player_mut(A).unwrap();
         for kind in [i.battering_ram, i.galley, i.bomber] {
             player.insert_tech(r.unit(kind).prereq_tech.unwrap());
@@ -129,11 +127,13 @@ fn preslav_counts_active_tiers_locally_and_handles_ordu_and_ties() {
         let value = |s: &GameState| loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), city);
         let mut s = sim.snapshot();
         let full = value(&s);
-        s.world_mut(&mut DeltaLog::new()).edit_city(city, |c| {
-            c.pillaged_buildings.insert(building("armory").index());
-        });
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .edit_city(city, |c| {
+                c.pillaged_buildings.insert(building("armory").index());
+            });
         let damaged = value(&s);
-        s.world_mut(&mut DeltaLog::new()).add_envoys(B, C, 3);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .add_envoys(B, C, 3);
         assert_eq!(damaged - value(&s), 4 * 256);
         assert_eq!(full - damaged, 2 * 256);
     }
@@ -193,11 +193,9 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
     let (r, i) = stock_rules();
     let (sim, city) = scenario(&[Major, Major, Minor], |w| {
         let city = base(w, CityState::Valletta);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             c6_state::ProductionItem::District {
                 kind: i.encampment,
@@ -225,12 +223,14 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
         assert_eq!(game.state().players().get(A).unwrap().faith, 20_000 - price);
     }
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).edit_congress(|c| {
-        c.resolutions.push(Resolution {
-            target: Target::CityStates(CityState::Valletta.category()),
-            support: false,
-        })
-    });
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_congress(|c| {
+            c.resolutions.push(Resolution {
+                target: Target::CityStates(CityState::Valletta.category()),
+                support: false,
+            })
+        });
     let game = Simulator::from_snapshot(state);
     assert_eq!(game.state().suzerain(C), Some(A));
     let view = PlayerView::from_simulator(&game, A).unwrap();

@@ -6,10 +6,10 @@ mod sites;
 #[path = "climate/storms.rs"]
 mod storms;
 use super::*;
+use crate::WorldMut;
 use c6_core::{RouteTier, Yields};
 use c6_rules::disasters::{Severity, Source};
 use c6_state::{
-    WorldMut,
     climate::{Consumption, Deforestation, Fuel, MapSize},
     disasters::Occurrence,
 };
@@ -157,8 +157,8 @@ pub(super) fn rail(d: &Value, w: &mut WorldMut<'_>) {
 #[ignore = "requires the prepared 228 pair with climate records"]
 fn gotm_228_jungle_fire() {
     let (d, mut s) = restored();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let climate = &d["climate"];
     let rows = climate["fires"].as_array().unwrap();
     let source = Source::RainforestFire;
@@ -280,8 +280,8 @@ fn gotm_228_jungle_fire() {
 fn extreme_drought_assigns_destruction_rolls_in_inner_ring_order() {
     let (r, ids) = stock_rules();
     let (mut state, _, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let plots = [40, 49, 39, 31, 30, 41, 48].map(PlotId::new);
     for &q in &plots[1..] {
         w.claim_plot_for_city(city, q);
@@ -316,8 +316,8 @@ fn gotm_228_drought_traversal_and_expiry() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, _) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let rows = d["climate"]["droughts"].as_array().unwrap();
     let mut events = Vec::new();
     for turn in 2..=num(&rows.last().unwrap()["end"]) {
@@ -354,8 +354,8 @@ fn gotm_228_first_jungle_fire_spread() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, ids) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let rows = d["climate"]["fires"].as_array().unwrap();
     let plot = |i: usize| PlotId::new(num(&rows[i]["plot"]));
     // A two-citizen control exercises the minimum loss condition. The
@@ -412,8 +412,8 @@ fn gotm_228_historical_drought_locations() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, ids) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     // City v51 locations and names, independent of the drought vectors.
     // Only these competing centers are supplied. Use the first observed
     // population for majors and supply both city-states from the outset.

@@ -28,8 +28,8 @@ fn pursuit(age: usize, last: u32) -> (Simulator, UnitId, CityId) {
         (ship, guard, city)
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.observe_armies(C, &[guard], false);
     w.move_unit(ship, plot(10));
     w.move_unit(guard, plot(7));
@@ -95,7 +95,7 @@ fn naval_explorer_spends_the_last_point_staging_for_a_second_turn_attack() {
     let (sim, ship, city) = pursuit(1, 7 + 24);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .move_unit(ship, plot(11));
     let mut sim = resume(state);
     let v = PlayerView::from_simulator(&sim, C).unwrap();

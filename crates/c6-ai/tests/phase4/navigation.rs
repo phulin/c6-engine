@@ -33,7 +33,7 @@ fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
     );
     assert!(route(r, sim.state(), &mut rt, u, plot(6), NavView::Actual, 100).is_none());
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     w.set_war(A, B, true);
     let enemy = spawn(&mut w, B, ids.warrior, 8);
@@ -43,7 +43,7 @@ fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
     });
     w.set_terrain(plot(5), Terrain::Grassland, false);
     w.set_feature(plot(5), Feature::None);
-    rt.sync_spatial(r, &s, &mut log);
+    rt = c6_sim::SimRuntime::rebuild(&s);
     let path = route(r, &s, &mut rt, u, plot(7), NavView::Actual, 100).unwrap();
     assert_eq!(
         path.iter().map(|a| a.turn).collect::<Vec<_>>(),
@@ -51,7 +51,7 @@ fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
     );
     let mut w = s.world_mut(&mut log);
     w.move_unit(enemy, plot(4));
-    rt.sync_spatial(r, &s, &mut log);
+    rt = c6_sim::SimRuntime::rebuild(&s);
     assert!(route(r, &s, &mut rt, u, plot(7), NavView::Actual, 100).is_none());
     rt.verify_matches_rebuild(&s).unwrap();
 }
@@ -66,7 +66,7 @@ fn observed_search_uses_live_terrain_but_does_not_see_hidden_units() {
         spawn(w, A, ids.warrior, 3)
     });
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     for i in 3..8 {
         let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, plot(i));
@@ -98,14 +98,11 @@ fn zoc_reprojects_across_diplomacy_rivers_and_nonspatial_unit_edits() {
         (spawn(w, A, ids.warrior, 3), spawn(w, B, ids.warrior, 5))
     });
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut rt = SimRuntime::rebuild(&s);
-    let mut check = |s: &GameState, log: &mut DeltaLog, expected: Mp| {
-        rt.sync_spatial(r, s, log);
-        rt.sync_spatial(r, s, log);
+    let mut log = SimRuntime::live(&s, r.clone());
+    let check = |s: &GameState, rt: &mut c6_sim::SimRuntime, expected: Mp| {
         rt.verify_matches_rebuild(s).unwrap();
         let p = movement::prepare_step(r, s, &rt, A, u, plot(4)).unwrap();
-        let reached = tactical_reach(r, s, &mut rt, u, NavView::Actual, 1)
+        let reached = tactical_reach(r, s, rt, u, NavView::Actual, 1)
             .iter()
             .find(|a| a.plot == plot(4))
             .unwrap();
@@ -301,7 +298,7 @@ fn queued_moves_cross_stacks_and_resume_a_saved_route() {
     // slot for stopping, but permits transit. A defender at war blocks it.
     for hostile in [false, true] {
         let mut s: GameState = serde_json::from_value(saved.clone()).unwrap();
-        let mut log = DeltaLog::new();
+        let mut log = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut log);
         let other = spawn(&mut w, B, ids.warrior, 6);
         w.set_met(A, B);
@@ -341,11 +338,11 @@ fn tunnel_path_is_executable_and_disappears_after_pillaging() {
     bounds::compare(&sim, unit);
     assert!(path[0].remaining.is_zero());
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     state
         .world_mut(&mut log)
         .set_improvement_pillaged(plot(6), true);
-    rt.sync_spatial(r, &state, &mut log);
+    rt = c6_sim::SimRuntime::rebuild(&state);
     assert!(route(r, &state, &mut rt, unit, plot(7), NavView::Actual, 100).is_none());
     sim.execute(
         A,

@@ -2,13 +2,14 @@
 //! from the T77 first-unique event. No band played here in the ledger.
 use super::shows::{band, found};
 use super::*;
+use crate::WorldMut;
 use crate::{
     modifiers::{self, EvalContext},
     progression::concerts,
 };
 use c6_core::{CityId, DistrictKind, EntityId};
 use c6_rules::{Channel, TargetKind};
-use c6_state::{MomentKey, WorldMut};
+use c6_state::MomentKey;
 
 mod agendas;
 mod labs;
@@ -32,8 +33,8 @@ fn gotm_226_maya_capital_radius_and_local_growth() {
     let owner = PlayerId::new(0);
     for (site, percent) in [(2, 10), (1, -15)] {
         let (mut s, capital) = synthetic_capital();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         maya(&mut w, owner);
         let new = found(&mut w, owner, site);
         let builders = w
@@ -78,8 +79,7 @@ fn gotm_226_maya_capital_radius_and_local_growth() {
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
     let r = stock_rules().0;
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, w, &rt, city, item);
+    economy::complete_item(r, w, city, item);
 }
 
 #[test]
@@ -91,8 +91,8 @@ fn gotm_226_maya_observatories() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [mali, owner] = [0, 6].map(PlayerId::new);
     let kind = maya(&mut w, owner);
     let def = r.district(kind);
@@ -316,7 +316,7 @@ fn gotm_226_maya_observatories() {
     ] {
         w.edit_city(city, |c| c.population = pop);
         let mut ctx = EvalContext::for_city(owner, city);
-        ctx.plot = Some(PlotId::new(site));
+        ctx.plot.id = Some(PlotId::new(site));
         assert_eq!(
             modifiers::sum_i32(
                 r,
@@ -349,7 +349,7 @@ fn gotm_226_maya_observatories() {
     );
     let tier = |s: &GameState| {
         let mut ctx = EvalContext::for_city(owner, third);
-        ctx.plot = Some(site);
+        ctx.plot.id = Some(site);
         modifiers::sum_i32(r, s, TargetKind::City, Channel::BuildingYieldPercent, &ctx)
     };
     assert_eq!(tier(w.state()), 100);
@@ -386,8 +386,8 @@ fn local_luxury_amenities_do_not_change_distribution_priority() {
     let owner = PlayerId::new(0);
     for adjacent in [true, false] {
         let (mut s, capital) = synthetic_capital();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         if adjacent {
             maya(&mut w, owner);
         }
@@ -436,8 +436,8 @@ fn gotm_226_maya_luxury_distribution() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let owner = PlayerId::new(6);
     maya(&mut w, owner);
     w.set_turn(243);
@@ -699,8 +699,8 @@ fn policy_cities() -> (GameState, CityId, PlayerId) {
     let (r, i) = stock_rules();
     let board = Board::new(10, 10, false, Terrain::Grassland);
     let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [owner, buyer] = [Leader::LadySixSky, Leader::Trajan].map(|leader| {
         let id = w.add_player(Player::new(
             PlayerId::NONE,
@@ -728,8 +728,8 @@ fn rationalism_reattaches_only_on_changed_slot() {
     use c6_state::{PolicyPlacement, PolicyPosition};
     let (r, i) = stock_rules();
     let (mut s, city, _) = policy_cities();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let owner = PlayerId::new(0);
     w.set_active_player(owner);
     let kind = maya(&mut w, owner);
@@ -780,7 +780,7 @@ fn rationalism_reattaches_only_on_changed_slot() {
     let b = slot(prestige.kind, Economic, 1);
     let mut s = set(s, vec![a]);
     assert_eq!(library(&s), 300);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_improvement_pillaged(PlotId::new(57), true);
     let s = set(s, vec![a, b]);
     assert_eq!(library(&s), 300);
@@ -793,8 +793,8 @@ fn rationalism_transfer_tests_the_replacement_before_final_damage() {
     let (r, i) = stock_rules();
     for wonder_last in [false, true] {
         let (mut s, city, buyer) = policy_cities();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let owner = PlayerId::new(0);
         let kind = maya(&mut w, owner);
         let plot = PlotId::new(56);

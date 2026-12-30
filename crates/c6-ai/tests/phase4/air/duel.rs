@@ -11,8 +11,8 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for actor in [A, B, C, PlayerId::new(3)] {
         let units = w.state().players().get(actor).unwrap().units.clone();
         let settler = *units
@@ -43,8 +43,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
     w.set_war(A, B, true);
     w.edit_congress(|c| c.next_session = 330);
     let data = setup(&mut w, rome, qin);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),
         data,
@@ -346,11 +345,9 @@ fn patrol_closes_the_last_approach_without_projecting_zone_of_control() {
         let start = strip_site(w.state(), patrol, 3, 6);
         let around = g.neighbors_raw(site);
         w.transfer_territory(qin, site);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             qin,
             ProductionItem::District {
                 kind: i.encampment,
@@ -568,14 +565,7 @@ fn a_damaged_hangar_does_not_evict_the_patrol_or_allow_new_planes() {
             .unwrap()
             .kind;
         let hangar = r.buildings.iter().find(|b| b.key == "hangar").unwrap().kind;
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(
-            r,
-            w,
-            &rt,
-            rome,
-            ProductionItem::District { kind: site, plot },
-        );
+        economy::complete_item(r, w, rome, ProductionItem::District { kind: site, plot });
         w.add_city_building(rome, hangar);
         let base = Base::Aerodrome(w.state().board().district(plot).unwrap());
         let fighter = plane(w, A, i.fighter, base);

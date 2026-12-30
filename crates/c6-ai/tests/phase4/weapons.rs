@@ -24,7 +24,6 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             let mut p = w.player_mut(A).unwrap();
             p.insert_tech(ids.rocketry);
             p.insert_tech(unlock.prereq_tech.unwrap());
-            let rt = SimRuntime::rebuild(w.state());
             let program = ProductionItem::Project(unlock.kind);
             let item = ProductionItem::Project(build.kind);
             assert!(economy::can_produce(rules, w.state(), home, item).is_err());
@@ -33,12 +32,12 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
                 w.edit_arsenal(A, |a| a.weapon_programs[Device::Nuclear as usize] = true);
             }
             assert!(economy::can_produce(rules, w.state(), home, program).is_ok());
-            economy::complete_item(rules, w, &rt, home, program);
+            economy::complete_item(rules, w, home, program);
             assert!(economy::can_produce(rules, w.state(), home, program).is_err());
             assert!(economy::can_produce(rules, w.state(), home, item).is_err());
             w.player_mut(A).unwrap().strategic_stock_mut()[ids.uranium.index()] = device.cost();
             assert!(economy::can_produce(rules, w.state(), home, item).is_ok());
-            economy::complete_item(rules, w, &rt, home, item);
+            economy::complete_item(rules, w, home, item);
             let p = w.state().players().get(A).unwrap();
             assert_eq!(p.strategic_amount(ids.uranium), 0);
             assert_eq!(maintenance(p), device.upkeep());
@@ -79,8 +78,10 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
         assert_eq!(state.fallout(plot(10 + device.radius())), device.duration());
         assert_eq!(state.fallout(plot(11 + device.radius())), 0);
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        state.world_mut(&mut log).set_turn(device.duration() + 1);
+        let mut context = c6_sim::SimRuntime::setup();
+        state
+            .world_mut(&mut context)
+            .set_turn(device.duration() + 1);
         assert!(!state.has_fallout());
     }
 }

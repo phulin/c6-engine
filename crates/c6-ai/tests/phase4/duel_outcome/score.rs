@@ -78,8 +78,8 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
     // founding, research choices, patronage and all EndTurns run normally.
     let mut s = duel();
     let last = last_seat(&s);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(499);
     ages::record(&mut w, A, ages::Moment::First(MomentKey::FirstShip));
     w.set_active_player(last);
@@ -157,8 +157,8 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
 #[test]
 fn a_pillaged_city_and_its_wonder_follow_their_owner_until_destruction() {
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let (r, ids) = stock_rules();
     let city = capital(&mut w, A);
     capital(&mut w, B);
@@ -206,8 +206,8 @@ fn a_pillaged_city_and_its_wonder_follow_their_owner_until_destruction() {
 #[test]
 fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let (r, ids) = stock_rules();
     let holy = capital(&mut w, A);
     let foreign = capital(&mut w, B);
@@ -216,7 +216,7 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
     let mut sim = restore(&s);
     patronize(&mut sim, A);
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let prophet = w
         .state()
         .great_people()
@@ -280,8 +280,8 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
 #[test]
 fn future_repeats_and_history_add_to_prior_era_points_once() {
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let r = stock_rules().0;
     let tech = r.techs.iter().find(|t| t.repeatable).unwrap();
     let civic = r.civics.iter().find(|c| c.repeatable).unwrap();
@@ -342,8 +342,8 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
         (true, B, B, VictoryKind::Score),
     ] {
         let mut s = base.clone();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_turn(500);
         w.set_active_player(last_seat(&base));
         w.set_met(A, B);

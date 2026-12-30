@@ -65,8 +65,8 @@ fn occupation_walks_live_slots_and_rechecks_the_former_tail() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let [a, b, c, d] = sites(&s);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     war(&mut w);
     for (p, k) in [(d, i.fort), (a, i.airstrip), (c, i.airstrip), (b, i.fort)] {
         install(&mut w, p, k, CHINA);
@@ -112,8 +112,8 @@ fn an_intervening_city_improvement_counts_but_a_foreign_one_does_not() {
         .iter()
         .find(|&&p| p != city.plot && s.board().is_passable_land(p))
         .unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     war(&mut w);
     for (p, owner) in [
         (a, CHINA),
@@ -156,8 +156,8 @@ fn an_overrun_aircraft_can_reach_a_second_overrun_strip_before_capture() {
                 && b.natural_wonder(p).is_none()
         })
         .unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     war(&mut w);
     for p in [first, second] {
         install(&mut w, p, i.airstrip, CHINA);
@@ -190,8 +190,8 @@ fn border_purchase_reconstructs_only_foreign_sites_and_reorders_portals() {
     let [a, b, t] = std::array::from_fn(|_| ring.next().unwrap());
     drop(ring);
     let [remote] = sites(&s);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(ROME).unwrap().set_gold(100_000);
     install(&mut w, t, i.mountain_tunnel, CHINA);
     install(&mut w, a, i.fort, ROME);
@@ -227,8 +227,8 @@ fn structural_damage_repair_and_raze_keep_the_surviving_neutral_sites() {
     let (mut s, city, ring) = settlement();
     let [remote] = sites(&s);
     let (a, b, t) = (ring[0], ring[1], ring[2]);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for (p, k) in [
         (remote, i.fort),
         (a, i.fort),
@@ -255,7 +255,7 @@ fn structural_damage_repair_and_raze_keep_the_surviving_neutral_sites() {
     assert_eq!(controls(sim.state(), CHINA), [remote, a, b, t]);
     assert_eq!(combat::terrain_defense_bonus(r, sim.state(), a), 4);
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.remove_unit(unit);
     war(&mut w);
     let mut sim = assault(s, city, ring[5], ROME);
@@ -277,8 +277,8 @@ fn submergence_releases_remote_sight_and_preserves_the_other_site() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let [a, b, c] = sites(&s);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for (p, k) in [(a, i.fort), (b, i.airstrip), (c, i.fort)] {
         install(&mut w, p, k, ROME);
         w.set_lowland(
@@ -297,12 +297,10 @@ fn submergence_releases_remote_sight_and_preserves_the_other_site() {
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap(),
         );
         for game in [&mut sim, &mut copy] {
-            let mut w = game.state.world_mut(&mut game.deltas);
+            let mut w = game.state.world_mut(&mut game.runtime);
             w.set_turn(300 + phase);
             climate::advance(r, &mut w, &mut Vec::new());
-            game.runtime
-                .sync_spatial(&game.rules, &game.state, &mut game.deltas);
-            game.publish_sight();
+
             game.runtime.verify_matches_rebuild(game.state()).unwrap();
         }
         assert_eq!(sim.state(), copy.state());
@@ -328,8 +326,8 @@ fn neutral_repairs_follow_the_builder_and_removal_follows_control() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let [fort, other] = sites(&s);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     war(&mut w);
     install(&mut w, fort, i.fort, CHINA);
     install(&mut w, other, i.airstrip, CHINA);
@@ -395,8 +393,8 @@ fn first_built_strip_gets_the_last_center_slot_before_a_neutral_strip() {
                 && b.natural_wonder(p).is_none()
         })
         .unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for p in [inside, outside] {
         install(&mut w, p, i.airstrip, CHINA);
         w.damage_improvement(p);
@@ -420,8 +418,8 @@ fn city_transfer_gives_the_last_slot_to_the_center_patrol_before_its_strips() {
     let (mut s, city, ring) = settlement();
     let home = capital(&s, CHINA);
     let center = s.cities().get(city).unwrap().plot;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     war(&mut w);
     install(&mut w, ring[0], i.airstrip, CHINA);
     let bomber = spawn_unit(r, &mut w, CHINA, i.bomber, ring[0], None);
@@ -465,12 +463,12 @@ fn razing_can_relay_a_fighter_via_an_intact_city_strip_to_a_remote_strip() {
         })
         .unwrap();
     let from = *ring.iter().find(|&&p| p != local).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     war(&mut w);
     install(&mut w, local, i.airstrip, CHINA);
     let mut s = assault(s, city, from, ROME).snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     install(&mut w, remote, i.airstrip, ROME);
     let capital_plot = w.state().cities().get(home).unwrap().plot;
     let guard = spawn_unit(r, &mut w, ROME, i.bomber, capital_plot, None);

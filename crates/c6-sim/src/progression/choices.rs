@@ -1,9 +1,9 @@
 //! XP2 random promotions are proposed once, when the promotion is earned.
 //! Shuffle before sorting by prior selections so tied choices use gameplay RNG.
+use crate::WorldMut;
 use crate::modifiers::{EvalContext, has_flag};
 use c6_core::{BitMask192, PlayerId, PromotionKind, UnitId, UnitKind};
 use c6_rules::{CompiledRules, RuleFlag};
-use c6_state::WorldMut;
 
 /// Class, duplication and any-parent checks apply to both choices and
 /// direct grants, including promotions inherited when combining units.
@@ -27,7 +27,7 @@ pub(crate) fn unlimited(
     kind: UnitKind,
 ) -> bool {
     let mut ctx = EvalContext::for_player(owner);
-    ctx.target_unit_kind = Some(kind);
+    ctx.unit.target = Some(kind);
     has_flag(r, s, RuleFlag::UnlimitedPromotionChoices, &ctx)
 }
 

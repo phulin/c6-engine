@@ -1,8 +1,9 @@
 //! XP2 district pricing. The discount is a quote made at specific events.
 //! A placed district retains its price through research and repairs.
+use crate::WorldMut;
 use c6_core::{BitMask64, DistrictKind, PlayerId, PlotId};
 use c6_rules::{CompiledRules, DistrictCost};
-use c6_state::{GameState, Player, WorldMut};
+use c6_state::{GameState, Player};
 
 fn discounts(rules: &CompiledRules, state: &GameState, p: &Player) -> BitMask64 {
     // Stats::GetAverageNumConstructableDistricts only counts specialties.

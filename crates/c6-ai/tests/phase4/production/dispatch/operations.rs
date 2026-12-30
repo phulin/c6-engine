@@ -34,11 +34,9 @@ fn prospective_load_can_black_out_a_factory_and_its_neighbor_without_sharing_pow
         let foreign = found(w, B, 2);
         station(w, home, 7, i.coal_plant);
         w.add_city_building(foreign, i.factory);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             home,
             District {
                 kind: i.campus,
@@ -87,8 +85,8 @@ fn prospective_load_can_black_out_a_factory_and_its_neighbor_without_sharing_pow
     );
     assert_eq!(sim.state(), &before);
     let mut state = before;
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(A).unwrap().strategic_stock_mut()[i.coal.index()] = 2;
     w.add_city_building(home, i.research_lab);
     w.pillage_building(home, i.research_lab);
@@ -136,7 +134,7 @@ fn each_recipient_pays_separately_and_the_military_can_exhaust_the_preferred_fue
     // 3280 / 1.5 truncates to 2186 twice, as opposed to 4373.
     assert_eq!(prediction.power_emissions, 4372);
     let mut state = sim.snapshot();
-    economy::power::settle(r, &mut state.world_mut(&mut DeltaLog::new()), A);
+    economy::power::settle(r, &mut state.world_mut(&mut c6_sim::SimRuntime::setup()), A);
     let p = state.players().get(A).unwrap();
     assert_eq!(p.strategic_stock, prediction.stock);
     assert_eq!(state.climate().power_emissions, prediction.power_emissions);
@@ -167,12 +165,14 @@ fn conversion_recommission_and_competing_decommission_use_live_queue_eligibility
     set(&mut sim, home, switch);
     assert_eq!(credit(&mut sim, home, 39900), None);
     let mut blocked = sim.snapshot();
-    blocked.world_mut(&mut DeltaLog::new()).edit_congress(|c| {
-        c.resolutions.push(Resolution {
-            target: Target::PowerPlant(i.nuclear_plant),
-            support: true,
-        })
-    });
+    blocked
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_congress(|c| {
+            c.resolutions.push(Resolution {
+                target: Target::PowerPlant(i.nuclear_plant),
+                support: true,
+            })
+        });
     let mut banned = Simulator::from_snapshot(blocked);
     assert!(preview(&banned, switch).is_none());
     assert_eq!(credit(&mut banned, home, 100), None);
@@ -187,9 +187,9 @@ fn conversion_recommission_and_competing_decommission_use_live_queue_eligibility
     assert_eq!(credit(&mut sim, home, 100), Some(switch));
     assert!(preview(&sim, remove).is_none());
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
-    economy::complete_item(r, &mut w, sim.runtime(), home, remove);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    economy::complete_item(r, &mut w, home, remove);
     assert!(
         w.state()
             .cities()
@@ -250,8 +250,8 @@ fn rome() -> (GameState, CityId) {
     .unwrap();
     let city = sim.state().players().get(A).unwrap().capital;
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut p = w.player_mut(A).unwrap();
     for k in [i.coal_plant, i.factory, i.workshop] {
         p.insert_tech(r.building(k).prereq_tech.unwrap());
@@ -290,7 +290,6 @@ fn rome() -> (GameState, CityId) {
     economy::complete_item(
         r,
         &mut w,
-        sim.runtime(),
         city,
         District {
             kind: i.industrial_zone,
@@ -319,10 +318,9 @@ fn seeded_duel_first_construction_and_repair_each_run_four_activations_and_repla
     for repair in [false, true] {
         let mut state = seed.clone();
         let item = if repair {
-            let mut log = DeltaLog::new();
-            let mut w = state.world_mut(&mut log);
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, &mut w, &rt, city, Building(i.coal_plant));
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = state.world_mut(&mut context);
+            economy::complete_item(r, &mut w, city, Building(i.coal_plant));
             w.pillage_building(city, i.coal_plant);
             RepairBuilding(i.coal_plant)
         } else {
@@ -391,11 +389,9 @@ fn new_laboratory_changes_tomorrows_extraction_but_not_todays_dispatch_tie() {
         let other = found(w, A, 8);
         station(w, c, 3, i.coal_plant);
         station(w, other, 7, i.oil_plant);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             c,
             District {
                 kind: i.campus,
@@ -431,7 +427,8 @@ fn new_laboratory_changes_tomorrows_extraction_but_not_todays_dispatch_tie() {
     let expected = v.power_forecast(Some((home, item))).unwrap();
     assert_eq!(expected.fuel, [(i.oil, 2)]);
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new()).set_active_player(B);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_active_player(B);
     let mut game = Simulator::from_snapshot(s).with_runtime_verification(true);
     game.execute(B, Command::EndTurn).unwrap();
     let v = PlayerView::from_simulator(&game, A).unwrap();
@@ -485,7 +482,7 @@ fn logistics_after_conversion_keeps_the_host_powered_and_exports_the_first_fuel(
     );
     assert_eq!(credit(&mut sim, home, 30000), Some(order));
     let mut state = sim.snapshot();
-    economy::power::settle(r, &mut state.world_mut(&mut DeltaLog::new()), A);
+    economy::power::settle(r, &mut state.world_mut(&mut c6_sim::SimRuntime::setup()), A);
     assert_eq!(state.cities().get(near).unwrap().temporary_power(), 3);
     assert_eq!(state.players().get(A).unwrap().power_fuel, forecast.fuel);
 }

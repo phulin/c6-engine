@@ -1,11 +1,12 @@
 //! Active commanders and effects attached to a particular military unit.
+use crate::WorldMut;
 use crate::{SimRuntime, economy, modifiers, world};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{
     AbilityTags, CompiledRules, Era, GreatPersonClass as Class,
     great_people::actions::Reinforcement,
 };
-use c6_state::{GameState, Unit, WorldMut};
+use c6_state::{GameState, Unit};
 
 /// A commander in the escort pair travels with the projected position.
 /// A stationary source contributes only within its two-tile radius.
@@ -85,15 +86,11 @@ pub(super) fn barbarians<'a>(
         })
 }
 
-pub(super) fn convert(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
-    owner: PlayerId,
-    plot: PlotId,
-) {
+pub(super) fn convert(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
     // ChangeOwner recreates the unit and discards orders and tribal assignments.
-    let ids: Vec<_> = barbarians(r, w.state(), rt, plot).map(|u| u.id).collect();
+    let ids: Vec<_> = barbarians(r, w.state(), w.systems(), plot)
+        .map(|u| u.id)
+        .collect();
     for id in ids {
         crate::movement::ownership::change(
             r,
@@ -177,7 +174,7 @@ pub(super) fn grant_ship(
 pub(super) fn reinforce_districts(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
+
     owner: PlayerId,
     city: c6_core::CityId,
     base: c6_core::UnitKind,
@@ -197,7 +194,7 @@ pub(super) fn reinforce_districts(
         if !d.completed
             || r.district(d.kind).role == c6_rules::DistrictRole::Center
             || (d.max_hp > 0 && !d.pillaged)
-            || crate::combat::garrison(r, s, rt, d.plot, true).is_some()
+            || crate::combat::garrison(r, s, w.systems(), d.plot, true).is_some()
         {
             continue;
         }

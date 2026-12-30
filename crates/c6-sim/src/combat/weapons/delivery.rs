@@ -192,14 +192,15 @@ fn simulate(
 pub(super) fn resolve(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    rt: &SimRuntime,
+
     actor: PlayerId,
     strike: Strike,
 ) -> Forecast {
     let mut rng = world.state().rng().gameplay;
-    let (result, support, exchange) = simulate(rules, world.state(), rt, strike, None, || {
-        rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
-    });
+    let (result, support, exchange) =
+        simulate(rules, world.state(), world.systems(), strike, None, || {
+            rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
+        });
     *world.gameplay_rng() = rng;
     world.edit_arsenal(actor, |p| p.weapons[strike.device as usize] -= 1);
     match strike.launcher {

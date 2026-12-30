@@ -13,12 +13,10 @@ fn kumasi_counts_completed_origin_specialties_including_pillaged_districts() {
         let home = found(w, A, 2);
         let town = found(w, C, 10);
         let away = found(w, B, 16);
-        let rt = SimRuntime::rebuild(w.state());
         for (x, kind) in [(1, ids.campus), (3, ids.theater_square), (9, ids.holy_site)] {
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 if x == 9 { town } else { home },
                 c6_state::ProductionItem::District {
                     kind,

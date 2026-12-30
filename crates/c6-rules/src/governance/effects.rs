@@ -15,12 +15,7 @@ pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
     use ModifierOp::*;
     use Predicate::*;
     use TargetKind::*;
-    let effect = |target, channel, predicate, op| ModifierDef {
-        target,
-        channel,
-        predicate,
-        op,
-    };
+    let effect = ModifierDef::new;
     let production =
         |condition, pct| effect(City, UnitProductionPercent, condition, AddPercent(pct));
     let infantry = |last| {

@@ -1,12 +1,13 @@
 //! XP2 picks the best placeable tier before checking the unit's supplies.
 //! A railroad cannot fall back to an ordinary road when fuel is short.
+use crate::WorldMut;
 use crate::{
     climate::{self, Usage},
     progression::ages::{self, Moment},
 };
 use c6_core::{BitSet, CityId, EntityId, MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
 use c6_rules::{CompiledRules, Era, StockIds};
-use c6_state::{GameState, MomentKey, WorldMut};
+use c6_state::{GameState, MomentKey};
 
 pub fn repair(r: &CompiledRules, s: &GameState, actor: PlayerId, unit: UnitId) -> Option<PlotId> {
     let builder = super::actions::available_builder(r, s, actor, unit)?;

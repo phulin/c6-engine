@@ -86,8 +86,8 @@ fn dispatch(w: &mut WorldMut<'_>, path: &[u32]) -> Yields {
 fn gotm_226_niani_and_tadmekka_recorded_launches() {
     let (pair, mut state, _) = through_t90();
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(93);
     merchants::activate(&pair, &mut w, "ibn_fadlan", 155);
     w.set_turn(99);
@@ -223,14 +223,12 @@ fn project(key: &str) -> ProductionItem {
 fn gotm_226_project_uses_unlocked_suguba_and_rechecks_damage() {
     let (r, _) = stock_rules();
     let (mut state, city) = synthetic_capital();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let plot = PlotId::new(54);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District { kind: hub(), plot },
     );
@@ -244,8 +242,7 @@ fn gotm_226_project_uses_unlocked_suguba_and_rechecks_damage() {
     order(&mut w, city, item);
     let id = w.state().board().district(plot).unwrap();
     w.edit_district(id, |d| d.pillaged = true);
-    let rt = SimRuntime::rebuild(w.state());
-    assert!(economy::credit_production(r, &mut w, &rt, city, 1000).is_none());
+    assert!(economy::credit_production(r, &mut w, city, 1000).is_none());
     let c = w.state().cities().get(city).unwrap();
     assert!(c.queue.is_empty());
     assert_eq!(c.project_yields_q8, [0; 4]);
@@ -263,8 +260,8 @@ fn gotm_226_tadmekka_prayers() {
     use c6_rules::{GreatPersonClass::Prophet, ProjectYield};
     let (pair, mut state, _) = through_t90();
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = w.state().city_at_plot(PlotId::new(3476)).unwrap().0;
     crate::climate::coast::claim(r, &mut w, city, PlotId::new(3308));
     district(&pair, &mut w, city, 3308, i.holy_site, "DISTRICT_HOLY_SITE");
@@ -298,8 +295,7 @@ fn gotm_226_tadmekka_prayers() {
             history["Production"][turn.to_string()],
             opening.production_q8 / 256
         );
-        let rt = SimRuntime::rebuild(w.state());
-        let step = economy::settle_opening(r, &mut w, &rt, city, opening).unwrap();
+        let step = economy::settle_opening(r, &mut w, city, opening).unwrap();
         assert_eq!(step.completed, (turn == 107).then_some(prayers), "T{turn}");
         let award = unused(w.state()) - before;
         assert_eq!(award, if turn == 107 { 28 * 256 } else { 0 });
@@ -328,8 +324,8 @@ mod history;
 fn akhetaten_capture(pair: &Value, mut state: GameState, city: CityId, free: PlayerId) {
     use crate::{combat, diplomacy::loyalty::Rebellion, lifecycle::ownership};
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let norway = PlayerId::new(4);
     let other = crate::lifecycle::apply_found_city(
         r,
@@ -361,8 +357,7 @@ fn akhetaten_capture(pair: &Value, mut state: GameState, city: CityId, free: Pla
         target: combat::CombatTarget::City(city),
         target_plot: plot,
     };
-    let rt = crate::SimRuntime::rebuild(w.state());
-    let result = combat::apply_unit_attack(r, &mut w, &rt, plan);
+    let result = combat::apply_unit_attack(r, &mut w, plan);
     assert_eq!(result.city_captured, Some(city));
     assert_eq!(
         series(pair, 10)["Population"]["126"],

@@ -30,8 +30,8 @@ fn stock_draws_remove_in_order_screen_only_first_and_advance_singletons() {
         (Era::Future, [WorldIdeology, Luxury], None, 5),
     ] {
         let mut s = base.clone();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_turn(121);
         w.set_world_era(era);
         *w.gameplay_rng() = c6_core::StockRng::from_seed(1);
@@ -91,8 +91,8 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         .unwrap();
     for (rebuild, support) in [(false, true), (true, true), (true, false)] {
         let mut s = duel();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_turn(391);
         w.set_world_era(Era::Future);
         w.set_met(A, B);
@@ -162,8 +162,8 @@ fn arms_and_diplomatic_grants_are_instant_but_mercenary_prices_expire_and_exclud
     let item = ProductionItem::Unit(ids.warrior);
     let price = |s: &GameState, id| economy::production_cost_hundredths(r, s, id, item);
     let base = [A, B, C].map(|id| price(&s, id));
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(351);
     w.set_world_era(Era::Atomic);
     w.set_met(A, B);
@@ -191,7 +191,7 @@ fn arms_and_diplomatic_grants_are_instant_but_mercenary_prices_expire_and_exclud
         [2, 1]
     );
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.edit_arsenal(B, |a| a.weapons = [1, 0]);
     w.edit_congress(|c| c.agenda = vec![Issue::EspionagePact]);
     let mut sim = restore(&s);

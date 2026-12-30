@@ -153,8 +153,8 @@ fn amani_copies_independently_then_stacks_with_suzerainty_and_stops_on_departure
         assert_eq!(sim.state().cities().get(home).unwrap().luxury_amenities, 1);
     }
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let stocks = |s: &GameState| [A, B, C].map(|p| stock(s, p, i.iron));
     assert_eq!(imports(w.state(), A, i.diamonds), 1);
     economy::collect_strategic_resources(r, &mut w, C);
@@ -206,7 +206,11 @@ fn minor_borrows_only_current_patrons_reveals_and_forwards_only_new_strategics()
     // visibility list does not refresh the donor's existing reports.
     assert_eq!(remembered(sim.state()), ResourceKind::NONE);
     let mut state = sim.snapshot();
-    economy::collect_strategic_resources(r, &mut state.world_mut(&mut DeltaLog::new()), C);
+    economy::collect_strategic_resources(
+        r,
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        C,
+    );
     assert_eq!(stock(&state, C, i.iron), 7);
     assert_eq!(stock(&state, A, i.iron), gain);
     let mut sim = pacts::reload(&sim, B, 2);
@@ -227,30 +231,20 @@ fn patron_research_and_elimination_change_fresh_minor_snapshots() {
         w.set_resource(plot(12), i.iron);
     });
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    s.world_mut(&mut log)
+    let mut context = c6_sim::SimRuntime::setup();
+    s.world_mut(&mut context)
         .player_mut(A)
         .unwrap()
         .insert_revealed_resource(i.iron);
-    assert!(
-        sim.runtime()
-            .dirty_visibility_mask(&s, &log)
-            .contains(C.index())
-    );
     assert_eq!(
         c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, &s, C, plot(12)).resource,
         i.iron
     );
-    log.clear();
-    s.world_mut(&mut log)
+    context.clear_reports();
+    s.world_mut(&mut context)
         .player_mut(A)
         .unwrap()
         .set_alive(false);
-    assert!(
-        sim.runtime()
-            .dirty_visibility_mask(&s, &log)
-            .contains(C.index())
-    );
     assert_eq!(
         c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, &s, C, plot(12)).resource,
         ResourceKind::NONE

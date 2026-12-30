@@ -68,8 +68,8 @@ pub(super) fn check(pair: &Value, w: &mut WorldMut<'_>, cities: &[(CityId, &Valu
 fn history(pair: &Value, closing: &GameState, cities: &[(CityId, &Value)]) {
     let (r, i) = stock_rules();
     let mut state = opening(pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut wonders = Vec::new();
     // Only the Tourism hosts and their attractions matter to this control.
     for &(id, c) in cities {

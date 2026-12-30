@@ -88,8 +88,8 @@ fn committed_raid_rejects_a_replacement_or_transferred_archer_after_an_earlier_n
     sim.execute(C, cmd).unwrap();
     for variant in 0..4 {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         match variant {
             0 => (),
             1 => w.transfer_unit(enemy, B),
@@ -145,8 +145,8 @@ fn only_a_declaration_involving_the_minor_recollects_targets_before_its_city_tre
         );
         sim.execute_decision(C, decision).unwrap();
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let target = spawn(&mut w, A, ids.warrior, 11);
         match variant {
             0 => w.set_war(A, C, true),
@@ -212,8 +212,8 @@ fn transfer_before_the_first_muster_closes_only_the_already_selected_order() {
             sim.execute(C, cmd).unwrap();
         }
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.transfer_city(old, B);
         let t = &w.state().tribes()[tribe.index()];
         assert!(t.raid_target(1).is_none());
@@ -265,7 +265,7 @@ fn notice_commits_the_raid_before_a_boldness_change_and_keeps_the_invasion_queue
     assert_eq!(t.raid_score, 0);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_tribe(tribe, |t| t.boldness += 15);
     let mut sim = resume(state);
     let muster = Command::Raid(RaidOrder::MusterRaid {
@@ -310,8 +310,8 @@ fn dispersed_force_keeps_its_controller_and_rally_but_cannot_start_the_queued_as
     sim.execute(C, advance.clone()).unwrap();
     assert!(sim.validate(C, &advance).is_err());
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.edit_tribe(tribe, |t| t.raid_score = 10);
     w.move_unit(unit, plot(12));
     let mut sim = resume(state);
@@ -351,8 +351,8 @@ fn declaration_refreshes_existing_minor_planners_without_adding_a_new_source() {
         assert_ne!(cmd, Command::EndTurn);
         sim.execute_decision(C, decision).unwrap();
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let target = spawn(&mut w, A, ids.warrior, 7);
         w.edit_unit(target, |u| u.hp = 1);
         let unit = if replace {

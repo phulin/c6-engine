@@ -26,8 +26,8 @@ fn gotm_226_five_levy_interruptions() {
         assert_eq!(pair["end"]["plots"][site as usize]["saved_owner"], host);
         let [minor, old, rival] = [host, incumbent, challenger].map(PlayerId::new);
         let mut state = opening(&pair, Leader::MansaMusa);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         for _ in 8..=host {
             w.add_player(Player::new(
                 PlayerId::NONE,

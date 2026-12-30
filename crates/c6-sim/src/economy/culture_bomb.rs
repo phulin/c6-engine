@@ -1,8 +1,9 @@
 //! Capture neighboring territory when a qualifying district or improvement completes.
+use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, RuleFlag};
-use c6_state::{ProductionItem, WorldMut};
+use c6_state::ProductionItem;
 
 // BuildImprovement checks the unit owner's triggers. DoCultureBombAt
 // awards land to the owning city, which may belong to a city-state.
@@ -17,7 +18,7 @@ pub(super) fn improvement(
     // Adjacent construction tests the new improvement but triggers
     // DoCultureBombAt at the unit's location.
     let mut ctx = EvalContext::for_player(actor);
-    ctx.plot = Some(plot);
+    ctx.plot.id = Some(plot);
     let capture = modifiers::has_flag(r, w.state(), RuleFlag::ImprovementCultureBombOwned, &ctx);
     if capture || modifiers::has_flag(r, w.state(), RuleFlag::ImprovementCultureBombUnowned, &ctx) {
         annex(r, w, city, origin, capture);
@@ -35,7 +36,7 @@ pub(super) fn district(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, pl
         .and_then(|id| s.districts().get(id))
         .map(|d| r.district(d.kind).role);
     let mut ctx = EvalContext::for_city(c.owner, city);
-    ctx.plot = Some(plot);
+    ctx.plot.id = Some(plot);
     let capture = s
         .congress()
         .outcome(c6_state::congress::Target::Borders(c.owner))
@@ -62,7 +63,7 @@ fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId, ca
     let owner = c.owner;
     let center = c.plot;
     let mut ctx = EvalContext::for_city(owner, city);
-    ctx.plot = Some(plot);
+    ctx.plot.id = Some(plot);
     let converts = modifiers::has_flag(r, w.state(), RuleFlag::CultureBombConversion, &ctx);
     for p in w
         .state()

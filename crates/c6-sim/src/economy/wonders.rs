@@ -1,13 +1,13 @@
 //! Construction rewards and effects that reattach on acquisition or repair.
+use crate::WorldMut;
 use crate::progression;
 use c6_core::{CityId, EntityId, PlayerId, PlotId, WonderKind};
 use c6_rules::{CompiledRules, WonderReward::*};
-use c6_state::WorldMut;
 
 pub(super) fn reward(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &crate::SimRuntime,
+
     city: CityId,
     kind: WonderKind,
     plot: PlotId,
@@ -83,7 +83,6 @@ pub(super) fn reward(
                         super::construction::finish_building_grant(
                             rules,
                             world,
-                            runtime,
                             id,
                             c6_state::ProductionItem::Building(b.kind),
                             false,

@@ -1,7 +1,7 @@
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Terrain, stock_rules};
 use c6_sim::{SimRuntime, visibility};
-use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
+use c6_state::{Board, GameState, Player, PlayerKind};
 use c6_view::PlayerView;
 
 #[test]
@@ -14,9 +14,9 @@ fn camp_memory_is_separate_from_live_sight() {
         Board::new(8, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     let plot = PlotId::new(31);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let major = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),

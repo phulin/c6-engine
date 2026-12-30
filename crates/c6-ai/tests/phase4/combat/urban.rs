@@ -188,7 +188,9 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
     let set = Command::City(CityOrder::SetProduction { city, item });
     assert!(sim.validate(A, &set).is_err());
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).set_turn(7);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_turn(7);
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.producible_items(city).contains(&item));
@@ -199,8 +201,8 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
     );
     sim.execute(A, set).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for (gain, center, site, cost) in [
         (125, 87, 74, 300),
         (200, 100, 94, 200),
@@ -215,7 +217,7 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
             .active_order()
             .unwrap();
         assert_eq!((order.progress, order.fraction, order.cost), (0, 0, cost));
-        let done = economy::credit_production(r, &mut w, sim.runtime(), city, gain);
+        let done = economy::credit_production(r, &mut w, city, gain);
         assert_eq!(done, (site == 100).then_some(item));
         assert_eq!(w.state().cities().get(city).unwrap().outer_hp, center);
         assert_eq!(w.state().districts().get(fort).unwrap().outer_hp, site);

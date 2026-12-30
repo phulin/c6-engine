@@ -31,8 +31,8 @@ fn stage<T>(
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for owner in [A, B, C, PlayerId::new(3)] {
         let units = w.state().players().get(owner).unwrap().units.clone();
         for id in units {
@@ -64,7 +64,6 @@ fn stage<T>(
         })
         .unwrap();
     w.transfer_territory(city, target);
-    let rt = SimRuntime::rebuild(w.state());
     let walls = [i.ancient_walls, i.medieval_walls, i.renaissance_walls];
     w.player_mut(B).unwrap().insert_tech(i.bronze_working);
     for wall in walls {
@@ -72,11 +71,10 @@ fn stage<T>(
             .unwrap()
             .insert_tech(r.building(wall).prereq_tech.unwrap());
     }
-    economy::complete_item(r, &mut w, &rt, city, Building(walls[0]));
+    economy::complete_item(r, &mut w, city, Building(walls[0]));
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         District {
             kind: i.encampment,
@@ -86,7 +84,7 @@ fn stage<T>(
     let fort = w.state().board().district(target).unwrap();
     for level in 1..=tiers {
         if level > 1 {
-            economy::complete_item(r, &mut w, &rt, city, Building(walls[level - 1]));
+            economy::complete_item(r, &mut w, city, Building(walls[level - 1]));
         }
         let d = w.state().districts().get(fort).unwrap();
         assert_eq!(
@@ -102,8 +100,7 @@ fn stage<T>(
         support,
     };
     let data = setup(&mut w, &front);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     (checkpoint(s), front, data)
 }
 
@@ -232,8 +229,7 @@ fn qin_can_spend_each_battery_once_across_a_restart() {
 fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildings() {
     let (r, i) = stock_rules();
     let (mut sim, f, (unit, guard)) = stage(2, |w, f| {
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, f.city, Building(i.barracks));
+        economy::complete_item(r, w, f.city, Building(i.barracks));
         w.edit_district(f.fort, |d| {
             d.hp = 1;
             d.outer_hp = 0;
@@ -264,15 +260,15 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
     assert_eq!((c.owner, c.outer_hp), (B, 200));
     assert!(c.has_building(i.barracks) && !c.has_operating_building(i.barracks));
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(B);
     let order = |item| Command::City(CityOrder::SetProduction { city: f.city, item });
     let mut sim = checkpoint(s);
     let repair = RepairDistrict(f.fort);
     assert!(sim.validate(B, &order(repair)).is_err());
     let mut s = sim.snapshot();
-    s.world_mut(&mut log).remove_unit(unit);
+    s.world_mut(&mut context).remove_unit(unit);
     sim = checkpoint(s);
     let walls = ProductionItem::Project(
         r.projects
@@ -285,9 +281,9 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
     for item in [repair, RepairBuilding(i.barracks), walls] {
         sim.execute(B, order(item)).unwrap();
         let mut s = sim.snapshot();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         assert_eq!(
-            economy::credit_production(r, &mut w, sim.runtime(), f.city, 50000),
+            economy::credit_production(r, &mut w, f.city, 50000),
             Some(item)
         );
         if item == repair {

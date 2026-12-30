@@ -80,8 +80,8 @@ fn duel_on<T>(
                 .then_some(row)
         })
         .unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.set_war(A, B, true);
     for p in row {
@@ -89,8 +89,7 @@ fn duel_on<T>(
         w.set_feature(p, Feature::None);
     }
     let out = setup(&mut w, row);
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    visibility::refresh_all(stock_rules().0, &mut w);
     (restore(&s), out)
 }
 

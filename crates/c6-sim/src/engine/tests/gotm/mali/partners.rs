@@ -1,11 +1,11 @@
 //! Isolate the declarations with seat 3, without inferring other deal items.
 use super::*;
+use crate::WorldMut;
 use crate::diplomacy::{
     deals::{self, Order},
     intelligence::gossip,
 };
 use c6_state::{
-    WorldMut,
     diplomacy::Terms,
     intelligence::{Contact, Gossip, Occurrence, Source},
 };
@@ -29,8 +29,8 @@ fn gotm_226_egypt_declarations_and_route_115() {
     )
     .unwrap();
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let (r, i) = stock_rules();
     let [mali, egypt, observer] = [0, 3, 6].map(PlayerId::new);
     let origin = shows::found(&mut w, mali, 3059);
@@ -59,7 +59,7 @@ fn gotm_226_egypt_declarations_and_route_115() {
             // The submission places Egyptian Trader 917512 at 3830. Supply
             // that placement just before expiration and a surveyed exit.
             let mut occupied = w.state().clone();
-            let mut changes = DeltaLog::new();
+            let mut changes = crate::SimRuntime::setup();
             let mut branch = occupied.world_mut(&mut changes);
             let capital = PlotId::new(3830);
             let visitor = branch
@@ -211,8 +211,8 @@ fn gotm_226_egypt_declarations_and_route_115() {
 fn gotm_226_only_the_displaced_trader_loses_its_route() {
     let (r, i) = stock_rules();
     let (mut s, origin) = synthetic_capital();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mali = PlayerId::new(0);
     let host = w.add_player(Player::new(
         PlayerId::NONE,

@@ -114,7 +114,9 @@ fn partially_placed_formation_keeps_its_anchor_through_reload_and_next_move() {
         state.escort_group(ship).members().collect::<Vec<_>>(),
         [guard, ship]
     );
-    state.world_mut(&mut DeltaLog::new()).set_active_player(B);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_active_player(B);
     let mut sim = Simulator::from_snapshot(
         serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap(),
     )
@@ -155,11 +157,9 @@ fn mother_russia_founds_with_five_extra_tiles_and_only_an_active_lavra_rewards_e
             venue(w, city, 11, "museum_art");
             if let Some(damaged) = pillaged {
                 let kind = r.leader(leader).unwrap().district(ids.holy_site);
-                let runtime = SimRuntime::rebuild(w.state());
                 economy::complete_item(
                     r,
                     w,
-                    &runtime,
                     city,
                     c6_state::ProductionItem::District {
                         kind,

@@ -37,10 +37,10 @@ pub(super) fn at_event(
     let mut y = Yields::ZERO;
     if let Some(city) = b.city_owner(plot) {
         let mut ctx = EvalContext::for_city(owner, city);
-        ctx.plot = Some(plot);
+        ctx.plot.id = Some(plot);
         // GetPlayerYieldFrom indexes dynamic city bonuses by the queried
         // district, including an empty plot before construction begins.
-        ctx.production = Some(c6_state::ProductionItem::District {
+        ctx.city.production = Some(c6_state::ProductionItem::District {
             kind: district_kind,
             plot,
         });
@@ -161,7 +161,7 @@ pub(super) fn at_event(
                     + 2 * i32::from(landmark.is_some());
                 features += i32::from(b.feature(n) == Feature::Woods);
                 let mut ctx = EvalContext::for_player(owner);
-                ctx.plot = Some(n);
+                ctx.plot.id = Some(n);
                 bonus += modifiers::sum_i32(
                     rules,
                     state,

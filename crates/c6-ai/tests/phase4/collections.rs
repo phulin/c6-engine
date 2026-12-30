@@ -94,12 +94,11 @@ pub(super) fn create(s: &mut Simulator, creator: UnitId) -> Work {
 
 pub(super) fn advance(s: &Simulator, turn: u32, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut state = s.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(turn);
     edit(&mut w);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     let state = bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap();
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }

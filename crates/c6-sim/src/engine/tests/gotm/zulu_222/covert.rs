@@ -17,8 +17,8 @@ fn gotm_222_undetected_operations() {
     let host = PlayerId::new(0);
     let observer = PlayerId::new(1);
     let mut state = opening(&pair, Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let capital = found(&mut w, 0, 1578);
     let second = found(&mut w, 0, 1510);
     for (city, kind, q) in [
@@ -28,14 +28,7 @@ fn gotm_222_undetected_operations() {
     ] {
         let plot = PlotId::new(q);
         w.transfer_territory(city, plot);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(
-            r,
-            &mut w,
-            &rt,
-            city,
-            ProductionItem::District { kind, plot },
-        );
+        economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
     }
     // Supply a fully informed third party, including contact with each spy owner.
     w.set_met(observer, host);
@@ -214,10 +207,10 @@ fn gotm_222_loyalty_and_theft_balances() {
     assert_eq!(losses, ["1346"]);
     let (r, _) = stock_rules();
     let mut s = opening(&pair, Leader::Shaka);
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     // Supply foreign pressure independently of the saved rate. Continuing
     // a loss after reload must not issue a fresh onset warning.
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let city = found(&mut w, 0, 1346);
     let other = found(&mut w, 2, 1643);
     w.set_met(PlayerId::new(0), PlayerId::new(2));
@@ -230,19 +223,20 @@ fn gotm_222_loyalty_and_theft_balances() {
             turns: num(&v["trend_turns"]),
         };
     });
-    let rt = SimRuntime::rebuild(&s);
-    log.clear();
+    context.clear_reports();
     assert!(!settle_city_loyalty(
         r,
-        &mut s.world_mut(&mut log),
-        &rt,
+        &mut s.world_mut(&mut context),
         city
     ));
     assert!(s.cities().get(city).unwrap().identity.trend.losing());
     assert!(
-        !log.entries()
+        !context
+            .reports()
+            .cities
+            .as_slice()
             .iter()
-            .any(|d| matches!(d, c6_state::Delta::CityLosingLoyalty { .. }))
+            .any(|d| matches!(d, c6_state::Report::CityLosingLoyalty { .. }))
     );
 
     let treasury = &ratings["treasury"];
@@ -250,7 +244,7 @@ fn gotm_222_loyalty_and_theft_balances() {
         num(&treasury["excluding_deals"]) - num(&treasury["net"]),
         206 * 256
     );
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     for row in ratings["actions"]["spies"]
         .as_array()
         .unwrap()
@@ -291,8 +285,8 @@ fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
     let pair = read("C6_GOTM_222");
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = found(&mut w, 0, 1346);
     let source = found(&mut w, 2, 1643);
     let zulu = PlayerId::new(0);
@@ -305,11 +299,9 @@ fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
     let losing = |s: &GameState| s.cities().get(city).unwrap().identity.trend.losing();
     for (q, decline) in [(1347, true), (1346, false), (1347, true)] {
         sim.state
-            .world_mut(&mut sim.deltas)
+            .world_mut(&mut sim.runtime)
             .move_unit(unit, PlotId::new(q));
-        sim.resolve_arrivals();
-        sim.runtime
-            .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
+
         assert_eq!(losing(sim.state()), decline);
         assert_eq!(
             sim.state()
@@ -322,8 +314,8 @@ fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
         );
         sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     }
-    let mut w = sim.state.world_mut(&mut sim.deltas);
-    assert!(!loyalty::settle_city_loyalty(r, &mut w, &sim.runtime, city));
+    let mut w = sim.state.world_mut(&mut sim.runtime);
+    assert!(!loyalty::settle_city_loyalty(r, &mut w, city));
     let c = w.state().cities().get(city).unwrap();
     assert!(c.identity.last_change_q8 < 0 && !c.identity.loyalty_warning);
 }

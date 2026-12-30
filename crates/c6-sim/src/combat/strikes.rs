@@ -4,9 +4,10 @@ use super::{
     CombatTarget, city_strike_strength, damage, district, strength,
 };
 use crate::SimRuntime;
+use crate::WorldMut;
 use c6_core::{CityId, DistrictId, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, DistrictRole};
-use c6_state::{GameState, Unit, WorldMut};
+use c6_state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Site {
@@ -242,11 +243,11 @@ pub fn forecast(
 pub(crate) fn apply(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
+
     plan: StrikePlan,
 ) -> CombatOutcome {
     let roll = world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
-    let result = numbers(rules, world.state(), runtime, plan, roll, None);
+    let result = numbers(rules, world.state(), world.systems(), plan, roll, None);
     match plan.site {
         Site::City(id) => world.edit_city(id, |c| c.strikes_remaining -= 1),
         Site::District(id) => world.edit_district(id, |d| d.strikes_remaining -= 1),
@@ -314,7 +315,7 @@ pub(crate) fn apply(
 pub fn apply_city_strike(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
+
     actor: PlayerId,
     city_id: CityId,
     target_unit: UnitId,
@@ -322,12 +323,12 @@ pub fn apply_city_strike(
     let plan = prepare(
         rules,
         world.state(),
-        runtime,
+        world.systems(),
         actor,
         Site::City(city_id),
         target_unit,
     )?;
-    Ok(apply(rules, world, runtime, plan))
+    Ok(apply(rules, world, plan))
 }
 
 /// Query the current defenses for a visible enemy site. District combat

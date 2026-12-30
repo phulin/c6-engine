@@ -1,11 +1,10 @@
 use crate::{
-    SimRuntime,
     combat::strikes::{self, Site},
     economy, lifecycle, traits, world,
 };
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Leader, Terrain, stock_rules};
-use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, ProductionItem};
+use c6_state::{Board, GameState, Player, PlayerKind, ProductionItem};
 use serde_json::Value;
 
 #[test]
@@ -43,8 +42,8 @@ fn capture(breached_camp: bool) {
         Board::new(74, 46, true, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [owner, defender] = [0, 1].map(|_| {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -70,11 +69,9 @@ fn capture(breached_camp: bool) {
     let settler = world::spawn_unit(r, &mut w, defender, i.settler, center, None);
     let city = lifecycle::apply_found_city(r, i, &mut w, defender, settler, center, String::new());
     w.claim_plot_for_city(city, camp);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.encampment,
@@ -98,11 +95,10 @@ fn capture(breached_camp: bool) {
         }
     });
     let unit = world::spawn_unit(r, &mut w, owner, i.warrior, PlotId::new(2603), None);
-    let rt = SimRuntime::rebuild(w.state());
-    assert_eq!(super::take_city(r, &mut w, &rt, unit, city), Some(city));
+    assert_eq!(super::take_city(r, &mut w, unit, city), Some(city));
     let bytes = serde_json::to_vec(w.state()).unwrap();
     let mut s: GameState = serde_json::from_slice(&bytes).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(
         (c.hp, c.outer_max_hp, c.outer_hp, c.strikes_remaining),
@@ -138,8 +134,7 @@ fn capture(breached_camp: bool) {
         fraction: 0,
     };
     economy::queue::place_order(r, &mut w, city, order, false);
-    let rt = SimRuntime::rebuild(w.state());
-    assert_eq!(economy::credit_production(r, &mut w, &rt, city, 100), None);
+    assert_eq!(economy::credit_production(r, &mut w, city, 100), None);
     assert_eq!(w.state().cities().get(city).unwrap().outer_hp, 10);
     assert!(ready(w.state(), Site::City(city)));
     assert_eq!(ready(w.state(), Site::District(fort)), !breached_camp);

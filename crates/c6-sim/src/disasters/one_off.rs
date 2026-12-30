@@ -2,12 +2,13 @@
 //! creates new events immediately, but only the old fires tick this round.
 use super::{damage, events::roll};
 use crate::GameEvent;
+use crate::WorldMut;
 use c6_core::{EntityId, PlotId};
 use c6_rules::{
     CompiledRules, Feature, GovernorPromotion, Terrain,
     disasters::{Effect, ONE_OFFS, Severity, Source},
 };
-use c6_state::{GameState, WorldMut, disasters::Occurrence};
+use c6_state::{GameState, disasters::Occurrence};
 
 pub(super) fn candidates(r: &CompiledRules, s: &GameState) -> [(Source, u32); 3] {
     let climate = s.climate();

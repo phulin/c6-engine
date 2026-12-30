@@ -1,11 +1,12 @@
 //! XP2 stores reservations per player and resource. Project activation,
 //! first credit and removal each adjust the same amount independently.
 use super::construction::OrderCheck;
+use crate::WorldMut;
 use crate::climate::{Usage, consume};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlayerId, ResourceKind};
 use c6_rules::{Channel, CompiledRules, ResourceClass, SpaceProject, TargetKind, WeaponProject};
-use c6_state::{City, GameState, Player, PlayerKind, ProductionItem, WorldMut};
+use c6_state::{City, GameState, Player, PlayerKind, ProductionItem};
 
 pub(super) fn unit_resource_cost(state: &GameState, unit: &c6_rules::UnitDef) -> i32 {
     let base = i32::from(unit.resource_cost);
@@ -584,7 +585,7 @@ pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Play
                 || b.wonder_site(plot).is_some_and(|site| site.city == cid)
             {
                 let mut ctx = EvalContext::for_city(actor, cid);
-                ctx.plot = Some(plot);
+                ctx.plot.id = Some(plot);
                 let bonus = modifiers::sum_i32(
                     rules,
                     state,

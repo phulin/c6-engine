@@ -2,6 +2,7 @@
 use super::*;
 use c6_core::{Direction, MovementPoints as Mp};
 use c6_rules::{Domain, Feature, Leader};
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 #[derive(Clone, Copy)]
 struct Shore {
@@ -68,14 +69,13 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, Shore) -> T) -> (Simulator, Sho
     )
     .snapshot();
     let shore = shore(&s);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.set_war(A, B, true);
     w.player_mut(A).unwrap().insert_tech(i.shipbuilding);
     let data = setup(&mut w, shore);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),
         shore,
@@ -182,11 +182,9 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
                     .find(|d| d.role == c6_rules::DistrictRole::Canal)
                     .unwrap()
                     .kind;
-                let rt = SimRuntime::rebuild(w.state());
                 economy::complete_item(
                     r,
                     w,
-                    &rt,
                     city,
                     c6_state::ProductionItem::District {
                         kind,
@@ -320,11 +318,9 @@ fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_h
     let (mut sim, p, (admiral, guard, ship)) = duel(|w, p| {
         let settler = spawn_at(w, A, i.settler, p.beach);
         let city = lifecycle::apply_found_city(r, i, w, A, settler, p.beach, "Rome".into());
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             c6_state::ProductionItem::District {
                 kind: i.harbor,
@@ -350,7 +346,7 @@ fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_h
     assert_group(&sim, &[ship, guard]);
     assert_group(&sim, &[admiral]);
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(admiral, |u| u.movement = u.movement_start);
     let sim = Simulator::from_snapshot(s);
     assert!(sim.validate(A, &transfer(p.beach)).is_err());
@@ -420,7 +416,9 @@ fn a_parked_ship_leaves_the_live_land_balance_for_the_next_attack_node() {
         let deferred = moves == 3 || river;
         let mut q = v.spatial_queries();
         assert_eq!(
-            q.attack_route(unit, p.inland).unwrap()[0].turn,
+            q.ordered(unit, p.inland, MovePolicy::PREVIEW, None)
+                .unwrap()[0]
+                .turn,
             u32::from(deferred)
         );
         sim.execute(

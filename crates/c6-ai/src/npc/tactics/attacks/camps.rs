@@ -1,6 +1,7 @@
 //! The dedicated barbarian camp pass follows coordinated high-priority
 //! attacks. A lone defender can fight here without a field partner.
 use super::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc) enum CampPass {
@@ -292,7 +293,7 @@ impl MinorSeat {
                         return Some(cmd);
                     }
                 } else if let Some(cmd) = q
-                    .ordered_route(unit, a.origin)
+                    .ordered(unit, a.origin, MovePolicy::MOVE, None)
                     .and_then(|p| super::super::movement(v, u, p))
                 {
                     self.activation.done.push(unit);
@@ -326,7 +327,7 @@ impl MinorSeat {
                 (u.standing_order != c6_state::StandingOrder::Fortify && v.can_fortify(unit))
                     .then_some(Command::Movement(MovementOrder::FortifyUnit { unit }))
             } else {
-                q.ordered_route(unit, camp)
+                q.ordered(unit, camp, MovePolicy::MOVE, None)
                     .and_then(|p| super::super::movement(v, u, p))
             };
             if let Some(cmd) = order {

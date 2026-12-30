@@ -42,8 +42,8 @@ fn generated_teams_preserve_default_seats_rng_and_roundtrip() {
     };
     let mut restored: GameState = bincode::deserialize(&bincode::serialize(s).unwrap()).unwrap();
     assert_eq!(s, &restored);
-    let mut log = DeltaLog::new();
-    let mut w = restored.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = restored.world_mut(&mut context);
     assert_eq!(
         w.initialize_teams(&[RED, BLUE]),
         Err(TeamSetupError::AlreadyStarted)
@@ -612,13 +612,7 @@ fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
         w.player_mut(A)
             .unwrap()
             .insert_civic(ids.c_diplomatic_service);
-        economy::complete_item(
-            r,
-            w,
-            &SimRuntime::rebuild(w.state()),
-            home,
-            c6_state::ProductionItem::Unit(ids.spy),
-        );
+        economy::complete_item(r, w, home, c6_state::ProductionItem::Unit(ids.spy));
         let mut unit = |owner, kind, x, holy_city| {
             let id = spawn(w, owner, kind, x);
             let religion = w.insert_religion(c6_state::Religion {

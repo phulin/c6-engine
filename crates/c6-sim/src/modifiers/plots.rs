@@ -43,7 +43,7 @@ impl<'a> PlotSources<'a> {
 
     #[inline]
     pub fn sum(&self, rules: &CompiledRules, state: &GameState, ctx: &EvalContext) -> Yields {
-        if ctx.plot.and_then(|p| state.board().city_owner(p)) != self.city {
+        if ctx.plot.id.and_then(|p| state.board().city_owner(p)) != self.city {
             return sum_yields(rules, state, TargetKind::Plot, Channel::YieldFlat, ctx);
         }
         let mut total = Yields::ZERO;
@@ -77,45 +77,35 @@ pub(super) fn source(
 
 pub(super) fn location(state: &GameState, ctx: &EvalContext, pred: &Predicate) -> bool {
     match pred {
-        Predicate::CityCapitalDistance(min, max) => ctx
-            .city
-            .and_then(|id| state.cities().get(id))
-            .is_some_and(|city| {
-                state
-                    .players()
-                    .get(city.owner)
-                    .and_then(|p| state.cities().get(p.capital))
-                    .is_some_and(|c| {
-                        (*min..=*max)
-                            .contains(&state.board().geometry().distance(city.plot, c.plot))
-                    })
-            }),
-        Predicate::CityTerrainCount(t, amount) => ctx
-            .city
-            .and_then(|city| state.cities().get(city))
-            .is_some_and(|c| {
-                // XP2 starts the count at one, then visits the center and three
-                // rings. Other cities' tiles qualify when they have the same owner.
-                let b = state.board();
-                let needed = usize::from(amount.saturating_sub(1));
-                b.geometry()
-                    .neighborhood(c.plot, 3)
-                    .filter(|&p| b.owner(p) == Some(c.owner) && b.terrain(p) == *t)
-                    .take(needed)
-                    .count()
-                    == needed
-            }),
+        Predicate::CityCapitalDistance(min, max) => ctx.city.get(state).is_some_and(|city| {
+            state
+                .players()
+                .get(city.owner)
+                .and_then(|p| state.cities().get(p.capital))
+                .is_some_and(|c| {
+                    (*min..=*max).contains(&state.board().geometry().distance(city.plot, c.plot))
+                })
+        }),
+        Predicate::CityTerrainCount(t, amount) => ctx.city.get(state).is_some_and(|c| {
+            // XP2 starts the count at one, then visits the center and three
+            // rings. Other cities' tiles qualify when they have the same owner.
+            let b = state.board();
+            let needed = usize::from(amount.saturating_sub(1));
+            b.geometry()
+                .neighborhood(c.plot, 3)
+                .filter(|&p| b.owner(p) == Some(c.owner) && b.terrain(p) == *t)
+                .take(needed)
+                .count()
+                == needed
+        }),
         // PlotNearCapital evaluates the ability holder, even when firing at a distant plot.
-        Predicate::UnitNearCapital(range) => ctx
-            .unit
-            .and_then(|id| state.units().get(id))
-            .is_some_and(|u| {
-                state
-                    .players()
-                    .get(u.owner)
-                    .and_then(|p| state.cities().get(p.capital))
-                    .is_some_and(|c| state.board().geometry().distance(u.plot, c.plot) <= *range)
-            }),
+        Predicate::UnitNearCapital(range) => ctx.unit.get(state).is_some_and(|u| {
+            state
+                .players()
+                .get(u.owner)
+                .and_then(|p| state.cities().get(p.capital))
+                .is_some_and(|c| state.board().geometry().distance(u.plot, c.plot) <= *range)
+        }),
         _ => unreachable!(),
     }
 }
@@ -125,7 +115,7 @@ mod tests {
     use super::*;
     use crate::economy::{city_yields, plot_yields};
     use c6_rules::{Leader, Terrain, stock_rules};
-    use c6_state::{Board, DeltaLog, Player};
+    use c6_state::{Board, Player};
 
     #[test]
     fn plot_sources_match_full_scan_for_city_border_and_changed_ownership() {
@@ -137,8 +127,8 @@ mod tests {
             Board::new(12, 12, false, Terrain::Grassland),
             rules.wonders.len(),
         );
-        let mut log = DeltaLog::new();
-        let mut w = game.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = game.world_mut(&mut context);
         let actor = w.add_player(Player::new(
             PlayerId::NONE,
             "Russia".into(),
@@ -181,7 +171,7 @@ mod tests {
             for i in 0..144 {
                 let plot = PlotId::new(i);
                 let mut ctx = EvalContext::for_player(actor);
-                ctx.plot = Some(plot);
+                ctx.plot.id = Some(plot);
                 let expected = sum_yields(rules, state, TargetKind::Plot, Channel::YieldFlat, &ctx);
                 assert_eq!(city_rows.sum(rules, state, &ctx), expected);
                 assert_eq!(border_rows.sum(rules, state, &ctx), expected);

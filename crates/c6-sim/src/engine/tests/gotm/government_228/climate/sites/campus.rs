@@ -12,8 +12,8 @@ fn gotm_228_second_campus() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut s = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let cities = d["cities"].as_array().unwrap();
     let hosts: Vec<_> = cities[..7]
         .iter()
@@ -81,14 +81,7 @@ fn gotm_228_second_campus() {
             };
             w.transfer_territory(city, q);
             w.set_feature(q, Feature::None);
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(
-                r,
-                &mut w,
-                &rt,
-                city,
-                ProductionItem::District { kind, plot: q },
-            );
+            economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot: q });
         }
     }
     assert_eq!(count(w.state()), graph(120));
@@ -145,9 +138,8 @@ fn gotm_228_second_campus() {
     // Supply exactly the saved price. The split tests the last Q8 progress
     // before completion without assigning the city's unrecorded orders.
     w.set_turn(123);
-    let rt = SimRuntime::rebuild(w.state());
     assert_eq!(
-        economy::credit_production(r, &mut w, &rt, boston, cost - 100),
+        economy::credit_production(r, &mut w, boston, cost - 100),
         None
     );
     assert_eq!(
@@ -163,7 +155,7 @@ fn gotm_228_second_campus() {
     w.set_turn(124);
     w.edit_age(A, |a| a.era_score = num(&d["turns"][123]["era"]));
     assert_eq!(
-        economy::credit_production(r, &mut w, &rt, boston, 100),
+        economy::credit_production(r, &mut w, boston, 100),
         Some(item)
     );
     assert_eq!(count(w.state()), graph(124));
@@ -191,7 +183,7 @@ fn gotm_228_second_campus() {
     // Counterfactual damage and repair change defense but never the lifetime graph.
     w.edit_district(id, |site| site.pillaged = true);
     assert_eq!(defense(w.state()), before);
-    economy::complete_item(r, &mut w, &rt, boston, ProductionItem::RepairDistrict(id));
+    economy::complete_item(r, &mut w, boston, ProductionItem::RepairDistrict(id));
     assert_eq!(defense(w.state()), before + 2);
     assert_eq!(count(w.state()), graph(124));
 }

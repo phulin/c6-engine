@@ -44,11 +44,12 @@ mod pressure;
 pub(crate) use pressure::project_pressure;
 pub use pressure::{city_pressure_q8, settle_pressure};
 
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{BeliefId, CityId, EntityId, MovementPoints, PlayerId, ReligionId, UnitId};
 use c6_rules::{BeliefKind, Channel, CompiledRules, TargetKind};
-use c6_state::{GameState, PlayerKind, Religion, Victory, VictoryKind, WorldMut};
+use c6_state::{GameState, PlayerKind, Religion, Victory, VictoryKind};
 
 /// XP2 rounds the minimum to whole Faith before comparing or spending.
 pub fn pantheon_cost(state: &GameState) -> i64 {
@@ -164,14 +165,14 @@ pub(crate) fn found_pantheon(
     refresh_cities(
         world,
         Some(actor),
-        c6_state::delta::CityReligionChange::Pantheon,
+        c6_state::reports::CityReligionChange::Pantheon,
     );
 }
 
 fn refresh_cities(
     world: &mut WorldMut<'_>,
     owner: Option<PlayerId>,
-    change: c6_state::delta::CityReligionChange,
+    change: c6_state::reports::CityReligionChange,
 ) {
     let cities = world
         .state()
@@ -386,7 +387,7 @@ pub(crate) fn add_belief(
     refresh_cities(
         world,
         None,
-        c6_state::delta::CityReligionChange::Religion(Some(id)),
+        c6_state::reports::CityReligionChange::Religion(Some(id)),
     );
 }
 

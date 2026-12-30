@@ -22,13 +22,7 @@ fn vietnam(w: &mut WorldMut<'_>, seat: PlayerId) {
 }
 
 fn finish(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    economy::complete_item(
-        stock_rules().0,
-        w,
-        &SimRuntime::rebuild(w.state()),
-        city,
-        item,
-    );
+    economy::complete_item(stock_rules().0, w, city, item);
 }
 
 // GOTM 218. The city summary in 771432 records these centers first under
@@ -50,8 +44,8 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
             Board::new(84, 54, true, terrain),
             r.wonders.len(),
         );
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         for _ in 0..3 {
             w.add_player(Player::new(
                 PlayerId::NONE,
@@ -94,7 +88,7 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
         economy::can_produce(r, w.state(), city, item).unwrap();
         // Ordinary placement on the same plot with Mining clears the woods.
         let mut control = w.state().clone();
-        let mut control_log = DeltaLog::new();
+        let mut control_log = c6_sim::SimRuntime::setup();
         let mut ordinary = control.world_mut(&mut control_log);
         ordinary.player_mut(C).unwrap().set_leader(None);
         finish(&mut ordinary, city, item);

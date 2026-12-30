@@ -16,11 +16,9 @@ fn harbor(w: &mut WorldMut<'_>, city: CityId) {
     let (r, i) = stock_rules();
     let coast = PlotId::new(51);
     w.set_terrain(coast, Terrain::Coast, false);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.harbor,
@@ -52,8 +50,7 @@ fn adjacent_harbor_and_live_local_coast_yields_exclude_lakes() {
     let mut state = sim.snapshot();
     economy::complete_item(
         r,
-        &mut state.world_mut(&mut DeltaLog::new()),
-        sim.runtime(),
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
         city,
         item(plot(3)),
     );
@@ -93,7 +90,7 @@ fn eiffel_finishing_mausoleum_receives_a_bonus_only_if_not_already_expended() {
         let (sim, city, unit) = actions::setup("gustave_eiffel", None, harbor);
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(unit, |u| u.charges = charges);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         let item = ProductionItem::Wonder {
@@ -155,11 +152,9 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
             w.retire_person(A, Legacy::SpaceProduction);
             w.player_mut(A).unwrap().insert_tech(i.rocketry);
             if role != DistrictRole::Spaceport {
-                let rt = SimRuntime::rebuild(w.state());
                 economy::complete_item(
                     r,
                     w,
-                    &rt,
                     city,
                     ProductionItem::District {
                         kind: i.spaceport,
@@ -171,7 +166,7 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
         sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
             .unwrap();
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         actions::activate(&mut sim, unit);
@@ -181,8 +176,7 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
         let mut s = sim.snapshot();
         economy::credit_production(
             r,
-            &mut s.world_mut(&mut DeltaLog::new()),
-            sim.runtime(),
+            &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
             city,
             25600,
         );
@@ -240,7 +234,11 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
             if n == 1 {
                 let mut s = sim.snapshot();
                 if building == i.factory {
-                    economy::power::settle(r, &mut s.world_mut(&mut DeltaLog::new()), A);
+                    economy::power::settle(
+                        r,
+                        &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+                        A,
+                    );
                     assert_eq!(
                         economy::city_yields(r, &s, other).production,
                         nearby.production + 300
@@ -252,15 +250,15 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
                         500
                     );
                 }
-                s.world_mut(&mut DeltaLog::new())
+                s.world_mut(&mut c6_sim::SimRuntime::setup())
                     .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
                 sim = Simulator::from_snapshot(s).with_runtime_verification(true);
             }
         }
         assert!(sim.state().units().get(unit).is_none());
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let expected = economy::city_yields(r, w.state(), city);
         w.pillage_building(city, building);
         let lost = expected - economy::city_yields(r, w.state(), city);
@@ -269,13 +267,7 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
             lost,
             economy::building_output(r, w.state(), city, building).unwrap()
         );
-        economy::complete_item(
-            r,
-            &mut w,
-            sim.runtime(),
-            city,
-            ProductionItem::RepairBuilding(building),
-        );
+        economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(building));
         if building == i.factory {
             // The pillaged snapshot had no Factory demand. As with a
             // new grant, repair gets powered output until recalculation.

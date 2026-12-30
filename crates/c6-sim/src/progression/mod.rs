@@ -21,13 +21,12 @@ pub mod research;
 pub mod space;
 pub mod works;
 
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{CivicKind, PlayerId, TechKind};
+use c6_core::{Precise, Q8};
 use c6_rules::CompiledRules;
-use c6_state::{
-    GameState, WorldMut,
-    income::{CENT, TICK},
-};
+use c6_state::{GameState, income::CENT};
 
 /// Player::Eras samples both trees once, after empire yields and before cities.
 /// A discovery later in the turn counts for historic moments immediately but
@@ -463,14 +462,14 @@ pub(crate) fn grant_civic(
 /// Instant rewards only replace the bank if they overshoot the current cost.
 #[derive(Clone, Copy)]
 enum Income {
-    Opening(i64),
-    Instant(i64),
+    Opening(Precise),
+    Instant(Precise),
 }
 impl Income {
     fn change(self, bank: i64) -> i64 {
         match self {
-            Self::Opening(n) => n.saturating_add(bank),
-            Self::Instant(n) => n,
+            Self::Opening(n) => n.0.saturating_add(bank),
+            Self::Instant(n) => n.0,
         }
     }
 }
@@ -481,7 +480,7 @@ pub fn credit_science(
     id: PlayerId,
     amount: i32,
 ) -> Option<TechKind> {
-    science(r, w, id, Income::Opening(i64::from(amount) * CENT))
+    science(r, w, id, Income::Opening(Precise::from_hundredths(amount)))
 }
 
 pub(crate) fn credit_science_q8(
@@ -490,7 +489,7 @@ pub(crate) fn credit_science_q8(
     id: PlayerId,
     ticks: i64,
 ) -> Option<TechKind> {
-    science(r, w, id, Income::Opening(ticks * TICK))
+    science(r, w, id, Income::Opening(Q8(ticks).precise()))
 }
 
 pub(crate) fn instant_science(
@@ -499,7 +498,7 @@ pub(crate) fn instant_science(
     id: PlayerId,
     amount: i32,
 ) -> Option<TechKind> {
-    science(r, w, id, Income::Instant(i64::from(amount) * CENT))
+    science(r, w, id, Income::Instant(Precise::from_hundredths(amount)))
 }
 
 fn science(
@@ -575,7 +574,7 @@ pub fn credit_culture(
     id: PlayerId,
     amount: i32,
 ) -> Option<CivicKind> {
-    culture_income(r, w, id, Income::Opening(i64::from(amount) * CENT))
+    culture_income(r, w, id, Income::Opening(Precise::from_hundredths(amount)))
 }
 
 pub(crate) fn credit_culture_q8(
@@ -584,7 +583,7 @@ pub(crate) fn credit_culture_q8(
     id: PlayerId,
     ticks: i64,
 ) -> Option<CivicKind> {
-    culture_income(r, w, id, Income::Opening(ticks * TICK))
+    culture_income(r, w, id, Income::Opening(Q8(ticks).precise()))
 }
 
 pub(crate) fn instant_culture(
@@ -593,7 +592,7 @@ pub(crate) fn instant_culture(
     id: PlayerId,
     amount: i32,
 ) -> Option<CivicKind> {
-    culture_income(r, w, id, Income::Instant(i64::from(amount) * CENT))
+    culture_income(r, w, id, Income::Instant(Precise::from_hundredths(amount)))
 }
 
 pub(crate) fn instant_culture_q8(
@@ -602,7 +601,7 @@ pub(crate) fn instant_culture_q8(
     id: PlayerId,
     ticks: i64,
 ) -> Option<CivicKind> {
-    culture_income(r, w, id, Income::Instant(ticks * TICK))
+    culture_income(r, w, id, Income::Instant(Q8(ticks).precise()))
 }
 
 fn culture_income(

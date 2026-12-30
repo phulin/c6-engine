@@ -170,7 +170,7 @@ fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
     let quote = sim.state().cities().get(city).unwrap().queue[1].cost;
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .insert_tech(i.mining);
@@ -292,7 +292,9 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
     .unwrap();
     let mut state = sim.snapshot();
     let id = state.board().district(plot(7)).unwrap();
-    state.world_mut(&mut DeltaLog::new()).set_active_player(A);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_active_player(A);
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     attack(&mut sim, warrior, 8);
     assert!(sim.state().districts().get(id).is_none());
@@ -354,7 +356,7 @@ fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
     let mut state = sim.snapshot();
     let site = state.board().district(plot(3)).unwrap();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_district(site, |d| d.pillaged = true);
     sim = Simulator::from_snapshot(state);
     check(&sim, 1, 1);
@@ -362,10 +364,12 @@ fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
     check(&sim, 1, 1);
     for (population, extras, limit) in [(4, 0, 2), (6, 1, 3), (7, 0, 3), (1, 0, 1)] {
         let mut state = sim.snapshot();
-        state.world_mut(&mut DeltaLog::new()).edit_city(city, |c| {
-            c.population = population;
-            c.engineers.districts = extras;
-        });
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .edit_city(city, |c| {
+                c.population = population;
+                c.engineers.districts = extras;
+            });
         sim = Simulator::from_snapshot(state);
         check(&sim, 1, limit);
     }

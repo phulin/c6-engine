@@ -1,9 +1,10 @@
 //! XP2 compares influence before and after each change to real or virtual
 //! envoy counts, including multipliers. Each change settles before the next.
+use crate::WorldMut;
 use crate::progression::ages::{Moment, record_with_rules as record};
 use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::{CompiledRules, GovernorKind, GovernorPromotion};
-use c6_state::{GameState, MomentKey, PlayerKind, WorldMut};
+use c6_state::{GameState, MomentKey, PlayerKind};
 
 pub(crate) struct Influence {
     minor: PlayerId,
@@ -255,7 +256,7 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, defeated: PlayerId) {
         let other = PlayerId::from_index(slot);
         for (sender, host) in [(defeated, other), (other, defeated)] {
             if w.state().diplomacy().get(sender, host).envoys_sent != 0 {
-                w.remove_envoys(sender, host, u16::MAX);
+                w.debit_envoys(sender, host, u16::MAX);
             }
         }
     }
@@ -269,7 +270,7 @@ pub(crate) fn grant(
     count: u16,
 ) {
     let before = Influence::before(w.state(), minor, actor);
-    w.add_envoys(actor, minor, count);
+    w.credit_envoys(actor, minor, count);
     before.resolve(r, w, actor);
 }
 
@@ -294,7 +295,7 @@ pub(super) fn levied(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, m
 
 /// The permanent Nalanda modifier tests current ownership of an intact
 /// Mahavihara. A suzerain can inherit one instead of building it.
-pub(crate) fn nalanda(r: &c6_rules::CompiledRules, w: &mut c6_state::WorldMut<'_>) {
+pub(crate) fn nalanda(r: &c6_rules::CompiledRules, w: &mut crate::WorldMut<'_>) {
     use c6_rules::CityState::Nalanda;
     let s = w.state();
 
@@ -373,7 +374,7 @@ pub(crate) fn take_suzerainty(
         }
         let before = Influence::before(w.state(), minor, id);
         if before.sent != 0 {
-            w.remove_envoys(id, minor, before.sent);
+            w.debit_envoys(id, minor, before.sent);
             before.resolve(r, w, id);
         }
     }

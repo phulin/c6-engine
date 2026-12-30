@@ -3,7 +3,7 @@
 use super::*;
 use c6_core::{ResourceKind, TechKind};
 use c6_rules::{IndustryRules, works::Product};
-use c6_state::delta::EnterpriseOpportunity::{self, *};
+use c6_state::reports::EnterpriseOpportunity::{self, *};
 
 fn eligible(
     r: &CompiledRules,

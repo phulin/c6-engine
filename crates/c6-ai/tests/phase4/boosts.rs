@@ -37,8 +37,7 @@ fn inspiration(s: &GameState, k: &str) -> bool {
         .contains(c(k).index())
 }
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(stock_rules().0, w, &rt, city, item);
+    economy::complete_item(stock_rules().0, w, city, item);
 }
 
 #[test]
@@ -272,8 +271,8 @@ fn visible_resources_gate_improvements_and_discovery_rechecks_operating_mines() 
             assert!(!eureka(sim.state(), "wheel"));
         }
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_improvement_pillaged(plot(4), pillaged);
         w.player_mut(A)
             .unwrap()
@@ -440,8 +439,8 @@ fn hoplite_kills_trigger_on_attack_or_defense_including_barbarian_threshold() {
         );
         if defense {
             let mut s = sim.snapshot();
-            let mut log = DeltaLog::new();
-            let mut w = s.world_mut(&mut log);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = s.world_mut(&mut context);
             let plan = c6_sim::combat::prepare_unit_attack(
                 r,
                 w.state(),
@@ -452,7 +451,7 @@ fn hoplite_kills_trigger_on_attack_or_defense_including_barbarian_threshold() {
                 plot(6),
             )
             .unwrap();
-            c6_sim::combat::apply_unit_attack(r, &mut w, sim.runtime(), plan);
+            c6_sim::combat::apply_unit_attack(r, &mut w, plan);
             sim = Simulator::from_snapshot(s);
         } else {
             attack(&mut sim, attacker, 7);
@@ -519,8 +518,8 @@ fn solar_farms_supply_local_power_until_pillaged_and_inspire_environmentalism() 
         .unwrap();
         assert_eq!(inspiration(sim.state(), "environmentalism"), i == 1);
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         economy::power::settle(r, &mut w, A);
         let city_state = w.state().cities().get(city).unwrap();
         assert!(city_state.power_demand > 2);
@@ -562,7 +561,9 @@ fn retired_people_still_count_for_enlightenment_and_each_class_grants_its_own_bo
         assert_eq!(inspiration(s, "the_enlightenment"), class == Artist);
         let unit = s.great_people().past.last().unwrap().recipient.unwrap().1;
         let mut state = sim.snapshot();
-        state.world_mut(&mut DeltaLog::new()).remove_unit(unit);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .remove_unit(unit);
         sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     }
 }
@@ -597,7 +598,7 @@ fn ironclad_and_coal_mine_can_arrive_in_either_order() {
         if !ship_first {
             let mut state = sim.snapshot();
             complete(
-                &mut state.world_mut(&mut DeltaLog::new()),
+                &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
                 city,
                 ProductionItem::Unit(ids.ironclad),
             );

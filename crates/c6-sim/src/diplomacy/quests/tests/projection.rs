@@ -40,7 +40,7 @@ fn unity(w: &mut WorldMut<'_>) -> ReligionId {
 fn conversion_pays_unity_then_quest_and_relays_in_order() {
     let (r, ids) = stock_rules();
     let mut s = setup(1);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let faith = unity(&mut w);
     let city = home(&w, A);
@@ -55,8 +55,8 @@ fn conversion_pays_unity_then_quest_and_relays_in_order() {
     *w.player_mut(M).unwrap().free_luxuries_mut() = vec![(ids.toys, 1), (ids.jeans, 1)];
     observe(&mut w);
     let mut projected = w.state().clone();
-    let mut deltas = DeltaLog::new();
-    religion::project_pressure(r, &mut projected.world_mut(&mut deltas), A).unwrap();
+    let mut context = crate::SimRuntime::setup();
+    religion::project_pressure(r, &mut projected.world_mut(&mut context), A).unwrap();
     let prediction =
         economy::power::forecast(r, ids, w.state(), &SimRuntime::rebuild(w.state()), A, None)
             .unwrap();
@@ -87,7 +87,7 @@ fn conversion_pays_unity_then_quest_and_relays_in_order() {
 fn a_single_unseen_outer_tile_hides_the_entire_relay_even_if_the_source_is_visible() {
     let (r, ids) = stock_rules();
     let mut s = setup(7);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let faith = unity(&mut w);
     observe(&mut w);
@@ -108,7 +108,7 @@ fn a_single_unseen_outer_tile_hides_the_entire_relay_even_if_the_source_is_visib
 fn newly_converted_major_cannot_disclose_its_private_project_or_governor() {
     let (r, ids) = stock_rules();
     let mut s = setup(3);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let faith = unity(&mut w);
     observe(&mut w);
@@ -132,7 +132,7 @@ fn newly_converted_major_cannot_disclose_its_private_project_or_governor() {
 fn conversion_tie_returns_the_levy_and_makes_peace_before_the_signal_finishes() {
     let (r, ids) = stock_rules();
     let mut s = setup(5);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     unity(&mut w);
     w.set_met(B, M);
@@ -155,7 +155,7 @@ fn conversion_tie_returns_the_levy_and_makes_peace_before_the_signal_finishes() 
         w.take_progress()
             .filter(|d| matches!(
                 d,
-                c6_state::Delta::PatronageWar {
+                c6_state::Report::PatronageWar {
                     a: M,
                     b: A,
                     declared: false
@@ -173,7 +173,7 @@ fn conversion_tie_returns_the_levy_and_makes_peace_before_the_signal_finishes() 
 fn trade_links_cross_the_border_in_both_directions_in_the_projected_pass() {
     let (r, ids) = stock_rules();
     let mut s = setup(6);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let faith = unity(&mut w);
     observe(&mut w);
@@ -191,7 +191,11 @@ fn trade_links_cross_the_border_in_both_directions_in_the_projected_pass() {
         trader_unit: trader,
     });
     let mut expected = w.state().clone();
-    religion::settle_pressure(r, &mut expected.world_mut(&mut DeltaLog::new()), A);
+    religion::settle_pressure(
+        r,
+        &mut expected.world_mut(&mut crate::SimRuntime::setup()),
+        A,
+    );
     religion::project_pressure(r, &mut w, A).unwrap();
     assert_eq!(w.state(), &expected);
     assert_eq!(

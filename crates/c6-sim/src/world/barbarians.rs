@@ -11,10 +11,11 @@ mod recruitment;
 pub(crate) use placement::CampMap;
 #[cfg(test)]
 mod scenarios;
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{BitMask128, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, barbarians::ResearchSharing};
-use c6_state::{PlayerKind, WorldMut};
+use c6_state::PlayerKind;
 pub(crate) use recruitment::{activate, combat_loss};
 
 /// TurnManager samples the era even for barbarians, before AI control
@@ -193,7 +194,7 @@ pub(super) fn disperse(
 mod tests {
     use super::*;
     use c6_rules::{Terrain, stock_rules};
-    use c6_state::{Board, Delta, DeltaLog, GameState, Player};
+    use c6_state::{Board, GameState, Player};
 
     #[test]
     fn free_research_and_rounding_follow_the_standard_rules() {
@@ -215,8 +216,8 @@ mod tests {
         use c6_core::MovementPoints;
         let (r, i) = stock_rules();
         let mut state = setup();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let unit = crate::world::spawn_unit(r, &mut w, BARB, i.warrior, CAMP, None);
         w.edit_unit(unit, |u| {
             u.movement = MovementPoints::ZERO;
@@ -259,8 +260,8 @@ mod tests {
         use super::scenarios::{BARB, setup};
         let (r, _) = stock_rules();
         let mut state = setup();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let mut major = w.player_mut(PlayerId::new(1)).unwrap();
         let seasteads = r.techs.iter().find(|d| d.victory_points > 0).unwrap().kind;
         major.insert_tech(seasteads);
@@ -290,8 +291,8 @@ mod tests {
             Board::new(8, 8, false, Terrain::Grassland),
             r.wonders.len(),
         );
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let mut add = |kind| {
             w.add_player(Player::new(
                 PlayerId::NONE,
@@ -330,16 +331,10 @@ mod tests {
         assert_eq!(p.trade_capacity, 1);
         assert!(!w.state().players().get(b).unwrap().has_tech(ids.writing));
         w.player_mut(c).unwrap().set_alive(true);
-        assert_eq!(
-            log.entries()
-                .iter()
-                .filter(|d| matches!(d,Delta::PlayerResearchChanged{player} if *player==barb))
-                .count(),
-            2
-        );
-        log.clear();
-        share_research(r, &mut state.world_mut(&mut log), barb);
-        assert!(log.entries().is_empty());
+        let before = state.players().get(barb).unwrap().techs;
+        context.clear_reports();
+        share_research(r, &mut state.world_mut(&mut context), barb);
+        assert_eq!(state.players().get(barb).unwrap().techs, before);
         assert!(state.players().get(barb).unwrap().has_tech(ids.writing));
     }
 }

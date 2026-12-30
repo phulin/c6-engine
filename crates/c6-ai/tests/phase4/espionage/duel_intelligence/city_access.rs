@@ -12,8 +12,8 @@ fn survey(w: &mut WorldMut<'_>, city: CityId) {
 #[test]
 fn cap_and_listener_expiry_revoke_live_city_access_before_gossip_changes() {
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let host = capital(w.state(), B);
     let center = w.state().cities().get(host).unwrap().plot;
     let ids = stock_rules().1;
@@ -145,7 +145,7 @@ fn first_live_post_controls_both_cities_and_switches_on_cancellation() {
     assert!(v.city_intelligence(second).is_none());
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .relocate_original_capital(B, second);
     let moved = restore(&state);
     assert!(view(&moved, A).city_intelligence(capital).is_none());
@@ -178,11 +178,9 @@ fn route_opens_capital_in_fog_and_war_removes_trader_and_embassy_together() {
         })
     );
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).set_representation(
-        A,
-        B,
-        Representation::Present(DiplomaticMission::Embassy),
-    );
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_representation(A, B, Representation::Present(DiplomaticMission::Embassy));
     sim = restore(&state);
     assert_eq!(view(&sim, A).city_intelligence(host), None);
     crate::trade::send(&mut sim, trader, host);
@@ -205,7 +203,11 @@ fn route_opens_capital_in_fog_and_war_removes_trader_and_embassy_together() {
     assert!(v.city_intelligence(host).is_none());
     assert_eq!(v.foreign_governors(host).next().unwrap().governor, None);
     let mut state = sim.snapshot();
-    c6_sim::diplomacy::apply_make_peace(&mut state.world_mut(&mut DeltaLog::new()), A, B);
+    c6_sim::diplomacy::apply_make_peace(
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        A,
+        B,
+    );
     let peace = restore(&state);
     assert_eq!(view(&peace, A).diplomatic_visibility(B), Some(1));
     assert!(view(&peace, A).city_intelligence(host).is_none());

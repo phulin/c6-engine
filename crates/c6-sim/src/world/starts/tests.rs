@@ -1,12 +1,12 @@
 use super::*;
 use c6_core::{Direction, StockRng};
 use c6_rules::stock_rules;
-use c6_state::{DeltaLog, GameState};
+use c6_state::GameState;
 
 fn field() -> GameState {
     let mut s = GameState::new(3, 17, 100, Board::new(24, 16, true, Terrain::Grassland), 0);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for i in 0..384 {
         w.set_continent(PlotId::from_index(i), 1);
     }
@@ -21,8 +21,8 @@ fn strategic_reveal_fresh_water_and_ice_feed_native_fertility() {
     let (r, ids) = stock_rules();
     let mut s = field();
     let p = at(3, 8);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     assert_eq!(fertility::base(r, w.state(), p), 4);
     w.set_resource(p, ids.horses);
     assert_eq!(fertility::base(r, w.state(), p), 13);
@@ -38,8 +38,8 @@ fn strategic_reveal_fresh_water_and_ice_feed_native_fertility() {
 #[test]
 fn divisions_round_up_chop_whole_columns_and_reuse_major_regions() {
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let values = vec![4; 384];
     let mut regions = Regions::new(w.state().board(), &values, (300, 50), 5);
     assert_eq!(regions.major.len(), 6);
@@ -117,8 +117,8 @@ fn east_west_chopped_edges_compare_y_and_minor_exclusion_halves_at_each_start() 
 fn valid_start_consumes_food_direction_then_production_shuffle_but_fallback_keeps_resource() {
     let (r, ids) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = at(10, 8);
     w.set_resource(center, ids.stone);
     let region = Region {
@@ -161,8 +161,8 @@ fn valid_start_consumes_food_direction_then_production_shuffle_but_fallback_keep
 fn bias_lottery_counts_each_australian_row_and_uses_axial_corners_through_the_seam() {
     let (r, ids) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let p = at(0, 8);
     let q = at(21, 6);
     let far = at(12, 8);
@@ -226,8 +226,8 @@ fn bias_lottery_counts_each_australian_row_and_uses_axial_corners_through_the_se
 #[test]
 fn villages_respect_column_order_terrain_and_player_distance() {
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let start = at(0, 0);
     villages(&mut w, &[start]);
     let b = w.state().board();
@@ -294,8 +294,8 @@ fn start_resource_passes_match_xp2_script_including_unused_legendary_luxuries() 
         ),
     ] {
         let mut s = field();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         for i in 0..384 {
             let p = PlotId::from_index(i);
             w.set_terrain(p, Terrain::Grassland, i % 3 == 0);
@@ -324,8 +324,8 @@ fn balanced_majors_reject_an_adjacent_peak_and_legendary_allows_nearby_wonders()
     use StartPosition::*;
     let (r, _) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let p = at(10, 8);
     w.set_river(p, Direction::East);
     w.recompute_fresh_water();
@@ -366,8 +366,8 @@ fn balanced_majors_reject_an_adjacent_peak_and_legendary_allows_nearby_wonders()
 fn balanced_removes_one_resource_by_database_order_then_adds_even_a_duplicate_strategic() {
     let (r, ids) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let p = at(10, 8);
     let first = at(8, 8);
     let second = at(12, 8);
@@ -389,8 +389,8 @@ fn balanced_removes_one_resource_by_database_order_then_adds_even_a_duplicate_st
 fn spanish_and_hungarian_bias_rows_prefer_a_nearby_geothermal_fissure() {
     let (r, _) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let near = at(12, 8);
     let far = at(2, 8);
     w.set_feature(at(13, 8), Feature::GeothermalFissure);

@@ -18,8 +18,8 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     let (r, _) = stock_rules();
     let (mut s, home, port, _, spare) = crossing();
     let minor = PlayerId::new(2);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let market = capital(w.state(), minor);
     let domestic = found(&mut w, ROME, 32);
     w.set_met(ROME, minor);
@@ -61,7 +61,7 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
         }
     });
     let mut s = checkpoint(w.state()).snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     diplomacy::congress::resolve(r, &mut w, &mut vec![]);
     let s = w.state();
     assert_eq!(s.congress().outcome(Target::Trade(ROME)), Some(false));
@@ -116,8 +116,8 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
 fn capture_and_raze_recall_roman_roads_in_edge_order_before_idle_traders() {
     let (r, ids) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let home = capital(w.state(), ROME);
     survey(&mut w, (32..=37).map(row));
     let colony = found(&mut w, ROME, 32);
@@ -130,7 +130,7 @@ fn capture_and_raze_recall_roman_roads_in_edge_order_before_idle_traders() {
     let saved = checkpoint(w.state()).snapshot();
     for raze in [false, true] {
         let mut s = saved.clone();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         if raze {
             lifecycle::ownership::remove(r, &mut w, colony);
         } else {
@@ -172,8 +172,8 @@ fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
     use c6_rules::{GovernorKind::Magnus, GovernorPromotion::SurplusLogistics};
     let (r, ids) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     survey(&mut w, (32..=37).map(row));
     let origin = found(&mut w, ROME, 32);
     let capital = capital(w.state(), ROME);
@@ -218,8 +218,8 @@ fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
 fn submerging_a_shared_tile_recalls_active_traders_to_their_own_homes_before_redispatch() {
     let (r, ids) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     survey(&mut w, (32..=37).map(row));
     let home = capital(w.state(), ROME);
     let colony = found(&mut w, ROME, 32);
@@ -243,7 +243,7 @@ fn submerging_a_shared_tile_recalls_active_traders_to_their_own_homes_before_red
     // The stored edge remains valid even when an idle search would now
     // have to detour. MoveTo places the unit directly on the old path.
     let mut restored = checkpoint(w.state()).snapshot();
-    let mut w = restored.world_mut(&mut log);
+    let mut w = restored.world_mut(&mut context);
     w.edit_unit(out, |u| u.movement = u.movement_start);
     let mut sim = checkpoint(w.state());
     send(&mut sim, out, colony);
@@ -259,8 +259,8 @@ fn submerging_a_shared_tile_recalls_active_traders_to_their_own_homes_before_red
 fn spent_trader_checks_actual_home_and_retains_cursor_after_path_refresh() {
     let (r, ids) = stock_rules();
     let (mut state, home, port, _, trader) = crossing();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     unlock(&mut w);
     let route = trade::prepare_route(r, w.state(), ROME, trader, port).unwrap();
     let path = route.path.clone();

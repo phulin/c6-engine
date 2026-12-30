@@ -8,8 +8,8 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
     let (mut s, rome, port, _, trader) = crossing();
     let city = capital(&s, CHINA);
     let plot = s.cities().get(city).unwrap().plot;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     unlock(&mut w);
     for (founder, holy_city, founder_belief, follower_belief) in [
         (ROME, rome, i.belief_tithe, i.belief_work_ethic),
@@ -56,7 +56,7 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
     // Satellite Broadcasts triples music. The Enlightenment and a
     // different majority faith each halve only the holy city's eight.
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_open_borders(ROME, CHINA, true);
     assert_eq!(city_tourism_per_turn(r, w.state(), city), Some(20));
     assert_eq!(

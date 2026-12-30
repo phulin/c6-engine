@@ -1,11 +1,12 @@
 //! Opening and wartime city accounting on the README match's actual plots.
+use crate::WorldMut;
 use crate::{
     CaptureDisposition, SimRuntime, Simulator, combat, diplomacy, economy, lifecycle, visibility,
     world::spawn_unit,
 };
 use c6_core::{CityId, PlayerId};
 use c6_rules::{AttackMode, CityState, Leader, stock_rules};
-use c6_state::{CitizenFocus, DeltaLog, GameState, ProductionItem, ProductionOrder, WorldMut};
+use c6_state::{CitizenFocus, GameState, ProductionItem, ProductionOrder};
 
 const ROME: PlayerId = PlayerId::new(0);
 const CHINA: PlayerId = PlayerId::new(1);
@@ -24,8 +25,8 @@ pub(super) fn duel() -> GameState {
     .unwrap()
     .snapshot();
     let (r, ids) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for (i, expected) in [
         None,
         None,
@@ -57,8 +58,8 @@ fn capital(s: &GameState, owner: PlayerId) -> CityId {
 fn first_builds_feed_growth_and_expansion_immediately() {
     let (r, ids) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for (owner, building) in [(ROME, ids.granary), (CHINA, ids.monument)] {
         let id = capital(w.state(), owner);
         let c = w.state().cities().get(id).unwrap();
@@ -86,11 +87,7 @@ fn first_builds_feed_growth_and_expansion_immediately() {
             false,
         );
         w.edit_city(id, |c| c.queue[0].progress = cost - 100);
-        let rt = SimRuntime::rebuild(w.state());
-        assert_eq!(
-            economy::settle_city_activation(r, &mut w, &rt, id),
-            Some(item)
-        );
+        assert_eq!(economy::settle_city_activation(r, &mut w, id), Some(item));
         let c = w.state().cities().get(id).unwrap();
         let after = economy::city_yields(r, w.state(), id);
         // Palace + Monument + one citizen at Prince's 8% modifier.
@@ -111,8 +108,8 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
     let (r, _) = stock_rules();
     let mut s = duel();
     let id = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let housing = economy::city_housing(r, w.state(), id);
     w.edit_city(id, |c| {
         c.population = (housing - 1) as u16;
@@ -121,12 +118,11 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
     let net = economy::city_net_amenities(r, w.state(), id);
     w.edit_city(id, |c| c.luxury_amenities = (3 - net) as i16);
     assert_eq!(economy::city_net_amenities(r, w.state(), id), 3);
-    let rt = SimRuntime::rebuild(w.state());
     for turn in 1..=4 {
         let mut opening =
             economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
         opening.food_q8 = i64::from(2 * (housing - 1) + 1) * 256;
-        economy::settle_opening(r, &mut w, &rt, id, opening);
+        economy::settle_opening(r, &mut w, id, opening);
         let c = w.state().cities().get(id).unwrap();
         // Happy +10% adds 25 Q8 ticks. Halving 281 then quartering leaves 35.
         assert_eq!(
@@ -139,7 +135,7 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
     let mut opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
     opening.food_q8 = i64::from(2 * (housing - 1) + 1) * 256;
-    economy::settle_opening(r, &mut w, &rt, id, opening);
+    economy::settle_opening(r, &mut w, id, opening);
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(c.food_stored * 64 + i32::from(c.food_fraction), 4 * 35 * 25);
 }
@@ -148,8 +144,8 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
 fn starvation_and_large_harvests_charge_the_new_bar_in_whole_food() {
     let mut s = duel();
     let id = capital(&s, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     assert!(economy::credit_food(&mut w, id, 1500 + 2400));
     assert_eq!(w.state().cities().get(id).unwrap().food_stored, 2400);
     w.edit_city(id, |c| c.food_stored = 100);
@@ -175,12 +171,12 @@ fn capture(w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
         .unwrap();
     let unit = spawn_unit(r, w, owner, ids.warrior, from, None);
     w.edit_city(id, |c| c.hp = 1);
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, w, &mut rt);
+    let rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, w);
     let plan = combat::prepare_unit_attack(r, w.state(), &rt, owner, unit, AttackMode::Melee, plot)
         .unwrap();
     assert_eq!(
-        combat::apply_unit_attack(r, w, &rt, plan).city_captured,
+        combat::apply_unit_attack(r, w, plan).city_captured,
         Some(id)
     );
     if w.state().pending_capture().is_some() {
@@ -193,8 +189,8 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
     let (r, ids) = stock_rules();
     let mut s = duel();
     let id = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let plot = w.state().cities().get(id).unwrap().plot;
     let site = w
         .state()
@@ -296,8 +292,8 @@ fn magnus_and_shortages_add_before_the_loyalty_multiplier() {
     let (r, _) = stock_rules();
     let mut s = duel();
     let id = capital(&s, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_governors(ROME, |gov, posts| {
         posts[Magnus as usize] = id;
         gov.earned[Magnus as usize] = 1 | SurplusLogistics.bit();
@@ -307,12 +303,11 @@ fn magnus_and_shortages_add_before_the_loyalty_multiplier() {
         c.weariness_amenities = 2;
         c.loyalty = 75;
     });
-    let rt = SimRuntime::rebuild(w.state());
     let mut opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
     assert_eq!(opening.amenities, -1);
     opening.food_q8 = 4 * 256;
-    economy::settle_opening(r, &mut w, &rt, id, opening);
+    economy::settle_opening(r, &mut w, id, opening);
     let c = w.state().cities().get(id).unwrap();
     // (+51 Surplus Logistics -38 displeased +256) * 3/4 = 201 ticks.
     assert_eq!(
@@ -332,8 +327,8 @@ fn warrior_trained_by_harvest_waits_until_next_turn() {
     let mut s = duel();
     let city = capital(&s, CHINA);
     let item = ProductionItem::Unit(ids.warrior);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_city(city, |c| {
         c.queue.push(ProductionOrder {
             item,
@@ -342,10 +337,9 @@ fn warrior_trained_by_harvest_waits_until_next_turn() {
             fraction: 0,
         });
     });
-    let rt = SimRuntime::rebuild(w.state());
     let before = w.state().players().get(CHINA).unwrap().units.clone();
     assert_eq!(
-        economy::credit_production(rules, &mut w, &rt, city, 100),
+        economy::credit_production(rules, &mut w, city, 100),
         Some(item)
     );
     let warrior = w
@@ -365,8 +359,8 @@ fn production_receipt_precedes_completion_and_preserves_uncapped_credit() {
     let mut s = duel();
     let city = capital(&s, CHINA);
     let item = ProductionItem::Building(ids.monument);
-    let mut log = DeltaLog::new();
-    s.world_mut(&mut log).edit_city(city, |c| {
+    let mut context = crate::SimRuntime::setup();
+    s.world_mut(&mut context).edit_city(city, |c| {
         c.queue.push(ProductionOrder {
             item,
             cost: 6000,
@@ -399,8 +393,8 @@ fn activation_refreshes_luxuries_before_production_and_growth() {
     let (r, ids) = stock_rules();
     let mut s = duel();
     let id = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let item = ProductionItem::Building(ids.monument);
     economy::queue::place_order(
         r,
@@ -434,8 +428,8 @@ fn prior_project_income_reaches_empire_but_not_the_next_border_expansion() {
     let (r, _) = stock_rules();
     let mut s = duel();
     let id = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let culture = economy::city_yields(r, w.state(), id).culture;
     w.edit_city(id, |c| {
         c.project_yields_q8[c6_rules::ProjectYield::Culture as usize] = 10 * 256
@@ -469,23 +463,16 @@ fn qin_garrison_and_roman_siege_equipment_share_preview_and_live_damage() {
         .unwrap();
     for (support, bypass, percent) in [(i.battering_ram, false, 100), (i.siege_tower, true, 15)] {
         let mut s = start.clone();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_war(ROME, CHINA, true);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(
-            r,
-            &mut w,
-            &rt,
-            city,
-            ProductionItem::Building(i.ancient_walls),
-        );
+        economy::complete_item(r, &mut w, city, ProductionItem::Building(i.ancient_walls));
         let guard = spawn_unit(r, &mut w, CHINA, i.swordsman, plot, None);
         w.edit_unit(guard, |u| u.hp = 50);
         let soldier = spawn_unit(r, &mut w, ROME, i.warrior, from, None);
         let equipment = spawn_unit(r, &mut w, ROME, support, from, None);
-        let mut rt = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(r, &mut w, &mut rt);
+        let rt = SimRuntime::rebuild(w.state());
+        visibility::refresh_all(r, &mut w);
         let (defense, bonus) = combat::city_defense_profile(r, w.state(), &rt, city).unwrap();
         assert_eq!(defense, 30 + bonus);
         let shot = combat::strikes::Site::City(city);
@@ -507,7 +494,7 @@ fn qin_garrison_and_roman_siege_equipment_share_preview_and_live_damage() {
         rng.below(12);
         let hp = inner(rng.below(12) as i32);
         let wall = hit(rng.below(12) as i32) * percent / 100;
-        let outcome = combat::apply_unit_attack(r, &mut w, &rt, plan);
+        let outcome = combat::apply_unit_attack(r, &mut w, plan);
         assert_eq!((outcome.defender_damage, outcome.wall_damage), (hp, wall));
         assert_eq!(w.state().units().get(guard).unwrap().hp, 50);
         assert_eq!(w.state().units().get(soldier).unwrap().plot, from);
@@ -520,8 +507,8 @@ fn border_meter_keeps_the_last_tick_through_resume_and_uses_the_preview_once() {
     let (r, _) = stock_rules();
     let mut s = duel();
     let id = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     // Qin has 358 ticks of culture. Start 359 ticks short so a forecast
     // based on 1.40 culture would incorrectly predict a one-turn claim.
     let remaining = 359 * 25;
@@ -532,8 +519,7 @@ fn border_meter_keeps_the_last_tick_through_resume_and_uses_the_preview_once() {
     let mut rng = w.state().rng().gameplay;
     assert_eq!(economy::border_turns(r, w.state(), id), Some(2));
     assert_eq!(w.state().rng().gameplay, rng);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::settle_city_activation(r, &mut w, &rt, id);
+    economy::settle_city_activation(r, &mut w, id);
     let c = w.state().cities().get(id).unwrap();
     assert_eq!((c.culture_stored, c.culture_fraction), (999, 39));
     let next = c.next_culture_plot.unwrap();
@@ -541,9 +527,9 @@ fn border_meter_keeps_the_last_tick_through_resume_and_uses_the_preview_once() {
     assert_eq!(w.state().rng().gameplay, rng);
     let mut resumed: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = resumed.world_mut(&mut log);
+    let mut w = resumed.world_mut(&mut context);
     assert_eq!(economy::border_turns(r, w.state(), id), Some(1));
-    economy::settle_city_activation(r, &mut w, &rt, id);
+    economy::settle_city_activation(r, &mut w, id);
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(w.state().board().city_owner(next), Some(id));
     assert_eq!(c.culture_border_count, 1);
@@ -559,8 +545,8 @@ fn transfer_places_the_recipient_ring_before_restoring_outer_purchases() {
     let id = capital(&s, CHINA);
     let rome = capital(&s, ROME);
     let minor = capital(&s, PlayerId::new(2));
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let c = w.state().cities().get(id).unwrap();
     let center = c.plot;
     let ring = c.territory.clone();
@@ -623,16 +609,15 @@ fn religious_settlements_applies_after_city_rate_but_not_to_the_meter() {
     let (r, ids) = stock_rules();
     let mut s = duel();
     let id = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(CHINA)
         .unwrap()
         .set_pantheon(Some(ids.belief_religious_settlements));
     // 384 ticks short, 358 base, 411 with the 15% bonus.
     w.edit_city(id, |c| c.culture_stored = 850);
     assert_eq!(economy::border_turns(r, w.state(), id), Some(2));
-    let rt = SimRuntime::rebuild(w.state());
-    economy::settle_city_activation(r, &mut w, &rt, id);
+    economy::settle_city_activation(r, &mut w, id);
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(
         (c.culture_border_count, c.culture_stored, c.culture_fraction),
@@ -649,8 +634,8 @@ fn settlement_clears_the_center_without_harvesting_and_annexes_in_ring_order() {
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let unit = w
         .state()
         .units()

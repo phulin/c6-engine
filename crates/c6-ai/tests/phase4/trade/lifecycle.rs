@@ -55,7 +55,7 @@ fn foreign_traffic_includes_transit_and_destination_and_releases_on_war() {
     assert_eq!(after, [before[0], before[1] + 300, before[2] + 300]);
     let mut destroyed = sim.snapshot();
     destroyed
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .remove_unit(trader);
     assert_eq!(values(&destroyed), before);
     assert!(destroyed.trade_itinerary(origin, dest).is_some());
@@ -76,12 +76,12 @@ fn founded_or_transferred_midroute_cities_get_no_retroactive_traffic() {
     });
     send(&mut sim, trader, dest);
     let mut s = sim.snapshot();
-    let mid = found(&mut s.world_mut(&mut DeltaLog::new()), C, 8);
+    let mid = found(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()), C, 8);
     assert!(s.trade_itinerary(origin, dest).unwrap().contains(&plot(8)));
     assert_eq!(traffic(&s, mid), 0);
     let mut s = round_trip(&s).snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_city(mid, |c| {
         c.trading_posts.insert(A.index());
     });
@@ -134,7 +134,7 @@ fn forward_history_authorizes_dispatch_but_a_reverse_path_only_supplies_the_itin
         } else {
             let mut s = sim.snapshot();
             let forward: Vec<_> = (2..=8).map(plot).collect();
-            s.world_mut(&mut DeltaLog::new())
+            s.world_mut(&mut c6_sim::SimRuntime::setup())
                 .remember_itinerary(origin, dest, forward.clone());
             let mut loaded = round_trip(&s);
             assert!(allowed(&loaded, trader, dest));
@@ -145,7 +145,7 @@ fn forward_history_authorizes_dispatch_but_a_reverse_path_only_supplies_the_itin
             );
             let mut transferred = loaded.snapshot();
             transferred
-                .world_mut(&mut DeltaLog::new())
+                .world_mut(&mut c6_sim::SimRuntime::setup())
                 .transfer_city(dest, A);
             assert!(transferred.trade_routes().is_empty());
             assert!(transferred.trade_itinerary(origin, dest).is_none());
@@ -173,7 +173,7 @@ fn idle_activation_replaces_only_successful_paths_and_leaves_active_ones_intact(
         Some(direct.as_slice())
     );
     let mut blocked = sim.snapshot();
-    close_corridor(&mut blocked.world_mut(&mut DeltaLog::new()));
+    close_corridor(&mut blocked.world_mut(&mut c6_sim::SimRuntime::setup()));
     let mut resumed = round_trip(&blocked);
     advance(&mut resumed);
     assert!(allowed(&resumed, trader, dest));
@@ -184,7 +184,7 @@ fn idle_activation_replaces_only_successful_paths_and_leaves_active_ones_intact(
 
     let mut s = sim.snapshot();
     for x in 3..=8 {
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
             .set_route(PlotId::new(4 * 24 + x), RouteTier::Railroad);
     }
     let mut active = round_trip(&s);
@@ -279,7 +279,8 @@ fn transfer_scrubs_old_owner_traffic_and_does_not_reassign_the_edge() {
     send(&mut sim, trader, dest);
     assert_eq!(traffic(sim.state(), mid), 1);
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new()).transfer_city(mid, B);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .transfer_city(mid, B);
     let mut s = round_trip(&s).snapshot();
     assert_eq!(traffic(&s, mid), 0);
     assert_eq!(traffic(&s, dest), 1);
@@ -291,7 +292,8 @@ fn transfer_scrubs_old_owner_traffic_and_does_not_reassign_the_edge() {
             .trading_posts
             .contains(A.index())
     );
-    s.world_mut(&mut DeltaLog::new()).remove_unit(trader);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .remove_unit(trader);
     assert_eq!(traffic(&s, mid), 0);
     assert_eq!(traffic(&s, dest), 0);
 }

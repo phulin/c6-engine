@@ -42,15 +42,15 @@ fn machu_picchu_uses_the_proposed_district_even_on_an_empty_site() {
     check(&sim, 100);
     let mut s = sim.snapshot();
     for damage in [true, false] {
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
             .set_wonder_pillaged(plot(12), damage);
         check(
             &Simulator::from_snapshot(s.clone()),
             if damage { 0 } else { 100 },
         );
     }
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     complete(
         &mut w,
         city,
@@ -198,7 +198,7 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
     .unwrap();
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 1);
     let saved = bincode::serialize(&state).unwrap();
     let mut live = Simulator::from_snapshot(state).with_runtime_verification(true);

@@ -28,7 +28,7 @@ fn session(era: Era) -> (Simulator, UnitId) {
 #[test]
 fn sealed_ballots_resolve_side_before_target_and_expire() {
     let (mut sim, unit) = session(Era::Medieval);
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     let strength = |s: &Simulator| {
         c6_sim::combat::evaluate_unit_strength(
             s.rules(),
@@ -102,7 +102,7 @@ fn sealed_ballots_resolve_side_before_target_and_expire() {
         );
     }
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_turn(31);
     advance(&mut w, &mut vec![]);
     let mut sim = Simulator::from_snapshot(state);
@@ -124,8 +124,8 @@ fn modern_votes_award_diplomatic_points_and_trigger_victory() {
         });
         sim.execute(A, vote).unwrap();
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_victory_options(c6_state::VictoryOptions {
             diplomacy: enabled,
             ..Default::default()

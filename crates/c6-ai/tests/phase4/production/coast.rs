@@ -107,11 +107,9 @@ fn submerged_district_loses_buildings_but_keeps_oil_and_valid_occupants() {
     let (r, ids) = stock_rules();
     let (mut sim, (city, district, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 1);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             District {
                 kind: ids.campus,
@@ -280,11 +278,9 @@ fn submergence_aborts_district_jobs_but_keeps_the_station_and_city_operations() 
     let (r, ids) = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 3);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             District {
                 kind: ids.commercial_hub,
@@ -374,11 +370,9 @@ fn removing_a_canal_revalidates_the_ship_before_coast_is_installed() {
     let (mut sim, ship) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 3);
         w.set_terrain(plot(4), Terrain::Coast, false);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             District {
                 kind,

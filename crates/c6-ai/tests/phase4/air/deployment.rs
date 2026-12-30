@@ -64,10 +64,11 @@ fn patrol_can_return_to_its_own_reserved_slot_and_ignores_other_layers() {
     assert!(!v.can_order_aircraft(return_home));
     sim.execute(A, Command::Air(patrol(5))).unwrap();
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new()).edit_unit(plane, |u| {
-        u.movement = u.movement_start;
-        u.acted_this_turn = false;
-    });
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_unit(plane, |u| {
+            u.movement = u.movement_start;
+            u.acted_this_turn = false;
+        });
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     assert!(
         PlayerView::from_simulator(&sim, A)
@@ -87,7 +88,6 @@ fn war_occupation_of_an_aerodrome_prevents_rebasing() {
             let city = found(w, A, 10);
             found(w, B, 18);
             let plane = train(w, home, ids.fighter);
-            let rt = SimRuntime::rebuild(w.state());
             let kind_of_site = r
                 .districts
                 .iter()
@@ -97,7 +97,6 @@ fn war_occupation_of_an_aerodrome_prevents_rebasing() {
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind: kind_of_site,

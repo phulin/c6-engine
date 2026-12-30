@@ -1,9 +1,10 @@
 //! Contacts, discoveries and commercial networks.
 use super::{Moment, record_with_rules as record};
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{BitMask64, CityId, NaturalWonderKind, PlayerId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::{GameState, MomentKey, PlayerKind, WorldMut};
+use c6_state::{GameState, MomentKey, PlayerKind};
 
 fn major(s: &GameState, id: PlayerId) -> bool {
     s.players()

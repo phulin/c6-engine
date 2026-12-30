@@ -15,8 +15,8 @@ fn vote(target: Target, support: bool, votes: u16) -> Command {
 
 fn reopened(sim: &Simulator, issues: &[Issue]) -> Simulator {
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_congress(|c| {
         c.agenda = issues.to_vec();
         assert!(c.ballots.is_empty());
@@ -168,8 +168,8 @@ fn arms_treaty_changes_both_inventories_once_and_public_relations_is_symmetric()
     let s = enact(&sim, &[(Arms(A), true), (Grievances(B), true)]);
     assert_eq!(s.state().players().get(B).unwrap().arsenal.weapons, [3, 2]);
     let mut state = s.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.add_grievances(A, B, 15);
     w.add_grievances(B, A, 4);
     assert_eq!(
@@ -180,7 +180,7 @@ fn arms_treaty_changes_both_inventories_once_and_public_relations_is_symmetric()
     assert_eq!(s.state().players().get(A).unwrap().arsenal.weapons, [3, 2]);
     assert_eq!(s.state().players().get(B).unwrap().arsenal.weapons, [0, 0]);
     let mut state = s.snapshot();
-    state.world_mut(&mut log).add_grievances(B, A, 15);
+    state.world_mut(&mut context).add_grievances(B, A, 15);
     assert_eq!(state.diplomacy().get(B, A).grievances, 7);
 }
 
@@ -290,11 +290,11 @@ fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
     )
     .unwrap();
     let mut state = s.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let first = w.state().cities().get(city).unwrap().queue[0].progress;
     let overflow = w.state().cities().get(city).unwrap().production_overflow;
-    economy::credit_production(rules, &mut w, s.runtime(), city, 100);
+    economy::credit_production(rules, &mut w, city, 100);
     assert_eq!(
         w.state().cities().get(city).unwrap().queue[0].progress,
         first + 2 * (100 + overflow)
@@ -492,7 +492,9 @@ fn espionage_ban_and_two_level_bonus_use_the_matching_operation() {
         let mut s = enact(&sim, &[(Operation(selected), true)]);
         s.execute(A, operate(mission)).unwrap();
         let mut state = s.snapshot();
-        *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(135..160);
+        *state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .gameplay_rng() = roll_seed(135..160);
         let (_, events) = advance(state, completion(&s));
         assert!(
             events.iter().any(|e| match e {
@@ -540,13 +542,12 @@ fn district_bomb_and_border_freeze_apply_only_for_the_resolution_lifetime() {
     assert_eq!(home.culture_stored, 100_000);
     let active = enact(&sim, &[(Borders(A), true)]);
     let mut state = active.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let previous = w.state().cities().get(city).unwrap().territory.len();
     economy::complete_item(
         r,
         &mut w,
-        active.runtime(),
         city,
         ProductionItem::District {
             kind: ids.campus,
@@ -588,7 +589,6 @@ fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
         economy::complete_item(
             r,
             w,
-            &SimRuntime::rebuild(w.state()),
             home,
             ProductionItem::District {
                 kind: ids.spaceport,
@@ -621,10 +621,10 @@ fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
         )
         .unwrap();
         let mut state = s.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let overflow = w.state().cities().get(city).unwrap().production_overflow;
-        economy::credit_production(r, &mut w, s.runtime(), city, 100);
+        economy::credit_production(r, &mut w, city, 100);
         assert_eq!(
             w.state().cities().get(city).unwrap().queue[0].progress,
             (overflow + 100) * pct / 100

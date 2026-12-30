@@ -67,11 +67,9 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
             let unfinished = found(w, A, 12);
             let foreign = found(w, B, 18);
             for (city, x) in [(other, 8), (unfinished, 13), (foreign, 19)] {
-                let rt = SimRuntime::rebuild(w.state());
                 economy::complete_item(
                     r,
                     w,
-                    &rt,
                     city,
                     ProductionItem::District {
                         kind: ids.holy_site,

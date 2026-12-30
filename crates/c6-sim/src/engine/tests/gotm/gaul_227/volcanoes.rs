@@ -121,8 +121,8 @@ fn gotm_227_first_named_volcano_follows_eyjafjallajokull() {
         ]
     );
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let rival = PlayerId::new(7);
     // Only the largest rival and the neighbor are needed for these
     // comparisons. Use each city's 203 population sample as presence.
@@ -189,8 +189,8 @@ fn last_volcano_in_range_must_have_a_name() {
         Board::new(9, 9, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -217,8 +217,8 @@ fn last_volcano_in_range_must_have_a_name() {
         (false, true, false),
     ] {
         let mut branch = w.state().clone();
-        let mut log = DeltaLog::new();
-        let mut trial = branch.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut trial = branch.world_mut(&mut context);
         trial.set_feature(first, Feature::Volcano);
         trial.discover_hazards(first);
         if natural {

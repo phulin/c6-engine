@@ -1,10 +1,14 @@
 //! Automatic annexations use the same influence contest for founding,
 //! completed wonders, received envoys and culture.
-use super::settlement::{CENT, TICK};
+use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlayerId, PlotId};
+use c6_core::{
+    Precise,
+    fixed::{CENT, TICK},
+};
 use c6_rules::{Channel, CompiledRules, TargetKind};
-use c6_state::{GameState, PlayerKind, WorldMut};
+use c6_state::{GameState, PlayerKind};
 
 const RANGE: i32 = 5;
 const MINOR_START: i32 = 5;
@@ -119,7 +123,7 @@ fn pick(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) -> Option<PlotId>
 /// within a ring. The former city acts after the new one. Territory transfer
 /// drops the old plot from the worker indexes, so keep its previous count.
 pub(crate) fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
-    use c6_state::delta::CityPlotChange;
+    use c6_state::reports::CityPlotChange;
     let s = w.state();
     let former = s
         .board()
@@ -352,7 +356,7 @@ pub(super) fn activate(
         let stored = if excess >= 0 {
             excess
         } else {
-            i64::from(c.culture_stored) * CENT + i64::from(c.culture_fraction) + gain
+            Precise::from_parts(c.culture_stored, c.culture_fraction).0 + gain
         };
         // A cached site is an owner observation. Check sight before
         // testing whether a rival has taken it. Drawing a replacement
@@ -371,8 +375,7 @@ pub(super) fn activate(
             }
         }
         w.edit_city(city, |c| {
-            c.culture_stored = stored.div_euclid(CENT) as i32;
-            c.culture_fraction = stored.rem_euclid(CENT) as u8;
+            (c.culture_stored, c.culture_fraction) = Precise(stored).parts_i32();
         });
         if excess >= 0
             && let Some(p) = preview.or_else(|| pick(r, w, city))

@@ -1,14 +1,13 @@
 //! Resolve operating deficits before clamping the gold balance to zero.
+use crate::WorldMut;
 use crate::modifiers::EvalContext;
 use crate::{GameEvent, diplomacy, economy, modifiers};
 use c6_core::PlayerId;
+use c6_core::Q8;
 use c6_rules::CompiledRules;
 use c6_rules::{Channel, StockIds, TargetKind};
-use c6_state::{
-    GameState,
-    income::{CENT, TICK},
-};
-use c6_state::{Unit, UnitInstance, WorldMut};
+use c6_state::{GameState, income::CENT};
+use c6_state::{Unit, UnitInstance};
 
 pub fn upkeep(rules: &CompiledRules, u: &Unit, discount: i32) -> i32 {
     maintenance(
@@ -208,7 +207,7 @@ impl OpeningBudget {
     }
 
     pub(crate) fn net_precise(&self) -> i64 {
-        self.total.gold * TICK - (self.gold.maintenance + self.gold.siphoned) * CENT
+        Q8(self.total.gold).precise().0 - (self.gold.maintenance + self.gold.siphoned) * CENT
     }
 }
 
@@ -272,12 +271,12 @@ fn agreements(state: &GameState, actor: PlayerId) -> (i64, i64) {
 fn empire_gold(rules: &CompiledRules, state: &GameState, actor: PlayerId, incoming: i64) -> i64 {
     let player = state.players().get(actor).unwrap();
     let envoy = diplomacy::congress::emergency::hostile::envoy_gold(state, actor);
-    (incoming + envoy) * 256 / 100
+    Q8::from_hundredths(incoming + envoy).0
         + i64::from(economy::luxuries::monopolies::bonus(rules, state, player).gold) * 256
 }
 
 fn excluding_trade(gross_q8: i64, incoming: i64, outgoing: i64) -> i64 {
-    gross_q8 * TICK + (outgoing - incoming) * CENT
+    Q8(gross_q8).precise().0 + (outgoing - incoming) * CENT
 }
 
 /// Gold::Enact and the payer's Gold::DoTurn refresh both parties at this
@@ -415,7 +414,7 @@ pub(crate) fn budget(
         total,
         unit_disc,
         gold: GoldBudget {
-            income: total.gold * 100 / 256,
+            income: Q8(total.gold).trunc_hundredths(),
             maintenance: i64::from(bldg_maint + district_maint + unit_maint) * 100
                 + i64::from(weapons)
                 + outgoing,

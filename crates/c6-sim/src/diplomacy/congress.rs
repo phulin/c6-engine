@@ -10,10 +10,11 @@ pub use operations::Order;
 mod rewards;
 mod targets;
 use crate::GameEvent;
+use crate::WorldMut;
 use c6_core::PlayerId;
 use c6_rules::{CompiledRules, Era};
 use c6_state::congress::{Issue, Resolution, Vote};
-use c6_state::{GameState, PlayerKind, WorldMut};
+use c6_state::{GameState, PlayerKind};
 pub use targets::choices;
 
 /// A resolution's target can still be changed after voting.

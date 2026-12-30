@@ -1,13 +1,14 @@
 //! Gathering Storm makes one weighted draw for all eligible sites each round.
 use super::{accidents, damage};
 use crate::GameEvent;
+use crate::WorldMut;
 use c6_core::EntityId;
 use c6_core::{PlotId, Yields};
 use c6_rules::{
     CompiledRules, DistrictRole, Feature, Terrain,
     disasters::{EVENTS, Event, FLOOD_YIELDS, Source},
 };
-use c6_state::{GameState, WorldMut, disasters::Occurrence};
+use c6_state::{GameState, disasters::Occurrence};
 
 pub(super) fn roll(w: &mut WorldMut<'_>, limit: u32) -> u32 {
     // XP2 takes a 16-bit range and consumes a draw even on 0 or 1.

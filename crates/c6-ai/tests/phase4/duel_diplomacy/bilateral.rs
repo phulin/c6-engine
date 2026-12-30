@@ -15,8 +15,8 @@ fn setup(sender: PlayerId, humans: &[PlayerId]) -> Simulator {
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(sender);
     w.set_met(A, B);
     w.set_turn(11);
@@ -197,8 +197,8 @@ fn declaration_defeat_and_forced_round_close_unanswered_offers_without_settlemen
             execute(&mut sim, a, offer);
             for defeated in [a, b] {
                 let mut s = sim.snapshot();
-                let mut log = DeltaLog::new();
-                let mut w = s.world_mut(&mut log);
+                let mut context = c6_sim::SimRuntime::setup();
+                let mut w = s.world_mut(&mut context);
                 w.mark_defeated(defeated);
                 w.revive(defeated);
                 let restored = Simulator::from_snapshot(s);
@@ -210,7 +210,8 @@ fn declaration_defeat_and_forced_round_close_unanswered_offers_without_settlemen
             let mut war = Simulator::from_snapshot(sim.snapshot());
             execute(&mut war, a, Command::Diplomacy(DeclareWar { target: b }));
             let mut s = war.snapshot();
-            s.world_mut(&mut DeltaLog::new()).set_war(a, b, false);
+            s.world_mut(&mut c6_sim::SimRuntime::setup())
+                .set_war(a, b, false);
             let peace = Simulator::from_snapshot(s);
             assert_eq!(view(&peace, b).incoming_mission(a), None);
             assert!(!view(&peace, b).can_answer_promise(a, Settlement));
@@ -233,8 +234,8 @@ fn declaration_defeat_and_forced_round_close_unanswered_offers_without_settlemen
 fn peace_closes_before_the_border_requirement_reapplies_and_replies_obey_capture_priority() {
     for (a, b) in [(A, B), (B, A)] {
         let mut s = setup(a, &[b]).snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_war(a, b, true);
         w.set_turn(21);
         let mut req = w.state().diplomacy().requirements(a, b);
@@ -255,7 +256,7 @@ fn peace_closes_before_the_border_requirement_reapplies_and_replies_obey_capture
             accept: true,
         });
         let mut s = sim.snapshot();
-        s.world_mut(&mut log)
+        s.world_mut(&mut context)
             .set_pending_capture(Some(c6_state::PendingCapture {
                 city: CityId::new(0),
                 previous_owner: b,
@@ -281,7 +282,7 @@ fn unfunded_acceptance_leaves_the_offer_open_for_decline_or_withdrawal() {
             }),
         );
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(a)
             .unwrap()
             .set_gold(499);
@@ -332,7 +333,7 @@ fn off_turn_surprise_war_is_a_response_only_to_the_live_troop_warning() {
             }),
         );
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new()).set_promise(
+        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_promise(
             a,
             b,
             Troops,

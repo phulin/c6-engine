@@ -59,9 +59,9 @@ fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
         );
         let mut s: GameState =
             bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-        let mut log = DeltaLog::new();
+        let mut context = c6_sim::SimRuntime::setup();
         for t in 2..=end.max(31) {
-            let mut w = s.world_mut(&mut log);
+            let mut w = s.world_mut(&mut context);
             w.set_turn(t);
             deals::settle(&mut w, &mut Vec::new());
             assert_eq!(s.diplomacy().has_open_borders(A, B), t < end);
@@ -186,9 +186,11 @@ fn military_alliance_threshold_is_scaled_in_raw_quarters_before_sight_changes() 
         assert!(view(&sim, A).is_visible(plot(12)));
         assert_eq!(sim.state().ally_at_level(A, Alliance::Military, 2), Some(B));
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
+        let mut context = c6_sim::SimRuntime::setup();
         for (points, level) in [(level3 - 1, 2), (level3, 3)] {
-            state.world_mut(&mut log).set_alliance_points(A, B, points);
+            state
+                .world_mut(&mut context)
+                .set_alliance_points(A, B, points);
             assert_eq!(state.diplomacy().get(A, B).alliance_level(speed), level);
         }
     }

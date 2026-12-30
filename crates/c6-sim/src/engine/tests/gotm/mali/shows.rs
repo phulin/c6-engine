@@ -1,10 +1,10 @@
 //! Occurrence and visibility rows checked by observations_226.py.
 //! The game turn and result are observations. RNG draws and unit orders are supplied.
 use super::*;
+use crate::WorldMut;
 use crate::{diplomacy::intelligence::gossip, progression::concerts, world::spawn_unit};
 use c6_core::{CityId, StockRng};
 use c6_state::{
-    WorldMut,
     intelligence::{CitizenId, Contact, Gossip, Source},
     works::Band,
 };
@@ -66,8 +66,8 @@ fn performer(
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
     let mut state = load();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let (r, _) = stock_rules();
     let [mali, host, korea, maya] = [0, 1, 5, 6].map(PlayerId::new);
     let games = found(&mut w, host, 1612);
@@ -197,22 +197,15 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
 fn gotm_226_concert_space_rock_can_play_the_seowon() {
     // Counterfactual destination check. Korea hosts no recorded concert.
     let mut state = load();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let (r, i) = stock_rules();
     let [mali, korea] = [0, 5].map(PlayerId::new);
     let city = found(&mut w, korea, 2154);
     let plot = PlotId::new(1985);
     w.transfer_territory(city, plot);
     let kind = r.leader(Some(Leader::Sejong)).unwrap().district(i.campus);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(
-        r,
-        &mut w,
-        &rt,
-        city,
-        ProductionItem::District { kind, plot },
-    );
+    economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
     w.set_met(korea, mali);
     w.set_open_borders(korea, mali, true);
     let unit = band(&mut w, plot, "Petit Books", 1, 0);
@@ -238,10 +231,10 @@ fn gotm_226_concert_space_rock_can_play_the_seowon() {
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_concert_political_hippos_tour() {
     let mut state = load();
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     let (r, ids) = stock_rules();
     let [mali, host] = [0, 1].map(PlayerId::new);
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_active_player(mali);
     w.edit_intelligence(|i| {
         i.record(
@@ -285,14 +278,7 @@ fn gotm_226_concert_political_hippos_tour() {
         for (kind, site) in [(ids.campus, campus), (ids.spaceport, space)] {
             let plot = PlotId::new(site);
             w.transfer_territory(city, plot);
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(
-                r,
-                &mut w,
-                &rt,
-                city,
-                ProductionItem::District { kind, plot },
-            );
+            economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
         }
         economy::create_building(r, &mut w, city, ids.university);
     }
@@ -350,7 +336,7 @@ fn gotm_226_concert_political_hippos_tour() {
     ] {
         if let Some(key) = promotion {
             let promotion = r.promotions.iter().find(|p| p.key == key).unwrap().kind;
-            let mut w = state.world_mut(&mut log);
+            let mut w = state.world_mut(&mut context);
             w.set_turn(turn - 1);
             w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
             let mut sim = Simulator::from_snapshot(state);
@@ -361,7 +347,7 @@ fn gotm_226_concert_political_hippos_tour() {
             .unwrap();
             state = sim.snapshot();
         }
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         w.set_turn(turn);
         let plot = PlotId::new(site);
         if plot != first {
@@ -415,8 +401,8 @@ fn gotm_226_concert_moments_belong_to_performers() {
     )
     .unwrap();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let (r, i) = stock_rules();
     let [mali, babylon, maya] = [0, 1, 6].map(PlayerId::new);
     let home = found(&mut w, mali, 3059);
@@ -519,8 +505,8 @@ fn gotm_226_concert_live_visitors_between_settlements() {
     )
     .unwrap();
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let (r, i) = stock_rules();
     let [mali, babylon] = [0, 1].map(PlayerId::new);
     w.set_turn(242);
@@ -635,8 +621,8 @@ fn gotm_226_concert_live_visitors_between_settlements() {
 fn gotm_226_concert_goes_to_eleven_credits_maya_once() {
     use crate::progression::culture::*;
     let mut s = load();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let (r, _) = stock_rules();
     let [mali, babylon, maya] = [0, 1, 6].map(PlayerId::new);
     w.set_turn(236);

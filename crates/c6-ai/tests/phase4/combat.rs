@@ -94,7 +94,7 @@ fn formations_require_civics_and_preserve_promotions_and_strength() {
             .unwrap()
             .kind;
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
             .insert_civic(unlock);

@@ -112,8 +112,8 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
     // Stage one mounted attacker outside the border. All moves from here,
     // including the declaration, are player orders on the original map.
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let home = w.state().players().get(A).unwrap().capital;
     let target = w.state().players().get(B).unwrap().capital;
     let center = w.state().cities().get(target).unwrap().plot;
@@ -146,8 +146,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
     w.edit_spies(B, |spies| {
         spies.extend([Some(agent(A, home)), Some(captive(A))])
     });
-    let mut runtime = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(rules, &mut w, &mut runtime);
+    c6_sim::visibility::refresh_all(rules, &mut w);
     let mut direct = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut replay = restore(&direct);
     let commands = [
@@ -370,8 +369,8 @@ fn only_off_map_agents_resume_after_liberation() {
         .unwrap();
     assert!(branch.state().victory().is_none());
     let mut state = branch.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(4);
     c6_sim::espionage::settle(rules, ids, &mut w, B, &mut Vec::new());
     assert_eq!(

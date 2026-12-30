@@ -2,7 +2,7 @@ use c6_core::PlayerId;
 use c6_rules::{Difficulty, Leader, modifier::opinion::Opinion};
 use c6_sim::{Command, DiplomacyOrder, Simulator};
 use c6_state::{
-    DeltaLog, GameState,
+    GameState,
     diplomacy::{DiplomaticMission, FirstMeeting, FirstMeetingStage, Representation},
 };
 use c6_view::{OpinionModifier, PlayerView};
@@ -23,8 +23,8 @@ fn access_reveals_reasons_but_only_the_host_values_a_mission() {
     let mut s = duel();
     let sim = Simulator::from_snapshot(s.clone());
     assert_eq!(view(&sim, A).opinion_of_me(B), None);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.set_met(A, PlayerId::new(2));
     w.set_open_borders(A, B, true);
@@ -47,7 +47,7 @@ fn access_reveals_reasons_but_only_the_host_values_a_mission() {
         (DiplomaticMission::Delegation, Opinion::Delegation, 3),
         (DiplomaticMission::Embassy, Opinion::Embassy, 5),
     ] {
-        s.world_mut(&mut log)
+        s.world_mut(&mut context)
             .set_representation(A, B, Representation::Present(mission));
         let sim = Simulator::from_snapshot(s.clone()).with_runtime_verification(true);
         assert_eq!(
@@ -65,7 +65,7 @@ fn access_reveals_reasons_but_only_the_host_values_a_mission() {
         );
         assert_eq!(view(&sim, B).opinion_of_me(A), Some(vec![]));
     }
-    s.world_mut(&mut log).set_war(A, B, true);
+    s.world_mut(&mut context).set_war(A, B, true);
     let sim = Simulator::from_snapshot(s);
     assert_eq!(view(&sim, A).opinion_of_me(B), Some(vec![]));
 }
@@ -73,8 +73,8 @@ fn access_reveals_reasons_but_only_the_host_values_a_mission() {
 #[test]
 fn first_meeting_owns_the_pair_until_closed() {
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     for id in [A, B] {
         *w.player_mut(id).unwrap().gold_mut() = 5000;
@@ -116,9 +116,9 @@ fn first_meeting_owns_the_pair_until_closed() {
 fn border_breach_is_private_until_reported_and_reasons_follow_access() {
     use c6_state::diplomacy::{OpinionScore, Promise, PromiseKind::Troops, PromiseStatus};
     let mut s = duel();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     for reported in [false, true] {
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         w.set_met(A, B);
         w.set_promise(
             B,
@@ -182,8 +182,8 @@ fn border_breach_is_private_until_reported_and_reasons_follow_access() {
 fn historical_district_reasons_are_public_while_turtler_stays_hidden() {
     use Opinion::*;
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.player_mut(B)
         .unwrap()
@@ -220,8 +220,8 @@ fn historical_district_reasons_are_public_while_turtler_stays_hidden() {
 fn maat_is_public_even_without_access_to_random_agendas() {
     use Opinion::*;
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.player_mut(B)
         .unwrap()

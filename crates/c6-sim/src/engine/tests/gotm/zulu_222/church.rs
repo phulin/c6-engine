@@ -24,8 +24,8 @@ fn rock_hewn_church_is_foreign_to_shaka() {
         Board::new(10, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let actor = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -81,8 +81,8 @@ fn gotm_222_cavalry_pillages_rock_hewn_church() {
     let actor = PlayerId::new(0);
     let rival = PlayerId::new(4);
     let mut state = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(201);
     w.set_met(actor, rival);
     w.set_war(actor, rival, true);

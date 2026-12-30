@@ -54,8 +54,8 @@ fn stage(w: &mut WorldMut<'_>, minor: PlayerId) -> CityId {
 fn visiting_informants_protect_the_host_once_and_only_after_establishment() {
     let (r, _) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = stage(&mut w, BOLOGNA);
     let defense = |s: &GameState| {
         modifiers::sum_i32(
@@ -99,8 +99,8 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
     let (r, ids) = stock_rules();
     for minor in [BOLOGNA, MOHENJO] {
         let mut s = duel();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let city = stage(&mut w, minor);
         let home = capital(w.state(), CHINA);
         w.add_envoys(CHINA, minor, 1);
@@ -129,8 +129,7 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
         });
         // The staged capitals and the Roman levy are already on the
         // map before loading the start-of-turn checkpoint.
-        let mut rt = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(r, &mut w, &mut rt);
+        visibility::refresh_all(r, &mut w);
         let gold = |s: &GameState| diplomacy::congress::emergency::hostile::envoy_gold(s, CHINA);
         assert_eq!(gold(w.state()), 100);
         let before = economy::treasury::budget(r, ids, w.state(), CHINA, |_, _| {}).gold;
@@ -170,8 +169,8 @@ fn amani_forecast_uses_visible_imports_and_refuses_to_probe_a_new_patrons_survey
     let (r, ids) = stock_rules();
     for minor in [MOHENJO, BOLOGNA] {
         let mut s = duel();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let city = stage(&mut w, minor);
         let home = capital(w.state(), CHINA);
         // A previous delegation already paid for the border, so no new
@@ -210,8 +209,8 @@ fn amani_forecast_uses_visible_imports_and_refuses_to_probe_a_new_patrons_survey
 fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
     let (r, ids) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let home = capital(w.state(), CHINA);
     w.set_met(CHINA, MOHENJO);
     w.add_envoys(CHINA, MOHENJO, 2);
@@ -252,8 +251,8 @@ fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
     use crate::DiplomacyOrder;
     let (r, ids) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(CHINA);
     w.set_met(CHINA, BOLOGNA);
     w.set_met(ROME, BOLOGNA);
@@ -273,8 +272,7 @@ fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
     diplomacy::levy::apply(r, &mut w, ROME, BOLOGNA, cost);
     w.set_war(ROME, CHINA, true);
     diplomacy::war::align_minors(r, &mut w, &mut vec![]);
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     for expected in [
         GameEvent::PeaceMade {
@@ -314,8 +312,8 @@ fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
 fn inherited_war_retracts_affluence_without_erasing_the_defenders_real_envoy() {
     let (r, ids) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = stage(&mut w, MOHENJO);
     let home = capital(w.state(), CHINA);
     *w.player_mut(MOHENJO).unwrap().free_luxuries_mut() = vec![(ids.toys, 1), (ids.jeans, 1)];

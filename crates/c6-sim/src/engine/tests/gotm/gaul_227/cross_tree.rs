@@ -14,8 +14,8 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     let pair = pair();
     let (r, _) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     actions::contact(&mut w, 0);
     let tech = |key| r.techs.iter().find(|d| d.key == key).unwrap().kind;
     let civic = |key| r.civics.iter().find(|d| d.key == key).unwrap().kind;
@@ -247,7 +247,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
 
 #[test]
 fn copied_research_keeps_ownership_votes_and_reverses_discovery_order() {
-    use c6_state::delta::ResearchCompletion::{Civic, Technology};
+    use c6_state::reports::ResearchCompletion::{Civic, Technology};
     let (r, _) = stock_rules();
     let mut s = GameState::new(
         1,
@@ -256,8 +256,8 @@ fn copied_research_keeps_ownership_votes_and_reverses_discovery_order() {
         Board::new(8, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let player = minor(&mut w, CityState::HongKong);
     let civic = |key| r.civics.iter().find(|d| d.key == key).unwrap().kind;
     let global = civic("globalization");

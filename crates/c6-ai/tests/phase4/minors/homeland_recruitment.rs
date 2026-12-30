@@ -47,7 +47,7 @@ fn duel_opening_replays_both_city_states_after_founding() {
         seen.push(p.city_state.unwrap());
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .set_active_player(actor);
         let mut active = Simulator::from_snapshot(state);
         let decision = ai.decide(&active);
@@ -113,8 +113,8 @@ fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
     let order = npc_order(&sim, &mut ai);
     sim.execute(C, order).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_improvement(plot(11), i.plantation);
     w.set_improvement_pillaged(plot(11), true);
     let mut sim = Simulator::from_snapshot(state);
@@ -148,8 +148,8 @@ fn new_patron_returns_exhausted_troops_before_fresh_recruitment() {
     )
     .unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.add_envoys(B, C, 4);
     c6_sim::diplomacy::levy::settle(&mut w);
     let returned = w.state().players().get(C).unwrap().units[0];
@@ -162,7 +162,7 @@ fn new_patron_returns_exhausted_troops_before_fresh_recruitment() {
     assert!(ai.state().seats[C.index()].operations.is_empty());
     replay(&mut sim, &mut ai, C);
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
     w.edit_unit(returned, |u| {
         u.movement = u.movement_start;
@@ -233,15 +233,17 @@ fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
         }
     }
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.remove_unit(builder);
     let replacement = spawn(&mut w, C, i.builder, 10);
     assert_ne!(replacement, builder);
     let mut sim = Simulator::from_snapshot(state);
     assert!(replay(&mut sim, &mut ai, C).is_empty());
     let mut state = sim.snapshot();
-    state.world_mut(&mut log).set_turn(sim.state().turn() + 1);
+    state
+        .world_mut(&mut context)
+        .set_turn(sim.state().turn() + 1);
     let mut sim = Simulator::from_snapshot(state);
     let issued = replay(&mut sim, &mut ai, C);
     assert!(
@@ -280,11 +282,10 @@ fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() 
     assert!(matches!(command, Command::Progression(_)));
     sim.execute(C, command).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let unit = spawn(&mut w, C, i.builder, 9);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     let mut sim = Simulator::from_snapshot(state);
     let issued = replay(&mut sim, &mut ai, C);
     assert_eq!(
@@ -300,7 +301,7 @@ fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() 
         "{issued:?}"
     );
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
     w.edit_unit(unit, |u| {
         u.movement = u.movement_start;
@@ -342,14 +343,13 @@ fn patrol_uses_opening_reach_after_displacement_until_a_declaration_refreshes_it
     sim.execute(C, command).unwrap();
     for war in [false, true] {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.move_unit(unit, plot(16));
         if war {
             w.set_war(A, C, true);
         }
-        let mut rt = SimRuntime::rebuild(w.state());
-        c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+        c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
         let mut sim = Simulator::from_snapshot(state);
         let issued = replay(&mut sim, &mut ai.clone(), C);
         let to = issued
@@ -394,8 +394,8 @@ fn patrol_does_not_admit_a_replacement_mid_draw() {
     );
     sim.execute_decision(C, decision).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.remove_unit(later);
     let replacement = spawn(&mut w, C, i.archer, 13);
     let mut sim = Simulator::from_snapshot(state);

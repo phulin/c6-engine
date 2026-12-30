@@ -2,10 +2,7 @@
 use c6_core::{PlayerId, PlotId, RouteTier};
 use c6_rules::{CityState, Leader};
 use c6_sim::{Command, Simulator, UnitOrder, economy::trade, lifecycle, visibility};
-use c6_state::{
-    DeltaLog,
-    congress::{Resolution, Target},
-};
+use c6_state::congress::{Resolution, Target};
 use c6_view::PlayerView;
 
 #[test]
@@ -19,8 +16,8 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     let r = sim.rules();
     let i = sim.stock_ids();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for owner in [rome, minor] {
         let settler = *w
             .state()
@@ -86,7 +83,7 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
         before.dispatched
     );
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let rail = route.path[1];
     w.set_route(rail, RouteTier::Railroad);
     for damaged in [false, true] {

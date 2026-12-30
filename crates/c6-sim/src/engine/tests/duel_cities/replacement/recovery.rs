@@ -16,11 +16,9 @@ fn district(
     kind: c6_core::DistrictKind,
     plot: PlotId,
 ) -> DistrictId {
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         stock_rules().0,
         w,
-        &rt,
         city,
         ProductionItem::District { kind, plot },
     );
@@ -43,7 +41,8 @@ fn accept(sim: &mut Simulator, to: PlayerId, terms: Terms) {
     let from = sim.state().active_player();
     replay(sim, Command::Deal(Order::Offer { to, terms }));
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new()).set_active_player(to);
+    s.world_mut(&mut crate::SimRuntime::setup())
+        .set_active_player(to);
     *sim = ready(s);
     replay(sim, Command::Deal(Order::Accept { from }));
 }
@@ -52,8 +51,8 @@ fn accept(sim: &mut Simulator, to: PlayerId, terms: Terms) {
 fn returning_a_walled_occupation_restores_each_outer_pool_only_after_damage_is_clamped() {
     let (r, i) = stock_rules();
     let (mut s, city, ring) = grants::settlement();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().plot;
     let fort = district(&mut w, city, i.encampment, ring[0]);
     w.begin_war(ROME, CHINA, WarCause::Formal);
@@ -67,7 +66,7 @@ fn returning_a_walled_occupation_restores_each_outer_pool_only_after_damage_is_c
     // Rome built walls during the occupation. Both sites have just
     // suffered different amounts of shelling when the peace talks start.
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(15);
     economy::create_building(r, &mut w, city, i.ancient_walls);
     w.edit_city(city, |c| {
@@ -83,7 +82,7 @@ fn returning_a_walled_occupation_restores_each_outer_pool_only_after_damage_is_c
         let mut branch = s.clone();
         if steel {
             branch
-                .world_mut(&mut log)
+                .world_mut(&mut context)
                 .player_mut(CHINA)
                 .unwrap()
                 .insert_tech(r.urban_defenses.unwrap().0);
@@ -125,8 +124,8 @@ fn a_gift_evacuation_reserves_the_last_base_and_wakes_the_expelled_guard() {
     let (r, i) = stock_rules();
     let (mut s, city, ring) = grants::settlement();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().plot;
     let field = r
         .districts
@@ -169,8 +168,8 @@ fn a_gift_evacuation_reserves_the_last_base_and_wakes_the_expelled_guard() {
 fn elite_guard_and_tower_pay_the_rebuilt_city_road_only_if_the_attack_succeeds() {
     let (r, i) = stock_rules();
     let (mut s, city, ring) = grants::settlement();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().plot;
     w.set_active_player(ROME);
     w.begin_war(ROME, CHINA, WarCause::Formal);
@@ -201,7 +200,7 @@ fn elite_guard_and_tower_pay_the_rebuilt_city_road_only_if_the_attack_succeeds()
     );
     for won in [false, true] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut log)
+        s.world_mut(&mut context)
             .edit_city(city, |c| c.hp = if won { 1 } else { c.max_hp });
         let mut branch = ready(s);
         replay(&mut branch, attack(guard, center));
@@ -238,8 +237,8 @@ fn elite_guard_and_tower_pay_the_rebuilt_city_road_only_if_the_attack_succeeds()
 fn a_fatal_assault_leaves_the_tower_in_place_with_its_movement() {
     let (r, i) = stock_rules();
     let (mut s, city, ring) = grants::settlement();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().plot;
     w.set_active_player(ROME);
     w.begin_war(ROME, CHINA, WarCause::Formal);

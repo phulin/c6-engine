@@ -1,5 +1,10 @@
-use crate::engine::{CommandError, GameEvent, Simulator};
-use crate::{CaptureDisposition, economy, lifecycle, progression};
+use crate::engine::dispatch::Dispatch;
+use crate::engine::{CommandError, GameEvent};
+use crate::{
+    CaptureDisposition,
+    economy::{self, Currency},
+    lifecycle,
+};
 use c6_core::{CityId, PlayerId, PlotId, UnitKind};
 use c6_state::{CitizenFocus, ConstructionRequest, ProductionItem, ProductionOrder};
 use serde::{Deserialize, Serialize};
@@ -76,58 +81,30 @@ pub enum CityOrder {
     },
 }
 
-pub(in crate::engine) enum Plan {
-    NameCity(CityId, String),
-    EditQueue {
-        city: CityId,
-        from: usize,
-        to: Option<usize>,
-    },
-    ResolveCapture(CityId, CaptureDisposition),
-    PurchaseFaith {
-        city: CityId,
-        item: ProductionItem,
-        cost: i64,
-    },
-    SetProduction {
-        city: CityId,
-        order: ProductionOrder,
-        request: Option<ConstructionRequest>,
-        append: bool,
-    },
-    PurchasePlot {
-        city: CityId,
-        plot: PlotId,
-        cost: i64,
-    },
-    PurchaseGold {
-        city: CityId,
-        item: ProductionItem,
-        cost: i64,
-    },
-    SetCitizenFocus {
-        city: CityId,
-        focus: CitizenFocus,
-    },
-    ManageCitizen {
-        city: CityId,
-        plot: PlotId,
-        locked: u8,
-    },
-    SwapTileOwner(economy::citizens::PlotSwap),
-}
-
-impl Simulator {
-    pub(in crate::engine) fn prepare_city(
-        &self,
+impl Dispatch<'_> {
+    pub(in crate::engine) fn city(
+        self,
         actor: PlayerId,
         command: &CityOrder,
-        player: &c6_state::Player,
-    ) -> Result<Plan, CommandError> {
-        match command {
-            CityOrder::NameCity { city, name } => {
-                if !player.cities.contains(city) {
-                    return Err(CommandError::Rule("cannot name this city".into()));
+    ) -> Result<(), CommandError> {
+        let sim = self.sim();
+        let (r, s) = (sim.rules(), &sim.state);
+        let player = s
+            .players()
+            .get(actor)
+            .ok_or(CommandError::PlayerEliminated)?;
+
+        let owned = |id| -> Result<_, CommandError> {
+            let c = s.cities().get(id).ok_or("unknown city")?;
+            if c.owner != actor {
+                return Err("city not owned".into());
+            }
+            Ok(c)
+        };
+        let (c, item, append, request) = match *command {
+            CityOrder::NameCity { city, ref name } => {
+                if !player.cities.contains(&city) {
+                    return Err("cannot name this city".into());
                 }
                 // NameCity checks the entire owner's list, including the
                 // selected city, restarting from the base name on each hit.
@@ -136,89 +113,54 @@ impl Simulator {
                 while player
                     .cities
                     .iter()
-                    .filter_map(|&id| self.state.cities().get(id))
+                    .filter_map(|&id| s.cities().get(id))
                     .any(|c| c.name == candidate)
                 {
                     suffix += 1;
                     candidate = format!("{name} {suffix}");
                 }
-                Ok(Plan::NameCity(*city, candidate))
+                return self.edit(|_, w, _| w.edit_city(city, |c| c.name = candidate));
             }
             CityOrder::ResolveCapture { city, disposition } => {
-                lifecycle::ownership::validate_disposition(&self.state, actor, *city, *disposition)
-                    .map_err(|m| CommandError::Rule(m.into()))?;
-                Ok(Plan::ResolveCapture(*city, *disposition))
+                lifecycle::ownership::validate_disposition(s, actor, city, disposition)?;
+                return self.edit(|r, w, events| {
+                    lifecycle::ownership::resolve(r, w, city, disposition);
+                    events.push(GameEvent::CaptureResolved {
+                        city,
+                        disposition,
+                        owner: w.state().cities().get(city).map(|c| c.owner),
+                    });
+                });
+            }
+            CityOrder::PurchaseGold { city, item } => {
+                return self.purchase(actor, city, item, Currency::Gold);
             }
             CityOrder::PurchaseDistrictFaith { city, kind, plot } => {
-                let cost = economy::faith_district_cost(
-                    &self.rules,
-                    &self.state,
+                return self.purchase(
                     actor,
-                    *city,
-                    *kind,
-                    *plot,
-                )
-                .ok_or_else(|| {
-                    CommandError::Rule("district cannot be purchased with faith".into())
-                })?;
-                if player.faith < cost {
-                    return Err(CommandError::Rule("insufficient faith".into()));
-                }
-                Ok(Plan::PurchaseFaith {
-                    city: *city,
-                    item: ProductionItem::District {
-                        kind: *kind,
-                        plot: *plot,
-                    },
-                    cost,
-                })
+                    city,
+                    ProductionItem::District { kind, plot },
+                    Currency::Faith,
+                );
             }
             CityOrder::PurchaseBuildingFaith { city, building } => {
-                let cost = progression::religion::benefits::building_cost(
-                    &self.rules,
-                    &self.state,
+                return self.purchase(
                     actor,
-                    *city,
-                    *building,
-                )
-                .map_err(|m| CommandError::Rule(m.into()))?;
-                if player.faith < cost {
-                    return Err(CommandError::Rule("insufficient faith".into()));
-                }
-                Ok(Plan::PurchaseFaith {
-                    city: *city,
-                    item: ProductionItem::Building(*building),
-                    cost,
-                })
+                    city,
+                    ProductionItem::Building(building),
+                    Currency::Faith,
+                );
             }
-            CityOrder::PurchaseFaith { city, unit }
-            | CityOrder::PurchaseFormationFaith { city, unit, .. } => {
-                let item = if let CityOrder::PurchaseFormationFaith { rank, .. } = command {
-                    ProductionItem::Formation {
-                        kind: *unit,
-                        rank: *rank,
-                    }
-                } else {
-                    ProductionItem::Unit(*unit)
-                };
-                let c = self
-                    .state
-                    .cities()
-                    .get(*city)
-                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
-                if c.owner != actor {
-                    return Err(CommandError::Rule("city not owned".into()));
-                }
-                let cost = economy::faith_order_cost(&self.rules, &self.state, *city, item)
-                    .map_err(|m| CommandError::Rule(m.into()))?;
-                if player.faith < cost {
-                    return Err(CommandError::Rule("insufficient faith".into()));
-                }
-                Ok(Plan::PurchaseFaith {
-                    city: *city,
-                    item,
-                    cost,
-                })
+            CityOrder::PurchaseFaith { city, unit } => {
+                return self.purchase(actor, city, ProductionItem::Unit(unit), Currency::Faith);
+            }
+            CityOrder::PurchaseFormationFaith { city, unit, rank } => {
+                return self.purchase(
+                    actor,
+                    city,
+                    ProductionItem::Formation { kind: unit, rank },
+                    Currency::Faith,
+                );
             }
             CityOrder::MoveProduction { city, from, .. }
             | CityOrder::CancelProduction { city, index: from } => {
@@ -227,285 +169,156 @@ impl Simulator {
                 } else {
                     None
                 };
-                let c = self
-                    .state
-                    .cities()
-                    .get(*city)
-                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
+                let c = s.cities().get(city).ok_or("unknown city")?;
                 if c.owner != actor
-                    || *from >= c.queue.len()
+                    || from >= c.queue.len()
                     || to.is_some_and(|i| i >= c.queue.len())
                 {
-                    return Err(CommandError::Rule("invalid production queue edit".into()));
+                    return Err("invalid production queue edit".into());
                 }
                 if let Some(0) = to
                     && !c
                         .construction_requests
                         .iter()
-                        .any(|req| req.matches(c.queue[*from].item))
+                        .any(|req| req.matches(c.queue[from].item))
                 {
-                    economy::can_produce(&self.rules, &self.state, *city, c.queue[*from].item)
-                        .map_err(|m| CommandError::Rule(m.into()))?;
+                    economy::can_produce(r, s, city, c.queue[from].item)?;
                 }
-                Ok(Plan::EditQueue {
-                    city: *city,
-                    from: *from,
-                    to,
-                })
-            }
-            CityOrder::QueueProduction { city, .. }
-            | CityOrder::SetProduction { city, .. }
-            | CityOrder::Construct { city, .. } => {
-                let c = self
-                    .state
-                    .cities()
-                    .get(*city)
-                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
-                if c.owner != actor {
-                    return Err(CommandError::Rule("city not owned".into()));
-                }
-                let (item, append, request) = match *command {
-                    CityOrder::Construct {
-                        request, append, ..
-                    } => {
-                        let item =
-                            economy::construction_target(&self.rules, &self.state, *city, request)
-                                .map_err(|m| CommandError::Rule(m.into()))?;
-                        (item, append, Some(request))
+                return self.edit(|r, w, _| {
+                    let changes_front = (from == 0 || to == Some(0)) && to != Some(from);
+                    if changes_front {
+                        economy::stockpile::remove_front(r, w, city);
                     }
-                    CityOrder::SetProduction { item, .. }
-                    | CityOrder::QueueProduction { item, .. } => {
-                        economy::can_produce(&self.rules, &self.state, *city, item)
-                            .map_err(|m| CommandError::Rule(m.into()))?;
-                        (
-                            item,
-                            matches!(command, CityOrder::QueueProduction { .. }),
-                            None,
-                        )
+                    if to.is_none() {
+                        let order = w.state().cities().get(city).unwrap().queue[from];
+                        economy::queue::suspend(w, city, order);
                     }
-                    _ => unreachable!(),
-                };
-                let cost =
-                    economy::city_production_cost_hundredths(&self.rules, &self.state, c, item);
-                if !matches!(
-                    item,
-                    ProductionItem::Unit(_)
-                        | ProductionItem::Formation { .. }
-                        | ProductionItem::Project(_)
-                ) && c
-                    .queue
-                    .iter()
-                    .skip(usize::from(!append))
-                    .any(|o| match (o.item, item) {
-                        (
-                            ProductionItem::Wonder { kind: a, .. },
-                            ProductionItem::Wonder { kind: b, .. },
-                        ) => a == b,
-                        _ => o.item == item,
-                    })
-                {
-                    return Err(CommandError::Rule("already queued".into()));
-                }
-                Ok(Plan::SetProduction {
-                    city: *city,
-                    append,
-                    request,
-                    order: ProductionOrder {
-                        item,
-                        progress: 0,
-                        fraction: 0,
-                        cost,
-                    },
-                })
-            }
-            CityOrder::PurchasePlot { city, plot } => {
-                let cost =
-                    economy::plot_purchase_cost(&self.rules, &self.state, actor, *city, *plot)
-                        .ok_or_else(|| CommandError::Rule("plot cannot be purchased".into()))?;
-                if player.gold < cost {
-                    return Err(CommandError::Rule("insufficient gold".into()));
-                }
-                // CanStart needs at least one offer on the purchasing city's
-                // own border. Start can then target a sister city's border.
-                if economy::purchasable_plots(&self.rules, &self.state, actor, *city)
-                    .next()
-                    .is_none()
-                {
-                    return Err(CommandError::Rule("city has no purchasable plots".into()));
-                }
-                Ok(Plan::PurchasePlot {
-                    city: *city,
-                    plot: *plot,
-                    cost,
-                })
-            }
-            CityOrder::PurchaseGold { city, item } => {
-                let c = self
-                    .state
-                    .cities()
-                    .get(*city)
-                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
-                if c.owner != actor {
-                    return Err(CommandError::Rule("city not owned".into()));
-                }
-                economy::can_produce(&self.rules, &self.state, *city, *item)
-                    .map_err(|m| CommandError::Rule(m.into()))?;
-                let cost =
-                    economy::gold_purchase_cost_hundredths(&self.rules, &self.state, *city, *item)
-                        .ok_or_else(|| {
-                            CommandError::Rule("item cannot be purchased with gold".into())
-                        })?;
-                if player.gold < cost {
-                    return Err(CommandError::Rule("insufficient gold".into()));
-                }
-                Ok(Plan::PurchaseGold {
-                    city: *city,
-                    item: *item,
-                    cost,
-                })
-            }
-            CityOrder::SwapTileOwner { city, plot } => {
-                economy::citizens::swap(&self.rules, &self.state, actor, *city, *plot)
-                    .map(Plan::SwapTileOwner)
-                    .ok_or_else(|| CommandError::Rule("cannot swap tile owner".into()))
-            }
-            CityOrder::ManageCitizen { city, plot } => {
-                economy::citizens::next_lock(&self.rules, &self.state, actor, *city, *plot)
-                    .map(|locked| Plan::ManageCitizen {
-                        city: *city,
-                        plot: *plot,
-                        locked,
-                    })
-                    .ok_or_else(|| CommandError::Rule("cannot assign citizen to plot".into()))
-            }
-            CityOrder::SetCitizenFocus { city, focus } => {
-                let c = self
-                    .state
-                    .cities()
-                    .get(*city)
-                    .ok_or_else(|| CommandError::Rule("unknown city".into()))?;
-                if c.owner != actor {
-                    return Err(CommandError::Rule("city not owned".into()));
-                }
-                Ok(Plan::SetCitizenFocus {
-                    city: *city,
-                    focus: *focus,
-                })
-            }
-        }
-    }
-
-    pub(in crate::engine) fn apply_city(
-        &mut self,
-        actor: PlayerId,
-        plan: Plan,
-        events: &mut Vec<GameEvent>,
-    ) {
-        match plan {
-            Plan::NameCity(city, name) => self
-                .state
-                .world_mut(&mut self.deltas)
-                .edit_city(city, |c| c.name = name),
-            Plan::ResolveCapture(city, disposition) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                lifecycle::ownership::resolve(&self.rules, &mut world, city, disposition);
-                events.push(GameEvent::CaptureResolved {
-                    city,
-                    disposition,
-                    owner: self.state.cities().get(city).map(|c| c.owner),
+                    w.edit_city(city, |c| {
+                        let order = c.queue.remove(from);
+                        if let Some(index) = to {
+                            c.queue.insert(index, order);
+                        }
+                    });
+                    if changes_front {
+                        economy::queue::activate_front(r, w, city);
+                    }
                 });
             }
-            Plan::PurchaseFaith { city, item, cost } => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                economy::purchases::purchase_with_payment(
-                    &self.rules,
-                    &mut world,
-                    &self.runtime,
-                    city,
-                    item,
-                    |w| {
-                        w.player_mut(actor).unwrap().change_faith(-cost);
-                    },
-                );
-                events.push(GameEvent::ProductionCompleted { city, item });
-            }
-            Plan::SetProduction {
+            CityOrder::Construct {
                 city,
-                order,
                 request,
                 append,
             } => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                economy::queue::place_request(
-                    &self.rules,
-                    &mut world,
-                    city,
-                    order,
-                    append,
-                    request,
-                );
+                let c = owned(city)?;
+                let item = economy::construction_target(r, s, city, request)?;
+                (c, item, append, Some(request))
             }
-            Plan::EditQueue { city, from, to } => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                let changes_front = (from == 0 || to == Some(0)) && to != Some(from);
-                if changes_front {
-                    economy::stockpile::remove_front(&self.rules, &mut world, city);
+            CityOrder::SetProduction { city, item } | CityOrder::QueueProduction { city, item } => {
+                let c = owned(city)?;
+                economy::can_produce(r, s, city, item)?;
+                (
+                    c,
+                    item,
+                    matches!(command, CityOrder::QueueProduction { .. }),
+                    None,
+                )
+            }
+            CityOrder::PurchasePlot { city, plot } => {
+                let cost = economy::plot_purchase_cost(r, s, actor, city, plot)
+                    .ok_or("plot cannot be purchased")?;
+                if player.gold < cost {
+                    return Err("insufficient gold".into());
                 }
-                if to.is_none()
-                    && let Some(order) = world
-                        .state()
-                        .cities()
-                        .get(city)
-                        .and_then(|c| c.queue.get(from))
-                        .copied()
+                // CanStart needs at least one offer on the purchasing city's
+                // own border. Start can then target a sister city's border.
+                if economy::purchasable_plots(r, s, actor, city)
+                    .next()
+                    .is_none()
                 {
-                    economy::queue::suspend(&mut world, city, order);
+                    return Err("city has no purchasable plots".into());
                 }
-                world.edit_city(city, |c| {
-                    let order = c.queue.remove(from);
-                    if let Some(index) = to {
-                        c.queue.insert(index, order);
-                    }
+                return self.edit(|r, w, _| {
+                    economy::purchase_plot(r, w, city, plot, cost);
                 });
-                if changes_front {
-                    economy::queue::activate_front(&self.rules, &mut world, city);
-                }
             }
-            Plan::PurchasePlot { city, plot, cost } => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                economy::purchase_plot(&self.rules, &mut world, city, plot, cost);
+            CityOrder::SwapTileOwner { city, plot } => {
+                let swap = economy::citizens::swap(r, s, actor, city, plot)
+                    .ok_or("cannot swap tile owner")?;
+                return self.edit(|r, w, _| swap.apply(r, w));
             }
-            Plan::PurchaseGold { city, item, cost } => {
-                {
-                    let mut world = self.state.world_mut(&mut self.deltas);
-                    economy::purchases::purchase_with_payment(
-                        &self.rules,
-                        &mut world,
-                        &self.runtime,
-                        city,
-                        item,
-                        |w| {
-                            w.player_mut(actor).unwrap().change_gold(-cost);
-                        },
-                    );
-                }
-                events.push(GameEvent::ProductionCompleted { city, item });
+            CityOrder::ManageCitizen { city, plot } => {
+                let locked = economy::citizens::next_lock(r, s, actor, city, plot)
+                    .ok_or("cannot assign citizen to plot")?;
+                return self.edit(|r, w, _| economy::citizens::lock(r, w, city, plot, locked));
             }
-            Plan::SwapTileOwner(swap) => {
-                swap.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas))
+            CityOrder::SetCitizenFocus { city, focus } => {
+                owned(city)?;
+                return self.edit(|r, w, _| {
+                    w.edit_city(city, |c| c.citizen_focus = focus);
+                    economy::reassign_citizens(r, w, city);
+                });
             }
-            Plan::ManageCitizen { city, plot, locked } => economy::citizens::lock(
-                &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
-                city,
-                plot,
-                locked,
-            ),
-            Plan::SetCitizenFocus { city, focus } => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                world.edit_city(city, |c| c.citizen_focus = focus);
-                economy::reassign_citizens(&self.rules, &mut world, city);
-            }
+        };
+
+        let city = c.id;
+        let cost = economy::city_production_cost_hundredths(r, s, c, item);
+        if !matches!(
+            item,
+            ProductionItem::Unit(_) | ProductionItem::Formation { .. } | ProductionItem::Project(_)
+        ) && c
+            .queue
+            .iter()
+            .skip(usize::from(!append))
+            .any(|o| match (o.item, item) {
+                (
+                    ProductionItem::Wonder { kind: a, .. },
+                    ProductionItem::Wonder { kind: b, .. },
+                ) => a == b,
+                _ => o.item == item,
+            })
+        {
+            return Err("already queued".into());
         }
+        self.edit(|r, w, _| {
+            let order = ProductionOrder {
+                item,
+                progress: 0,
+                fraction: 0,
+                cost,
+            };
+
+            economy::queue::place_request(r, w, city, order, append, request);
+        })
+    }
+    fn purchase(
+        self,
+        actor: PlayerId,
+        city: CityId,
+        item: ProductionItem,
+        currency: Currency,
+    ) -> Result<(), CommandError> {
+        let sim = self.sim();
+        let player = sim
+            .state
+            .players()
+            .get(actor)
+            .ok_or(CommandError::PlayerEliminated)?;
+        let cost = currency.quote(&sim.rules, &sim.state, actor, city, item)?;
+
+        match currency {
+            Currency::Gold if player.gold < cost => return Err("insufficient gold".into()),
+            Currency::Faith if player.faith < cost => return Err("insufficient faith".into()),
+            _ => {}
+        }
+        self.edit(|r, w, events| {
+            economy::purchases::purchase_with_payment(r, w, city, item, |w| {
+                let mut player = w.player_mut(actor).unwrap();
+                match currency {
+                    Currency::Faith => player.change_faith(-cost),
+                    Currency::Gold => player.change_gold(-cost),
+                }
+            });
+            events.push(GameEvent::ProductionCompleted { city, item });
+        })
     }
 }

@@ -1,6 +1,7 @@
 //! Homeland gets the units left after tactical recruitment.
 //! Its safety pass plans against a single influence map before moving anyone.
 use super::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use c6_state::PlayerKind;
 
 pub(super) fn tactical(v: &PlayerView<'_>, u: &Unit) -> bool {
@@ -207,7 +208,7 @@ impl MinorSeat {
             };
             let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
             let cmd = q
-                .ordered_route(unit, to)
+                .ordered(unit, to, MovePolicy::MOVE, None)
                 .and_then(|path| movement(v, u, path));
             *scratch = q.into_scratch(None);
             if let Some(cmd) = cmd {

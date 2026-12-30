@@ -6,10 +6,11 @@ mod rift;
 mod stamp;
 mod volcanoes;
 use super::{MapOptions, MapScript, landscape::neighbors};
+use crate::WorldMut;
 use Relief::*;
 use c6_core::{EntityId, PlotId, StockRng};
 use c6_rules::Terrain;
-use c6_state::{Board, WorldMut};
+use c6_state::Board;
 use fractal::{Edge, Fractal};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

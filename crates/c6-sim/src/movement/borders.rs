@@ -1,10 +1,11 @@
 //! Directional territory access and XP2 forced relocations.
 use super::placement;
 mod expulsion;
+use crate::WorldMut;
 use crate::modifiers::{EvalContext, has_flag};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, RuleFlag, UnitDef};
-use c6_state::{GameState, PlayerKind, WorldMut};
+use c6_state::{GameState, PlayerKind};
 pub(crate) use expulsion::{annexed, center, submerging, transferred};
 
 #[derive(Clone, Copy, PartialEq, Eq)]

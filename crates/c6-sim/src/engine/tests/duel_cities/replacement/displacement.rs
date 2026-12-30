@@ -17,8 +17,8 @@ use c6_state::{
 fn liberation_checks_the_center_before_the_forts_return_then_honors_open_borders() {
     let (r, i) = stock_rules();
     let (mut s, city, ring) = settlement();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().plot;
     let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
     let from = ring
@@ -35,7 +35,7 @@ fn liberation_checks_the_center_before_the_forts_return_then_honors_open_borders
         .find(|(_, u)| u.plot == center && u.owner == ROME)
         .unwrap()
         .0;
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     for &p in &ring {
         w.set_improvement(p, i.fort);
     }
@@ -45,7 +45,7 @@ fn liberation_checks_the_center_before_the_forts_return_then_honors_open_borders
     for open in [true, false] {
         let mut state = s.clone();
         state
-            .world_mut(&mut log)
+            .world_mut(&mut context)
             .set_open_borders(CHINA, ROME, open);
         let mut sim = ready(state);
         replay(&mut sim, decide(city, CaptureDisposition::Liberate));
@@ -67,15 +67,13 @@ fn liberation_checks_the_center_before_the_forts_return_then_honors_open_borders
 fn free_guards_skip_wonder_districts_and_a_linked_garrison_leaves_the_restored_encampment() {
     let (r, i) = stock_rules();
     let (mut s, city, ring) = settlement();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.complete_wonder(i.pyramids, city, ring[0]);
     w.complete_wonder(i.oracle, city, ring[1]);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.encampment,
@@ -107,14 +105,14 @@ fn free_guards_skip_wonder_districts_and_a_linked_garrison_leaves_the_restored_e
 fn peace_return_rechecks_the_whole_purchase_including_an_embarked_escort_and_patrol() {
     let (r, i) = stock_rules();
     let (mut s, city, ring) = settlement();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.begin_war(ROME, CHINA, WarCause::Formal);
     visibility::survey_world(r, &mut w, ROME);
     let mut sim = assault(s, city, ring[3], ROME);
     replay(&mut sim, decide(city, CaptureDisposition::Keep));
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(15);
     w.player_mut(ROME)
         .unwrap()
@@ -135,7 +133,7 @@ fn peace_return_rechecks_the_whole_purchase_including_an_embarked_escort_and_pat
     terms.peace.as_mut().unwrap()[0].settlement = CitySettlement::Return;
     replay(&mut sim, Command::Deal(Order::Offer { to: CHINA, terms }));
     let mut s = sim.snapshot();
-    s.world_mut(&mut log).set_active_player(CHINA);
+    s.world_mut(&mut context).set_active_player(CHINA);
     let mut sim = ready(s);
     replay(&mut sim, Command::Deal(Order::Accept { from: ROME }));
     let s = sim.state();
@@ -158,15 +156,13 @@ fn revolt_displaces_combatants_before_restoring_forts_but_leaves_legal_civilians
  {
     let (r, i) = stock_rules();
     let (mut s, city, ring) = settlement();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().plot;
     let camp = ring[0];
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.encampment,

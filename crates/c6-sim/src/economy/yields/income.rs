@@ -1,4 +1,5 @@
 //! City and empire attributes use the same 256 ticks per point.
+use c6_core::Q8;
 use c6_core::Yields;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -10,7 +11,7 @@ pub struct IncomeQ8 {
 }
 
 pub(super) fn ticks(n: i32) -> i64 {
-    i64::from(n) * 256 / 100
+    Q8::from_hundredths(i64::from(n)).0
 }
 
 /// GameAttribute adds the signed percentage change to the original
@@ -35,15 +36,15 @@ impl IncomeQ8 {
     }
     pub(super) fn hundredths(self, other: Yields) -> Yields {
         Yields {
-            gold: (self.gold * 100 / 256) as i32,
-            faith: (self.faith * 100 / 256) as i32,
+            gold: (Q8(self.gold).trunc_hundredths()) as i32,
+            faith: (Q8(self.faith).trunc_hundredths()) as i32,
             ..self.research_with(other)
         }
     }
     fn research_with(self, other: Yields) -> Yields {
         Yields {
-            science: (self.science * 100 / 256) as i32,
-            culture: (self.culture * 100 / 256) as i32,
+            science: (Q8(self.science).trunc_hundredths()) as i32,
+            culture: (Q8(self.culture).trunc_hundredths()) as i32,
             ..other
         }
     }

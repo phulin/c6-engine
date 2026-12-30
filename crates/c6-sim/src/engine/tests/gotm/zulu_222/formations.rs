@@ -16,8 +16,8 @@ fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
             Board::new(10, 8, false, Terrain::Grassland),
             r.wonders.len(),
         );
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let [actor, minor] = [PlayerKind::Major, PlayerKind::CityState].map(|kind| {
             w.add_player(Player::new(
                 PlayerId::NONE,
@@ -59,6 +59,9 @@ fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
                 crate::world::spawn_unit(r, &mut w, minor, i.spearman, PlotId::new(plot), None);
             w.edit_unit(unit, |u| u.formation = rank);
         }
+        let mut live = SimRuntime::live(&s, r.clone());
+        let mut w = s.world_mut(&mut live);
+        crate::visibility::refresh_all(r, &mut w);
         let score = |s: &GameState| s.players().get(actor).unwrap().ages.era_score;
         let before = score(w.state());
         let price = levy::prepare(r, w.state(), actor, minor).unwrap();
@@ -80,7 +83,7 @@ fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
         let unit = levy::contract(w.state(), actor, minor).unwrap().units[0];
         let encoded = serde_json::to_vec(w.state()).unwrap();
         let mut restored: GameState = serde_json::from_slice(&encoded).unwrap();
-        let mut changes = DeltaLog::new();
+        let mut changes = crate::SimRuntime::setup();
         let mut w = restored.world_mut(&mut changes);
         w.edit_unit(unit, |u| u.movement = u.movement_start);
         let order = economy::actions::prepare_upgrade(r, w.state(), actor, unit).unwrap();
@@ -185,8 +188,8 @@ fn gotm_222_trained_weapon_peaks() {
     let (r, _) = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut matches = Vec::new();
     let mut plot = pair["cities"].as_array().unwrap().iter();
     // Vary rank independently for each recorded siege type. Positions
@@ -235,8 +238,8 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let (r, _) = stock_rules();
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut battles = Vec::new();
     for m in moments
         .as_array()
@@ -268,7 +271,7 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
         .unwrap()
         .kind;
     let mut control = w.state().clone();
-    let mut changes = DeltaLog::new();
+    let mut changes = crate::SimRuntime::setup();
     let mut c = control.world_mut(&mut changes);
     let id = crate::world::spawn_unit(
         r,
@@ -392,8 +395,8 @@ fn gotm_222_opening_military_snapshot() {
     let (r, _) = stock_rules();
     let mut s = opening(&pair, Leader::Shaka);
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for row in saved["units"].as_array().unwrap() {
         let kind = r.units.iter().find(|d| row["kind"] == d.key).unwrap().kind;
         let at = PlotId::new(num(&row["plot"]));
@@ -430,8 +433,8 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
     let mut state = load_map(&pair, "end", Leader::Shaka);
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let center = PlotId::new(2602);
     let city = crate::lifecycle::apply_found_city(
         r,
@@ -554,7 +557,7 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
     // Grant an unrelated technology in an independent control. The
     // increased allowances already exist at these saved positions.
     let mut research = sim.snapshot();
-    let mut w = research.world_mut(&mut log);
+    let mut w = research.world_mut(&mut context);
     crate::progression::grant_technology(r, &mut w, actor, i.mining);
     for (id, points) in [(gun, 3), (convoy, 5), (balloon, 2)] {
         let u = w.state().units().get(id).unwrap();
@@ -566,7 +569,7 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
     // link before Logistics increases the maximum, and vary the issuer.
     for (rank, result) in [(Single, Corps), (Corps, Army)] {
         let mut branch = sim.snapshot();
-        let mut w = branch.world_mut(&mut log);
+        let mut w = branch.world_mut(&mut context);
         let unlock = r
             .leader(Some(Leader::Shaka))
             .unwrap()
@@ -649,8 +652,8 @@ fn gotm_222_cavalry_replacement_movement() {
     let mut state = load_map(&pair, "end", Leader::Shaka);
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
         r,
         i,

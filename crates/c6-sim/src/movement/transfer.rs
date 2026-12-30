@@ -1,9 +1,10 @@
 //! City transfers use placement rules independently of the movement graph.
 use super::{MoveError, infrastructure};
+use crate::WorldMut;
 use crate::{SimRuntime, economy, visibility};
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitDef};
-use c6_state::{GameState, Unit, WorldMut};
+use c6_state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Transfer {

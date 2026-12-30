@@ -164,63 +164,51 @@ impl<'a> SpatialQueries<'a> {
         self.state.units().get(id).filter(|u| u.owner == self.actor)
     }
 
-    fn search(&mut self, u: &Unit, goal: Option<PlotId>, turns: Option<u32>) -> bool {
-        self.search_prepared(u, goal, turns, None)
-    }
-    fn search_prepared(
-        &mut self,
-        u: &Unit,
-        goal: Option<PlotId>,
-        turns: Option<u32>,
-        start: Option<&mut search::Start>,
-    ) -> bool {
-        let key = turns.map(|n| (u.id, n));
-        if key.is_some() && key == self.last_reach {
-            return true;
-        }
+    fn invalidate_paths(&mut self) {
+        self.indexed_reach = false;
         self.last_reach = None;
         self.last_path = None;
-        let view = NavView::Observed(self.actor);
+    }
+
+    fn run<const SINGLE: bool>(
+        &mut self,
+        u: &Unit,
+        target: Target<'_>,
+        start: Option<&mut search::Start>,
+    ) -> bool {
+        self.invalidate_paths();
+        search::run::<SINGLE>(
+            self.rules,
+            self.state,
+            self.runtime,
+            &mut self.scratch.nav,
+            &mut self.scratch.paths,
+            u,
+            NavView::Observed(self.actor),
+            target,
+            usize::MAX,
+            start,
+        )
+    }
+
+    fn search_reach(&mut self, u: &Unit, turns: u32, start: Option<&mut search::Start>) -> bool {
+        let key = Some((u.id, turns));
+        if self.last_reach == key {
+            return true;
+        }
         let ok = match turns {
-            Some(1) => search::run_prepared::<true>(
-                self.rules,
-                self.state,
-                self.runtime,
-                &mut self.scratch.nav,
-                &mut self.scratch.paths,
-                u,
-                view,
-                Target::Reach(1),
-                usize::MAX,
-                start,
-            ),
-            Some(2) | None => search::run_prepared::<false>(
-                self.rules,
-                self.state,
-                self.runtime,
-                &mut self.scratch.nav,
-                &mut self.scratch.paths,
-                u,
-                view,
-                match (goal, turns) {
-                    (Some(g), _) => Target::Plot(g),
-                    (_, Some(n)) => Target::Reach(n),
-                    _ => Target::Frontier(&mut self.scratch.frontiers),
-                },
-                usize::MAX,
-                start,
-            ),
-            _ => false,
+            1 => self.run::<true>(u, Target::Reach(1), start),
+            2 => self.run::<false>(u, Target::Reach(2), start),
+            _ => {
+                self.invalidate_paths();
+                false
+            }
         };
         if ok {
             self.last_reach = key;
-            if key.is_none() {
-                self.last_path = Some(u.id);
-            }
         }
         ok
     }
-
     /// Planning::CanReach with a nonzero radius and movesRemain=true.
     /// Spending the entire pool on a minimum move never qualifies.
     pub fn can_reach_ring_with_moves(&mut self, id: UnitId, goal: PlotId, radius: u32) -> bool {
@@ -242,7 +230,7 @@ impl<'a> SpatialQueries<'a> {
         {
             return false;
         }
-        self.search(u, None, Some(1))
+        self.search_reach(u, 1, None)
             && self.scratch.paths.results.iter().any(|a| {
                 a.can_stop
                     && a.unit_remaining.is_some_and(|mp| !mp.is_zero())
@@ -303,15 +291,13 @@ impl<'a> SpatialQueries<'a> {
         let Some(u) = self.own(unit) else {
             return &[];
         };
-        self.open_reach(u, turns, None);
+        self.indexed_reach = self.search_reach(u, turns.into(), None);
         if !self.indexed_reach {
             return &[];
         }
         &self.scratch.paths.results
     }
-    fn open_reach(&mut self, u: &Unit, turns: u8, start: Option<&mut search::Start>) {
-        self.indexed_reach = self.search_prepared(u, None, Some(turns.into()), start);
-    }
+
     /// Extract a stop from the last reach, frontier or route without a second
     /// search. Returns None if the stop was not part of that unit's query.
     pub fn take_path_to(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
@@ -351,14 +337,11 @@ impl<'a> SpatialQueries<'a> {
 
     pub fn route(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
         self.indexed_reach = false;
-        let u = self.own(unit)?;
         if self.scratch.paths.ruled_out(unit, goal) {
             return None;
         }
-        self.search(u, Some(goal), None)
-            .then_some(&self.scratch.paths.results)
+        self.route_with_policy(unit, Target::Plot(goal))
     }
-
     /// Try a previous route suffix, excluding the unit's current tile.
     /// A missing goal means the nearest frontier. Reuse only if the live
     /// edges attain a lower bound for every eligible destination.
@@ -417,20 +400,14 @@ impl<'a> SpatialQueries<'a> {
         }
         self.last_reach = None;
         self.last_path = None;
-        search::run::<false>(
-            self.rules,
-            self.state,
-            self.runtime,
-            &mut self.scratch.nav,
-            &mut self.scratch.paths,
+        self.run::<false>(
             u,
-            NavView::Observed(self.actor),
             Target::Candidate {
                 end,
                 path: hint,
                 frontier: goal.is_none(),
             },
-            usize::MAX,
+            None,
         )
     }
 
@@ -468,7 +445,7 @@ impl<'a> SpatialQueries<'a> {
         }
         // Dial pops the same turn-zero stops in remaining-MP and insertion
         // order. Keep the completed reach available for the caller's fallback.
-        if self.search(u, None, Some(1))
+        if self.search_reach(u, 1, None)
             && let Some(boundary) = self.scratch.frontiers.boundary(geom, seen)
             && let Some(a) = self
                 .scratch
@@ -484,7 +461,20 @@ impl<'a> SpatialQueries<'a> {
         }
         let reach = self.last_reach;
         let generation = self.scratch.paths.generation;
-        if self.search(u, None, None) {
+        self.last_reach = None;
+        if search::run::<false>(
+            self.rules,
+            self.state,
+            self.runtime,
+            &mut self.scratch.nav,
+            &mut self.scratch.paths,
+            u,
+            NavView::Observed(self.actor),
+            Target::Frontier(&mut self.scratch.frontiers),
+            usize::MAX,
+            None,
+        ) {
+            self.last_path = Some(unit);
             return Some(&self.scratch.paths.results);
         }
         if self.scratch.paths.generation == generation {
@@ -628,7 +618,7 @@ impl<'a> SpatialQueries<'a> {
             .players()
             .get(self.actor)
             .is_some_and(|p| p.visible.contains(target.index()))
-            || !self.search(u, None, Some(turns.into()))
+            || !self.search_reach(u, turns.into(), None)
         {
             return;
         }

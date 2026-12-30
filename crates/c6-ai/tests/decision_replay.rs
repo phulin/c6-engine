@@ -5,7 +5,7 @@ use c6_ai::{
 use c6_core::{PlayerId, StockRng};
 use c6_rules::{CityState, Leader};
 use c6_sim::{Command, Decision, MatchConfig, Simulator};
-use c6_state::{DeltaLog, PlayerKind};
+use c6_state::PlayerKind;
 use c6_view::PlayerView;
 
 const THROUGH: u32 = 12;
@@ -119,7 +119,9 @@ fn check_receipt(sim: &mut Simulator, actor: PlayerId, decision: &Decision) {
                 .then_some(cursor)
         })
         .unwrap();
-    *branch.world_mut(&mut DeltaLog::new()).gameplay_rng() = cursor;
+    *branch
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = cursor;
     let mut other = Simulator::from_snapshot(branch);
     other.validate(actor, decision.command()).unwrap();
     rejected(&mut other, actor, decision.clone());

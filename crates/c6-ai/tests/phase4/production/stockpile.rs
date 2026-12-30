@@ -142,11 +142,9 @@ fn reserved_uranium_survives_upkeep_and_plant_dispatch_then_pays_for_device() {
             .unwrap();
         let item = Project(def.kind);
         let (mut sim, city) = setup(|w, city| {
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 District {
                     kind: ids.industrial_zone,
@@ -170,8 +168,8 @@ fn reserved_uranium_survives_upkeep_and_plant_dispatch_then_pays_for_device() {
         });
         set(&mut sim, city, item);
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        economy::power::settle(r, &mut s.world_mut(&mut log), A);
+        let mut context = c6_sim::SimRuntime::setup();
+        economy::power::settle(r, &mut s.world_mut(&mut context), A);
         assert!(
             s.players()
                 .get(A)
@@ -202,11 +200,9 @@ fn space_race(stage: u8) -> (Simulator, (CityId, CityId)) {
         let b = found(w, A, 9);
         found(w, B, 17);
         for (city, x) in [(a, 3), (b, 10)] {
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 District {
                     kind: ids.spaceport,
@@ -358,11 +354,9 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
                 w.set_resource(plot(x), resource);
             }
             w.set_improvement(plot(1), def.improvement);
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 District {
                     kind: ids.campus,
@@ -410,12 +404,12 @@ fn upgrade_requires_iron_for_each_member_of_the_formation() {
     for (formation, amount) in [(Single, 20), (Corps, 40), (Army, 60)] {
         let (sim, (_, _, warrior)) = iron(amount);
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        s.world_mut(&mut log)
+        let mut context = c6_sim::SimRuntime::setup();
+        s.world_mut(&mut context)
             .edit_unit(warrior, |u| u.formation = formation);
         let plan = economy::actions::prepare_upgrade(r, &s, A, warrior).unwrap();
         assert_eq!(plan.resource, Some((ids.iron, amount)));
-        s.world_mut(&mut log)
+        s.world_mut(&mut context)
             .player_mut(A)
             .unwrap()
             .strategic_stock_mut()[ids.iron.index()] -= 1;

@@ -1,10 +1,11 @@
 //! Directional statements. The requester owns both the record of an incursion
 //! and the right to claim retribution when a promise is broken.
 use crate::GameEvent;
+use crate::WorldMut;
 use c6_core::{CityId, EntityId, PlayerId, ReligionId};
 use c6_rules::modifier::opinion::Opinion;
 use c6_state::{
-    City, GameState, PlayerKind, WorldMut,
+    City, GameState, PlayerKind,
     diplomacy::{GrievanceReason, Promise},
 };
 

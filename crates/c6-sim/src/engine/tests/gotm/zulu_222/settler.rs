@@ -17,8 +17,8 @@ pub(super) fn compare(state: &GameState, id: CityId) {
     for lost in &original.worked_plots {
         for purchase in [false, true] {
             let mut branch = state.clone();
-            let mut log = DeltaLog::new();
-            let mut w = branch.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut w = branch.world_mut(&mut context);
             w.edit_city(id, |c| {
                 c.locked_plots = c
                     .worked_plots
@@ -27,18 +27,14 @@ pub(super) fn compare(state: &GameState, id: CityId) {
                     .filter(|p| p != lost)
                     .collect();
             });
-            let rt = SimRuntime::rebuild(w.state());
             if purchase {
                 // Isolate the purchase callbacks without assuming a transaction.
-                economy::purchases::purchase_with_payment(r, &mut w, &rt, id, item, |w| {
+                economy::purchases::purchase_with_payment(r, &mut w, id, item, |w| {
                     let c = w.state().cities().get(id).unwrap();
                     assert_eq!((c.population, stored(c)), (5, stored(original)));
                 });
             } else {
-                assert_eq!(
-                    economy::settle_city_activation(r, &mut w, &rt, id),
-                    Some(item)
-                );
+                assert_eq!(economy::settle_city_activation(r, &mut w, id), Some(item));
             }
             let c = w.state().cities().get(id).unwrap();
             assert_eq!(c.population, 4);
@@ -59,11 +55,13 @@ pub(super) fn compare(state: &GameState, id: CityId) {
                     c.overflow_fraction
                 );
             }
-            let sizes: Vec<_> = log
-                .entries()
+            let sizes: Vec<_> = context
+                .reports()
+                .cities
+                .as_slice()
                 .iter()
                 .filter_map(|d| match d {
-                    c6_state::Delta::CityPopulation(row) if row.city == id => Some(row.population),
+                    c6_state::Report::CityPopulation(row) if row.city == id => Some(row.population),
                     _ => None,
                 })
                 .collect();

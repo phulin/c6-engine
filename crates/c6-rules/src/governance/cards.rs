@@ -39,12 +39,7 @@ pub(super) fn attach(r: &mut Ruleset) {
                 .into(),
         )
     };
-    let m = |target, channel, predicate, op| ModifierDef {
-        target,
-        channel,
-        predicate,
-        op,
-    };
+    let m = ModifierDef::new;
     let gp = |class, n| m(Player, GreatPersonFlat, GpClass(class), Add(n));
     let local_gp = |predicate, class, n| {
         m(

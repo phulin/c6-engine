@@ -306,7 +306,7 @@ fn diplomatic_placement_activates_the_exit_site_once_for_the_whole_group() {
             assert_eq!(rewards[0].player, owner);
             assert_eq!(
                 rewards[0].trigger,
-                c6_state::delta::VillageTrigger::Unit(guard)
+                c6_state::reports::VillageTrigger::Unit(guard)
             );
         } else {
             // A declaration can expel the other player's escort. Their

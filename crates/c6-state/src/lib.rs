@@ -1,5 +1,5 @@
 //! Authoritative, 100% serializable simulation state (`GameState`) and its
-//! closed mutation barrier (`WorldMut`) emitting typed `Delta` records.
+//! closed mutation barrier (`WorldMut`) with synchronous gameplay operations.
 //!
 //! Architectural invariant: ZERO `#[serde(skip)]` fields, ZERO `OnceLock`/`RwLock`/`Atomic`,
 //! ZERO `BTreeMap`s on hot gameplay paths.
@@ -9,11 +9,11 @@ pub mod archaeology;
 pub mod board;
 pub mod climate;
 pub mod congress;
-pub mod delta;
 pub mod diplomacy;
 pub mod disasters;
 pub mod entities;
 mod era_scores;
+pub mod reports;
 pub use era_scores::{EraQuest, EraScores, QuestScores};
 pub mod espionage;
 pub mod game;
@@ -43,7 +43,6 @@ pub mod world_mut;
 pub use world_mut::UnitGrants;
 
 pub use board::{Board, RememberedPlot, WonderSite};
-pub use delta::{Delta, DeltaLog, DirtyMask};
 pub use diplomacy::{DiplomacyMatrix, Relation};
 pub use entities::{
     AgeProgress, Anarchy, Arsenal, BarbarianCamp, CitizenFocus, City, District, NalandaReward,
@@ -51,4 +50,6 @@ pub use entities::{
     StandingOrder, TradeRoute, Unit, Victory, VictoryKind, YieldMask,
 };
 pub use game::{GameState, MomentKey, PendingCapture};
+pub use reports::{Report, Reports};
+pub use world_mut::WorldSystems;
 pub use world_mut::{TeamSetupError, WorldMut};

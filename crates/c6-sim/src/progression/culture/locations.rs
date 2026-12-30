@@ -247,8 +247,8 @@ fn negative_alliance_share_borrows_from_whole_tourism() {
         &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     w.set_met(a, b);
@@ -292,8 +292,8 @@ fn concert_spillover_from_an_unmet_major_counts_only_at_attractions() {
         &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let source = PlayerId::new(1);
     assert!(!w.state().diplomacy().has_met(actor, source));

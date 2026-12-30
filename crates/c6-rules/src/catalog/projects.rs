@@ -1,6 +1,38 @@
 //! Base district projects with the Gathering Storm yield overrides.
 use super::*;
 
+pub(super) fn base(
+    index: usize,
+    key: &str,
+    name: &str,
+    district: DistrictKind,
+    cost: i32,
+) -> ProjectDef {
+    ProjectDef {
+        kind: ProjectKind::new(index as u16),
+        key: key.into(),
+        name: name.into(),
+        district,
+        cost,
+        collection_index: 0,
+        prerequisite: None,
+        aid_score: 0,
+        competition: None,
+        repair_outer_defenses: false,
+        plant: None,
+        prereq_civic: None,
+        recapture: None,
+        activity: None,
+        once_per_player: false,
+        progress_target_percent: None,
+        citizen_pressure_q8: 0,
+        completion_loyalty: 0,
+        prereq_tech: None,
+        weapon: None,
+        space: None,
+    }
+}
+
 pub(super) fn district_activities(r: &mut Ruleset) {
     use GreatPersonClass::*;
     use ProjectYield::*;
@@ -16,92 +48,32 @@ pub(super) fn district_activities(r: &mut Ruleset) {
             .expect("project prerequisite")
             .kind;
         r.projects.push(ProjectDef {
-            collection_index: 0,
-            prerequisite: None,
-            aid_score: 0,
-            competition: None,
-            repair_outer_defenses: false,
-            plant: None,
-            prereq_civic: None,
-            recapture: None,
-            kind: ProjectKind::new(r.projects.len() as u16),
-            key: key.into(),
-            name: name.into(),
-            district,
-            cost: 25,
             progress_target_percent: Some(1500),
             activity: Some(DistrictActivity {
                 points: points.to_vec(),
                 points_target_percent: 800,
                 ..activity
             }),
-            once_per_player: false,
-            citizen_pressure_q8: 0,
-            completion_loyalty: 0,
-            space: None,
-            weapon: None,
-            prereq_tech: None,
+            ..base(r.projects.len(), key, name, district, 25)
         });
     };
     let convert = |kind, rate| DistrictActivity {
         conversion: Some((kind, rate)),
         ..Default::default()
     };
-    add(
-        "encampment_training",
-        "Encampment Training",
-        "encampment",
-        &[(General, 10)],
-        convert(Gold, 15),
-    );
-    add(
-        "harbor_shipping",
-        "Harbor Shipping",
-        "harbor",
-        &[(Admiral, 10)],
-        convert(Gold, 15),
-    );
-    add(
-        "industrial_zone_logistics",
-        "Industrial Zone Logistics",
-        "industrial_zone",
-        &[(Engineer, 10)],
-        DistrictActivity {
-            fully_powered: true,
-            ..Default::default()
-        },
-    );
-    add(
-        "commercial_hub_investment",
-        "Commercial Hub Investment",
-        "commercial_hub",
-        &[(Merchant, 10)],
-        convert(Gold, 30),
-    );
-    add(
-        "holy_site_prayers",
-        "Holy Site Prayers",
-        "holy_site",
-        &[(Prophet, 10)],
-        DistrictActivity {
-            religious_pressure_percent: 100,
-            ..convert(Faith, 15)
-        },
-    );
-    add(
-        "campus_research_grants",
-        "Campus Research Grants",
-        "campus",
-        &[(Scientist, 10)],
-        convert(Science, 15),
-    );
-    add(
-        "theater_square_festival",
-        "Theater Square Festival",
-        "theater_square",
-        &[(Writer, 5), (Artist, 5), (Musician, 5)],
-        convert(Culture, 15),
-    );
+    #[rustfmt::skip]
+    let activities: [(_,_,_,&[(GreatPersonClass,u8)],_); _] = [
+        ("encampment_training", "Encampment Training", "encampment", &[(General, 10)], convert(Gold, 15)),
+        ("harbor_shipping", "Harbor Shipping", "harbor", &[(Admiral, 10)], convert(Gold, 15)),
+        ("industrial_zone_logistics", "Industrial Zone Logistics", "industrial_zone", &[(Engineer, 10)], DistrictActivity { fully_powered: true, ..Default::default() }),
+        ("commercial_hub_investment", "Commercial Hub Investment", "commercial_hub", &[(Merchant, 10)], convert(Gold, 30)),
+        ("holy_site_prayers", "Holy Site Prayers", "holy_site", &[(Prophet, 10)], DistrictActivity { religious_pressure_percent: 100, ..convert(Faith, 15) }),
+        ("campus_research_grants", "Campus Research Grants", "campus", &[(Scientist, 10)], convert(Science, 15)),
+        ("theater_square_festival", "Theater Square Festival", "theater_square", &[(Writer, 5), (Artist, 5), (Musician, 5)], convert(Culture, 15)),
+    ];
+    for (key, name, site, points, activity) in activities {
+        add(key, name, site, points, activity);
+    }
     for (key, site) in [
         ("carnival", "street_carnival"),
         ("water_carnival", "water_street_carnival"),
@@ -221,27 +193,10 @@ fn add_plant(
         ),
     };
     r.projects.push(ProjectDef {
-        collection_index: 0,
-        prerequisite: None,
-        aid_score: 0,
         competition,
-        repair_outer_defenses: false,
         plant: Some(plant),
-        kind: ProjectKind::new(r.projects.len() as u16),
-        key: key.into(),
-        name: name.into(),
-        cost,
-        district,
         prereq_tech,
-        prereq_civic: None,
-        activity: None,
-        progress_target_percent: None,
-        once_per_player: false,
-        citizen_pressure_q8: 0,
-        completion_loyalty: 0,
-        weapon: None,
-        recapture: None,
-        space: None,
+        ..base(r.projects.len(), key, name, district, cost)
     });
 }
 
@@ -312,27 +267,10 @@ pub(super) fn pressure(r: &mut Ruleset) {
             .expect("stock entertainment district")
             .kind;
         r.projects.push(ProjectDef {
-            collection_index: 0,
-            prerequisite: None,
-            aid_score: 0,
-            competition: None,
-            repair_outer_defenses: false,
-            plant: None,
-            prereq_civic: None,
-            recapture: None,
-            activity: None,
-            once_per_player: false,
-            kind: ProjectKind::new(r.projects.len() as u16),
-            key: key.into(),
-            name: "Bread and Circuses".into(),
-            district,
-            cost: 25,
             progress_target_percent: Some(1500),
             citizen_pressure_q8: 256,
             completion_loyalty: 20,
-            prereq_tech: None,
-            weapon: None,
-            space: None,
+            ..base(r.projects.len(), key, "Bread and Circuses", district, 25)
         });
     }
 }
@@ -360,26 +298,13 @@ pub(super) fn cothon(r: &mut Ruleset, settler: UnitKind) {
         });
     }
     r.projects.push(ProjectDef {
-        district: d.kind,
-        kind: ProjectKind::new(r.projects.len() as u16),
-        collection_index: 0,
-        key: "cothon_capital_move".into(),
-        name: "Move Capital".into(),
-        cost: 100,
         progress_target_percent: Some(1500),
-        once_per_player: false,
-        prerequisite: None,
-        prereq_tech: None,
-        prereq_civic: None,
-        competition: None,
-        activity: None,
-        recapture: None,
-        plant: None,
-        aid_score: 0,
-        citizen_pressure_q8: 0,
-        completion_loyalty: 0,
-        repair_outer_defenses: false,
-        weapon: None,
-        space: None,
+        ..base(
+            r.projects.len(),
+            "cothon_capital_move",
+            "Move Capital",
+            d.kind,
+            100,
+        )
     });
 }

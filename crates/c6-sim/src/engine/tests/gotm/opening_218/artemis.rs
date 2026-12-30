@@ -1,7 +1,7 @@
 //! T65 placement and T68 completion with controlled orders.
 use super::*;
+use crate::WorldMut;
 use c6_core::CityId;
-use c6_state::WorldMut;
 
 pub(super) fn item() -> ProductionItem {
     let (r, _) = stock_rules();
@@ -57,14 +57,10 @@ pub(super) fn step(w: &mut WorldMut<'_>, pair: &Value, city: CityId, second: Cit
             assert_eq!(harvest_stone(w, pair, city, 3566, 45), None);
             // Keep the second credit until after growth in a parallel control.
             let mut late = w.state().clone();
-            let mut log = DeltaLog::new();
-            let mut alt = late.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut alt = late.world_mut(&mut context);
             alt.set_turn(68);
-            let rt = SimRuntime::rebuild(alt.state());
-            assert_eq!(
-                economy::settle_city_activation(r, &mut alt, &rt, city),
-                None
-            );
+            assert_eq!(economy::settle_city_activation(r, &mut alt, city), None);
             progression::grant_technology(r, &mut alt, a, stock_rules().1.horseback_riding);
             assert_eq!(harvest_stone(&mut alt, pair, city, 3649, 47), Some(artemis));
             let c = alt.state().cities().get(city).unwrap();
@@ -92,7 +88,7 @@ pub(super) fn step(w: &mut WorldMut<'_>, pair: &Value, city: CityId, second: Cit
 // Both Stone deposits disappear by submission. Their use and the two
 // harvest dates are controls, independent of the recorded wonder dates.
 fn harvest_stone(
-    w: &mut c6_state::WorldMut<'_>,
+    w: &mut crate::WorldMut<'_>,
     pair: &Value,
     city: c6_core::CityId,
     index: usize,
@@ -117,6 +113,5 @@ fn harvest_stone(
     .unwrap();
     assert_eq!(plan.city, city);
     assert_eq!(plan.yields.production, amount * 100);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::actions::apply_builder_action(r, w, &rt, a, plan)
+    economy::actions::apply_builder_action(r, w, a, plan)
 }

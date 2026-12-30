@@ -5,11 +5,9 @@ use c6_state::ProductionItem::RepairBuilding;
 
 fn plant(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind, x: u32) {
     let (r, ids) = stock_rules();
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         w,
-        &rt,
         city,
         District {
             kind: ids.industrial_zone,
@@ -17,7 +15,7 @@ fn plant(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind, x: u32) {
         },
     );
     w.add_city_building(city, ids.factory);
-    economy::complete_item(r, w, &rt, city, Building(kind));
+    economy::complete_item(r, w, city, Building(kind));
     let owner = w.state().cities().get(city).unwrap().owner;
     let mut player = w.player_mut(owner).unwrap();
     for k in [ids.coal_plant, ids.oil_plant, ids.nuclear_plant] {
@@ -223,7 +221,9 @@ fn ordinary_repairs_preserve_risk_but_city_transfer_registers_a_fresh_plant() {
     let reactor = sim.state().climate().disasters.reactors[0];
     assert_eq!((reactor.age, reactor.last_accident_turn), (27, Some(1)));
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).transfer_city(city, B);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .transfer_city(city, B);
     let sim = Simulator::from_snapshot(state);
     assert!(
         PlayerView::from_simulator(&sim, A)
@@ -235,7 +235,9 @@ fn ordinary_repairs_preserve_risk_but_city_transfer_registers_a_fresh_plant() {
     let reactor = view.reactor(city).unwrap();
     assert_eq!((reactor.age, reactor.last_accident_turn), (0, None));
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).remove_city(city);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .remove_city(city);
     assert!(state.climate().disasters.reactors.is_empty());
 }
 
@@ -334,7 +336,7 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
         // competition has ended, even if the queue was loaded from a save.
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_congress(|c| c.competitions[0].stage = Stage::Completed);
         let mut expired = Simulator::from_snapshot(state);
         assert_ne!(credit(&mut expired, city, 100), Some(item));

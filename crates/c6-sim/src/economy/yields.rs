@@ -236,7 +236,7 @@ fn tile<const NATURAL: bool>(
     // owner cannot apply their plot modifiers to a border candidate.
     if !NATURAL && let Some(player) = b.owner(plot) {
         let mut ctx = EvalContext::for_player(player);
-        ctx.plot = Some(plot);
+        ctx.plot.id = Some(plot);
         y += match sources {
             Some(rows) => rows.sum(rules, state, &ctx),
             None => modifiers::sum_yields(rules, state, TargetKind::Plot, Channel::YieldFlat, &ctx),
@@ -629,7 +629,7 @@ pub(super) fn opening_for_workers(
             && d.completed
         {
             let mut ctx = EvalContext::for_city(city.owner, city_id);
-            ctx.plot = Some(d.plot);
+            ctx.plot.id = Some(d.plot);
             let (raw, adj) = if d.pillaged {
                 (Yields::ZERO, Yields::ZERO)
             } else {

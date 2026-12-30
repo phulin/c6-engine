@@ -1,7 +1,7 @@
 //! Joint final income control including the damaged Diplomatic Quarter.
 use super::*;
 
-pub(super) fn check(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+pub(super) fn check(d: &Value, w: &mut crate::WorldMut<'_>) {
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
     for key in d["techs"].as_array().unwrap() {
@@ -205,8 +205,8 @@ pub(super) fn check(d: &Value, w: &mut c6_state::WorldMut<'_>) {
 fn pillage_uses_location_and_definition_order() {
     let (r, ids) = stock_rules();
     let (mut state, _, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().districts[0];
     let mut district = *w.state().districts().get(center).unwrap();
     district.kind = ids.campus;

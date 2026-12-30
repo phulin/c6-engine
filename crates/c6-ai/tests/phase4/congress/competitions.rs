@@ -26,8 +26,8 @@ fn restored(s: GameState) -> Simulator {
 
 fn step(sim: &Simulator, turn: u32) -> (Simulator, Vec<GameEvent>) {
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(turn - 1);
     w.set_active_player(B);
     let mut sim = restored(state);
@@ -174,10 +174,10 @@ fn world_games_unlocks_and_scores_projects_then_expires_before_the_next_ballot()
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     assert_eq!(
-        economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, 20000),
+        economy::credit_production(sim.rules(), &mut w, city, 20000),
         Some(item)
     );
     assert_eq!(
@@ -263,7 +263,7 @@ fn tied_winners_are_independent_of_the_positive_score_brackets_and_lockout_survi
     }
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_congress(|c| c.next_session = 120);
     let (sim, _) = step(&restored(state), 118);
     assert_eq!(
@@ -406,7 +406,6 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
             economy::complete_item(
                 r,
                 w,
-                &SimRuntime::rebuild(w.state()),
                 city,
                 ProductionItem::District {
                     kind,
@@ -436,10 +435,10 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     assert_eq!(
-        economy::credit_production(r, &mut w, sim.runtime(), city, 20000),
+        economy::credit_production(r, &mut w, city, 20000),
         Some(item)
     );
     assert_eq!(
@@ -490,8 +489,8 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
     assert_eq!(score(&sim), Some(0));
     let mut state = sim.snapshot();
     {
-        let mut log = DeltaLog::new();
-        let mut world = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut world = state.world_mut(&mut context);
         let mut p = world.player_mut(A).unwrap();
         p.change_diplomatic_favor(-21);
         p.change_diplomatic_favor(10);
@@ -512,8 +511,8 @@ fn physics_prize_improves_extraction_only_where_the_science_buildings_operate() 
     let (r, ids) = stock_rules();
     let sim = scores(Kind::NobelPhysics, 1, 0);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let home = w.state().players().get(A).unwrap().capital;
     w.set_resource(plot(3), ids.iron);
     w.set_improvement(plot(3), ids.mine);
@@ -553,7 +552,6 @@ fn games_prize_adds_live_campus_tourism_and_stadiums_score_each_round() {
         economy::complete_item(
             r,
             w,
-            &SimRuntime::rebuild(w.state()),
             city,
             ProductionItem::District {
                 kind: ids.campus,

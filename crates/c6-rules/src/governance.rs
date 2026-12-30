@@ -2,7 +2,6 @@
 //! Preserve the original seven policy and four government IDs.
 mod bonuses;
 mod cards;
-mod early;
 mod governments;
 mod trade;
 use crate::*;
@@ -19,15 +18,26 @@ pub(super) fn populate(r: &mut Ruleset) {
                 .kind
         })
     };
-    let mut government = |key: &str,
-                          name: &str,
-                          unlock: &str,
-                          slots: [u8; 4],
-                          tier,
-                          influence,
-                          influence_threshold,
-                          envoys,
-                          favor| {
+    #[rustfmt::skip]
+    let governments = [
+        ("chiefdom", "Chiefdom", "", [1, 1, 0, 0], 0, 1, 100, 1, 0),
+        ("autocracy", "Autocracy", "political_philosophy", [1, 1, 1, 1], 1, 3, 100, 1, 1),
+        ("oligarchy", "Oligarchy", "political_philosophy", [2, 1, 0, 1], 1, 3, 100, 1, 1),
+        ("classical_republic", "Classical Republic", "political_philosophy", [0, 2, 1, 1], 1, 3, 100, 1, 1),
+        ("monarchy", "Monarchy", "divine_right", [2, 1, 1, 2], 2, 5, 150, 2, 2),
+        ("theocracy", "Theocracy", "reformed_church", [2, 2, 1, 1], 2, 5, 150, 2, 2),
+        ("merchant_republic", "Merchant Republic", "exploration", [1, 2, 2, 1], 2, 5, 150, 2, 2),
+        ("fascism", "Fascism", "totalitarianism", [4, 1, 1, 2], 3, 7, 200, 3, 3),
+        ("communism", "Communism", "class_struggle", [3, 3, 1, 1], 3, 7, 200, 3, 3),
+        ("democracy", "Democracy", "suffrage", [1, 3, 2, 2], 3, 7, 200, 3, 3),
+        ("corporate_libertarianism", "Corporate Libertarianism", "corporate_libertarianism", [3, 1, 1, 5], 4, 9, 250, 4, 4),
+        ("digital_democracy", "Digital Democracy", "digital_democracy", [1, 1, 3, 5], 4, 9, 250, 4, 4),
+        ("synthetic_technocracy", "Synthetic Technocracy", "synthetic_technocracy", [1, 3, 1, 5], 4, 9, 250, 4, 4),
+    ];
+    // Slots are military, economic, diplomatic and wildcard, in that order.
+    for (key, name, unlock, slots, tier, influence, influence_threshold, envoys, favor) in
+        governments
+    {
         let kind = GovernmentKind::new(r.governments.len() as u16);
         let [
             military_slots,
@@ -52,144 +62,159 @@ pub(super) fn populate(r: &mut Ruleset) {
             favor,
             modifiers: governments::active(key, &r.buildings, &r.districts),
         });
-    };
-    // Slot counts in military, economic, diplomatic, wildcard order.
-    government("chiefdom", "Chiefdom", "", [1, 1, 0, 0], 0, 1, 100, 1, 0);
-    government(
-        "autocracy",
-        "Autocracy",
-        "political_philosophy",
-        [1, 1, 1, 1],
-        1,
-        3,
-        100,
-        1,
-        1,
-    );
-    government(
-        "oligarchy",
-        "Oligarchy",
-        "political_philosophy",
-        [2, 1, 0, 1],
-        1,
-        3,
-        100,
-        1,
-        1,
-    );
-    government(
-        "classical_republic",
-        "Classical Republic",
-        "political_philosophy",
-        [0, 2, 1, 1],
-        1,
-        3,
-        100,
-        1,
-        1,
-    );
-    government(
-        "monarchy",
-        "Monarchy",
-        "divine_right",
-        [2, 1, 1, 2],
-        2,
-        5,
-        150,
-        2,
-        2,
-    );
-    government(
-        "theocracy",
-        "Theocracy",
-        "reformed_church",
-        [2, 2, 1, 1],
-        2,
-        5,
-        150,
-        2,
-        2,
-    );
-    government(
-        "merchant_republic",
-        "Merchant Republic",
-        "exploration",
-        [1, 2, 2, 1],
-        2,
-        5,
-        150,
-        2,
-        2,
-    );
-    government(
-        "fascism",
-        "Fascism",
-        "totalitarianism",
-        [4, 1, 1, 2],
-        3,
-        7,
-        200,
-        3,
-        3,
-    );
-    government(
-        "communism",
-        "Communism",
-        "class_struggle",
-        [3, 3, 1, 1],
-        3,
-        7,
-        200,
-        3,
-        3,
-    );
-    government(
-        "democracy",
-        "Democracy",
-        "suffrage",
-        [1, 3, 2, 2],
-        3,
-        7,
-        200,
-        3,
-        3,
-    );
-    government(
-        "corporate_libertarianism",
-        "Corporate Libertarianism",
-        "corporate_libertarianism",
-        [3, 1, 1, 5],
-        4,
-        9,
-        250,
-        4,
-        4,
-    );
-    government(
-        "digital_democracy",
-        "Digital Democracy",
-        "digital_democracy",
-        [1, 1, 3, 5],
-        4,
-        9,
-        250,
-        4,
-        4,
-    );
-    government(
-        "synthetic_technocracy",
-        "Synthetic Technocracy",
-        "synthetic_technocracy",
-        [1, 3, 1, 5],
-        4,
-        9,
-        250,
-        4,
-        4,
-    );
-
+    }
+    use PolicyRestriction::{DarkAge, Government, Legacy, None as Standard};
     let gov = |key: &str| r.governments.iter().find(|g| g.key == key).unwrap().kind;
-    let mut card = |key: &str, name: &str, slot, unlock: &str, obsolete: &[&str], restriction| {
+    // ID order. Each row gives the key, name, slot, unlock, obsoleting civics and restriction.
+    #[rustfmt::skip]
+    let policies: [(_, _, _, _, &[&str], _); _] = [
+        ("discipline", "Discipline", Military, "code_of_laws", &["colonialism"], Standard),
+        ("urban_planning", "Urban Planning", Economic, "code_of_laws", &["the_enlightenment"], Standard),
+        ("god_king", "God King", Economic, "code_of_laws", &["theology"], Standard),
+        ("agoge", "Agoge", Military, "craftsmanship", &["feudalism"], Standard),
+        ("colonization", "Colonization", Economic, "early_empire", &["scorched_earth"], Standard),
+        ("conscription", "Conscription", Military, "state_workforce", &["mobilization"], Standard),
+        ("oligarchic_legacy", "Oligarchic Legacy", Wildcard, "", &[], Legacy(gov("oligarchy"))),
+        ("survey", "Survey", Military, "code_of_laws", &["colonialism"], Standard),
+        ("ilkum", "Ilkum", Economic, "craftsmanship", &["feudalism"], Standard),
+        ("caravansaries", "Caravansaries", Economic, "foreign_trade", &["mercantilism"], Standard),
+        ("maritime_industries", "Maritime Industries", Military, "foreign_trade", &["exploration", "cold_war"], Standard),
+        ("maneuver", "Maneuver", Military, "military_tradition", &["divine_right", "ideology"], Standard),
+        ("strategos", "Strategos", GreatPerson, "military_tradition", &["scorched_earth"], Standard),
+        ("corvee", "Corvee", Economic, "state_workforce", &["divine_right", "civil_engineering"], Standard),
+        ("land_surveyors", "Land Surveyors", Economic, "early_empire", &["scorched_earth"], Standard),
+        ("inspiration", "Inspiration", GreatPerson, "mysticism", &["nuclear_program"], Standard),
+        ("revelation", "Revelation", GreatPerson, "mysticism", &["humanism"], Standard),
+        ("insulae", "Insulae", Economic, "games_and_recreation", &["medieval_faires"], Standard),
+        ("charismatic_leader", "Charismatic Leader", Diplomatic, "political_philosophy", &["ideology"], Standard),
+        ("diplomatic_league", "Diplomatic League", Diplomatic, "political_philosophy", &[], Standard),
+        ("literary_tradition", "Literary Tradition", GreatPerson, "drama_and_poetry", &[], Standard),
+        ("raid", "Raid", Military, "military_training", &["scorched_earth"], Standard),
+        ("veterancy", "Veterancy", Military, "military_training", &[], Standard),
+        ("bastions", "Bastions", Military, "defensive_tactics", &["civil_engineering"], Standard),
+        ("limes", "Limes", Military, "defensive_tactics", &["ideology"], Standard),
+        ("natural_philosophy", "Natural Philosophy", Economic, "recorded_history", &["ideology"], Standard),
+        ("scripture", "Scripture", Economic, "theology", &[], Standard),
+        ("naval_infrastructure", "Naval Infrastructure", Economic, "naval_tradition", &["ideology"], Standard),
+        ("navigation", "Navigation", GreatPerson, "naval_tradition", &[], Standard),
+        ("feudal_contract", "Feudal Contract", Military, "feudalism", &["nationalism"], Standard),
+        ("serfdom", "Serfdom", Economic, "feudalism", &["civil_engineering"], Standard),
+        ("retainers", "Retainers", Military, "civil_service", &["mass_media"], Standard),
+        ("meritocracy", "Meritocracy", Economic, "civil_service", &[], PolicyRestriction::Removed),
+        ("sack", "Sack", Military, "mercenaries", &["scorched_earth"], PolicyRestriction::Removed),
+        ("professional_army", "Professional Army", Military, "mercenaries", &["urbanization"], Standard),
+        ("trade_confederation", "Trade Confederation", Economic, "mercenaries", &["capitalism"], Standard),
+        ("merchant_confederation", "Merchant Confederation", Diplomatic, "medieval_faires", &[], Standard),
+        ("aesthetics", "Aesthetics", Economic, "medieval_faires", &["professional_sports"], Standard),
+        ("medina_quarter", "Medina Quarter", Economic, "medieval_faires", &["suffrage"], Standard),
+        ("craftsmen", "Craftsmen", Military, "guilds", &["ideology"], Standard),
+        ("town_charters", "Town Charters", Economic, "guilds", &["ideology"], Standard),
+        ("traveling_merchants", "Traveling Merchants", GreatPerson, "guilds", &["capitalism"], Standard),
+        ("chivalry", "Chivalry", Military, "divine_right", &["ideology"], Standard),
+        ("gothic_architecture", "Gothic Architecture", Economic, "divine_right", &["civil_engineering"], Standard),
+        ("press_gangs", "Press Gangs", Military, "exploration", &["cold_war"], Standard),
+        ("colonial_offices", "Colonial Offices", Diplomatic, "exploration", &[], Standard),
+        ("invention", "Invention", GreatPerson, "humanism", &[], Standard),
+        ("frescoes", "Frescoes", GreatPerson, "humanism", &[], Standard),
+        ("machiavellianism", "Machiavellianism", Diplomatic, "diplomatic_service", &[], Standard),
+        ("wars_of_religion", "Wars Of Religion", Military, "reformed_church", &[], Standard),
+        ("religious_orders", "Religious Orders", Economic, "reformed_church", &[], Standard),
+        ("simultaneum", "Simultaneum", Economic, "reformed_church", &[], Standard),
+        ("logistics", "Logistics", Military, "mercantilism", &[], Standard),
+        ("triangular_trade", "Triangular Trade", Economic, "mercantilism", &["globalization"], Standard),
+        ("rationalism", "Rationalism", Economic, "the_enlightenment", &[], Standard),
+        ("free_market", "Free Market", Economic, "the_enlightenment", &[], Standard),
+        ("liberalism", "Liberalism", Economic, "the_enlightenment", &[], Standard),
+        ("native_conquest", "Native Conquest", Military, "colonialism", &[], Standard),
+        ("colonial_taxes", "Colonial Taxes", Diplomatic, "colonialism", &[], Standard),
+        ("raj", "Raj", Diplomatic, "colonialism", &[], Standard),
+        ("public_works", "Public Works", Economic, "civil_engineering", &[], Standard),
+        ("skyscrapers", "Skyscrapers", Economic, "civil_engineering", &[], Standard),
+        ("grande_armee", "Grande Armee", Military, "nationalism", &["rapid_deployment"], Standard),
+        ("national_identity", "National Identity", Military, "nationalism", &[], Standard),
+        ("grand_opera", "Grand Opera", Economic, "opera_ballet", &[], Standard),
+        ("symphonies", "Symphonies", GreatPerson, "opera_ballet", &[], Standard),
+        ("public_transport", "Public Transport", Economic, "urbanization", &[], Standard),
+        ("total_war", "Total War", Military, "scorched_earth", &[], Standard),
+        ("expropriation", "Expropriation", Economic, "scorched_earth", &[], Standard),
+        ("military_organization", "Military Organization", GreatPerson, "scorched_earth", &[], Standard),
+        ("military_research", "Military Research", Military, "urbanization", &["space_race"], Standard),
+        ("resource_management", "Resource Management", Military, "conservation", &[], Standard),
+        ("propaganda", "Propaganda", Military, "mass_media", &[], Standard),
+        ("levee_en_masse", "Levee En Masse", Military, "mobilization", &[], Standard),
+        ("laissez_faire", "Laissez Faire", GreatPerson, "capitalism", &[], Standard),
+        ("market_economy", "Market Economy", Economic, "capitalism", &[], Standard),
+        ("nobel_prize", "Nobel Prize", GreatPerson, "nuclear_program", &[], Standard),
+        ("nuclear_espionage", "Nuclear Espionage", Diplomatic, "nuclear_program", &[], Standard),
+        ("police_state", "Police State", Diplomatic, "ideology", &[], PolicyRestriction::Removed),
+        ("economic_union", "Economic Union", Economic, "ideology", &[], Standard),
+        ("finest_hour", "Finest Hour", Wildcard, "suffrage", &[], Government(gov("democracy"))),
+        ("arsenal_of_democracy", "Arsenal Of Democracy", Diplomatic, "suffrage", &[], PolicyRestriction::Removed),
+        ("new_deal", "New Deal", Economic, "suffrage", &[], Government(gov("democracy"))),
+        ("lightning_warfare", "Lightning Warfare", Military, "ideology", &[], Standard),
+        ("third_alternative", "Third Alternative", Military, "totalitarianism", &[], Government(gov("fascism"))),
+        ("martial_law", "Martial Law", Wildcard, "totalitarianism", &[], Government(gov("fascism"))),
+        ("gunboat_diplomacy", "Gunboat Diplomacy", Diplomatic, "ideology", &[], Standard),
+        ("five_year_plan", "Five Year Plan", Economic, "ideology", &[], Standard),
+        ("collectivization", "Collectivization", Economic, "class_struggle", &[], Government(gov("communism"))),
+        ("patriotic_war", "Patriotic War", Military, "class_struggle", &[], PolicyRestriction::Removed),
+        ("defense_of_motherland", "Defense Of Motherland", Wildcard, "class_struggle", &[], Government(gov("communism"))),
+        ("cryptography", "Cryptography", Diplomatic, "cold_war", &[], Standard),
+        ("international_waters", "International Waters", Military, "cold_war", &[], Standard),
+        ("containment", "Containment", Diplomatic, "cold_war", &[], Standard),
+        ("heritage_tourism", "Heritage Tourism", Economic, "cultural_heritage", &[], Standard),
+        ("sports_media", "Sports Media", Economic, "professional_sports", &[], Standard),
+        ("military_first", "Military First", Military, "rapid_deployment", &[], Standard),
+        ("satellite_broadcasts", "Satellite Broadcasts", Economic, "space_race", &[], Standard),
+        ("integrated_space_cell", "Integrated Space Cell", Military, "space_race", &[], Standard),
+        ("strategic_air_force", "Strategic Air Force", Military, "globalization", &[], Standard),
+        ("ecommerce", "Ecommerce", Economic, "globalization", &[], Standard),
+        ("international_space_agency", "International Space Agency", Diplomatic, "globalization", &[], Standard),
+        ("online_communities", "Online Communities", Economic, "social_media", &[], Standard),
+        ("collective_activism", "Collective Activism", Diplomatic, "social_media", &[], Standard),
+        ("limitanei", "Limitanei", Military, "early_empire", &[], Standard),
+        ("praetorium", "Praetorium", Diplomatic, "recorded_history", &["social_media"], Standard),
+        ("civil_prestige", "Civil Prestige", Economic, "civil_service", &[], Standard),
+        ("wisselbanken", "Wisselbanken", Diplomatic, "diplomatic_service", &[], Standard),
+        ("second_strike_capability", "Second Strike Capability", Military, "cold_war", &[], Standard),
+        ("after_action_reports", "After Action Reports", Military, "rapid_deployment", &[], Standard),
+        ("communications_office", "Communications Office", Diplomatic, "social_media", &[], Standard),
+        ("monasticism", "Monasticism", Wildcard, "", &[], DarkAge(Era::Classical, Era::Medieval)),
+        ("twilight_valor", "Twilight Valor", Wildcard, "", &[], DarkAge(Era::Classical, Era::Renaissance)),
+        ("inquisition", "Inquisition", Wildcard, "", &[], DarkAge(Era::Classical, Era::Renaissance)),
+        ("isolationism", "Isolationism", Wildcard, "", &[], DarkAge(Era::Classical, Era::Industrial)),
+        ("letters_of_marque", "Letters Of Marque", Wildcard, "", &[], DarkAge(Era::Renaissance, Era::Modern)),
+        ("robber_barons", "Robber Barons", Wildcard, "", &[], DarkAge(Era::Industrial, Era::Atomic)),
+        ("elite_forces", "Elite Forces", Wildcard, "", &[], DarkAge(Era::Industrial, Era::Future)),
+        ("collectivism", "Collectivism", Wildcard, "", &[], DarkAge(Era::Modern, Era::Atomic)),
+        ("rogue_state", "Rogue State", Wildcard, "", &[], DarkAge(Era::Atomic, Era::Future)),
+        ("future_victory_science", "Future Victory Science", Wildcard, "exodus_imperative", &[], Standard),
+        ("future_counter_culture", "Future Counter Culture", Wildcard, "exodus_imperative", &[], Standard),
+        ("future_victory_culture", "Future Victory Culture", Wildcard, "cultural_hegemony", &[], Standard),
+        ("future_counter_science", "Future Counter Science", Wildcard, "cultural_hegemony", &[], Standard),
+        ("future_victory_domination", "Future Victory Domination", Wildcard, "information_warfare", &[], Standard),
+        ("future_counter_diplomatic", "Future Counter Diplomatic", Wildcard, "information_warfare", &[], Standard),
+        ("future_victory_diplomatic", "Future Victory Diplomatic", Wildcard, "smart_power_doctrine", &[], Standard),
+        ("future_counter_domination", "Future Counter Domination", Wildcard, "smart_power_doctrine", &[], Standard),
+        ("equestrian_orders", "Equestrian Orders", Military, "military_training", &[], Standard),
+        ("drill_manuals", "Drill Manuals", Military, "mercantilism", &[], Standard),
+        ("retinues", "Retinues", Military, "mercenaries", &["urbanization"], Standard),
+        ("force_modernization", "Force Modernization", Military, "urbanization", &[], Standard),
+        ("music_censorship", "Music Censorship", Diplomatic, "space_race", &[], Standard),
+        ("flower_power", "Flower Power", Wildcard, "", &[], DarkAge(Era::Atomic, Era::Future)),
+        ("cyber_warfare", "Cyber Warfare", Wildcard, "", &[], DarkAge(Era::Information, Era::Future)),
+        ("automated_workforce", "Automated Workforce", Wildcard, "", &[], DarkAge(Era::Information, Era::Future)),
+        ("disinformation_campaign", "Disinformation Campaign", Wildcard, "", &[], DarkAge(Era::Information, Era::Future)),
+        ("autocratic_legacy", "Autocratic Legacy", Wildcard, "", &[], Legacy(gov("autocracy"))),
+        ("republican_legacy", "Republican Legacy", Wildcard, "", &[], Legacy(gov("classical_republic"))),
+        ("monarchic_legacy", "Monarchic Legacy", Wildcard, "", &[], Legacy(gov("monarchy"))),
+        ("theocratic_legacy", "Theocratic Legacy", Wildcard, "", &[], Legacy(gov("theocracy"))),
+        ("merchant_republican_legacy", "Merchant Republican Legacy", Wildcard, "", &[], Legacy(gov("merchant_republic"))),
+        ("fascist_legacy", "Fascist Legacy", Wildcard, "", &[], Legacy(gov("fascism"))),
+        ("communist_legacy", "Communist Legacy", Wildcard, "", &[], Legacy(gov("communism"))),
+        ("democratic_legacy", "Democratic Legacy", Wildcard, "", &[], Legacy(gov("democracy"))),
+    ];
+    for (key, name, slot, unlock, obsolete, restriction) in policies {
         let kind = PolicyKind::new(r.policies.len() as u16);
         let modifiers = match &restriction {
             PolicyRestriction::Legacy(g) => {
@@ -220,593 +245,7 @@ pub(super) fn populate(r: &mut Ruleset) {
             restriction,
             modifiers,
         });
-    };
-    use PolicyRestriction::{DarkAge, Government, Legacy, None as Standard};
-    early::populate(&mut card, gov);
-    card(
-        "propaganda",
-        "Propaganda",
-        Military,
-        "mass_media",
-        &[],
-        Standard,
-    );
-    card(
-        "levee_en_masse",
-        "Levee En Masse",
-        Military,
-        "mobilization",
-        &[],
-        Standard,
-    );
-    card(
-        "laissez_faire",
-        "Laissez Faire",
-        GreatPerson,
-        "capitalism",
-        &[],
-        Standard,
-    );
-    card(
-        "market_economy",
-        "Market Economy",
-        Economic,
-        "capitalism",
-        &[],
-        Standard,
-    );
-    card(
-        "nobel_prize",
-        "Nobel Prize",
-        GreatPerson,
-        "nuclear_program",
-        &[],
-        Standard,
-    );
-    card(
-        "nuclear_espionage",
-        "Nuclear Espionage",
-        Diplomatic,
-        "nuclear_program",
-        &[],
-        Standard,
-    );
-    card(
-        "police_state",
-        "Police State",
-        Diplomatic,
-        "ideology",
-        &[],
-        PolicyRestriction::Removed,
-    );
-    card(
-        "economic_union",
-        "Economic Union",
-        Economic,
-        "ideology",
-        &[],
-        Standard,
-    );
-    card(
-        "finest_hour",
-        "Finest Hour",
-        Wildcard,
-        "suffrage",
-        &[],
-        Government(gov("democracy")),
-    );
-    card(
-        "arsenal_of_democracy",
-        "Arsenal Of Democracy",
-        Diplomatic,
-        "suffrage",
-        &[],
-        PolicyRestriction::Removed,
-    );
-    card(
-        "new_deal",
-        "New Deal",
-        Economic,
-        "suffrage",
-        &[],
-        Government(gov("democracy")),
-    );
-    card(
-        "lightning_warfare",
-        "Lightning Warfare",
-        Military,
-        "ideology",
-        &[],
-        Standard,
-    );
-    card(
-        "third_alternative",
-        "Third Alternative",
-        Military,
-        "totalitarianism",
-        &[],
-        Government(gov("fascism")),
-    );
-    card(
-        "martial_law",
-        "Martial Law",
-        Wildcard,
-        "totalitarianism",
-        &[],
-        Government(gov("fascism")),
-    );
-    card(
-        "gunboat_diplomacy",
-        "Gunboat Diplomacy",
-        Diplomatic,
-        "ideology",
-        &[],
-        Standard,
-    );
-    card(
-        "five_year_plan",
-        "Five Year Plan",
-        Economic,
-        "ideology",
-        &[],
-        Standard,
-    );
-    card(
-        "collectivization",
-        "Collectivization",
-        Economic,
-        "class_struggle",
-        &[],
-        Government(gov("communism")),
-    );
-    card(
-        "patriotic_war",
-        "Patriotic War",
-        Military,
-        "class_struggle",
-        &[],
-        PolicyRestriction::Removed,
-    );
-    card(
-        "defense_of_motherland",
-        "Defense Of Motherland",
-        Wildcard,
-        "class_struggle",
-        &[],
-        Government(gov("communism")),
-    );
-    card(
-        "cryptography",
-        "Cryptography",
-        Diplomatic,
-        "cold_war",
-        &[],
-        Standard,
-    );
-    card(
-        "international_waters",
-        "International Waters",
-        Military,
-        "cold_war",
-        &[],
-        Standard,
-    );
-    card(
-        "containment",
-        "Containment",
-        Diplomatic,
-        "cold_war",
-        &[],
-        Standard,
-    );
-    card(
-        "heritage_tourism",
-        "Heritage Tourism",
-        Economic,
-        "cultural_heritage",
-        &[],
-        Standard,
-    );
-    card(
-        "sports_media",
-        "Sports Media",
-        Economic,
-        "professional_sports",
-        &[],
-        Standard,
-    );
-    card(
-        "military_first",
-        "Military First",
-        Military,
-        "rapid_deployment",
-        &[],
-        Standard,
-    );
-    card(
-        "satellite_broadcasts",
-        "Satellite Broadcasts",
-        Economic,
-        "space_race",
-        &[],
-        Standard,
-    );
-    card(
-        "integrated_space_cell",
-        "Integrated Space Cell",
-        Military,
-        "space_race",
-        &[],
-        Standard,
-    );
-    card(
-        "strategic_air_force",
-        "Strategic Air Force",
-        Military,
-        "globalization",
-        &[],
-        Standard,
-    );
-    card(
-        "ecommerce",
-        "Ecommerce",
-        Economic,
-        "globalization",
-        &[],
-        Standard,
-    );
-    card(
-        "international_space_agency",
-        "International Space Agency",
-        Diplomatic,
-        "globalization",
-        &[],
-        Standard,
-    );
-    card(
-        "online_communities",
-        "Online Communities",
-        Economic,
-        "social_media",
-        &[],
-        Standard,
-    );
-    card(
-        "collective_activism",
-        "Collective Activism",
-        Diplomatic,
-        "social_media",
-        &[],
-        Standard,
-    );
-    card(
-        "limitanei",
-        "Limitanei",
-        Military,
-        "early_empire",
-        &[],
-        Standard,
-    );
-    card(
-        "praetorium",
-        "Praetorium",
-        Diplomatic,
-        "recorded_history",
-        &["social_media"],
-        Standard,
-    );
-    card(
-        "civil_prestige",
-        "Civil Prestige",
-        Economic,
-        "civil_service",
-        &[],
-        Standard,
-    );
-    card(
-        "wisselbanken",
-        "Wisselbanken",
-        Diplomatic,
-        "diplomatic_service",
-        &[],
-        Standard,
-    );
-    card(
-        "second_strike_capability",
-        "Second Strike Capability",
-        Military,
-        "cold_war",
-        &[],
-        Standard,
-    );
-    card(
-        "after_action_reports",
-        "After Action Reports",
-        Military,
-        "rapid_deployment",
-        &[],
-        Standard,
-    );
-    card(
-        "communications_office",
-        "Communications Office",
-        Diplomatic,
-        "social_media",
-        &[],
-        Standard,
-    );
-    card(
-        "monasticism",
-        "Monasticism",
-        Wildcard,
-        "",
-        &[],
-        DarkAge(Era::Classical, Era::Medieval),
-    );
-    card(
-        "twilight_valor",
-        "Twilight Valor",
-        Wildcard,
-        "",
-        &[],
-        DarkAge(Era::Classical, Era::Renaissance),
-    );
-    card(
-        "inquisition",
-        "Inquisition",
-        Wildcard,
-        "",
-        &[],
-        DarkAge(Era::Classical, Era::Renaissance),
-    );
-    card(
-        "isolationism",
-        "Isolationism",
-        Wildcard,
-        "",
-        &[],
-        DarkAge(Era::Classical, Era::Industrial),
-    );
-    card(
-        "letters_of_marque",
-        "Letters Of Marque",
-        Wildcard,
-        "",
-        &[],
-        DarkAge(Era::Renaissance, Era::Modern),
-    );
-    card(
-        "robber_barons",
-        "Robber Barons",
-        Wildcard,
-        "",
-        &[],
-        DarkAge(Era::Industrial, Era::Atomic),
-    );
-    card(
-        "elite_forces",
-        "Elite Forces",
-        Wildcard,
-        "",
-        &[],
-        DarkAge(Era::Industrial, Era::Future),
-    );
-    card(
-        "collectivism",
-        "Collectivism",
-        Wildcard,
-        "",
-        &[],
-        DarkAge(Era::Modern, Era::Atomic),
-    );
-    card(
-        "rogue_state",
-        "Rogue State",
-        Wildcard,
-        "",
-        &[],
-        DarkAge(Era::Atomic, Era::Future),
-    );
-    card(
-        "future_victory_science",
-        "Future Victory Science",
-        Wildcard,
-        "exodus_imperative",
-        &[],
-        Standard,
-    );
-    card(
-        "future_counter_culture",
-        "Future Counter Culture",
-        Wildcard,
-        "exodus_imperative",
-        &[],
-        Standard,
-    );
-    card(
-        "future_victory_culture",
-        "Future Victory Culture",
-        Wildcard,
-        "cultural_hegemony",
-        &[],
-        Standard,
-    );
-    card(
-        "future_counter_science",
-        "Future Counter Science",
-        Wildcard,
-        "cultural_hegemony",
-        &[],
-        Standard,
-    );
-    card(
-        "future_victory_domination",
-        "Future Victory Domination",
-        Wildcard,
-        "information_warfare",
-        &[],
-        Standard,
-    );
-    card(
-        "future_counter_diplomatic",
-        "Future Counter Diplomatic",
-        Wildcard,
-        "information_warfare",
-        &[],
-        Standard,
-    );
-    card(
-        "future_victory_diplomatic",
-        "Future Victory Diplomatic",
-        Wildcard,
-        "smart_power_doctrine",
-        &[],
-        Standard,
-    );
-    card(
-        "future_counter_domination",
-        "Future Counter Domination",
-        Wildcard,
-        "smart_power_doctrine",
-        &[],
-        Standard,
-    );
-    card(
-        "equestrian_orders",
-        "Equestrian Orders",
-        Military,
-        "military_training",
-        &[],
-        Standard,
-    );
-    card(
-        "drill_manuals",
-        "Drill Manuals",
-        Military,
-        "mercantilism",
-        &[],
-        Standard,
-    );
-    card(
-        "retinues",
-        "Retinues",
-        Military,
-        "mercenaries",
-        &["urbanization"],
-        Standard,
-    );
-    card(
-        "force_modernization",
-        "Force Modernization",
-        Military,
-        "urbanization",
-        &[],
-        Standard,
-    );
-    card(
-        "music_censorship",
-        "Music Censorship",
-        Diplomatic,
-        "space_race",
-        &[],
-        Standard,
-    );
-    card(
-        "flower_power",
-        "Flower Power",
-        Wildcard,
-        "",
-        &[],
-        DarkAge(Era::Atomic, Era::Future),
-    );
-    card(
-        "cyber_warfare",
-        "Cyber Warfare",
-        Wildcard,
-        "",
-        &[],
-        DarkAge(Era::Information, Era::Future),
-    );
-    card(
-        "automated_workforce",
-        "Automated Workforce",
-        Wildcard,
-        "",
-        &[],
-        DarkAge(Era::Information, Era::Future),
-    );
-    card(
-        "disinformation_campaign",
-        "Disinformation Campaign",
-        Wildcard,
-        "",
-        &[],
-        DarkAge(Era::Information, Era::Future),
-    );
-    card(
-        "autocratic_legacy",
-        "Autocratic Legacy",
-        Wildcard,
-        "",
-        &[],
-        Legacy(gov("autocracy")),
-    );
-    card(
-        "republican_legacy",
-        "Republican Legacy",
-        Wildcard,
-        "",
-        &[],
-        Legacy(gov("classical_republic")),
-    );
-    card(
-        "monarchic_legacy",
-        "Monarchic Legacy",
-        Wildcard,
-        "",
-        &[],
-        Legacy(gov("monarchy")),
-    );
-    card(
-        "theocratic_legacy",
-        "Theocratic Legacy",
-        Wildcard,
-        "",
-        &[],
-        Legacy(gov("theocracy")),
-    );
-    card(
-        "merchant_republican_legacy",
-        "Merchant Republican Legacy",
-        Wildcard,
-        "",
-        &[],
-        Legacy(gov("merchant_republic")),
-    );
-    card(
-        "fascist_legacy",
-        "Fascist Legacy",
-        Wildcard,
-        "",
-        &[],
-        Legacy(gov("fascism")),
-    );
-    card(
-        "communist_legacy",
-        "Communist Legacy",
-        Wildcard,
-        "",
-        &[],
-        Legacy(gov("communism")),
-    );
-    card(
-        "democratic_legacy",
-        "Democratic Legacy",
-        Wildcard,
-        "",
-        &[],
-        Legacy(gov("democracy")),
-    );
+    }
     bonuses::attach(r);
     cards::attach(r);
 }

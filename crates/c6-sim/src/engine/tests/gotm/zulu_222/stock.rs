@@ -14,8 +14,8 @@ fn gotm_222_strategic_balances() {
     let (r, i) = stock_rules();
     let a = PlayerId::new(0);
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(211);
     let mut cities = Vec::new();
     for row in pair["cities"].as_array().unwrap() {
@@ -59,14 +59,7 @@ fn gotm_222_strategic_balances() {
                 .kind;
             let plot = PlotId::new(plot);
             w.transfer_territory(city, plot);
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(
-                r,
-                &mut w,
-                &rt,
-                city,
-                ProductionItem::District { kind, plot },
-            );
+            economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
         }
         for b in sites.iter().filter(|b| b[0] == row["plot"]) {
             assert_eq!(b[3], 0);
@@ -281,8 +274,8 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
         Board::new(74, 46, true, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),

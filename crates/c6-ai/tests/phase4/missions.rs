@@ -33,7 +33,6 @@ fn setup(embassy: bool) -> Simulator {
         economy::complete_item(
             r,
             w,
-            &SimRuntime::rebuild(w.state()),
             host,
             c6_state::ProductionItem::District {
                 kind,
@@ -75,7 +74,7 @@ fn proposals_are_directional_and_transfer_only_on_funded_acceptance() {
     assert_eq!(view(&host, A).available_mission(B), Some(Delegation));
     let mut state = reload(&sim, B, 1).snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .set_gold(2499);
@@ -146,8 +145,8 @@ fn diplomatic_service_clears_only_the_senders_delegations_on_either_completion_p
     );
     for boost in [false, true] {
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let mut player = w.player_mut(A).unwrap();
         player.set_current_civic(Some(civic));
         if boost {
@@ -176,8 +175,8 @@ fn diplomatic_quarter_counts_incoming_missions_only_while_operating() {
     host.execute(B, reply(A, true)).unwrap();
     host.execute(B, reply(C, true)).unwrap();
     let mut s = host.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let gain = |w: &mut WorldMut<'_>| {
         let before = w.state().players().get(B).unwrap().diplomatic_favor;
         diplomacy::settle_influence(w, B);

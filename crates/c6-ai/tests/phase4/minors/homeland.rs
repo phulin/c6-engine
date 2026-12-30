@@ -50,8 +50,8 @@ fn opening_roster_holds_before_research_then_garrison_swap_survives_next_turn_ch
         sim.execute(C, order).unwrap();
     }
     let mut next = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = next.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = next.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
     w.set_war(A, C, true);
     spawn(&mut w, A, ids.catapult, 8);
@@ -158,21 +158,20 @@ fn relief_uses_last_seen_for_two_turns_only_and_does_not_read_hidden_moves() {
     let restored = serde_json::to_vec(ai.state()).unwrap();
     for (elapsed, dest) in [(2, 4), (2, 5), (3, 5)] {
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.remove_unit(scout);
         if dest != 5 {
             w.move_unit(enemy, plot(dest));
         }
         w.set_turn(sim.state().turn() + elapsed);
-        let mut rt = SimRuntime::rebuild(w.state());
-        c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+        c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
         let next = Simulator::from_snapshot(s);
         let mut ai = NpcDriver::from_state(serde_json::from_slice(&restored).unwrap());
         for step in 1..elapsed {
             let mut activation = next.snapshot();
             activation
-                .world_mut(&mut DeltaLog::new())
+                .world_mut(&mut c6_sim::SimRuntime::setup())
                 .set_turn(sim.state().turn() + step);
             npc_order(&Simulator::from_snapshot(activation), &mut ai);
         }
@@ -763,8 +762,8 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
         sim.execute_decision(C, decision).unwrap();
     }
     let mut next = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = next.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = next.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
     w.edit_unit(builder, |u| u.standing_order = StandingOrder::None);
     let mut sim = Simulator::from_snapshot(next);
@@ -830,8 +829,8 @@ fn competing_free_cities_share_available_fighters_and_end_a_transferred_objectiv
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
     );
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.transfer_city(a, B);
     w.transfer_city(a, A);
     w.remove_unit(units[0]);

@@ -6,11 +6,9 @@ use c6_state::ProductionItem;
 fn build(w: &mut WorldMut<'_>, city: CityId, key: &str, x: u32) {
     let rules = stock_rules().0;
     let kind = rules.wonders.iter().find(|d| d.key == key).unwrap().kind;
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         rules,
         w,
-        &rt,
         city,
         ProductionItem::Wonder {
             kind,
@@ -47,7 +45,9 @@ fn pyramids_grant_one_builder_and_transfer_only_the_recurring_bonus() {
         .unwrap()
         .1;
     assert_eq!(unit.charges, rules.unit(ids.builder).charges + 1);
-    state.world_mut(&mut DeltaLog::new()).transfer_city(city, B);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .transfer_city(city, B);
     assert_eq!(bonus(&state, A), 0);
     assert_eq!(bonus(&state, B), 1);
     assert_eq!(
@@ -137,7 +137,7 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
                 legal
             );
         }
-        economy::complete_item(r, w, &SimRuntime::rebuild(w.state()), city, item);
+        economy::complete_item(r, w, city, item);
         for (owner, c, faith) in [(A, city, 400), (A, near, 400), (A, far, 0), (B, enemy, 0)] {
             assert_eq!(
                 c6_sim::modifiers::sum_yields(
@@ -225,8 +225,7 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
     assert_eq!(
         economy::credit_production(
             r,
-            &mut s.world_mut(&mut DeltaLog::new()),
-            sim.runtime(),
+            &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
             city,
             100000
         ),
@@ -234,7 +233,7 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
     );
     assert_eq!(amenities(&s), old + 6);
     assert_eq!(s.cities().get(city).unwrap().wonder_amenities, 6);
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .set_feature(plot(5), Feature::None);
     let restored: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     assert_eq!(amenities(&restored), old + 6);
@@ -407,10 +406,10 @@ fn guru_heals_self_and_foreign_coreligionists_and_expires_after_the_last_charge(
             u.charges = 1;
         })
     };
-    ready(&mut s.world_mut(&mut DeltaLog::new()));
+    ready(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
     let mut healthy = s.clone();
     healthy
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(foreign, |u| u.hp = 100);
     assert!(
         Simulator::from_snapshot(healthy)
@@ -432,11 +431,9 @@ fn meenakshi_grants_two_guides_with_three_heals_and_discounts_only_gurus() {
         let home = found(w, A, 3);
         found(w, B, 16);
         let rel = religion(w, A, home);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             home,
             ProductionItem::District {
                 kind: i.holy_site,
@@ -568,7 +565,7 @@ fn sankore_and_zimbabwe_route_endpoints_count_local_bonus_copies_without_improve
         );
         let mut local_state = w.state().clone();
         local_state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .transfer_city(dest, A);
         let d = route_yields(r, &local_state, origin, dest);
         let local_d = route_yields(r, &local_state, local, dest);
@@ -607,13 +604,17 @@ fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
     assert!(prepare_step(r, sim.state(), sim.runtime(), A, worker, plot(15)).is_err());
     assert!(prepare_step(r, sim.state(), sim.runtime(), B, theirs, plot(3)).is_ok());
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).set_war(A, B, true);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_war(A, B, true);
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     attack(&mut sim, attacker, 8);
     assert_eq!(sim.state().cities().get(city).unwrap().owner, A);
     assert!(!sim.state().units().get(warrior).unwrap().can_promote());
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).set_war(A, B, false);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_war(A, B, false);
     let sim = Simulator::from_snapshot(state);
     assert!(prepare_step(r, sim.state(), sim.runtime(), A, worker, plot(15)).is_ok());
     assert!(prepare_step(r, sim.state(), sim.runtime(), B, theirs, plot(3)).is_ok());
@@ -649,11 +650,9 @@ fn captured_pyramids_and_hagia_shift_live_charges_and_retire_exhausted_units() {
                 .find(|d| d.key == "hagia_sophia")
                 .unwrap()
                 .kind;
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 stock_rules().0,
                 w,
-                &rt,
                 city,
                 ProductionItem::Wonder {
                     kind: k,
@@ -764,11 +763,9 @@ fn oracle_theater_points_and_wonder_building_points_use_the_host_city() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 16);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             home,
             ProductionItem::District {
                 kind: i.theater_square,
@@ -900,7 +897,6 @@ fn wonder_grants_record_each_city_creation_for_progressive_unit_costs() {
         let city = found(w, A, 3);
         found(w, B, 16);
         religion(w, A, city);
-        let rt = SimRuntime::rebuild(w.state());
         let site = w
             .state()
             .board()
@@ -910,7 +906,6 @@ fn wonder_grants_record_each_city_creation_for_progressive_unit_costs() {
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: i.holy_site,

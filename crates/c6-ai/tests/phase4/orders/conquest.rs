@@ -1,6 +1,7 @@
 use super::*;
 use c6_ai::{HeuristicPolicy, Policy};
 use c6_rules::Feature;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn embarked(w: &mut WorldMut<'_>, kind: UnitKind) -> UnitId {
     let id = spawn(w, A, kind, 5);
@@ -91,7 +92,10 @@ fn attack_cannot_park_a_ship_on_the_final_edge_but_an_earlier_landing_can() {
         let mut q = v.spatial_queries();
         if enemy == 6 {
             assert!(!v.can_attack(unit, AttackMode::Melee, destination));
-            assert!(q.attack_route(unit, destination).is_none());
+            assert!(
+                q.ordered(unit, destination, MovePolicy::PREVIEW, None)
+                    .is_none()
+            );
             assert!(
                 !q.attack_origins(unit, AttackMode::Melee, destination, 1)
                     .contains(&plot(5))

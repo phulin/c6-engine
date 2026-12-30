@@ -14,8 +14,8 @@ fn era_thresholds_pressure_and_heroic_dedications() {
         city
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let pressure = |s: &GameState| {
         c6_sim::diplomacy::loyalty::loyalty_per_turn(sim.rules(), s, sim.runtime(), city)
     };
@@ -51,7 +51,7 @@ fn era_thresholds_pressure_and_heroic_dedications() {
         0
     );
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     let tech = sim.stock_ids().archery;
     assert!(c6_sim::progression::boost_tech(
         sim.rules(),
@@ -129,7 +129,7 @@ fn countdown_locks_on_tie_ignores_minors_and_dead_majors_and_survives_reload() {
     assert_eq!(sim.state().era_transition_turn(), Some(41));
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .set_era(Era::Ancient);

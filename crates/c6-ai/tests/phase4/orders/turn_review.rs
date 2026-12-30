@@ -113,8 +113,8 @@ fn considering_a_title_or_envoy_spends_nothing_and_new_opportunities_reopen_revi
     .unwrap();
     assert_eq!(view(&sim).turn_reviews(), [Pantheon]);
     let mut snapshot = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = snapshot.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = snapshot.world_mut(&mut context);
     w.set_met(A, PlayerId::new(3));
     w.player_mut(A).unwrap().set_governor_titles(1);
     let mut sim = Simulator::from_snapshot(snapshot).with_runtime_verification(true);
@@ -125,7 +125,7 @@ fn considering_a_title_or_envoy_spends_nothing_and_new_opportunities_reopen_revi
     sim.execute(A, Command::ConsiderEnvoys).unwrap();
     let mut snapshot = sim.snapshot();
     snapshot
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .player_mut(A)
         .unwrap()
         .set_envoys_available(2);
@@ -212,11 +212,9 @@ fn prophet_checks_escort_stack_before_founding_and_can_detach() {
         w.player_mut(A)
             .unwrap()
             .set_pantheon(Some(i.belief_religious_settlements));
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             c6_state::ProductionItem::District {
                 kind: i.holy_site,

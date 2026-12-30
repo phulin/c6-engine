@@ -10,8 +10,8 @@ fn return_uses_current_resolution_on_original_penalty_then_clips_to_net() {
         let (mut sim, city) = pending(WarCause::Territorial, |_, _, _| {});
         resolve(&mut sim, city, Choice::Keep);
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.edit_congress(|c| {
             c.resolutions.push(Resolution {
                 target: Target::Grievances(B),

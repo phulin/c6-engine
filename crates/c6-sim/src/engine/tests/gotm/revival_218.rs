@@ -59,8 +59,8 @@ fn liberation(actor: u32, recipient: u32, alive: bool) -> u32 {
     let (r, ids) = stock_rules();
     let board = Board::new(84, 54, true, Terrain::Grassland);
     let mut state = GameState::new(1, 1, 500, board, r.wonders.len());
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for _ in 0..5 {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -78,7 +78,7 @@ fn liberation(actor: u32, recipient: u32, alive: bool) -> u32 {
     let b = PlayerId::new(recipient);
     w.player_mut(a).unwrap().set_leader(Some(Leader::Gitarja));
     w.set_active_player(a);
-    let found = |w: &mut c6_state::WorldMut<'_>, p, x| {
+    let found = |w: &mut crate::WorldMut<'_>, p, x| {
         lifecycle::apply_found_city(r, ids, w, p, UnitId::NONE, PlotId::new(x), String::new())
     };
     // Additional seats control the position in the roster. The reversed

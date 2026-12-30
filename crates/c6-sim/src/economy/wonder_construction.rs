@@ -1,10 +1,11 @@
 //! A wonder reserves its plot separately from the district roster. The board
 //! only exposes its effects once construction has finished.
 use super::{queue, reassign_citizens, wonder_sites};
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{CityId, EntityId, PlotId, WonderKind};
 use c6_rules::CompiledRules;
-use c6_state::{GameState, Player, ProductionItem, WonderSite, WorldMut};
+use c6_state::{GameState, Player, ProductionItem, WonderSite};
 
 pub(super) fn started<'a>(
     state: &'a GameState,
@@ -139,7 +140,7 @@ fn adjacent_canal(r: &CompiledRules, s: &GameState, n: PlotId) -> Option<c6_stat
 pub(crate) fn complete_connections(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: Option<&crate::SimRuntime>,
+
     city: CityId,
     plot: PlotId,
 ) {
@@ -162,17 +163,7 @@ pub(crate) fn complete_connections(
         {
             super::zoning::clear(w, city, d.kind);
         }
-        // Acquisition restores the wonder outside a production pass.
-        // Only a surviving incomplete neighbor needs a runtime then.
-        let rebuilt;
-        let runtime = match rt {
-            Some(runtime) => runtime,
-            None => {
-                rebuilt = crate::SimRuntime::rebuild(w.state());
-                &rebuilt
-            }
-        };
-        super::construction::finish_district(r, w, runtime, d.city, d.kind, n);
+        super::construction::finish_district(r, w, d.city, d.kind, n);
         reassign_citizens(r, w, d.city);
     }
 }
@@ -194,7 +185,7 @@ pub(crate) fn abandon(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId)
 pub(super) fn finish(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
-    runtime: &crate::SimRuntime,
+
     city: CityId,
     kind: WonderKind,
     plot: PlotId,
@@ -220,7 +211,7 @@ pub(super) fn finish(
     guarantees.resolve(rules, w);
     super::site_supply_changed(rules, w, plot);
     if rules.wonder(kind).canal {
-        complete_connections(rules, w, Some(runtime), city, plot);
+        complete_connections(rules, w, city, plot);
     }
     if rules.wonder(kind).work_slots > 0 {
         w.edit_city(city, |c| {
@@ -300,7 +291,7 @@ pub(super) fn finish(
         // after RemoveBuilding has selected the next valid order.
         if salvage > 0 {
             if player == w.state().active_player() {
-                super::credit_production(rules, w, runtime, id, salvage);
+                super::credit_production(rules, w, id, salvage);
             } else {
                 w.edit_city(id, |c| {
                     c.production_salvage = c.production_salvage.saturating_add(salvage)

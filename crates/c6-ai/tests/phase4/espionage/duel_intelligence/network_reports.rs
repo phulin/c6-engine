@@ -12,7 +12,9 @@ fn detail(sim: &Simulator, mission: Mission) -> Option<MissionDetail> {
 
 fn resolve(sim: &Simulator, roll: u32) -> Simulator {
     let mut state = sim.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(roll..roll + 1);
+    *state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = roll_seed(roll..roll + 1);
     let (next, _) = advance(state, completion(sim));
     restore(next.state())
 }
@@ -21,8 +23,8 @@ fn resolve(sim: &Simulator, roll: u32) -> Simulator {
 fn activity_shows_completed_sites_and_only_our_first_assignment_under_fog() {
     let ids = stock_rules().1;
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     district(&mut w, ids.campus);
     let city = capital(w.state(), B);
     let mut sim = restore(&state);
@@ -69,7 +71,7 @@ fn direct_theft_reports_the_amount_but_the_escape_signal_only_reports_the_getawa
     let ids = stock_rules().1;
     let mut state = setup();
     district(
-        &mut state.world_mut(&mut DeltaLog::new()),
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
         ids.commercial_hub,
     );
     let city = capital(&state, B);
@@ -110,7 +112,9 @@ fn direct_theft_reports_the_amount_but_the_escape_signal_only_reports_the_getawa
     assert!(view(&exposed, B).spy_notices().is_empty());
     assert!(view(&exposed, A).spy_notices().is_empty());
     let mut state = exposed.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = (0..10000)
+    *state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = (0..10000)
         .map(c6_core::StockRng::from_seed)
         .find(|&r| {
             let mut rng = r;
@@ -180,7 +184,9 @@ fn direct_interception_links_the_jailer_to_the_citizen_until_release() {
     };
     assert_eq!(view(&captured, B).spy_notices(), &[notice]);
     let mut state = captured.snapshot();
-    state.world_mut(&mut DeltaLog::new()).set_active_player(B);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_active_player(B);
     let mut sim = restore(&state);
     sim.execute(B, Command::Espionage(Order::Release { owner: A, spy: 0 }))
         .unwrap();
@@ -198,8 +204,8 @@ fn direct_interception_links_the_jailer_to_the_citizen_until_release() {
 fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
     let ids = stock_rules().1;
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     district(&mut w, ids.campus);
     w.player_mut(B).unwrap().insert_tech(ids.writing);
     let mut sim = restore(&state);
@@ -229,7 +235,7 @@ fn tech_estimate_is_live_and_loss_of_the_last_target_sends_a_private_abort() {
     );
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .player_mut(A)
         .unwrap()
         .insert_tech(ids.writing);
@@ -284,7 +290,7 @@ fn guard_assistance_follows_the_host_report_and_never_names_the_intruder_to_a_th
 fn scandal_estimate_is_uncapped_and_alerts_only_the_displaced_delegation() {
     let mut state = setup();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .add_envoys(B, ZANZIBAR, 1);
     let mut sim = restore(&state);
     dispatch(&mut sim, A, ZANZIBAR);
@@ -308,13 +314,12 @@ fn scandal_estimate_is_uncapped_and_alerts_only_the_displaced_delegation() {
 fn conquest_diverts_the_traveler_and_expels_the_listener_at_different_times() {
     let (rules, ids) = stock_rules();
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let home = capital(w.state(), A);
     let host = capital(w.state(), B);
     super::unit_activation::reserve_training_slot(&mut w, A);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(rules, &mut w, &rt, home, ProductionItem::Unit(ids.spy));
+    economy::complete_item(rules, &mut w, home, ProductionItem::Unit(ids.spy));
     let mut sim = restore(&state);
     dispatch(&mut sim, A, B);
     let (mut sim, _) = advance(sim.snapshot(), completion(&sim));
@@ -325,7 +330,7 @@ fn conquest_diverts_the_traveler_and_expels_the_listener_at_different_times() {
     )
     .unwrap();
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.transfer_city(host, A);
     assert_eq!(
         w.state()

@@ -487,12 +487,7 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
     use crate::{Channel::*, Domain, ModifierOp::*, TargetKind::*};
     use Legacy::*;
     use Predicate::*;
-    let add = |target, channel, predicate, op| ModifierDef {
-        target,
-        channel,
-        predicate,
-        op,
-    };
+    let add = ModifierDef::new;
     let gold = |amount| c6_core::Yields {
         gold: amount,
         ..c6_core::Yields::ZERO

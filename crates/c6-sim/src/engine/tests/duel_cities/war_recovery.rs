@@ -7,12 +7,11 @@ use c6_state::diplomacy::{CitySettlement, WarCause};
 fn resume(s: &GameState, actor: PlayerId, turn: u32) -> Simulator {
     let mut state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
     assert_eq!(&state, s);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_active_player(actor);
     w.set_turn(turn);
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    visibility::refresh_all(stock_rules().0, &mut w);
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
@@ -47,8 +46,8 @@ fn outpost(w: &mut WorldMut<'_>) -> CityId {
 
 fn declare() -> (Simulator, CityId) {
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_met(ROME, CHINA);
     w.set_world_era(Era::Medieval);
     w.player_mut(ROME)
@@ -68,8 +67,8 @@ fn declare() -> (Simulator, CityId) {
 fn assault(sim: &mut Simulator, actor: PlayerId, city: CityId, hp: i16) {
     let (r, ids) = stock_rules();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let plot = w.state().cities().get(city).unwrap().plot;
     let b = w.state().board();
     let from = b
@@ -127,8 +126,8 @@ fn melee_uses_the_post_combat_border_but_the_pre_combat_opponent() {
         (Era::Future, 1, true, 0),
     ] {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_world_era(era);
         if motherland {
             let policy = stock_rules()
@@ -156,8 +155,8 @@ fn occupied() -> (Simulator, CityId) {
     assault(&mut sim, CHINA, city, 1);
     keep(&mut sim, CHINA, city);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     // Stage the intervening campaign to leave exactly six losses at activation.
     w.change_weariness(CHINA, ROME, 2450 - 34);
     w.change_weariness(ROME, CHINA, 1950);
@@ -258,8 +257,8 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
 
     let (r, ids) = stock_rules();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(CHINA).unwrap();
     p.set_current_tech(None);
     p.set_science_overflow_precise(0);
@@ -295,8 +294,8 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
 fn equal_population_outposts_take_losses_in_acquisition_order_and_caps_shrink_at_peace() {
     let (mut sim, first) = declare();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let second = outpost(&mut w);
     w.edit_city(second, |c| c.population = 6);
     sim = resume(w.state(), CHINA, 1);
@@ -305,7 +304,7 @@ fn equal_population_outposts_take_losses_in_acquisition_order_and_caps_shrink_at
         keep(&mut sim, CHINA, id);
     }
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     let capital = capital(w.state(), CHINA);
     let penalties = |s: &GameState| {
         [second, first, capital].map(|id| s.cities().get(id).unwrap().weariness_amenities)
@@ -329,8 +328,8 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
     let (r, ids) = stock_rules();
     let (sim, _) = declare();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let id = capital(w.state(), CHINA);
     let item = ProductionItem::Building(ids.monument);
     economy::queue::place_order(
@@ -408,7 +407,10 @@ fn martial_law_ends_at_cession_but_the_revolt_penalty_lasts_until_diplomacy() {
     assert_eq!(net(s), -7);
     let before = economy::city_yields(r, s, city);
     let mut recovered = sim.snapshot();
-    diplomacy::weariness::settle(&mut recovered.world_mut(&mut DeltaLog::new()), CHINA);
+    diplomacy::weariness::settle(
+        &mut recovered.world_mut(&mut crate::SimRuntime::setup()),
+        CHINA,
+    );
     assert_eq!(net(&recovered), -2);
     assert_eq!(loyalty(&recovered) - ceded, 3 * 256);
     let after = economy::city_yields(r, &recovered, city);
@@ -420,8 +422,8 @@ fn martial_law_ends_at_cession_but_the_revolt_penalty_lasts_until_diplomacy() {
 fn unchanged_luxuries_and_one_recovered_amenity_restore_happy_growth() {
     let (r, ids) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = capital(w.state(), CHINA);
     *w.player_mut(CHINA).unwrap().free_luxuries_mut() = vec![(ids.jeans, 1), (ids.toys, 1)];
     economy::allocate_luxuries(r, &mut w, CHINA);

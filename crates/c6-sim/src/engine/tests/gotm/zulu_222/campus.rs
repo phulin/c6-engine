@@ -1,7 +1,7 @@
 //! A candidate expenditure and harvest between the Monument and Campus.
 use super::*;
+use crate::WorldMut;
 use c6_core::CityId;
-use c6_state::WorldMut;
 
 pub(super) fn clear(pair: &Value, w: &mut WorldMut<'_>, city: CityId) {
     let (r, i) = stock_rules();
@@ -40,9 +40,8 @@ pub(super) fn clear(pair: &Value, w: &mut WorldMut<'_>, city: CityId) {
     .unwrap();
     assert_eq!(plan.city, city);
     assert_eq!((plan.yields.food, plan.yields.production), (0, 5200));
-    let rt = SimRuntime::rebuild(w.state());
     assert_eq!(
-        economy::actions::apply_builder_action(r, w, &rt, actor, plan),
+        economy::actions::apply_builder_action(r, w, actor, plan),
         None
     );
     let c = w.state().cities().get(city).unwrap();
@@ -103,8 +102,7 @@ pub(super) fn library(record: &Value, w: &mut WorldMut<'_>, city: CityId) {
         if turn == 94 {
             break;
         }
-        let rt = SimRuntime::rebuild(w.state());
-        let done = economy::settle_city_activation(r, w, &rt, city);
+        let done = economy::settle_city_activation(r, w, city);
         assert_eq!(
             done,
             (turn == 93).then_some(ProductionItem::Building(i.library)),

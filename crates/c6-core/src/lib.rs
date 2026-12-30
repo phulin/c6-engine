@@ -11,7 +11,7 @@ mod stock_rng;
 pub mod store;
 
 pub use bitset::{BitMask64, BitMask128, BitMask192, BitSet};
-pub use fixed::{MovementPoints, RouteTier, Yields};
+pub use fixed::{MovementPoints, Precise, Q8, RouteTier, Yields};
 pub use hex::{Direction, HexCoord, HexGeometry};
 pub use ids::{
     BeliefId, BuildingKind, CityId, CivicKind, DistrictId, DistrictKind, EntityId, EscortId,

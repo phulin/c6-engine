@@ -17,11 +17,9 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
             let (mut sim, (prophet, apostles)) = scenario(&[PlayerKind::Major; 2], |w| {
                 let home = found(w, A, 2);
                 found(w, B, 18);
-                let rt = SimRuntime::rebuild(w.state());
                 economy::complete_item(
                     r,
                     w,
-                    &rt,
                     home,
                     ProductionItem::District {
                         kind: ids.holy_site,
@@ -64,9 +62,9 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
             let third = 3 - first - second;
             for (apostle, index) in apostles.into_iter().zip([second, third]) {
                 let mut state = sim.snapshot();
-                let mut log = DeltaLog::new();
+                let mut context = c6_sim::SimRuntime::setup();
                 state
-                    .world_mut(&mut log)
+                    .world_mut(&mut context)
                     .edit_unit(apostle, |u| u.religion = Some(id));
                 sim = Simulator::from_snapshot(state).with_runtime_verification(true);
                 let view = PlayerView::from_simulator(&sim, A).unwrap();

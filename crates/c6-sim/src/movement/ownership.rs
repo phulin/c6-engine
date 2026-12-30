@@ -4,9 +4,10 @@ use super::{
     placement,
     profile::{Member, TileNav},
 };
+use crate::WorldMut;
 use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::{Unit, WorldMut};
+use c6_state::Unit;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Source {
@@ -37,7 +38,7 @@ fn destination(
     if source == Source::GreatPerson {
         return None;
     }
-    placement::alternate_for(r, s, w.pending_changes(), u, &member, 10)
+    placement::alternate_for(r, s, u, &member, 10)
 }
 
 pub(crate) fn change(

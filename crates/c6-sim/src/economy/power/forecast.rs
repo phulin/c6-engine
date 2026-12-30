@@ -7,11 +7,10 @@ use crate::{
     engine, progression,
     runtime::SimRuntime,
 };
+use c6_core::Q8;
 use c6_core::{BitMask64, CityId, PlayerId, PlotId, ResourceKind, Yields};
 use c6_rules::{CompiledRules, GreatPersonClass, StockIds};
-use c6_state::{
-    Delta, DeltaLog, GameState, PlayerKind, ProductionItem, ProductionOrder, disasters::Reactor,
-};
+use c6_state::{GameState, PlayerKind, ProductionItem, ProductionOrder, disasters::Reactor};
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct CityPower {
@@ -321,10 +320,9 @@ pub fn forecast_order(
             religious_purchase = economy::religious_purchase(r, &s, actor, city, kind);
             religious_purchase.map(|q| q.faith_hundredths)
         }
-        Building(k) => progression::religion::benefits::building_cost(r, &s, actor, city, k).ok(),
-        Unit(_) | Formation { .. } => economy::faith_order_cost(r, &s, city, item).ok(),
-        District { kind, plot } => economy::faith_district_cost(r, &s, actor, city, kind, plot),
-        _ => None,
+        _ => economy::Currency::Faith
+            .quote(r, &s, actor, city, item)
+            .ok(),
     };
     Some(OrderForecast {
         religious_purchase,
@@ -385,10 +383,10 @@ fn project(
     }
     // The city yield and treasury evaluators read modifiers, amenities,
     // production categories and regional overlap from the same snapshot.
-    // Keep all hypothetical writes (including RNG and deltas) private.
+    // Keep all hypothetical writes (including random draws and reports) private.
     let mut projected = state.clone();
-    let mut log = DeltaLog::new();
-    let mut w = projected.world_mut(&mut log);
+    let mut projection = runtime.projection();
+    let mut w = projected.world_mut(&mut projection);
     if let Some((city, item)) = order {
         let cost =
             economy::city_production_cost_hundredths(r, state, state.cities().get(city)?, item);
@@ -481,15 +479,10 @@ fn project(
     progression::activate_era(r, &mut w, actor);
     let favor = w.state().players().get(actor)?.diplomatic_favor;
     let mut activation = Vec::with_capacity(roster.len());
-    let mut spatial = std::borrow::Cow::Borrowed(runtime);
-    let mut checked = 0;
     let mut rebellions = Vec::new();
     // Tax can vacate a training site before even the first city acts.
     for (city, _) in roster {
-        if check_projection(r, state, &w, actor, &mut checked)? {
-            spatial.to_mut().sync_spatial(r, &projected, &mut log);
-            w = projected.world_mut(&mut log);
-        }
+        check_projection(r, state, &w, actor)?;
         let s = w.state();
         let c = s.cities().get(city)?;
         let religion_before_production = c.majority_religion();
@@ -500,19 +493,16 @@ fn project(
             CityPower::read(r, s, c, super::free_power(r, s, c).max(0) as u16, output);
         let funded = order.filter(|(id, _)| *id == city).map(|(_, item)| item);
         let turn = economy::production::CityTurn::Forecast { funded };
-        let step = economy::settlement::through_borders(r, &mut w, &spatial, city, output, turn)?;
+        let step = economy::settlement::through_borders(r, &mut w, city, output, turn)?;
         if funded.is_some() && step.completed != funded {
             return None;
         }
         // Include a newly trained garrison even for the last city.
-        if check_projection(r, state, &w, actor, &mut checked)? {
-            spatial.to_mut().sync_spatial(r, &projected, &mut log);
-            w = projected.world_mut(&mut log);
-        }
-        if !loyalty::can_project(r, state, w.state(), city, &spatial, step.output) {
+        check_projection(r, state, &w, actor)?;
+        if !loyalty::can_project(r, state, w.state(), city, w.systems(), step.output) {
             return None;
         }
-        let transfer = economy::finish_city(r, &mut w, &spatial, city, step.output);
+        let transfer = economy::finish_city(r, &mut w, city, step.output);
         if let Some(target) = transfer {
             rebellions.push((city, target));
         }
@@ -556,7 +546,7 @@ fn project(
         economy::settlement::refresh_supply(r, &mut w, actor);
     }
     let deliveries = dispatch(r, &mut w, actor, Some(extracted));
-    check_projection(r, state, &w, actor, &mut checked)?;
+    check_projection(r, state, &w, actor)?;
     let s = w.state();
     let p = s.players().get(actor)?;
     let mut cities = Vec::with_capacity(p.cities.len());
@@ -566,7 +556,7 @@ fn project(
     });
     let mut net_yields = budget.total.research();
     net_yields.gold = budget.gold.net() as i32;
-    net_yields.faith = (budget.total.faith * 100 / 256) as i32;
+    net_yields.faith = (Q8(budget.total.faith).trunc_hundredths()) as i32;
     for c in &cities {
         net_yields.production += c.yields.production;
         net_yields.food += c.yields.food;
@@ -613,46 +603,37 @@ fn project(
 fn check_projection(
     rules: &CompiledRules,
     before: &GameState,
-    w: &c6_state::WorldMut<'_>,
+    w: &crate::WorldMut<'_>,
     actor: PlayerId,
-    checked: &mut usize,
-) -> Option<bool> {
-    let changes = w.pending_changes().entries();
-    let mut moved = false;
-    for delta in &changes[*checked..] {
-        match *delta {
-            Delta::GameplayRngAccessed | Delta::MapRngAccessed | Delta::PolicyRngAccessed => {
-                return None;
-            }
-            Delta::DiplomacyChanged { a, b } if a == actor || b == actor => {
-                let minor = if a == actor { b } else { a };
-                // The first rebellion can create a Free Cities seat during
-                // projection. Only city-states need a pre-turn survey.
-                if w.state().players().get(minor)?.kind == PlayerKind::CityState {
-                    let host = before.players().get(minor)?;
-                    let owner = before.players().get(actor)?;
-                    // The met city-state panel discloses totals and imports.
-                    // A new patron also receives the minor's private survey
-                    // and contacts. Never ask what is in that survey.
-                    if !before.diplomacy().has_met(actor, minor)
-                        || !owner
-                            .visible
-                            .contains(before.cities().get(host.capital)?.plot.index())
-                        || (before.suzerain(minor) != w.state().suzerain(minor)
-                            && owner.visible.iter_ones().count() != before.board().plot_count())
-                    {
-                        return None;
-                    }
+) -> Option<()> {
+    let guard = &w.systems().output;
+    if guard.random_access {
+        return None;
+    }
+
+    if guard.diplomacy.contains(actor.index()) {
+        for i in guard.diplomacy.iter_ones() {
+            let minor = PlayerId::new(i as _);
+            // The first rebellion can create a Free Cities seat during
+            // projection. Only city-states need a pre-turn survey.
+            if w.state().players().get(minor)?.kind == PlayerKind::CityState {
+                let host = before.players().get(minor)?;
+                let owner = before.players().get(actor)?;
+                // The met city-state panel discloses totals and imports.
+                // A new patron also receives the minor's private survey
+                // and contacts. Never ask what is in that survey.
+                if !before.diplomacy().has_met(actor, minor)
+                    || !owner
+                        .visible
+                        .contains(before.cities().get(host.capital)?.plot.index())
+                    || (before.suzerain(minor) != w.state().suzerain(minor)
+                        && owner.visible.iter_ones().count() != before.board().plot_count())
+                {
+                    return None;
                 }
             }
-            Delta::UnitSpawned { .. }
-            | Delta::UnitRemoved { .. }
-            | Delta::UnitMoved { .. }
-            | Delta::FullRebuild => moved = true,
-            _ => {}
         }
     }
-    *checked = changes.len();
     let prior = before.players().get(actor)?.resource_knowledge();
     let now = w.state().players().get(actor)?.resource_knowledge();
     if rules
@@ -662,5 +643,5 @@ fn check_projection(
     {
         return None;
     }
-    Some(moved)
+    Some(())
 }

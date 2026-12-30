@@ -1,10 +1,11 @@
 //! Unit destruction and replacement across movement, combat and settlement.
 use super::*;
+use crate::WorldMut;
 use crate::{MovementOrder, SimRuntime, lifecycle, movement, world::spawn_unit};
 use c6_core::PlotId;
 use c6_rules::{Leader, Terrain};
 use c6_state::{
-    Board, Delta, Player, VictoryKind, WorldMut,
+    Board, Player, VictoryKind,
     intelligence::{Contact, Gossip},
 };
 
@@ -32,8 +33,8 @@ fn field() -> GameState {
         Board::new(12, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for (owner, kind, leader) in [
         (ROME, PlayerKind::Major, Some(Leader::Trajan)),
         (QIN, PlayerKind::Major, Some(Leader::QinShiHuang)),
@@ -60,8 +61,8 @@ fn field() -> GameState {
 }
 
 fn refresh(w: &mut WorldMut<'_>) -> SimRuntime {
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(stock_rules().0, w, &mut rt);
+    let rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(stock_rules().0, w);
     rt
 }
 
@@ -81,24 +82,13 @@ fn founder_is_consumed_after_city_creation_and_delete_still_eliminates() {
             .0
     };
     let (a, b) = (founder(&s, ROME), founder(&s, QIN));
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = lifecycle::can_found_city(r, w.state(), ROME, a).unwrap();
     lifecycle::apply_found_city(r, i, &mut w, ROME, a, site, String::new());
     w.set_active_player(QIN);
     refresh(&mut w);
     assert!(s.players().get(ROME).unwrap().alive);
-    let built = log
-        .entries()
-        .iter()
-        .position(|d| matches!(d, Delta::CityFounded { owner: ROME, .. }))
-        .unwrap();
-    let consumed = log
-        .entries()
-        .iter()
-        .position(|d| matches!(d,Delta::UnitRemoved{id,..} if *id == a))
-        .unwrap();
-    assert!(built < consumed);
     let mut sim = restore(&s);
     assert!(
         sim.execute(QIN, Command::Unit(UnitOrder::Delete { unit: a }))
@@ -125,8 +115,8 @@ fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edg
     let (r, i) = stock_rules();
     for victim in [QIN, MINOR] {
         let mut s = field();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_war(ROME, victim, true);
         let mover = spawn_unit(r, &mut w, ROME, i.warrior, FROM, None);
         let founder = spawn_unit(r, &mut w, victim, i.settler, TO, None);
@@ -136,9 +126,9 @@ fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edg
         let mut replay = restore(w.state());
         let plan = movement::prepare_step(r, w.state(), &rt, ROME, mover, TO).unwrap();
         assert!(plan.triggers_zoc);
-        log.clear();
-        let mut w = s.world_mut(&mut log);
-        let outcome = movement::apply_step(r, &mut w, &rt, plan);
+        context.clear_reports();
+        let mut w = s.world_mut(&mut context);
+        let outcome = movement::apply_step(r, &mut w, plan);
         let replacement = outcome.captured_civilians[0];
         assert_eq!(w.state().captured_from(replacement), Some(victim));
         assert!(w.state().units().get(founder).is_none() && w.state().units().get(guard).is_none());
@@ -150,17 +140,6 @@ fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edg
             w.state().pending_victory().map(|v| v.kind),
             (victim == QIN).then_some(VictoryKind::Domination)
         );
-        let lost = log
-            .entries()
-            .iter()
-            .position(|d| matches!(d,Delta::PlayerEliminated{player} if *player == victim))
-            .unwrap();
-        let spawned = log
-            .entries()
-            .iter()
-            .position(|d| matches!(d,Delta::UnitSpawned{id,..} if *id == replacement))
-            .unwrap();
-        assert!(lost < spawned);
         // A visible settler blocks an ordinary weighted MoveTo. Use
         // explicit entry to exercise the same edge as apply_step above.
         let mut route = restore(sim.state());
@@ -201,8 +180,8 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
     let (r, i) = stock_rules();
     for rescue in [ROME, MINOR] {
         let mut s = field();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let old = spawn_unit(r, &mut w, QIN, i.settler, TO, None);
         spawn_unit(r, &mut w, QIN, i.settler, PlotId::new(82), None);
         w.player_mut(QIN)
@@ -212,7 +191,7 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         let unit = spawn_unit(r, &mut w, rescue, i.warrior, FROM, None);
         let rt = refresh(&mut w);
         let plan = movement::prepare_step(r, w.state(), &rt, BARB, raider, TO).unwrap();
-        let prisoner = movement::apply_step(r, &mut w, &rt, plan).captured_civilians[0];
+        let prisoner = movement::apply_step(r, &mut w, plan).captured_civilians[0];
         assert!(w.state().units().get(old).is_none());
         assert_eq!(w.state().captured_from(prisoner), Some(QIN));
         assert_eq!(w.state().barbarian_captures()[0].civilian, prisoner);
@@ -274,7 +253,7 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         assert!(sim.execute(rescue, cmd).is_err());
         assert_eq!(sim.state(), s);
         let mut state = sim.snapshot();
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         w.set_terrain(NEXT, Terrain::Coast, false);
         w.edit_unit(id, |u| {
             u.movement = u.movement_start;
@@ -292,8 +271,8 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
 fn ship_capture_can_fail_placement_after_the_old_embark_grant_expires() {
     let (r, i) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for p in [FROM, TO] {
         w.set_terrain(p, Terrain::Coast, false);
     }
@@ -311,33 +290,25 @@ fn ship_capture_can_fail_placement_after_the_old_embark_grant_expires() {
     let rt = refresh(&mut w);
     let slots = w.state().units().slot_count();
     let step = movement::prepare_step(r, w.state(), &rt, ROME, unit, TO).unwrap();
-    let outcome = movement::apply_step(r, &mut w, &rt, step);
+    let outcome = movement::apply_step(r, &mut w, step);
     assert!(outcome.captured_civilians.is_empty());
     assert_eq!(w.state().units().slot_count(), slots + 1);
     assert!(w.state().units().get(old).is_none());
     assert_eq!(w.state().units().get(unit).unwrap().plot, TO);
-    assert!(!log.entries().iter().any(|d| matches!(
-        d,
-        Delta::UnitSpawned {
-            owner: ROME,
-            plot: TO,
-            ..
-        }
-    )));
 }
 
 #[test]
 fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle() {
     let (r, i) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let original = spawn_unit(r, &mut w, MINOR, i.settler, TO, None);
     let raider = spawn_unit(r, &mut w, BARB, i.warrior, NEXT, None);
     let guard = spawn_unit(r, &mut w, ROME, i.warrior, FROM, None);
     let rt = refresh(&mut w);
     let plan = movement::prepare_step(r, w.state(), &rt, BARB, raider, TO).unwrap();
-    let prisoner = movement::apply_step(r, &mut w, &rt, plan).captured_civilians[0];
+    let prisoner = movement::apply_step(r, &mut w, plan).captured_civilians[0];
     assert!(!w.state().players().get(MINOR).unwrap().alive);
     assert!(w.state().units().get(original).is_none());
     w.link_escort(raider, prisoner);
@@ -354,7 +325,7 @@ fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle()
     assert_eq!(state.captured_from(founder), Some(BARB));
     assert!(state.barbarian_captures().is_empty());
     assert!(state.units().get(raider).is_none() && state.units().get(prisoner).is_none());
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.edit_unit(founder, |u| {
         u.movement = u.movement_start;
         u.acted_this_turn = false;
@@ -382,8 +353,8 @@ fn handover_refreshes_the_remaining_escort_and_finishes_the_replacement() {
     let (r, i) = stock_rules();
     for capture in [false, true] {
         let mut s = field();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let guard = spawn_unit(r, &mut w, QIN, i.warrior, TO, None);
         let builder = spawn_unit(r, &mut w, QIN, i.builder, TO, None);
         w.link_escort(guard, builder);

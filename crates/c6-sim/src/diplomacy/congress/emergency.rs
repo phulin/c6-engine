@@ -3,13 +3,14 @@
 pub(crate) mod hostile;
 use super::major;
 use crate::GameEvent;
+use crate::WorldMut;
 use c6_core::PlotId;
 use c6_core::{EntityId, PlayerId};
 use c6_rules::CompiledRules;
 use c6_rules::Era;
 use c6_state::diplomacy::WarCause;
 use c6_state::{
-    GameState, WorldMut,
+    GameState,
     congress::{Emergency, EmergencyKey, EmergencyKind as Kind, Entrant, Issue, Stage, Vote},
 };
 

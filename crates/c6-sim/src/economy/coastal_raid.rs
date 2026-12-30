@@ -1,10 +1,11 @@
 //! XP2 coastal raids target a neighboring land plot without moving the ship.
 use super::actions::{self, PillagePlan};
+use crate::WorldMut;
 use crate::{SimRuntime, modifiers, movement, world::activate_site};
 use c6_core::EntityId;
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, Domain, FormationClass, RuleFlag};
-use c6_state::{GameState, StandingOrder, WorldMut};
+use c6_state::{GameState, StandingOrder};
 
 #[derive(Clone, Copy, Debug)]
 enum Target {

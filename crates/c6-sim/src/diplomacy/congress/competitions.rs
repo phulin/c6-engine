@@ -1,10 +1,11 @@
 //! Targetless discussions share the regular vote segment. An approved
 //! discussion scores events immediately and grants its projects next round.
 use crate::GameEvent;
+use crate::WorldMut;
 use c6_core::PlayerId;
 use c6_rules::{CompetitionKind as Kind, CompiledRules, DistrictRole, RegionalGroup};
 use c6_state::{
-    GameState, WorldMut,
+    GameState,
     congress::{Competition, Entrant, Issue, Stage, Vote},
 };
 

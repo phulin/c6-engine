@@ -24,8 +24,7 @@ fn kind(key: &str) -> DistrictKind {
 }
 
 fn build(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(stock_rules().0, w, &rt, city, site(kind, x));
+    economy::complete_item(stock_rules().0, w, city, site(kind, x));
 }
 
 fn research(w: &mut WorldMut<'_>, tech: c6_core::TechKind) {
@@ -54,8 +53,8 @@ fn prices_use_the_larger_whole_percent_and_leave_spaceports_fixed() {
     assert_eq!(cost(sim.state(), site(kind("aqueduct"), 3)), 19400);
     assert_eq!(cost(sim.state(), site(ids.spaceport, 3)), 180000);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for i in 0..rules.techs.len() {
         w.player_mut(A)
             .unwrap()
@@ -87,8 +86,8 @@ fn a_pillaged_campus_counts_but_other_types_reprice_only_on_refresh() {
     let mut s: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     assert_eq!(cost(&s, holy), 6300);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     research(&mut w, ids.mining);
     // 2 completed / 2 unlocked. The 40% discount floors 54 to 32 before scaling.
     assert_eq!(cost(w.state(), holy), 4000);
@@ -131,12 +130,12 @@ fn government_plaza_uses_twenty_five_percent_and_ignores_unfinished_campuses() {
     )
     .unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     research(&mut w, ids.mining);
     assert_eq!(cost(w.state(), plaza), 3500);
     assert_eq!(
-        economy::credit_production(rules, &mut w, sim.runtime(), two, 10000),
+        economy::credit_production(rules, &mut w, two, 10000),
         Some(campus)
     );
     w.player_mut(A)
@@ -162,13 +161,10 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     assert_eq!(cost(w.state(), item), 5800);
-    assert_eq!(
-        economy::credit_production(rules, &mut w, sim.runtime(), city, 1267),
-        None
-    );
+    assert_eq!(economy::credit_production(rules, &mut w, city, 1267), None);
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         A,
@@ -191,7 +187,7 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
     .unwrap();
     let mut s: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-    research(&mut s.world_mut(&mut log), ids.mining);
+    research(&mut s.world_mut(&mut context), ids.mining);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
@@ -204,9 +200,9 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
         .unwrap();
     assert_eq!((active.progress, active.cost), (1267, 5800));
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert_eq!(
-        economy::credit_production(rules, &mut w, sim.runtime(), city, 4533),
+        economy::credit_production(rules, &mut w, city, 4533),
         Some(item)
     );
     let id = w.state().board().district(plot(3)).unwrap();
@@ -285,8 +281,8 @@ fn resuming_a_site_requotes_its_type_for_other_cities_only() {
             .unwrap();
     }
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for (id, x) in others.into_iter().zip([8, 13, 18]) {
         build(&mut w, id, ids.campus, x);
     }

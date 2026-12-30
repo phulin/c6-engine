@@ -46,11 +46,9 @@ fn build(builder: UnitId, minor: CityState) -> Command {
 }
 fn complete(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, p: PlotId) {
     w.claim_plot_for_city(city, p);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         stock_rules().0,
         w,
-        &rt,
         city,
         ProductionItem::District { kind, plot: p },
     );
@@ -133,7 +131,9 @@ fn construction_list_and_execution_follow_live_envoys_and_site_restrictions() {
         assert!(allowed(&sim, other));
         let before = tile(sim.state(), plot(4));
         let mut state = sim.snapshot();
-        state.world_mut(&mut DeltaLog::new()).add_envoys(B, C, 3);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .add_envoys(B, C, 3);
         let mut sim = Simulator::from_snapshot(state);
         assert!(!allowed(&sim, other));
         assert!(sim.execute(A, build(other, minor)).is_err());
@@ -232,8 +232,8 @@ fn nalanda_permanent_attachment_can_pay_after_loss_once_a_pillaged_site_is_repai
         NalandaReward::Attached
     );
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.add_envoys(B, C, 4);
     w.set_improvement_pillaged(plot(4), false);
     let mut sim = Simulator::from_snapshot(s);

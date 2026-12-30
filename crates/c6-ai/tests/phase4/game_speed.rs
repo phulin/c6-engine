@@ -164,7 +164,7 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
         assert!(sim.execute(A, change.clone()).is_err());
         assert_eq!(sim.state(), &state);
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
             .set_gold(expected * 100);

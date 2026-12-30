@@ -2,7 +2,7 @@ use super::*;
 use crate::{economy::plot_yields, lifecycle::apply_found_city};
 use c6_core::NaturalWonderKind;
 use c6_rules::{Leader, stock_rules};
-use c6_state::{Board, DeltaLog, Player, PlayerKind};
+use c6_state::{Board, Player, PlayerKind};
 
 fn america(width: u16, height: u16, wrap: bool) -> (GameState, PlayerId) {
     let (r, ids) = stock_rules();
@@ -13,8 +13,8 @@ fn america(width: u16, height: u16, wrap: bool) -> (GameState, PlayerId) {
         Board::new(width, height, wrap, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = game.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = game.world_mut(&mut context);
     let player = w.add_player(Player::new(
         PlayerId::NONE,
         "America".into(),
@@ -35,8 +35,8 @@ fn america(width: u16, height: u16, wrap: bool) -> (GameState, PlayerId) {
 fn two_cities() -> (GameState, PlayerId, CityId, CityId) {
     let (r, ids) = stock_rules();
     let (mut game, player) = america(16, 12, false);
-    let mut log = DeltaLog::new();
-    let mut w = game.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = game.world_mut(&mut context);
     let [home, other] = [84, 91].map(|i| {
         apply_found_city(
             r,
@@ -57,8 +57,8 @@ fn two_cities() -> (GameState, PlayerId, CityId, CityId) {
 fn park_appeal_is_city_wide_and_does_not_stack() {
     let (r, _) = stock_rules();
     let (mut game, player, home, other) = two_cities();
-    let mut log = DeltaLog::new();
-    let mut w = game.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = game.world_mut(&mut context);
     let tower = r.wonders.iter().find(|k| k.key == "eiffel_tower").unwrap();
     w.complete_wonder(tower.kind, other, PlotId::new(90));
     let [peak, control] = [85, 92].map(PlotId::new);
@@ -98,8 +98,8 @@ fn park_appeal_is_city_wide_and_does_not_stack() {
 fn breathtaking_yields_require_appropriate_neighbors_and_persona() {
     let (r, _) = stock_rules();
     let (mut game, player, home, _) = two_cities();
-    let mut log = DeltaLog::new();
-    let mut w = game.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = game.world_mut(&mut context);
     let q = PlotId::new(85);
     let bonuses = |s: &GameState| {
         let y = plot_yields(r, s, q, Some(player));
@@ -147,8 +147,8 @@ fn breathtaking_yields_require_appropriate_neighbors_and_persona() {
 fn candidates_need_passage_and_ignore_fallout() {
     let (r, ids) = stock_rules();
     let (mut game, actor, home, _) = two_cities();
-    let mut log = DeltaLog::new();
-    let mut w = game.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = game.world_mut(&mut context);
     let north = PlotId::new(132);
     for q in site(w.state(), north).unwrap() {
         w.transfer_territory(home, q);
@@ -165,8 +165,8 @@ fn candidates_need_passage_and_ignore_fallout() {
 fn rejected_overlap_cannot_block_a_third_park() {
     let (r, ids) = stock_rules();
     let (mut game, actor, home, _) = two_cities();
-    let mut log = DeltaLog::new();
-    let mut w = game.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = game.world_mut(&mut context);
     w.edit_city(home, |c| c.engineers.appeal = 2);
     let [a, b, c] = [164, 165, 166].map(PlotId::new);
     for north in [a, b, c] {
@@ -195,8 +195,8 @@ fn rejected_overlap_cannot_block_a_third_park() {
 fn park_ties_include_candidates_from_other_cities() {
     let (r, ids) = stock_rules();
     let (mut game, actor) = america(40, 12, false);
-    let mut log = DeltaLog::new();
-    let mut w = game.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = game.world_mut(&mut context);
     let [home, other] = [364, 380].map(|i| {
         let id = apply_found_city(
             r,
@@ -235,8 +235,8 @@ fn park_ties_include_candidates_from_other_cities() {
 fn park_amenities_reorder_large_equidistant_city_lists() {
     let (r, ids) = stock_rules();
     let (mut game, actor) = america(65, 65, false);
-    let mut log = DeltaLog::new();
-    let mut w = game.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = game.world_mut(&mut context);
     let base = PlotId::new(32 * 65 + 32);
     let geometry = w.state().board().geometry();
     let sites: Vec<_> = geometry
@@ -300,8 +300,8 @@ fn park_designation_refreshes_escorts_and_only_spends_surviving_designators_move
         (mountie, ids.builder, false, true),
     ] {
         let (mut game, actor, home, _) = two_cities();
-        let mut log = DeltaLog::new();
-        let mut w = game.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = game.world_mut(&mut context);
         let north = PlotId::new(132);
         for q in site(w.state(), north).unwrap() {
             w.transfer_territory(home, q);

@@ -22,8 +22,8 @@ fn policy(key: &str) -> c6_core::PolicyKind {
 fn papal_primacy_follows_real_grants_and_losses_but_ignores_amani() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = capital(&w, BOLOGNA);
     let religion = w.insert_religion(c6_state::Religion {
         id: c6_core::ReligionId::NONE,
@@ -56,7 +56,7 @@ fn papal_primacy_follows_real_grants_and_losses_but_ignores_amani() {
     assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 4);
     assert_eq!(pressure(w.state()), 400 * 256);
     let mut state = reload(w.state());
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     war::declare_agreed(
         r,
         ids,
@@ -76,8 +76,8 @@ fn papal_primacy_follows_real_grants_and_losses_but_ignores_amani() {
 fn containment_switch_returns_survivors_before_new_patron_war_expulsion() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for minor in [MOHENJO, BOLOGNA] {
         for major in [ROME, CHINA] {
             w.set_met(major, minor);
@@ -164,8 +164,7 @@ fn containment_switch_returns_survivors_before_new_patron_war_expulsion() {
     assert!(diplomacy::can_send_envoy(w.state(), CHINA, BOLOGNA).is_ok());
     // Publish the staged foundations, transferred units and border
     // changes before taking a snapshot for the envoy command.
-    let mut rt = SimRuntime::rebuild(w.state());
-    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    crate::visibility::refresh_all(r, &mut w);
     w.set_active_player(CHINA);
     let execute = |state| {
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -213,8 +212,8 @@ fn sovereignty(w: &mut WorldMut<'_>, category: CityStateCategory, support: bool)
 fn sovereignty_expires_on_resolution_and_never_transfers_command() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_world_era(Era::Medieval);
     let rome = capital(&w, ROME);
     w.add_city_building(rome, ids.library);
@@ -236,7 +235,7 @@ fn sovereignty_expires_on_resolution_and_never_transfers_command() {
     let cost = levy::cost(r, w.state(), ROME, MOHENJO).unwrap();
     levy::apply(r, &mut w, ROME, MOHENJO, cost);
     let mut state = reload(w.state());
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     sovereignty(&mut w, CityStateCategory::Scientific, false);
     assert_eq!((housing(&w), points(&mut w)), (base.0 + 2, base.1));
     sovereignty(&mut w, CityStateCategory::Scientific, true);
@@ -255,8 +254,8 @@ fn sovereignty_expires_on_resolution_and_never_transfers_command() {
 fn liberation_rebuilds_the_delegation_only_at_the_current_world_era() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_met(ROME, MOHENJO);
     send(&mut w, ROME, MOHENJO, 4);
     let city = capital(&w, MOHENJO);
@@ -272,8 +271,8 @@ fn liberation_rebuilds_the_delegation_only_at_the_current_world_era() {
         (Era::Modern, 9),
     ] {
         let mut state = reload(w.state());
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_world_era(era);
         lifecycle::ownership::resolve(r, &mut w, city, CaptureDisposition::Liberate);
         war::align_minors(r, &mut w, &mut vec![]);
@@ -287,8 +286,8 @@ fn liberation_rebuilds_the_delegation_only_at_the_current_world_era() {
 fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let seats = [(ROME, MOHENJO, CHINA), (CHINA, BOLOGNA, ROME)];
     for (patron, minor, rival) in seats {
         w.set_met(patron, minor);
@@ -306,8 +305,8 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
     }
     war::declare_agreed(r, ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
     let switch = |mut state: GameState, reverse: bool| {
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let mut changes = seats;
         if reverse {
             changes.reverse();
@@ -344,8 +343,8 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
 fn withdrawing_minor_clears_only_its_own_outgoing_block_in_either_declaration_order() {
     for reverse in [false, true] {
         let mut state = duel();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         for (patron, host) in [(ROME, MOHENJO), (CHINA, BOLOGNA)] {
             w.set_met(patron, host);
             w.add_envoys(patron, host, 3);

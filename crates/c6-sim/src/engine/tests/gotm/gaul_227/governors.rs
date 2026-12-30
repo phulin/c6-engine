@@ -87,7 +87,7 @@ pub(super) fn restore(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
     let events = w
         .take_progress()
         .filter_map(|delta| match delta {
-            c6_state::Delta::GovernorChanged { player: A, event }
+            c6_state::Report::GovernorChanged { player: A, event }
                 if !matches!(event, TitlesGranted(_)) =>
             {
                 Some(event)
@@ -119,8 +119,8 @@ fn gotm_227_solar_transfer_recalculates_both_loads() {
     let data = pair();
     let (r, i) = stock_rules();
     let mut state = opening(&data, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let merchant = &data["governors"][4];
     assert_eq!(merchant["plot"], 3096);
     assert_eq!(
@@ -207,8 +207,8 @@ fn renewable_loads_follow_active_sources_only() {
     use crate::diplomacy::{influence, loyalty};
     let (r, i) = stock_rules();
     let (mut s, city, other) = renewable_cities();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let solar = r
         .improvements
         .iter()
@@ -273,8 +273,8 @@ fn gotm_227_renewable_promotion_and_ground_lasers() {
     let data = pair();
     let (r, i) = stock_rules();
     let mut state = opening(&data, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let reyna = &data["governors"][4];
     let liang = &data["governors"][1];
     assert_eq!(reyna["plot"], 3096);
@@ -355,8 +355,8 @@ fn gotm_227_renewable_promotion_and_ground_lasers() {
     assert_eq!(economy::power::free_power_at_plot(r, w.state(), site), 6);
     let mut restored: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = restored.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = restored.world_mut(&mut context);
     for t in 219..=221 {
         w.set_turn(t);
         economy::power::settle(r, &mut w, A);
@@ -383,8 +383,8 @@ fn renewable_cities() -> (GameState, CityId, CityId) {
         Board::new(10, 10, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -414,8 +414,8 @@ fn renewable_cities() -> (GameState, CityId, CityId) {
 fn renewable_promotion_leaves_old_requirements_until_reattachment() {
     let (r, _) = stock_rules();
     let (mut s, city, other) = renewable_cities();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let dam = r
         .buildings
         .iter()

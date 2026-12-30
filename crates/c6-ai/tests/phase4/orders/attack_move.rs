@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn encounter(kind: UnitKind, x: u32) -> (Simulator, (UnitId, UnitId)) {
     let ids = stock_rules().1;
@@ -17,7 +18,9 @@ fn attack_move_uses_live_melee_after_the_approach_and_only_the_final_edge() {
     let v = view(&sim);
     let mut q = v.spatial_queries();
     assert!(q.route(unit, destination).is_none());
-    let path = q.attack_route(unit, destination).unwrap();
+    let path = q
+        .ordered(unit, destination, MovePolicy::PREVIEW, None)
+        .unwrap();
     assert_eq!(
         path.iter().map(|a| a.plot).collect::<Vec<_>>(),
         vec![plot(6), destination]
@@ -47,7 +50,7 @@ fn automatic_continuation_does_not_attack_a_visible_target() {
     let (initial, (unit, enemy)) = encounter(stock_rules().1.warrior, 7);
     let mut state = initial.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     issue(
@@ -79,7 +82,7 @@ fn unknown_destination_drops_attack_permission_before_a_held_order_is_saved() {
     let (sim, (unit, enemy)) = encounter(stock_rules().1.warrior, 10);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
     let mut game = Simulator::from_snapshot(state).with_runtime_verification(true);
     let destination = plot(10);
@@ -87,7 +90,7 @@ fn unknown_destination_drops_attack_permission_before_a_held_order_is_saved() {
     assert!(!v.is_visible(destination));
     assert!(
         v.spatial_queries()
-            .attack_route(unit, destination)
+            .ordered(unit, destination, MovePolicy::PREVIEW, None)
             .is_none()
     );
     issue(&mut game, AttackMove { unit, destination });
@@ -167,7 +170,10 @@ fn allied_primary_occupants_are_transit_only_and_cannot_receive_a_stale_attack_m
         assert!(!v.can_step(unit, plot(6)));
         assert!(!v.can_cancel(unit));
         let mut q = v.spatial_queries();
-        assert!(q.attack_route(unit, plot(6)).is_none());
+        assert!(
+            q.ordered(unit, plot(6), MovePolicy::PREVIEW, None)
+                .is_none()
+        );
         assert!(q.route(unit, plot(6)).is_none());
         issue(
             &mut branch,
@@ -188,7 +194,7 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
     let (mut sim, (unit, enemy)) = encounter(i.warrior, 6);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     issue(
@@ -200,12 +206,11 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
     );
     sim.execute(A, Command::EndTurn).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.move_unit(enemy, plot(7));
     let replacement = spawn(&mut w, B, i.swordsman, 6);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut branch = restore(&sim);
     for sim in [&mut sim, &mut branch] {

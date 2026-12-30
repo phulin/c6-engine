@@ -91,11 +91,12 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn faith_unit_cost(&self, city: CityId, unit: c6_core::UnitKind) -> Option<i64> {
-        self.state
-            .cities()
-            .get(city)
-            .filter(|c| c.owner == self.actor)?;
-        economy::faith_purchase_cost_hundredths(self.rules, self.state, city, unit).ok()
+        self.faith_price(city, ProductionItem::Unit(unit))
+    }
+    fn faith_price(&self, city: CityId, item: ProductionItem) -> Option<i64> {
+        economy::Currency::Faith
+            .quote(self.rules, self.state, self.actor, city, item)
+            .ok()
     }
 
     pub fn faith_formation_cost(
@@ -104,17 +105,7 @@ impl<'a> PlayerView<'a> {
         kind: c6_core::UnitKind,
         rank: c6_rules::MilitaryFormation,
     ) -> Option<i64> {
-        self.state
-            .cities()
-            .get(city)
-            .filter(|c| c.owner == self.actor)?;
-        economy::faith_order_cost(
-            self.rules,
-            self.state,
-            city,
-            ProductionItem::Formation { kind, rank },
-        )
-        .ok()
+        self.faith_price(city, ProductionItem::Formation { kind, rank })
     }
 
     pub fn faith_district_cost(
@@ -123,7 +114,7 @@ impl<'a> PlayerView<'a> {
         kind: c6_core::DistrictKind,
         plot: PlotId,
     ) -> Option<i64> {
-        economy::faith_district_cost(self.rules, self.state, self.actor, city, kind, plot)
+        self.faith_price(city, ProductionItem::District { kind, plot })
     }
 
     pub fn faith_building_cost(
@@ -131,10 +122,7 @@ impl<'a> PlayerView<'a> {
         city: CityId,
         building: c6_core::BuildingKind,
     ) -> Option<i64> {
-        progression::religion::benefits::building_cost(
-            self.rules, self.state, self.actor, city, building,
-        )
-        .ok()
+        self.faith_price(city, ProductionItem::Building(building))
     }
 
     pub fn producible_items(&self, city: CityId) -> Vec<ProductionItem> {
@@ -812,7 +800,7 @@ impl<'a> PlayerView<'a> {
                     {
                         return false;
                     }
-                    ctx.plot = Some(p);
+                    ctx.plot.id = Some(p);
                     predicate.is_none_or(|test| {
                         modifiers::predicate_matches(self.rules, self.state, &ctx, test)
                     })

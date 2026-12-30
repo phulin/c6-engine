@@ -12,8 +12,8 @@ const RETURN: Command = Command::Diplomacy(DiplomacyOrder::ReturnLevy {
 fn contract() -> Simulator {
     let sim = opening();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.add_envoys(QIN, ZANZIBAR, 2);
     w.player_mut(QIN).unwrap().set_gold(16_001);
     assign(

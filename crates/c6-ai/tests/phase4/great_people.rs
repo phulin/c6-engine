@@ -31,7 +31,9 @@ fn perform(sim: &mut Simulator, id: PlayerId, order: Order) {
 fn restore(sim: &Simulator, id: PlayerId) -> Simulator {
     let mut state: GameState =
         serde_json::from_value(serde_json::to_value(sim.state()).unwrap()).unwrap();
-    state.world_mut(&mut DeltaLog::new()).set_active_player(id);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_active_player(id);
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
@@ -167,7 +169,7 @@ fn recruited_individual_survives_restore_and_successor_advances_to_world_era() {
     let writer = choice(&sim, A, G::Writer).unwrap().person;
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_world_era(Era::Modern);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     perform(&mut sim, A, Recruit(writer));
@@ -301,11 +303,9 @@ fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor(
             (large, ids.campus, 9),
             (large, ids.harbor, 11),
         ] {
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind,
@@ -320,8 +320,7 @@ fn project_claim_and_automatic_recruits_use_largest_matching_district_or_harbor(
             .find(|d| d.key == "campus_research_grants")
             .unwrap()
             .kind;
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, home, ProductionItem::Project(k));
+        economy::complete_item(r, w, home, ProductionItem::Project(k));
         w.player_mut(A).unwrap().set_gold(110000);
     });
     let p = sim.state().players().get(A).unwrap();
@@ -341,11 +340,9 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: ids.theater_square,
@@ -371,8 +368,7 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
             .find(|d| d.key == "theater_square_festival")
             .unwrap()
             .kind;
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, city, ProductionItem::Project(k));
+        economy::complete_item(r, w, city, ProductionItem::Project(k));
         let points = w.state().players().get(A).unwrap().gp_points;
         assert_eq!(
             [G::Writer, G::Artist, G::Musician].map(|g| points[g as usize]),
@@ -419,11 +415,9 @@ fn stonehenge_uses_the_current_prophet_or_grants_an_apostle_to_excluded_players(
                 w.edit_city(city, |c| c.found_religion(religion));
                 religion
             });
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::Wonder {
                     kind: stone,
@@ -490,7 +484,7 @@ fn unresolved_off_turn_claim_lapses_to_recruitment_at_the_next_round() {
 fn a_future_era_recruit_exhausts_the_class_and_the_snapshot_keeps_the_slot_empty() {
     let mut state = claims(0).snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_world_era(Era::Future);
     let mut sim = Simulator::from_snapshot(state);
     let writer = choice(&sim, A, G::Writer).unwrap().person;

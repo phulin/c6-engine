@@ -2,6 +2,7 @@
 //! Use the activation forecasts to bid, then execute the assigned orders
 //! with current movement, controller, visibility and combat legality.
 use super::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use std::cmp::Reverse;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -581,7 +582,7 @@ impl Volley {
                     first: aim.unit,
                     second: other,
                 })
-            } else if let Some(path) = q.ordered_route(aim.unit, aim.origin)
+            } else if let Some(path) = q.ordered(aim.unit, aim.origin, MovePolicy::MOVE, None)
                 && let Some(cmd) = super::super::movement(v, u, path)
             {
                 cmd

@@ -44,7 +44,8 @@ fn mongol_horde_compares_raw_weapon_strength_and_a_combat_prize_blocks_melee_adv
     for (roll, captured) in [(50, true), (51, false)] {
         let (sim, (a, b)) = encounter(horse, horse);
         let mut s = sim.snapshot();
-        *s.world_mut(&mut DeltaLog::new()).gameplay_rng() = capture_seed(AttackMode::Melee, roll);
+        *s.world_mut(&mut c6_sim::SimRuntime::setup()).gameplay_rng() =
+            capture_seed(AttackMode::Melee, roll);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         let mut rng = sim.state().rng().gameplay;
         rng.below(12);
@@ -171,13 +172,7 @@ fn keshig_uses_ordu_movement_to_escort_a_builder_through_enemy_control() {
         let ordu = r.buildings.iter().find(|b| b.key == "ordu").unwrap().kind;
         w.add_city_building(city, ordu);
         w.player_mut(A).unwrap().strategic_stock_mut()[i.horses.index()] = 10;
-        economy::complete_item(
-            r,
-            w,
-            &SimRuntime::rebuild(w.state()),
-            city,
-            c6_state::ProductionItem::Unit(k),
-        );
+        economy::complete_item(r, w, city, c6_state::ProductionItem::Unit(k));
         let guard = w
             .state()
             .units()

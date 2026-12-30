@@ -1,6 +1,7 @@
 mod generation;
 pub(crate) use generation::{battle, remember, reveal};
 
+use crate::WorldMut;
 use crate::{
     GameEvent,
     diplomacy::intelligence::gossip::{self, Gossip},
@@ -11,7 +12,7 @@ use c6_rules::{
     archaeology::{ARTIFACTS_PER_ERA, artifact_era},
 };
 use c6_state::{
-    City, GameState, StandingOrder, WorldMut,
+    City, GameState, StandingOrder,
     archaeology::{Artifact, Assignment, Excavation, Record},
     works::{Slot, Work},
 };

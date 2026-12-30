@@ -331,8 +331,8 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
     );
     assert_eq!(v.building_output(home, i.factory).unwrap().production, 575);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let base = economy::city_yields(r, w.state(), home);
     w.add_city_building(home, i.factory);
     assert_eq!(
@@ -357,8 +357,8 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let settler = w
         .state()
         .players()
@@ -436,7 +436,7 @@ fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_dama
                 sim.execute(actor, Command::EndTurn).unwrap();
             }
             let mut state = sim.snapshot();
-            let mut w = state.world_mut(&mut log);
+            let mut w = state.world_mut(&mut context);
             if turn == 1 {
                 w.set_improvement_pillaged(mine, true);
                 w.pillage_building(home, i.coal_plant);
@@ -525,7 +525,8 @@ fn commercial_and_harbor_specialists_keep_their_yield_row_when_the_last_slot_clo
     check(&sim, 3);
     let mut s = sim.snapshot();
     for k in [stock, port] {
-        s.world_mut(&mut DeltaLog::new()).pillage_building(city, k);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .pillage_building(city, k);
     }
     check(&Simulator::from_snapshot(s), 2);
 }

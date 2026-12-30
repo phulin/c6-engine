@@ -175,8 +175,8 @@ fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_
     issue(&mut sim, RestRepair { unit });
     let mut snapshot = sim.snapshot();
     {
-        let mut log = DeltaLog::new();
-        let mut world = snapshot.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut world = snapshot.world_mut(&mut context);
         world.set_world_era(c6_rules::Era::Classical);
         let mut player = world.player_mut(A).unwrap();
         player.ages_mut().age = c6_rules::Age::Dark;

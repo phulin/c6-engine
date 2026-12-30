@@ -1,7 +1,8 @@
 //! District sites keep their initial price and invested production across queue edits.
+use crate::WorldMut;
 use c6_core::{CityId, DistrictId, DistrictKind, PlotId};
 use c6_rules::CompiledRules;
-use c6_state::{ConstructionRequest, District, ProductionItem, ProductionOrder, WorldMut};
+use c6_state::{ConstructionRequest, District, ProductionItem, ProductionOrder};
 
 /// BuildQueue::PreCreateDistrict runs on promotion to the front and
 /// on an immediate purchase, even for a previously reserved site. Refresh
@@ -51,8 +52,8 @@ pub(super) fn reserve_district(
     // Test the original improvement before clearing it. Returning to a
     // suspended site takes the existing-district path above.
     let mut ctx = crate::modifiers::EvalContext::for_city(owner, city);
-    ctx.plot = Some(plot);
-    ctx.production = Some(ProductionItem::District { kind, plot });
+    ctx.plot.id = Some(plot);
+    ctx.city.production = Some(ProductionItem::District { kind, plot });
     let per_appeal = crate::modifiers::sum_i32(
         rules,
         world.state(),

@@ -300,8 +300,7 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
     assert_eq!(
         economy::credit_production(
             r,
-            &mut state.world_mut(&mut DeltaLog::new()),
-            sim.runtime(),
+            &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
             city,
             100
         ),
@@ -329,8 +328,7 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
     assert_eq!(
         economy::credit_production(
             r,
-            &mut state.world_mut(&mut DeltaLog::new()),
-            sim.runtime(),
+            &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
             city,
             13400
         ),

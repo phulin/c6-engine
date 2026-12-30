@@ -1,5 +1,6 @@
 use crate::diplomacy;
-use crate::engine::{CommandError, GameEvent, Simulator};
+use crate::engine::dispatch::Dispatch;
+use crate::engine::{CommandError, GameEvent};
 use c6_core::{PlayerId, PlotId};
 use c6_state::diplomacy::{DiplomaticMission, Representation};
 use serde::{Deserialize, Serialize};
@@ -67,53 +68,64 @@ pub enum DiplomacyOrder {
     },
 }
 
-pub(in crate::engine) enum Plan {
-    AnswerFirstMeeting(c6_state::diplomacy::FirstMeeting, bool),
-    OfferMission(PlayerId, DiplomaticMission),
-    AnswerMission(PlayerId, DiplomaticMission, bool),
-    ProposeEmergency(c6_state::congress::EmergencyKey),
-    DeclareWar(PlayerId, c6_state::diplomacy::WarCause),
-    Denounce(PlayerId),
-    RequestPromise(PlayerId, c6_state::diplomacy::PromiseKind),
-    AnswerPromise(PlayerId, c6_state::diplomacy::PromiseKind, bool),
-    MakePeace(PlayerId),
-    OfferPeace(diplomacy::deals::Plan),
-    Levy(PlayerId, i64),
-    ReturnLevy(PlayerId),
-    DismissUsurpation(PlayerId, Option<PlotId>),
-    SendEnvoy(PlayerId),
-}
-
-impl Simulator {
-    pub(in crate::engine) fn prepare_diplomacy(
-        &self,
+impl Dispatch<'_> {
+    pub(in crate::engine) fn diplomacy(
+        self,
         actor: PlayerId,
         command: &DiplomacyOrder,
-    ) -> Result<Plan, CommandError> {
-        match command {
+    ) -> Result<(), CommandError> {
+        let sim = self.sim();
+        let (r, s, ids) = (sim.rules(), &sim.state, sim.stock_ids);
+        match *command {
             DiplomacyOrder::AnswerFirstMeeting {
                 sender,
                 stage,
                 positive,
-            } => diplomacy::meetings::prepare(&self.state, actor, *sender, *stage, *positive)
-                .map(|meeting| Plan::AnswerFirstMeeting(meeting, *positive))
-                .ok_or_else(|| CommandError::Rule("first meeting response unavailable".into())),
+            } => {
+                let meeting = diplomacy::meetings::prepare(s, actor, sender, stage, positive)
+                    .ok_or("first meeting response unavailable")?;
+                self.edit(|r, w, _| diplomacy::meetings::answer(r, w, meeting, positive))
+            }
             DiplomacyOrder::OfferMission { target, mission } => {
-                diplomacy::missions::available(self.stock_ids, &self.state, actor, *target)
-                    .filter(|kind| kind == mission)
-                    .map(|kind| Plan::OfferMission(*target, kind))
-                    .ok_or_else(|| CommandError::Rule("diplomatic mission unavailable".into()))
+                diplomacy::missions::available(ids, s, actor, target)
+                    .filter(|kind| *kind == mission)
+                    .ok_or("diplomatic mission unavailable")?;
+                self.edit(|_, w, events| {
+                    w.set_representation(actor, target, Representation::Proposed(mission));
+                    events.push(GameEvent::MissionOffered {
+                        sender: actor,
+                        host: target,
+                        mission,
+                    });
+                })
             }
             DiplomacyOrder::AnswerMission { sender, accept } => {
-                diplomacy::missions::pending(&self.state, actor, *sender)
-                    .map(|kind| Plan::AnswerMission(*sender, kind, *accept))
-                    .ok_or_else(|| CommandError::Rule("no proposed diplomatic mission".into()))
+                let mission = diplomacy::missions::pending(s, actor, sender)
+                    .ok_or("no proposed diplomatic mission")?;
+                self.edit(|r, w, events| {
+                    let established =
+                        diplomacy::missions::answer(r, w, sender, actor, mission, accept);
+                    events.push(GameEvent::MissionResolved {
+                        sender,
+                        host: actor,
+                        mission,
+                        established,
+                    });
+                })
             }
             DiplomacyOrder::ProposeEmergency(key) => {
-                diplomacy::congress::emergency::proposals(&self.state, actor)
-                    .any(|e| e == *key)
-                    .then_some(Plan::ProposeEmergency(*key))
-                    .ok_or_else(|| CommandError::Rule("emergency request unavailable".into()))
+                if !diplomacy::congress::emergency::proposals(s, actor).any(|e| e == key) {
+                    return Err("emergency request unavailable".into());
+                }
+                self.edit(|_, w, events| {
+                    diplomacy::congress::emergency::submit(w, actor, key, events)
+                })
+            }
+            DiplomacyOrder::Denounce { target } => {
+                if !diplomacy::statements::can_denounce(s, actor, target) {
+                    return Err("cannot denounce".into());
+                }
+                self.edit(|_, w, events| diplomacy::statements::denounce(w, actor, target, events))
             }
             DiplomacyOrder::DeclareWar { target }
             | DiplomacyOrder::DeclareWarWithCause { target, .. } => {
@@ -122,203 +134,108 @@ impl Simulator {
                 } else {
                     None
                 };
-                diplomacy::casus::select(
-                    &self.rules,
-                    self.stock_ids,
-                    &self.state,
-                    actor,
-                    *target,
-                    requested,
-                )
-                .map(|cause| Plan::DeclareWar(*target, cause))
-                .map_err(|m| CommandError::Rule(m.into()))
-            }
-            DiplomacyOrder::Denounce { target } => {
-                diplomacy::statements::can_denounce(&self.state, actor, *target)
-                    .then_some(Plan::Denounce(*target))
-                    .ok_or_else(|| CommandError::Rule("cannot denounce".into()))
+                let cause = diplomacy::casus::select(r, ids, s, actor, target, requested)?;
+                self.edit(|r, w, events| {
+                    diplomacy::war::declare_with_cause(r, ids, w, actor, target, cause, events);
+                })
             }
             DiplomacyOrder::RequestPromise { target, kind } => {
-                diplomacy::statements::can_request_kind(&self.state, actor, *target, *kind)
-                    .then_some(Plan::RequestPromise(*target, *kind))
-                    .ok_or_else(|| CommandError::Rule("cannot request promise".into()))
+                if !diplomacy::statements::can_request_kind(s, actor, target, kind) {
+                    return Err("cannot request promise".into());
+                }
+                self.edit(|_, w, events| {
+                    diplomacy::statements::request(kind, w, actor, target, events)
+                })
+            }
+            DiplomacyOrder::RequestConversionPromise { target } => {
+                if !diplomacy::statements::can_request(s, actor, target) {
+                    return Err("cannot request promise".into());
+                }
+                self.edit(|_, w, events| {
+                    diplomacy::statements::request(
+                        c6_state::diplomacy::PromiseKind::Conversion,
+                        w,
+                        actor,
+                        target,
+                        events,
+                    )
+                })
             }
             DiplomacyOrder::AnswerPromise {
                 requester,
                 kind,
                 accept,
-            } => diplomacy::statements::can_answer_kind(&self.state, actor, *requester, *kind)
-                .then_some(Plan::AnswerPromise(*requester, *kind, *accept))
-                .ok_or_else(|| CommandError::Rule("no promise request".into())),
-            DiplomacyOrder::RequestConversionPromise { target } => {
-                diplomacy::statements::can_request(&self.state, actor, *target)
-                    .then_some(Plan::RequestPromise(
-                        *target,
-                        c6_state::diplomacy::PromiseKind::Conversion,
-                    ))
-                    .ok_or_else(|| CommandError::Rule("cannot request promise".into()))
+            } => {
+                if !diplomacy::statements::can_answer_kind(s, actor, requester, kind) {
+                    return Err("no promise request".into());
+                }
+                self.edit(|_, w, events| {
+                    diplomacy::statements::answer(kind, w, actor, requester, accept, events)
+                })
             }
             DiplomacyOrder::AnswerConversionPromise { requester, accept } => {
-                diplomacy::statements::can_answer(&self.state, actor, *requester)
-                    .then_some(Plan::AnswerPromise(
-                        *requester,
+                if !diplomacy::statements::can_answer(s, actor, requester) {
+                    return Err("no conversion request".into());
+                }
+                self.edit(|_, w, events| {
+                    diplomacy::statements::answer(
                         c6_state::diplomacy::PromiseKind::Conversion,
-                        *accept,
-                    ))
-                    .ok_or_else(|| CommandError::Rule("no conversion request".into()))
+                        w,
+                        actor,
+                        requester,
+                        accept,
+                        events,
+                    )
+                })
             }
             DiplomacyOrder::MakePeace { target } => {
-                diplomacy::can_make_peace(&self.state, actor, *target)
-                    .map_err(|m| CommandError::Rule(m.into()))?;
-                if let Some(terms) = diplomacy::conquest::peace_terms(&self.state, actor, *target) {
-                    diplomacy::deals::prepare(
-                        &self.rules,
-                        self.stock_ids,
-                        &self.state,
+                diplomacy::can_make_peace(s, actor, target)?;
+                if let Some(terms) = diplomacy::conquest::peace_terms(s, actor, target) {
+                    let plan = diplomacy::deals::prepare(
+                        r,
+                        ids,
+                        s,
                         actor,
-                        diplomacy::deals::Order::Offer { to: *target, terms },
-                    )
-                    .map(Plan::OfferPeace)
-                    .map_err(|m| CommandError::Rule(m.into()))
+                        diplomacy::deals::Order::Offer { to: target, terms },
+                    )?;
+                    self.edit(|r, w, events| diplomacy::deals::apply(r, ids, w, plan, events))
                 } else {
-                    Ok(Plan::MakePeace(*target))
+                    self.edit(|r, w, events| {
+                        diplomacy::war::peace(r, w, actor, target, events);
+                    })
                 }
             }
             DiplomacyOrder::Levy { city_state } => {
-                diplomacy::levy::prepare(&self.rules, &self.state, actor, *city_state)
-                    .map(|cost| Plan::Levy(*city_state, cost))
-                    .map_err(|m| CommandError::Rule(m.into()))
+                let cost = diplomacy::levy::prepare(r, s, actor, city_state)?;
+                self.edit(|r, w, _| {
+                    diplomacy::levy::apply(r, w, actor, city_state, cost);
+                })
             }
             DiplomacyOrder::DismissUsurpation {
                 city_state,
                 location,
-            } => self
-                .state
-                .usurpation_notices(actor)
-                .any(|entry| entry == (*city_state, *location))
-                .then_some(Plan::DismissUsurpation(*city_state, *location))
-                .ok_or_else(|| CommandError::Rule("no matching usurpation notice".into())),
-            DiplomacyOrder::ReturnLevy { city_state } => self
-                .state
-                .players()
-                .get(*city_state)
-                .map(|_| Plan::ReturnLevy(*city_state))
-                .ok_or_else(|| CommandError::Rule("unknown levy subject".into())),
+            } => {
+                if !(s
+                    .usurpation_notices(actor)
+                    .any(|entry| entry == (city_state, location)))
+                {
+                    return Err("no matching usurpation notice".into());
+                }
+                self.edit(|_, w, _| {
+                    w.dismiss_usurpation(actor, city_state, location);
+                })
+            }
+            DiplomacyOrder::ReturnLevy { city_state } => {
+                s.players().get(city_state).ok_or("unknown levy subject")?;
+                self.edit(|r, w, _| {
+                    diplomacy::levy::return_units(r, w, actor, city_state);
+                })
+            }
             DiplomacyOrder::SendEnvoy { city_state } => {
-                diplomacy::can_send_envoy(&self.state, actor, *city_state)
-                    .map_err(|m| CommandError::Rule(m.into()))?;
-                Ok(Plan::SendEnvoy(*city_state))
-            }
-        }
-    }
-
-    pub(in crate::engine) fn apply_diplomacy(
-        &mut self,
-        actor: PlayerId,
-        plan: Plan,
-        events: &mut Vec<GameEvent>,
-    ) {
-        match plan {
-            Plan::AnswerFirstMeeting(meeting, positive) => diplomacy::meetings::answer(
-                &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
-                meeting,
-                positive,
-            ),
-            Plan::OfferMission(host, mission) => {
-                self.state.world_mut(&mut self.deltas).set_representation(
-                    actor,
-                    host,
-                    Representation::Proposed(mission),
-                );
-                events.push(GameEvent::MissionOffered {
-                    sender: actor,
-                    host,
-                    mission,
-                });
-            }
-            Plan::AnswerMission(sender, mission, accept) => {
-                let established = diplomacy::missions::answer(
-                    &self.rules,
-                    &mut self.state.world_mut(&mut self.deltas),
-                    sender,
-                    actor,
-                    mission,
-                    accept,
-                );
-                events.push(GameEvent::MissionResolved {
-                    sender,
-                    host: actor,
-                    mission,
-                    established,
-                });
-            }
-            Plan::ProposeEmergency(key) => diplomacy::congress::emergency::submit(
-                &mut self.state.world_mut(&mut self.deltas),
-                actor,
-                key,
-                events,
-            ),
-            Plan::Denounce(target) => diplomacy::statements::denounce(
-                &mut self.state.world_mut(&mut self.deltas),
-                actor,
-                target,
-                events,
-            ),
-            Plan::RequestPromise(target, kind) => diplomacy::statements::request(
-                kind,
-                &mut self.state.world_mut(&mut self.deltas),
-                actor,
-                target,
-                events,
-            ),
-            Plan::AnswerPromise(requester, kind, accept) => diplomacy::statements::answer(
-                kind,
-                &mut self.state.world_mut(&mut self.deltas),
-                actor,
-                requester,
-                accept,
-                events,
-            ),
-            Plan::DeclareWar(target, cause) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::war::declare_with_cause(
-                    &self.rules,
-                    self.stock_ids,
-                    &mut world,
-                    actor,
-                    target,
-                    cause,
-                    events,
-                );
-            }
-            Plan::OfferPeace(plan) => diplomacy::deals::apply(
-                &self.rules,
-                self.stock_ids,
-                &mut self.state.world_mut(&mut self.deltas),
-                plan,
-                events,
-            ),
-            Plan::MakePeace(target) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::war::peace(&self.rules, &mut world, actor, target, events);
-            }
-            Plan::Levy(cs, cost) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::levy::apply(&self.rules, &mut world, actor, cs, cost);
-            }
-            Plan::DismissUsurpation(subject, location) => {
-                self.state
-                    .world_mut(&mut self.deltas)
-                    .dismiss_usurpation(actor, subject, location);
-            }
-            Plan::ReturnLevy(subject) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::levy::return_units(&self.rules, &mut world, actor, subject);
-            }
-            Plan::SendEnvoy(cs) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::send_envoy(&self.rules, &mut world, actor, cs);
+                diplomacy::can_send_envoy(s, actor, city_state)?;
+                self.edit(|r, w, _| {
+                    diplomacy::send_envoy(r, w, actor, city_state);
+                })
             }
         }
     }

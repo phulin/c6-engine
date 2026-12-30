@@ -19,8 +19,7 @@ fn district(w: &mut WorldMut<'_>, city: CityId, key: &str, q: u32) {
     let kind = r.districts.iter().find(|d| d.key == key).unwrap().kind;
     let plot = PlotId::new(q);
     w.transfer_territory(city, plot);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, w, &rt, city, ProductionItem::District { kind, plot });
+    economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
 }
 
 fn amenities(w: &mut WorldMut<'_>, city: CityId, target: i16) {
@@ -42,8 +41,8 @@ fn building(key: &str) -> c6_core::BuildingKind {
 fn consulate_faith_survives_as_a_signed_change_after_envoys_leave() {
     let (r, _) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = add(&mut w, PlayerKind::Major);
     let b = add(&mut w, PlayerKind::Major);
     let faith = minor(&mut w, CityState::Jerusalem);
@@ -75,12 +74,11 @@ fn consulate_faith_survives_as_a_signed_change_after_envoys_leave() {
     assert_eq!(revenue(w.state()), base - 200);
     w.pillage_building(city, k);
     assert_eq!(revenue(w.state()), base);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, &mut w, &rt, city, ProductionItem::RepairBuilding(k));
+    economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(k));
     assert_eq!(revenue(w.state()), base - 200);
     let mut restored: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = restored.world_mut(&mut log);
+    let mut w = restored.world_mut(&mut context);
     assert_eq!(quote(w.state()).faith, -200);
     w.add_envoys(a, faith, 1);
     assert_eq!(quote(w.state()).faith, 0);
@@ -101,8 +99,8 @@ fn gotm_222_consulate_grants_on_transfer() {
     let rows = &ratings["production"]["science"];
     let (r, _) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     let minors = [
         Samarkand,
@@ -208,8 +206,8 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
     let history = report(&pair, record);
     let (r, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     found(&mut w, 0, 1578);
     let city = found(&mut w, 0, 1510);
@@ -325,13 +323,12 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
     w.advance_governors(a);
     assert!(!w.state().players().get(a).unwrap().is_established(Pingala));
     amenities(&mut w, city, 3);
-    let rt = SimRuntime::rebuild(w.state());
     // The Science fixture omits improvements. Use the recorded Food
     // to decide starvation, which would otherwise cost four loyalty.
     let mut output =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), city);
     output.food_q8 = i64::from(num(&history["Food"]["211"])) * 256;
-    assert!(crate::diplomacy::loyalty::settle(r, &mut w, &rt, city, output).is_none());
+    assert!(crate::diplomacy::loyalty::settle(r, &mut w, city, output).is_none());
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.identity.last_change_q8, num(&saved["last_q8"]) as i32);
     assert_eq!(c.loyalty_q8(), num(&saved["loyalty_q8"]) as i32);
@@ -342,8 +339,8 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
 fn last_envoy_loss_preserves_the_consulate_debit() {
     let (r, _) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = add(&mut w, PlayerKind::Major);
     add(&mut w, PlayerKind::Major);
     let faith = minor(&mut w, CityState::Yerevan);
@@ -372,8 +369,8 @@ fn gotm_222_consulate_and_oasis_after_growth() {
     let saved = &ratings["production"]["science"]["2322"];
     let (r, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     found(&mut w, 0, 1578);
     let neighbor = found(&mut w, 0, 2026);
@@ -555,8 +552,8 @@ fn gotm_222_consulate_war_and_peace_at_transfer() {
     let rows = &ratings["production"]["science"];
     let (r, _) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     found(&mut w, 0, 1578);
     let host = found(&mut w, 4, 2322);
@@ -616,8 +613,8 @@ fn gotm_222_production_categories_and_heartbeat() {
     let ratings = read("C6_GOTM_222_RATINGS");
     let (r, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     heartbeat(&mut w, a);
     w.edit_age(a, |age| {
@@ -705,8 +702,8 @@ fn gotm_222_production_categories_and_heartbeat() {
         for def in &r.units {
             let n = usize::from(def.collection_index);
             let mut ctx = crate::modifiers::EvalContext::for_city(a, id);
-            ctx.production = Some(Unit(def.kind));
-            ctx.target_unit_kind = Some(def.kind);
+            ctx.city.production = Some(Unit(def.kind));
+            ctx.unit.target = Some(def.kind);
             let player = num(&ratings["production"]["unit_q8"][n]) as i32;
             assert_eq!(player, if def.kind == i.builder { 255 } else { 256 });
             assert_eq!(
@@ -743,8 +740,8 @@ fn gotm_222_production_categories_and_heartbeat() {
 fn heartbeat_stacks_with_skyscrapers_before_brussels() {
     let (r, _) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = add(&mut w, PlayerKind::Major);
     let city = found(&mut w, 0, 11);
     heartbeat(&mut w, a);
@@ -772,8 +769,7 @@ fn heartbeat_stacks_with_skyscrapers_before_brussels() {
             economy::production_turns_q8(r, w.state(), c, item, 256, 0),
             Some((left + factor - 1) / factor)
         );
-        let rt = SimRuntime::rebuild(w.state());
-        economy::credit_production(r, &mut w, &rt, city, 100);
+        economy::credit_production(r, &mut w, city, 100);
         let after = w.state().cities().get(city).unwrap().queue[0];
         assert_eq!(
             after.progress * 64 + i32::from(after.fraction),
@@ -787,8 +783,8 @@ fn to_arms_expiry_delays_training_until_the_next_credit() {
     use crate::progression::ages;
     let (r, i) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = add(&mut w, PlayerKind::Major);
     let b = add(&mut w, PlayerKind::Major);
     let home = found(&mut w, 0, 11);
@@ -813,15 +809,14 @@ fn to_arms_expiry_delays_training_until_the_next_credit() {
     let new = found(&mut w, 0, 61);
     assert_eq!(turns(w.state(), new), Some(1));
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     order(&mut w, home, item);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::credit_production(r, &mut w, &rt, home, 4000);
+    economy::credit_production(r, &mut w, home, 4000);
     let order = w.state().cities().get(home).unwrap().queue[0];
     assert_eq!(
         order.progress * 64 + i32::from(order.fraction),
         40 * 255 * 25
     );
-    economy::credit_production(r, &mut w, &rt, home, 100);
+    economy::credit_production(r, &mut w, home, 100);
     assert!(w.state().cities().get(home).unwrap().queue.is_empty());
 }

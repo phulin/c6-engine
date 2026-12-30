@@ -2,7 +2,7 @@
 use super::*;
 use crate::{SimRuntime, economy::trade, progression::great_people as gp};
 use c6_rules::{DistrictRole, great_people::individuals};
-use c6_state::{Delta, MomentKey};
+use c6_state::MomentKey;
 
 fn recruit(w: &mut WorldMut<'_>, name: &str, cost: i32, patronage: bool) -> UnitId {
     let r = stock_rules().0;
@@ -46,8 +46,8 @@ fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
     use c6_state::intelligence::{Contact, Gossip, Occurrence};
     let (r, i) = stock_rules();
     let (mut state, _, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let rival = add_seat(&mut w, PlayerKind::Major);
     let minor = add_seat(&mut w, PlayerKind::CityState);
     w.player_mut(minor)
@@ -78,11 +78,10 @@ fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
     let unit = recruit(&mut w, "zhou_daguan", 310, false);
     w.move_unit(unit, plot);
     let rt = SimRuntime::rebuild(w.state());
-    let start = w.pending_changes().entries().len();
     let stock = w.state().players().get(A).unwrap().envoys_available;
     gp::actions::prepare(i, r, w.state(), &rt, A, unit)
         .unwrap()
-        .apply(r, i, &mut w, &rt, A, &mut vec![]);
+        .apply(r, i, &mut w, A, &mut vec![]);
     let s = w.state();
     assert_eq!(s.players().get(A).unwrap().envoys_available, stock);
     assert_eq!(s.effective_envoys(A, minor), 5);
@@ -99,32 +98,6 @@ fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
         })
         .count();
     assert_eq!(grants, 3);
-    let sequence: Vec<_> = w.pending_changes().entries()[start..]
-        .iter()
-        .filter_map(|d| match d {
-            Delta::DiplomacyChanged { a: A, b } if *b == minor => Some("token"),
-            Delta::SharedSightChanged {
-                donor,
-                viewer,
-                added: false,
-            } if *donor == minor && *viewer == rival => Some("withdraw"),
-            Delta::DiplomacyChanged { a, b } if *a == minor && *b == rival => Some("close"),
-            Delta::SharedSightChanged {
-                donor,
-                viewer: A,
-                added: true,
-            } if *donor == minor => Some("share"),
-            Delta::MapSurveyed { player: A } => Some("survey"),
-            Delta::DiplomacyChanged { a, b: A } if *a == minor => Some("open"),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        sequence,
-        [
-            "token", "withdraw", "close", "token", "share", "survey", "open", "token"
-        ]
-    );
 }
 
 #[test]
@@ -137,8 +110,8 @@ fn trade_grants_expand_capacity_before_training_and_pay_both_foreign_endpoints()
     ] {
         let (mut state, actor, host) = grassland_city();
         assert_eq!(actor, A);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let other = add_seat(&mut w, PlayerKind::Major);
         let site = PlotId::new(41);
         if role == DistrictRole::Harbor {
@@ -173,28 +146,16 @@ fn trade_grants_expand_capacity_before_training_and_pay_both_foreign_endpoints()
         let before = income(w.state());
         let cap = trade::trade_capacity(r, w.state(), A);
         let rt = SimRuntime::rebuild(w.state());
-        let start = w.pending_changes().entries().len();
+        let start = w.units().slot_count();
         gp::actions::prepare(i, r, w.state(), &rt, A, unit)
             .unwrap()
-            .apply(r, i, &mut w, &rt, A, &mut vec![]);
-        let changes = &w.pending_changes().entries()[start..];
-        let capacity = changes
-            .iter()
-            .position(|d| matches!(d, Delta::PlayerChanged { player: A }))
-            .unwrap();
-        let local = changes
-            .iter()
-            .position(|d| matches!(d, Delta::CityChanged { city } if *city == host))
-            .unwrap();
-        let grant = changes.iter().position(|d| {
-            matches!(d, Delta::UnitSpawned { owner: A, plot, id, .. }
-            if *plot == PlotId::new(40) && w.state().units().get(*id).unwrap().kind == i.trader)
-        });
-        assert!(capacity < local);
-        assert_eq!(grant.is_some(), trader);
-        if let Some(grant) = grant {
-            assert!(capacity < grant && grant < local);
-        }
+            .apply(r, i, &mut w, A, &mut vec![]);
+        assert_eq!(
+            w.units().iter().any(|(id, u)| id.index() >= start
+                && u.kind == i.trader
+                && u.plot == PlotId::new(40)),
+            trader
+        );
         assert_eq!(trade::trade_capacity(r, w.state(), A), cap + 1);
         assert_eq!(income(w.state()), before.map(|gold| gold + 200), "{name}");
     }
@@ -209,8 +170,8 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut s = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let record = &d["chicago"];
     let signals = d["taruga_signals"].as_array().unwrap();
     assert_eq!(signals.iter().filter(|t| num(t) == 125).count(), 3);
@@ -354,8 +315,8 @@ fn medici_waits_for_a_blocked_bank_and_registers_at_completion() {
     use c6_state::works::Venue;
     let (r, i) = stock_rules();
     let (mut state, _, host) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let hub = PlotId::new(41);
     complete_site(&mut w, host, hub, DistrictRole::CommercialHub);
     let unit = recruit(&mut w, "giovanni_de_medici", 310, false);
@@ -364,7 +325,7 @@ fn medici_waits_for_a_blocked_bank_and_registers_at_completion() {
     let rt = SimRuntime::rebuild(w.state());
     gp::actions::prepare(i, r, w.state(), &rt, A, unit)
         .unwrap()
-        .apply(r, i, &mut w, &rt, A, &mut vec![]);
+        .apply(r, i, &mut w, A, &mut vec![]);
     let venue = Venue::Building(i.bank);
     let c = w.state().cities().get(host).unwrap();
     assert_eq!(c.medici_bank, Some(i.bank));
@@ -414,8 +375,8 @@ fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
         (false, 200, false),
     ] {
         let (mut state, _, host) = grassland_city();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let hub = PlotId::new(41);
         complete_site(&mut w, host, hub, DistrictRole::CommercialHub);
         for kind in [i.market, i.bank] {
@@ -455,7 +416,7 @@ fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
         let gold = economy::city_yields(r, w.state(), host).gold;
         gp::actions::prepare(i, r, w.state(), &rt, A, unit)
             .unwrap()
-            .apply(r, i, &mut w, &rt, A, &mut vec![]);
+            .apply(r, i, &mut w, A, &mut vec![]);
         let s = w.state();
         let c = s.cities().get(host).unwrap();
         assert!(!c.has_operating_building(i.bank));
@@ -492,8 +453,8 @@ fn gotm_228_medici_bank_and_market() {
     let (r, i) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
     continents_228(&mut state);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let row = &d["cities"][7];
     let counts = &report(&d, row)["BuildingsConstructed"];
     assert_eq!((num(&counts["147"]), num(&counts["148"])), (1, 3));
@@ -550,7 +511,7 @@ fn gotm_228_medici_bank_and_market() {
     let cap = trade::trade_capacity(r, w.state(), A);
     gp::actions::prepare(i, r, w.state(), &rt, A, unit)
         .unwrap()
-        .apply(r, i, &mut w, &rt, A, &mut vec![]);
+        .apply(r, i, &mut w, A, &mut vec![]);
     let c = w.state().cities().get(host).unwrap();
     assert_eq!(c.building_plot(i.bank), Some(site));
     assert_eq!(

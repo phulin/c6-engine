@@ -143,7 +143,7 @@ fn rejected_command_mutates_zero_state_and_fog_redacts_unseen_enemies() {
 fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     use c6_core::{MovementPoints, UnitId};
     use c6_rules::{GovernorKind, Terrain, stock_rules};
-    use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit};
+    use c6_state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
     use std::sync::Arc;
 
     let (rules, ids) = stock_rules();
@@ -154,9 +154,9 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
         Board::new(12, 8, false, Terrain::Grassland),
         rules.wonders.len(),
     );
-    let mut deltas = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     let (p0, p1, u_warrior, u_pillager) = {
-        let mut w = state.world_mut(&mut deltas);
+        let mut w = state.world_mut(&mut context);
         let p0 = w.add_player(Player::new(
             PlayerId::NONE,
             "Rome".into(),
@@ -321,7 +321,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     use c6_core::{MovementPoints, UnitId};
     use c6_rules::{Terrain, stock_rules};
     use c6_state::{
-        Board, DeltaLog, District, GameState, Player, PlayerKind, StandingOrder, Unit, VictoryKind,
+        Board, District, GameState, Player, PlayerKind, StandingOrder, Unit, VictoryKind,
     };
     use std::sync::Arc;
 
@@ -333,9 +333,9 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         Board::new(14, 8, false, Terrain::Grassland),
         rules.wonders.len(),
     );
-    let mut deltas = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     let (p0, p1, trader, prophet, city1) = {
-        let mut w = state.world_mut(&mut deltas);
+        let mut w = state.world_mut(&mut context);
         let p0 = w.add_player(Player::new(
             PlayerId::NONE,
             "Spain".into(),
@@ -527,8 +527,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
 }
 
 #[test]
-fn nonspatial_writes_are_logged_without_replaying_a_move() {
-    use c6_state::{Delta, DeltaLog};
+fn nonspatial_writes_preserve_the_position_index() {
     let sim = Simulator::new_stock(MatchConfig::default());
     let mut state = sim.snapshot();
     let actor = state.active_player();
@@ -542,22 +541,13 @@ fn nonspatial_writes_are_logged_without_replaying_a_move() {
         .find(|p| p.is_some())
         .unwrap();
     let mut runtime = c6_sim::SimRuntime::rebuild(&state);
-    let mut log = DeltaLog::new();
-    state.world_mut(&mut log).move_unit(unit, to);
-    runtime.sync_spatial(sim.rules(), &state, &mut log);
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut runtime);
+    w.move_unit(unit, to);
+    assert!(w.systems().units_at(to).any(|u| u == unit));
     *w.player_mut(actor).unwrap().gold_mut() += 100;
     w.set_turn(10);
     w.gameplay_rng().below(10);
-    assert!(
-        log.entries()
-            .contains(&Delta::PlayerChanged { player: actor })
-    );
-    assert!(log.entries().contains(&Delta::TurnChanged));
-    assert!(log.entries().contains(&Delta::GameplayRngAccessed));
-    runtime.sync_spatial(sim.rules(), &state, &mut log);
-    runtime.sync_spatial(sim.rules(), &state, &mut log);
-    assert!(log.take_unsynced_spatial().is_empty());
+    assert_eq!(state.turn(), 10);
     runtime.verify_matches_rebuild(&state).unwrap();
 }
 

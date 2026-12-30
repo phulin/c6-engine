@@ -1,7 +1,6 @@
 use super::*;
 use crate::{MapProfile, MatchConfig, Simulator};
 use c6_core::{EntityId, PlayerId, RouteTier};
-use c6_state::DeltaLog;
 
 /// The specialized loop must emit identical parent chains, ties and stopping
 /// balances, even for labels that never appear in the returned path.
@@ -21,8 +20,8 @@ fn solo_and_group_loops_agree_on_every_label() {
         })
         .snapshot();
         let id = state.players().get(actor).unwrap().units[1];
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.player_mut(actor)
             .unwrap()
             .insert_tech(r.embark_tech.unwrap());

@@ -1,10 +1,11 @@
 //! XP2 CondemnHeretic and PlunderTradeRoute operate on all eligible
 //! occupants of one layer, after a military unit moves onto their plot.
 use super::theology;
+use crate::WorldMut;
 use crate::{GameEvent, SimRuntime, economy::trade};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitClass};
-use c6_state::{GameState, StandingOrder, Unit, WorldMut};
+use c6_state::{GameState, StandingOrder, Unit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -101,14 +102,14 @@ impl Action {
         self,
         r: &CompiledRules,
         w: &mut WorldMut<'_>,
-        rt: &SimRuntime,
+
         actor: PlayerId,
         id: UnitId,
         events: &mut Vec<GameEvent>,
     ) {
         let unit = *w.state().units().get(id).expect("validated military unit");
-        // Runtime retains the original links until the entire command is applied.
-        for other in rt.units_at(unit.plot) {
+        // Each removal changes the stack being traversed.
+        for other in w.systems().units_at(unit.plot).collect::<Vec<_>>() {
             let Some(target) = w.state().units().get(other).copied() else {
                 continue;
             };

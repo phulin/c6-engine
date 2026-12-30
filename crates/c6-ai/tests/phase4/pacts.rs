@@ -30,8 +30,8 @@ pub(super) fn agreement(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, kind: Op
 pub(super) fn reload(sim: &Simulator, actor: PlayerId, turn: u32) -> Simulator {
     let mut state: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(turn);
     w.set_active_player(actor);
     Simulator::from_snapshot(state).with_runtime_verification(true)
@@ -335,8 +335,8 @@ fn only_the_aggressor_loses_envoy_access_until_peace() {
     assert_eq!(sim.state().effective_envoys(A, D), 3);
 
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     diplomacy::apply_send_envoy(&mut w, A, E);
     assert_eq!(w.state().effective_envoys(A, E), 0);
     assert_eq!(w.state().players().get(A).unwrap().envoys_available, 1);

@@ -4,7 +4,7 @@ use super::*;
 use crate::{traits, world};
 use c6_core::Direction;
 use c6_rules::{Leader, MilitaryFormation::*, Terrain, stock_rules};
-use c6_state::{Board, DeltaLog, Player};
+use c6_state::{Board, Player};
 
 fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
     let (r, ids) = stock_rules();
@@ -17,8 +17,8 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
         .neighbor(target, Direction::NorthEast)
         .unwrap();
     let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut player = || {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -114,8 +114,8 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
             Board::new(10, 8, false, Terrain::Grassland),
             r.wonders.len(),
         );
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let [owner, rival] = [0, 1].map(|_| {
             w.add_player(Player::new(
                 PlayerId::NONE,
@@ -163,8 +163,8 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
         w.set_war(owner, rival, true);
         let encoded = serde_json::to_vec(w.state()).unwrap();
         let mut restored: GameState = serde_json::from_slice(&encoded).unwrap();
-        let mut log = DeltaLog::new();
-        let mut w = restored.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = restored.world_mut(&mut context);
         let u = w.state().units().get(unit).unwrap();
         assert_eq!(weapon_strength(r, w.state(), u, AttackMode::Ranged), ranged);
         assert_eq!(
@@ -205,7 +205,7 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
         let forecast = forecast_attack(r, w.state(), &rt, plan);
         let expected = if bombard > 0 { bombard } else { ranged - 17 };
         assert_eq!(forecast.attacker_strength, expected);
-        let live = apply_unit_attack(r, &mut w, &rt, plan);
+        let live = apply_unit_attack(r, &mut w, plan);
         assert_eq!(live.attacker_strength, expected);
     }
 }

@@ -233,7 +233,7 @@ fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
         sim.execute(C, cmd).unwrap();
         let mut stale = sim.snapshot();
         stale
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(unit, |u| u.xp = 0);
         assert_ne!(
             npc_order(&Simulator::from_snapshot(stale), &mut saved.clone()),

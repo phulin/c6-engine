@@ -1,4 +1,5 @@
 use super::*;
+use crate::movement::search::MovementPolicy;
 use crate::movement::{exploration, profile::Member};
 
 impl SpatialQueries<'_> {
@@ -61,7 +62,7 @@ impl SpatialQueries<'_> {
             &member,
             None,
         )?;
-        let path = self.exploration_route(unit, goal, false, false)?;
+        let path = self.ordered(unit, goal, MovementPolicy::explore(false, false), None)?;
         // take_path_to can extract any cached stop by ID. Drop the
         // private portion of the route even if no stop qualifies.
         let visible_len = path

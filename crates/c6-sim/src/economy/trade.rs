@@ -4,9 +4,10 @@
 mod income;
 mod path;
 mod travel;
+use crate::WorldMut;
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::{GameState, TradeRoute, WorldMut};
+use c6_state::{GameState, TradeRoute};
 #[cfg(test)]
 pub(crate) use travel::settle_route;
 pub use travel::settle_routes;
@@ -48,7 +49,7 @@ pub(crate) fn route_post(
     let Some(plot) = establish_post(r, w, player, city) else {
         return;
     };
-    w.report_trading_post(c6_state::delta::TradingPostReport {
+    w.report_trading_post(c6_state::reports::TradingPostReport {
         player,
         city,
         plot,

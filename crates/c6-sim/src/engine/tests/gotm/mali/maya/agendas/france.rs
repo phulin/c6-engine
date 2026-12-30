@@ -7,8 +7,8 @@ use c6_state::espionage::Spy;
 fn gotm_226_french_opinion_bounds() {
     let (pair, mut s) = submitted_districts();
     let r = stock_rules().0;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [m, f] = [0, 2].map(PlayerId::new);
     let city = w
         .state()
@@ -66,8 +66,8 @@ fn gotm_226_french_opinion_bounds() {
 fn coastal_and_espionage_comparisons_sample_on_separate_clocks() {
     let (r, i) = stock_rules();
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [m, f, h] = [0, 1, 2].map(PlayerId::new);
     found(&mut w, m, 65);
     w.player_mut(f).unwrap().set_leader(Some(Leader::Catherine));
@@ -110,7 +110,7 @@ fn coastal_and_espionage_comparisons_sample_on_separate_clocks() {
     w.edit_spies(m, |agents| agents[0].as_mut().unwrap().captured_by = None);
     w.player_mut(f).unwrap().set_naval_military_strength(0);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(32);
     start(r, &mut w, f);
     assert_eq!(scores(w.state()), [0, -10, -13]);
@@ -125,8 +125,8 @@ fn black_queen_excludes_spies_in_transit_until_they_arrive() {
     use c6_state::espionage::{Assignment, Mission, Station};
     let r = stock_rules().0;
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [m, f, b] = [0, 1, 2].map(PlayerId::new);
     let city = found(&mut w, b, 65);
     w.player_mut(f).unwrap().set_leader(Some(Leader::Catherine));

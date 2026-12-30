@@ -157,7 +157,7 @@ pub(super) fn discussion(
 }
 
 pub(super) fn refund_discussion(
-    w: &mut c6_state::WorldMut<'_>,
+    w: &mut crate::WorldMut<'_>,
     issue: Issue,
     ballots: &[(PlayerId, Vote)],
     passed: bool,

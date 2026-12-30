@@ -1,7 +1,7 @@
 use super::*;
 use crate::lifecycle::apply_found_city;
 use c6_rules::{CityState::Akkad, Difficulty::*, FoundingGrants, Terrain, stock_rules};
-use c6_state::{Board, DeltaLog};
+use c6_state::Board;
 
 const A: PlayerId = PlayerId::new(0);
 fn at(x: u32, y: u32) -> PlotId {
@@ -34,8 +34,8 @@ fn ancient_opening_handicaps_and_city_state_walls() {
     ] {
         let mut state = field(GameSpeed::Standard);
         let rng = *state.rng();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let starts = [at(0, 4), at(6, 4)];
         participants(
             r,
@@ -125,8 +125,8 @@ fn forced_alternate_respects_the_search_radius_and_does_not_cross_unrevealed_fog
         (true, Terrain::Mountain, start),
     ] {
         let mut state = field(GameSpeed::Standard);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         for i in 0..120 {
             let p = PlotId::new(i);
             if p != start && p != other {
@@ -154,8 +154,8 @@ fn starting_gold_scales_before_any_turn_income() {
     let (r, ids) = stock_rules();
     for (speed, gold) in GameSpeed::ALL.into_iter().zip([500, 600, 1000, 1500, 3000]) {
         let mut state = field(speed);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         participants(
             r,
             ids,
@@ -204,8 +204,8 @@ fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
     use c6_rules::Feature;
     let (r, ids) = stock_rules();
     let mut state = field(GameSpeed::Standard);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let home = at(2, 3);
     let p = at(3, 3);
     participants(r, ids, &mut w, StockSetup::default(), 1, &[], &[home]);
@@ -237,8 +237,7 @@ fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
     let plan =
         actions::prepare_builder_action(r, w.state(), A, builder, BuilderAction::HarvestResource)
             .unwrap();
-    let runtime = crate::SimRuntime::rebuild(w.state());
-    actions::apply_builder_action(r, &mut w, &runtime, A, plan);
+    actions::apply_builder_action(r, &mut w, A, plan);
     assert_eq!(w.state().board().resource(p), None);
     assert_eq!(w.state().board().feature(p), Feature::Floodplains);
     assert_eq!(food(&w), 200);

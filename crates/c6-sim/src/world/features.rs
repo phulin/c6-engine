@@ -1,9 +1,10 @@
 //! XP2 FeatureGenerator places vegetation and reefs before wonders, then
 //! returns to the remaining bare land for oases and geothermal fissures.
 use super::landscape::neighbors;
+use crate::WorldMut;
 use c6_core::{EntityId, PlotId, StockRng};
 use c6_rules::{Feature, Terrain};
-use c6_state::{Board, WorldMut};
+use c6_state::Board;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub enum Rainfall {
@@ -201,7 +202,7 @@ pub(super) fn fissures(w: &mut WorldMut<'_>, land: Land) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use c6_state::{DeltaLog, GameState};
+    use c6_state::GameState;
 
     #[test]
     fn stock_lua_rainfall_counts_plot_checksum_and_final_stream() {
@@ -216,8 +217,8 @@ mod tests {
         ] {
             let mut state = GameState::new(1, 17, 100, Board::new(32, 20, true, Terrain::Coast), 0);
             let before = state.rng().gameplay;
-            let mut log = DeltaLog::new();
-            let mut w = state.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut w = state.world_mut(&mut context);
             for i in 0..640 {
                 let p = PlotId::from_index(i);
                 let x = i % 32;

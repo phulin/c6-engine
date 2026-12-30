@@ -1,9 +1,10 @@
 //! Districts::RemoveDistrict by location and by type have different
 //! effects on repeatable districts and their suspended production.
 use super::{district_cost, queue, zoning};
+use crate::WorldMut;
 use c6_core::{CityId, DistrictId};
 use c6_rules::{CompiledRules, Mission};
-use c6_state::{District, ProductionItem, WorldMut};
+use c6_state::{District, ProductionItem};
 
 pub(crate) fn submerged(r: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
     if let Some(d) = w.state().districts().get(id).copied()

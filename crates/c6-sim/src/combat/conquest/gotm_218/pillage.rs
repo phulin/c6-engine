@@ -56,8 +56,8 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
     let (rules, ids) = industries::enabled();
     let r = &*rules;
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [a, b] = [0, 1].map(PlayerId::new);
     let p = PlotId::new;
     let naval = turn == 94;
@@ -86,11 +86,9 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
             .find(|d| d.key == "royal_navy_dockyard")
             .unwrap()
             .kind;
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             &mut w,
-            &rt,
             city,
             c6_state::ProductionItem::District { kind, plot: site },
         );
@@ -176,8 +174,8 @@ fn exercise(turn: usize, kind: c6_core::UnitKind, techs: usize, civics: usize) {
 fn route_pillage_rechecks_current_allowances_and_preserves_healing() {
     let (r, ids) = stock_rules();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let owner = PlayerId::new(0);
     let plot = PlotId::new(1024);
     w.set_route(plot, RouteTier::Ancient);
@@ -222,8 +220,8 @@ fn gotm_218_pending_courser_heals_wait_for_automation() {
     let (r, ids) = stock_rules();
     let kind = r.units.iter().find(|d| d.key == "courser").unwrap().kind;
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [a, b] = [0, 1].map(PlayerId::new);
     w.set_turn(145);
     w.set_active_player(a);
@@ -261,7 +259,7 @@ fn gotm_218_pending_courser_heals_wait_for_automation() {
     }
     // Partial movement is one controlled way to leave the second counter at zero.
     let mut s = sim.snapshot();
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .edit_unit(second, |u| u.movement = Mp::ONE);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(a, heal(second)).unwrap();

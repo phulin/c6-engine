@@ -36,3 +36,6 @@ pub use world::{
     MapSettings, MapSize, MatchConfig, Rainfall, ResourceAbundance, SeaLevel, SeatDifficulty,
     StartPosition, StockSetup, Temperature, WorldAge,
 };
+
+pub type WorldMut<'a> = c6_state::WorldMut<'a, SimRuntime>;
+pub use runtime::World;

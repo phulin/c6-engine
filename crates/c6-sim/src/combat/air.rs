@@ -1,8 +1,9 @@
 //! Basing, fighter patrols and air defense shared by previews and attacks.
+use crate::WorldMut;
 use crate::modifiers;
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, DistrictRole, Domain, UnitClass};
-use c6_state::{GameState, StandingOrder, Unit, WorldMut, air::Base};
+use c6_state::{GameState, StandingOrder, Unit, air::Base};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,9 +1,10 @@
 //! Continent identities are shuffled independently of landmass geometry.
 //! Nonzero board identifiers store the one-based database row.
 use super::super::{MapSettings, landscape::neighbors};
+use crate::WorldMut;
 use c6_core::{EntityId, PlotId};
 use c6_rules::Terrain;
-use c6_state::{Board, WorldMut};
+use c6_state::Board;
 
 const CONTINENTS: usize = 43;
 const EMPTY: u8 = 254;
@@ -250,12 +251,12 @@ pub(super) fn assign(world: &mut WorldMut<'_>, settings: MapSettings) {
 mod tests {
     use super::super::super::MapSize;
     use super::*;
-    use c6_state::{DeltaLog, GameState};
+    use c6_state::GameState;
     #[test]
     fn single_continent_claims_islands_lakes_and_impassable_peaks_but_not_ocean() {
         let mut state = GameState::new(1, 17, 100, Board::new(20, 12, true, Terrain::Ocean), 0);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         for y in 2..10 {
             for x in 1..9 {
                 w.set_terrain(PlotId::from_index(y * 20 + x), Terrain::Grassland, false);
@@ -283,8 +284,8 @@ mod tests {
     #[test]
     fn one_landmass_splits_interior_centers_and_retains_seam_connectivity() {
         let mut state = GameState::new(1, 17, 100, Board::new(24, 12, true, Terrain::Ocean), 0);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         for y in 2..10 {
             for x in 0..24 {
                 if x < 7 || x >= 14 {

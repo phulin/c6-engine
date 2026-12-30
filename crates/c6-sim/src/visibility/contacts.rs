@@ -67,7 +67,7 @@ impl Batch {
         self.views.iter().map(|v| v.plot)
     }
 
-    pub(super) fn collect(&mut self, s: &GameState, viewer: PlayerId, future: &[units::Change]) {
+    pub(super) fn collect(&mut self, s: &GameState, viewer: PlayerId) {
         let mut known = s.diplomacy().met_mask(viewer);
         known.insert(viewer.index());
         for view in self.views.drain(..) {
@@ -103,10 +103,12 @@ impl Batch {
             };
             // Territory precedes every unit, including concealed units.
             if needs_contact {
-                if let Some(owner) = units::territory(s.board(), view.plot, future) {
+                if let Some(owner) = s.board().owner(view.plot) {
                     meet(owner, false);
                 }
-                units::occupants(s, view.plot, future, |owner| meet(owner, true));
+                for (_, u) in s.units().iter().filter(|(_, u)| u.plot == view.plot) {
+                    meet(u.owner, true);
+                }
             }
             if let Some(found) = view.discovery {
                 self.events.push(Ordered {
@@ -119,7 +121,7 @@ impl Batch {
 
     /// Standalone refreshes have no placement log. Visible computer
     /// units always imply contact, even on an already visible tile.
-    fn reconcile(&mut self, s: &GameState, targets: BitMask64) {
+    pub(super) fn reconcile(&mut self, s: &GameState, targets: BitMask64) {
         for (owner, p) in s.players().iter() {
             if !p.alive || !targets.contains(owner.index()) || p.human_difficulty.is_some() {
                 continue;
@@ -146,15 +148,10 @@ impl Batch {
         if self.arrival.is_none() {
             self.reconcile(w.state(), targets);
         }
-        self.finish_step(r, w, &[]);
+        self.finish_step(r, w);
     }
 
-    pub(super) fn finish_step(
-        &mut self,
-        r: &CompiledRules,
-        w: &mut WorldMut<'_>,
-        future: &[units::Change],
-    ) {
+    pub(super) fn finish_step(&mut self, r: &CompiledRules, w: &mut WorldMut<'_>) {
         let arrival = self.arrival.take();
         self.events.sort_by_key(|m| m.order);
         for event in self.events.drain(..) {
@@ -166,7 +163,7 @@ impl Batch {
             && let Some(p) = w.state().players().get(owner).filter(|p| p.alive)
         {
             let human = p.human_difficulty.is_some();
-            crate::world::barbarians::interaction::arrival(w, owner, plot, future);
+            crate::world::barbarians::interaction::arrival(w, owner, plot);
             for i in 0..w.state().players().slot_count() {
                 let viewer = PlayerId::from_index(i);
                 if viewer != owner

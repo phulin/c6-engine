@@ -14,8 +14,8 @@ fn gotm_222_empire_amenities_after_potala() {
     let ledger = &data["amenities"];
     let (r, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     let muscat = minor(&mut w, CityState::Muscat);
     w.add_envoys(a, muscat, 3);
@@ -202,8 +202,8 @@ fn gotm_222_last_hub_restores_damage_without_pillaging_again() {
     let pair = read("C6_GOTM_222");
     let (r, _) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     let m = minor(&mut w, CityState::Muscat);
     found(&mut w, 0, 1578);
@@ -237,8 +237,8 @@ fn gotm_222_last_hub_restores_damage_without_pillaging_again() {
     for event in 0..4 {
         let mut restored: GameState =
             serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-        let mut log = DeltaLog::new();
-        let mut t = restored.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut t = restored.world_mut(&mut context);
         match event {
             0 => {
                 t.edit_district(hub, |d| d.pillaged = false);
@@ -262,8 +262,8 @@ fn gotm_222_last_hub_restores_damage_without_pillaging_again() {
 fn muscat_imports_rank_before_the_token_signal() {
     let (r, i) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = add(&mut w, PlayerKind::Major);
     let b = add(&mut w, PlayerKind::Major);
     let m = minor(&mut w, CityState::Muscat);

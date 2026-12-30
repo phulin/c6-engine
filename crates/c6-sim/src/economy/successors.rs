@@ -56,7 +56,7 @@ pub(super) enum Progress {
 
 pub(super) fn update_front(
     r: &CompiledRules,
-    w: &mut c6_state::WorldMut<'_>,
+    w: &mut crate::WorldMut<'_>,
     id: c6_core::CityId,
 ) -> Progress {
     use super::construction::{OrderCheck, can_produce, check_item};
@@ -112,7 +112,7 @@ pub(super) fn update_front(
 /// before the strategic charge and carryover are applied.
 pub(super) fn upgrade(
     r: &CompiledRules,
-    w: &mut c6_state::WorldMut<'_>,
+    w: &mut crate::WorldMut<'_>,
     id: c6_core::CityId,
     source: ProductionOrder,
     target: ProductionOrder,

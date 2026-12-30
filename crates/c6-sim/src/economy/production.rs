@@ -1,20 +1,13 @@
 //! Production accounting for turn yields, chops and harvests.
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, EntityId, PlotId};
 use c6_rules::{Channel, CompiledRules};
-use c6_state::{City, GameState, ProductionItem, WorldMut};
+use c6_state::{City, GameState, ProductionItem};
 
-// The common denominator of hundredth-unit credits and Q8 multipliers is
-// 6400. This keeps both the public hundredths and every fractional Q8 tick
-// through queue edits, salvage, overflow and checkpointing.
-const CENT: i64 = 64;
-const TICK: i64 = 25;
-const ONE: i64 = 256;
-
-fn value(cents: i32, fraction: u8) -> i64 {
-    i64::from(cents) * CENT + i64::from(fraction)
-}
+use c6_core::{Precise, Q8};
+const ONE: i64 = Q8::ONE;
 
 /// XP2 GetProgress excludes overflow and reports the entire building
 /// account, including the initial credit seeded when a building is pillaged.
@@ -37,18 +30,10 @@ pub fn building_progress_q8(
         .iter()
         .chain(&city.suspended)
         .find(|o| o.item == item && o.has_balance())
-        .map_or(0, |o| value(o.progress, o.fraction));
-    (value(credit, 0) + paid) / TICK
-}
-
-fn split_balance(value: i64) -> (i32, u8) {
-    let v = value.clamp(i64::from(i32::MIN) * CENT, i64::from(i32::MAX) * CENT);
-    (v.div_euclid(CENT) as i32, v.rem_euclid(CENT) as u8)
-}
-
-fn split(value: i64) -> (i32, u8) {
-    let v = value.clamp(0, i64::from(i32::MAX) * CENT);
-    ((v / CENT) as i32, (v % CENT) as u8)
+        .map_or(0, |o| Precise::from_parts(o.progress, o.fraction).0);
+    Precise(Precise::from_hundredths(credit).0 + paid)
+        .trunc_q8()
+        .0
 }
 
 // ComputeCostEscalation truncates the target before interpolation. The
@@ -88,7 +73,7 @@ fn building_factor(
     kind: c6_core::BuildingKind,
 ) -> i64 {
     let mut ctx = EvalContext::for_city(city.owner, city.id);
-    ctx.production = Some(ProductionItem::Building(kind));
+    ctx.city.production = Some(ProductionItem::Building(kind));
     ONE + i64::from(modifiers::production_bonus_q8(
         rules,
         state,
@@ -121,8 +106,8 @@ fn production_scale(
     calculation: Calculation,
 ) -> i64 {
     let mut ctx = EvalContext::for_city(city.owner, city.id);
-    ctx.production = Some(item);
-    ctx.target_unit_kind = item.unit();
+    ctx.city.production = Some(item);
+    ctx.unit.target = item.unit();
     let factor =
         |channel| ONE + i64::from(modifiers::production_bonus_q8(rules, state, channel, &ctx));
     let mut scale = ONE;
@@ -322,7 +307,7 @@ pub fn production_turns_with_bonus(
         state,
         city,
         item,
-        value(production_hundredths, 0) / TICK,
+        Precise::from_hundredths(production_hundredths).trunc_q8().0,
         bonus_percent,
     )
 }
@@ -372,13 +357,13 @@ pub fn production_turns_q8(
     }
     let invested =
         if let Some((progress, fraction)) = super::zoning::forecast(rules, state, city, item) {
-            value(progress, fraction)
+            Precise::from_parts(progress, fraction).0
         } else {
             city.queue
                 .iter()
                 .chain(&city.suspended)
                 .find(|q| q.item.shares_progress(item) && q.has_balance())
-                .map(|q| value(q.progress, q.fraction))
+                .map(|q| Precise::from_parts(q.progress, q.fraction).0)
                 .or_else(|| {
                     let site = match item {
                         ProductionItem::District { kind, plot } => {
@@ -393,14 +378,18 @@ pub fn production_turns_q8(
                         ProductionItem::RepairDistrict(id) => state.districts().get(id)?,
                         _ => return None,
                     };
-                    (site.city == city.id)
-                        .then(|| value(site.suspended_progress, site.suspended_fraction))
+                    (site.city == city.id).then(|| {
+                        Precise::from_parts(site.suspended_progress, site.suspended_fraction).0
+                    })
                 })
                 .unwrap_or(0)
         };
     let cost = super::city_production_cost_hundredths(rules, state, city, item);
-    let done = (invested + value(city.production_overflow, city.overflow_fraction)) / TICK;
-    let left = value(cost, 0) / TICK - done;
+    let done =
+        Precise(invested + Precise::from_parts(city.production_overflow, city.overflow_fraction).0)
+            .trunc_q8()
+            .0;
+    let left = Precise::from_hundredths(cost).trunc_q8().0 - done;
     // Utilities::ComputeTurnsLeft always needs one turn to finish an order.
     Some(((left.max(1) + rate - 1) / rate).min(i64::from(i32::MAX)) as i32)
 }
@@ -479,22 +468,31 @@ pub(super) fn invest(
             production_q8,
             overflow_cap_q8,
             ..
-        } => (production_q8.max(0) * TICK, overflow_cap_q8.max(0) * TICK),
-        Credit::Grant(amount) => (i64::from(amount.max(0)) * ONE * TICK, 0),
+        } => (
+            Q8(production_q8.max(0)).precise().0,
+            Q8(overflow_cap_q8.max(0)).precise().0,
+        ),
+        Credit::Grant(amount) => (Q8(i64::from(amount.max(0)) * ONE).precise().0, 0),
         Credit::Yield(cents) => {
-            let value = value(cents.max(0), 0);
+            let value = Precise::from_hundredths(cents.max(0)).0;
             (value, value)
         }
-        Credit::Charge { cost, percent } => {
-            (i64::from(cost) * ONE * i64::from(percent) / 100 * TICK, 0)
-        }
+        Credit::Charge { cost, percent } => (
+            Q8(i64::from(cost) * ONE * i64::from(percent) / 100)
+                .precise()
+                .0,
+            0,
+        ),
     };
-    let available = incoming + value(city.production_overflow, city.overflow_fraction);
+    let available =
+        incoming + Precise::from_parts(city.production_overflow, city.overflow_fraction).0;
     let Some(order) = city.active_order() else {
         if overflow > 0 {
             w.edit_city(id, |c| {
-                (c.production_overflow, c.overflow_fraction) =
-                    split(value(c.production_overflow, c.overflow_fraction) + overflow)
+                (c.production_overflow, c.overflow_fraction) = Precise(
+                    Precise::from_parts(c.production_overflow, c.overflow_fraction).0 + overflow,
+                )
+                .clamped_parts(0)
             });
         }
         return None;
@@ -526,10 +524,12 @@ pub(super) fn invest(
     let credit = if scale == ONE {
         available
     } else {
-        ((available / TICK) * scale / ONE) * TICK
+        Q8(Precise(available).trunc_q8().0 * scale / ONE)
+            .precise()
+            .0
     };
     let conversion = project_conversion(rules, city, available, cost);
-    let progress = value(order.progress, order.fraction);
+    let progress = Precise::from_parts(order.progress, order.fraction).0;
     let owner = city.owner;
     // UpdateDistrictProgress pops an occupied zoning order, but the
     // current credit still enters that district's progress account.
@@ -566,8 +566,8 @@ pub(super) fn invest(
         // UpdateUnitProgress assigns the entire carryover to the new
         // type and subtracts that same amount from the old account.
         let mut source = *city.active_order().unwrap();
-        (source.progress, source.fraction) = split_balance(-credit);
-        (target.progress, target.fraction) = split_balance(progress + credit);
+        (source.progress, source.fraction) = Precise(-credit).clamped_parts(i32::MIN);
+        (target.progress, target.fraction) = Precise(progress + credit).clamped_parts(i32::MIN);
         super::successors::upgrade(rules, w, id, source, target)
     } else {
         Some(*order)
@@ -606,9 +606,9 @@ pub(super) fn invest(
     } else {
         cost
     };
-    let remaining = (value(cost, 0) - progress).max(0);
+    let remaining = (Precise::from_hundredths(cost).0 - progress).max(0);
     let completed = if repair {
-        super::defenses::repair(w, id, (progress + credit) / TICK)
+        super::defenses::repair(w, id, Precise(progress + credit).trunc_q8().0)
     } else {
         credit >= remaining || funded == Some(item)
     };
@@ -628,8 +628,10 @@ pub(super) fn invest(
     let previous =
         (completed && !zoning).then(|| c6_state::PreviousProduction::from_item(w.state(), item));
     let carry = if completed {
-        let required = replacement.map_or(remaining, |_| (value(old_price, 0) - progress).max(0));
-        split(overflow.min(incoming) - required)
+        let required = replacement.map_or(remaining, |_| {
+            (Precise::from_hundredths(old_price).0 - progress).max(0)
+        });
+        Precise(overflow.min(incoming) - required).clamped_parts(0)
     } else {
         (0, 0)
     };
@@ -652,12 +654,12 @@ pub(super) fn invest(
             (order.progress, order.fraction) = if repair {
                 (0, 0)
             } else {
-                split_balance(progress + credit)
+                Precise(progress + credit).clamped_parts(i32::MIN)
             };
         }
     });
     if completed {
-        let (progress, fraction) = split(progress + credit);
+        let (progress, fraction) = Precise(progress + credit).clamped_parts(0);
         Some(Completion {
             item: super::zoning::completion(w, id, item, cost, progress, fraction),
             district_overflow: zoning.then_some(carry),
@@ -674,7 +676,7 @@ fn pause_after_credit(
     mut paused: c6_state::ProductionOrder,
     total: i64,
 ) {
-    (paused.progress, paused.fraction) = split(total);
+    (paused.progress, paused.fraction) = Precise(total).clamped_parts(0);
     super::queue::suspend(w, id, paused);
     w.edit_city(id, |c| {
         c.queue.remove(0);
@@ -695,7 +697,9 @@ fn project_conversion(
     city.district_activity(rules)
         .and_then(|a| a.conversion)
         .map(|(kind, pct)| {
-            let usable = available.min(value(cost, 0)) / TICK;
+            let usable = Precise(available.min(Precise::from_hundredths(cost).0))
+                .trunc_q8()
+                .0;
             let rate = i64::from(pct) * ONE / 100;
             (
                 kind,

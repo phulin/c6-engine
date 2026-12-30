@@ -16,8 +16,8 @@ fn deficits_apply_amenity_loss_and_disband_unpromoted_paid_units_first() {
     });
     let rules = sim.rules();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let base = economy::city_net_amenities(rules, w.state(), city);
     let mut events = vec![];
     for (net, loss) in [(-900, 1), (-901, 2), (100, 0)] {
@@ -30,7 +30,6 @@ fn deficits_apply_amenity_loss_and_disband_unpromoted_paid_units_first() {
         assert_eq!(w.state().units().get(rookie).is_none(), net != -900);
     }
     assert_eq!(s.players().get(A).unwrap().gold, 100);
-    let mut runtime = SimRuntime::rebuild(sim.state());
-    runtime.sync_spatial(rules, &s, &mut log);
-    runtime.verify_matches_rebuild(&s).unwrap();
+
+    context.verify_matches_rebuild(&s).unwrap();
 }

@@ -22,13 +22,11 @@ fn post(w: &mut WorldMut<'_>, city: CityId, turns: u8) {
 fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionId) {
     let (r, i) = stock_rules();
     let (mut s, city, ring) = grants::settlement();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
-    let rt = SimRuntime::rebuild(w.state());
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.holy_site,
@@ -69,7 +67,7 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
         }),
     );
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let qin = w.state().players().get(CHINA).unwrap().religion.unwrap();
     assert_eq!(
         w.state().religion_identity(qin).unwrap().kind(),
@@ -102,8 +100,8 @@ fn copied_pressure_and_patron_saint_stack_through_recapture_but_citadel_is_a_swi
         );
         assert_eq!(benefits::protected_religion(s, c), active.then_some(roman));
         let mut branch = s.clone();
-        let mut log = DeltaLog::new();
-        let mut w = branch.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = branch.world_mut(&mut context);
         let old = w.state().cities().get(home).unwrap().pressure_q8(qin);
         religion::settle_pressure(r, &mut w, CHINA);
         assert_eq!(
@@ -138,7 +136,9 @@ fn copied_pressure_and_patron_saint_stack_through_recapture_but_citadel_is_a_swi
         );
 
         let mut recalled = branch.clone();
-        recalled.world_mut(&mut log).unassign_governor(ROME, city);
+        recalled
+            .world_mut(&mut context)
+            .unassign_governor(ROME, city);
         assert_eq!(
             benefits::protected_religion(&recalled, recalled.cities().get(city).unwrap()),
             None
@@ -175,8 +175,8 @@ fn captured_citadel_blocks_passive_and_combat_pressure_but_allows_direct_convers
     replay(&mut sim, decide(city, CaptureDisposition::Keep));
     let mut s = sim.snapshot();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_city(home, |c| c.found_religion(qin));
     assert_eq!(religion::city_pressure_q8(r, w.state(), home, city), None);
     let center = w.state().cities().get(city).unwrap().plot;
@@ -207,7 +207,7 @@ fn captured_citadel_blocks_passive_and_combat_pressure_but_allows_direct_convers
     // One of Rome's two cities is insufficient. Convert its capital too.
     assert!(sim.state().victory().is_none());
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let rome = capital(w.state(), ROME);
     let plot = w.state().cities().get(rome).unwrap().plot;
     let from = w
@@ -256,8 +256,8 @@ fn invested_worship_site_can_be_purchased_after_losing_its_majority() {
     );
     for invested in [false, true] {
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.edit_city(city, |c| {
             c.remove_pressure_q8(qin, i32::MAX);
             if invested {
@@ -304,8 +304,8 @@ fn theological_strength_uses_the_local_majority_and_recovery_uses_the_new_owner(
         let mut sim = grants::assault(s, city, ring[2], ROME);
         replay(&mut sim, decide(city, CaptureDisposition::Keep));
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let defender = spawn_unit(r, &mut w, ROME, i.missionary, ring[0], None);
         w.edit_unit(defender, |u| {
             u.religion = Some(qin);
@@ -366,8 +366,8 @@ fn razing_resets_copied_modifiers_and_previous_majority_but_preserves_the_holy_p
     let (mut s, city, ring, _, qin) = campaign(5);
     let home = capital(&s, CHINA);
     let plot = s.cities().get(city).unwrap().plot;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     benefits::change(r, &mut w, city, |c| c.remove_pressure_q8(qin, i32::MAX));
     assert!(
         w.state()
@@ -387,7 +387,7 @@ fn razing_resets_copied_modifiers_and_previous_majority_but_preserves_the_holy_p
     );
     assert!(sim.state().congress().last_holy_majorities.is_empty());
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let settler = spawn_unit(r, &mut w, ROME, i.settler, plot, None);
     let mut sim = ready(s);
     replay(
@@ -403,7 +403,7 @@ fn razing_resets_copied_modifiers_and_previous_majority_but_preserves_the_holy_p
     assert_eq!(s.religions().get(qin).unwrap().holy_city, next);
     assert_eq!(c.inherited_religion, Default::default());
     assert!(c.majority_religion().is_none());
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.edit_city(next, |c| c.found_religion(qin));
     assert_eq!(
         religion::city_pressure_q8(r, w.state(), next, home),
@@ -418,8 +418,8 @@ fn defeat_of_the_founder_keeps_the_faith_without_an_opposing_victory_claim() {
     let mut sim = grants::assault(s, city, ring[2], ROME);
     replay(&mut sim, decide(city, CaptureDisposition::Keep));
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let beijing = capital(w.state(), CHINA);
     w.edit_city(beijing, |c| {
         c.found_religion(qin);

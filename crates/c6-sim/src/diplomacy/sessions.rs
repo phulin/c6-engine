@@ -2,10 +2,11 @@
 //! session's current statement, so a counter replaces it in place.
 //! RequestSession processes two computer players directly. External
 //! drivers can still supply those decisions, without opening a session.
+use crate::WorldMut;
 use crate::{Command, DiplomacyOrder, Obligation};
 use c6_core::PlayerId;
 use c6_state::{
-    GameState, WorldMut,
+    GameState,
     diplomacy::{PromiseKind, Representation, WarCause},
 };
 

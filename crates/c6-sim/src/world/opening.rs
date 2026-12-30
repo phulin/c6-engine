@@ -1,10 +1,11 @@
 //! Era-specific starting units and balances. Each player resolves their own
 //! handicap before the first unit is initialized.
 use super::{CityStateSelection, MapOptions, landscape, spawn_unit};
+use crate::WorldMut;
 use crate::{economy::construction, movement, visibility::units::Source};
 use c6_core::{BitSet, CityId, DistrictKind, EntityId, PlayerId, PlotId, TeamId, UnitId, UnitKind};
 use c6_rules::{CityState, CompiledRules, Difficulty, Era, GameSpeed, Leader, StockIds};
-use c6_state::{GameState, Player, PlayerKind, WorldMut};
+use c6_state::{GameState, Player, PlayerKind};
 
 /// A missing handicap inherits the game value, including for human seats.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

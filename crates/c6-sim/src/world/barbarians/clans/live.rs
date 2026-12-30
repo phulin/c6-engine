@@ -1,9 +1,10 @@
+use crate::WorldMut;
 use c6_core::{BitMask128, EntityId, PlayerId, PlotId, TribeId, UnitKind};
 use c6_rules::{
     CompiledRules, Feature, StockIds, Terrain,
     barbarians::{ClanKind, RecruitTag, TribeKind, TribeName},
 };
-use c6_state::{GameState, PlayerKind, WorldMut};
+use c6_state::{GameState, PlayerKind};
 
 fn weights(r: &CompiledRules, ids: StockIds, s: &GameState, p: PlotId) -> [u32; 7] {
     let b = s.board();
@@ -257,14 +258,13 @@ mod tests {
         barbarians::scenarios::{BARB, CAMP, run, setup},
     };
     use c6_rules::{CityState, boosts::Reward, stock_rules};
-    use c6_state::DeltaLog;
 
     #[test]
     fn range_one_includes_the_camp_and_exhausted_names_do_not_duplicate() {
         let (r, i) = stock_rules();
         let mut s = setup();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_terrain(CAMP, Terrain::Plains, true);
         w.set_feature(CAMP, Feature::Woods);
         w.set_resource(PlotId::new(108), i.horses);
@@ -286,8 +286,8 @@ mod tests {
     fn coastal_threshold_and_independent_weights() {
         let (r, i) = stock_rules();
         let mut s = setup();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_terrain(PlotId::new(104), Terrain::Desert, false);
         w.set_resource(PlotId::new(108), i.horses);
         w.set_feature(PlotId::new(106), Feature::Woods);
@@ -308,8 +308,8 @@ mod tests {
     fn setup_through_conversion_with_private_research_and_claims() {
         let (r, i) = stock_rules();
         let mut s = setup();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let setup = world::StockSetup {
             barbarian_clans: true,
             ..Default::default()
@@ -343,16 +343,15 @@ mod tests {
         assert_eq!(clan.claims.count(), 1);
         let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
         assert_eq!(s.tribes()[0].clan, Some(clan));
-        let mut rt = crate::SimRuntime::rebuild(&s);
         for turn in 6..=250 {
-            s.world_mut(&mut log).set_turn(turn);
-            world::barbarians::activate(r, i, &mut s, &mut log, &mut rt, BARB, &mut vec![]);
+            s.world_mut(&mut context).set_turn(turn);
+            world::barbarians::activate(r, i, &mut s.world_mut(&mut context), BARB, &mut vec![]);
             if !s.board().has_camp(CAMP) {
                 break;
             }
         }
-        rt.sync_spatial(r, &s, &mut log);
-        rt.verify_matches_rebuild(&s).unwrap();
+
+        context.verify_matches_rebuild(&s).unwrap();
         assert_eq!(s.clan_seats(), &reserved[1..]);
         let p = s
             .players()
@@ -367,8 +366,8 @@ mod tests {
     fn private_repeats_reset_theft_timer_until_shared_research_catches_up() {
         let (r, i) = stock_rules();
         let mut s = setup();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_clan_claim_counter(0);
         let id = w
             .start_tribe(
@@ -412,8 +411,8 @@ mod tests {
     fn explicit_slots_and_zero_count_do_not_request_extra_candidates() {
         for count in [0, 1] {
             let mut s = setup();
-            let mut log = DeltaLog::new();
-            let mut w = s.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut w = s.world_mut(&mut context);
             let mut setup = world::StockSetup {
                 barbarian_clans: true,
                 ..Default::default()

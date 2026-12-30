@@ -1,18 +1,27 @@
 //! Placement and removal of units in both the world and the owner roster.
-use super::{Base, Delta, WorldMut};
+use super::{Base, WorldMut};
 use crate::{Unit, UnitTurnEnd};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     /// Stock scenario setup. Simulations pass their compiled rules explicitly.
     pub fn spawn_unit(&mut self, unit: Unit) -> UnitId {
         self.spawn_placed(c6_rules::stock_rules().0, unit)
     }
 
     pub fn spawn_placed(&mut self, rules: &c6_rules::CompiledRules, unit: Unit) -> UnitId {
+        self.spawn_recruit(rules, unit, false)
+    }
+    /// A tribe scout observes the plots revealed by its very first placement.
+    pub fn spawn_recruit(
+        &mut self,
+        rules: &c6_rules::CompiledRules,
+        unit: Unit,
+        scout: bool,
+    ) -> UnitId {
         let def = rules.unit(unit.kind);
         self.state.placements.register(def.layer_mask());
-        let id = self.insert_unit(unit);
+        let id = self.insert_unit(unit, scout);
         // GDR_VETERAN_NAME sets the level once. It neither grants XP nor
         // emits a promotion-earned signal.
         if def.flags.ability_tags.matches(c6_rules::AbilityTags::ROBOT) {
@@ -25,10 +34,10 @@ impl WorldMut<'_> {
     /// It occupies a roster slot until killed, but never enters a map layer.
     pub fn spawn_unplaced(&mut self, mut unit: Unit) -> UnitId {
         unit.plot = PlotId::NONE;
-        self.insert_unit(unit)
+        self.insert_unit(unit, false)
     }
 
-    fn insert_unit(&mut self, mut unit: Unit) -> UnitId {
+    fn insert_unit(&mut self, mut unit: Unit, scout: bool) -> UnitId {
         let id = UnitId::from_index(self.state.units.slot_count());
         unit.id = id;
         let owner = unit.owner;
@@ -41,23 +50,18 @@ impl WorldMut<'_> {
         }
         if plot.is_some() {
             self.state.placements.arrive(id);
-            self.deltas.push(Delta::UnitSpawned {
-                id,
-                owner,
-                plot,
-                tribe: unit.tribe,
-            });
+            S::placed(self, id, None, plot, scout);
         } else {
-            self.deltas.push(Delta::PlayerChanged { player: owner });
+            self.systems.invalidate_navigation();
         }
         id
     }
 
     /// Only new replacement units carry capture provenance.
     pub fn record_capture(&mut self, id: UnitId, previous: PlayerId) {
-        if let Some(u) = self.state.units.get(id) {
+        if self.state.units.get(id).is_some() {
             self.state.placements.captured_from.push((id, previous));
-            self.deltas.push(Delta::UnitChanged { id, owner: u.owner });
+            self.systems.invalidate_navigation();
         }
     }
 
@@ -102,26 +106,17 @@ impl WorldMut<'_> {
                             .get(*unit)
                             .is_some_and(|u| u.owner == owner && u.avoid_capture)
                     {
-                        self.deltas.push(Delta::OrderChanged { unit: *unit });
                         return false;
                     }
                     true
                 });
             }
             self.state.placements.arrive(id);
-            // A scout can die in combat or change hands before sight is
-            // published. Its exploration role belongs to this placement.
+            // Resolve the scout role while its tribe still owns this unit.
             let scout = tribe
                 .and_then(|t| self.state.tribes.get(t.index()))
                 .is_some_and(|t| t.scout == id);
-            self.deltas.push(Delta::UnitMoved {
-                tribe,
-                scout,
-                id,
-                owner,
-                from,
-                to,
-            });
+            S::placed(self, id, Some(from), to, scout);
         }
     }
 
@@ -132,6 +127,7 @@ impl WorldMut<'_> {
             let old_plot = u.plot;
             let old_owner = u.owner;
             let old_kind = u.kind;
+            let embarked = u.embarked;
             let old_order = u.standing_order;
             let old_promotions = u.promotions;
             let old_level = u.level;
@@ -155,20 +151,21 @@ impl WorldMut<'_> {
             if cleared_heal {
                 u.standing_order = crate::StandingOrder::None;
             }
-            if old_kind != u.kind || old_promotions != u.promotions {
-                self.deltas.push(Delta::SightChanged { owner: old_owner });
-            }
+            let sight_changed =
+                embarked != u.embarked || old_kind != u.kind || old_promotions != u.promotions;
             debug_assert_eq!(u.plot, old_plot, "use WorldMut::move_unit to change plot");
             debug_assert_eq!(
                 u.owner, old_owner,
                 "use WorldMut::transfer_unit to change owner"
             );
-            self.deltas.push(Delta::UnitChanged {
-                id,
-                owner: old_owner,
-            });
+            self.systems.invalidate_navigation();
             let new_order = u.standing_order;
-            if old_level != u.level || old_xp > u.xp {
+            let current_level = u.level;
+            let current_xp = u.xp;
+            if sight_changed {
+                S::sight(self, old_owner);
+            }
+            if old_level != current_level || old_xp > current_xp {
                 self.forget_promotion_notice(id);
                 self.edit_unit_grants(id, |g| g.promotion_checked = false);
             }
@@ -207,6 +204,7 @@ impl WorldMut<'_> {
     pub fn transfer_unit(&mut self, id: UnitId, new_owner: PlayerId) {
         self.break_escort(id);
         self.clear_displacement(id);
+        let prior = *self.state.units.get(id).expect("live unit");
         let (old_owner, plot, tribe) = {
             let u = self.state.units.get_mut(id).expect("live unit");
             let old = u.owner;
@@ -216,7 +214,6 @@ impl WorldMut<'_> {
                 None
             };
             if old != new_owner {
-                self.deltas.depart(u);
                 if u.has_pending_operation() {
                     u.standing_order = crate::StandingOrder::None;
                 }
@@ -243,19 +240,9 @@ impl WorldMut<'_> {
                 new_p.attach_unit(id);
                 self.state.had_units.insert(new_owner.index());
             }
-            self.deltas.push(Delta::UnitRemoved {
-                id,
-                owner: old_owner,
-                tribe,
-                plot,
-            });
+            S::removed(self, prior);
             self.state.placements.arrive(id);
-            self.deltas.push(Delta::UnitSpawned {
-                id,
-                owner: new_owner,
-                tribe: None,
-                plot,
-            });
+            S::placed(self, id, None, plot, false);
         }
     }
 
@@ -277,7 +264,7 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(player)
             && pass.finish(p)
         {
-            self.deltas.push(Delta::PlayerChanged { player });
+            self.systems.invalidate_navigation();
         }
     }
 
@@ -290,9 +277,7 @@ impl WorldMut<'_> {
         self.break_escort(id);
         self.clear_displacement(id);
         let unit = self.state.units.remove(id)?;
-        if unit.plot.is_some() {
-            self.deltas.depart(&unit);
-        }
+
         let pending = delayed.then(|| {
             (
                 &unit,
@@ -332,15 +317,9 @@ impl WorldMut<'_> {
             p.tourism.bands.retain(|b| b.unit != id);
         }
         if unit.plot.is_some() {
-            self.deltas.push(Delta::UnitRemoved {
-                id,
-                owner: unit.owner,
-                tribe: unit.tribe,
-                plot: unit.plot,
-            });
+            S::removed(self, unit);
         } else {
-            self.deltas
-                .push(Delta::PlayerChanged { player: unit.owner });
+            self.systems.invalidate_navigation();
         }
         Some(unit)
     }

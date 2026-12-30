@@ -5,12 +5,11 @@ use crate::{CityOrder, Command, GameEvent};
 use c6_state::ProductionItem::{Building, District, RepairDistrict, Unit, Wonder};
 
 fn orders(mut s: GameState, items: &[(CityId, ProductionItem)]) -> GameState {
-    let mut log = DeltaLog::new();
-    let mut runtime = SimRuntime::rebuild(&s);
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(CHINA);
     w.player_mut(CHINA).unwrap().set_gold(100000);
-    visibility::refresh_all(stock_rules().0, &mut w, &mut runtime);
+    visibility::refresh_all(stock_rules().0, &mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     for &(city, item) in items {
         sim.execute(
@@ -20,7 +19,7 @@ fn orders(mut s: GameState, items: &[(CityId, ProductionItem)]) -> GameState {
         .unwrap();
     }
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(ROME);
     for &(id, item) in items {
         w.edit_city(id, |c| {
@@ -113,8 +112,8 @@ fn angkor_wat_assigns_a_worker_before_the_later_settler_and_provision_establishe
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, site, 5);
     let wat = wonder(&mut w, home, "angkor_wat");
@@ -145,7 +144,7 @@ fn angkor_wat_assigns_a_worker_before_the_later_settler_and_provision_establishe
     assert_eq!(a.completed, Some(settler));
     assert_eq!(a.housing, initial + 1);
     assert_eq!((a.population, a.worked_plots.len()), (2, 2));
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     promote(&mut w, other, Promotion::Provision);
     w.edit_governors(CHINA, |gov, _| gov.sites[0].2 -= 1);
     let exempt = replay(&s);
@@ -161,8 +160,8 @@ fn regional_repair_can_finish_a_later_campus_that_would_have_missed_its_last_cre
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let iz = district(&mut w, home, i.industrial_zone);
     let site = w.state().districts().get(iz).unwrap().plot;
     let other = found(&mut w, site, 5);
@@ -180,14 +179,14 @@ fn regional_repair_can_finish_a_later_campus_that_would_have_missed_its_last_cre
             .unwrap();
     let repair = RepairBuilding(i.factory);
     let mut s = orders(s, &[(home, repair), (other, campus)]);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.edit_city(home, |c| c.queue[0].progress = 0);
     let slow = predict(w.state(), None).activation[1].production_q8;
     w.edit_city(other, |c| {
         c.queue[0].progress = c.queue[0].cost - (slow * 100 / 256) as i32 - 1
     });
     assert_eq!(replay(&s).activation[1].completed, None);
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .edit_city(home, |c| c.queue[0].progress = c.queue[0].cost - 1);
     let fast = replay(&s);
     assert_eq!(fast.activation[0].completed, Some(repair));
@@ -200,8 +199,8 @@ fn repaired_district_and_new_granary_use_this_turns_food_and_housing() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, site, 5);
     let campus = district(&mut w, home, i.campus);
@@ -229,17 +228,17 @@ fn random_wonder_reward_is_never_an_owner_oracle() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let bolshoi = wonder(&mut w, home, "bolshoi_theatre");
     let mut s = orders(s, &[(home, bolshoi)]);
     for seed in [1, 27] {
-        *s.world_mut(&mut log).gameplay_rng() = c6_core::StockRng::from_seed(seed);
+        *s.world_mut(&mut context).gameplay_rng() = c6_core::StockRng::from_seed(seed);
         let before = s.clone();
         assert!(power::forecast(r, i, &s, &SimRuntime::rebuild(&s), CHINA, None).is_none());
         assert_eq!(s, before);
     }
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .edit_city(home, |c| c.queue[0].progress = 1);
     assert!(predict(&s, None).activation[0].completed.is_none());
 }
@@ -249,8 +248,8 @@ fn first_unit_investments_charge_iron_once_per_city_with_the_established_discoun
     let (_, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, site, 5);
     let mut p = w.player_mut(CHINA).unwrap();
@@ -261,7 +260,7 @@ fn first_unit_investments_charge_iron_once_per_city_with_the_established_discoun
     let item = Unit(i.swordsman);
     let mut s = orders(s, &[(home, item), (other, item)]);
     for id in [home, other] {
-        s.world_mut(&mut log).edit_city(id, |c| {
+        s.world_mut(&mut context).edit_city(id, |c| {
             c.queue[0].progress = 0;
             c.production_overflow = 0;
         });
@@ -276,8 +275,8 @@ fn a_funded_repair_keeps_a_real_wonder_completion_independent_of_future_draws() 
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, site, 5);
     let wat = wonder(&mut w, home, "angkor_wat");
@@ -297,7 +296,7 @@ fn a_funded_repair_keeps_a_real_wonder_completion_independent_of_future_draws() 
     let normal = predict(&s, None);
     assert!(normal.activation[1].completed.is_none());
     assert!(forecast.cities[1].yields.production > normal.cities[1].yields.production);
-    *s.world_mut(&mut log).gameplay_rng() = c6_core::StockRng::from_seed(983);
+    *s.world_mut(&mut context).gameplay_rng() = c6_core::StockRng::from_seed(983);
     assert_eq!(forecast, predict(&s, Some((other, repair))));
 }
 

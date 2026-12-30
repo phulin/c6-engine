@@ -35,7 +35,7 @@ fn recruitment_deadline_scales_and_still_permits_a_final_success() {
         });
         for turn in [1, limit, limit + 1] {
             let mut s = sim.snapshot();
-            s.world_mut(&mut DeltaLog::new()).set_turn(turn);
+            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_turn(turn);
             sim = resume(s);
             let command = Command::Raid(RaidOrder::MusterRaid {
                 tribe: id,
@@ -84,7 +84,7 @@ fn slow_raid_can_complete_move_child_after_minimum_except_during_city_attack() {
         let advance = Command::Raid(RaidOrder::AdvanceExpedition { tribe: id });
         assert!(sim.validate(C, &advance).is_err());
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new()).set_turn(12);
+        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_turn(12);
         sim = resume(s);
         if difficulty == Difficulty::Prince {
             assert_eq!(choose(&sim, &mut NpcDriver::new()), advance);
@@ -102,13 +102,14 @@ fn slow_raid_can_complete_move_child_after_minimum_except_during_city_attack() {
             assert!(sim.validate(C, &advance).is_err());
         }
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new()).move_unit(unit, plot(12));
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .move_unit(unit, plot(12));
         sim = resume(s);
         let recall = Command::Raid(RaidOrder::ReturnRaid { tribe: id });
         if difficulty == Difficulty::Immortal {
             assert!(sim.validate(C, &recall).is_err());
             let mut s = sim.snapshot();
-            s.world_mut(&mut DeltaLog::new()).set_turn(16);
+            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_turn(16);
             sim = resume(s);
         }
         assert_eq!(choose(&sim, &mut NpcDriver::new()), recall);

@@ -69,8 +69,10 @@ fn duel_opening_grants_monument_palace_and_post_before_first_production() {
     );
     let culture = view.city_yields(id).culture;
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    state.world_mut(&mut log).pillage_building(id, ids.monument);
+    let mut context = c6_sim::SimRuntime::setup();
+    state
+        .world_mut(&mut context)
+        .pillage_building(id, ids.monument);
     let other = Simulator::from_snapshot(state);
     // README seats default to computer Prince. The full-loyalty Monument
     // contributes two Culture before the +8% local handicap modifier.
@@ -124,11 +126,9 @@ fn capture_connects_the_new_post_and_converts_an_aqueduct_to_a_bath() {
         setup(w);
         let capital = found(w, A, 2);
         let city = found(w, B, 9);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: ids.aqueduct,
@@ -213,8 +213,7 @@ fn bath_adds_housing_and_amenities_separately_from_water_and_geothermal_bonuses(
             let amenities = |s: &GameState| economy::city_net_amenities(r, s, city);
             let h = housing(w.state());
             let n = amenities(w.state());
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, w, &rt, city, site(bath));
+            economy::complete_item(r, w, city, site(bath));
             assert!(
                 w.state()
                     .players()
@@ -272,8 +271,8 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
     let u = sim.state().units().get(soldier).unwrap();
     assert_eq!((u.kind, u.charges), (legion, 1));
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.edit_unit(soldier, |u| u.movement = u.movement_start);
     w.player_mut(A).unwrap().insert_tech(ids.apprenticeship);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);

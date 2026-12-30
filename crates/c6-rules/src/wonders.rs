@@ -52,12 +52,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
         }
     }
     let unit = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
-    let effect = |target, channel, predicate, op| ModifierDef {
-        target,
-        channel,
-        predicate,
-        op,
-    };
+    let effect = ModifierDef::new;
     let player = |channel, v| effect(Player, channel, Always, crate::Channel::scalar(channel, v));
     let pct = |predicate, production, science, culture, faith| {
         effect(

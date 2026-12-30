@@ -20,8 +20,8 @@ fn center(w: &mut WorldMut<'_>, seat: u32, plot: u32) -> CityId {
 
 fn capitals(pair: &Value) -> GameState {
     let mut s = opening(pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for c in pair["city_entities"].as_array().unwrap() {
         if c["id"] == 65536 && num(&c["owner"]) < 8 {
             center(&mut w, num(&c["owner"]), num(&c["plot"]));
@@ -39,7 +39,7 @@ fn gotm_227_claimants_across_accessions() {
     let pair = pair();
     let (r, _) = stock_rules();
     let mut s = capitals(&pair);
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     let mut site = None;
     for (index, (plot, old, next)) in [
         (2308, 1, 4),
@@ -54,7 +54,7 @@ fn gotm_227_claimants_across_accessions() {
         let record = &pair["independent_cities"][index];
         assert_eq!(*record, serde_json::json!([plot, 0, 4, 0]));
         let saved = &pair["closing_claimants"][plot.to_string()];
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         let city = if plot == 2308 {
             *site.get_or_insert_with(|| center(&mut w, old, plot))
         } else {
@@ -112,8 +112,8 @@ fn gotm_227_five_free_city_activations() {
     let saved = &pair["closing_claimants"]["2181"];
     let (r, i) = stock_rules();
     let mut state = capitals(&pair);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = center(&mut w, 7, 2181);
     w.edit_city(city, |c| c.population = 2);
     economy::create_building(r, &mut w, city, i.monument);
@@ -146,9 +146,8 @@ fn gotm_227_five_free_city_activations() {
             };
             w.edit_city(id, |c| c.population = pop as u16);
         }
-        let rt = SimRuntime::rebuild(w.state());
-        assert!(!loyalty::settle_city_loyalty(r, &mut w, &rt, city));
-        free_cities::activate(r, &mut w, &rt, free);
+        assert!(!loyalty::settle_city_loyalty(r, &mut w, city));
+        free_cities::activate(r, &mut w, free);
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(
             c.identity.independent.as_ref().unwrap().turns_since_unit,
@@ -247,9 +246,9 @@ fn gotm_227_independence_before_eruption_casualties() {
     let (r, _) = stock_rules();
     for plot in [2308, 1958] {
         let mut s = capitals(&pair);
-        let mut log = DeltaLog::new();
+        let mut context = crate::SimRuntime::setup();
         let city = center(
-            &mut s.world_mut(&mut log),
+            &mut s.world_mut(&mut context),
             num(&pair["closing_claimants"][plot.to_string()]["founder"]),
             plot,
         );
@@ -280,7 +279,7 @@ fn gotm_227_independence_before_eruption_casualties() {
             let start = *turns(sites[0]).iter().max().unwrap();
             let stop = *turns(sites[1]).iter().min().unwrap();
             assert_eq!(stop - start, 10);
-            let mut w = s.world_mut(&mut log);
+            let mut w = s.world_mut(&mut context);
             assert_eq!(w.state().cities().get(city).unwrap().owner, old);
             w.set_turn(start);
             w.edit_city(city, |c| {
@@ -328,14 +327,13 @@ fn gotm_227_independence_before_eruption_casualties() {
                     .all(|&id| Some(w.state().units().get(id).unwrap().kind) == expected[0])
             );
             for t in start..stop {
-                let mut w = s.world_mut(&mut log);
+                let mut w = s.world_mut(&mut context);
                 pressure_sample(&mut w, &pair, plot, t);
-                let rt = SimRuntime::rebuild(w.state());
                 let opening = economy::opening_yields(
                     &mut crate::modifiers::YieldBatch::new(r, w.state()),
                     city,
                 );
-                let target = loyalty::settle(r, &mut w, &rt, city, opening);
+                let target = loyalty::settle(r, &mut w, city, opening);
                 if t + 1 == stop {
                     assert_eq!(target, Some(Rebellion::Join(next)));
                     let f = w
@@ -395,8 +393,8 @@ fn gotm_227_independent_treasury_and_defenders() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = capitals(&pair);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = center(&mut w, 7, 2181);
     let old = PlayerId::new(7);
     w.edit_city(city, |c| c.population = 2);

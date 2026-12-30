@@ -15,7 +15,7 @@ fn opening_at(speed: GameSpeed) -> GameState {
     participants(
         r,
         ids,
-        &mut state.world_mut(&mut DeltaLog::new()),
+        &mut state.world_mut(&mut crate::SimRuntime::setup()),
         StockSetup {
             leaders: &[Leader::Ambiorix],
             difficulty: Deity,
@@ -56,7 +56,7 @@ fn gaesatae_replace_the_guard_and_train_before_iron_working() {
     let city = apply_found_city(
         r,
         ids,
-        &mut state.world_mut(&mut DeltaLog::new()),
+        &mut state.world_mut(&mut crate::SimRuntime::setup()),
         A,
         settler,
         at(3, 4),
@@ -73,8 +73,8 @@ fn gaesatae_compare_base_melee_on_either_side_and_separately_fight_districts() {
     let b = PlayerId::new(1);
     let settler = state.players().get(b).unwrap().units[0];
     let guard = state.players().get(A).unwrap().units[1];
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = apply_found_city(r, ids, &mut w, b, settler, at(9, 4), "Target".into());
     let warrior = spawn_unit(r, &mut w, b, ids.warrior, at(1, 4), None);
     w.edit_unit(warrior, |u| u.formation = c6_rules::MilitaryFormation::Army);
@@ -182,7 +182,7 @@ fn gotm_227_gaul_unit_history() {
             noncivilian += n.as_u64().unwrap();
         }
         let mut ctx = crate::modifiers::EvalContext::for_player(A);
-        ctx.target_unit_kind = Some(kind.kind);
+        ctx.unit.target = Some(kind.kind);
         if crate::modifiers::sum_i32(
             r,
             &state,
@@ -219,8 +219,8 @@ fn neighbor_bonus_counts_both_sides_and_checks_ability_tags() {
         (i.horseman, AttackMode::Melee, 0),
     ] {
         let mut s = opening();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let home = at(6, 7);
         let id = spawn_unit(r, &mut w, A, kind, home, None);
         let before = SimRuntime::rebuild(w.state());
@@ -250,13 +250,13 @@ fn starting_unique_unit_scores_once_per_owner_even_before_founding() {
     let guard = r.leader(Some(Leader::Ambiorix)).unwrap().unit(ids.warrior);
     let key = c6_state::MomentKey::UniqueUnit(guard);
     let mut state = field(GameSpeed::Standard);
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     // The Deity computer gets five guards. The second seat's ordinary
     // Warriors do not earn a moment. The human gets just one guard.
     participants(
         r,
         ids,
-        &mut state.world_mut(&mut log),
+        &mut state.world_mut(&mut context),
         StockSetup {
             leaders: &[Leader::Ambiorix, Leader::Trajan, Leader::Ambiorix],
             difficulty: Deity,
@@ -290,14 +290,13 @@ fn starting_unique_unit_scores_once_per_owner_even_before_founding() {
 
 fn train(s: &mut GameState, kind: UnitKind, purchase: bool) {
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let settler = w.state().players().get(A).unwrap().units[0];
     let city = apply_found_city(r, i, &mut w, A, settler, at(3, 4), "Aduatuca".into());
-    let rt = SimRuntime::rebuild(w.state());
     let item = ProductionItem::Unit(kind);
     if purchase {
-        crate::economy::purchase(r, &mut w, &rt, city, item);
+        crate::economy::purchase(r, &mut w, city, item);
     } else {
         let cost = construction::production_cost_hundredths(r, w.state(), A, item);
         let order = c6_state::ProductionOrder {
@@ -308,7 +307,7 @@ fn train(s: &mut GameState, kind: UnitKind, purchase: bool) {
         };
         crate::economy::queue::place_order(r, &mut w, city, order, false);
         assert_eq!(
-            crate::economy::credit_production(r, &mut w, &rt, city, cost + 500),
+            crate::economy::credit_production(r, &mut w, city, cost + 500),
             Some(item)
         );
     }
@@ -326,7 +325,7 @@ fn training_uses_base_cost_before_unit_creation_and_excludes_purchases() {
         (i.battering_ram, false, 13 * 256),
     ] {
         let mut s = opening();
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut crate::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
             .insert_tech(i.masonry);
@@ -363,8 +362,8 @@ fn training_uses_base_cost_before_unit_creation_and_excludes_purchases() {
 fn training_adds_culture_to_existing_inspiration_progress() {
     let (r, i) = stock_rules();
     let mut s = opening();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(A).unwrap();
     p.insert_civic(i.c_code_of_laws);
     p.set_current_civic(Some(i.c_craftsmanship));
@@ -396,8 +395,8 @@ fn mine_claims_vacant_land_only_within_three_tiles_of_its_city() {
         (None, i.mine, false),
     ] {
         let mut state = opening();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.player_mut(A).unwrap().set_leader(leader);
         w.player_mut(A).unwrap().insert_tech(i.mining);
         let home = apply_found_city(r, i, &mut w, A, UnitId::NONE, at(3, 4), String::new());
@@ -431,8 +430,8 @@ fn gaul_suzerain_mine_claims_for_the_host_city_state() {
     let (r, i) = stock_rules();
     let minor = PlayerId::new(1);
     let mut state = field(GameSpeed::Standard);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     participants(
         r,
         i,

@@ -1,10 +1,8 @@
 //! The game rolls HiddenUntilPrereqComplete nodes once, in definition order.
+use crate::WorldMut;
 use c6_core::BitMask128;
 use c6_rules::{CompiledRules, Era};
-use c6_state::{
-    WorldMut,
-    research::{Node, Research},
-};
+use c6_state::research::{Node, Research};
 
 struct Entry {
     index: usize,

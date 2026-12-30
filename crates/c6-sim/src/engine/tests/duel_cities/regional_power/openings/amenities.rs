@@ -48,8 +48,8 @@ fn grants(s: &GameState) -> Vec<i16> {
 fn recycled_slots_break_ties_and_only_resource_changes_redistribute() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let home = capital(w.state(), CHINA);
     let p = w.state().cities().get(home).unwrap().plot;
     let lost = outpost(&mut w, p, 4);
@@ -83,7 +83,7 @@ fn recycled_slots_break_ties_and_only_resource_changes_redistribute() {
     economy::reconcile_resource_changes(r, &mut w);
     assert_eq!(grants(w.state()), [2, 2, 1, 1, 1, 1]);
     let mut s = checkpoint(w.state());
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let plot = w.state().cities().get(tail[0]).unwrap().plot;
     w.set_resource(plot, i.stone);
     economy::reconcile_resource_changes(r, &mut w);
@@ -100,8 +100,8 @@ fn recycled_slots_break_ties_and_only_resource_changes_redistribute() {
 fn signed_export_shortfall_counts_only_under_uncapped_luxury_policy() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let home = capital(w.state(), CHINA);
     let p = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, p, 5);
@@ -154,8 +154,8 @@ fn park_grant_follows_distribution_and_precedes_growth_and_unit_maintenance() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let p = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, p, 5);
     let north = w
@@ -189,7 +189,7 @@ fn park_grant_follows_distribution_and_precedes_growth_and_unit_maintenance() {
     assert_eq!((before.park_amenities, before.amenities), (2, 3));
     assert_eq!(f.cities[1].park_amenities, 1);
     let mut s = checkpoint(&s);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     parks::settle(&mut w, CHINA);
     assert_eq!(economy::city_net_amenities(r, w.state(), other), 0);
     lifecycle::ownership::transfer(r, &mut w, home, ROME, 50);
@@ -213,8 +213,8 @@ fn fuel_debit_sees_previous_deliveries_and_resets_yesterdays_stadium_power() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let ec = district(&mut w, home, i.entertainment_complex);
     let origin = w.state().districts().get(ec).unwrap().plot;
     district(&mut w, home, i.industrial_zone);
@@ -243,8 +243,8 @@ fn damaged_entertainment_and_regional_wonders_follow_the_captured_host() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(home).unwrap().plot;
     let host = found(&mut w, center, 4);
     let ec = district(&mut w, host, i.entertainment_complex);
@@ -285,7 +285,7 @@ fn damaged_entertainment_and_regional_wonders_follow_the_captured_host() {
     assert_eq!(net(w.state()), base);
     lifecycle::ownership::transfer(r, &mut w, host, CHINA, 100);
     let mut s = checkpoint(w.state());
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert_eq!(net(w.state()), base + 3);
     for _ in 0..3 {
         economy::wonders::set_damage(r, &mut w, venue, false);
@@ -304,8 +304,8 @@ fn unrest_and_revolt_stop_growth_and_reduce_yields_and_loyalty() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.add_city_building(home, i.granary);
     let rt = SimRuntime::rebuild(w.state());
     let loyalty = |s: &GameState| diplomacy::loyalty::loyalty_per_turn_q8(r, s, &rt, home);
@@ -330,8 +330,8 @@ fn later_conversion_includes_the_first_stadium_even_when_remaining_stock_is_zero
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let ec = district(&mut w, home, i.entertainment_complex);
     let origin = w.state().districts().get(ec).unwrap().plot;
     let near = found(&mut w, origin, 4);
@@ -367,8 +367,8 @@ fn fuel_upkeep_even_with_no_stock_reallocates_after_new_park_grants() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(home).unwrap().plot;
     w.edit_city(home, |c| c.population = 5);
     for _ in 0..4 {
@@ -397,8 +397,8 @@ fn fuel_upkeep_even_with_no_stock_reallocates_after_new_park_grants() {
 fn city_repair_reallocates_before_the_next_order_and_expiry_waits_for_a_resource_signal() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let home = capital(w.state(), CHINA);
     let center = w.state().cities().get(home).unwrap().plot;
     let host = outpost(&mut w, center, 4);
@@ -442,10 +442,9 @@ fn city_repair_reallocates_before_the_next_order_and_expiry_waits_for_a_resource
         false,
     );
     let mut s = checkpoint(w.state());
-    let rt = SimRuntime::rebuild(&s);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert_eq!(
-        economy::credit_production(r, &mut w, &rt, host, cost),
+        economy::credit_production(r, &mut w, host, cost),
         Some(repair)
     );
     assert_eq!(grants(w.state()), [4, 4]);
@@ -454,10 +453,10 @@ fn city_repair_reallocates_before_the_next_order_and_expiry_waits_for_a_resource
     economy::reconcile_resource_changes(r, &mut w);
     assert_eq!(grants(w.state()), [4, 4]);
     let mut s = checkpoint(w.state());
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     crate::disasters::pillage_district(r, &mut w, campus);
     assert_eq!(grants(w.state()), [1, 1]);
-    economy::complete_item(r, &mut w, &rt, host, repair);
+    economy::complete_item(r, &mut w, host, repair);
     assert_eq!(grants(w.state()), [1, 1]);
     w.player_mut(CHINA).unwrap().free_luxuries_mut().clear();
     economy::reconcile_resource_changes(r, &mut w);
@@ -473,8 +472,8 @@ fn strategic_upgrade_reallocates_luxuries_even_when_the_resource_cost_is_zero() 
     use crate::{Command, UnitOrder};
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let home = capital(w.state(), CHINA);
     let center = w.state().cities().get(home).unwrap().plot;
     let cities = std::array::from_fn::<_, 6, _>(|j| {
@@ -525,7 +524,7 @@ fn strategic_upgrade_reallocates_luxuries_even_when_the_resource_cost_is_zero() 
         let def = |key: &str| r.units.iter().find(|d| d.key == key).unwrap();
         let next = def(target);
         let mut state = checkpoint(&s);
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         let mut owner = w.player_mut(CHINA).unwrap();
         owner.insert_tech(next.prereq_tech.unwrap());
         owner.set_gold(100000);
@@ -566,8 +565,8 @@ fn builder_connects_and_disconnects_luxury_before_finishing_moves() {
     use crate::economy::actions::{BuilderAction, apply_builder_action, prepare_builder_action};
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let home = capital(w.state(), CHINA);
     let city = w.state().cities().get(home).unwrap();
     let site = city
@@ -605,7 +604,6 @@ fn builder_connects_and_disconnects_luxury_before_finishing_moves() {
         BuilderAction::RemoveImprovement,
     )
     .unwrap();
-    let rt = crate::SimRuntime::rebuild(w.state());
-    apply_builder_action(r, &mut w, &rt, CHINA, plan);
+    apply_builder_action(r, &mut w, CHINA, plan);
     assert_eq!(grants(w.state()), [0]);
 }

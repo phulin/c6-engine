@@ -1,6 +1,7 @@
 //! Policy and government previews are marginal valuations. Each collection
 //! subject contributes whole points before the next subject is visited.
 use crate::npc::{Contracts, Sighting, value};
+use c6_core::Q8;
 mod military;
 mod routes;
 use c6_core::Yields;
@@ -13,10 +14,10 @@ use c6_view::PlayerView;
 const ONE: i32 = 256;
 
 fn whole(n: i32) -> i32 {
-    n & !255
+    Q8::floor_whole(n)
 }
 fn q8(hundredths: i32) -> i32 {
-    hundredths * ONE / 100
+    Q8::ticks_i32(hundredths)
 }
 
 struct Output<'a> {

@@ -4,8 +4,8 @@ use crate::{Command, GameEvent, ProgressionOrder, Simulator};
 use c6_rules::{Era, PolicySlotKind::Wildcard};
 use c6_state::{
     PolicyPlacement, PolicyPosition,
-    delta::GovernmentEvent::*,
     intelligence::{Contact, Gossip, Source},
+    reports::GovernmentEvent::*,
 };
 
 const OWNER: PlayerId = PlayerId::new(0);
@@ -14,8 +14,8 @@ const OTHER: PlayerId = PlayerId::new(1);
 fn fixture(turn: u32) -> GameState {
     let (r, i) = stock_rules();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for (owner, center) in [(OWNER, 3733), (OTHER, 2482)] {
         lifecycle::apply_found_city(
             r,
@@ -66,8 +66,8 @@ fn gotm_218_policy_occurrences_follow_command_order() {
             continue;
         }
         let mut s = fixture(turn);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let mut p = w.player_mut(OWNER).unwrap();
         p.set_government(prior);
         p.set_policy_unlocked_this_turn(true);
@@ -156,8 +156,8 @@ fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
         .iter()
         .find(|g| g.key == "classical_republic")
         .unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(OWNER).unwrap();
     p.set_government(republic.kind);
     p.set_era(Era::Medieval);
@@ -178,7 +178,7 @@ fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
     let reduced = price(sim.state());
     assert!(reduced < full);
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(95);
     w.player_mut(OWNER)
         .unwrap()
@@ -230,8 +230,8 @@ fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
 fn explicit_clear_reactivates_a_restored_card_and_only_retracts_live_modifiers() {
     let (r, i) = stock_rules();
     let mut s = fixture(57);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(OWNER).unwrap();
     let ilkum = r.policies.iter().find(|c| c.key == "ilkum").unwrap();
     p.insert_civic(ilkum.prereq_civic.unwrap());
@@ -277,7 +277,7 @@ fn explicit_clear_reactivates_a_restored_card_and_only_retracts_live_modifiers()
     assert_eq!(p.unit_production_rounding_q8(i.builder), 0);
     assert!(sim.execute(OWNER, command.clone()).is_err());
     let mut s = sim.snapshot();
-    s.world_mut(&mut log).set_turn(58);
+    s.world_mut(&mut context).set_turn(58);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(OWNER, command).unwrap();
     assert_eq!(

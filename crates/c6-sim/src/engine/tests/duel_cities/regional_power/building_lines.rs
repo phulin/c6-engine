@@ -11,8 +11,8 @@ fn worship_age_precedes_simultaneum_and_belongs_to_the_building_after_transfer()
     let (r, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = district(&mut w, city, i.holy_site);
     let k = building("dar_e_mehr");
     w.set_world_era(Era::Classical);
@@ -49,8 +49,8 @@ fn preview_of_monument_checks_loyalty_before_purchase_and_repair() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let preview = |s: &GameState| {
         economy::building_output(r, s, city, i.monument)
             .unwrap()
@@ -69,8 +69,8 @@ fn camp_training_persists_but_capacity_and_housing_follow_operating_buildings() 
     let (r, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let camp = district(&mut w, city, i.encampment);
     let armory = building("armory");
     let academy = building("military_academy");
@@ -95,8 +95,7 @@ fn camp_training_persists_but_capacity_and_housing_follow_operating_buildings() 
     .unwrap();
     w.pillage_building(city, academy);
     assert_eq!(status(w.state()), (cap + 20, housing + 1));
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, &mut w, &rt, city, RepairBuilding(academy));
+    economy::complete_item(r, &mut w, city, RepairBuilding(academy));
     assert_eq!(status(w.state()), (cap + 30, housing + 2));
     economy::district_loss::submerged(r, &mut w, camp);
     assert_eq!(status(w.state()), (cap, housing));

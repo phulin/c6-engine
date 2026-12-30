@@ -93,8 +93,8 @@ fn holy_city_war_and_initiation_awards_have_distinct_lifetimes() {
     });
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_war(A, B, true);
     for (evict, expected) in [(false, 9), (false, 9), (true, 11)] {
         w.edit_city(target, |c| {

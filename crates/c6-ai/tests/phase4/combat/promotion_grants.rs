@@ -123,11 +123,13 @@ fn upgraded_multiplier_integer_part_is_reapplied_as_a_percent_before_combat_roun
     let mut state = sim.snapshot();
     let unit = state.players().get(A).unwrap().units[0];
     assert_eq!(state.unit_grants(unit).experience_percent, 1);
-    state.world_mut(&mut DeltaLog::new()).edit_unit(unit, |u| {
-        u.movement = MovementPoints::from_whole(2);
-        u.attacks_remaining = 1;
-        u.acted_this_turn = false;
-    });
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_unit(unit, |u| {
+            u.movement = MovementPoints::from_whole(2);
+            u.attacks_remaining = 1;
+            u.acted_this_turn = false;
+        });
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(
         A,
@@ -190,7 +192,6 @@ fn terracotta_uses_on_map_spy_roster_and_preserves_pending_choices_during_travel
             .find(|d| d.key == "terracotta_army")
             .unwrap()
             .kind;
-        let rt = SimRuntime::rebuild(w.state());
         let mut expected = w.state().rng().gameplay;
         // The wonder claims two tiles from the empty second ring before
         // the spy promotion shuffle. Both draws use the gameplay stream.
@@ -208,7 +209,6 @@ fn terracotta_uses_on_map_spy_roster_and_preserves_pending_choices_during_travel
         economy::complete_item(
             r,
             w,
-            &rt,
             home,
             c6_state::ProductionItem::Wonder {
                 kind,

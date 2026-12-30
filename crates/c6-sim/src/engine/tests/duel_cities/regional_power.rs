@@ -24,11 +24,9 @@ fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind) -> DistrictI
             p != c.plot && w.state().board().district(p).is_none() && !c.worked_plots.contains(&p)
         })
         .unwrap();
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         stock_rules().0,
         w,
-        &rt,
         city,
         ProductionItem::District { kind, plot },
     );
@@ -85,8 +83,8 @@ fn tesla_extends_generation_and_both_buildings_but_coal_copies_only_local_adjace
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let iz = district(&mut w, home, i.industrial_zone);
     let p = w.state().districts().get(iz).unwrap().plot;
     let edge = found(&mut w, p, 9);
@@ -156,8 +154,8 @@ fn paxton_and_water_park_overlap_with_power_at_the_source() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let ec = district(&mut w, home, i.entertainment_complex);
     let p = w.state().districts().get(ec).unwrap().plot;
     let other = found(&mut w, p, 9);
@@ -204,8 +202,8 @@ fn renewable_energy_credits_hydro_gold_and_power_only_while_operating() {
     let (r, _) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let dam = building("hydroelectric_dam");
     district(&mut w, home, r.building(dam).district);
     promote(&mut w, home, Promotion::RenewableEnergy);
@@ -251,8 +249,8 @@ fn logistics_completion_precedes_remote_production_and_dispatch_follows_both_on_
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let iz = district(&mut w, home, i.industrial_zone);
     let p = w.state().districts().get(iz).unwrap().plot;
     let remote = found(&mut w, p, 6);
@@ -288,13 +286,12 @@ fn logistics_completion_precedes_remote_production_and_dispatch_follows_both_on_
     let research = player.tech_progress_precise(i.rocketry.index());
     let gold = player.gold_precise();
     drop(player);
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     let forecast = predict(&s, None);
     assert_eq!(forecast, predict(&s, Some((home, logistics))));
     let mut ongoing = s.clone();
     ongoing
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .edit_city(home, |c| c.queue[0].progress = 0);
     let continuing = predict(&ongoing, None);
     assert_eq!(forecast.opening_income_q8, continuing.opening_income_q8);
@@ -342,8 +339,8 @@ fn magnus_stacks_both_factories_and_plants_while_science_still_uses_the_best_sou
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(home).unwrap().plot;
     let other = found(&mut w, center, 5);
     for city in [home, other] {
@@ -403,8 +400,8 @@ fn shortage_does_not_reprice_the_opening_or_repeat_last_turns_project_credit() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     district(&mut w, home, i.industrial_zone);
     district(&mut w, home, i.campus);
     for k in [i.factory, i.coal_plant, i.research_lab] {
@@ -464,8 +461,8 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(30);
     let iz = district(&mut w, home, i.industrial_zone);
     let site = w.state().districts().get(iz).unwrap().plot;
@@ -497,8 +494,7 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
         w.state().climate().total_co2(r, w.state().game_speed()),
         747
     );
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     let mut live = Simulator::from_snapshot(s).with_runtime_verification(true);
     let mut resumed = super::climate_duel::checkpoint(live.state());
     for sim in [&mut live, &mut resumed] {
@@ -541,8 +537,8 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     district(&mut w, home, i.industrial_zone);
     district(&mut w, home, i.campus);
     for k in [i.factory, i.coal_plant, i.research_lab] {
@@ -607,8 +603,8 @@ fn late_lab_gets_its_power_bonus_until_activation_or_a_source_change() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     district(&mut w, home, i.campus);
     for k in [i.library, i.university, i.research_lab] {
         economy::create_building(r, &mut w, home, k);
@@ -622,16 +618,15 @@ fn late_lab_gets_its_power_bonus_until_activation_or_a_source_change() {
     assert_eq!(forecast.activation[0].before_production.required, 0);
     assert_eq!(forecast.cities[0].missing, 3);
     let before = panel(&restored).yields.science;
-    let mut w = restored.world_mut(&mut log);
-    let rt = SimRuntime::rebuild(w.state());
+    let mut w = restored.world_mut(&mut context);
     let output =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), home);
-    economy::finish_city(r, &mut w, &rt, home, output);
+    economy::finish_city(r, &mut w, home, output);
     assert_eq!(panel(w.state()).missing, 3);
     assert!(panel(w.state()).yields.science < before);
     crate::progression::government::pillage_building(r, &mut w, home, i.research_lab);
     assert_eq!(panel(w.state()).missing, 3);
-    economy::complete_item(r, &mut w, &rt, home, RepairBuilding(i.research_lab));
+    economy::complete_item(r, &mut w, home, RepairBuilding(i.research_lab));
     assert_eq!(panel(w.state()).missing, 3);
     assert!(
         w.state()
@@ -642,7 +637,7 @@ fn late_lab_gets_its_power_bonus_until_activation_or_a_source_change() {
             .is_empty()
     );
 
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let hydro = building("hydroelectric_dam");
     district(&mut w, home, r.building(hydro).district);
     economy::create_building(r, &mut w, home, hydro);
@@ -655,8 +650,8 @@ fn late_factory_waits_for_a_government_that_changes_power() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     district(&mut w, home, i.industrial_zone);
     economy::create_building(r, &mut w, home, i.factory);
     for (gov, demand, free) in [
@@ -685,8 +680,8 @@ fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
     let mut s = duel();
     let home = capital(&s, CHINA);
     let minor = PlayerId::new(2);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(minor)
         .unwrap()
         .set_city_state(Some(CityState::Cardiff));

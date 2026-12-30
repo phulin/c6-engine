@@ -8,8 +8,8 @@ fn submit(sim: &mut Simulator, id: PlayerId) {
 }
 
 fn strip(s: &mut GameState, kind: ResourceKind) {
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for index in 0..w.state().board().plot_count() {
         let plot = PlotId::from_index(index);
         if w.state().board().resource(plot) == Some(kind) {
@@ -19,8 +19,8 @@ fn strip(s: &mut GameState, kind: ResourceKind) {
 }
 
 fn open(mut s: GameState, turn: u32, seed: u64) -> Simulator {
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(turn);
     *w.gameplay_rng() = StockRng::from_seed(seed);
     congress::advance(&mut w, &mut vec![]);
@@ -103,14 +103,13 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
     let (r, i) = stock_rules();
     for repair in [false, true] {
         let mut s = opening();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_world_era(Era::Modern);
         w.set_turn(300);
         w.set_active_player(B);
         let city = capital(w.state(), B);
         let plot = nearby(w.state(), city, 1, 1);
-        let rt = SimRuntime::rebuild(w.state());
         for item in [
             ProductionItem::District {
                 kind: i.industrial_zone,
@@ -119,11 +118,11 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
             ProductionItem::Building(i.workshop),
             ProductionItem::Building(i.factory),
         ] {
-            economy::complete_item(r, &mut w, &rt, city, item);
+            economy::complete_item(r, &mut w, city, item);
         }
         let build = ProductionItem::Building(i.coal_plant);
         let item = if repair {
-            economy::complete_item(r, &mut w, &rt, city, build);
+            economy::complete_item(r, &mut w, city, build);
             w.pillage_building(city, i.coal_plant);
             ProductionItem::RepairBuilding(i.coal_plant)
         } else {
@@ -148,7 +147,7 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
             }),
         );
         let mut s = sim.snapshot();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         w.edit_city(city, |c| {
             c.queue[0].progress = 123;
             c.queue[0].fraction = 12;
@@ -185,7 +184,7 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
         assert!(economy::can_produce(r, sim.state(), city, item).is_err());
 
         let mut s = sim.snapshot();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         w.set_turn(331);
         w.edit_congress(|c| c.agenda = vec![Issue::TradeTreaty]);
         let mut sim = restore(&s);
@@ -193,7 +192,7 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
             submit(&mut sim, actor);
         }
         let mut s = sim.snapshot();
-        s.world_mut(&mut log).set_active_player(B);
+        s.world_mut(&mut context).set_active_player(B);
         let mut sim = restore(&s);
         checkpoint(
             &mut sim,

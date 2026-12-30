@@ -15,8 +15,8 @@ fn gotm_226_resort_rates_and_dominance() {
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let capital = shows::found(&mut w, actor, 3059);
     let eiffel = r
         .wonders
@@ -68,7 +68,7 @@ fn gotm_226_resort_rates_and_dominance() {
     // Tourism. Supply the source departures unrelated to Mali and an
     // empty previous dominance mask to exercise all transition reports.
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(243);
     let totals = [
         0i64, 39088305, 22331440, 20482366, 22147696, 20381298, 20208560, 20249636,

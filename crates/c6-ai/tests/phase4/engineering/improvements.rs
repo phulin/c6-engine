@@ -215,8 +215,8 @@ fn liang_enables_local_construction_and_only_governor_yields_expire_on_reassignm
         Yields::whole(2, 1, 0, 0, 0, 0)
     );
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let original = tourism(w.state());
     w.player_mut(A).unwrap().insert_tech(i.flight);
     assert_eq!(tourism(w.state()), original + 4);
@@ -349,8 +349,8 @@ fn wind_plants_require_clear_hills_or_shallows_and_restore_power_after_repair() 
         assert_eq!(power(sim.state()), 2);
         assert_eq!(tile(sim.state(), p) - base, bonus);
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         establish(
             &mut w,
             city,

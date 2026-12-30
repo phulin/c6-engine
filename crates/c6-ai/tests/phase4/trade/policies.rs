@@ -220,7 +220,7 @@ fn destination_can_reward_sender_and_both_players_benefit_from_trade_tourism() {
         assert!(base >= 4);
         settle_tourism(
             sim.rules(),
-            &mut state.world_mut(&mut DeltaLog::new()),
+            &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
             actor,
         );
         assert_eq!(
@@ -251,8 +251,8 @@ fn dominance_pays_only_the_origin_of_routes_to_that_rival() {
     send(&mut sim, trader, dest);
     let old = (income(&sim, start), income(&sim, dest));
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(B).unwrap().set_lifetime_culture(10_000);
     w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 400;
     // Before DoCulture the new visitor has not yet left B. At that

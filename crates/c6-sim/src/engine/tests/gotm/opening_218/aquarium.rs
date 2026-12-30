@@ -1,5 +1,6 @@
 use super::*;
-use c6_state::{ProductionItem as Item, ProductionOrder, WorldMut};
+use crate::WorldMut;
+use c6_state::{ProductionItem as Item, ProductionOrder};
 
 #[test]
 #[ignore = "requires the submitted capital production accounts from opening_218.py"]
@@ -32,8 +33,8 @@ fn gotm_218_opening_aquarium_balance() {
     );
     let (r, ids) = stock_rules();
     let mut state = load_map(&pair, "end", Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let owner = PlayerId::new(0);
     w.set_active_player(owner);
     w.set_turn(147);
@@ -60,11 +61,9 @@ fn gotm_218_opening_aquarium_balance() {
     for civic in [aquarium.prereq_civic, cristo.prereq_civic] {
         w.player_mut(owner).unwrap().complete_civic(civic.unwrap());
     }
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         id,
         Item::District {
             kind: aquarium.district,
@@ -115,9 +114,8 @@ fn gotm_218_opening_aquarium_balance() {
     let order = w.state().cities().get(id).unwrap().queue[0];
     assert_eq!(order.item, building);
     assert_eq!(order.progress * 64 + i32::from(order.fraction), 60671 * 25);
-    let mut w = restored.world_mut(&mut log);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::purchase(r, &mut w, &rt, id, building);
+    let mut w = restored.world_mut(&mut context);
+    economy::purchase(r, &mut w, id, building);
     let c = w.state().cities().get(id).unwrap();
     assert!(c.has_operating_building(aquarium.kind));
     assert_eq!(c.queue[0].item, wonder);

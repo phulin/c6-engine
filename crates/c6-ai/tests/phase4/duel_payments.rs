@@ -61,7 +61,7 @@ fn recurring(amount: u16) -> Payment {
 fn edit(sim: &Simulator, change: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    change(&mut state.world_mut(&mut DeltaLog::new()));
+    change(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()));
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
@@ -246,11 +246,9 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
         w.player_mut(B).unwrap().strategic_stock_mut()[i.oil.index()] = 3;
         let city = w.state().players().get(A).unwrap().capital;
         for (kind, x) in [(i.industrial_zone, 4), (i.campus, 2)] {
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind,

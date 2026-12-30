@@ -88,12 +88,11 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
                 && !state.units().iter().any(|(_, u)| u.plot == q)
         })
         .unwrap();
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     w.move_unit(soldier, start);
     w.player_mut(A).unwrap().set_gold(2500);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     r = MatchRunner::from_snapshot(checkpoint, seats(), false);
     for id in [A, B] {
         assert!(
@@ -137,7 +136,7 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
     for seat in [A, B] {
         checkpoint
             .state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(seat)
             .unwrap()
             .insert_civic(stock_rules().1.c_civil_service);
@@ -311,7 +310,7 @@ fn peace_refusal_withdrawal_and_defeat_do_not_resolve_the_treaty() {
     }
     sim.execute(A, peace).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     w.transfer_city(capital, A);
     assert_eq!(lifecycle::reconcile_defeats(stock_rules().0, &mut w), [B]);

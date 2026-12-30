@@ -80,8 +80,8 @@ fn gotm_228_storm_tracks_and_first_hits() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, _) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut events = Vec::new();
     let mut tracks = Vec::new();
     let rows = d["climate"]["storms"].as_array().unwrap();

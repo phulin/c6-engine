@@ -74,7 +74,7 @@ fn each_tree_spends_six_titles_and_a_rejected_promotion_spends_none() {
     assert_eq!(view(&s).player().governor_titles, 0);
     let mut state = s.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .set_governor_titles(20);
@@ -98,11 +98,9 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
         ] {
             let kind = r.districts.iter().find(|d| d.key == key).unwrap().kind;
             w.claim_plot_for_city(city, plot(x));
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind,
@@ -145,9 +143,9 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
         },
     );
     let mut state = s.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     for _ in 0..5 {
-        state.world_mut(&mut log).advance_governors(A);
+        state.world_mut(&mut context).advance_governors(A);
     }
     let mut s = Simulator::from_snapshot(state).with_runtime_verification(true);
     assert_eq!(totals(&s), (base_h, base_a));
@@ -183,7 +181,7 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
     assert_eq!(totals(&s), (base_h, base_a));
     let mut state = s.snapshot();
     for _ in 0..2 {
-        state.world_mut(&mut log).advance_governors(A);
+        state.world_mut(&mut context).advance_governors(A);
     }
     let mut s = Simulator::from_snapshot(state).with_runtime_verification(true);
     assert_eq!(view(&s).governor_turns_remaining(governor, city), Some(2));

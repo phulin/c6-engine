@@ -2,7 +2,7 @@ use super::*;
 use crate::economy::{construction::improvement_site, district_adjacency_yields};
 use c6_core::{PlayerId, ResourceKind, UnitId};
 use c6_rules::{Leader, disasters::Severity, stock_rules};
-use c6_state::{Board, DeltaLog, Player, PlayerKind};
+use c6_state::{Board, Player, PlayerKind};
 
 fn add_player(w: &mut WorldMut<'_>) -> PlayerId {
     let (r, ids) = stock_rules();
@@ -35,8 +35,8 @@ fn research_changes_only_the_researchers_explored_resource_layer() {
         Board::new(84, 54, true, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [actor, other] = [(); 2].map(|_| add_player(&mut w));
     let site = PlotId::new(1106);
     let hidden = PlotId::new(1804);
@@ -93,8 +93,8 @@ fn gotm_218_crabs_lost_under_fog() {
         Board::new(84, 54, true, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [actor, dead] = [(); 2].map(|_| add_player(&mut w));
     w.player_mut(actor)
         .unwrap()
@@ -182,8 +182,8 @@ fn gotm_218_opening_hurricane_exploration() {
         Board::new(84, 54, true, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let actor = add_player(&mut w);
     w.player_mut(actor)
         .unwrap()
@@ -270,8 +270,8 @@ fn active_storm_membership_agrees_with_damage_footprints() {
             Board::new(8, 6, wrap, Terrain::Ocean),
             stock_rules().0.wonders.len(),
         );
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         for row in c6_rules::weather::STORMS {
             for center in [0, 15, 26, 47].map(PlotId::new) {
                 let event = Occurrence::new(1, row.source, row.severity, center);

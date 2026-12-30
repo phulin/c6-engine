@@ -23,8 +23,8 @@ fn before_parks(d: &Value) -> (GameState, Vec<PlotId>) {
     let mut state = load_map(d, "end", Leader::BullMoose);
     continents_228(&mut state);
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(203);
     w.player_mut(actor)
         .unwrap()
@@ -179,19 +179,19 @@ fn final_map(d: &Value) -> GameState {
     let (mut state, mountains) = before_parks(d);
     let ps = d["end"]["plots"].as_array().unwrap();
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     let north = |base: u32| PlotId::new(base + 2 * num(&d["end"]["width"]));
     // At the finish the first park already exists. In its absence the
     // higher-Appeal site with base 3000 would now take precedence.
     let mut control = state.clone();
-    let mut w = control.world_mut(&mut log);
+    let mut w = control.world_mut(&mut context);
     let unit = spawn_unit(r, &mut w, actor, ids.naturalist, PlotId::new(2917), None);
     assert!(parks::prepare(r, w.state(), actor, unit, north(2917)).is_none());
     w.move_unit(unit, PlotId::new(3084));
     assert!(parks::prepare(r, w.state(), actor, unit, north(3000)).is_some());
     let plots = parks::site(&state, north(2917)).unwrap();
     let city = state.board().city_owner(plots[3]).unwrap();
-    state.world_mut(&mut log).create_park(Park {
+    state.world_mut(&mut context).create_park(Park {
         founder: actor,
         city,
         plots,
@@ -205,7 +205,7 @@ fn final_map(d: &Value) -> GameState {
             .unwrap();
         let naturalist = spawn_unit(
             r,
-            &mut state.world_mut(&mut log),
+            &mut state.world_mut(&mut context),
             actor,
             ids.naturalist,
             tile,
@@ -253,8 +253,8 @@ fn final_map(d: &Value) -> GameState {
 fn tourism_controls(d: &Value, mut state: GameState) {
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     // Supply Flight, one global +25% bonus and Information-era Potala
     // tourism. These controls don't establish the exact research path.
     let mut p = w.player_mut(actor).unwrap();
@@ -303,8 +303,8 @@ fn tourism_controls(d: &Value, mut state: GameState) {
 fn flight_mine_tourism_uses_plot_culture_and_records_zero() {
     let (r, ids) = stock_rules();
     let (mut state, actor, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mine = PlotId::new(41);
     let bare = PlotId::new(39);
     for plot in [mine, bare] {
@@ -352,8 +352,8 @@ fn grassland_city() -> (GameState, PlayerId, c6_core::CityId) {
     let (r, ids) = stock_rules();
     let board = Board::new(9, 9, false, Terrain::Grassland);
     let mut state = GameState::new(1, 1, 500, board, r.wonders.len());
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let actor = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -390,11 +390,11 @@ fn gotm_228_park_history_and_industrialization() {
     let (mut state, _) = before_parks(&d);
     let actor = PlayerId::new(0);
     let radio = r.boosts.as_ref().unwrap().park;
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     for (index, plot) in d["end"]["plots"].as_array().unwrap().iter().enumerate() {
         if plot["r"] == "RESOURCE_COAL" {
             state
-                .world_mut(&mut log)
+                .world_mut(&mut context)
                 .set_resource(PlotId::new(index as _), ids.coal);
         }
     }
@@ -405,11 +405,13 @@ fn gotm_228_park_history_and_industrialization() {
     let rival = PlotId::new(3084);
     let original = state.board().city_owner(rival).unwrap();
     let capital = state.city_at_plot(PlotId::new(2912)).unwrap().0;
-    state.world_mut(&mut log).transfer_territory(capital, rival);
+    state
+        .world_mut(&mut context)
+        .transfer_territory(capital, rival);
     for row in d["park_history"].as_array().unwrap() {
         let turn = num(&row[0]);
         let base = num(&row[1]);
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         if turn == 149 {
             w.set_turn(147);
             industrialization(&mut w, actor);
@@ -444,14 +446,14 @@ fn gotm_228_park_history_and_industrialization() {
         }
         if base == 2917 {
             state
-                .world_mut(&mut log)
+                .world_mut(&mut context)
                 .transfer_territory(original, rival);
         }
     }
     assert_eq!((state.parks().len(), total), (9, 28));
 }
 
-fn industrialization(w: &mut c6_state::WorldMut<'_>, actor: PlayerId) {
+fn industrialization(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
     let (r, i) = stock_rules();
     let yields = |s: &GameState, p| crate::economy::plot_yields(r, s, p, Some(actor));
     let b = w.state().board();

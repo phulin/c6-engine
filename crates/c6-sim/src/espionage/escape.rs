@@ -1,11 +1,12 @@
 //! An exposed mission pauses for a route order. Police draw once from
 //! completed districts, favoring shorter journeys. Then the agent rolls.
 use super::{Effect, Outcome, effects, heist, offer_promotion, resolution::roll, sabotage};
+use crate::WorldMut;
 use crate::{GameEvent, progression};
 use c6_core::{DistrictKind, PlayerId};
 use c6_rules::{CompiledRules, StockIds};
 use c6_state::{
-    GameState, PlayerKind, WorldMut,
+    GameState, PlayerKind,
     espionage::{Assignment, Escape, Mission, Station},
 };
 

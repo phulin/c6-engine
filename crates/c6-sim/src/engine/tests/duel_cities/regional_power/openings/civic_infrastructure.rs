@@ -25,8 +25,8 @@ fn simultaneous_postings_and_recovery_follow_appointments_across_a_chamber_repai
     let (r, _) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(home).unwrap().plot;
     let away = found(&mut w, center, 5);
     let chamber = building("gov_tall");
@@ -35,7 +35,7 @@ fn simultaneous_postings_and_recovery_follow_appointments_across_a_chamber_repai
     w.pillage_building(home, chamber);
     w.player_mut(CHINA).unwrap().set_governor_titles(3);
     let mut s = orders(s, &[(home, RepairBuilding(chamber))]);
-    s.world_mut(&mut log).set_active_player(CHINA);
+    s.world_mut(&mut context).set_active_player(CHINA);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     for governor in [Reyna, Pingala, Magnus] {
         sim.execute(CHINA, Command::Progression(AppointGovernor { governor }))
@@ -49,7 +49,7 @@ fn simultaneous_postings_and_recovery_follow_appointments_across_a_chamber_repai
         .unwrap();
     }
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(ROME);
     // A previously visited city retains its own counters. They need not
     // be stored in the order in which the governors were appointed.
@@ -100,8 +100,8 @@ fn retainers_and_martial_law_follow_operating_defenses_and_based_aircraft() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let town = found(&mut w, site, 5);
     let center = w.state().cities().get(town).unwrap().plot;
@@ -127,7 +127,7 @@ fn retainers_and_martial_law_follow_operating_defenses_and_based_aircraft() {
     let (sim, _) = activate(&s);
     let mut s = sim.snapshot();
     assert!(!s.districts().get(fort).unwrap().pillaged);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert_eq!(net(w.state()), base + 1);
     w.remove_unit(guard);
     assert_eq!(net(w.state()), base);
@@ -141,8 +141,8 @@ fn statue_guarantees_loyalty_after_growth_even_with_an_unseen_rival() {
     let (r, _) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let remote = found(&mut w, site, 5);
     lifecycle::ownership::transfer(r, &mut w, remote, ROME, 100);
@@ -160,8 +160,7 @@ fn statue_guarantees_loyalty_after_growth_even_with_an_unseen_rival() {
     };
     w.set_terrain(plot, c6_rules::Terrain::Coast, false);
     use crate::diplomacy::loyalty::LoyaltyTrend;
-    let rt = crate::SimRuntime::rebuild(w.state());
-    economy::complete_item(r, &mut w, &rt, home, Wonder { kind, plot });
+    economy::complete_item(r, &mut w, home, Wonder { kind, plot });
     let trend = |s: &GameState| s.cities().get(home).unwrap().identity.trend;
     assert_eq!(trend(w.state()), LoyaltyTrend::Stable);
     assert_eq!(w.state().cities().get(home).unwrap().loyalty_q8(), 60 * 256);
@@ -193,8 +192,8 @@ fn neighborhood_repairs_restore_food_and_mall_amenities_at_the_source_power_leve
     let (r, _) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(home).unwrap().plot;
     let away = found(&mut w, center, 5);
     let market = building("food_market");
@@ -219,7 +218,7 @@ fn neighborhood_repairs_restore_food_and_mall_amenities_at_the_source_power_leve
     );
     let mut dark = s.clone();
     for id in [home, away] {
-        dark.world_mut(&mut log).pillage_building(id, hydro);
+        dark.world_mut(&mut context).pillage_building(id, hydro);
     }
     for (s, power) in [(&s, 1), (&dark, 0)] {
         let f = replay(s);
@@ -233,10 +232,9 @@ fn neighborhood_repairs_restore_food_and_mall_amenities_at_the_source_power_leve
         // restores the building while the pillaged load list is in use.
         assert_eq!(a.food_change_q8, food + 6 * 256);
         let mut immediate = s.clone();
-        let rt = SimRuntime::rebuild(s);
-        let mut w = immediate.world_mut(&mut log);
+        let mut w = immediate.world_mut(&mut context);
         for (city, k) in [(home, market), (away, mall)] {
-            economy::complete_item(r, &mut w, &rt, city, RepairBuilding(k));
+            economy::complete_item(r, &mut w, city, RepairBuilding(k));
             assert_eq!(w.state().cities().get(city).unwrap().required_power(r), 0);
         }
         let check = |state: &GameState, powered: i32| {
@@ -269,8 +267,8 @@ fn civic_cards_stadium_repair_exports_only_regional_entertainment() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let ec = district(&mut w, home, i.entertainment_complex);
     let venue = w.state().districts().get(ec).unwrap().plot;
     let away = found(&mut w, venue, 6);
@@ -297,8 +295,8 @@ fn civic_cards_colonial_offices_and_gardens_stack_before_loyalty_and_housing() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let town = found(&mut w, site, 5);
     let center = w.state().cities().get(town).unwrap().plot;
@@ -379,8 +377,8 @@ fn civic_cards_automated_workforce_charges_the_entire_empire_for_project_product
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let town = found(&mut w, site, 5);
     district(&mut w, home, i.entertainment_complex);
@@ -392,7 +390,7 @@ fn civic_cards_automated_workforce_charges_the_entire_empire_for_project_product
             .kind,
     );
     let mut s = orders(s, &[(home, project)]);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.edit_city(home, |c| {
         c.queue[0].progress = 0;
         c.production_overflow = 0;
@@ -401,8 +399,7 @@ fn civic_cards_automated_workforce_charges_the_entire_empire_for_project_product
     let [a, b] = net(w.state());
     policy(&mut w, "automated_workforce");
     assert_eq!(net(w.state()), [a - 1, b - 1]);
-    let rt = SimRuntime::rebuild(w.state());
-    assert_eq!(economy::credit_production(r, &mut w, &rt, home, 100), None);
+    assert_eq!(economy::credit_production(r, &mut w, home, 100), None);
     let order = w
         .state()
         .cities()
@@ -421,8 +418,8 @@ fn retainers_priority_does_not_create_a_martial_law_defender() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let town = found(&mut w, site, 5);
     let center = w.state().cities().get(town).unwrap().plot;
@@ -432,22 +429,20 @@ fn retainers_priority_does_not_create_a_martial_law_defender() {
     let apostle = spawn_unit(r, &mut w, CHINA, i.apostle, site, None);
     let mut sim = Simulator::from_snapshot(s);
     sim.state
-        .world_mut(&mut sim.deltas)
+        .world_mut(&mut sim.runtime)
         .move_unit(apostle, center);
-    sim.resolve_arrivals();
-    sim.runtime
-        .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
+
     assert_eq!(net(sim.state()), base + 1);
     let rate = |s: &GameState| {
         diplomacy::loyalty::loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), town)
     };
     let before = rate(sim.state());
     sim.state
-        .world_mut(&mut sim.deltas)
+        .world_mut(&mut sim.runtime)
         .edit_city(town, |c| c.occupied = true);
     assert_eq!(rate(sim.state()), before);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     spawn_unit(r, &mut w, CHINA, i.warrior, site, None);
-    sim.resolve_arrivals();
+
     assert_eq!(net(sim.state()), base);
 }

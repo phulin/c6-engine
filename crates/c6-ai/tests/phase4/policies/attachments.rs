@@ -78,11 +78,11 @@ fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal()
             economy::district_output(r, &s, id).unwrap(),
             c6_core::Yields::ZERO
         );
-        let mut log = DeltaLog::new();
-        s.world_mut(&mut log)
+        let mut context = c6_sim::SimRuntime::setup();
+        s.world_mut(&mut context)
             .edit_district(id, |d| d.completed = true);
         let y = economy::district_output(r, &s, id).unwrap();
-        slot(&mut s.world_mut(&mut log), &[]);
+        slot(&mut s.world_mut(&mut context), &[]);
         let base = economy::district_output(r, &s, id).unwrap();
         let charming = i32::from(active && appeal >= 2);
         assert_eq!(

@@ -16,8 +16,8 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
     });
     assert_eq!(delta(&sim, city), 20 * 256);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_met(A, B);
     // Four remote citizens at distance four exert 4 * 153 ticks against
     // 512 local ticks. The ratio is 306 and the interpolation factor is 25.
@@ -26,12 +26,7 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
         -500
     );
     w.edit_city(city, |c| c.loyalty = 2);
-    assert!(!settle_city_loyalty(
-        sim.rules(),
-        &mut w,
-        sim.runtime(),
-        city
-    ));
+    assert!(!settle_city_loyalty(sim.rules(), &mut w, city));
     let mut saved: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     assert_eq!(saved.cities().get(city).unwrap().loyalty_q8(), 12);
@@ -40,7 +35,7 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
         let mut changed = saved.clone();
         let other = changed.players().get(B).unwrap().capital;
         changed
-            .world_mut(&mut log)
+            .world_mut(&mut context)
             .edit_city(other, |c| c.population = 1);
         let sim = Simulator::from_snapshot(changed);
         let owner = PlayerView::from_simulator(&sim, A).unwrap();
@@ -65,8 +60,7 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
     );
     assert!(settle_city_loyalty(
         sim.rules(),
-        &mut saved.world_mut(&mut log),
-        sim.runtime(),
+        &mut saved.world_mut(&mut context),
         city
     ));
 }
@@ -260,8 +254,8 @@ fn grievances_are_net_and_capped_in_q8_even_after_occupation() {
         city
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let raw = |s: &GameState| loyalty_per_turn_q8(sim.rules(), s, sim.runtime(), city);
     let baseline = raw(w.state());
     w.add_grievances(A, B, 123);
@@ -304,8 +298,7 @@ fn dido_only_protects_founded_coastal_cities_on_the_home_continent() {
         let mut state = sim.snapshot();
         let rebel = settle_city_loyalty(
             sim.rules(),
-            &mut state.world_mut(&mut DeltaLog::new()),
-            sim.runtime(),
+            &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
             city,
         );
         assert_eq!(rebel, !protected);
@@ -322,8 +315,7 @@ fn dido_only_protects_founded_coastal_cities_on_the_home_continent() {
             // Restore 99, then retain that change on a zero-delta turn.
             settle_city_loyalty(
                 sim.rules(),
-                &mut state.world_mut(&mut DeltaLog::new()),
-                sim.runtime(),
+                &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
                 city,
             );
             assert_eq!(
@@ -349,8 +341,8 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
         city
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let raw = |s: &GameState| loyalty_per_turn_q8(sim.rules(), s, sim.runtime(), city);
     let baseline = raw(w.state());
     for (id, change) in [(0, 3), (1, -3)] {
@@ -415,8 +407,8 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
             (local, rival)
         });
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         economy::can_produce(rules, w.state(), local, item).unwrap();
         let cost = economy::production_cost_hundredths(rules, w.state(), A, item);
         assert_eq!(cost, 2500);
@@ -448,12 +440,9 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
             economy::production_cost_hundredths(rules, w.state(), A, item),
             2800
         );
+        assert_eq!(economy::credit_production(rules, &mut w, local, 2500), None);
         assert_eq!(
-            economy::credit_production(rules, &mut w, sim.runtime(), local, 2500),
-            None
-        );
-        assert_eq!(
-            economy::credit_production(rules, &mut w, sim.runtime(), local, 300),
+            economy::credit_production(rules, &mut w, local, 300),
             Some(item)
         );
         assert_eq!(
@@ -462,8 +451,8 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
         );
         assert_eq!(raw(w.state()), 0);
         economy::can_produce(rules, w.state(), local, item).unwrap();
-        economy::complete_item(rules, &mut w, sim.runtime(), local, item);
-        economy::complete_item(rules, &mut w, sim.runtime(), local, item);
+        economy::complete_item(rules, &mut w, local, item);
+        economy::complete_item(rules, &mut w, local, item);
         assert_eq!(
             w.state().cities().get(local).unwrap().loyalty_q8(),
             100 * 256
@@ -487,7 +476,9 @@ fn garrison_commander_includes_own_city_and_the_tenth_ring_only_when_established
             (post, other)
         });
         let mut state = sim.snapshot();
-        state.world_mut(&mut DeltaLog::new()).advance_governors(A);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .advance_governors(A);
         for (city, points) in [(post, 4), (other, bonus)] {
             let after = loyalty_per_turn_q8(sim.rules(), &state, sim.runtime(), city);
             assert_eq!(after - delta(&sim, city), points * 256);
@@ -522,8 +513,8 @@ fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberatio
     );
     for mode in 0..3 {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.advance_governors(A);
         if mode == 1 {
             w.edit_city(city, |c| {
@@ -541,7 +532,7 @@ fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberatio
             loyalty_per_turn_q8(sim.rules(), w.state(), sim.runtime(), post) - delta(&sim, post),
             2 * 256
         );
-        settle_city_loyalty(sim.rules(), &mut w, sim.runtime(), city);
+        settle_city_loyalty(sim.rules(), &mut w, city);
         let accumulated = &w.state().cities().get(city).unwrap().identity.accumulated;
         assert_eq!(
             accumulated
@@ -609,40 +600,41 @@ fn loyalty_warning_remembers_direction_across_reloads_and_governor_moves() {
         (city, other)
     });
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let tick = |s: &mut GameState, log: &mut DeltaLog| {
-        log.clear();
-        assert!(!settle_city_loyalty(
-            sim.rules(),
-            &mut s.world_mut(log),
-            sim.runtime(),
-            city
-        ));
-        log.entries()
+    let mut context = c6_sim::SimRuntime::setup();
+    let tick =
+        |s: &mut GameState, context: &mut c6_sim::SimRuntime| {
+            context.clear_reports();
+            assert!(!settle_city_loyalty(
+                sim.rules(),
+                &mut s.world_mut(context),
+                city
+            ));
+            context.reports().cities.as_slice()
             .iter()
             .filter(
-                |d| matches!(d,c6_state::Delta::CityLosingLoyalty{player:A,city:id} if *id==city),
+                |d| matches!(d,c6_state::Report::CityLosingLoyalty{player:A,city:id} if *id==city),
             )
             .count()
-    };
-    assert_eq!(tick(&mut s, &mut log), 1);
+        };
+    assert_eq!(tick(&mut s, &mut context), 1);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-    assert_eq!(tick(&mut s, &mut log), 0);
-    let mut w = s.world_mut(&mut log);
+    assert_eq!(tick(&mut s, &mut context), 0);
+    let mut w = s.world_mut(&mut context);
     // A garrison or governor can end a downward trend between activations.
     w.player_mut(A).unwrap().set_governor_titles(1);
     apply_assign_governor(&mut w, A, Pingala, city);
     let c = s.cities().get(city).unwrap();
     assert!(!c.identity.trend.losing());
     assert_eq!(c.identity.last_change_q8, -500);
-    s.world_mut(&mut log).edit_city(other, |c| c.population = 8);
-    assert_eq!(tick(&mut s, &mut log), 1);
+    s.world_mut(&mut context)
+        .edit_city(other, |c| c.population = 8);
+    assert_eq!(tick(&mut s, &mut context), 1);
     let loss = -s.cities().get(city).unwrap().identity.last_change_q8;
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .edit_city(city, |c| c.set_loyalty_q8(25 * 256 + loss));
-    assert_eq!(tick(&mut s, &mut log), 1);
+    assert_eq!(tick(&mut s, &mut context), 1);
     assert_eq!(s.cities().get(city).unwrap().loyalty_q8(), 25 * 256);
-    assert_eq!(tick(&mut s, &mut log), 0);
+    assert_eq!(tick(&mut s, &mut context), 0);
 }
 
 #[test]
@@ -656,18 +648,20 @@ fn loyalty_warning_is_private_to_the_current_owner_until_activation_or_transfer(
         city
     });
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     // Both warning conditions hold. They generate only one message.
     assert!(!settle_city_loyalty(
         sim.rules(),
-        &mut s.world_mut(&mut log),
-        sim.runtime(),
+        &mut s.world_mut(&mut context),
         city
     ));
     assert_eq!(
-        log.entries()
+        context
+            .reports()
+            .cities
+            .as_slice()
             .iter()
-            .filter(|d| matches!(d, c6_state::Delta::CityLosingLoyalty { .. }))
+            .filter(|d| matches!(d, c6_state::Report::CityLosingLoyalty { .. }))
             .count(),
         1
     );
@@ -682,13 +676,12 @@ fn loyalty_warning_is_private_to_the_current_owner_until_activation_or_transfer(
     assert_eq!(visible(&saved, B), None);
     assert!(!settle_city_loyalty(
         sim.rules(),
-        &mut s.world_mut(&mut log),
-        sim.runtime(),
+        &mut s.world_mut(&mut context),
         city
     ));
     assert_eq!(visible(&s, A), Some(false));
     let mut acquired = saved;
-    acquired.world_mut(&mut log).transfer_city(city, B);
+    acquired.world_mut(&mut context).transfer_city(city, B);
     assert_eq!(visible(&acquired, B), Some(false));
     assert_eq!(visible(&acquired, A), None);
 }
@@ -710,16 +703,15 @@ fn capital_loss_suspends_age_pressure_and_claimants_follow_source_order() {
         },
     );
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
-    settle_city_loyalty(sim.rules(), &mut w, sim.runtime(), city);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    settle_city_loyalty(sim.rules(), &mut w, city);
     assert_eq!(
         w.state().cities().get(city).unwrap().identity.accumulated,
         [(C, 306), (B, 256)]
     );
     w.remove_city(capital).unwrap();
-    let rt = c6_sim::SimRuntime::rebuild(w.state());
-    settle_city_loyalty(sim.rules(), &mut w, &rt, city);
+    settle_city_loyalty(sim.rules(), &mut w, city);
     assert_eq!(
         w.state().cities().get(city).unwrap().identity.accumulated,
         [(C, 612), (B, 768)]

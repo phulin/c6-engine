@@ -75,7 +75,7 @@ pub(super) fn resolve(
         let lost = w.state().diplomacy().get(id, minor).envoys_sent - kept;
         if lost > 0 {
             let before = crate::diplomacy::influence::Influence::before(w.state(), minor, id);
-            w.remove_envoys(id, minor, lost);
+            w.debit_envoys(id, minor, lost);
             w.spy_notice(
                 id,
                 station.city,

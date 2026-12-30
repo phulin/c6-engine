@@ -8,8 +8,8 @@ fn gotm_227_sea_level_and_late_founding() {
     let pair = pair();
     let (r, ids) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -188,8 +188,8 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
         Board::new(20, 5, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for _ in 0..2 {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -262,8 +262,8 @@ fn gotm_227_settler_clears_marsh_before_annexation() {
     let site = PlotId::new(1315);
     let rice = r.resources.iter().find(|d| d.key == "rice").unwrap().kind;
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     assert_eq!(w.state().board().terrain(site), Terrain::Grassland);
     assert_eq!(w.state().board().feature(site), Feature::Marsh);
     for snapshot in ["start", "end"] {
@@ -301,7 +301,7 @@ fn gotm_227_settler_clears_marsh_before_annexation() {
     // branches with the same barbarian contact and the same starting Marsh.
     for owned in [false, true] {
         let mut trial = s.clone();
-        let mut w = trial.world_mut(&mut log);
+        let mut w = trial.world_mut(&mut context);
         if owned {
             w.transfer_territory(prior, site);
         }

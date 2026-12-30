@@ -1,5 +1,5 @@
 use super::*;
-use c6_state::{DeltaLog, GameState};
+use c6_state::GameState;
 
 fn field(seed: u64) -> GameState {
     let mut s = GameState::new(
@@ -9,8 +9,8 @@ fn field(seed: u64) -> GameState {
         Board::new(40, 24, true, Terrain::Grassland),
         0,
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for i in 0..960 {
         let p = PlotId::from_index(i);
         if !(80..880).contains(&i) {
@@ -66,8 +66,8 @@ fn xp2_river_edge_order_and_lake_expansion_match_stock_scripts() {
         ),
     ] {
         let mut s = field(seed);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let mut rng = *w.map_rng();
         let mut drainage = Drainage::new(&mut w);
         drainage.rivers(&mut w, &mut rng);
@@ -91,7 +91,7 @@ fn xp2_river_edge_order_and_lake_expansion_match_stock_scripts() {
         {
             let mut s = field(seed);
             let old = s.rng().gameplay;
-            let edges = generate(&mut s.world_mut(&mut log), MapSize::Tiny, script);
+            let edges = generate(&mut s.world_mut(&mut context), MapSize::Tiny, script);
             assert_eq!(edges, drainage.banks);
             assert_eq!(old, s.rng().gameplay);
             let map = s.rng().map;
@@ -120,8 +120,8 @@ fn xp2_river_edge_order_and_lake_expansion_match_stock_scripts() {
 #[test]
 fn connected_water_crosses_seam_and_only_small_basins_supply_fresh_water() {
     let mut s = GameState::new(1, 9, 500, Board::new(20, 12, true, Terrain::Plains), 0);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for (row, width) in [(2, 9), (8, 10)] {
         for x in 0..width {
             w.set_terrain(PlotId::new(row * 20 + (x + 16) % 20), Terrain::Coast, false);
@@ -141,8 +141,8 @@ fn connected_water_crosses_seam_and_only_small_basins_supply_fresh_water() {
 fn cliffs_use_original_hills_and_require_flat_coast_in_the_same_passable_area() {
     for case in 0..6 {
         let mut s = GameState::new(1, 2, 500, Board::new(20, 12, true, Terrain::Coast), 0);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let p = PlotId::new(100);
         let east = PlotId::new(101);
         let west = PlotId::new(119);

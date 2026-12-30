@@ -5,8 +5,8 @@ use c6_rules::disasters::EVENTS;
 #[test]
 fn fertility_slots_survive_removal_and_regrowth() {
     let (mut state, _, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [a, b, c] = [49, 31, 40].map(PlotId::new);
     let food = Yields::whole(1, 0, 0, 0, 0, 0);
     let production = Yields::whole(0, 1, 0, 0, 0, 0);

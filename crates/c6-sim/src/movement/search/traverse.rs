@@ -29,7 +29,7 @@ impl Query<'_> {
         }
         // Attacking is resolved before an ordinary step could detach a ship.
         if split
-            && self.projection.is_some_and(|p| p.attack.is_some())
+            && self.projection.is_some_and(|p| p.can_attack())
             && self.goal == Some(to)
             && (edge.guarded == Some(true) || edge.occupants.enemy(self.profile.formations))
         {
@@ -121,7 +121,7 @@ impl Query<'_> {
         // turn still comes from CalculateMovementPoints for the formation.
         // A personal action cannot pay for a missing formation step.
         let attack = ORDERED
-            && self.projection.is_some_and(|p| p.attack.is_some())
+            && self.projection.is_some_and(|p| p.can_attack())
             && self.goal == Some(to)
             && !tunnel
             && (edge.guarded == Some(true)
@@ -132,12 +132,12 @@ impl Query<'_> {
         // MoveTo prices actual placement independently, even on cached paths.
         let cost = step.cost + a.exit_cost;
         if attack {
-            let order = self.projection.unwrap().attack.unwrap();
+            let order = self.projection.as_ref().unwrap();
             if initial && available.is_zero() {
                 // A new operation in ZoC can still test the adjacent
                 // attack node. Never unlock an ordinary departure.
                 if let Ok(group) = super::super::escorts::balance_in(
-                    order.r,
+                    order.rules,
                     order.state,
                     *order.u,
                     NavView::Actual,
@@ -147,7 +147,7 @@ impl Query<'_> {
                 }
             }
             let fresh = a.unit_remaining.is_some_and(Mp::is_zero);
-            if !order.valid(a, to, fresh.then(|| self.lead_refill(a))) {
+            if !order.valid_attack(a, to, fresh.then(|| self.lead_refill(a))) {
                 return;
             }
             if fresh && !available.is_zero() {

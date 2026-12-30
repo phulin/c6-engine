@@ -2,10 +2,12 @@
 //! visitor count, which can change even when this turn's output is zero.
 mod lens;
 mod locations;
+use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
+use c6_core::Q8;
 use c6_core::{BitMask64, PlayerId, ReligionId};
 use c6_rules::{Channel, CompiledRules, RuleFlag, TargetKind};
-use c6_state::{GameState, Player, PlayerKind, Victory, VictoryKind, WorldMut};
+use c6_state::{GameState, Player, PlayerKind, Victory, VictoryKind};
 pub use lens::tourism_at;
 
 #[derive(Default)]
@@ -403,7 +405,7 @@ fn gain_q8(
         pct += r.government(p.government).other_government_intolerance
             + r.government(rival.government).other_government_intolerance;
     }
-    i64::from(base) * i64::from(pct.max(0)) * 256 / 100
+    Q8::from_hundredths(i64::from(base) * i64::from(pct.max(0))).0
 }
 
 fn rivals(s: &GameState, actor: PlayerId) -> impl Iterator<Item = &Player> {

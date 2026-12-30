@@ -5,8 +5,8 @@ use c6_state::ProductionItem::{self, Unit as Train};
 
 fn bonus(w: &WorldMut<'_>, city: CityId, item: ProductionItem) -> i32 {
     let mut ctx = EvalContext::for_city(A, city);
-    ctx.target_unit_kind = item.unit();
-    ctx.production = Some(item);
+    ctx.unit.target = item.unit();
+    ctx.city.production = Some(item);
     modifiers::sum_i32(
         stock_rules().0,
         w.state(),
@@ -158,8 +158,8 @@ fn era_less_training_uses_start_chronology_but_forge_checks_prerequisites() {
             era,
             false,
         );
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.add_player(Player::new(
             PlayerId::NONE,
             "Major".into(),

@@ -34,7 +34,8 @@ fn lost_home_fallback_uses_the_recycled_slot_and_leaves_an_unrelated_route_in_tr
     let p = s.players().get(A).unwrap();
     assert_eq!(p.cities, [early, lost, late]);
     assert_eq!(p.cities_in_slot_order().next(), Some(late));
-    s.world_mut(&mut DeltaLog::new()).transfer_city(lost, B);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .transfer_city(lost, B);
     let sim = reload(&s);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.idle_trader_origin(active).is_none());
@@ -66,8 +67,8 @@ fn failed_idle_search_reserves_order_across_reload_and_reciprocal_war() {
     sim.execute(B, Command::EndTurn).unwrap();
     let mut s = sim.snapshot();
     assert!(s.trade_itinerary(home, near).is_none());
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_terrain(plot(5), Terrain::Grassland, false);
     w.set_active_player(B);
     let mut sim = reload(w.state());
@@ -80,7 +81,7 @@ fn failed_idle_search_reserves_order_across_reload_and_reciprocal_war() {
     )
     .unwrap();
     let mut s = sim.snapshot();
-    s.world_mut(&mut log).set_active_player(A);
+    s.world_mut(&mut context).set_active_player(A);
     let mut sim = reload(&s);
     let before = sim.snapshot();
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -118,8 +119,8 @@ fn expiry_does_not_refresh_a_returning_traders_path_until_next_opening() {
     let (mut sim, (home, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| setup(w, 8));
     send(&mut sim, trader, dest);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let direct = w.state().trade_itinerary(home, dest).unwrap().to_vec();
     for x in 3..=8 {
         w.set_route(PlotId::new(4 * 24 + x), RouteTier::Railroad);

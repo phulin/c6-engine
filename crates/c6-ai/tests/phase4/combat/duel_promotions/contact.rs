@@ -1,5 +1,6 @@
 use super::*;
 use MovementOrder::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, [PlotId; 3]) -> T) -> (Simulator, T) {
     super::duel_on(setup, |b, [a, m, c]| {
@@ -101,7 +102,14 @@ fn observed_control_stops_travel_and_allows_a_same_turn_attack_move() {
         q.attack_origins(unit, AttackMode::Melee, to, 1)
             .contains(&mid)
     );
-    assert_eq!(q.attack_route(unit, to).unwrap().last().unwrap().turn, 0);
+    assert_eq!(
+        q.ordered(unit, to, MovePolicy::PREVIEW, None)
+            .unwrap()
+            .last()
+            .unwrap()
+            .turn,
+        0
+    );
     issue(
         &mut sim,
         Command::Movement(AttackMove {
@@ -139,11 +147,10 @@ fn killing_the_last_controller_releases_the_formation_even_after_restore() {
         });
         issue(&mut sim, Command::Movement(MoveUnit { unit, to: mid }));
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let archer = spawn_at(&mut w, A, kind("archer"), from);
-        let mut rt = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+        visibility::refresh_all(stock_rules().0, &mut w);
         let mut sim = restore(&state);
         assert!(sim.state().units().get(unit).unwrap().moved_into_zoc);
         issue(&mut sim, fire(archer, to));
@@ -220,8 +227,8 @@ fn embarked_scout_detects_only_land_and_loses_its_detector_on_upgrade() {
             (!water).then_some(combat::CombatTarget::Unit(guard))
         );
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         economy::actions::apply_upgrade(
             stock_rules().0,
             &mut w,
@@ -233,8 +240,7 @@ fn embarked_scout_detects_only_land_and_loses_its_detector_on_upgrade() {
                 resource: None,
             },
         );
-        let mut rt = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+        visibility::refresh_all(stock_rules().0, &mut w);
         let sim = restore(&state);
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(v.is_visible(to));

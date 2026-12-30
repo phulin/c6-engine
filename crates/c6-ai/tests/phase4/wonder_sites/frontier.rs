@@ -85,8 +85,8 @@ fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
         (city, other, rival)
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     build(&mut w, city, site(k, 5));
     let army: Vec<_> = w
         .state()
@@ -115,7 +115,7 @@ fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
     );
     let bonus = |s: &GameState, owner, city, kind| {
         let mut ctx = EvalContext::for_city(owner, city);
-        ctx.target_unit_kind = Some(kind);
+        ctx.unit.target = Some(kind);
         sum_i32(r, s, TargetKind::City, Channel::UnitProductionPercent, &ctx)
     };
     assert_eq!(bonus(w.state(), A, other, hoplite), 50);
@@ -253,8 +253,8 @@ fn biosphere_triples_unclamped_free_power_for_tourism_and_follows_feature_owner(
     assert_eq!(view.tourists_at(plot(1)), 0);
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let tourism = |s: &GameState| culture::player_tourism_per_turn(r, s, A);
     let before = tourism(w.state());
     w.set_improvement_pillaged(plot(1), true);

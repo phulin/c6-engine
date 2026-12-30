@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::{BeliefId, ReligionId};
 
-pub(super) fn followers(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+pub(super) fn followers(d: &Value, w: &mut crate::WorldMut<'_>) {
     use c6_rules::ReligionKind::*;
     let (r, _) = stock_rules();
     let belief = |name: &str| r.beliefs.iter().find(|v| v.key == name).unwrap().id;
@@ -55,7 +55,7 @@ pub(super) fn followers(d: &Value, w: &mut c6_state::WorldMut<'_>) {
     }
 }
 
-pub(super) fn production(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+pub(super) fn production(d: &Value, w: &mut crate::WorldMut<'_>) {
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
     let city = |q| w.state().city_at_plot(PlotId::new(q)).unwrap().0;
@@ -110,7 +110,7 @@ pub(super) fn production(d: &Value, w: &mut c6_state::WorldMut<'_>) {
     order(w, aerodrome, ProductionItem::Unit(plane));
 }
 
-pub(super) fn points(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+pub(super) fn points(d: &Value, w: &mut crate::WorldMut<'_>) {
     use crate::progression::great_people as gp;
     use c6_rules::GreatPersonClass::*;
     let (r, ids) = stock_rules();
@@ -175,8 +175,8 @@ fn closing_accounts(
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
     let mut state = s.clone();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_world_era(Era::Industrial);
     w.player_mut(actor)
         .unwrap()
@@ -245,7 +245,7 @@ fn closing_accounts(
     assert_eq!((next.gold_cost, next.faith_cost), (Some(12980), Some(8670)));
 }
 
-pub(super) fn trade(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+pub(super) fn trade(d: &Value, w: &mut crate::WorldMut<'_>) {
     use c6_rules::{Age, Dedication, great_people::actions::Legacy};
     let (r, _) = stock_rules();
     let actor = PlayerId::new(0);

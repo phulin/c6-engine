@@ -7,8 +7,8 @@ fn gotm_218_route_71_reaches_its_destination_before_orders() {
     let pair: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, ids) = stock_rules();
     let mut state = load_map(&pair, "end", Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let partner = PlayerId::new(5);
     // Directed edge 71, recovered from the v3 trade graph by faith_218.py.
@@ -43,7 +43,7 @@ fn gotm_218_route_71_reaches_its_destination_before_orders() {
     assert_eq!(sim.state().units().get(trader).unwrap().plot, path[12]);
     // Skip the other seats. Resume at Indonesia's turn 147 unit readiness.
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_turn(147);
     w.set_active_player(actor);
     let mut sim = Simulator::from_snapshot(state);

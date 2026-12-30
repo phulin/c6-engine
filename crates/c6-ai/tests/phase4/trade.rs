@@ -527,11 +527,9 @@ fn reform_the_coinage_separates_route_completion_from_golden_income_and_protecti
             p.dedications
                 .insert(c6_rules::Dedication::ReformTheCoinage as usize);
         });
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             t.1,
             ProductionItem::District {
                 kind: ids.campus,
@@ -543,7 +541,7 @@ fn reform_the_coinage_separates_route_completion_from_golden_income_and_protecti
     send(&mut sim, trader, dest);
     let mut golden = sim.snapshot();
     golden
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_age(A, |p| p.age = c6_rules::Age::Golden);
     let golden = Simulator::from_snapshot(golden);
     assert_eq!(income(&golden, start).gold - income(&sim, start).gold, 300);
@@ -767,7 +765,7 @@ fn trade_capacity_notice_is_private_and_remembers_silent_changes_after_reload() 
     let mut state: GameState = serde_json::from_slice(&saved).unwrap();
     assert_eq!(state.players().get(A).unwrap().last_trade_capacity, 1);
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .set_trade_capacity(0);
@@ -785,8 +783,8 @@ fn route_countdown_changes_at_the_era_boundary_before_the_next_move() {
     let (mut sim, (_, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| setup(w, 7));
     send(&mut sim, trader, dest);
     let mut state = sim.snapshot();
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let at = w.state().units().get(trader).unwrap().plot;
     for (era, expected) in [
         (Era::Classical, 29),
@@ -810,9 +808,9 @@ fn spent_trader_can_reach_the_minimum_one_circuit_earlier() {
     sim.execute(A, Command::EndTurn).unwrap();
     sim.execute(B, Command::EndTurn).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     state
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .edit_unit(trader, |u| u.movement = MovementPoints::ZERO);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     for day in 1..=20u32 {
@@ -837,7 +835,7 @@ fn spent_trader_can_reach_the_minimum_one_circuit_earlier() {
             if day == 1 {
                 assert_eq!(s.board().route(plot(4)), RouteTier::None);
                 let mut alt = sim.snapshot();
-                let mut w = alt.world_mut(&mut log);
+                let mut w = alt.world_mut(&mut context);
                 w.set_turn(w.state().turn() + 1);
                 c6_sim::progression::ages::advance(&mut w, c6_rules::Era::Medieval);
                 assert_eq!(

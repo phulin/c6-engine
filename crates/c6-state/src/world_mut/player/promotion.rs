@@ -1,6 +1,6 @@
 use super::*;
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub fn promote_governor(&mut self, player: PlayerId, promotion: c6_rules::GovernorPromotion) {
         self.promote_governor_with_rules(c6_rules::stock_rules().0, player, promotion);
     }
@@ -51,7 +51,7 @@ impl WorldMut<'_> {
         }
         self.change_posting(player, |p, log| {
             p.governor_titles -= 1;
-            log.push(Delta::GovernorChanged {
+            log.reports.progress.push(Report::GovernorChanged {
                 player,
                 event: GovernorEvent::Promoted(promotion),
             });

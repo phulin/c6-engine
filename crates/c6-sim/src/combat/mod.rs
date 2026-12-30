@@ -27,11 +27,12 @@ pub use theology::projected_target;
 pub mod weapons;
 pub use strikes::apply_city_strike;
 
+use crate::WorldMut;
 use crate::modifiers::{self, CombatEvalFacts, EvalContext};
 use crate::runtime::SimRuntime;
 use c6_core::{CityId, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Channel, CompiledRules, Domain, TargetKind, UnitClass};
-use c6_state::{GameState, StandingOrder, Unit, WorldMut};
+use c6_state::{GameState, StandingOrder, Unit};
 
 const CIVILIAN_DAMAGE: i32 = 65;
 pub const COMBAT_BASE_DAMAGE: i32 = 24;
@@ -188,7 +189,7 @@ fn best_target(
 }
 
 mod readiness;
-pub use readiness::{air_order, can_attack_after_moving, range_order};
+pub use readiness::{can_attack_after_moving, plot_order};
 pub(crate) use readiness::{check_action, check_attack_readiness, ready_at};
 
 // XP2 Unit::Instance::GetMaxNumAttacks applies COMBAT_MAX_NUM_ATTACKS
@@ -582,7 +583,7 @@ fn spend_attack(rules: &CompiledRules, world: &mut WorldMut<'_>, attacker: UnitI
 pub fn apply_unit_attack(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
+
     plan: AttackPlan,
 ) -> CombatOutcome {
     let is_air = !plan.priority
@@ -591,7 +592,7 @@ pub fn apply_unit_attack(
             .domain
             == Domain::Air;
     let mut rng = world.state().rng().gameplay;
-    let (mut nums, exchange) = simulate(rules, world.state(), runtime, plan, || {
+    let (mut nums, exchange) = simulate(rules, world.state(), world.systems(), plan, || {
         rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     });
     *world.gameplay_rng() = rng;
@@ -632,11 +633,11 @@ pub fn apply_unit_attack(
     };
     let mut advance_won = false;
     let mut combat_prize = false;
-    let advance = advance::Advance::new(rules, world.state(), runtime, plan);
+    let advance = advance::Advance::new(rules, world.state(), world.systems(), plan);
     // XP and ordinary melee advance use the original strike. A fatal
     // blocked-retreat reroll is only lethal for post-combat effects.
     let primary_hit = nums.defender_damage;
-    let retreat = retreat::prepare(rules, world, runtime, plan, &mut nums);
+    let retreat = retreat::prepare(rules, world, plan, &mut nums);
     let mut defender_killed = false;
     let mut attacker_killed = false;
     let mut city_captured = None;
@@ -649,14 +650,7 @@ pub fn apply_unit_attack(
                     .unit(world.state().units().get(def_id).unwrap().kind)
                     .is_combat()
             {
-                return advance::civilian(
-                    rules,
-                    world,
-                    runtime,
-                    plan,
-                    def_id,
-                    nums.attacker_strength,
-                );
+                return advance::civilian(rules, world, plan, def_id, nums.attacker_strength);
             }
             if let Some(defender) = world.state().units().get(def_id) {
                 world.observe_armies(defender.owner, &[plan.attacker], false);
@@ -757,7 +751,7 @@ pub fn apply_unit_attack(
             // Post-combat strength rewards use the primary combat pair, even
             // when the lethal damage came from an interceptor.
             if plan.mode == AttackMode::Theological && atk_remaining_hp > 0 {
-                theology::approach(rules, world, runtime, plan.attacker, def_id);
+                theology::approach(rules, world, plan.attacker, def_id);
             }
             if atk_remaining_hp <= 0 {
                 theology::victory(rules, world, def_id, plan.attacker, plan.mode);
@@ -900,7 +894,7 @@ pub fn apply_unit_attack(
                 && !attacker_killed
                 && let CombatTarget::District(id) = plan.target
             {
-                conquest::take_district(rules, world, runtime, plan.attacker, id);
+                conquest::take_district(rules, world, plan.attacker, id);
                 advance_won = true;
             }
             if plan.mode == AttackMode::Melee
@@ -908,7 +902,7 @@ pub fn apply_unit_attack(
                 && let CombatTarget::City(city_id) = plan.target
                 && world.state().cities().get(city_id).unwrap().hp <= 0
             {
-                city_captured = conquest::take_city(rules, world, runtime, plan.attacker, city_id);
+                city_captured = conquest::take_city(rules, world, plan.attacker, city_id);
                 advance_won = city_captured.is_some()
                     || rules
                         .unit(world.state().units().get(plan.attacker).unwrap().kind)
@@ -936,7 +930,7 @@ pub fn apply_unit_attack(
         }
     }
 
-    let claimed_village = advance.resolve(rules, world, runtime, advance_won, combat_prize);
+    let claimed_village = advance.resolve(rules, world, advance_won, combat_prize);
     if !attacker_killed {
         spend_attack(rules, world, plan.attacker);
         // ResolveAirUnitVsUnitCombat finishes movement even with a
@@ -945,7 +939,7 @@ pub fn apply_unit_attack(
             world.edit_unit(plan.attacker, |u| u.movement = MovementPoints::ZERO);
         }
         if let Some((defender, to)) = retreat {
-            retreat::resolve(rules, world, runtime, plan, defender, to);
+            retreat::resolve(rules, world, plan, defender, to);
         }
     }
     if let Some(victory) = victory {

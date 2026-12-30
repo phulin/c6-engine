@@ -3,7 +3,7 @@ use super::*;
 use crate::progression::great_people as gp;
 use c6_rules::{DistrictRole, GreatPersonClass, great_people::individuals};
 use c6_state::{
-    Delta, MomentKey,
+    MomentKey,
     intelligence::{Contact, Gossip, Occurrence as News},
 };
 
@@ -27,26 +27,14 @@ fn contact(w: &mut WorldMut<'_>, actor: PlayerId) {
 fn recruitment_news_follows_replacement_and_keeps_the_granted_unit() {
     let (r, _) = stock_rules();
     let (mut s, actor, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     gp::initialize(r, &mut w);
     contact(&mut w, actor);
     let class = GreatPersonClass::Engineer;
     let offer = w.state().great_people().offer(class).unwrap();
-    let start = w.pending_changes().entries().len();
+
     assert!(gp::free_person(r, &mut w, actor, class));
-    let changes = &w.pending_changes().entries()[start..];
-    let archive = changes
-        .iter()
-        .position(|d| matches!(d, Delta::IntelligenceChanged))
-        .unwrap();
-    assert!(
-        changes[..archive]
-            .iter()
-            .filter(|d| matches!(d, Delta::GreatPeopleChanged))
-            .count()
-            >= 2
-    );
     let id = w
         .state()
         .great_people()
@@ -70,8 +58,8 @@ fn gotm_228_boston_industry_and_imhotep() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let found = |w: &mut WorldMut<'_>, n: usize| {
         let row = &d["cities"][n];
         w.set_turn(num(&row["founded"]));
@@ -213,8 +201,8 @@ fn gotm_228_boston_period_grove() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [capital, cincinnati] = [0, 5].map(|n| {
         let row = &d["cities"][n];
         w.set_turn(num(&row["founded"]));

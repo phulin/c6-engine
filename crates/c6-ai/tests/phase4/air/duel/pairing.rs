@@ -16,8 +16,7 @@ pub(super) fn field(w: &mut WorldMut<'_>, city: CityId) -> Base {
         .find(|d| d.role == c6_rules::DistrictRole::Aerodrome)
         .unwrap()
         .kind;
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, w, &rt, city, ProductionItem::District { kind, plot });
+    economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
     Base::Aerodrome(w.state().board().district(plot).unwrap())
 }
 

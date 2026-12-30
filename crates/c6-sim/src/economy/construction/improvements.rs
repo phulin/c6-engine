@@ -1,8 +1,9 @@
 //! Stock improvement sites, action validation and build charge resolution.
+use crate::WorldMut;
 use crate::economy::{actions, culture_bomb, placement, reassign_citizens, routes};
 use c6_core::{EntityId, ImprovementKind, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, StockIds};
-use c6_state::{GameState, WorldMut};
+use c6_state::GameState;
 
 /// Check if a builder can build `improvement` on its current plot.
 pub fn can_build_improvement(
@@ -446,7 +447,7 @@ pub fn apply_build_improvement(
     }
     world.report_builder(
         builder_id,
-        c6_state::delta::BuilderChange::Improved {
+        c6_state::reports::BuilderChange::Improved {
             plot,
             improvement: kind,
         },
@@ -475,7 +476,7 @@ pub fn apply_build_improvement(
         // when it has multiple activation charges.
         world.report_builder(
             builder_id,
-            c6_state::delta::BuilderChange::Charges {
+            c6_state::reports::BuilderChange::Charges {
                 previous: unit.build_charges(rules),
                 remaining: 0,
             },

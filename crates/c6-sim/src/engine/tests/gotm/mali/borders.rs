@@ -37,8 +37,8 @@ fn gotm_226_border_control_supplies_improvements_before_reassignment() {
     // Site and supply the camp's earlier ownership and damage as controls.
     for (ballot, damaged) in [(false, false), (true, false), (true, true)] {
         let mut s = opening(&pair, Leader::MansaMusa);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let home = shows::found(&mut w, mali, 2288);
         let other = shows::found(&mut w, babylon, 1950);
         let site = PlotId::new(2121);
@@ -120,8 +120,8 @@ fn gotm_226_congress_reports_from_observed_balances() {
     .unwrap();
     let mut s = opening(&pair, Leader::MansaMusa);
     let player = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut changes = vec![];
     // Feed consecutive observations without assigning the intervening
     // changes to particular turns within an activation or to specific deals.
@@ -158,7 +158,7 @@ fn gotm_226_congress_reports_from_observed_balances() {
 fn congress_activation_counts_opening_civic_rewards_before_cities() {
     let (r, _) = stock_rules();
     let player = PlayerId::new(1);
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     for civic in r
         .civics
         .iter()
@@ -166,7 +166,7 @@ fn congress_activation_counts_opening_civic_rewards_before_cities() {
     {
         let mut state = crate::engine::tests::duel_cities::duel();
         let cost = crate::progression::civic_cost(&state, civic);
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         let mut p = w.player_mut(player).unwrap();
         p.set_current_civic(Some(civic.kind));
         p.set_culture_overflow(cost);
@@ -197,7 +197,7 @@ fn congress_activation_counts_opening_civic_rewards_before_cities() {
         sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
         let mut restored: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-        let mut w = restored.world_mut(&mut log);
+        let mut w = restored.world_mut(&mut context);
         let mut events = vec![];
         congress::report_points(&mut w, player, &mut events);
         assert!(events.is_empty());

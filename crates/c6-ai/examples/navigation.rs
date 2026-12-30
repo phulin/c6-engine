@@ -2,7 +2,7 @@
 use c6_core::{MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
 use c6_rules::{Feature, Terrain, stock_rules};
 use c6_sim::{SimRuntime, movement};
-use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit};
+use c6_state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 use std::{hint::black_box, time::Instant};
 
 fn measure(label: &str, iterations: u32, mut query: impl FnMut(u32) -> usize) {
@@ -27,8 +27,8 @@ fn main() {
         Board::new(84, 54, false, Terrain::Grassland),
         rules.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for i in 0..2 {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -111,7 +111,7 @@ fn main() {
             .map_or(0, |p| p.len())
         });
     }
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     for x in 10..60 {
         w.set_route(plot(x, 27), RouteTier::Railroad);
     }
@@ -134,8 +134,8 @@ fn main() {
 /// The mountain column at x=64 isolates the final strip of land.
 fn scouts(mut state: GameState, actor: PlayerId) {
     let (rules, ids) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut scout = *w.state().units().iter().next().unwrap().1;
     for i in 0..w.state().units().slot_count() {
         w.remove_unit(UnitId::new(i as u32));
@@ -155,7 +155,7 @@ fn scouts(mut state: GameState, actor: PlayerId) {
         ("scouts / isolated", 72),
         ("scouts / explored", 84),
     ] {
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         for y in 0..54 {
             for x in 0..columns {
                 let p = PlotId::new(y * 84 + x);
@@ -186,8 +186,8 @@ fn scouts(mut state: GameState, actor: PlayerId) {
 /// The builder limits this formation to two movement points per turn.
 fn escort(mut state: GameState, unit: UnitId) {
     let (rules, ids) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut builder = *w.state().units().get(unit).unwrap();
     builder.id = UnitId::NONE;
     builder.kind = ids.builder;

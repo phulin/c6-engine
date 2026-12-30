@@ -29,8 +29,8 @@ fn activate_qin(state: GameState) -> (Simulator, Vec<GameEvent>) {
 fn castles_improves_worked_great_wall_before_the_same_openings_culture() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = settle_qin(&mut w);
     let center = w.state().cities().get(city).unwrap().plot;
     let ring = w.state().board().geometry().neighbors_raw(center);
@@ -56,7 +56,7 @@ fn castles_improves_worked_great_wall_before_the_same_openings_culture() {
     let before = rate(w.state());
     let mut expected = w.state().clone();
     expected
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut crate::SimRuntime::setup())
         .player_mut(QIN)
         .unwrap()
         .insert_tech(i.castles);
@@ -72,8 +72,8 @@ fn castles_improves_worked_great_wall_before_the_same_openings_culture() {
 fn construction_finishes_games_before_opening_income_is_banked() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     settle_qin(&mut w);
     let civic = i.c_games_and_recreation;
     let dedication = c6_rules::Dedication::PenBrushAndVoice;
@@ -125,8 +125,8 @@ fn construction_finishes_games_before_opening_income_is_banked() {
 fn theology_retires_god_king_after_tax_before_faith_and_keeps_swap_history() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     settle_qin(&mut w);
     let theology = r.policy(i.god_king).obsolete_civic.unwrap();
     let mut p = w.player_mut(QIN).unwrap();
@@ -153,8 +153,8 @@ fn theology_retires_god_king_after_tax_before_faith_and_keeps_swap_history() {
 fn envoy_awards_follow_the_civic_modifier_rows_through_future() {
     let (r, _) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for actor in [ROME, QIN] {
         for (name, count) in [
             ("military_tradition", 0),
@@ -185,8 +185,8 @@ fn envoy_awards_follow_the_civic_modifier_rows_through_future() {
 fn a_free_civic_does_not_reset_a_paid_swap_or_its_decay_clock() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(30);
     let mut p = w.player_mut(ROME).unwrap();
     p.insert_civic(i.c_code_of_laws);
@@ -207,7 +207,7 @@ fn a_free_civic_does_not_reset_a_paid_swap_or_its_decay_clock() {
     )
     .unwrap();
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     grant_civic(r, &mut w, ROME, i.c_foreign_trade);
     let p = w.state().players().get(ROME).unwrap();
     assert_eq!(p.gold, 0);
@@ -224,8 +224,8 @@ fn a_free_civic_does_not_reset_a_paid_swap_or_its_decay_clock() {
 fn returning_twice_to_oligarchy_restores_no_duplicate_legacy() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
     p.insert_civic(i.c_political_philosophy);
     p.set_government(i.oligarchy);
@@ -270,8 +270,8 @@ fn returning_twice_to_oligarchy_restores_no_duplicate_legacy() {
 fn losing_big_ben_clears_only_economic_slots_and_does_not_unlock_government() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(45);
     let city = settle_qin(&mut w);
     let site = w.state().cities().get(city).unwrap().territory[1];
@@ -297,8 +297,8 @@ fn losing_big_ben_clears_only_economic_slots_and_does_not_unlock_government() {
 fn leaving_a_dark_age_keeps_monasticism_through_culture_only() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     settle_qin(&mut w);
     w.set_turn(70);
     w.set_world_era(Era::Medieval);
@@ -328,8 +328,8 @@ fn leaving_a_dark_age_keeps_monasticism_through_culture_only() {
 fn newly_revealed_iron_is_collected_after_research_on_the_same_activation() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = settle_qin(&mut w);
     let center = w.state().cities().get(city).unwrap().plot;
     w.set_resource(center, i.iron);
@@ -363,8 +363,8 @@ fn last_qin_charge_finishes_pyramids_and_both_builders_get_the_live_bonus() {
     use c6_state::{ProductionItem, ProductionOrder, WonderSite};
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = settle_qin(&mut w);
     let c = w.state().cities().get(city).unwrap();
     let b = w.state().board();
@@ -429,8 +429,8 @@ fn last_qin_charge_finishes_pyramids_and_both_builders_get_the_live_bonus() {
 fn heroic_transition_retires_elite_forces_at_culture_and_keeps_earned_promotions() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     settle_qin(&mut w);
     w.set_world_era(Era::Industrial);
     w.edit_age(QIN, |a| a.age = Age::Dark);
@@ -484,8 +484,8 @@ fn space_policy_loses_only_its_last_operating_site_and_restores_after_repair() {
     use crate::progression::government;
     let (r, i) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = settle_qin(&mut w);
     let [port, academy] = ["seaport", "military_academy"]
         .map(|key| r.buildings.iter().find(|b| b.key == key).unwrap().kind);
@@ -530,16 +530,14 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
     use c6_state::{ProductionItem, ProductionOrder};
     let (r, i) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = settle_qin(&mut w);
     let c = w.state().cities().get(city).unwrap();
     let plot = *c.territory.iter().find(|&&p| p != c.plot).unwrap();
-    let rt = crate::SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.spaceport,
@@ -574,7 +572,7 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
     assert_eq!((c.project_rounding.all, c.project_rounding.space), (-1, -1));
     let mut state: GameState =
         serde_json::from_value(serde_json::to_value(w.state()).unwrap()).unwrap();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     let item = ProductionItem::Project(i.earth_satellite);
     economy::can_produce(r, w.state(), city, item).unwrap();
     let cost = economy::city_production_cost_hundredths(
@@ -595,11 +593,7 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
         },
         false,
     );
-    let rt = crate::SimRuntime::rebuild(w.state());
-    assert_eq!(
-        economy::credit_production(r, &mut w, &rt, city, 25600),
-        None
-    );
+    assert_eq!(economy::credit_production(r, &mut w, city, 25600), None);
     assert_eq!(
         w.state()
             .cities()
@@ -624,8 +618,8 @@ fn policy_edits_after_government_change_use_physical_slot_numbers() {
         .unwrap()
         .kind;
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
     p.insert_civic(i.c_code_of_laws);
     p.insert_civic(i.c_early_empire);

@@ -1,7 +1,3 @@
-//! Closed write barrier (`WorldMut`) over `GameState`.
-//! Every entity/board mutation passes through here and emits exact `Delta` records,
-//! guaranteeing `SimRuntime` derived caches can never drift out of sync.
-
 mod air;
 mod grants;
 mod grievances;
@@ -31,9 +27,9 @@ mod war_history;
 use crate::air::Base;
 use crate::{
     board::RememberedPlot,
-    delta::{Delta, DeltaLog, SightImprovement},
     entities::{BarbarianCamp, City, District, Phase, Player, Religion, TradeRoute, Victory},
     game::{GameState, WonderStatus},
+    reports::{Report, SightImprovement},
 };
 use c6_core::{
     CityId, Direction, DistrictId, EntityId, PlayerId, PlotId, ReligionId, Rng, RouteTier,
@@ -42,7 +38,7 @@ use c6_core::{
 use c6_rules::Era;
 pub use war::TeamSetupError;
 
-/// The sight publisher can change fog and memory only.
+/// A sight update can change fog and memory only.
 pub struct SightEdit<'a> {
     pub kind: crate::PlayerKind,
     pub id: PlayerId,
@@ -55,47 +51,140 @@ pub struct SightEdit<'a> {
     pub remembered: &'a mut [RememberedPlot],
 }
 
-pub struct WorldMut<'a> {
+/// State mutations call the corresponding simulation operation before returning.
+/// A scenario builder can populate a detached snapshot without running a turn.
+pub trait WorldSystems: Sized {
+    fn attach(&mut self, _state: &GameState) {}
+    fn invalidate_navigation(&mut self) {}
+    fn roster(_w: &mut WorldMut<Self>) {}
+    fn output(&mut self) -> &mut Output;
+    fn placed(w: &mut WorldMut<Self>, id: UnitId, from: Option<PlotId>, to: PlotId, scout: bool);
+    fn removed(w: &mut WorldMut<Self>, unit: crate::Unit);
+    fn spy(
+        w: &mut WorldMut<Self>,
+        owner: PlayerId,
+        index: u16,
+        from: Option<PlotId>,
+        to: Option<PlotId>,
+    );
+    fn terrain(w: &mut WorldMut<Self>, plot: PlotId, before: crate::reports::SightTerrain);
+    fn district(
+        w: &mut WorldMut<Self>,
+        plot: PlotId,
+        before: Option<crate::reports::SightDistrict>,
+    );
+    fn share(w: &mut WorldMut<Self>, donor: PlayerId, viewer: PlayerId, added: bool, blocker: bool);
+    fn alliance(
+        w: &mut WorldMut<Self>,
+        donor: PlayerId,
+        viewer: PlayerId,
+        before: crate::reports::AllianceSight,
+        after: crate::reports::AllianceSight,
+        blocker: bool,
+    );
+    fn ring(w: &mut WorldMut<Self>, plot: PlotId, owner: PlayerId, added: bool);
+    fn sight(w: &mut WorldMut<Self>, owner: PlayerId);
+    fn plot(w: &mut WorldMut<Self>, plot: PlotId);
+}
+
+/// Command reports and domain-specific bookkeeping, independent of saved state.
+#[derive(Default, Debug, Clone)]
+pub struct Output {
+    pub reports: crate::Reports,
+
+    pub supply_changed: bool,
+    pub roster_changed: bool,
+
+    pub random_access: bool,
+
+    pub diplomacy: c6_core::BitMask64,
+}
+
+impl Output {
+    pub fn clear(&mut self) {
+        let mut reports = std::mem::take(&mut self.reports);
+        reports.clear();
+        *self = Self {
+            reports,
+            ..Default::default()
+        };
+    }
+}
+
+pub struct WorldMut<'a, S: WorldSystems> {
     state: &'a mut GameState,
-    deltas: &'a mut DeltaLog,
+    systems: &'a mut S,
     patron_transitions: Vec<(PlayerId, Option<PlayerId>)>,
 }
 
-impl<'a> WorldMut<'a> {
-    #[inline]
-    pub(crate) fn new(state: &'a mut GameState, deltas: &'a mut DeltaLog) -> Self {
+impl<'a, S: WorldSystems> WorldMut<'a, S> {
+    pub(crate) fn new(state: &'a mut GameState, systems: &'a mut S) -> Self {
+        systems.attach(state);
         Self {
             state,
-            deltas,
+            systems,
             patron_transitions: Vec::new(),
         }
     }
-
-    #[inline]
     pub fn state(&self) -> &GameState {
         self.state
     }
-
-    /// Sight publication may lag placements within the same command.
-    pub fn pending_changes(&self) -> &DeltaLog {
-        self.deltas
+    pub fn split(&mut self) -> (&GameState, &mut S) {
+        (self.state, self.systems)
+    }
+    pub fn systems(&self) -> &S {
+        self.systems
+    }
+    pub fn systems_mut(&mut self) -> &mut S {
+        self.systems
+    }
+    pub fn board(&self) -> &crate::Board {
+        self.state.board()
+    }
+    pub fn units(&self) -> &c6_core::EntityStore<UnitId, crate::Unit> {
+        self.state.units()
+    }
+    pub fn cities(&self) -> &c6_core::EntityStore<CityId, City> {
+        self.state.cities()
+    }
+    pub fn players(&self) -> &c6_core::EntityStore<PlayerId, Player> {
+        self.state.players()
+    }
+    pub fn unit(&self, id: UnitId) -> &crate::Unit {
+        self.units().get(id).expect("live unit")
     }
 
+    fn plot_changed(&mut self, plot: PlotId, routes: bool) {
+        if routes {
+            self.invalidate_waypoints();
+        }
+        self.systems.output().supply_changed = true;
+        S::plot(self, plot);
+    }
+    fn plot_sight(&mut self, plot: PlotId, before: [PlayerId; 2], after: [PlayerId; 2]) {
+        for (old, new, added) in [(before, after, false), (after, before, true)] {
+            for (owner, replacement) in old.into_iter().zip(new) {
+                if owner.is_some() && owner != replacement {
+                    S::ring(self, plot, owner, added);
+                }
+            }
+        }
+    }
     #[inline]
     pub fn gameplay_rng(&mut self) -> &mut c6_core::StockRng {
-        self.deltas.push(Delta::GameplayRngAccessed);
+        self.systems.output().random_access = true;
         &mut self.state.rng.gameplay
     }
 
     #[inline]
     pub fn map_rng(&mut self) -> &mut c6_core::StockRng {
-        self.deltas.push(Delta::MapRngAccessed);
+        self.systems.output().random_access = true;
         &mut self.state.rng.map
     }
 
     #[inline]
     pub fn policy_rng(&mut self) -> &mut Rng {
-        self.deltas.push(Delta::PolicyRngAccessed);
+        self.systems.output().random_access = true;
         &mut self.state.rng.policy
     }
 
@@ -104,25 +193,26 @@ impl<'a> WorldMut<'a> {
             self.state.revived_this_turn = c6_core::BitMask64::EMPTY;
             self.state.fired_silos.clear();
             self.state.usurpations.clear();
+            let mut expired = Vec::new();
             self.state.fallout.retain(|&(plot, until)| {
                 if until <= turn {
-                    self.deltas.push(Delta::PlotChanged { plot });
+                    expired.push(plot);
                 }
                 until > turn
             });
+            for plot in expired {
+                self.plot_changed(plot, true);
+            }
         }
         self.state.turn = turn;
-        self.deltas.push(Delta::TurnChanged);
     }
 
     pub fn set_active_player(&mut self, player: PlayerId) {
         self.state.active_player = player;
-        self.deltas.push(Delta::PhaseChanged);
     }
 
     pub fn set_phase(&mut self, phase: Phase) {
         self.state.phase = phase;
-        self.deltas.push(Delta::PhaseChanged);
     }
 
     pub fn set_world_era(&mut self, era: Era) {
@@ -132,13 +222,11 @@ impl<'a> WorldMut<'a> {
         self.state.world_era = era;
         self.state.era_start_turn = self.state.turn;
         self.state.era_transition_turn = None;
-        self.deltas.push(Delta::EraChanged);
     }
 
     pub fn schedule_era_transition(&mut self, turn: u32) {
         if self.state.era_transition_turn.is_none() {
             self.state.era_transition_turn = Some(turn);
-            self.deltas.push(Delta::EraTransitionScheduled);
         }
     }
 
@@ -167,7 +255,7 @@ impl<'a> WorldMut<'a> {
                 .wonders_built
                 .resize(rules.wonders.len(), WonderStatus::Unbuilt);
         }
-        self.deltas.push(Delta::FullRebuild);
+        self.systems.output().roster_changed = true;
     }
 
     pub fn add_player(&mut self, mut player: Player) -> PlayerId {
@@ -185,13 +273,13 @@ impl<'a> WorldMut<'a> {
         self.state.exploration.push(Default::default());
         debug_assert_eq!(id, inserted);
         self.state.diplomacy.ensure_player(id);
-        self.deltas.push(Delta::PlayerAdded { player: id });
+
         // Keep tourism vectors sized to player count.
         let n = self.state.players.slot_count();
         for (_, p) in self.state.players.iter_mut() {
             p.cumulative_tourism.resize(n, 0);
         }
-        self.deltas.push(Delta::FullRebuild);
+        self.systems.output().roster_changed = true;
         id
     }
 
@@ -206,7 +294,6 @@ impl<'a> WorldMut<'a> {
         p.gold = balance.div_euclid(64);
         p.income_fractions.gold = balance.rem_euclid(64) as u8;
         p.bankruptcy_amenities = amenity_loss;
-        self.deltas.push(Delta::TreasuryChanged { player });
     }
 
     /// A historic moment (None) and a dedication quest are distinct awards
@@ -227,12 +314,16 @@ impl<'a> WorldMut<'a> {
             if let Some(source) = quest {
                 p.ages.quest_scores.add(source, points);
             }
-            self.deltas.push(Delta::EraScoreAwarded {
-                player,
-                points,
-                total,
-                dedication: quest.map(crate::EraQuest::dedication),
-            });
+            self.systems
+                .output()
+                .reports
+                .progress
+                .push(Report::EraScoreAwarded {
+                    player,
+                    points,
+                    total,
+                    dedication: quest.map(crate::EraQuest::dedication),
+                });
         }
     }
 
@@ -264,12 +355,8 @@ impl<'a> WorldMut<'a> {
             };
             update(sight, board, districts);
             self.reconcile_post_reports(player, false);
-            self.deltas.push(Delta::FogUpdated { player });
+            self.systems.invalidate_navigation();
         }
-    }
-
-    pub fn mark_map_surveyed(&mut self, player: PlayerId) {
-        self.deltas.push(Delta::MapSurveyed { player });
     }
 
     pub fn remember_plot(&mut self, player: PlayerId, plot: PlotId, snapshot: RememberedPlot) {
@@ -281,7 +368,7 @@ impl<'a> WorldMut<'a> {
             }
             p.surveyed_without_resources.remove(plot.index());
             p.remembered[plot.index()] = snapshot;
-            self.deltas.push(Delta::FogUpdated { player });
+            self.systems.invalidate_navigation();
         }
     }
 
@@ -300,11 +387,10 @@ impl<'a> WorldMut<'a> {
         debug_assert_eq!(id, inserted);
         for p in territory {
             let before = self.state.board.sight_owners(p);
-            self.state.board.annex(p, owner, self.deltas);
-            self.deltas
-                .plot_sight(p, before, self.state.board.sight_owners(p));
+            self.state.board.annex(p, owner);
+            self.plot_sight(p, before, self.state.board.sight_owners(p));
             self.state.board.city_owner[p.index()] = id;
-            self.deltas.push(Delta::PlotChanged { plot: p });
+            self.plot_changed(p, true);
         }
         if let Some(p) = self.state.players.get_mut(owner) {
             if matches!(
@@ -327,7 +413,7 @@ impl<'a> WorldMut<'a> {
         }
         self.restore_holy_city(plot, id);
         self.register_city_regions(owner, plot);
-        self.deltas.push(Delta::CityFounded { id, owner, plot });
+        self.plot_changed(plot, true);
         id
     }
 
@@ -336,7 +422,7 @@ impl<'a> WorldMut<'a> {
         self.observe_land_use(park.founder, 0, 1);
         self.state.parks.push(park);
         for plot in park.plots {
-            self.deltas.push(Delta::PlotChanged { plot });
+            self.plot_changed(plot, true);
         }
     }
 
@@ -353,7 +439,6 @@ impl<'a> WorldMut<'a> {
                 self.state.created_relics.insert(relic as usize);
             }
         }
-        self.deltas.push(Delta::WorksChanged { city });
     }
 
     pub fn edit_city(&mut self, id: CityId, f: impl FnOnce(&mut City)) {
@@ -374,7 +459,6 @@ impl<'a> WorldMut<'a> {
                 "use WorldMut::transfer_city to change owner"
             );
             debug_assert_eq!(plot, c.plot, "a city cannot move");
-            self.deltas.push(Delta::CityChanged { city: id });
         }
     }
 
@@ -384,9 +468,8 @@ impl<'a> WorldMut<'a> {
         };
         let owner = city.owner;
         let before = self.state.board.sight_owners(plot);
-        self.state.board.annex(plot, owner, self.deltas);
-        self.deltas
-            .plot_sight(plot, before, self.state.board.sight_owners(plot));
+        self.state.board.annex(plot, owner);
+
         self.state.board.city_owner[plot.index()] = city_id;
         if !city.territory.contains(&plot) {
             city.next_culture_plot = None;
@@ -395,16 +478,11 @@ impl<'a> WorldMut<'a> {
             }
             city.territory.push(plot);
         }
-        self.deltas
-            .push(Delta::CityTerritoryChanged { id: city_id, owner });
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.plot_sight(plot, before, self.state.board.sight_owners(plot));
+        self.plot_changed(plot, true);
     }
 
     pub fn set_pending_capture(&mut self, pending: Option<crate::PendingCapture>) {
-        if let Some(capture) = pending.or(self.state.pending_capture) {
-            self.deltas
-                .push(Delta::CaptureDecisionChanged { city: capture.city });
-        }
         self.state.pending_capture = pending;
     }
 
@@ -433,7 +511,7 @@ impl<'a> WorldMut<'a> {
                     p.capital = capital;
                 }
             }
-            p.unassign_governor(city_id, self.deltas);
+            p.unassign_governor(city_id, self.systems.output());
             p.governors.sites.retain(|&(_, city, _)| city != city_id);
         }
         // A captured or razed city also loses every visiting ambassador.
@@ -446,12 +524,13 @@ impl<'a> WorldMut<'a> {
             let old_len = p.governors.sites.len();
             p.governors.sites.retain(|&(_, site, _)| site != city_id);
             if assigned {
-                p.unassign_governor(city_id, self.deltas);
-                self.deltas
-                    .push(Delta::DiplomacyChanged { a: id, b: owner });
+                p.unassign_governor(city_id, self.systems.output());
+                self.state.waypoints.clear();
+                self.systems.invalidate_navigation();
+                self.systems.output().diplomacy_changed(id, owner);
             }
             if assigned || old_len != p.governors.sites.len() {
-                self.deltas.push(Delta::PlayerChanged { player: id });
+                self.systems.invalidate_navigation();
             }
         }
         self.expel_city_spies(city_id);
@@ -548,17 +627,15 @@ impl<'a> WorldMut<'a> {
             if b.improvement_owner(p) == Some(old_owner) {
                 b.assign_improvement(p, new_owner);
             } else if b.improvement(p).is_some() {
-                let site = SightImprovement::read(b, p);
                 b.clear_improvement(p);
-                self.deltas.improvement_change(b, p, site);
             }
             let after = if rebuilding && p != plot {
                 [PlayerId::NONE; 2]
             } else {
                 b.sight_owners(p)
             };
-            self.deltas.plot_sight(p, before, after);
-            self.deltas.push(Delta::PlotChanged { plot: p });
+            self.plot_sight(p, before, after);
+            self.plot_changed(p, true);
         }
         self.detach_city(city_id, old_owner, true);
         self.check_occupation_claim(old_owner, new_owner);
@@ -573,12 +650,7 @@ impl<'a> WorldMut<'a> {
                 }
             }
         }
-        self.deltas.push(Delta::CityOwnerChanged {
-            id: city_id,
-            old_owner,
-            new_owner,
-            plot,
-        });
+        self.plot_changed(plot, true);
     }
 
     fn destroy_city_air_bases(&mut self, city_id: CityId) {
@@ -608,13 +680,11 @@ impl<'a> WorldMut<'a> {
         self.state.parks.retain(|p| p.city != city_id);
         for &p in &city.territory {
             if self.state.board.city_owner[p.index()] == city_id {
-                self.deltas
-                    .plot_sight(p, self.state.board.sight_owners(p), [PlayerId::NONE; 2]);
+                self.plot_sight(p, self.state.board.sight_owners(p), [PlayerId::NONE; 2]);
                 self.state.board.owner[p.index()] = PlayerId::NONE;
-                let site = SightImprovement::read(&self.state.board, p);
                 self.state.board.clear_improvement(p);
                 self.state.board.villages.remove(p.index());
-                self.deltas.improvement_change(&self.state.board, p, site);
+
                 self.state.board.city_owner[p.index()] = CityId::NONE;
                 let wonder = self.state.board.wonder[p.index()];
                 if wonder.is_some() {
@@ -622,7 +692,7 @@ impl<'a> WorldMut<'a> {
                     self.state.wonders_built[wonder.index()] = WonderStatus::Destroyed;
                     self.state.board.wonder[p.index()] = WonderKind::NONE;
                 }
-                self.deltas.push(Delta::PlotChanged { plot: p });
+                self.plot_changed(p, true);
             }
         }
         let owner = self.state.players.get_mut(city.owner).unwrap();
@@ -643,11 +713,7 @@ impl<'a> WorldMut<'a> {
         {
             self.edit_congress(|c| c.last_holy_majorities.retain(|e| e.0 != city.plot));
         }
-        self.deltas.push(Delta::CityRemoved {
-            id: city_id,
-            owner: city.owner,
-            plot: city.plot,
-        });
+        self.plot_changed(city.plot, true);
         Some(city)
     }
 
@@ -658,12 +724,12 @@ impl<'a> WorldMut<'a> {
         if duration > 0 {
             self.state.fallout.push((plot, self.state.turn + duration));
         }
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.plot_changed(plot, true);
     }
 
     pub fn fire_silo(&mut self, plot: PlotId) {
         self.state.fired_silos.push(plot);
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.plot_changed(plot, true);
     }
 
     pub fn edit_arsenal(&mut self, player: PlayerId, update: impl FnOnce(&mut crate::Arsenal)) {
@@ -671,7 +737,6 @@ impl<'a> WorldMut<'a> {
             return;
         };
         update(&mut p.arsenal);
-        self.deltas.push(Delta::ArsenalChanged { player });
     }
 
     pub fn set_route(&mut self, plot: PlotId, tier: RouteTier) {
@@ -683,12 +748,11 @@ impl<'a> WorldMut<'a> {
             if self.state.units.get(*unit).is_some_and(|u| u.plot == plot)
                 || steps.iter().any(|p| p.plot == plot)
             {
-                self.deltas.push(Delta::OrderChanged { unit: *unit });
                 return false;
             }
             true
         });
-        self.deltas.plot_changed_preserving_paths(plot);
+        self.plot_changed(plot, false);
     }
 
     pub fn set_river(&mut self, a: PlotId, dir: Direction) {
@@ -705,11 +769,11 @@ impl<'a> WorldMut<'a> {
         }
         self.state.board.river_mask[a.index()] |= dir.bit();
         self.state.board.refresh_fresh_water(a);
-        self.deltas.push(Delta::PlotChanged { plot: a });
+        self.plot_changed(a, true);
         if let Some(b) = neighbor {
             self.state.board.river_mask[b.index()] |= dir.opposite().bit();
             self.state.board.refresh_fresh_water(b);
-            self.deltas.push(Delta::PlotChanged { plot: b });
+            self.plot_changed(b, true);
         }
     }
 
@@ -717,19 +781,18 @@ impl<'a> WorldMut<'a> {
         if let Some(b) = self.state.board.geometry.neighbor(a, dir) {
             self.state.board.cliff_mask[a.index()] |= dir.bit();
             self.state.board.cliff_mask[b.index()] |= dir.opposite().bit();
-            self.deltas.push(Delta::PlotChanged { plot: b });
-            self.deltas.push(Delta::PlotChanged { plot: a });
+            self.plot_changed(b, true);
+            self.plot_changed(a, true);
         }
     }
 
     pub fn set_continent(&mut self, plot: PlotId, continent: u8) {
         self.state.board.continent[plot.index()] = continent;
-        self.deltas.push(Delta::PlotChanged { plot });
+        self.plot_changed(plot, true);
     }
 
     pub fn recompute_fresh_water(&mut self) {
         self.state.board.recompute_fresh_water();
-        self.deltas.push(Delta::FreshWaterChanged);
     }
 
     // --- Religion & Great People ---
@@ -739,7 +802,7 @@ impl<'a> WorldMut<'a> {
             return false;
         }
         self.state.history.push((player, key));
-        self.deltas.push(Delta::AgeChanged { player });
+        self.systems.invalidate_navigation();
         true
     }
 
@@ -777,7 +840,7 @@ impl<'a> WorldMut<'a> {
         let mut order = [None; 4];
         religion.update_order(&mut order);
         self.state.religions.insert(religion);
-        self.deltas.push(Delta::ReligionChanged { player: founder });
+        self.systems.invalidate_navigation();
         if let Some(p) = self.state.players.get_mut(founder) {
             p.religion = Some(id);
             p.religion_progress.belief_order = order;
@@ -796,9 +859,7 @@ impl<'a> WorldMut<'a> {
             if let Some(p) = self.state.players.get_mut(religion.founder) {
                 religion.update_order(&mut p.religion_progress.belief_order);
             }
-            self.deltas.push(Delta::ReligionChanged {
-                player: religion.founder,
-            });
+            self.systems.invalidate_navigation();
         }
     }
 
@@ -806,7 +867,6 @@ impl<'a> WorldMut<'a> {
 
     pub fn edit_quests(&mut self, update: impl FnOnce(&mut crate::quests::Quests)) {
         update(&mut self.state.quests);
-        self.deltas.push(Delta::QuestsChanged);
     }
 
     pub fn edit_intelligence(
@@ -814,38 +874,37 @@ impl<'a> WorldMut<'a> {
         update: impl FnOnce(&mut crate::intelligence::Intelligence),
     ) {
         update(&mut self.state.intelligence);
-        self.deltas.push(Delta::IntelligenceChanged);
     }
 
     pub fn edit_congress(&mut self, update: impl FnOnce(&mut crate::congress::Congress)) {
         update(&mut self.state.congress);
-        self.deltas.push(Delta::CongressChanged);
+        self.systems.output().supply_changed = true;
     }
 
     pub fn set_emergency_access(&mut self, a: PlayerId, b: PlayerId, open: bool) {
         let old = self.state.diplomacy.get(a, b);
         self.state.diplomacy.emergency_access(a, b, open);
         self.alliance_sight(a, b, old);
-        self.deltas.push(Delta::DiplomacyChanged { a, b });
+        self.state.waypoints.clear();
+        self.systems.invalidate_navigation();
+        self.systems.output().diplomacy_changed(a, b);
     }
     pub fn set_alliance_points(&mut self, a: PlayerId, b: PlayerId, points: i32) {
         let old = self.state.diplomacy.get(a, b);
         self.state.diplomacy.set_alliance_points(a, b, points);
         self.alliance_sight(a, b, old);
         // Ordinary progress cannot change the shared sight graph.
-        self.deltas.push(
-            if old.alliance_level(self.state.game_speed())
-                != self
-                    .state
-                    .diplomacy
-                    .get(a, b)
-                    .alliance_level(self.state.game_speed())
-            {
-                Delta::DiplomacyChanged { a, b }
-            } else {
-                Delta::DiplomaticOpinionChanged { a, b }
-            },
-        );
+        if old.alliance_level(self.state.game_speed())
+            != self
+                .state
+                .diplomacy
+                .get(a, b)
+                .alliance_level(self.state.game_speed())
+        {
+            self.state.waypoints.clear();
+            self.systems.invalidate_navigation();
+            self.systems.output().diplomacy_changed(a, b);
+        }
     }
 
     pub fn add_deal(&mut self, deal: crate::diplomacy::Deal) {
@@ -866,7 +925,9 @@ impl<'a> WorldMut<'a> {
                 self.expel_allied_spies(a, b);
             }
         }
-        self.deltas.push(Delta::DiplomacyChanged { a, b });
+        self.state.waypoints.clear();
+        self.systems.invalidate_navigation();
+        self.systems.output().diplomacy_changed(a, b);
     }
 
     /// Publish one additional item on an already enacted payment schedule.
@@ -896,7 +957,9 @@ impl<'a> WorldMut<'a> {
             &mut d.terms.request
         });
         self.state.diplomacy.refresh_agreements(a, b);
-        self.deltas.push(Delta::DiplomacyChanged { a, b });
+        self.state.waypoints.clear();
+        self.systems.invalidate_navigation();
+        self.systems.output().diplomacy_changed(a, b);
     }
 
     pub fn remove_deal(&mut self, index: usize) {
@@ -914,7 +977,9 @@ impl<'a> WorldMut<'a> {
                 self.expel_allied_spies(a, b);
             }
         }
-        self.deltas.push(Delta::DiplomacyChanged { a, b });
+        self.state.waypoints.clear();
+        self.systems.invalidate_navigation();
+        self.systems.output().diplomacy_changed(a, b);
     }
 
     pub fn set_met(&mut self, a: PlayerId, b: PlayerId) {
@@ -936,32 +1001,54 @@ impl<'a> WorldMut<'a> {
                     self.player_mut(major).unwrap().set_envoys_considered(false);
                 }
             }
-            self.deltas.push(Delta::DiplomacyChanged { a, b });
+            self.state.waypoints.clear();
+            self.systems.invalidate_navigation();
+            self.systems.output().diplomacy_changed(a, b);
         }
     }
 
     pub fn set_open_borders(&mut self, host: PlayerId, visitor: PlayerId, open: bool) {
         self.state.diplomacy.set_open_borders(host, visitor, open);
-        self.deltas.push(Delta::DiplomacyChanged {
-            a: host,
-            b: visitor,
-        });
+        self.state.waypoints.clear();
+        self.systems.invalidate_navigation();
+        self.systems.output().diplomacy_changed(host, visitor);
     }
 
     pub fn add_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
+        let old = self.state.suzerain(city_state);
+        self.credit_envoys(sender, city_state, delta);
+        self.update_patron_sight(city_state, old);
+    }
+    fn update_patron_sight(&mut self, minor: PlayerId, old: Option<PlayerId>) {
+        let new = self.state.suzerain(minor);
+        if old != new {
+            if let Some(p) = old {
+                self.change_shared_sight(minor, p, false);
+            }
+            if let Some(p) = new {
+                self.change_shared_sight(minor, p, true);
+            }
+        }
+    }
+    /// For influence resolution, which aligns wars and returns a levy
+    /// between the outgoing and incoming sight changes.
+    pub fn credit_envoys(&mut self, sender: PlayerId, city_state: PlayerId, delta: u16) {
         self.state.diplomacy.add_envoys(sender, city_state, delta);
-        self.deltas.push(Delta::DiplomacyChanged {
-            a: sender,
-            b: city_state,
-        });
+        self.state.waypoints.clear();
+        self.systems.invalidate_navigation();
+        self.systems.output().diplomacy_changed(sender, city_state);
     }
 
     pub fn remove_envoys(&mut self, sender: PlayerId, city_state: PlayerId, n: u16) {
+        let old = self.state.suzerain(city_state);
+        self.debit_envoys(sender, city_state, n);
+        self.update_patron_sight(city_state, old);
+    }
+    pub fn debit_envoys(&mut self, sender: PlayerId, city_state: PlayerId, n: u16) {
         self.state.diplomacy.remove_envoys(sender, city_state, n);
-        self.deltas.push(Delta::DiplomacyChanged {
-            a: sender,
-            b: city_state,
-        });
+        self.state.waypoints.clear();
+        self.systems.invalidate_navigation();
+        self.systems.output().diplomacy_changed(sender, city_state);
     }
 
     /// OnNuclearWeaponDetonated precedes any new declarations caused by the blast.
@@ -969,17 +1056,12 @@ impl<'a> WorldMut<'a> {
         for (opponent, _) in self.state.players.iter() {
             if self.state.is_at_war(opponent, aggressor) {
                 self.state.diplomacy.record_detonation(opponent, aggressor);
-                self.deltas.push(Delta::DiplomaticOpinionChanged {
-                    a: opponent,
-                    b: aggressor,
-                });
             }
         }
     }
 
     pub fn change_weariness(&mut self, a: PlayerId, b: PlayerId, amount: i32) {
         self.state.diplomacy.change_weariness(a, b, amount);
-        self.deltas.push(Delta::DiplomaticOpinionChanged { a, b });
     }
 
     pub fn add_grievances(&mut self, against: PlayerId, victim: PlayerId, amount: i32) {
@@ -998,9 +1080,63 @@ impl<'a> WorldMut<'a> {
         amount: i32,
     ) {
         self.state.diplomacy.add_grievances(against, victim, amount);
-        self.deltas.push(Delta::DiplomaticOpinionChanged {
-            a: against,
-            b: victim,
-        });
     }
+}
+
+impl Output {
+    fn diplomacy_changed(&mut self, a: PlayerId, b: PlayerId) {
+        let out = self;
+        out.supply_changed = true;
+
+        for id in [a, b] {
+            if id.is_some() {
+                out.diplomacy.insert(id.index());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(unused_variables)]
+impl WorldSystems for Output {
+    fn output(&mut self) -> &mut Output {
+        self
+    }
+    fn placed(w: &mut WorldMut<Self>, id: UnitId, from: Option<PlotId>, to: PlotId, scout: bool) {}
+    fn removed(w: &mut WorldMut<Self>, unit: crate::Unit) {}
+    fn spy(
+        w: &mut WorldMut<Self>,
+        owner: PlayerId,
+        index: u16,
+        from: Option<PlotId>,
+        to: Option<PlotId>,
+    ) {
+    }
+    fn terrain(w: &mut WorldMut<Self>, plot: PlotId, before: crate::reports::SightTerrain) {}
+    fn district(
+        w: &mut WorldMut<Self>,
+        plot: PlotId,
+        before: Option<crate::reports::SightDistrict>,
+    ) {
+    }
+    fn share(
+        w: &mut WorldMut<Self>,
+        donor: PlayerId,
+        viewer: PlayerId,
+        added: bool,
+        blocker: bool,
+    ) {
+    }
+    fn alliance(
+        w: &mut WorldMut<Self>,
+        donor: PlayerId,
+        viewer: PlayerId,
+        before: crate::reports::AllianceSight,
+        after: crate::reports::AllianceSight,
+        blocker: bool,
+    ) {
+    }
+    fn ring(w: &mut WorldMut<Self>, plot: PlotId, owner: PlayerId, added: bool) {}
+    fn sight(w: &mut WorldMut<Self>, owner: PlayerId) {}
+    fn plot(w: &mut WorldMut<Self>, plot: PlotId) {}
 }

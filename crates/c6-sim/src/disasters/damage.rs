@@ -1,12 +1,13 @@
 //! XP2 rolls each damage row across all plots before advancing to the next.
 //! The extended eruption ring instead rolls the whole table on each plot.
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{
     CompiledRules, DistrictRole, Domain, FormationClass, GovernorPromotion,
     disasters::{Event, Severity, Source},
 };
-use c6_state::{GameState, WorldMut, disasters::Occurrence};
+use c6_state::{GameState, disasters::Occurrence};
 
 use Effect::*;
 use c6_rules::disasters::Effect;
@@ -434,8 +435,8 @@ fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target
         &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     let p = PlotId::new(429);
@@ -490,8 +491,8 @@ fn extreme_hurricane_rolls_once_for_the_ship_and_sinks_its_remote_patrol_with_th
         .find(|&p| p != port)
         .unwrap();
     let a = PlayerId::new(0);
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let ship = spawn_unit(r, &mut w, a, i.aircraft_carrier, port, None);
     let deck = spawn_unit(r, &mut w, a, i.bomber, port, None);
     let patrol = spawn_unit(r, &mut w, a, i.fighter, port, None);
@@ -531,7 +532,7 @@ mod survival;
 fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
     use c6_rules::{Terrain, stock_rules, weather::DROUGHTS};
     use c6_state::{
-        Board, DeltaLog, Player, PlayerKind,
+        Board, Player, PlayerKind,
         intelligence::{Contact, Occurrence as News},
     };
     let (r, i) = stock_rules();
@@ -542,8 +543,8 @@ fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
         Board::new(12, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [actor, observer, minor] = [PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState]
         .map(|kind| {
             w.add_player(Player::new(

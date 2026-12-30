@@ -1,6 +1,7 @@
 //! XP2 tactical actions interleaved with attacks by each minor's priority list.
 use super::*;
 use c6_rules::MilitaryFormation;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use c6_state::PlayerKind;
 
 impl MinorSeat {
@@ -70,7 +71,7 @@ impl MinorSeat {
                 self.activation.stops(u.id),
                 power,
                 &self.activation.sheltered,
-            ) && let Some(path) = q.ordered_route(unit, to)
+            ) && let Some(path) = q.ordered(unit, to, MovePolicy::MOVE, None)
                 && let Some(cmd) = movement(v, u, path)
             {
                 self.activation.done.push(unit);
@@ -374,7 +375,7 @@ impl MinorSeat {
                     // Only the bid is frozen. Resolve the selected destination
                     // against current blockers and remaining movement.
                     if let Some(path) = q
-                        .ordered_route(unit, to)
+                        .ordered(unit, to, MovePolicy::MOVE, None)
                         .filter(|path| path.last().is_some_and(|a| a.turn == 0))
                     {
                         movement(v, u, path)

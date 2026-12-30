@@ -43,7 +43,7 @@ fn check_opening(cards: Option<&Value>) {
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::Shaka);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     w.player_mut(actor)
         .unwrap()
@@ -80,7 +80,7 @@ fn check_opening(cards: Option<&Value>) {
         .find(|d| d.key == "etemenanki")
         .unwrap()
         .kind;
-    let improve = |w: &mut c6_state::WorldMut<'_>, city, n: u32, kind| {
+    let improve = |w: &mut crate::WorldMut<'_>, city, n: u32, kind| {
         let site = PlotId::new(n);
         assert_eq!(
             pair["end"]["plots"][n as usize]["im"]
@@ -298,12 +298,12 @@ fn check_opening(cards: Option<&Value>) {
             // Probe activation independently. The timeline records recruitment only.
             let before = w.state().players().get(actor).unwrap().tech_boosts;
             let mut branch = w.state().clone();
-            let mut deltas = DeltaLog::new();
-            let mut trial = branch.world_mut(&mut deltas);
+            let mut context = crate::SimRuntime::setup();
+            let mut trial = branch.world_mut(&mut context);
             trial.move_unit(unit, PlotId::new(1651));
             let rt = SimRuntime::rebuild(trial.state());
             let action = gp::actions::prepare(i, r, trial.state(), &rt, actor, unit).unwrap();
-            action.apply(r, i, &mut trial, &rt, actor, &mut Vec::new());
+            action.apply(r, i, &mut trial, actor, &mut Vec::new());
             let p = trial.state().players().get(actor).unwrap();
             // Activating immediately would exceed T67's one non-moment point.
             assert_eq!(
@@ -336,12 +336,11 @@ fn check_opening(cards: Option<&Value>) {
             w.advance_governors(actor);
         }
         for &id in &cities {
-            let rt = SimRuntime::rebuild(w.state());
             if turn == 52 && id == cities[0] {
                 settler::compare(w.state(), id);
             }
             let prior = w.state().players().get(actor).unwrap().ages.scores();
-            let completed = economy::settle_city_activation(r, &mut w, &rt, id);
+            let completed = economy::settle_city_activation(r, &mut w, id);
             let after = w.state().players().get(actor).unwrap().ages.scores();
             if id == cities[0] && (57..=65).contains(&turn) {
                 let forecast = economy::growth_forecast(r, w.state(), id).unwrap();
@@ -725,8 +724,7 @@ fn check_opening(cards: Option<&Value>) {
                     plot: PlotId::new(2606),
                 };
                 order(&mut w, id, site);
-                let rt = SimRuntime::rebuild(w.state());
-                economy::credit_production(r, &mut w, &rt, id, r.wonder(kind).cost * 100);
+                economy::credit_production(r, &mut w, id, r.wonder(kind).cost * 100);
                 w.set_active_player(actor);
                 let c = w.state().cities().get(cities[0]).unwrap();
                 assert!(c.queue.is_empty());
@@ -787,8 +785,7 @@ fn check_opening(cards: Option<&Value>) {
                     .unwrap()
                     .kind;
                 order(&mut w, id, ProductionItem::Wonder { kind, plot: site });
-                let rt = SimRuntime::rebuild(w.state());
-                economy::credit_production(r, &mut w, &rt, id, r.wonder(kind).cost * 100);
+                economy::credit_production(r, &mut w, id, r.wonder(kind).cost * 100);
                 w.set_active_player(actor);
                 let c = w.state().cities().get(cities[0]).unwrap();
                 if cards.is_none() {
@@ -909,7 +906,7 @@ fn check_opening(cards: Option<&Value>) {
                 let rt = SimRuntime::rebuild(w.state());
                 gp::actions::prepare(i, r, w.state(), &rt, actor, unit)
                     .unwrap()
-                    .apply(r, i, &mut w, &rt, actor, &mut Vec::new());
+                    .apply(r, i, &mut w, actor, &mut Vec::new());
                 let p = w.state().players().get(actor).unwrap();
                 assert_eq!(
                     p.ages.quest_scores.points(EraQuest::Eureka),
@@ -946,7 +943,7 @@ fn check_opening(cards: Option<&Value>) {
     );
 }
 
-fn refresh_builder(w: &mut c6_state::WorldMut<'_>, plot: PlotId) -> UnitId {
+fn refresh_builder(w: &mut crate::WorldMut<'_>, plot: PlotId) -> UnitId {
     let (r, i) = stock_rules();
     let (id, u) = w
         .state()

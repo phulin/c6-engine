@@ -81,8 +81,8 @@ fn camp_needs_game_and_its_upgrade_yields_require_an_active_improvement() {
     )
     .unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let yields = |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), plot(3), Some(A));
     assert_eq!(yields(&w), Yields::whole(1, 1, 2, 0, 0, 0));
     let mut p = w.player_mut(A).unwrap();

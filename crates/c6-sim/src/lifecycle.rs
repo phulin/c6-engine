@@ -7,13 +7,12 @@ mod structures;
 pub use settlement::observed_found_site;
 pub(crate) use structures::move_capital;
 
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::economy;
 use c6_core::{CityId, DistrictId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, StockIds};
-use c6_state::{
-    CitizenFocus, City, District, GameState, PlayerKind, Victory, VictoryKind, WorldMut,
-};
+use c6_state::{CitizenFocus, City, District, GameState, PlayerKind, Victory, VictoryKind};
 
 pub const CITY_MIN_RANGE: u32 = 3;
 

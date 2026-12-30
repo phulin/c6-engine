@@ -2,25 +2,7 @@
 //! Continuing immediately and ending the activation voluntarily share
 //! a priority but have different known costs.
 use super::*;
-use c6_core::BitSet;
-
-#[derive(Clone, Copy)]
-pub(super) struct Mode<'a> {
-    pub owner: c6_core::PlayerId,
-    pub revealed: &'a BitSet,
-    pub rules: &'a CompiledRules,
-    pub state: &'a GameState,
-    pub runtime: &'a SimRuntime,
-    /// Continue into unexplored terrain.
-    pub beyond: bool,
-    pub known_only: bool,
-    pub patrol: bool,
-    pub explore: bool,
-    pub avoid_hostile: bool,
-    pub prefer_land: bool,
-}
-
-impl Mode<'_> {
+impl Projection<'_> {
     fn stacked(&self, mask: u8, p: PlotId) -> bool {
         let mut occupants = crate::movement::profile::Occupants::default();
         for u in self
@@ -30,8 +12,8 @@ impl Mode<'_> {
         {
             occupants.add(
                 self.rules.unit(u.kind),
-                u.owner == self.owner,
-                self.state.is_at_war(self.owner, u.owner),
+                u.owner == self.u.owner,
+                self.state.is_at_war(self.u.owner, u.owner),
                 false,
             );
         }
@@ -97,19 +79,23 @@ impl Queue {
     }
 }
 
-fn edge_score(q: &Query<'_>, mode: Mode<'_>, at: Arrival, cost: Mp) -> u32 {
+fn edge_score(q: &Query<'_>, mode: &Projection<'_>, at: Arrival, cost: Mp) -> u32 {
     let p = at.plot;
     let known = mode.revealed.contains(p.index());
     let tile = q.nav.tile(p);
-    let mut extras = if known || mode.explore { 2 } else { 3 };
+    let mut extras = if known || mode.policy.exploring() {
+        2
+    } else {
+        3
+    };
     if at.remaining.is_zero() {
         extras += 4;
         if known {
-            if mode.explore && !tile.hills() {
+            if mode.policy.exploring() && !tile.hills() {
                 extras += 300;
             }
             // PathCost checks ownership, even inside allied territory.
-            if q.nav.owner(p) != Some(mode.owner) {
+            if q.nav.owner(p) != Some(mode.u.owner) {
                 extras += 3;
             }
             // GetFriendlyUnitsOfTypeCount ignores sight. A peaceful warrior
@@ -123,7 +109,7 @@ fn edge_score(q: &Query<'_>, mode: Mode<'_>, at: Arrival, cost: Mp) -> u32 {
             }
         }
     }
-    if mode.explore {
+    if mode.policy.exploring() {
         let unseen = q
             .geom
             .neighbors_raw(p)
@@ -142,7 +128,12 @@ fn add(cost: u32, extra: u32) -> u32 {
     cost.saturating_add(extra).min(i32::MAX as u32)
 }
 
-pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mode<'_>) -> bool {
+pub(super) fn walk(
+    q: &Query<'_>,
+    s: &mut PathScratch,
+    origin: Arrival,
+    mode: &Projection<'_>,
+) -> bool {
     s.reset(q.geom.plot_count(), None, Mp::ZERO);
     let queue = &mut s.ordered;
     queue.nodes.clear();
@@ -183,7 +174,7 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
         // A voluntary stop has no children in a one-turn scout flood.
         // It still participates in the open-list ordering of equal costs.
         // PlotsOnly publishes each position once, at the full node.
-        if planning && mode.explore && node.known != node.total {
+        if planning && mode.policy.exploring() && node.known != node.total {
             continue;
         }
         let p = node.at.plot;
@@ -222,14 +213,16 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
         }
         // Flags 0x115 and 0x9001 reject expansion *from* an unrevealed
         // position. The position itself still participates in the list.
-        if mode.known_only && !mode.revealed.contains(p.index()) {
+        if mode.policy.known_only() && !mode.revealed.contains(p.index()) {
             continue;
         }
         let controlled = planning
             && node.parent != NONE
             && q.nav.in_control_zone(&q.profile, p, origin.embarked);
         let from = q.nav.tile(p);
-        if node.parent != NONE && from.no_transit() || mode.avoid_hostile && q.nav.hostile(p) {
+        if node.parent != NONE && from.no_transit()
+            || mode.policy.exploration == Exploration::AvoidHostile && q.nav.hostile(p)
+        {
             continue;
         }
         for (dir, to) in q
@@ -246,7 +239,7 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
             let known = mode.revealed.contains(to.index());
             // AddReachablePosition checks placement even at the frontier.
             // Preserve the observed occupancy and control masks.
-            let tile = if mode.patrol && !known {
+            let tile = if mode.policy == MovementPolicy::PATROL && !known {
                 q.nav.beyond(to)
             } else {
                 q.nav.tile(to)
@@ -278,7 +271,7 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                 continue;
             }
             let mut water_stop = false;
-            if mode.beyond && dir < 6 {
+            if mode.policy.knowledge != Knowledge::Observed && dir < 6 {
                 // CalculateMovementPoints prices the real board if either
                 // end is explored. Deeper steps retain the domain of the
                 // first one (Standard 17434, 30016 and 32891).
@@ -374,7 +367,9 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                         );
                     }
                     *slot = (s.generation, queue.push(child));
-                    if (!planning || mode.explore) && !at.remaining.is_zero() && Some(to) != q.goal
+                    if (!planning || mode.policy.exploring())
+                        && !at.remaining.is_zero()
+                        && Some(to) != q.goal
                     {
                         let mut partial = child;
                         partial.known = add(known, at.remaining.q8().saturating_mul(1000));

@@ -6,11 +6,9 @@ use c6_state::{
 
 fn industrial(w: &mut WorldMut<'_>, city: CityId) {
     let (r, ids) = stock_rules();
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         w,
-        &rt,
         city,
         District {
             kind: ids.industrial_zone,
@@ -91,8 +89,7 @@ fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
                 .kind,
         );
         p.strategic_stock_mut()[ids.oil.index()] = 4;
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, city, Train(ids.infantry));
+        economy::complete_item(r, w, city, Train(ids.infantry));
         for _ in 0..4 {
             economy::power::settle(r, w, A);
         }
@@ -154,8 +151,8 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for actor in [A, B, C, PlayerId::new(3)] {
         let settler = *w
             .state()
@@ -215,8 +212,7 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
             turn: Consumption::default(),
         });
     });
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(
         A,

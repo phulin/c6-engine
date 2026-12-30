@@ -16,8 +16,8 @@ fn first_tourist_prefers_gardens_before_pyramids_until_their_record_falls_behind
         .find(|w| w.key == "hanging_gardens")
         .unwrap()
         .kind;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.complete_wonder(i.pyramids, city, first);
     w.complete_wonder(gardens, city, second);
     w.set_met(ROME, CHINA);
@@ -46,8 +46,8 @@ fn heritage_skips_suppressed_objects_before_counting_duplicate_artist_tourism_on
     let (r, _) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     writer(&mut w, city);
     let plot = theater(&mut w, city);
     let museum = r
@@ -130,14 +130,13 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
     let building = |key| r.buildings.iter().find(|b| b.key == key).unwrap();
     let pool = building("aquatics_center");
     let wheel = building("ferris_wheel");
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for p in [first, port, second, abandoned] {
         w.set_terrain(p, Terrain::Coast, false);
     }
     let district = |w: &mut WorldMut<'_>, kind, plot| {
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, city, ProductionItem::District { kind, plot });
+        economy::complete_item(r, w, city, ProductionItem::District { kind, plot });
     };
     let start = |w: &mut WorldMut<'_>, kind, plot| {
         w.place_wonder_site(WonderSite {
@@ -175,7 +174,7 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
         .campus_tourism = 2;
     w.player_mut(CHINA).unwrap().cumulative_tourism_mut()[0] = 390;
     let mut s = checkpoint(w.state()).snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let history = |s: &GameState, owner| {
         s.players()
             .get(owner)
@@ -207,7 +206,7 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
     w.remove_district(d);
     assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 8);
     let mut s = checkpoint(w.state()).snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     lifecycle::ownership::transfer(r, &mut w, city, ROME, 100);
     assert!(w.state().board().wonder_site(abandoned).is_none());
     let center = w.state().cities().get(city).unwrap().plot;

@@ -8,8 +8,8 @@ use c6_state::PlayerKind;
 fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = PlotId::new(16 * 44 + 32);
     let settler = spawn_unit(r, &mut w, ROME, i.settler, site, None);
     let city = lifecycle::apply_found_city(r, i, &mut w, ROME, settler, site, String::new());
@@ -72,11 +72,9 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
         .unwrap();
     spawn_unit(r, &mut w, CHINA, i.missionary, first, None);
     w.claim_plot_for_city(city, fort);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.encampment,
@@ -153,10 +151,10 @@ fn occupied_outpost_breaks_away_then_rejects_or_rejoins_the_founder() {
     // ring as Rome. Its claimant is registered before the larger one.
     assert_eq!(c.identity.accumulated, [(CHINA, 128), (ROME, 1792)]);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     // Resume just before the next two activations. Earlier Chinese
     // pressure offsets two turns of Rome's current advantage.
-    s.world_mut(&mut log).edit_city(city, |c| {
+    s.world_mut(&mut context).edit_city(city, |c| {
         c.loyalty = 1;
         c.identity.accumulated[0].1 += 2 * (1792 - 128);
     });
@@ -207,8 +205,8 @@ fn occupied_outpost_breaks_away_then_rejects_or_rejoins_the_founder() {
 // military return from independence prompts even the founder to decide.
 fn recapture(mut s: GameState, city: CityId, free: PlayerId, defenders: &[UnitId]) {
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     assert_eq!(w.state().active_player(), ROME);
     let plot = w.state().cities().get(city).unwrap().plot;
     let b = w.state().board();
@@ -245,8 +243,8 @@ fn independence_drops_the_conquest_charge_and_invalidates_the_disputed_plot() {
     use c6_state::congress::{Emergency, EmergencyKey, EmergencyKind, Entrant, Stage};
     let (sim, city, _, _) = occupation();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_city(city, |c| c.occupation_grievances = vec![(ROME, 75)]);
     let mut sim = ready(s);
     end(&mut sim);
@@ -255,7 +253,7 @@ fn independence_drops_the_conquest_charge_and_invalidates_the_disputed_plot() {
     }
     end(&mut sim);
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(
         w.state().players().get(c.owner).unwrap().kind,
@@ -300,8 +298,8 @@ fn rebellion_copies_walls_after_rebuilding_the_pillaged_encampment() {
     let (r, i) = stock_rules();
     let mut s = sim.snapshot();
     let fort = s.cities().get(city).unwrap().districts[1];
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     economy::create_building(r, &mut w, city, i.ancient_walls);
     w.edit_city(city, |c| c.outer_hp = 0);
     w.edit_district(fort, |d| {

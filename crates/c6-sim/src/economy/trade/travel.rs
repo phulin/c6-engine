@@ -1,9 +1,10 @@
 //! A Trader advances once when dispatched and at each later deactivation.
 //! The era minimum is checked on returning home, even if the era changed en route.
 use super::path::Search;
+use crate::WorldMut;
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, TradeRouteId};
 use c6_rules::{CompiledRules, Era};
-use c6_state::{StandingOrder, TradeRoute, WorldMut};
+use c6_state::{StandingOrder, TradeRoute};
 
 fn minimum(speed: c6_rules::GameSpeed, era: Era) -> u32 {
     // XP2 adjusts the base and the era extension separately. On Quick,

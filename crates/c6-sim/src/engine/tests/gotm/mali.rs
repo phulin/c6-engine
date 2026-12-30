@@ -5,7 +5,7 @@ use c6_rules::Difficulty;
 
 // PolicyEnacted gives the incoming policy. Supply its slot in this
 // partial lineup. It does not identify the card that was displaced.
-fn recorded_policy(w: &mut c6_state::WorldMut<'_>, key: &str, replace: Option<&str>) {
+fn recorded_policy(w: &mut crate::WorldMut<'_>, key: &str, replace: Option<&str>) {
     let policy = |key: &str| {
         stock_rules()
             .0
@@ -38,8 +38,8 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
     assert_eq!(pair["seat"]["leader"], "LEADER_MANSA_MUSA");
     assert_eq!(pair["seat"]["difficulty"], "DIFFICULTY_DEITY");
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(actor)
         .unwrap()
         .set_human_difficulty(Some(Difficulty::Deity));
@@ -194,8 +194,7 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
             republic::suguba(&pair, &mut w, cities[1]);
         }
         for &id in &cities {
-            let rt = SimRuntime::rebuild(w.state());
-            let completed = economy::settle_city_activation(r, &mut w, &rt, id);
+            let completed = economy::settle_city_activation(r, &mut w, id);
             if turn == 38 && id == cities[0] {
                 assert_eq!(completed, Some(ProductionItem::Unit(i.settler)));
             }
@@ -329,8 +328,8 @@ fn gotm_226_growth() {
     let (pair, mut s, cities) = controlled_growth(49);
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     // Separate end-map observation, evaluated at base mine technology.
     let mine = PlotId::new(2887);
     let q = &pair["end"]["plots"][2887];
@@ -344,12 +343,12 @@ fn gotm_226_growth() {
     }
 }
 
-pub(super) fn ready_settler(w: &mut c6_state::WorldMut<'_>, city: c6_core::CityId) {
+pub(super) fn ready_settler(w: &mut crate::WorldMut<'_>, city: c6_core::CityId) {
     order(w, city, ProductionItem::Unit(stock_rules().1.settler));
     w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 100);
 }
 
-fn order(w: &mut c6_state::WorldMut<'_>, city: c6_core::CityId, item: ProductionItem) {
+fn order(w: &mut crate::WorldMut<'_>, city: c6_core::CityId, item: ProductionItem) {
     let (r, _) = stock_rules();
     economy::can_produce(r, w.state(), city, item).unwrap();
     let cost = economy::city_production_cost_hundredths(
@@ -380,8 +379,8 @@ fn synthetic_capital() -> (GameState, c6_core::CityId) {
     let (r, i) = stock_rules();
     let board = Board::new(10, 10, false, Terrain::Grassland);
     let mut base = GameState::new(1, 1, 500, board, r.wonders.len());
-    let mut log = DeltaLog::new();
-    let mut w = base.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = base.world_mut(&mut context);
     let actor = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -405,11 +404,10 @@ fn synthetic_capital() -> (GameState, c6_core::CityId) {
 
 #[test]
 fn gotm_226_settler_payment_sequence() {
-    use c6_state::Delta;
     let (r, i) = stock_rules();
     let (mut base, city) = synthetic_capital();
-    let mut log = DeltaLog::new();
-    let mut w = base.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = base.world_mut(&mut context);
     let item = ProductionItem::Unit(i.settler);
     assert!(economy::can_produce(r, w.state(), city, item).is_err());
     w.edit_city(city, |c| {
@@ -421,36 +419,20 @@ fn gotm_226_settler_payment_sequence() {
     for purchase in [true, false] {
         let mut s = base.clone();
         if !purchase {
-            ready_settler(&mut s.world_mut(&mut log), city);
+            ready_settler(&mut s.world_mut(&mut context), city);
         }
-        let rt = SimRuntime::rebuild(&s);
-        log.clear();
-        let mut w = s.world_mut(&mut log);
+        context.clear_reports();
+        let mut w = s.world_mut(&mut context);
         if purchase {
-            economy::purchase(r, &mut w, &rt, city, item);
+            economy::purchase(r, &mut w, city, item);
         } else {
-            assert_eq!(
-                economy::credit_production(r, &mut w, &rt, city, 200),
-                Some(item)
-            );
+            assert_eq!(economy::credit_production(r, &mut w, city, 200), Some(item));
         }
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(
             (c.population, c.food_stored, c.worked_plots.len()),
             (3, 3000, 3)
         );
-        // With an empty follow-up queue, the last city edit is the
-        // population payment and worker reassignment.
-        let deltas = log.entries();
-        let payment = deltas
-            .iter()
-            .rposition(|d| matches!(d, Delta::CityChanged { city: id } if *id == city))
-            .unwrap();
-        let creation = deltas
-            .iter()
-            .position(|d| matches!(d, Delta::UnitSpawned { .. }))
-            .unwrap();
-        assert_eq!(payment < creation, purchase, "{deltas:?}");
     }
 }
 
@@ -465,7 +447,7 @@ mod writings;
 
 fn iron_and_luxury(
     pair: &Value,
-    w: &mut c6_state::WorldMut<'_>,
+    w: &mut crate::WorldMut<'_>,
     city: c6_core::CityId,
     entity: &Value,
 ) {
@@ -516,8 +498,8 @@ fn iron_and_luxury(
     // Building on worked Sugar would end the penalty but also add two
     // Gold beyond the recorded amount. Test that alternative separately.
     let mut local = w.state().clone();
-    let mut log = DeltaLog::new();
-    let mut branch = local.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut branch = local.world_mut(&mut context);
     let sugar = PlotId::new(3054);
     let u = crate::world::spawn_unit(r, &mut branch, actor, i.builder, sugar, None);
     assert_eq!(

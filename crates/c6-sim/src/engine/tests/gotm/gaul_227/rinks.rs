@@ -24,8 +24,8 @@ fn gotm_227_canadian_rinks() {
     assert_eq!(damaged["im"], "IMPROVEMENT_ICE_HOCKEY_RINK");
     assert_eq!(damaged["p"], true);
     let mut s = load_map(&pair, "end", Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let canada = PlayerId::new(6);
     w.player_mut(canada)
         .unwrap()
@@ -101,8 +101,8 @@ fn rink_limits_damage_and_stadium_adjacency() {
         Board::new(9, 9, false, Terrain::Snow),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let id = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),

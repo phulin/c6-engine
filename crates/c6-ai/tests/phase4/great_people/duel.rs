@@ -50,7 +50,12 @@ fn classical_republic_carry_survives_restore_prices_and_both_payment_methods() {
             .movement
             .is_zero()
     );
-    settle_great_people(r, i, &mut state.world_mut(&mut DeltaLog::new()), A);
+    settle_great_people(
+        r,
+        i,
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        A,
+    );
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     assert!(choice(&sim, A, G::Scientist).unwrap().claimed_by_you);
     perform(&mut sim, A, Recruit(offer.person));
@@ -93,11 +98,9 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
                 .unwrap()
                 .set_city_state(Some(CityState::Bologna));
             w.add_envoys(A, C, 3);
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind: i.campus,
@@ -121,8 +124,7 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
                 .find(|d| d.key == "campus_research_grants")
                 .unwrap()
                 .kind;
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, w, &rt, city, ProductionItem::Project(project));
+            economy::complete_item(r, w, city, ProductionItem::Project(project));
             assert_eq!(w.state().players().get(A).unwrap().gp_earned[SCI], 1574);
             let mut p = w.player_mut(A).unwrap();
             p.set_government(i.chiefdom);
@@ -152,8 +154,7 @@ fn unused_class_converts_last_turn_earnings_including_fraction_and_project() {
             .find(|d| d.key == "campus_research_grants")
             .unwrap()
             .kind;
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, city, ProductionItem::Project(project));
+        economy::complete_item(r, w, city, ProductionItem::Project(project));
         let mut ticks = 0;
         for _ in 0..20 {
             ticks += economy::treasury::income_with_production(r, i, w.state(), A, |_, _, _, _| {})

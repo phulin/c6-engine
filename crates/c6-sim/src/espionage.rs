@@ -16,11 +16,12 @@ pub use briefing::{
 mod sabotage;
 pub(crate) use sabotage::best_boost;
 mod scandal;
+use crate::WorldMut;
 use crate::{GameEvent, economy, modifiers, progression};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{Channel, CompiledRules, SpyEffect as Effect, StockIds, TargetKind};
 use c6_state::espionage::{Assignment, Mission, Spy, Station};
-use c6_state::{GameState, Player, PlayerKind, WorldMut};
+use c6_state::{GameState, Player, PlayerKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,17 +62,18 @@ use c6_state::espionage::{Escape, NoticeKind};
 pub(crate) fn survey(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &mut crate::SimRuntime,
+
     actor: PlayerId,
     activation: bool,
 ) {
+    let mut seen = std::mem::take(&mut world.systems_mut().scratch.spotted);
     let state = world.state();
     let Some(p) = state.players().get(actor) else {
         return;
     };
-    let mut seen = std::mem::take(&mut runtime.scratch.spotted);
+
     seen.clear();
-    seen.extend(runtime.visible_units(&p.visible).filter(|&id| {
+    seen.extend(world.systems().visible_units(&p.visible).filter(|&id| {
         state.units().get(id).is_some_and(|u| {
             let def = rules.unit(u.kind);
             def.formation != c6_rules::FormationClass::Civilian
@@ -80,7 +82,7 @@ pub(crate) fn survey(
         })
     }));
     world.observe_armies(actor, &seen, activation);
-    runtime.scratch.spotted = seen;
+    world.systems_mut().scratch.spotted = seen;
 }
 
 pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> usize {
@@ -245,7 +247,7 @@ fn mission_duration(
         return state.game_speed().adjust(16) as u32;
     }
     let mut ctx = modifiers::EvalContext::for_player(actor);
-    ctx.plot = agent
+    ctx.plot.id = agent
         .station
         .and_then(|station| state.cities().get(station.city))
         .map(|c| c.plot);
@@ -663,8 +665,7 @@ pub(crate) fn return_spies(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     events: &mut Vec<GameEvent>,
-) -> bool {
-    let mut changed = false;
+) {
     let turn = world.state().turn();
     world.expire_spy_sources(actor);
     let away = world
@@ -698,7 +699,6 @@ pub(crate) fn return_spies(
         if destination.is_some() && job.completes > turn {
             continue;
         }
-        changed = true;
         let Some(city) = destination else {
             let capital = world
                 .state()
@@ -738,7 +738,6 @@ pub(crate) fn return_spies(
             outcome: Outcome::Success,
         });
     }
-    changed
 }
 
 /// Pending operation handlers spend the restored movement in Update during

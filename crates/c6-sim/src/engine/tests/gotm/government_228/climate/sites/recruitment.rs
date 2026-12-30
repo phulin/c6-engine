@@ -11,8 +11,8 @@ fn gotm_228_recruitment_moments() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, i) = stock_rules();
     let mut s = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let rows = d["recruitment"].as_array().unwrap();
     let eras = [Ancient, Classical, Medieval, Renaissance, Industrial];
     let mut hosts = Vec::new();

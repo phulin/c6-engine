@@ -6,6 +6,7 @@ use crate::npc::tactics::{self, Targets};
 use crate::npc::{MinorSeat, NpcOperation};
 use c6_core::{PlotId, UnitId};
 use c6_rules::{DistrictRole, Domain};
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use c6_sim::{Command, MovementOrder, UnitOrder, movement::SpatialScratch};
 use c6_state::{PlayerKind, Unit};
 use c6_view::PlayerView;
@@ -273,7 +274,7 @@ impl Pass {
                 }));
             }
             if let Some(cmd) = q
-                .known_route(id, to, Some((danger, false)))
+                .ordered(id, to, MovePolicy::KNOWN_SAFE, Some(danger))
                 .and_then(|path| tactics::movement(v, u, path))
             {
                 return Some(cmd);

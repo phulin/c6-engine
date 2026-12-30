@@ -62,9 +62,9 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
             .has_tech(i.apprenticeship)
     );
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
-    complete_item(r, &mut w, sim.runtime(), city, item);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    complete_item(r, &mut w, city, item);
     assert_eq!(appeal(r, w.state(), plot(4)), before - 1);
     assert!(
         w.state()

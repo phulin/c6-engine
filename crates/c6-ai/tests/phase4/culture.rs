@@ -70,7 +70,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     );
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .pillage_building(venue, ids.amphitheater);
     assert_eq!(player_tourism_per_turn(r, &state, A), tourism + 4);
 }
@@ -126,7 +126,7 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
     let order = Command::Culture(CultureOrder::CreatePark { naturalist, north });
     let mut invalid = sim.snapshot();
     invalid
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .claim_plot_for_city(nearby, north);
     assert!(
         Simulator::from_snapshot(invalid)
@@ -202,7 +202,7 @@ fn destroying_the_first_park_does_not_reset_the_world_first_after_reload() {
     .unwrap();
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .remove_city(first)
         .unwrap();
     assert!(state.parks().is_empty());
@@ -245,8 +245,8 @@ fn mountie_spends_both_park_charges_and_stays_in_service() {
     for (x, left) in [(3, 1), (7, 0)] {
         if x == 7 {
             let mut s = sim.snapshot();
-            let mut log = DeltaLog::new();
-            let mut w = s.world_mut(&mut log);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = s.world_mut(&mut context);
             w.move_unit(unit, plot(7));
             w.edit_unit(unit, |u| {
                 u.movement = u.movement_start;

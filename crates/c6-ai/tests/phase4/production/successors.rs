@@ -68,8 +68,8 @@ fn active_queue_and_field_upgrades_traverse_all_unlocked_steps_and_retain_invest
     credit(&mut sim, city, 711);
     let mut state = sim.snapshot();
     {
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(ids.archery);
         p.insert_tech(ids.machinery);
@@ -99,7 +99,7 @@ fn an_invested_warrior_charges_for_the_replacement_once() {
     credit(&mut sim, city, 514);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .strategic_stock_mut()[ids.iron.index()] = 20;
@@ -151,7 +151,7 @@ fn a_replacement_finishing_on_first_credit_uses_the_original_overflow_limit() {
     credit(&mut sim, city, 1000);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .insert_tech(ids.archery);

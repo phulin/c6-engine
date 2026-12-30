@@ -24,8 +24,7 @@ fn unit(key: &str) -> UnitKind {
         .kind
 }
 fn build(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(stock_rules().0, w, &rt, city, item);
+    economy::complete_item(stock_rules().0, w, city, item);
 }
 
 #[test]
@@ -110,7 +109,7 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
     assert_eq!(sim.state().board().city_owner(plot(5)), Some(home));
     let mut baseline = sim.snapshot();
     baseline
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .set_leader(None);
@@ -125,7 +124,7 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
         .unwrap()
         .kind;
     doubled
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .active_policies_mut()
@@ -182,7 +181,7 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
     let aq = state.board().district(plot(4)).unwrap();
     let holy = state.board().district(plot(6)).unwrap();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_district(aq, |d| d.pillaged = true);
     assert_eq!(
         farm(sim.state()) - farm(&state),
@@ -196,7 +195,7 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
     );
     let before = farm(&state);
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_district(holy, |d| d.pillaged = true);
     assert_eq!(
         before - farm(&state),
@@ -246,17 +245,17 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
     let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(r, s, A);
     let base = tourism(&state);
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_city(city, |c| c.population = 20);
     assert_eq!(tourism(&state), base);
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .insert_tech(ids.flight);
     for (pop, extra) in [(9, 0), (10, 10), (19, 10), (20, 20)] {
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_city(city, |c| c.population = pop);
         assert_eq!(tourism(&state) - base, extra);
         let culture = sum_yields(
@@ -341,8 +340,7 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
     assert_eq!(
         economy::credit_production(
             r,
-            &mut state.world_mut(&mut DeltaLog::new()),
-            sim.runtime(),
+            &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
             home,
             71000
         ),
@@ -361,7 +359,9 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
             .civic_boosts
             .contains(ids.c_early_empire.index())
     );
-    state.world_mut(&mut DeltaLog::new()).transfer_city(home, B);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .transfer_city(home, B);
     assert_eq!(pop(&state, home), 2);
     assert_eq!(pop(&state, foreign), 1);
     assert_eq!(housing(&state, other), housing(sim.state(), other));

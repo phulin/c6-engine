@@ -1,13 +1,8 @@
-//! Derived runtime caches and reusable search buffers (`SimRuntime`).
-//!
-//! Completely external to `GameState` (never serialized), kept synchronized
-//! strictly via `WorldMut`'s `DeltaLog`. Cloning `GameState` never leaks
-//! runtime tracking state, and `verify_matches_rebuild` checks equivalence in O(N).
-
+//! Simulator-owned indexes and reusable search storage.
 use crate::movement::navigation::LiveMap;
 use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::{Delta, DeltaLog, DirtyMask, GameState};
+use c6_state::GameState;
 use std::sync::{Arc, OnceLock};
 
 /// Search storage is grown lazily, outside snapshots and the single-step hot path.
@@ -19,10 +14,9 @@ pub struct SearchScratch {
     /// Gameplay draws after each ordered spawn's sight and first contacts.
     #[cfg(feature = "native-replay")]
     pub spawn_draws: Vec<(UnitId, u32)>,
-    pub(crate) sight_changes: Vec<crate::visibility::units::Change>,
+
     pub(crate) spotted: Vec<UnitId>,
-    pub(crate) seen_changes: Vec<PlotId>,
-    map_changes: Vec<PlotId>,
+
     pub(crate) segment: Vec<crate::movement::StepPlan>,
     pub sight_buf: BitSet,
     pub(crate) detection_buf: BitSet,
@@ -37,10 +31,9 @@ impl SearchScratch {
             introductions: Default::default(),
             #[cfg(feature = "native-replay")]
             spawn_draws: Vec::new(),
-            sight_changes: Vec::new(),
+
             spotted: Vec::new(),
-            seen_changes: Vec::new(),
-            map_changes: Vec::new(),
+
             segment: Vec::new(),
             sight_buf: BitSet::new(plot_count),
             detection_buf: BitSet::new(plot_count),
@@ -50,17 +43,24 @@ impl SearchScratch {
 }
 
 /// Non-serializable derived indexes owned by `Simulator`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SimRuntime {
+    /// Reusable scenario contexts can be rebound to different snapshots.
+    scenario: bool,
+    pub(crate) output: c6_state::world_mut::Output,
+    pub(crate) rules: Option<Arc<CompiledRules>>,
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
     /// Shared by every player and by forks until one of them changes it.
-    /// Built by the first movement query, then updated with every sync.
+    /// Built by the first movement query, then updated on each plot edit.
     map: OnceLock<Arc<LiveMap>>,
     pub(crate) nav: crate::movement::navigation::Navigation,
     plot_count: usize,
-    /// Multiplicity of unobstructed sight paths by player and plot. Empty rows
-    /// are rebuilt lazily after snapshot loading or a structural change.
+    /// Last sight source for each unit, used to remove its old contribution.
     pub(crate) unit_sight: Vec<Option<crate::visibility::units::Source>>,
+    /// A hand-edited scenario may carry fog from an earlier position.
+    /// Its first sight change rebuilds that observer from the new state.
+    pub(crate) cold: BitMask64,
+    /// Multiplicity of unobstructed sight paths by player and plot.
     pub(crate) sight_paths: Vec<Vec<crate::visibility::SightCount>>,
     /// Doubly-linked intrusive list per plot for O(1) allocation-free unit spatial lookups.
     plot_unit_head: Vec<UnitId>,
@@ -73,15 +73,55 @@ pub struct SimRuntime {
 }
 
 impl SimRuntime {
+    pub fn reports(&self) -> &c6_state::Reports {
+        &self.output.reports
+    }
+    pub fn clear_reports(&mut self) {
+        self.output.clear();
+    }
+    /// Copy only occupancy for a hypothetical turn. Forecasts have their
+    /// own scratch and reports and never run discovery or contact effects.
+    pub(crate) fn projection(&self) -> Self {
+        Self {
+            plot_count: self.plot_count,
+            plot_unit_head: self.plot_unit_head.clone(),
+            plot_unit_tail: self.plot_unit_tail.clone(),
+            occupied: self.occupied.clone(),
+            unit_prev: self.unit_prev.clone(),
+            unit_next: self.unit_next.clone(),
+            scratch: SearchScratch::new(self.plot_count),
+            ..Self::default()
+        }
+    }
+    /// Build a scenario without running gameplay effects. The first world
+    /// borrow initializes the position index from the supplied state.
+    pub fn setup() -> Self {
+        Self {
+            scenario: true,
+            ..Self::default()
+        }
+    }
+    /// Attach the rules and reconstruct sight without running gameplay callbacks.
+    pub fn live(state: &GameState, rules: Arc<CompiledRules>) -> Self {
+        let mut rt = Self::rebuild(state);
+        crate::visibility::hydrate(&rules, state, &mut rt);
+        rt.rules = Some(rules);
+        rt
+    }
+    /// Build occupancy for queries on a single snapshot.
     pub fn rebuild(state: &GameState) -> Self {
         let plot_count = state.board().plot_count();
         let unit_slots = state.units().slot_count();
         let mut rt = Self {
+            scenario: false,
+            output: Default::default(),
+            rules: None,
             camp_map: None,
             map: OnceLock::new(),
             nav: Default::default(),
             plot_count,
             unit_sight: Vec::new(),
+            cold: BitMask64::EMPTY,
             sight_paths: vec![Vec::new(); state.players().slot_count()],
             plot_unit_head: vec![UnitId::NONE; plot_count],
             plot_unit_tail: vec![UnitId::NONE; plot_count],
@@ -91,6 +131,9 @@ impl SimRuntime {
             scratch: SearchScratch::new(plot_count),
         };
         for (id, unit) in state.units().iter() {
+            if !unit.plot.is_some() {
+                continue;
+            }
             // Only the cold rebuild can encounter a stack out of order.
             // Search this plot alone, keeping incremental appends O(1).
             let mut prev = rt.plot_unit_tail[unit.plot.index()];
@@ -157,49 +200,6 @@ impl SimRuntime {
         self.unit_next[id.index()] = UnitId::NONE;
     }
 
-    /// Incrementally synchronize derived spatial indexes from `WorldMut`'s `DeltaLog`.
-    /// Idempotent: advances `deltas`'s spatial cursor so each delta is applied exactly once.
-    pub fn sync_spatial(
-        &mut self,
-        rules: &CompiledRules,
-        state: &GameState,
-        deltas: &mut DeltaLog,
-    ) {
-        let mut changed = std::mem::take(&mut self.scratch.map_changes);
-        changed.clear();
-        for &delta in deltas.take_unsynced_spatial() {
-            self.nav.invalidate(&delta);
-            changed.extend(LiveMap::affected(&delta));
-            match delta {
-                Delta::FullRebuild => {
-                    *self = Self::rebuild(state);
-                    return;
-                }
-                Delta::UnitSpawned { id, plot, .. } => {
-                    self.link_unit(id, plot);
-                }
-                Delta::UnitMoved { id, from, to, .. } => {
-                    self.unlink_unit(id, from);
-                    self.link_unit(id, to);
-                }
-                Delta::UnitRemoved { id, plot, .. } => {
-                    self.unlink_unit(id, plot);
-                }
-                _ => {}
-            }
-        }
-        // The state already holds the outcome of the entire batch.
-        if let Some(map) = self.map.get_mut() {
-            changed.sort_unstable();
-            changed.dedup();
-            changed.retain(|&p| map.stale(rules, state, p));
-            if !changed.is_empty() {
-                Arc::make_mut(map).refresh(rules, state, &changed);
-            }
-        }
-        self.scratch.map_changes = changed;
-    }
-
     /// Terrain, sites and portals as they stand, for every player.
     pub(crate) fn live_map(&self, rules: &CompiledRules, state: &GameState) -> &LiveMap {
         self.map
@@ -264,143 +264,156 @@ impl SimRuntime {
         }
         Ok(())
     }
-
-    /// Collect a 64-bit mask of players whose visibility needs refresh from a batch of deltas.
-    /// Zero heap allocations.
-    pub fn dirty_visibility_mask(
-        &self,
-        state: &GameState,
-        deltas: &DeltaLog,
-    ) -> c6_core::BitMask64 {
-        let (paths, memory) = self.sight_updates(state, deltas);
-        BitMask64(paths.0 | memory.0)
+}
+/// Immutable paired view. Construction stays with the simulation so a query
+/// cannot accidentally mix indexes from two different forks.
+#[derive(Clone, Copy)]
+pub struct World<'a> {
+    pub(crate) rules: &'a CompiledRules,
+    pub(crate) state: &'a GameState,
+    pub(crate) runtime: &'a SimRuntime,
+}
+impl<'a> World<'a> {
+    pub fn rules(self) -> &'a CompiledRules {
+        self.rules
     }
-
-    /// Only changes to sight sources and obstructions need path updates.
-    /// A change to ownership or infrastructure also updates the memory of
-    /// stationary observers who can see the affected tile.
-    pub(crate) fn sight_updates(
-        &self,
-        state: &GameState,
-        deltas: &DeltaLog,
-    ) -> (BitMask64, BitMask64) {
-        self.sight_updates_with_rules(c6_rules::stock_rules().0, state, deltas)
+    pub fn state(self) -> &'a GameState {
+        self.state
     }
+    pub fn runtime(self) -> &'a SimRuntime {
+        self.runtime
+    }
+    pub fn units_at(self, plot: PlotId) -> impl Iterator<Item = UnitId> + 'a {
+        self.runtime.units_at(plot)
+    }
+}
+impl std::ops::Deref for World<'_> {
+    type Target = GameState;
+    fn deref(&self) -> &GameState {
+        self.state
+    }
+}
 
-    pub(crate) fn sight_updates_with_rules(
-        &self,
-        rules: &CompiledRules,
-        state: &GameState,
-        deltas: &DeltaLog,
-    ) -> (BitMask64, BitMask64) {
-        if !deltas.dirty().has(DirtyMask::VISIBILITY) {
-            return (BitMask64::EMPTY, BitMask64::EMPTY);
+use crate::{WorldMut, visibility};
+use c6_state::reports::{AllianceSight, SightDistrict, SightTerrain};
+
+impl c6_state::WorldSystems for SimRuntime {
+    fn attach(&mut self, state: &GameState) {
+        if self.scenario || self.plot_count == 0 {
+            // Detached scenario builders can be reused between snapshots.
+            let output = std::mem::take(&mut self.output);
+            *self = Self::rebuild(state);
+            self.output = output;
+            self.scenario = true;
         }
-        let mut memory = BitMask64::EMPTY;
-        let mut all = false;
-        let mut mask = c6_core::BitMask64::EMPTY;
-        for &d in deltas.pending_sight() {
-            match d {
-                Delta::PlotChanged { plot } | Delta::DistrictChanged { plot, .. } => {
-                    for (id, player) in state.players().iter() {
-                        if player.alive && player.visible.contains(plot.index()) {
-                            if self
-                                .sight_paths
-                                .get(id.index())
-                                .is_none_or(|paths| paths.len() != self.plot_count)
-                            {
-                                mask.insert(id.index());
-                            } else {
-                                memory.insert(id.index());
-                            }
-                        }
-                    }
-                }
-                Delta::SightOriginChanged { plot, .. } => {
-                    // District height can change the eye of a unit, patrol or
-                    // spy, but never an intervening blocker. Every existing
-                    // source sees its origin. New sources carry their own delta.
-                    for (id, p) in state.players().iter() {
-                        if p.alive
-                            && (p.visible.contains(plot.index())
-                                || self
-                                    .sight_paths
-                                    .get(id.index())
-                                    .is_none_or(|row| row.len() != self.plot_count))
-                        {
-                            mask.insert(id.index());
-                        }
-                    }
-                }
-                Delta::FullRebuild | Delta::SightGeometryChanged { .. } => {
-                    all = true;
-                    break;
-                }
-                Delta::SharedSightChanged { viewer, .. } => {
-                    mask.insert(viewer.index());
-                }
-                Delta::UnitSpawned { owner, .. }
-                | Delta::UnitMoved { owner, .. }
-                | Delta::UnitRemoved { owner, .. }
-                | Delta::CityFounded { owner, .. }
-                | Delta::CityRemoved { owner, .. }
-                | Delta::CityTerritoryChanged { owner, .. }
-                | Delta::CityBuildingsChanged { owner, .. }
-                | Delta::PlotSightChanged { owner, .. }
-                | Delta::SpyPlaced { owner, .. }
-                | Delta::SightChanged { owner }
-                | Delta::EspionageChanged { player: owner } => {
-                    if owner.is_some() {
-                        mask.insert(owner.index());
-                    }
-                }
-                Delta::PlayerResearchChanged { player } => {
-                    mask.insert(player.index());
-                    for (id, p) in state.players().iter() {
-                        if p.alive
-                            && p.kind == c6_state::PlayerKind::CityState
-                            && state.suzerain(id) == Some(player)
-                        {
-                            mask.insert(id.index());
-                        }
-                    }
-                }
-                Delta::CityOwnerChanged {
-                    old_owner,
-                    new_owner,
-                    ..
-                } => {
-                    mask.insert(old_owner.index());
-                    mask.insert(new_owner.index());
-                }
-                Delta::DiplomacyChanged { a, b } => {
-                    // An envoy tie can revoke vision from a third player.
-                    if [a, b].iter().any(|&id| {
-                        state
-                            .players()
-                            .get(id)
-                            .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
-                    }) {
-                        all = true;
-                        break;
-                    }
-                    mask.insert(a.index());
-                    mask.insert(b.index());
-                }
-                _ => {}
+    }
+    fn invalidate_navigation(&mut self) {
+        self.nav.reset();
+    }
+    fn output(&mut self) -> &mut c6_state::world_mut::Output {
+        &mut self.output
+    }
+    fn placed(w: &mut WorldMut, id: UnitId, from: Option<PlotId>, to: PlotId, scout: bool) {
+        let rt = w.systems_mut();
+        rt.nav.reset();
+        if let Some(old) = from.filter(|p| p.is_some()) {
+            rt.unlink_unit(id, old);
+        }
+        rt.link_unit(id, to);
+        let Some(r) = rt.rules.clone() else { return };
+        let u = *w.unit(id);
+        crate::engine::arrivals::arrive(&r, w, Some((id, u.owner)), from, to);
+        visibility::units::unit(&r, w, u, from.is_some_and(|p| p.is_some()), true, scout);
+    }
+    fn removed(w: &mut WorldMut, u: c6_state::Unit) {
+        let rt = w.systems_mut();
+        rt.nav.reset();
+        if u.plot.is_none() {
+            return;
+        }
+        rt.unlink_unit(u.id, u.plot);
+        let Some(r) = rt.rules.clone() else { return };
+        crate::movement::zoc::release_after_removal(&r, w, u.kind, u.plot);
+        visibility::units::unit(&r, w, u, true, false, false);
+    }
+    fn spy(
+        w: &mut WorldMut,
+        owner: PlayerId,
+        index: u16,
+        from: Option<PlotId>,
+        to: Option<PlotId>,
+    ) {
+        let Some(r) = w.systems().rules.clone() else {
+            return;
+        };
+        if let Some(plot) = to {
+            crate::engine::arrivals::arrive(&r, w, None, from, plot);
+        }
+        visibility::units::spy(&r, w, owner, index, from, to);
+    }
+    fn terrain(w: &mut WorldMut, plot: PlotId, before: SightTerrain) {
+        if let Some(r) = w.systems().rules.clone() {
+            visibility::units::geometry::preserve(&r, w, plot, Some(before), None);
+        }
+    }
+    fn district(w: &mut WorldMut, plot: PlotId, before: Option<SightDistrict>) {
+        if let Some(r) = w.systems().rules.clone() {
+            visibility::units::geometry::preserve(&r, w, plot, None, before);
+        }
+    }
+    fn share(w: &mut WorldMut, donor: PlayerId, viewer: PlayerId, added: bool, blocker: bool) {
+        if let Some(r) = w.systems().rules.clone() {
+            visibility::units::share(&r, w, donor, viewer, added, blocker);
+        }
+    }
+    fn alliance(
+        w: &mut WorldMut,
+        donor: PlayerId,
+        viewer: PlayerId,
+        before: AllianceSight,
+        after: AllianceSight,
+        blocker: bool,
+    ) {
+        let Some(r) = w.systems().rules.clone() else {
+            return;
+        };
+        let enabled = || visibility::alliance_trait(&r, w.state(), donor, viewer);
+        let added = after.resolve(enabled);
+        if added != before.resolve(enabled) {
+            Self::share(w, donor, viewer, added, blocker);
+        }
+    }
+    fn ring(w: &mut WorldMut, plot: PlotId, owner: PlayerId, added: bool) {
+        if let Some(r) = w.systems().rules.clone() {
+            visibility::units::ring(&r, w, plot, owner, added);
+        }
+    }
+    fn roster(w: &mut WorldMut) {
+        if let Some(r) = w.systems().rules.clone() {
+            visibility::refresh_all(&r, w);
+        }
+    }
+    fn sight(w: &mut WorldMut, owner: PlayerId) {
+        if let Some(r) = w.systems().rules.clone() {
+            let mask = visibility::recipients(&r, w.state(), BitMask64::bit(owner.index()));
+            visibility::refresh_changed(&r, w, mask, BitMask64::EMPTY);
+        }
+    }
+    fn plot(w: &mut WorldMut, plot: PlotId) {
+        let (s, rt) = w.split();
+        rt.nav.reset();
+        let Some(r) = rt.rules.clone() else { return };
+        if let Some(map) = rt.map.get_mut()
+            && map.stale(&r, s, plot)
+        {
+            Arc::make_mut(map).refresh(&r, s, &[plot]);
+        }
+        let mut viewers = BitMask64::EMPTY;
+        for (pid, p) in s.players().iter() {
+            if p.alive && p.visible.contains(plot.index()) {
+                viewers.insert(pid.index());
             }
         }
-        if all {
-            mask = c6_core::BitMask64::EMPTY;
-            for (id, p) in state.players().iter() {
-                if p.alive {
-                    mask.insert(id.index());
-                }
-            }
-        }
-        let paths = crate::visibility::recipients(rules, state, mask);
-        // Incremental sight changes only snapshot newly visible plots.
-        // The same observer can also need a still-visible road or district.
-        (paths, memory)
+        visibility::refresh_memory(&r, w, viewers, &[plot]);
     }
 }

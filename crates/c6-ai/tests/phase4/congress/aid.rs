@@ -32,8 +32,8 @@ pub(super) fn branch(
 ) -> Simulator {
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_active_player(id);
     setup(&mut w);
     Simulator::from_snapshot(state).with_runtime_verification(true)
@@ -233,7 +233,7 @@ fn send_aid_projects_require_activation_and_accepted_gifts_credit_remaining_turn
     let previous = sim.state().players().get(B).unwrap().gold;
     let sim = branch(&sim, C, |w| {
         assert_eq!(
-            economy::credit_production(sim.rules(), w, sim.runtime(), city, 20000),
+            economy::credit_production(sim.rules(), w, city, 20000),
             Some(item)
         )
     });
@@ -450,7 +450,7 @@ fn the_same_project_supplies_each_beneficiary_and_tied_top_donors_both_gain_poin
         .unwrap();
     let sim = branch(&sim, C, |w| {
         assert_eq!(
-            economy::credit_production(sim.rules(), w, sim.runtime(), city, 20000),
+            economy::credit_production(sim.rules(), w, city, 20000),
             Some(item)
         );
         for key in [KEY, other] {
@@ -542,10 +542,7 @@ fn overlapping_grants_preserve_aid_progress_until_the_final_request_ends() {
     sim.execute(C, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     let sim = branch(&sim, C, |w| {
-        assert_eq!(
-            economy::credit_production(sim.rules(), w, sim.runtime(), city, 1000),
-            None
-        );
+        assert_eq!(economy::credit_production(sim.rules(), w, city, 1000), None);
     });
     let sim = step(&sim, 62);
     assert!(sim.state().congress().emergency(KEY).unwrap().success);

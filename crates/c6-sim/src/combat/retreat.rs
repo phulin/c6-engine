@@ -1,18 +1,16 @@
 //! Forced retreat follows a surviving melee exchange. The reroll only
 //! happens when the straight destination exists and all three plots fail.
 use super::{AttackPlan, COMBAT_MAX_EXTRA_DAMAGE, CombatForecast, CombatTarget, compute_damage};
-use crate::{
-    SimRuntime,
-    movement::{capture, placement},
-};
+use crate::WorldMut;
+use crate::movement::{capture, placement};
 use c6_core::{EntityId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules};
-use c6_state::{Unit, WorldMut};
+use c6_state::Unit;
 
 pub(super) fn prepare(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
+
     plan: AttackPlan,
     exchange: &mut CombatForecast,
 ) -> Option<(UnitId, PlotId)> {
@@ -38,7 +36,7 @@ pub(super) fn prepare(
     if let Some(to) = placement::retreat(
         r,
         s,
-        rt,
+        w.systems(),
         d,
         [ring[away], ring[(away + 1) % 6], ring[(away + 5) % 6]],
     ) {
@@ -59,12 +57,12 @@ pub(super) fn prepare(
 pub(super) fn resolve(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
+
     plan: AttackPlan,
     defender: UnitId,
     to: PlotId,
 ) {
     placement::relocate(r, w, defender, to);
     placement::relocate(r, w, plan.attacker, plan.target_plot);
-    capture::clear(r, w, rt, plan.attacker, plan.target_plot);
+    capture::clear(r, w, plan.attacker, plan.target_plot);
 }

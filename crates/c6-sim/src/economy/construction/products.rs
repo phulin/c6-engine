@@ -1,5 +1,6 @@
 //! Economic::Manager chooses a new global Product definition, then prefers
 //! the origin city to the owner's remaining cities in slot order.
+use crate::WorldMut;
 use crate::progression::works::receiving_slots;
 use c6_core::{CityId, ResourceKind, UnitId};
 use c6_rules::{
@@ -7,7 +8,7 @@ use c6_rules::{
     works::{Collection, Product},
 };
 use c6_state::{
-    City, GameState, WorldMut,
+    City, GameState,
     works::{Slot, Venue, Work},
 };
 

@@ -47,7 +47,7 @@ pub(crate) fn improved_types(
     ctx: &super::EvalContext,
     class: Option<c6_rules::ResourceClass>,
 ) -> c6_core::BitMask64 {
-    let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) else {
+    let Some(city) = ctx.city.get(state) else {
         return c6_core::BitMask64::EMPTY;
     };
     let Some(owner) = state.players().get(city.owner) else {
@@ -84,7 +84,7 @@ pub(super) fn industry(
     let Some(mode) = &rules.industry else {
         return false;
     };
-    let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) else {
+    let Some(city) = ctx.city.get(state) else {
         return false;
     };
     let b = state.board();

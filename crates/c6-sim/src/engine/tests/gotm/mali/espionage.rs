@@ -18,8 +18,8 @@ fn gotm_226_pact_and_niani_operation_clocks() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mali = PlayerId::new(0);
     let babylon = PlayerId::new(1);
     let other = PlayerId::new(4);
@@ -164,8 +164,8 @@ fn gotm_226_grievances_at_declaration_and_interception() {
     )
     .unwrap();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [mali, babylon, france, norway, maya] = [0, 1, 2, 4, 6].map(PlayerId::new);
 
     // Declaration controls only. Carry the T79 charge forward to supply
@@ -221,7 +221,7 @@ fn gotm_226_grievances_at_declaration_and_interception() {
     // Supply detections directly. The last-answer map only preserves T209.
     // Do not place the earlier promise that generated the first two charges.
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_met(mali, norway);
     let mut events = Vec::new();
     let kind = PromiseKind::Espionage;

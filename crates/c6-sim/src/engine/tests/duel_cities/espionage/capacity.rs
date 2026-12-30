@@ -32,8 +32,7 @@ fn agency(w: &mut WorldMut<'_>, city: CityId) -> c6_core::BuildingKind {
         .unwrap();
     for item in [plaza, Building(building("gov_tall")), Building(agency)] {
         economy::can_produce(r, w.state(), city, item).unwrap();
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, city, item);
+        economy::complete_item(r, w, city, item);
     }
     assert_eq!(slots(w.state(), ROME), (1, 1));
     assert_eq!(agent(w.state(), ROME, 0).station.unwrap().city, city);
@@ -42,8 +41,7 @@ fn agency(w: &mut WorldMut<'_>, city: CityId) -> c6_core::BuildingKind {
         economy::gold_purchase_cost_hundredths(r, w.state(), city, Building(agency)),
         None
     );
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, w, &mut rt);
+    visibility::refresh_all(r, w);
     agency
 }
 
@@ -51,8 +49,8 @@ fn agency(w: &mut WorldMut<'_>, city: CityId) -> c6_core::BuildingKind {
 fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let home = capital(w.state(), ROME);
     let target = contact(&mut w, CHINA);
     assert_eq!(slots(w.state(), ROME), (0, 0));
@@ -75,7 +73,7 @@ fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service()
     assert_eq!(agent(caught.state(), ROME, 0).captured_by, Some(CHINA));
     assert!(caught.validate(ROME, &train(home)).is_err());
     let mut state = caught.snapshot();
-    state.world_mut(&mut log).set_active_player(CHINA);
+    state.world_mut(&mut context).set_active_player(CHINA);
     let mut jailer = loaded(&state);
     let release = Command::Espionage(Order::Release {
         owner: ROME,
@@ -103,14 +101,13 @@ fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service()
     );
     lost.execute(ROME, train(home)).unwrap();
     let mut state = lost.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.edit_city(home, |c| {
         assert_eq!(c.queue[0].cost, 30000);
         c.queue[0].progress = 29999;
     });
-    let rt = SimRuntime::rebuild(w.state());
     assert_eq!(
-        economy::settle_city_activation(r, &mut w, &rt, home),
+        economy::settle_city_activation(r, &mut w, home),
         Some(Unit(ids.spy))
     );
     let replaced = loaded(w.state());
@@ -122,8 +119,8 @@ fn agency_spy_in_transit_detained_returned_or_killed_before_diplomatic_service()
 fn competing_orders() -> (Simulator, CityId, CityId, c6_core::BuildingKind) {
     let (_, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let home = capital(w.state(), ROME);
     let other = sovereignty::found(&mut w, ROME);
     let agency = agency(&mut w, other);
@@ -156,14 +153,13 @@ fn competing_orders() -> (Simulator, CityId, CityId, c6_core::BuildingKind) {
 fn agency_loss_cancels_another_citys_commitment_and_repair_only_restores_capacity() {
     let (r, ids) = stock_rules();
     let (sim, home, other, agency) = competing_orders();
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.pillage_building(other, agency);
     assert_eq!(slots(w.state(), ROME), (1, 1));
     w.edit_city(home, |c| c.queue[0].progress = c.queue[0].cost - 1);
-    let rt = SimRuntime::rebuild(w.state());
-    assert_eq!(economy::settle_city_activation(r, &mut w, &rt, home), None);
+    assert_eq!(economy::settle_city_activation(r, &mut w, home), None);
     assert!(
         w.state()
             .cities()
@@ -172,7 +168,7 @@ fn agency_loss_cancels_another_citys_commitment_and_repair_only_restores_capacit
             .active_order()
             .is_none()
     );
-    economy::complete_item(r, &mut w, &rt, other, RepairBuilding(agency));
+    economy::complete_item(r, &mut w, other, RepairBuilding(agency));
     assert_eq!(slots(w.state(), ROME), (1, 2));
     economy::can_produce(r, w.state(), home, Unit(ids.spy)).unwrap();
     lifecycle::ownership::transfer(r, &mut w, other, CHINA, 100);
@@ -194,8 +190,8 @@ fn agency_loss_cancels_another_citys_commitment_and_repair_only_restores_capacit
 fn computers_and_four_civics_stack_without_creating_agents_or_granting_minor_slots() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let minor = PlayerId::new(3);
     for owner in [CHINA, minor] {
         w.player_mut(owner).unwrap().insert_tech(ids.computers);
@@ -214,13 +210,12 @@ fn computers_and_four_civics_stack_without_creating_agents_or_granting_minor_slo
 fn queued_replacement_is_rechecked_when_promoted_behind_another_citys_commitment() {
     let (r, ids) = stock_rules();
     let (sim, home, other, _) = competing_orders();
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     let mut state = loaded(sim.state()).snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.edit_city(other, |c| c.queue[0].progress = c.queue[0].cost - 1);
-    let rt = SimRuntime::rebuild(w.state());
     assert_eq!(
-        economy::settle_city_activation(r, &mut w, &rt, other),
+        economy::settle_city_activation(r, &mut w, other),
         Some(Unit(ids.warrior))
     );
     assert!(

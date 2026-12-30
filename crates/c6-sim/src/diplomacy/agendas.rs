@@ -1,5 +1,6 @@
 //! Directed requirements for assigned random agendas. Contact, structure
 //! changes and the Stats pass are separate signals in XP2.
+use crate::WorldMut;
 use crate::{economy, modifiers::YieldBatch};
 use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::modifier::opinion::AgendaLead::{self, High, Low};
@@ -7,7 +8,7 @@ use c6_rules::{
     CompiledRules, RandomAgenda,
     modifier::opinion::Opinion::{self, *},
 };
-use c6_state::{GameState, PlayerKind, WorldMut, diplomacy::OpinionScore};
+use c6_state::{GameState, PlayerKind, diplomacy::OpinionScore};
 
 /// PlayerYieldLead and PlayerHappinessLead take AsInt *before* abs.
 /// The two signed ratios floor independently when parsed as Q8.

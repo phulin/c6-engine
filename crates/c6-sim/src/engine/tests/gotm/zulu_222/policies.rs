@@ -14,8 +14,8 @@ fn enacted_cards_survive_expiry_and_are_counted_once() {
         Board::new(10, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [actor, other] = [0, 1].map(|_| {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -53,7 +53,7 @@ fn enacted_cards_survive_expiry_and_are_counted_once() {
     }
     let mut s: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(actor).unwrap();
     assert_eq!(p.policies_enacted(), 3);
     assert!(p.has_enacted_policy(i.urban_planning) && !p.has_policy(i.urban_planning));
@@ -89,8 +89,8 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     let data = read("C6_GOTM_222_RATINGS");
     let (r, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let former = PlayerId::new(4);
     let p = w.state().players().get(actor).unwrap();
@@ -111,7 +111,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     assert_eq!(start["used"], serde_json::json!({"chiefdom":0}));
     let saved = &data["policies"];
     let moments = read("C6_GOTM_222_MOMENTS");
-    let adopt = |w: &mut c6_state::WorldMut<'_>, tier: u8, turn: u32| {
+    let adopt = |w: &mut crate::WorldMut<'_>, tier: u8, turn: u32| {
         let key = saved["last"][usize::from(tier - 1)].as_str().unwrap();
         let gov = r.governments.iter().find(|g| g.key == key).unwrap();
         let prefix = format!("MOMENT_GOVERNMENT_ENACTED_TIER_{tier}_FIRST");
@@ -259,7 +259,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     )
     .unwrap();
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.edit_age(actor, |age| {
         age.age = Age::Heroic;
         age.dedications.insert(Dedication::ToArms as usize);
@@ -310,8 +310,8 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     );
     let training = |s: &GameState| {
         let mut ctx = crate::modifiers::EvalContext::for_city(actor, target.unwrap());
-        ctx.target_unit_kind = Some(def.kind);
-        ctx.production = Some(ProductionItem::Unit(def.kind));
+        ctx.unit.target = Some(def.kind);
+        ctx.city.production = Some(ProductionItem::Unit(def.kind));
         crate::modifiers::production_bonus_q8(r, s, c6_rules::Channel::UnitProductionPercent, &ctx)
     };
     let tank_index = usize::from(def.collection_index);
@@ -328,7 +328,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     );
     // Compare explicit re-enactment in a separate control. The policy
     // positions alone do not establish those effects after the transfer.
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(actor).unwrap();
     p.set_policy_slots(&[]);
     p.set_policy_slots(&cards);
@@ -348,7 +348,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
             .iter()
             .position(|&k| r.policy(k).key == key)
             .unwrap();
-        s.world_mut(&mut log)
+        s.world_mut(&mut context)
             .player_mut(actor)
             .unwrap()
             .remove_policy(index);
@@ -371,8 +371,8 @@ fn last_granted_military_slot_stays_open_on_a_full_rebuild() {
         Board::new(10, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let actor = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -455,7 +455,7 @@ fn gotm_222_recorded_chiefdom() {
 }
 
 pub(super) fn apply_enactments(
-    w: &mut c6_state::WorldMut<'_>,
+    w: &mut crate::WorldMut<'_>,
     actor: PlayerId,
     turn: u32,
     cards: &Value,
@@ -486,8 +486,8 @@ pub(super) fn apply_enactments(
             assert!(!p.has_policy(policy("corvee")));
             let city = p.cities[0];
             for (mut s, expected) in [(before, 3), (w.state().clone(), 5)] {
-                let mut log = DeltaLog::new();
-                let mut trial = s.world_mut(&mut log);
+                let mut context = crate::SimRuntime::setup();
+                let mut trial = s.world_mut(&mut context);
                 let id = economy::construction::grant_formation(
                     r,
                     &mut trial,
@@ -559,7 +559,7 @@ const CIVICS: [(u32, u16); 14] = [
     (97, 10),
 ];
 
-pub(super) fn discoveries(w: &mut c6_state::WorldMut<'_>, actor: PlayerId, turn: u32) {
+pub(super) fn discoveries(w: &mut crate::WorldMut<'_>, actor: PlayerId, turn: u32) {
     let (r, _) = stock_rules();
     if let Some(&(_, n)) = TECHS.iter().find(|&&(t, _)| t == turn) {
         let k = r
@@ -581,12 +581,7 @@ pub(super) fn discoveries(w: &mut c6_state::WorldMut<'_>, actor: PlayerId, turn:
     }
 }
 
-pub(super) fn caguana(
-    w: &mut c6_state::WorldMut<'_>,
-    actor: PlayerId,
-    league: bool,
-    opposition: u16,
-) {
+pub(super) fn caguana(w: &mut crate::WorldMut<'_>, actor: PlayerId, league: bool, opposition: u16) {
     let (r, i) = stock_rules();
     use c6_rules::CityState::*;
     let [_, _, _, _, _, minor] = [
@@ -640,8 +635,8 @@ fn caguana_first_envoy_reports_only_the_two_token_tie() {
         Board::new(10, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [actor, observer, ..] = [(); 6].map(|_| {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -684,7 +679,7 @@ fn caguana_first_envoy_reports_only_the_two_token_tie() {
     // The real maximum at T51 is unknown.
     for (rival, count) in [(0, 2), (1, 2), (2, 1), (3, 0)] {
         let mut case = s.clone();
-        caguana(&mut case.world_mut(&mut log), actor, true, rival);
+        caguana(&mut case.world_mut(&mut context), actor, true, rival);
         let intel = case.intelligence();
         let reports = intel
             .occurrences()
@@ -703,7 +698,7 @@ fn caguana_first_envoy_reports_only_the_two_token_tie() {
 
 #[test]
 fn occupied_slots_replace_in_order_and_release_the_previous_card() {
-    use c6_state::delta::GovernmentEvent::*;
+    use c6_state::reports::GovernmentEvent::*;
     let (r, i) = stock_rules();
     let mut s = GameState::new(
         1,
@@ -712,8 +707,8 @@ fn occupied_slots_replace_in_order_and_release_the_previous_card() {
         Board::new(10, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let actor = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),

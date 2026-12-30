@@ -1,8 +1,8 @@
 //! Check the income window between conquest and full citizen reassignment.
 use super::*;
+use crate::WorldMut;
 use crate::lifecycle::ownership::{self, CaptureDisposition};
 use c6_rules::{Age, Feature};
-use c6_state::WorldMut;
 
 #[test]
 fn gotm_218_capture_keeps_placement_jobs_until_city_activation() {
@@ -67,8 +67,8 @@ fn gotm_218_harbor_repair_before_starvation() {
 fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, i32) {
     let (r, ids) = stock_rules();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [a, b] = [PlayerId::new(0), PlayerId::new(1)];
     let p = PlotId::new;
     let resource = |key| r.resources.iter().find(|k| k.key == key).unwrap().kind;
@@ -203,11 +203,9 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
     } else {
         (ids.harbor, p(2796))
     };
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         c6_state::ProductionItem::District { kind, plot: site },
     );
@@ -220,9 +218,8 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
     }
     w.set_war(a, b, true);
     let attacker = world::spawn_unit(r, &mut w, a, ids.caravel, p(plot + 1), None);
-    let rt = SimRuntime::rebuild(w.state());
     assert_eq!(
-        super::super::take_city(r, &mut w, &rt, attacker, city),
+        super::super::take_city(r, &mut w, attacker, city),
         Some(city)
     );
     ownership::resolve(r, &mut w, city, CaptureDisposition::Keep);
@@ -287,8 +284,7 @@ fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, 
         );
     }
     w.set_turn(147);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::settlement::settle_city_activation(r, &mut w, &rt, city);
+    economy::settlement::settle_city_activation(r, &mut w, city);
     let c = w.state().cities().get(city).unwrap();
     let mut jobs = c.worked_plots.clone();
     jobs.sort_unstable();
@@ -346,8 +342,8 @@ fn gotm_218_standalone_activation_checks_the_new_garrison_before_revolt() {
     let (r, ids) = stock_rules();
     for train in [false, true] {
         let mut s = world_for_pair();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let [a, b] = [PlayerId::new(0), PlayerId::new(1)];
         let mut found = |owner, center| {
             lifecycle::apply_found_city(
@@ -390,8 +386,7 @@ fn gotm_218_standalone_activation_checks_the_new_garrison_before_revolt() {
             // A saved production credit can finish even with suppressed yields.
             w.edit_city(city, |c| c.production_salvage = cost);
         }
-        let rt = SimRuntime::rebuild(w.state());
-        let result = economy::settle_city_activation(r, &mut w, &rt, city);
+        let result = economy::settle_city_activation(r, &mut w, city);
         assert_eq!(result, train.then_some(item));
         let c = w.state().cities().get(city).unwrap();
         if train {
@@ -425,19 +420,17 @@ fn gotm_218_harbor_transfer_remembers_only_live_requirements_until_the_next_dist
     };
     let [a, b] = [PlayerId::new(0), PlayerId::new(1)];
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let p = PlotId::new;
     for (owner, plot) in [(a, 3733), (b, 2543)] {
         lifecycle::apply_found_city(r, i, &mut w, owner, UnitId::NONE, p(plot), String::new());
     }
     w.set_terrain(p(2796), Terrain::Coast, false);
     let city = lifecycle::apply_found_city(r, i, &mut w, b, UnitId::NONE, p(2880), String::new());
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.harbor,
@@ -451,7 +444,7 @@ fn gotm_218_harbor_transfer_remembers_only_live_requirements_until_the_next_dist
     let saved = serde_json::to_vec(w.state()).unwrap();
     let mut restored: GameState = serde_json::from_slice(&saved).unwrap();
     assert_eq!(&restored, w.state());
-    let mut w = restored.world_mut(&mut log);
+    let mut w = restored.world_mut(&mut context);
     let rates = |w: &WorldMut<'_>| {
         (
             economy::city_net_amenities(r, w.state(), city),
@@ -469,7 +462,7 @@ fn gotm_218_harbor_transfer_remembers_only_live_requirements_until_the_next_dist
     w.player_mut(a).unwrap().set_policy_slots(&[card]);
     assert_eq!(rates(&w), absent);
 
-    let mut moved_log = DeltaLog::new();
+    let mut moved_log = crate::SimRuntime::setup();
     let mut branch = moved.world_mut(&mut moved_log);
     let mut relocated = card;
     relocated.position.index = 1;
@@ -505,8 +498,8 @@ fn gotm_218_revival_and_gift_record_pressure_even_at_full_loyalty() {
     use c6_rules::GovernorKind::{Magnus, Reyna};
     let (r, ids) = stock_rules();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [indonesia, revived] = [PlayerId::new(0), PlayerId::new(1)];
     let found = |w: &mut WorldMut<'_>, owner, center| {
         lifecycle::apply_found_city(
@@ -556,13 +549,12 @@ fn gotm_218_revival_and_gift_record_pressure_even_at_full_loyalty() {
     economy::reassign_citizens(r, &mut w, capital);
     w.edit_city(gift, |c| c.luxury_amenities = 1);
     assert_eq!(economy::city_net_amenities(r, w.state(), gift), 0);
-    let rt = SimRuntime::rebuild(w.state());
     // The liberator cannot pressure 1882. At 2332, one local citizen
     // contributes 128 ticks against 95 from plot 3008 at distance eight.
     for (city, pressure, change) in [(capital, 5120, 7168), (gift, 880, 2928)] {
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(identity_pressure_q8(r, w.state(), c), pressure);
-        assert!(!settle_city_loyalty(r, &mut w, &rt, city));
+        assert!(!settle_city_loyalty(r, &mut w, city));
         let c = w.state().cities().get(city).unwrap();
         assert_eq!((c.loyalty_q8(), c.identity.last_change_q8), (25600, change));
         assert_eq!(

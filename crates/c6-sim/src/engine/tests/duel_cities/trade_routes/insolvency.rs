@@ -61,8 +61,8 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
     let (r, i) = stock_rules();
     let (mut state, origin, port, _, trader) = crossing();
     let plots = land(&state, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     unlock(&mut w);
     w.set_world_era(Era::Industrial);
     w.player_mut(ROME).unwrap().ages_mut().age = c6_rules::Age::Dark;
@@ -118,7 +118,7 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
         assert_eq!(s.units().get(id).unwrap().fuel_penalty, 5);
     }
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.player_mut(ROME).unwrap().set_gold(10000);
     w.player_mut(ROME).unwrap().strategic_stock_mut()[i.oil.index()] = 3;
     let mut sim = checkpoint(w.state());
@@ -137,8 +137,8 @@ fn delayed_exemption_survives_a_save_and_does_not_inflate_demand() {
     let (r, i) = stock_rules();
     let mut state = duel();
     let plots = land(&state, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for (j, &plot) in plots.iter().take(2).enumerate() {
         let id = spawn_unit(r, &mut w, ROME, i.infantry, plot, None);
         w.edit_unit_grants(id, |g| g.ignore_resource_maintenance = j == 0);
@@ -147,7 +147,7 @@ fn delayed_exemption_survives_a_save_and_does_not_inflate_demand() {
     let id = spawn_unit(r, &mut w, ROME, i.infantry, plots[2], None);
     w.player_mut(ROME).unwrap().strategic_stock_mut()[i.oil.index()] = 1;
     let mut state = checkpoint(w.state()).snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     assert_eq!(bill(w.state()), 600);
     economy::power::military_upkeep(r, &mut w, ROME);
     assert_eq!(w.state().units().get(id).unwrap().fuel_penalty, 10);
@@ -159,15 +159,14 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
     let mut state = duel();
     let minor = PlayerId::new(2);
     let plot = state.cities().get(capital(&state, minor)).unwrap().plot;
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_met(ROME, minor);
     w.add_envoys(ROME, minor, 3);
     w.player_mut(ROME).unwrap().set_gold(100000);
     w.player_mut(ROME).unwrap().insert_tech(i.archery);
     spawn_unit(r, &mut w, minor, i.slinger, plot, None);
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     let mut sim = checkpoint(w.state());
     issue(
         &mut sim,
@@ -199,7 +198,7 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
     assert!(sim.state().diplomacy().is_levied(replacement));
     assert_eq!(bill(sim.state()), 0);
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.player_mut(ROME).unwrap().set_gold(0);
     economy::treasury::settle(r, &mut w, ROME, -1000, 0, &mut vec![]);
     assert!(w.state().units().get(replacement).is_none());
@@ -213,8 +212,8 @@ fn retainers_loss_reprices_culture_after_tax_at_the_same_deficit_tier() {
     let mut s = duel();
     let city = capital(&s, ROME);
     let center = s.cities().get(city).unwrap().plot;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     policy(&mut w, ROME, "retainers");
     let guard = spawn_unit(r, &mut w, ROME, i.archer, center, None);
     w.set_treasury_precise(ROME, 0, 2);
@@ -252,8 +251,8 @@ fn completed_and_intact_structures_charge_separately_from_the_production_queue()
     let mut s = duel();
     let city = capital(&s, ROME);
     let plot = land(&s, ROME)[0];
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().districts[0];
     let mut district = *w.state().districts().get(center).unwrap();
     district.kind = i.campus;

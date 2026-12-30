@@ -1,4 +1,5 @@
 //! XP2 combat accrual and player-turn war weariness allocations.
+use crate::WorldMut;
 use crate::combat::{
     AttackPlan, CombatTarget,
     weapons::{Launcher, Strike},
@@ -6,7 +7,7 @@ use crate::combat::{
 use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Channel, CompiledRules, TargetKind};
-use c6_state::{GameState, PlayerKind, WorldMut};
+use c6_state::{GameState, PlayerKind};
 
 /// Combat members retain their original players. The combat plot, on the
 /// other hand, is queried after combat and can already belong to the victor.
@@ -121,7 +122,7 @@ impl Battle {
                 continue;
             }
             let mut ctx = EvalContext::for_player(player);
-            ctx.friendly_territory = Some(home);
+            ctx.plot.friendly = Some(home);
             let pct = modifiers::sum_i32(
                 r,
                 w.state(),

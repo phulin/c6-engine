@@ -1,10 +1,11 @@
 //! XP2 samples trade, incursions, grievances and third parties on the owner's turn-start
 //! signal. Changing a route or the signed balance between signals does not
 //! retroactively change that snapshot.
+use crate::WorldMut;
 use c6_core::{EntityId, PlayerId};
 use c6_rules::modifier::opinion::Opinion::{self, *};
 use c6_state::{
-    GameState, PlayerKind, WorldMut,
+    GameState, PlayerKind,
     diplomacy::{OpinionScore, PromiseKind},
 };
 

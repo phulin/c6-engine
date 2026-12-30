@@ -1,13 +1,53 @@
 //! Immediate purchases use the live construction gates, including resumed
 //! district sites, but never credit previously invested production as money.
 use super::{can_produce, construction::complete_immediate, district_cost, queue};
-use crate::{
-    SimRuntime,
-    modifiers::{self, EvalContext},
-};
+use crate::WorldMut;
+use crate::modifiers::{self, EvalContext};
 use c6_core::{CityId, DistrictKind, PlayerId, PlotId};
 use c6_rules::{Channel, CompiledRules, GovernorPromotion, TargetKind};
-use c6_state::{GameState, ProductionItem, WorldMut};
+use c6_state::{GameState, ProductionItem};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Currency {
+    Gold,
+    Faith,
+}
+
+impl Currency {
+    /// Eligibility and price before checking the player's balance.
+    pub fn quote(
+        self,
+        r: &CompiledRules,
+        s: &GameState,
+        actor: PlayerId,
+        city: CityId,
+        item: ProductionItem,
+    ) -> Result<i64, &'static str> {
+        use ProductionItem::*;
+        match (self, item) {
+            (Self::Faith, District { kind, plot }) => {
+                faith_district_cost(r, s, actor, city, kind, plot)
+                    .ok_or("district cannot be purchased with faith")
+            }
+            (Self::Faith, Building(kind)) => {
+                crate::progression::religion::benefits::building_cost(r, s, actor, city, kind)
+            }
+            _ => {
+                if s.cities().get(city).ok_or("unknown city")?.owner != actor {
+                    return Err("city not owned");
+                }
+                match self {
+                    Self::Faith => super::faith_order_cost(r, s, city, item),
+                    Self::Gold => {
+                        can_produce(r, s, city, item)?;
+                        super::gold_purchase_cost_hundredths(r, s, city, item)
+                            .ok_or("item cannot be purchased with gold")
+                    }
+                }
+            }
+        }
+    }
+}
 
 // Buildings convert to the purchase currency first. District and unit
 // definitions instead expose their already scaled whole production price.
@@ -92,17 +132,15 @@ pub(super) fn gold_district_cost(
 pub(crate) fn purchase(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
     city: CityId,
     item: ProductionItem,
 ) {
-    purchase_with_payment(r, w, rt, city, item, |_| {});
+    purchase_with_payment(r, w, city, item, |_| {});
 }
 
 pub(crate) fn purchase_with_payment(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
     city: CityId,
     item: ProductionItem,
     pay: impl FnOnce(&mut WorldMut<'_>),
@@ -119,7 +157,7 @@ pub(crate) fn purchase_with_payment(
     // XP2 delegates both currencies to XP1. FinishMoves synchronizes the
     // formation without processing the unit. CAN_MOVE_AFTER_PURCHASE is exclusive
     // to Heroes & Legends, outside the stock Gathering Storm roster.
-    if let Some(unit) = complete_immediate(r, w, rt, city, item, pay) {
+    if let Some(unit) = complete_immediate(r, w, city, item, pay) {
         crate::movement::finish_preserving_activity(w, unit);
     }
     if matches!(item, ProductionItem::Building(_)) {

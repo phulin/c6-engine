@@ -27,11 +27,9 @@ fn airport(w: &mut WorldMut<'_>, x: u32, pillaged: bool) {
         .find(|b| b.training == Some(Training::Airport))
         .unwrap()
         .kind;
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         w,
-        &rt,
         city,
         ProductionItem::District {
             kind,

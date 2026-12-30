@@ -9,11 +9,9 @@ use c6_core::{PlotId, RouteTier, UnitId};
 use c6_rules::Terrain;
 
 fn ready(mut state: GameState) -> Simulator {
-    let mut rt = SimRuntime::rebuild(&state);
     visibility::refresh_all(
         stock_rules().0,
-        &mut state.world_mut(&mut DeltaLog::new()),
-        &mut rt,
+        &mut state.world_mut(&mut crate::SimRuntime::setup()),
     );
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
@@ -116,8 +114,8 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
             Some((p, water, land.next()?, land.next()?))
         })
         .unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(CHINA);
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
@@ -135,16 +133,14 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
     // Stage a developed settlement and siege. Start the route and found
     // the religion with Qin before handing the turn to Trajan.
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.edit_city(city, |c| {
         c.population = 4;
         c.hp = 1;
     });
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.holy_site,
@@ -334,8 +330,8 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
         .copied()
         .find(|&p| p != plot && p != a && p != b)
         .unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(CHINA);
     for (x, y) in [(ROME, CHINA), (CHINA, minor), (ROME, minor)] {
         w.set_met(x, y);
@@ -454,8 +450,8 @@ fn ships_can_share_an_exit_with_embarked_troops_but_not_another_galley() {
         .neighborhood(plot, 1)
         .filter(|&p| b.terrain(p).is_water())
         .collect();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let settler = spawn_unit(r, &mut w, CHINA, i.settler, plot, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
     let city = lifecycle::apply_found_city(r, i, &mut w, CHINA, settler, plot, String::new());
@@ -471,7 +467,7 @@ fn ships_can_share_an_exit_with_embarked_troops_but_not_another_galley() {
     // cases without moving another unit during the pending decision.
     for blocked in [true, false] {
         let mut s = sim.snapshot();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         for &p in &water[1..] {
             let kind = if blocked { i.galley } else { i.warrior };
             let unit = spawn_unit(r, &mut w, ROME, kind, p, None);

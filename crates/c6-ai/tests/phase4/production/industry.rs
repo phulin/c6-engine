@@ -16,8 +16,8 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(310);
     w.set_world_era(Era::Modern);
     let solar = r
@@ -79,7 +79,7 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         // Isolate the raw building yields with the same power supply.
         // Without the Prince AI bonus, power exactly doubles production.
         let mut control = sim.snapshot();
-        let mut control_log = DeltaLog::new();
+        let mut control_log = c6_sim::SimRuntime::setup();
         let mut neutral = control.world_mut(&mut control_log);
         neutral
             .player_mut(actor)
@@ -156,9 +156,9 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
         flight
     });
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     assert!(economy::actions::prepare_upgrade(r, &s, A, flight).is_err());
-    economy::power::settle(r, &mut s.world_mut(&mut log), A);
+    economy::power::settle(r, &mut s.world_mut(&mut context), A);
     let sim = resume(&s);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.available_strategic_resource(i.aluminum), 0);
@@ -171,7 +171,7 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
             .resource,
         None
     );
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.player_mut(A)
         .unwrap()
         .change_reserved_resource(i.aluminum, -30);
@@ -208,8 +208,8 @@ fn bankruptcy_rescans_independent_cargo_and_promotion_records_after_each_loss() 
             (carrier, air, army)
         });
         let mut state = resume(sim.state()).snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         assert_eq!(
             economy::treasury::upkeep(r, w.state().units().get(army).unwrap(), 1),
             1
@@ -239,11 +239,9 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
         let home = found(w, A, 2);
         let near = found(w, A, 8);
         found(w, B, 17);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             home,
             District {
                 kind: i.industrial_zone,
@@ -262,8 +260,8 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
         (home, near)
     });
     let mut state = resume(sim.state()).snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let output = |s: &GameState| economy::city_yields(r, s, near).production;
     let powered = output(w.state());
     assert_eq!(w.state().cities().get(home).unwrap().temporary_power(), 2);
@@ -302,8 +300,8 @@ fn an_exempt_unit_keeps_the_stamped_penalty_until_its_fuel_is_charged_again() {
     };
     let healthy = strength(&sim);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(A).unwrap().change_reserved_resource(i.oil, 2);
     economy::power::settle(r, &mut w, A);
     assert_eq!(strength(&resume(w.state())), healthy - 60);

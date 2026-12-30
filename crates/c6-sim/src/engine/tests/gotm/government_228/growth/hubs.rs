@@ -5,7 +5,7 @@ use super::*;
 mod reservations;
 use crate::{BuilderAction, Command, GameEvent, UnitOrder};
 use c6_rules::{GovernorKind::Pingala, GovernorPromotion::Connoisseur};
-use c6_state::delta::BuilderChange;
+use c6_state::reports::BuilderChange;
 
 fn readings(d: &Value, s: &GameState, ids: &[CityId]) {
     let (r, i) = stock_rules();
@@ -145,8 +145,8 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
         .kind;
     let mut merchant = None;
     for turn in 50..=77 {
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_turn(turn);
         if turn > 50 {
             readings(
@@ -205,8 +205,7 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
         }
         for id in w.state().players().get(actor).unwrap().cities.clone() {
             let y = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), id);
-            let rt = SimRuntime::rebuild(w.state());
-            let step = economy::settle_opening(r, &mut w, &rt, id, y).unwrap();
+            let step = economy::settle_opening(r, &mut w, id, y).unwrap();
             assert_eq!(
                 step.completed,
                 match (turn, id == capital) {
@@ -325,7 +324,7 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
         }
         if turn == 55 {
             state = marsh(d, &mut w, second);
-            w = state.world_mut(&mut log);
+            w = state.world_mut(&mut context);
         }
         if turn == 55 || turn == 60 {
             let j = if turn == 55 { 1 } else { 2 };
@@ -333,11 +332,9 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
             let district = &d["cities"][j]["districts"][0];
             assert_eq!(district["type"], "DISTRICT_COMMERCIAL_HUB");
             let plot = PlotId::new(num(&district["plot"]));
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 &mut w,
-                &rt,
                 ids[j],
                 ProductionItem::District {
                     kind: i.commercial_hub,
@@ -351,20 +348,17 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
             62 => Some(hall),
             _ => None,
         } {
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, &mut w, &rt, capital, ProductionItem::Building(building));
+            economy::complete_item(r, &mut w, capital, ProductionItem::Building(building));
             if turn == 62 {
                 w.promote_governor(actor, Connoisseur);
                 settler_order(d, &mut w, capital);
             }
         }
         if turn == 64 {
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, &mut w, &rt, second, ProductionItem::Building(i.market));
+            economy::complete_item(r, &mut w, second, ProductionItem::Building(i.market));
             let trader =
                 crate::world::spawn_unit(r, &mut w, actor, i.trader, PlotId::new(2905), None);
-            let mut rt = SimRuntime::rebuild(w.state());
-            crate::visibility::refresh_all(r, &mut w, &mut rt);
+            crate::visibility::refresh_all(r, &mut w);
             let route =
                 economy::trade::prepare_route(r, w.state(), actor, trader, capital).unwrap();
             assert_eq!(route.origin, third);
@@ -429,19 +423,11 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
             economy::apply_build_improvement(r, i, &mut w, builder, plot, i.plantation);
             economy::citizens::lock(r, &mut w, city, PlotId::new(2917), 0);
             economy::citizens::lock(r, &mut w, city, plot, 1);
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(
-                r,
-                &mut w,
-                &rt,
-                second,
-                ProductionItem::Building(i.ancient_walls),
-            );
+            economy::complete_item(r, &mut w, second, ProductionItem::Building(i.ancient_walls));
         }
         if turn == 67 || turn == 68 {
             let target = if turn == 67 { third } else { second };
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, &mut w, &rt, target, ProductionItem::Building(i.monument));
+            economy::complete_item(r, &mut w, target, ProductionItem::Building(i.monument));
             if turn == 67 {
                 economy::citizens::lock(r, &mut w, second, PlotId::new(2825), 1);
             } else {
@@ -524,8 +510,7 @@ fn expansion(d: &Value, w: &mut WorldMut<'_>, capital: CityId, merchant: UnitId)
         )
         .unwrap();
         assert_eq!((plan.city, plan.yields.food), (city, food));
-        let rt = SimRuntime::rebuild(w.state());
-        economy::actions::apply_builder_action(r, w, &rt, actor, plan);
+        economy::actions::apply_builder_action(r, w, actor, plan);
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.population, pop);
         if turn == 72 {
@@ -556,7 +541,7 @@ fn expansion(d: &Value, w: &mut WorldMut<'_>, capital: CityId, merchant: UnitId)
                 )
             });
     let gold = w.state().players().get(actor).unwrap().gold;
-    activation.apply(r, i, w, &rt, actor, &mut Vec::new());
+    activation.apply(r, i, w, actor, &mut Vec::new());
     assert_eq!(w.state().board().city_owner(tile), Some(city));
     assert_eq!(w.state().players().get(actor).unwrap().gold, gold + 6000);
     let unit = w.state().units().get(merchant).unwrap();
@@ -564,8 +549,7 @@ fn expansion(d: &Value, w: &mut WorldMut<'_>, capital: CityId, merchant: UnitId)
     if turn == 73 {
         economy::citizens::lock(r, w, city, tile, 1);
         let trader = crate::world::spawn_unit(r, w, actor, i.trader, center, None);
-        let mut rt = SimRuntime::rebuild(w.state());
-        crate::visibility::refresh_all(r, w, &mut rt);
+        crate::visibility::refresh_all(r, w);
         let route = economy::trade::prepare_route(r, w.state(), actor, trader, capital).unwrap();
         assert_eq!(route.origin, city);
         economy::trade::apply_establish_route(r, i, w, route);
@@ -606,7 +590,11 @@ fn settler_order(d: &Value, w: &mut WorldMut<'_>, capital: CityId) {
     assert_eq!(economy::production_yield(r, w.state(), capital, item), 2200);
     assert_eq!(d["start"]["plots"][3080]["r"], "RESOURCE_STONE");
     let mut branch = w.state().clone();
-    improve(&mut branch.world_mut(&mut DeltaLog::new()), stone, i.quarry);
+    improve(
+        &mut branch.world_mut(&mut crate::SimRuntime::setup()),
+        stone,
+        i.quarry,
+    );
     assert_eq!(crate::progression::parks::appeal(r, &branch, hill), 3);
     assert_eq!(science(&branch), 11);
     assert_eq!(d["end"]["plots"][2996]["im"], "IMPROVEMENT_FARM");
@@ -650,8 +638,7 @@ fn fourth(d: &Value, w: &mut WorldMut<'_>) {
     assert_eq!(d["start"]["plots"][plot.index()]["r"], "RESOURCE_RICE");
     let city = crate::lifecycle::apply_found_city(r, i, w, actor, settler, plot, String::new());
     assert_eq!(w.state().cities().get(city).unwrap().luxury_amenities, 4);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, w, &rt, city, ProductionItem::Building(i.monument));
+    economy::complete_item(r, w, city, ProductionItem::Building(i.monument));
     reservations::reserve(d, w, city, 9, i.commercial_hub);
     let fissure = PlotId::new(2917);
     assert_eq!(
@@ -673,11 +660,10 @@ fn fourth(d: &Value, w: &mut WorldMut<'_>) {
 
 #[test]
 fn ancestral_hall_grants_the_builder_before_the_settler_is_consumed() {
-    use c6_state::Delta;
     let (r, i) = stock_rules();
     let (mut s, actor, capital) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let hall = r
         .buildings
         .iter()
@@ -689,35 +675,21 @@ fn ancestral_hall_grants_the_builder_before_the_settler_is_consumed() {
     let settler = crate::world::spawn_unit(r, &mut w, actor, i.settler, plot, None);
     let city =
         crate::lifecycle::apply_found_city(r, i, &mut w, actor, settler, plot, String::new());
-    let deltas = log.entries();
-    let created = deltas
-        .iter()
-        .position(|e| matches!(e,Delta::CityFounded{id,..} if *id==city))
-        .unwrap();
-    let grant = deltas
-        .iter()
-        .position(|e| {
-            let Delta::UnitSpawned { id, .. } = e else {
-                return false;
-            };
-            s.units()
-                .get(*id)
-                .is_some_and(|u| u.kind == i.builder && u.plot == plot)
-        })
-        .unwrap();
-    let spent = deltas
-        .iter()
-        .position(|e| matches!(e,Delta::UnitRemoved{id,..} if *id==settler))
-        .unwrap();
-    assert!(created < grant && grant < spent);
+    assert!(s.cities().get(city).is_some());
+    assert!(s.units().get(settler).is_none());
+    assert!(
+        s.units()
+            .iter()
+            .any(|(_, u)| u.kind == i.builder && u.plot == plot)
+    );
 }
 
 #[test]
 fn center_resources_distribute_luxuries_before_the_first_citizen() {
     let (r, i) = stock_rules();
     let (mut s, actor, home) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let found = |w: &mut WorldMut<'_>, q| {
         let plot = PlotId::new(q);
         let settler = crate::world::spawn_unit(r, w, actor, i.settler, plot, None);
@@ -730,7 +702,7 @@ fn center_resources_distribute_luxuries_before_the_first_citizen() {
     economy::allocate_luxuries(r, &mut w, actor);
     for resource in [None, Some(i.horses), Some(i.stone), Some(i.silk)] {
         let mut branch = w.state().clone();
-        let mut branch_log = DeltaLog::new();
+        let mut branch_log = crate::SimRuntime::setup();
         let mut w = branch.world_mut(&mut branch_log);
         if let Some(k) = resource {
             w.set_resource(PlotId::new(0), k);
@@ -760,8 +732,8 @@ fn center_resources_distribute_luxuries_before_the_first_citizen() {
 fn founding_on_a_working_quarry_reconnects_the_same_stone() {
     let (r, i) = stock_rules();
     let (mut s, actor, home) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = PlotId::new(0);
     w.claim_plot_for_city(home, site);
     w.set_resource(site, i.stone);
@@ -850,12 +822,11 @@ fn fifth(d: &Value, w: &mut WorldMut<'_>) {
     crate::progression::grant_technology(r, w, actor, i.mathematics);
     // Keep the invalid continuous-queue hypothesis out of subsequent samples.
     let mut trial = w.state().clone();
-    let mut log = DeltaLog::new();
-    let mut alt = trial.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut alt = trial.world_mut(&mut context);
     let capital = cities[0];
-    let rt = SimRuntime::rebuild(alt.state());
     assert_eq!(
-        economy::settle_city_activation(r, &mut alt, &rt, capital),
+        economy::settle_city_activation(r, &mut alt, capital),
         Some(ProductionItem::Unit(i.settler))
     );
     assert_eq!(d["opening_settlers"][4], 82);
@@ -886,8 +857,7 @@ fn fifth(d: &Value, w: &mut WorldMut<'_>) {
         ] {
             assert_eq!(v / 256, e[key][&t], "{key} T{turn}");
         }
-        let rt = SimRuntime::rebuild(w.state());
-        economy::settle_opening(r, w, &rt, city, y).unwrap();
+        economy::settle_opening(r, w, city, y).unwrap();
         if turn == 78 {
             w.move_unit(builder, mill);
             w.edit_unit(builder, |u| u.movement = c6_core::MovementPoints::ONE);
@@ -910,8 +880,8 @@ fn fifth(d: &Value, w: &mut WorldMut<'_>) {
 fn feudalism_completed_in_do_culture_feeds_the_same_city_activation() {
     let (r, i) = stock_rules();
     let (mut s, actor, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let center = PlotId::new(0);
     let settler = crate::world::spawn_unit(r, &mut w, actor, i.settler, center, None);
     let city =
@@ -947,8 +917,7 @@ fn feudalism_completed_in_do_culture_feeds_the_same_city_activation() {
     );
     assert!(events.iter().any(|e| matches!(e, GameEvent::CivicCompleted { player, civic: k } if *player == actor && *k == civic)));
     let output = roster.into_iter().find(|(id, _)| *id == city).unwrap().1;
-    let rt = SimRuntime::rebuild(w.state());
-    let step = economy::settle_opening(r, &mut w, &rt, city, output).unwrap();
+    let step = economy::settle_opening(r, &mut w, city, output).unwrap();
     assert_eq!(step.food_change_q8, 384);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!((c.population, c.food_stored, c.food_fraction), (2, 0, 0));

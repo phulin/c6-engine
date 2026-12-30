@@ -50,9 +50,7 @@ impl Simulator {
             return;
         }
         if !self.state.players().iter().any(|(_, p)| p.alive) {
-            self.state
-                .world_mut(&mut self.deltas)
-                .set_phase(Phase::Finished);
+            self.world_mut().set_phase(Phase::Finished);
             return;
         }
         self.finish_world_turn(events);
@@ -71,13 +69,13 @@ impl Simulator {
     }
 
     pub(in crate::engine) fn continue_session(&mut self, events: &mut Vec<GameEvent>) {
-        let mut world = self.state.world_mut(&mut self.deltas);
+        let mut world = self.state.world_mut(&mut self.runtime);
         if let Some(voter) = diplomacy::congress::next_voter(world.state()) {
             world.set_active_player(voter);
             return;
         }
         diplomacy::congress::resolve(&self.rules, &mut world, events);
-        self.settle_after_action(events);
+        self.finish_action(events);
         self.start_first_living(events);
     }
 
@@ -93,7 +91,7 @@ impl Simulator {
 
     fn start_roster_player(&mut self, next_player: PlayerId, events: &mut Vec<GameEvent>) {
         {
-            let mut world = self.state.world_mut(&mut self.deltas);
+            let mut world = self.state.world_mut(&mut self.runtime);
             world.set_active_player(next_player);
         }
         self.begin_activation(next_player, events);

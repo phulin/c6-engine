@@ -87,7 +87,7 @@ pub(super) fn activate(
     let rt = SimRuntime::rebuild(w.state());
     let action = gp::actions::prepare(i, r, w.state(), &rt, A, unit).unwrap();
     let start = w.state().cities().get(city).unwrap().building_eras.len();
-    action.apply(r, i, w, &rt, A, &mut Vec::new());
+    action.apply(r, i, w, A, &mut Vec::new());
     let c = w.state().cities().get(city).unwrap();
     let added: Vec<_> = c.building_eras[start..].iter().map(|&(k, _)| k).collect();
     assert_eq!(added, expected);
@@ -103,7 +103,7 @@ fn gotm_227_newton_and_four_wall_pairs() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let records = pair["cities"].as_array().unwrap();
     let mut cities: Vec<_> = records[..5]
@@ -146,11 +146,9 @@ fn gotm_227_newton_and_four_wall_pairs() {
     assert_eq!(count["130"], 1);
     let plot = PlotId::new(2929);
     w.transfer_territory(cities[3], plot);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         cities[3],
         ProductionItem::Wonder {
             kind: mausoleum,
@@ -173,7 +171,7 @@ fn gotm_227_wonder_loss_and_admiral_ties() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let records = pair["cities"].as_array().unwrap();
     let mut cities = Vec::new();
@@ -306,7 +304,7 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     let record = &pair["cities"][0];
     let city = found(&mut w, record);
@@ -340,7 +338,7 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
     w.edit_unit(yi, |u| u.movement = MovementPoints::ONE);
     let rt = SimRuntime::rebuild(w.state());
     let action = gp::actions::prepare(i, r, w.state(), &rt, A, yi).unwrap();
-    action.apply(r, i, &mut w, &rt, A, &mut Vec::new());
+    action.apply(r, i, &mut w, A, &mut Vec::new());
     assert_eq!(built["IRONCLAD"], count(w.state(), "ironclad"));
     assert_eq!(totals["UNIT_IRONCLAD"], built["IRONCLAD"]);
     assert_eq!(built["GREAT_ADMIRAL"], count(w.state(), "great_admiral"));
@@ -429,11 +427,11 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_barkal_race_notices_and_salvage() {
-    use c6_state::delta::{WonderNotice, WonderReport};
+    use c6_state::reports::{WonderNotice, WonderReport};
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
+    let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     assert_eq!(pair["wonder_race"], serde_json::json!([98, 7, 3188, 3356]));
     let winner = PlayerId::new(7);
@@ -522,12 +520,11 @@ fn gotm_227_barkal_race_notices_and_salvage() {
     );
     // Supply uninterrupted work at the four reported whole rates.
     w.set_active_player(A);
-    let rt = SimRuntime::rebuild(w.state());
     for turn in 95..=98 {
         w.set_turn(turn);
         let production = num(&report(&pair, capital)["Production"][turn.to_string()]);
         assert_eq!(
-            economy::credit_production(r, &mut w, &rt, home, production as i32 * 100),
+            economy::credit_production(r, &mut w, home, production as i32 * 100),
             None
         );
     }
@@ -539,17 +536,16 @@ fn gotm_227_barkal_race_notices_and_salvage() {
     // The history records contact but not sight at completion.
     for visible in [false, true] {
         let mut branch = w.state().clone();
-        let mut deltas = DeltaLog::new();
-        let mut trial = branch.world_mut(&mut deltas);
+        let mut context = crate::SimRuntime::setup();
+        let mut trial = branch.world_mut(&mut context);
         trial.update_player_sight(A, |p, _, _| {
             p.discovered.insert(plot.index());
             if visible {
                 p.visible.insert(plot.index());
             }
         });
-        let rt = SimRuntime::rebuild(trial.state());
         assert_eq!(
-            economy::credit_production(r, &mut trial, &rt, host, 40000),
+            economy::credit_production(r, &mut trial, host, 40000),
             Some(ProductionItem::Wonder { kind, plot })
         );
         assert_eq!(
@@ -562,7 +558,7 @@ fn gotm_227_barkal_race_notices_and_salvage() {
         );
         assert!(trial.state().board().wonder_site(lost).is_none());
         let mut events = Vec::new();
-        crate::engine::turn::income::report_city_changes(&deltas, &mut events);
+        crate::engine::turn::income::report_city_changes(&context.reports().cities, &mut events);
         let notices: Vec<_> = events
             .into_iter()
             .filter_map(|e| match e {

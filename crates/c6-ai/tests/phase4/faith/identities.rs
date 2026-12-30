@@ -4,7 +4,7 @@ use c6_state::congress::{Issue::WorldReligion, Resolution, Target, Vote};
 
 fn checkpoint(sim: &Simulator, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut s: GameState = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    edit(&mut s.world_mut(&mut DeltaLog::new()));
+    edit(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
     Simulator::from_snapshot(s).with_runtime_verification(true)
 }
 
@@ -18,11 +18,9 @@ fn start() -> (Simulator, [(CityId, UnitId); 2]) {
         ]
         .map(|(actor, x, belief)| {
             let city = found(w, actor, x);
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 rules,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind: ids.holy_site,
@@ -395,8 +393,7 @@ fn pending_holy_coordinates_survive_resettlement_but_the_site_must_still_exist_t
         found(w, A, 9);
         w.remove_city(original).unwrap();
         found(w, A, 2);
-        let mut runtime = SimRuntime::rebuild(w.state());
-        c6_sim::visibility::refresh_all(stock_rules().0, w, &mut runtime);
+        c6_sim::visibility::refresh_all(stock_rules().0, w);
     });
     sim.execute(
         A,

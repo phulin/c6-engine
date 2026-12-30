@@ -13,8 +13,8 @@ fn gotm_222_scientists_after_transfer() {
     let (r, i) = stock_rules();
     let a = PlayerId::new(0);
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut cities = vec![];
     for c in pair["cities"].as_array().unwrap() {
         let plot = num(&c["plot"]);
@@ -76,11 +76,9 @@ fn gotm_222_scientists_after_transfer() {
     let history = report(&pair, row);
     let plot = PlotId::new(2033);
     w.transfer_territory(city, plot);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.campus,
@@ -132,7 +130,7 @@ fn gotm_222_scientists_after_transfer() {
     }
     let mut restored: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = restored.world_mut(&mut log);
+    let mut w = restored.world_mut(&mut context);
     assert_eq!(economy::city_output_whole(r, w.state(), city)[3], 28);
     w.edit_city(city, |c| c.refresh_power_demand(r));
     assert_eq!(economy::city_output_whole(r, w.state(), city)[3], 23);
@@ -141,8 +139,8 @@ fn gotm_222_scientists_after_transfer() {
 #[test]
 #[ignore = "requires GOTM 222 pair and ratings with signed building changes"]
 fn gotm_222_building_changes_after_slot_restoration() {
+    use crate::WorldMut;
     use crate::{lifecycle, progression::government::Layout};
-    use c6_state::WorldMut;
     let read = |name| -> Value {
         serde_json::from_reader(std::fs::File::open(std::env::var(name).unwrap()).unwrap()).unwrap()
     };
@@ -152,8 +150,8 @@ fn gotm_222_building_changes_after_slot_restoration() {
     let (r, i) = stock_rules();
     let a = PlayerId::new(0);
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut cities = Vec::new();
     for c in pair["cities"].as_array().unwrap() {
         let plot = num(&c["plot"]);
@@ -193,11 +191,9 @@ fn gotm_222_building_changes_after_slot_restoration() {
             2238 => {
                 let plot = PlotId::new(2237);
                 w.transfer_territory(city, plot);
-                let rt = SimRuntime::rebuild(w.state());
                 economy::complete_item(
                     r,
                     &mut w,
-                    &rt,
                     city,
                     ProductionItem::District {
                         kind: i.campus,
@@ -256,7 +252,7 @@ fn gotm_222_building_changes_after_slot_restoration() {
         lifecycle::ownership::transfer(r, &mut w, city, a, 100);
     }
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert_eq!(cities.len(), 28);
     let mut total = [0; 3];
     for &(city, plot, _) in &cities {

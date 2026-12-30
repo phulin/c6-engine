@@ -4,20 +4,18 @@ use super::*;
 use c6_ai::{MatchSnapshot, NpcDriver};
 use c6_core::EntityId;
 use c6_rules::Alliance;
-use c6_sim::{SimRuntime, diplomacy::deals::Order as Treaty, visibility};
+use c6_sim::WorldMut;
+use c6_sim::{diplomacy::deals::Order as Treaty, visibility};
 use c6_state::{
-    WorldMut,
     diplomacy::{Deal, Terms},
     intelligence::Source,
 };
 
 fn check(sim: &Simulator) {
     let mut state = sim.snapshot();
-    let mut rt = SimRuntime::rebuild(&state);
     visibility::refresh_all(
         sim.rules(),
-        &mut state.world_mut(&mut DeltaLog::new()),
-        &mut rt,
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
     );
     for observer in [ROME, QIN, AYUTTHAYA, ZANZIBAR] {
         let live = view(sim, observer).player();
@@ -85,8 +83,8 @@ fn minor_archive_meets_plot_owners_and_the_new_patron_can_act_immediately() {
     let mut state = opening().snapshot();
     let roman = capital(&state, ROME);
     let minor = capital(&state, AYUTTHAYA);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     archive(&mut w, ZANZIBAR, roman);
     archive(&mut w, ZANZIBAR, minor);
     w.add_envoys(QIN, ZANZIBAR, 1);
@@ -129,8 +127,8 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
     let zanzibar = capital(&state, ZANZIBAR);
     let rome = capital(&state, ROME);
     let china = capital(&state, QIN);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let ids = c6_rules::stock_rules().1;
     for owner in [ROME, QIN] {
         w.player_mut(owner)
@@ -199,7 +197,7 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
         .find(|d| d.active && d.terms.alliance.is_some())
         .unwrap()
         .expires;
-    state.world_mut(&mut log).set_turn(expiry - 5);
+    state.world_mut(&mut context).set_turn(expiry - 5);
     let mut sim = restore(&state);
     assert!(!view(&sim, QIN).can_offer_alliance(ROME, Alliance::Cultural));
     replay(&mut sim, offer(ROME));
@@ -220,8 +218,8 @@ fn last_alliance_level_grants_contact_before_expiry_and_preserves_private_gossip
     let mut state = opening().snapshot();
     let china = capital(&state, QIN);
     let roman = capital(&state, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let expires = w.state().turn();
     w.set_met(ROME, QIN);
     w.set_alliance_points(ROME, QIN, 316);
@@ -268,8 +266,8 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
     let mut state = opening.snapshot();
     let ids = opening.stock_ids();
     let r = opening.rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     super::rounds::assign(&mut w, QIN, ZANZIBAR, Quest::Recruit(Scientist));
     let camo = r
         .promotions
@@ -307,8 +305,7 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
     w.add_city_building(city, ids.library);
     w.player_mut(QIN).unwrap().set_gold(300_000);
     w.add_envoys(QIN, ZANZIBAR, 1);
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     assert!(w.state().diplomacy().has_met(ROME, ZANZIBAR));
     w.add_envoys(ROME, ZANZIBAR, 2);
     w.player_mut(ROME).unwrap().set_envoys_available(1);
@@ -348,8 +345,8 @@ fn defeat_breaks_a_delegation_tie_before_the_next_activation() {
                 && state.board().owner(p).is_none()
         })
         .unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_met(ROME, QIN);
     w.set_met(ROME, ZANZIBAR);
     w.add_envoys(QIN, ZANZIBAR, 2);

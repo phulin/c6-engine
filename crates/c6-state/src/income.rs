@@ -1,17 +1,15 @@
 //! A point contains 6400 units. Public hundredths and XP2 ticks are both
 //! exact in this representation, including grants made between activations.
 use crate::Player;
+use c6_core::Precise;
 use serde::{Deserialize, Serialize};
 
-pub const CENT: i64 = 64;
-pub const TICK: i64 = 25;
+pub use c6_core::fixed::{CENT, TICK};
 
 /// Treasury and Religion use AddClamped on a signed 32-bit Q8 balance.
 /// Retain sub-cent carry until the sum actually hits a fixed-point limit.
 pub fn balance_after(balance: i64, delta: i64) -> i64 {
-    balance
-        .saturating_add(delta)
-        .clamp(i64::from(i32::MIN) * TICK, i64::from(i32::MAX) * TICK)
+    Precise(balance).add_clamped_q8(delta).0
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,34 +35,36 @@ pub struct TreasuryIncome {
 
 impl Player {
     pub fn tech_progress_precise(&self, i: usize) -> i64 {
-        i64::from(self.tech_progress[i]) * CENT + i64::from(self.income_fractions.tech[i])
+        Precise::from_parts(self.tech_progress[i], self.income_fractions.tech[i]).0
     }
     pub fn civic_progress_precise(&self, i: usize) -> i64 {
-        i64::from(self.civic_progress[i]) * CENT + i64::from(self.income_fractions.civic[i])
+        Precise::from_parts(self.civic_progress[i], self.income_fractions.civic[i]).0
     }
     pub fn gold_precise(&self) -> i64 {
-        self.gold
-            .saturating_mul(CENT)
-            .saturating_add(i64::from(self.income_fractions.gold))
+        Precise::from_parts(self.gold, self.income_fractions.gold).0
     }
     pub fn faith_precise(&self) -> i64 {
-        self.faith
-            .saturating_mul(CENT)
-            .saturating_add(i64::from(self.income_fractions.faith))
+        Precise::from_parts(self.faith, self.income_fractions.faith).0
     }
     pub fn lifetime_culture_precise(&self) -> i64 {
-        self.lifetime_culture
-            .saturating_mul(CENT)
-            .saturating_add(i64::from(self.income_fractions.lifetime_culture))
+        Precise::from_parts(
+            self.lifetime_culture,
+            self.income_fractions.lifetime_culture,
+        )
+        .0
     }
     pub fn science_overflow_precise(&self) -> i64 {
-        i64::from(self.science_overflow)
-            .saturating_mul(CENT)
-            .saturating_add(i64::from(self.income_fractions.science_overflow))
+        Precise::from_parts(
+            self.science_overflow,
+            self.income_fractions.science_overflow,
+        )
+        .0
     }
     pub fn culture_overflow_precise(&self) -> i64 {
-        i64::from(self.culture_overflow)
-            .saturating_mul(CENT)
-            .saturating_add(i64::from(self.income_fractions.culture_overflow))
+        Precise::from_parts(
+            self.culture_overflow,
+            self.income_fractions.culture_overflow,
+        )
+        .0
     }
 }

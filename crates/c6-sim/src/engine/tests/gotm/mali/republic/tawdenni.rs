@@ -14,8 +14,8 @@ fn gotm_226_tawdenni() {
 fn through_t90() -> (Value, GameState, CityId) {
     let (pair, mut state, cities) = controlled_growth(69);
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let origin = cities[1];
     let entry = &pair["cities"][1];
     let history = pair["city_entities"]
@@ -46,11 +46,9 @@ fn through_t90() -> (Value, GameState, CityId) {
     let settler = spawn_unit(r, &mut w, minor, i.settler, center, None);
     let destination =
         crate::lifecycle::apply_found_city(r, i, &mut w, minor, settler, center, String::new());
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         destination,
         ProductionItem::District {
             kind: i.holy_site,
@@ -133,8 +131,7 @@ fn through_t90() -> (Value, GameState, CityId) {
             order(&mut w, origin, campus);
             w.edit_city(origin, |c| c.queue[0].progress = c.queue[0].cost - 400);
         }
-        let rt = SimRuntime::rebuild(w.state());
-        let completed = economy::settle_city_activation(r, &mut w, &rt, origin);
+        let completed = economy::settle_city_activation(r, &mut w, origin);
         assert_eq!(completed, (turn == 84).then_some(campus), "T{turn}");
         if turn > 80 {
             trade::settle_routes(r, &mut w, ACTOR);
@@ -206,8 +203,7 @@ fn through_t90() -> (Value, GameState, CityId) {
                     economy::gold_purchase_cost_hundredths(r, w.state(), origin, item),
                     Some(28500)
                 );
-                let rt = SimRuntime::rebuild(w.state());
-                economy::purchase(r, &mut w, &rt, origin, item);
+                economy::purchase(r, &mut w, origin, item);
             }
             89 => merchants::changes(&pair, &mut w, origin, turn),
             _ => {}
@@ -239,8 +235,8 @@ fn check_sample(history: &Value, state: &GameState, origin: CityId, turn: u32) {
 fn gotm_226_trader_checks_endpoint_revelation_before_cached_itinerary() {
     let (r, i) = stock_rules();
     let (mut state, origin) = synthetic_capital();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let path = [55, 54, 53, 52, 51].map(PlotId::new);
     let settler = spawn_unit(r, &mut w, ACTOR, i.settler, path[4], None);
     let destination =
@@ -327,11 +323,9 @@ fn cahokia(pair: &Value, w: &mut WorldMut<'_>, origin: CityId) {
     let center = PlotId::new(2900);
     let settler = spawn_unit(r, w, minor, i.settler, center, None);
     let dest = crate::lifecycle::apply_found_city(r, i, w, minor, settler, center, String::new());
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         w,
-        &rt,
         dest,
         ProductionItem::District {
             kind: i.commercial_hub,
@@ -361,8 +355,8 @@ fn cahokia(pair: &Value, w: &mut WorldMut<'_>, origin: CityId) {
 fn gotm_226_fresh_trade_path_requires_survey_even_on_owned_land() {
     let (r, i) = stock_rules();
     let (mut state, origin) = synthetic_capital();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let path = [55, 54, 53, 52, 51].map(PlotId::new);
     let settler = spawn_unit(r, &mut w, ACTOR, i.settler, path[4], None);
     let dest =

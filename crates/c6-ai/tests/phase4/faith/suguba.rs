@@ -15,7 +15,6 @@ fn mali(w: &mut WorldMut<'_>) -> CityId {
     economy::complete_item(
         r,
         w,
-        &SimRuntime::rebuild(w.state()),
         city,
         District {
             kind,
@@ -41,7 +40,7 @@ fn market_needs_no_religion_and_discounts_both_currencies() {
     let mut snapshot = sim.snapshot();
     let district = snapshot.board().district(plot(3)).unwrap();
     snapshot
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .damage_district(stock_rules().0, district);
     let damaged = Simulator::from_snapshot(snapshot);
     let v = PlayerView::from_simulator(&damaged, A).unwrap();

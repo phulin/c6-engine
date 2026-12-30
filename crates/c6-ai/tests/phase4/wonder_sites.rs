@@ -43,8 +43,7 @@ fn legal(s: &GameState, city: CityId, kind: WonderKind, x: u32) -> bool {
     economy::can_produce(stock_rules().0, s, city, site(kind, x)).is_ok()
 }
 fn build(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(stock_rules().0, w, &rt, city, item);
+    economy::complete_item(stock_rules().0, w, city, item);
 }
 fn set(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     let actor = sim.state().active_player();
@@ -56,11 +55,10 @@ fn set(sim: &mut Simulator, city: CityId, item: ProductionItem) {
 }
 fn credit(sim: &Simulator, city: CityId, gain: i32) -> GameState {
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
-    economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, gain);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(sim.rules(), &mut w, &mut rt);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    economy::credit_production(sim.rules(), &mut w, city, gain);
+    c6_sim::visibility::refresh_all(sim.rules(), &mut w);
     state
 }
 
@@ -206,7 +204,8 @@ fn losing_an_active_or_suspended_wonder_salvages_half_of_whole_progress_once() {
             .unwrap();
         }
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new()).set_active_player(B);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_active_player(B);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         set(&mut sim, rival, site(k, 18));
         let mut state = credit(&sim, rival, 29000);
@@ -219,14 +218,13 @@ fn losing_an_active_or_suspended_wonder_salvages_half_of_whole_progress_once() {
         assert_eq!(c.production_overflow, 0);
         assert_eq!(c.queue.len(), 1);
         assert_eq!(c.queue[0].item, scout);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_active_player(A);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::credit_production(sim.rules(), &mut w, &rt, city, 1);
+        economy::credit_production(sim.rules(), &mut w, city, 1);
         assert_eq!(w.state().cities().get(city).unwrap().queue[0].progress, 1);
         let production = economy::city_yields(sim.rules(), w.state(), city).production;
-        economy::settle_city_activation(sim.rules(), &mut w, &rt, city);
+        economy::settle_city_activation(sim.rules(), &mut w, city);
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.production_salvage, 0);
         assert_eq!(c.queue[0].progress, 551 + production);
@@ -351,7 +349,9 @@ fn panama_completes_both_connections_but_a_loser_removes_only_local_sites() {
         assert!(infrastructure::canal(sim.rules(), &won, plot(x)));
     }
     let mut state = credit(&sim, home, 4100);
-    state.world_mut(&mut DeltaLog::new()).set_active_player(B);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_active_player(B);
     let mut other = Simulator::from_snapshot(state).with_runtime_verification(true);
     set(&mut other, rival, site(k, 17));
     let lost = credit(&other, rival, 92000);
@@ -530,8 +530,8 @@ fn an_unstarted_losing_order_is_removed_without_claiming_the_plot_or_salvage() {
     )
     .unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     build(&mut w, rival, site(k, 18));
     let c = w.state().cities().get(home).unwrap();
     assert_eq!(c.queue.len(), 1);
@@ -562,8 +562,8 @@ fn apadana_requires_capital_adjacency_and_pays_current_owner_for_local_completio
     let mut state = credit(&sim, capital, 400 * 100);
     assert_eq!(state.wonder_city(k), Some(capital));
     assert_eq!(envoys(&state, A), a + 2);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     build(&mut w, other, site(kind("petra"), 11));
     assert_eq!(envoys(w.state(), A), a + 2);
     build(&mut w, capital, site(kind("great_library"), 2));
@@ -642,8 +642,8 @@ fn required_district_must_operate_for_placement_but_site_itself_controls_resumpt
     });
     set(&mut sim, city, site(k, 3));
     let mut state = credit(&sim, city, 1234);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_war(A, B, true);
     w.set_fallout(plot(4), 2);
     assert!(legal(w.state(), city, k, 3));
@@ -700,8 +700,8 @@ fn wonder_district_protects_an_existing_railroad_from_activation_onward() {
     set(&mut sim, city, site(k, 3));
     for mut state in [sim.snapshot(), credit(&sim, city, 29000)] {
         assert_eq!(state.board().route(plot(3)), RouteTier::Railroad);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let unit = spawn(&mut w, B, stock_rules().1.warrior, 3);
         w.set_active_player(B);
         let mut other = Simulator::from_snapshot(state).with_runtime_verification(true);

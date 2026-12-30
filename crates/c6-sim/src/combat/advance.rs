@@ -1,10 +1,11 @@
 //! XP2 melee advance charges a formation edge. A stalled attack against a
 //! unit charges only the attacker. Defensible districts charge the group.
 use super::{AttackPlan, CombatTarget};
+use crate::WorldMut;
 use crate::{SimRuntime, movement};
 use c6_core::MovementPoints;
 use c6_rules::{AttackMode, CompiledRules, Domain};
-use c6_state::{GameState, WorldMut};
+use c6_state::GameState;
 
 #[derive(Clone, Copy)]
 pub(super) struct Advance {
@@ -40,7 +41,7 @@ impl Advance {
         self,
         r: &CompiledRules,
         w: &mut WorldMut<'_>,
-        rt: &SimRuntime,
+
         victory: bool,
         combat_prize: bool,
     ) -> bool {
@@ -63,10 +64,11 @@ impl Advance {
         let (cost, legal) = if matches!(target, CombatTarget::Unit(_)) {
             (self.cost, self.legal)
         } else {
-            movement::combat_edge(r, w.state(), rt, attacker, to)
+            movement::combat_edge(r, w.state(), w.systems(), attacker, to)
         };
         let group = w.state().escort_group(attacker);
-        let defending = rt
+        let defending = w
+            .systems()
             .units_at(to)
             .filter_map(|id| w.state().units().get(id))
             .any(|v| {
@@ -94,13 +96,13 @@ impl Advance {
             && !defending
             && super::district::target(r, w.state(), owner, to).is_none();
         if advance && matches!(target, CombatTarget::Unit(_)) {
-            movement::capture::clear(r, w, rt, attacker, to);
+            movement::capture::clear(r, w, attacker, to);
         }
         // A combat prize occupies the hex after the other occupants
         // have been resolved. The attempt still charges the approach.
         if advance && !combat_prize {
             let u = w.state().units().get(attacker).unwrap();
-            let zoc = movement::is_in_enemy_zoc(r, w.state(), rt, attacker, to, false);
+            let zoc = movement::is_in_enemy_zoc(r, w.state(), w.systems(), attacker, to, false);
             let plan = movement::StepPlan {
                 unit: attacker,
                 from: u.plot,
@@ -132,7 +134,7 @@ impl Advance {
 pub(super) fn civilian(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
+
     order: AttackPlan,
     id: c6_core::UnitId,
     attacker_strength: i32,
@@ -153,7 +155,8 @@ pub(super) fn civilian(
     }
     let to = order.target_plot;
     let mut claimed_village = false;
-    if !rt
+    if !w
+        .systems()
         .units_at(to)
         .filter_map(|i| w.state().units().get(i))
         .any(|v| {
@@ -168,9 +171,9 @@ pub(super) fn civilian(
                     v,
                 )
         })
-        && let Ok(step) = movement::prepare_step(r, w.state(), rt, owner, attacker, to)
+        && let Ok(step) = movement::prepare_step(r, w.state(), w.systems(), owner, attacker, to)
     {
-        let outcome = movement::apply_step(r, w, rt, step);
+        let outcome = movement::apply_step(r, w, step);
         if outcome.cleared_camp {
             w.report_camp_cleared(owner, to);
         }

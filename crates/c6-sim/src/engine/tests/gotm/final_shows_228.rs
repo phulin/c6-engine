@@ -43,8 +43,8 @@ pub(super) fn check(s: &GameState, d: &Value, kind: UnitKind) {
 // Arena, varying its district only. This does not assert a visit there.
 fn venue_modifiers(mut state: GameState, band: &Value, kind: UnitKind) {
     let (r, _) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let plot = PlotId::new(1882);
     let id = w.state().board().district(plot).unwrap();
     let unit = spawn_unit(r, &mut w, USA, kind, plot, None);
@@ -100,8 +100,8 @@ fn venue_modifiers(mut state: GameState, band: &Value, kind: UnitKind) {
 
 fn closing(mut state: GameState, d: &Value, kind: UnitKind, wonder: u32, site: u32) {
     let (r, _) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let end = &d["major_culture"][0];
     let lower = site == 2559;
     // Staging the host cities can trigger inspirations. Restore the

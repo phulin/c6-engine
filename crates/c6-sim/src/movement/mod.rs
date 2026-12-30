@@ -38,11 +38,12 @@ pub use tactics::{
 };
 pub use zoc::projects as exerts_control;
 
+use crate::WorldMut;
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, Domain, TargetKind};
-use c6_state::{GameState, StandingOrder, WorldMut};
+use c6_state::{GameState, StandingOrder};
 
 /// Effective permission for a single unit, independent of the remaining
 /// movement balance and the destination's ocean restriction.
@@ -243,11 +244,11 @@ pub(crate) fn allowance_in(
             || (state.board().owner(plot), state.board().feature(plot)),
             |_| (None, c6_rules::Feature::None),
         );
-    ctx.unit_ground = Some((feature.vegetation(), owner == Some(u.owner)));
+    ctx.plot.ground = Some((feature.vegetation(), owner == Some(u.owner)));
     let territory = borders::territory_of(state, u.owner, owner);
-    ctx.friendly_territory = Some(territory == borders::Territory::Friendly);
-    ctx.enemy_territory = Some(territory == borders::Territory::Enemy);
-    ctx.at_war_with_plot_owner = Some(owner.is_some_and(|id| state.is_at_war(u.owner, id)));
+    ctx.plot.friendly = Some(territory == borders::Territory::Friendly);
+    ctx.plot.enemy = Some(territory == borders::Territory::Enemy);
+    ctx.plot.at_war = Some(owner.is_some_and(|id| state.is_at_war(u.owner, id)));
     let clear = modifiers::unit_bonus(rules, state, u, Channel::ClearTerrainStartMovement);
     let clear_bonus = if !embarked && clear > 0 {
         let tile = view
@@ -666,13 +667,8 @@ pub struct StepOutcome {
     pub claimed_village: bool,
 }
 
-pub fn apply_step(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
-    plan: StepPlan,
-) -> StepOutcome {
-    resolve_step(rules, world, runtime, plan, true)
+pub fn apply_step(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) -> StepOutcome {
+    resolve_step(rules, world, plan, true)
 }
 
 /// Airlift and Paradrop use placement followed by FinishMoves. Ordinary
@@ -680,7 +676,7 @@ pub fn apply_step(
 pub(crate) fn resolve_step(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
+
     plan: StepPlan,
     charge_formation: bool,
 ) -> StepOutcome {
@@ -698,42 +694,15 @@ pub(crate) fn resolve_step(
         }
     }
     let mut plan = plan;
-    enter_plot(rules, world, plan);
-    // MoveTo places the moving formation before resolving occupants.
-    // The first arriving member, not a subsequent captive, gets the site.
+    let claimed_village = enter_plot(rules, world, plan, true);
     let cleared_camp = crate::world::barbarians::enter_camp(rules, world, plan.to, plan.unit);
-    // The first arriving member reveals geography before claiming a
-    // village. A settler issuing the order may see farther than the
-    // warrior who claims it (Standard seed 44, 142577). Later members
-    // reveal their additional tiles during the ordinary sight update.
-    if world.state().board().has_goody(plan.to)
-        && let Some(unit) = activating_unit(rules, world.state(), plan.unit)
-    {
-        let state = world.state();
-        let owner = unit.owner;
-        if state.players().get(owner).unwrap().kind == c6_state::PlayerKind::Major {
-            let mut plots = Vec::new();
-            crate::visibility::units::Source::resolve(rules, state, unit).visit(
-                rules,
-                state.board(),
-                state.districts(),
-                |i, _| {
-                    plots.push(PlotId::new(i as u32));
-                },
-            );
-            for plot in plots {
-                crate::world::geography::discover(rules, world, owner, plot);
-            }
-        }
-    }
-    let claimed_village = villages::enter(rules, world, plan.to, plan.unit);
-    let captured_civilians = capture::clear(rules, world, runtime, plan.unit, plan.to);
+    let captured_civilians = capture::clear(rules, world, plan.unit, plan.to);
     // Formation::MoveTo tests control after capture. Losing the last
     // Settler removes the entire defending army before this check.
     plan.triggers_zoc = is_in_enemy_zoc(
         rules,
         world.state(),
-        runtime,
+        world.systems(),
         plan.unit,
         plan.to,
         plan.next_embarked,
@@ -747,7 +716,7 @@ pub(crate) fn resolve_step(
 }
 
 pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
-    enter_plot(rules, world, plan);
+    enter_plot(rules, world, plan, false);
     // Combat advances pay MovementCost directly. They do not run the
     // formation MoveTo operation or acquire a new movement lock.
     let exhaust = plan.triggers_zoc;
@@ -763,9 +732,22 @@ pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, pl
     );
 }
 
-fn enter_plot(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
+fn enter_plot(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    plan: StepPlan,
+    visit: bool,
+) -> bool {
     let group = world.state().escort_group(plan.unit);
-    world.move_formation(plan.unit, plan.to);
+    // Standard 44, 142577. The warrior's sight and village reward precede
+    // the second member's discovery of a sea, which consumes a naming draw.
+    let mut claimed = false;
+    for id in group.members() {
+        world.move_one(id, plan.to);
+        if visit && world.board().has_goody(plan.to) {
+            claimed |= villages::enter(rules, world, plan.to, id);
+        }
+    }
     for id in group.members() {
         world.invalidate_blocked_waypoints(rules, id);
         let u = world.state().units().get(id).unwrap();
@@ -780,6 +762,7 @@ fn enter_plot(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
             crate::combat::air::carrier_moved(rules, world, id, plan.to);
         }
     }
+    claimed
 }
 
 fn spend_move(

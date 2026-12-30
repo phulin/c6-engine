@@ -28,12 +28,10 @@ fn chooser_uses_revealed_coordinates_without_refreshing_the_banner() {
         w.remember_plot(A, plot(10), memory);
         let city = found(w, B, 10);
         let dark = found(w, B, 20);
-        let rt = SimRuntime::rebuild(w.state());
         for (kind, x) in [(ids.commercial_hub, 9), (ids.harbor, 11)] {
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind,
@@ -101,15 +99,15 @@ fn counterspy_is_named_only_during_pursuit_and_does_not_change_the_briefing() {
     let center = sim.state().cities().get(host).unwrap().plot;
     let site = sim.state().board().district(center).unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    state.world_mut(&mut log).set_active_player(B);
+    let mut context = c6_sim::SimRuntime::setup();
+    state.world_mut(&mut context).set_active_player(B);
     let mut sim = restore(&state);
     sim.execute(B, operate(Mission::Counterspy)).unwrap();
     let name = agent(&sim, B).citizen.unwrap();
     assert_eq!(view(&sim, B).guarding_spy(site), Some(0));
     assert_eq!(view(&sim, A).guarding_spy(site), None);
     let mut state = sim.snapshot();
-    state.world_mut(&mut log).set_active_player(A);
+    state.world_mut(&mut context).set_active_player(A);
     let mut sim = restore(&state);
     assert_eq!(view(&sim, A).spy_mission_briefing(0, mission), Some(report));
     sim.execute(A, operate(mission)).unwrap();
@@ -117,14 +115,14 @@ fn counterspy_is_named_only_during_pursuit_and_does_not_change_the_briefing() {
     assert_eq!(view(&sim, A).spy_mission_briefing(0, mission), None);
     let mut state = sim.snapshot();
     // A roll of eleven would give an exposed success without the guard.
-    *state.world_mut(&mut log).gameplay_rng() = roll_seed(108..135);
+    *state.world_mut(&mut context).gameplay_rng() = roll_seed(108..135);
     let (sim, _) = advance(state, 16);
     let mut sim = restore(sim.state());
     assert_eq!(view(&sim, A).spy_history()[0].initial, Outcome::MustEscape);
     assert_eq!(view(&sim, A).pursuing_spy(0), Some(name));
     assert_eq!(view(&sim, B).pursuing_spy(0), None);
     let mut cancelled = sim.snapshot();
-    cancelled.world_mut(&mut log).set_active_player(B);
+    cancelled.world_mut(&mut context).set_active_player(B);
     let mut cancelled = restore(&cancelled);
     cancelled
         .execute(B, Command::Espionage(Order::Recall { spy: 0 }))
@@ -151,13 +149,11 @@ fn guard_reaches_a_neighboring_city_but_surveillance_stays_in_the_posted_city() 
         let other = found(w, A, 10);
         found(w, B, 18);
         post(w, A, city);
-        let rt = SimRuntime::rebuild(w.state());
         let mut build = |city, kind, x| {
             w.claim_plot_for_city(city, plot(x));
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind,
@@ -185,7 +181,7 @@ fn guard_reaches_a_neighboring_city_but_surveillance_stays_in_the_posted_city() 
         .unwrap()
         .kind;
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_spies(A, |spies| {
             spies[0]
                 .as_mut()
@@ -204,8 +200,8 @@ fn guard_reaches_a_neighboring_city_but_surveillance_stays_in_the_posted_city() 
 fn foreign_banner_uses_single_price_for_corps_meter_and_excludes_overflow() {
     let (r, ids) = stock_rules();
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = capital(w.state(), B);
     let center = w.state().cities().get(city).unwrap().plot;
     let memory = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, center);

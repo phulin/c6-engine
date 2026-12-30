@@ -49,8 +49,8 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
     assert_eq!(oil["turn"], 182);
     assert_eq!(pair["turns"][181]["stats"]["GoodyHutsPopped"], 1);
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = PlotId::new(num(&pair["meteor_sites"][1][1]));
     let center = PlotId::new(num(&pair["meteor_grant"][3]));
     w.set_turn(145);
@@ -151,8 +151,8 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
         1
     );
 
-    let mut log = DeltaLog::new();
-    let mut w = later.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = later.world_mut(&mut context);
     sweep(&mut w);
     w.set_turn(183);
     upgrade(&mut w, knights[1]);

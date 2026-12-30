@@ -1,8 +1,8 @@
-use super::{Delta, WorldMut};
+use super::WorldMut;
 use crate::air::{Base, Flight};
 use c6_core::{PlotId, UnitId};
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub fn base_aircraft(&mut self, unit: UnitId, base: Base) {
         let owner = self.state.units.get(unit).unwrap().owner;
         if let Some(i) = self.state.flights.iter().position(|f| f.unit == unit) {
@@ -22,7 +22,7 @@ impl WorldMut<'_> {
                 last_intercept: None,
             });
         }
-        self.deltas.push(Delta::SightChanged { owner });
+        S::sight(self, owner);
     }
 
     pub fn patrol(&mut self, unit: UnitId, plot: Option<PlotId>) {
@@ -32,7 +32,7 @@ impl WorldMut<'_> {
             self.move_one(unit, destination);
             self.state.flights[index].patrol = plot;
             let owner = self.state.units.get(unit).unwrap().owner;
-            self.deltas.push(Delta::SightChanged { owner });
+            S::sight(self, owner);
         }
     }
 
@@ -42,15 +42,14 @@ impl WorldMut<'_> {
             && f.patrol.take().is_some()
         {
             let owner = self.state.units.get(unit).unwrap().owner;
-            self.deltas.push(Delta::SightChanged { owner });
+            S::sight(self, owner);
         }
     }
 
     pub fn record_interception(&mut self, unit: UnitId) {
         if let Some(f) = self.state.flights.iter_mut().find(|f| f.unit == unit) {
             f.last_intercept = Some(self.state.turn);
-            let owner = self.state.units.get(unit).unwrap().owner;
-            self.deltas.push(Delta::UnitChanged { id: unit, owner });
+            self.systems.invalidate_navigation();
         }
     }
 

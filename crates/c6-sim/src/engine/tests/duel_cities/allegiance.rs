@@ -21,8 +21,8 @@ fn civic_titles_can_be_spent_while_idle_and_displaced_governors_remember_their_p
     let (r, ids) = stock_rules();
     let mut state = duel();
     let city = capital(&state, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for civic in [
         ids.c_state_workforce,
         ids.c_early_empire,
@@ -57,7 +57,7 @@ fn civic_titles_can_be_spent_while_idle_and_displaced_governors_remember_their_p
     sim.execute(ROME, assign(Victor)).unwrap();
     assert_eq!(rate(sim.state(), city), baseline + 10 * 256);
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     for _ in 0..3 {
         w.advance_governors(ROME);
     }
@@ -72,7 +72,7 @@ fn civic_titles_can_be_spent_while_idle_and_displaced_governors_remember_their_p
     assert!(p.has_governor(Pingala) && !p.is_established(Victor));
     assert_eq!(p.governor_titles, 0);
     let mut state = resumed.snapshot();
-    state.world_mut(&mut log).advance_governors(ROME);
+    state.world_mut(&mut context).advance_governors(ROME);
     assert_eq!(rate(&state, city), baseline + 14 * 256);
 }
 
@@ -80,8 +80,8 @@ fn civic_titles_can_be_spent_while_idle_and_displaced_governors_remember_their_p
 fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary() {
     let (r, _) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = capital(w.state(), BOLOGNA);
     let plot = w.state().cities().get(city).unwrap().plot;
     for actor in [ROME, CHINA] {
@@ -121,7 +121,7 @@ fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary
     )
     .unwrap();
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(
         (c.owner, c.identity.liberator, c.loyalty_q8()),
@@ -152,8 +152,8 @@ fn occupied_city_counts_a_based_fighter_only_while_on_site() {
     let (r, ids) = stock_rules();
     let mut state = duel();
     let city = capital(&state, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.edit_city(city, |c| c.occupied = true);
     let plot = w.state().cities().get(city).unwrap().plot;
     let before = rate(w.state(), city);
@@ -169,8 +169,8 @@ fn occupied_city_counts_a_based_fighter_only_while_on_site() {
 fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let home = capital(w.state(), CHINA);
     let center = w.state().cities().get(home).unwrap().plot;
     let b = w.state().board();
@@ -189,8 +189,7 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
     let settler = spawn_unit(r, &mut w, CHINA, ids.settler, site, None);
     lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
     let city = lifecycle::apply_found_city(r, ids, &mut w, CHINA, settler, site, String::new());
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    visibility::refresh_all(r, &mut w);
     let b = w.state().board();
     let available: Vec<_> = b
         .geometry()
@@ -208,11 +207,9 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
         .find(|d| d.role == DistrictRole::Government)
         .unwrap()
         .kind;
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind,
@@ -244,11 +241,10 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
         c.loyalty = 1;
     });
     let mut state = checkpoint(w.state()).snapshot();
-    let mut w = state.world_mut(&mut log);
-    let rt = SimRuntime::rebuild(w.state());
+    let mut w = state.world_mut(&mut context);
     let opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), city);
-    let target = loyalty::settle(r, &mut w, &rt, city, opening).unwrap();
+    let target = loyalty::settle(r, &mut w, city, opening).unwrap();
     assert_eq!(target, Rebellion::Join(CHINA));
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.owner, free);
@@ -297,8 +293,8 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
 fn forced_deactivation_resolves_unhandled_accessions_in_slot_order() {
     for human in [true, false] {
         let mut state = duel();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let mut player = w.player_mut(ROME).unwrap();
         if human {
             player.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
@@ -351,7 +347,7 @@ fn forced_deactivation_resolves_unhandled_accessions_in_slot_order() {
             assert_eq!(c.identity.rejected.is_empty(), human);
         }
         // A combat decision still blocks the forced request.
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         w.edit_city(first, |c| c.identity.rebelled_from = None);
         w.set_pending_capture(Some(c6_state::PendingCapture {
             city: first,

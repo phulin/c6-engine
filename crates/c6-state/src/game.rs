@@ -3,7 +3,6 @@
 
 use crate::{
     board::Board,
-    delta::DeltaLog,
     diplomacy::DiplomacyMatrix,
     entities::{BarbarianCamp, City, District, Phase, Player, Religion, TradeRoute, Unit, Victory},
     world_mut::WorldMut,
@@ -278,7 +277,7 @@ pub struct GameState {
     pub(crate) teleports: Vec<(UnitId, PlotId, u32)>,
     pub(crate) waypoints: Vec<(UnitId, Vec<Waypoint>)>,
     pub(crate) units: EntityStore<UnitId, Unit>,
-    pub(crate) placed_sight: Vec<crate::delta::PlacedSight>,
+    pub(crate) placed_sight: Vec<crate::reports::PlacedSight>,
     pub(crate) placements: Placements,
     /// Members left behind by partial placement, including a sole survivor.
     pub(crate) displaced: Vec<(UnitId, PlotId)>,
@@ -448,7 +447,7 @@ impl GameState {
     }
 
     #[inline]
-    pub fn placed_sight(&self) -> &[crate::delta::PlacedSight] {
+    pub fn placed_sight(&self) -> &[crate::reports::PlacedSight] {
         &self.placed_sight
     }
 
@@ -976,10 +975,10 @@ impl GameState {
         (city.plot == plot).then_some((cid, city))
     }
 
-    /// Enter the closed mutation barrier. Every state write goes through `WorldMut`
-    /// and emits typed `Delta` records into `deltas`.
-    #[inline]
-    pub fn world_mut<'a>(&'a mut self, deltas: &'a mut DeltaLog) -> WorldMut<'a> {
-        WorldMut::new(self, deltas)
+    pub fn world_mut<'a, S: crate::WorldSystems>(
+        &'a mut self,
+        systems: &'a mut S,
+    ) -> WorldMut<'a, S> {
+        WorldMut::new(self, systems)
     }
 }

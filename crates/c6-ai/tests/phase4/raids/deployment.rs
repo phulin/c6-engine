@@ -267,8 +267,8 @@ fn naval_steps_follow_the_live_controller_after_restore_without_saved_tribe_orde
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
     );
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_tribe(from, |t| {
         t.scout = UnitId::NONE;
         t.report = None
@@ -318,7 +318,7 @@ fn newly_assigned_galley_must_really_reach_the_second_ring() {
     assert!(q.expedition_advance(tribe).is_none());
     assert!(sim.validate(C, &advance).is_err());
     let mut next = sim.snapshot();
-    next.world_mut(&mut DeltaLog::new()).set_turn(2);
+    next.world_mut(&mut c6_sim::SimRuntime::setup()).set_turn(2);
     assert!(resume(next).validate(C, &advance).is_ok());
     let mut ai = NpcDriver::new();
     let step = choose(&sim, &mut ai);
@@ -488,7 +488,7 @@ fn first_contact_on_the_march_is_not_a_war_declaration() {
     assert_eq!(choose(&resume(sim.snapshot()), &mut restored), step);
     assert_eq!(driver.state(), restored.state());
     let mut next = sim.snapshot();
-    next.world_mut(&mut DeltaLog::new())
+    next.world_mut(&mut c6_sim::SimRuntime::setup())
         .set_turn(sim.state().turn() + 1);
     assert_eq!(choose(&resume(next), &mut restored), shot);
 }

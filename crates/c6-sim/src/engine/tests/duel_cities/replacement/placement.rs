@@ -3,7 +3,6 @@
 use super::*;
 use crate::movement::{borders, placement};
 use c6_rules::UnitDef;
-use c6_state::Delta;
 
 #[test]
 fn first_placement_orders_later_expulsions_even_after_the_layer_empties() {
@@ -11,14 +10,14 @@ fn first_placement_orders_later_expulsions_even_after_the_layer_empties() {
     for (first, second) in [(i.trader, i.missionary), (i.missionary, i.trader)] {
         let (mut s, _, ring) = grants::settlement();
         let p = ring[1];
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let old = spawn_unit(r, &mut w, CHINA, first, p, None);
         let mut sim = ready(s);
         replay(&mut sim, Command::Unit(UnitOrder::Delete { unit: old }));
         let mut s: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         let late = spawn_unit(r, &mut w, CHINA, second, p, None);
         let early = spawn_unit(r, &mut w, CHINA, first, p, None);
         let guard = spawn_unit(r, &mut w, CHINA, i.warrior, p, None);
@@ -31,19 +30,15 @@ fn first_placement_orders_later_expulsions_even_after_the_layer_empties() {
                 r.unit(second).layer_mask()
             ]
         );
-        let mut log = DeltaLog::new();
         let mut rt = SimRuntime::rebuild(&s);
-        borders::center(r, &mut s.world_mut(&mut log), p);
-        let displaced = log
-            .entries()
-            .iter()
-            .filter_map(|d| match d {
-                Delta::UnitMoved { id, from, .. } if *from == p => Some(*id),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(displaced, [guard, early, late]);
-        rt.sync_spatial(r, &s, &mut log);
+        borders::center(r, &mut s.world_mut(&mut rt), p);
+        assert!(
+            [guard, early, late]
+                .map(|u| s.arrival_order(u))
+                .windows(2)
+                .all(|ids| ids[0] < ids[1])
+        );
+
         rt.verify_matches_rebuild(&s).unwrap();
     }
 }
@@ -54,8 +49,8 @@ fn paradrop_uses_first_primary_arrival_but_validates_all_foreign_occupants() {
     let (mut s, city, ring) = grants::settlement();
     let center = s.cities().get(city).unwrap().plot;
     let kind = r.units.iter().find(|d| d.flags.paradrop).unwrap().kind;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let to = ring[0];
     let unit = spawn_unit(r, &mut w, CHINA, kind, center, None);
     spawn_unit(r, &mut w, CHINA, i.trader, to, None);
@@ -63,7 +58,7 @@ fn paradrop_uses_first_primary_arrival_but_validates_all_foreign_occupants() {
     let worker = spawn_unit(r, &mut w, CHINA, i.builder, to, None);
     let cmd = Command::Movement(MovementOrder::Paradrop { unit, to });
     assert!(ready(s.clone()).validate(CHINA, &cmd).is_err());
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.move_unit(archer, ring[1]);
     w.move_unit(archer, to);
     let mut sim = ready(s.clone());
@@ -77,7 +72,7 @@ fn paradrop_uses_first_primary_arrival_but_validates_all_foreign_occupants() {
         })
         .collect::<Vec<_>>();
     assert_eq!(primary, [worker, archer, unit]);
-    spawn_unit(r, &mut s.world_mut(&mut log), ROME, i.builder, to, None);
+    spawn_unit(r, &mut s.world_mut(&mut context), ROME, i.builder, to, None);
     let mut sim = ready(s);
     let before = sim.snapshot();
     assert!(sim.execute(CHINA, cmd).is_err());
@@ -89,8 +84,8 @@ fn replacing_a_slinger_preserves_the_fort_grant_and_reorders_the_stack() {
     let (r, i) = stock_rules();
     let (mut s, _, ring) = grants::settlement();
     let p = ring[0];
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(CHINA).unwrap().set_gold(100000);
     w.player_mut(CHINA).unwrap().insert_tech(i.archery);
     w.set_improvement(p, i.fort);
@@ -115,8 +110,8 @@ fn commando_still_adds_a_move_after_upgrading_across_multiple_eras() {
     let (r, i) = stock_rules();
     let (mut s, city, _) = grants::settlement();
     let p = s.cities().get(city).unwrap().plot;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut kind = i.warrior;
     {
         let mut player = w.player_mut(CHINA).unwrap();
@@ -162,8 +157,8 @@ fn exit_formation_reinserts_only_the_departing_unit_and_keeps_fort_defense() {
     let (r, i) = stock_rules();
     let (mut s, _, ring) = grants::settlement();
     let p = ring[0];
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_improvement(p, i.fort);
     let guard = spawn_unit(r, &mut w, CHINA, i.warrior, p, None);
     let worker = spawn_unit(r, &mut w, CHINA, i.builder, p, None);
@@ -187,8 +182,8 @@ fn reuniting_a_displaced_formation_reinserts_every_member_in_formation_order() {
     let (r, i) = stock_rules();
     let (mut s, _, ring) = grants::settlement();
     let p = ring[0];
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let guard = spawn_unit(r, &mut w, CHINA, i.warrior, p, None);
     let worker = spawn_unit(r, &mut w, CHINA, i.builder, p, None);
     w.link_escort(guard, worker);
@@ -196,9 +191,8 @@ fn reuniting_a_displaced_formation_reinserts_every_member_in_formation_order() {
     let ram = spawn_unit(r, &mut w, CHINA, i.battering_ram, p, None);
     let mut s = ready(s).snapshot();
     let mut rt = SimRuntime::rebuild(&s);
-    let mut log = DeltaLog::new();
-    placement::place_valid_prefix(r, &mut s.world_mut(&mut log), worker, p);
-    rt.sync_spatial(r, &s, &mut log);
+    placement::place_valid_prefix(r, &mut s.world_mut(&mut rt), worker, p);
+
     rt.verify_matches_rebuild(&s).unwrap();
     assert_eq!(rt.units_at(p).collect::<Vec<_>>(), [ram, guard, worker]);
     assert_eq!(s.formation_plot(s.units().get(worker).unwrap()), p);
@@ -209,8 +203,8 @@ fn founding_grant_ranks_for_the_first_arrival_without_its_escort() {
     let (r, i) = stock_rules();
     let (mut s, city, ring) = grants::settlement();
     let p = s.cities().get(city).unwrap().plot;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let late = spawn_unit(r, &mut w, CHINA, i.warrior, ring[1], None);
     let first = spawn_unit(r, &mut w, CHINA, i.slinger, p, None);
     let worker = spawn_unit(r, &mut w, CHINA, i.builder, p, None);
@@ -220,7 +214,7 @@ fn founding_grant_ranks_for_the_first_arrival_without_its_escort() {
         spawn_unit(r, &mut w, CHINA, i.builder, q, None);
     }
     let mut s = ready(s).snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     economy::construction::grant_founding(r, &mut w, city, i.warrior);
     let new = *s.players().get(CHINA).unwrap().units.last().unwrap();
     let to = s.units().get(new).unwrap().plot;
@@ -234,8 +228,8 @@ fn airstrip_loss_selects_a_plot_by_roster_then_the_first_carrier_to_arrive() {
     use c6_state::air::Base;
     let (r, i) = stock_rules();
     let (mut s, city, ring) = grants::settlement();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for id in [city, capital(w.state(), CHINA)] {
         let p = w.state().cities().get(id).unwrap().plot;
         let unit = spawn_unit(r, &mut w, CHINA, i.bomber, p, None);
@@ -255,11 +249,10 @@ fn airstrip_loss_selects_a_plot_by_roster_then_the_first_carrier_to_arrive() {
     let earlier = spawn_unit(r, &mut w, CHINA, i.aircraft_carrier, port, None);
     w.move_unit(older, port);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
     let mut rt = SimRuntime::rebuild(&s);
-    combat::air::opening(r, &mut s.world_mut(&mut log), CHINA);
+    combat::air::opening(r, &mut s.world_mut(&mut rt), CHINA);
     assert_eq!(s.flight(unit).unwrap().base, Base::Carrier(earlier));
-    rt.sync_spatial(r, &s, &mut log);
+
     rt.verify_matches_rebuild(&s).unwrap();
     assert_eq!(
         rt.units_at(port).collect::<Vec<_>>(),
@@ -273,8 +266,8 @@ fn alternate_rejects_a_hostile_center_for_civilians_but_honors_trader_passage() 
     let (r, i) = stock_rules();
     let (mut s, city, ring) = grants::settlement();
     let center = s.cities().get(city).unwrap().plot;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_war(ROME, CHINA, true);
     let worker = spawn_unit(r, &mut w, ROME, i.builder, ring[0], None);
     let trader = spawn_unit(r, &mut w, ROME, i.trader, ring[0], None);
@@ -295,8 +288,8 @@ fn founding_origin_uses_the_first_arrivals_border_rights_after_reload() {
     let (r, i) = stock_rules();
     let (mut s, city, ring) = grants::settlement();
     let center = s.cities().get(city).unwrap().plot;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(CHINA)
         .unwrap()
         .insert_civic(r.border_civic.unwrap());
@@ -304,7 +297,7 @@ fn founding_origin_uses_the_first_arrivals_border_rights_after_reload() {
     spawn_unit(r, &mut w, CHINA, i.warrior, center, None);
     for foreign_first in [true, false] {
         let mut branch = s.clone();
-        let mut w = branch.world_mut(&mut log);
+        let mut w = branch.world_mut(&mut context);
         if !foreign_first {
             w.move_unit(foreign, ring[0]);
             w.move_unit(foreign, center);
@@ -314,7 +307,7 @@ fn founding_origin_uses_the_first_arrivals_border_rights_after_reload() {
                 .unwrap();
         economy::construction::grant_founding(
             r,
-            &mut branch.world_mut(&mut DeltaLog::new()),
+            &mut branch.world_mut(&mut crate::SimRuntime::setup()),
             city,
             i.warrior,
         );

@@ -8,10 +8,9 @@ fn builder_action(builder: UnitId, action: BuilderAction) -> Command {
 }
 
 fn resume(mut s: GameState) -> Simulator {
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     checkpoint(&Simulator::from_snapshot(s))
 }
 
@@ -71,8 +70,8 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
     let runway = ProductionItem::RepairDistrict(field);
     assert!(sim.validate(B, &repair(runway)).is_err());
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let builder = spawn_at(&mut s.world_mut(&mut log), B, i.builder, bomb.target);
+    let mut context = c6_sim::SimRuntime::setup();
+    let builder = spawn_at(&mut s.world_mut(&mut context), B, i.builder, bomb.target);
     sim = resume(s);
     issue(
         &mut sim,
@@ -103,7 +102,7 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
         Some((1, 4))
     );
     let mut s = sim.snapshot();
-    s.world_mut(&mut log).pillage_building(city, hangar);
+    s.world_mut(&mut context).pillage_building(city, hangar);
     let sim = resume(s);
     assert_eq!(
         PlayerView::from_simulator(&sim, B)

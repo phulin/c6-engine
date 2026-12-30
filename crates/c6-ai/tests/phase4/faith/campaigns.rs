@@ -61,8 +61,8 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     let (sim, _, frontier, china) = start();
     let (r, i) = stock_rules();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     let roman = found_at(&mut w, A, frontier);
     let qin = found_at(&mut w, B, china);
@@ -77,8 +77,7 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     w.edit_unit(unit, |u| u.religion = Some(roman));
     let other = spawn_at(&mut w, B, i.missionary, PlotId::new(496));
     w.edit_unit(other, |u| u.religion = Some(qin));
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let inspect = |sim: &Simulator, forward: i32, reverse: i32| {
         let a = PlayerView::from_simulator(sim, A).unwrap();
@@ -143,8 +142,8 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
     );
     check_counts(sim.state());
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let turn = w.state().turn();
     for t in 1..=50 {
         w.set_turn(turn + t);
@@ -165,10 +164,9 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
             .is_empty()
     );
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.move_unit(unit, PlotId::new(697));
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     let sim = Simulator::from_snapshot(s);
     let a = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!a.is_visible(PlotId::new(494)));
@@ -180,8 +178,8 @@ fn alliance_panel_multiplier_does_not_apply_to_founder_settlement() {
     let (sim, rome, frontier, china) = start();
     let r = stock_rules().0;
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let roman = found_at(&mut w, A, rome);
     w.edit_city(frontier, |c| c.found_religion(roman));
     found_at(&mut w, B, china);
@@ -218,8 +216,8 @@ fn holy_city_follows_the_founding_plot_across_owners_and_resettlement() {
     let (sim, _, frontier, china) = start();
     let (r, i) = stock_rules();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let roman = found_at(&mut w, A, frontier);
     let qin = found_at(&mut w, B, china);
     let output =
@@ -241,10 +239,9 @@ fn holy_city_follows_the_founding_plot_across_owners_and_resettlement() {
             .is_none()
     );
     let mut s = reload(&Simulator::from_snapshot(s)).snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let settler = spawn_at(&mut w, A, i.settler, lost.plot);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     issue(
         &mut sim,
@@ -254,7 +251,7 @@ fn holy_city_follows_the_founding_plot_across_owners_and_resettlement() {
         }),
     );
     let mut s = reload(&sim).snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     let new = w.state().city_at_plot(lost.plot).unwrap().0;
     assert_ne!(frontier, new);
     assert_eq!(w.state().religions().get(roman).unwrap().holy_city, new);

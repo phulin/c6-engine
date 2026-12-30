@@ -24,6 +24,7 @@ pub fn tactical_reach<'a>(
             view,
             Target::Reach(1),
             usize::MAX,
+            None,
         ),
         2 => run::<false>(
             r,
@@ -35,6 +36,7 @@ pub fn tactical_reach<'a>(
             view,
             Target::Reach(2),
             usize::MAX,
+            None,
         ),
         _ => false,
     })
@@ -75,6 +77,7 @@ pub fn route<'a>(
             view,
             Target::Plot(goal),
             max_expansions,
+            None,
         )
     })
 }

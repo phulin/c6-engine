@@ -4,12 +4,13 @@ use super::*;
 // The unit requirement instead tests war with the plot owner.
 pub(super) fn enemy_territory(state: &GameState, ctx: &EvalContext, pred: &Predicate) -> bool {
     let projected = if matches!(pred, Predicate::AtWarWithPlotOwner) {
-        ctx.at_war_with_plot_owner
+        ctx.plot.at_war
     } else {
-        ctx.enemy_territory
+        ctx.plot.enemy
     };
     projected.unwrap_or_else(|| {
         ctx.plot
+            .id
             .and_then(|plot| state.board().owner(plot))
             .is_some_and(|id| state.is_at_war(ctx.player, id))
     })
@@ -47,14 +48,14 @@ impl MovementSite {
 
     pub(super) fn apply(self, ctx: &mut EvalContext) {
         use MovementSite::*;
-        ctx.friendly_territory = Some(matches!(
+        ctx.plot.friendly = Some(matches!(
             self,
             Friendly | FriendlyVegetation | OwnedVegetation
         ));
         let hostile = matches!(self, Hostile | HostileVegetation);
-        ctx.at_war_with_plot_owner = Some(hostile);
-        ctx.enemy_territory = Some(hostile || matches!(self, Foreign | ForeignVegetation));
-        ctx.unit_ground = Some((
+        ctx.plot.at_war = Some(hostile);
+        ctx.plot.enemy = Some(hostile || matches!(self, Foreign | ForeignVegetation));
+        ctx.plot.ground = Some((
             matches!(
                 self,
                 NeutralVegetation
@@ -141,8 +142,8 @@ pub(super) fn combat_ground(state: &GameState, c: CombatEvalFacts, pred: &Predic
 /// COLLECTION_UNIT_COMBAT supplies the proposed battle plot for both
 /// sides. COLLECTION_OWNER reads the unit's own plot for movement.
 pub(super) fn unit_ground(state: &GameState, ctx: &EvalContext) -> Option<(bool, bool)> {
-    ctx.unit_ground.or_else(|| {
-        let p = ctx.combat.map(|c| c.defender_plot).or(ctx.plot)?;
+    ctx.plot.ground.or_else(|| {
+        let p = ctx.combat.map(|c| c.defender_plot).or(ctx.plot.id)?;
         if let Some(viewer) = ctx
             .combat
             .and_then(|c| c.observer)

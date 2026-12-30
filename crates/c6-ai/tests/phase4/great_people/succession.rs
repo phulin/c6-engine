@@ -14,8 +14,8 @@ fn duel() -> GameState {
     )
     .snapshot();
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for actor in [A, B] {
         let settler = *w
             .state()
@@ -56,7 +56,8 @@ fn wrap(mut s: GameState) -> Simulator {
         .iter()
         .find_map(|(id, p)| (p.kind == PlayerKind::Barbarian).then_some(id))
         .unwrap();
-    s.world_mut(&mut DeltaLog::new()).set_active_player(last);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_active_player(last);
     replay(s, &[Command::EndTurn])
 }
 
@@ -64,8 +65,8 @@ fn wrap(mut s: GameState) -> Simulator {
 fn qin_passes_to_rome_before_the_medieval_countdown_expires() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Classical);
     w.set_turn(120);
     w.schedule_era_transition(121);
@@ -105,14 +106,14 @@ fn qin_passes_to_rome_before_the_medieval_countdown_expires() {
 #[test]
 fn successive_patronage_in_the_information_era_draws_the_last_singleton_only_once() {
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Information);
     w.player_mut(A).unwrap().set_gold(3_000_000);
     w.player_mut(B).unwrap().set_faith(3_000_000);
     let mut seen = Vec::new();
     for (turn, actor) in [A, B, A, B].into_iter().enumerate() {
-        s.world_mut(&mut log).set_active_player(actor);
+        s.world_mut(&mut context).set_active_player(actor);
         let offer = s.great_people().offer(G::Merchant).unwrap();
         assert!(!seen.contains(&offer.person));
         seen.push(offer.person);
@@ -169,8 +170,8 @@ fn successive_patronage_in_the_information_era_draws_the_last_singleton_only_onc
 fn gold_bought_engineer_waits_for_refresh_transfers_then_retires_in_the_host_city() {
     let mut s = duel();
     let (_, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let capital = w.state().players().get(A).unwrap().capital;
     let target = PlotId::new(498);
     let settler = spawn_at(&mut w, A, i.settler, target);
@@ -282,12 +283,14 @@ fn retirement_and_authorship_check_the_entire_escort_formation() {
         assert!(available(&sim), "{class:?}");
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .link_escort(guard, unit);
         let sim = replay(state, &[]);
         assert!(!available(&sim));
         let mut state = sim.snapshot();
-        state.world_mut(&mut DeltaLog::new()).remove_unit(extra);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .remove_unit(extra);
         assert!(available(&replay(state, &[])));
     }
 }
@@ -314,8 +317,8 @@ fn inland_qin_needs_a_navigable_site_and_the_newest_district_wins_fallback() {
     );
     assert_eq!(sim.state(), &before);
     let mut s = before;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_terrain(plot(10), Terrain::Coast, false);
     let kind = r
         .districts
@@ -323,11 +326,9 @@ fn inland_qin_needs_a_navigable_site_and_the_newest_district_wins_fallback() {
         .find(|d| d.role == DistrictRole::Canal)
         .unwrap()
         .kind;
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind,
@@ -372,11 +373,9 @@ fn simultaneous_port_candidates_break_population_ties_by_district_order() {
         found(w, B, 16);
         for (city, x) in [(second, 10), (capital, 3)] {
             w.set_terrain(plot(x), Terrain::Coast, false);
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind: i.harbor,
@@ -390,7 +389,7 @@ fn simultaneous_port_candidates_break_population_ties_by_district_order() {
     let person = choice(&sim, A, G::Admiral).unwrap().person;
     for (population, expected) in [(1, 10), (2, 3)] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_city(older_city, |c| c.population = population);
         let sim = replay(s, &[Command::GreatPerson(Patronize(person, Gold))]);
         let unit = sim.state().great_people().past[0].recipient.unwrap().1;
@@ -416,11 +415,9 @@ fn pillaging_qins_canal_closes_the_site_but_leaves_the_city_open_to_admirals() {
             .find(|d| d.role == DistrictRole::Canal)
             .unwrap()
             .kind;
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             ProductionItem::District {
                 kind,

@@ -298,8 +298,8 @@ fn elimination_defers_only_the_relationship_sweep_until_both_are_alive() {
         },
     );
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.mark_defeated(A);
     w.mark_defeated(B);
     w.set_turn(32);

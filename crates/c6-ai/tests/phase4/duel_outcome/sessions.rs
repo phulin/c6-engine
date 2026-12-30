@@ -60,8 +60,8 @@ fn opening() -> GameState {
             .unwrap();
     }
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(120);
     w.set_world_era(Era::Medieval);
     w.set_met(A, B);
@@ -96,8 +96,7 @@ fn nearby(s: &GameState, city: CityId, lo: u32, hi: u32) -> PlotId {
 }
 
 fn refresh(w: &mut WorldMut<'_>) {
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, w);
 }
 
 fn no_session(s: &GameState, actor: PlayerId, key: EmergencyKey) {
@@ -132,8 +131,8 @@ fn boundary(mut state: GameState, turn: u32) -> Simulator {
         .iter()
         .find_map(|(id, p)| (p.kind == PlayerKind::Barbarian).then_some(id))
         .unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(turn - 1);
     w.set_active_player(last);
     let mut sim = restore(&state);
@@ -145,8 +144,8 @@ fn boundary(mut state: GameState, turn: u32) -> Simulator {
 #[test]
 fn betrayal_and_military_aid_cannot_displace_the_regular_duel_session() {
     let mut state = opening();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_alliance_points(A, B, 320);
     w.add_grievances(A, B, 200);
     let mut sim = restore(&state);
@@ -157,7 +156,7 @@ fn betrayal_and_military_aid_cannot_displace_the_regular_duel_session() {
     .unwrap();
     assert_eq!(sim.state().diplomacy().get(A, B).grievances, 350);
     let mut state = sim.snapshot();
-    state.world_mut(&mut log).set_active_player(B);
+    state.world_mut(&mut context).set_active_player(B);
     for (kind, target) in [
         (EmergencyKind::MilitaryAid, B),
         (EmergencyKind::Betrayal, A),
@@ -179,8 +178,8 @@ fn both_city_states_can_be_taken_and_liberated_without_forming_a_coalition() {
         let plot = base.cities().get(city).unwrap().plot;
         let mut state = base.clone();
         for (actor, enemy, disposition) in [(A, minor, Choice::Keep), (B, A, Choice::Liberate)] {
-            let mut log = DeltaLog::new();
-            let mut w = state.world_mut(&mut log);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = state.world_mut(&mut context);
             w.set_active_player(actor);
             w.set_war(actor, enemy, true);
             if actor == A {
@@ -211,7 +210,7 @@ fn both_city_states_can_be_taken_and_liberated_without_forming_a_coalition() {
                 assert!(!state.players().get(minor).unwrap().alive);
                 assert_eq!(state.cities().get(city).unwrap().owner, A);
                 assert_eq!(state.diplomacy().get(A, B).grievances, 50);
-                state.world_mut(&mut log).set_active_player(B);
+                state.world_mut(&mut context).set_active_player(B);
             }
             no_session(
                 &state,
@@ -238,8 +237,8 @@ fn detonation_and_foreign_holy_city_conversion_each_lack_a_second_member() {
     let target = base.cities().get(city).unwrap().plot;
     for kind in [EmergencyKind::Nuclear, EmergencyKind::Religious] {
         let mut state = base.clone();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let command = if kind == EmergencyKind::Nuclear {
             let site = nearby(w.state(), city, 3, 6);
             w.claim_plot_for_city(home, site);
@@ -299,7 +298,7 @@ fn detonation_and_foreign_holy_city_conversion_each_lack_a_second_member() {
                 state.players().get(A).unwrap().religion
             );
         }
-        state.world_mut(&mut log).set_active_player(B);
+        state.world_mut(&mut context).set_active_player(B);
         no_session(&state, B, EmergencyKey { kind, target: A });
     }
 }
@@ -323,8 +322,8 @@ fn eight_damaged_farms_do_not_count_the_beneficiary_as_a_donor() {
         .take(8)
         .collect();
     assert_eq!(farms.len(), 8);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for plot in farms {
         if w.state().board().owner(plot).is_none() {
             w.claim_plot_for_city(city, plot);
@@ -377,8 +376,8 @@ fn vote_all(sim: &mut Simulator) {
 #[test]
 fn modern_draws_and_fair_awards_precede_atomic_voting_and_resolution_expiry() {
     let mut s = opening();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Modern);
     w.set_turn(301);
     // The first two of three draws from the 14 eligible normal issues.
@@ -401,7 +400,7 @@ fn modern_draws_and_fair_awards_precede_atomic_voting_and_resolution_expiry() {
         Some(true)
     );
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.change_person_points(A, GreatPersonClass::Scientist, 299);
     w.change_person_points(B, GreatPersonClass::Writer, 100);
     w.change_person_points(B, GreatPersonClass::Prophet, 500);
@@ -418,7 +417,7 @@ fn modern_draws_and_fair_awards_precede_atomic_voting_and_resolution_expiry() {
     let mut s = sim.snapshot();
     let before = points(&sim, A);
     let favor = s.players().get(A).unwrap().diplomatic_favor;
-    s.world_mut(&mut log).set_world_era(Era::Atomic);
+    s.world_mut(&mut context).set_world_era(Era::Atomic);
     let mut sim = boundary(s, 331);
     let c = sim.state().congress();
     assert_eq!(
@@ -446,8 +445,8 @@ fn modern_draws_and_fair_awards_precede_atomic_voting_and_resolution_expiry() {
 #[test]
 fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_vote() {
     let mut s = opening();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Atomic);
     w.set_turn(331);
     congress::advance(&mut w, &mut vec![]);
@@ -464,7 +463,7 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
     let next = ProductionItem::Unit(sim.stock_ids().warrior);
     for actor in [A, B] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut log).set_active_player(actor);
+        s.world_mut(&mut context).set_active_player(actor);
         sim = restore(&s);
         let city = capital(sim.state(), actor);
         sim.execute(
@@ -473,10 +472,10 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
         )
         .unwrap();
         let mut s = sim.snapshot();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         if actor == A {
             assert_eq!(
-                economy::credit_production(sim.rules(), &mut w, sim.runtime(), city, 20000),
+                economy::credit_production(sim.rules(), &mut w, city, 20000),
                 Some(item)
             );
             sim = restore(&s);
@@ -488,13 +487,7 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
             s = sim.snapshot();
         }
         assert_eq!(
-            economy::credit_production(
-                sim.rules(),
-                &mut s.world_mut(&mut log),
-                sim.runtime(),
-                city,
-                1500
-            ),
+            economy::credit_production(sim.rules(), &mut s.world_mut(&mut context), city, 1500),
             None
         );
         sim = restore(&s);

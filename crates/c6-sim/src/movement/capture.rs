@@ -1,9 +1,9 @@
 //! Resolve primary-layer occupants in reverse arrival order. Ordinary movement
 //! places the group before capture. Combat and coastal raids attempt it first.
-use crate::runtime::SimRuntime;
+use crate::WorldMut;
 use c6_core::{CityId, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::{GameState, WorldMut};
+use c6_state::GameState;
 
 /// A multi-unit captor tests CanAddUnit, including colocation, against
 /// the victim's original formation. Success does not link the new unit.
@@ -156,7 +156,7 @@ pub(crate) fn try_capture(
 pub(crate) fn clear(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
+
     mover: UnitId,
     plot: PlotId,
 ) -> Vec<UnitId> {
@@ -175,7 +175,8 @@ pub(crate) fn clear(
         return created;
     }
     let actor = w.state().units().get(captor).unwrap().owner;
-    let targets: Vec<_> = rt
+    let targets: Vec<_> = w
+        .systems()
         .units_at(plot)
         .filter(|&id| {
             let Some(u) = w.state().units().get(id) else {

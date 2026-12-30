@@ -1,7 +1,8 @@
 //! XP2 RaidClan and DisperseClan unit commands.
+use crate::WorldMut;
 use c6_core::{EntityId, PlayerId, PlotId, TribeId, UnitId};
 use c6_rules::{CompiledRules, barbarians::ClanKind};
-use c6_state::{GameState, PlayerKind, WorldMut};
+use c6_state::{GameState, PlayerKind};
 
 pub(crate) fn tribe(s: &GameState, plot: PlotId) -> Option<TribeId> {
     // XP2 GetTribeByCampLocation searches the chronological ledger. A
@@ -15,12 +16,7 @@ pub(crate) fn tribe(s: &GameState, plot: PlotId) -> Option<TribeId> {
 
 /// UnitMoved follows placement (including initial placement), independently
 /// of whether the barbarians gained sight of the arriving unit.
-pub(crate) fn arrival(
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    plot: PlotId,
-    future: &[crate::visibility::units::Change],
-) {
+pub(crate) fn arrival(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
     let s = w.state();
     if s.clan_claim_counter().is_none()
         || s.players()
@@ -32,7 +28,7 @@ pub(crate) fn arrival(
     let neighbors = s.board().geometry().neighbors_raw(plot);
     for p in neighbors {
         if p.is_some()
-            && let Some(id) = crate::visibility::units::camp_at(w.state(), p, future)
+            && let Some(id) = tribe(w.state(), p)
         {
             w.edit_tribe(id, |t| t.add_incite_target(owner));
         }
@@ -190,15 +186,14 @@ mod tests {
         barbarians::{TribeKind, TribeName},
         stock_rules,
     };
-    use c6_state::DeltaLog;
 
     #[test]
     fn raid_expel_and_replace_only_if_still_occupied() {
         let (r, i) = stock_rules();
         for leave in [false, true] {
             let mut s = setup();
-            let mut log = DeltaLog::new();
-            let mut w = s.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut w = s.world_mut(&mut context);
             w.set_clan_claim_counter(0);
             let id = w
                 .start_tribe(
@@ -223,9 +218,8 @@ mod tests {
                     u.movement = u.movement_start;
                 });
             }
-            let mut rt = crate::SimRuntime::rebuild(&s);
-            log.clear();
-            super::super::reprisals(r, &mut s, &mut log, &mut rt);
+            context.clear_reports();
+            super::super::reprisals(r, &mut s.world_mut(&mut context));
             assert_ne!(s.units().get(unit).unwrap().plot, CAMP);
             let t = &s.tribes()[id.index()];
             assert_eq!(t.defender.is_some(), !leave);

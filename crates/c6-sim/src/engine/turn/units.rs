@@ -15,8 +15,7 @@ impl Simulator {
         }) {
             crate::espionage::survey(
                 &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
-                &mut self.runtime,
+                &mut self.state.world_mut(&mut self.runtime),
                 actor,
                 activation,
             );
@@ -31,17 +30,7 @@ impl Simulator {
         self.state.players().get(actor)?.next_unit_instance(cursor)
     }
 
-    pub(super) fn publish_unit_arrivals(&mut self) {
-        self.resolve_arrivals();
-        self.runtime
-            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
-        self.publish_sight();
-        self.runtime
-            .sync_spatial(&self.rules, &self.state, &mut self.deltas);
-    }
-
     pub(super) fn activate_units(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
-        self.publish_unit_arrivals();
         let mut cursor = 0;
         // A callback can remove later units, return levies, or add units
         // into a previously vacant slot. Never restart at a lower slot.
@@ -50,7 +39,7 @@ impl Simulator {
             match instance {
                 UnitInstance::Unit(id) => self.restore_unit(id),
                 UnitInstance::Spy(index) => {
-                    let mut world = self.state.world_mut(&mut self.deltas);
+                    let mut world = self.state.world_mut(&mut self.runtime);
                     crate::espionage::check_operation(
                         &self.rules,
                         self.stock_ids,
@@ -59,7 +48,6 @@ impl Simulator {
                         index,
                         events,
                     );
-                    self.publish_unit_arrivals();
                 }
             }
         }
@@ -96,7 +84,7 @@ impl Simulator {
         // fortification (Standard 44, 230748).
         let defer_start = self.automation_after_orders(u.owner);
         let continuing = matches!(u.standing_order, StandingOrder::MoveTo { .. });
-        let mut world = self.state.world_mut(&mut self.deltas);
+        let mut world = self.state.world_mut(&mut self.runtime);
         // Manager::Continue starts with a fresh path. A held MoveVia
         // has yet to run its supplied first leg, so keep that request.
         if continuing {
@@ -139,11 +127,8 @@ impl Simulator {
     }
 
     fn finish_front_operation(&mut self, id: UnitId) {
-        self.state
-            .world_mut(&mut self.deltas)
-            .complete_operation(id);
+        self.world_mut().complete_operation(id);
         self.advance_teleports(id);
-        self.publish_unit_arrivals();
     }
 
     // DoTurnDeactivate runs automation before handing control to the next
@@ -189,7 +174,7 @@ impl Simulator {
         if let Some(route) = returned {
             crate::economy::trade::complete_route(
                 &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
+                &mut self.state.world_mut(&mut self.runtime),
                 route,
             );
         }
@@ -201,11 +186,7 @@ impl Simulator {
             // and sight can affect later MoveTo orders in this same pass.
             let id = match instance {
                 UnitInstance::Spy(index) => {
-                    crate::espionage::finish_operation(
-                        &mut self.state.world_mut(&mut self.deltas),
-                        actor,
-                        index,
-                    );
+                    crate::espionage::finish_operation(&mut self.world_mut(), actor, index);
                     continue;
                 }
                 UnitInstance::Unit(id) => id,
@@ -227,11 +208,11 @@ impl Simulator {
                     let can_move = !movement.is_zero();
                     let returned = crate::economy::trade::advance_route(
                         &self.rules,
-                        &mut self.state.world_mut(&mut self.deltas),
+                        &mut self.state.world_mut(&mut self.runtime),
                         key,
                         can_move,
                     );
-                    self.publish_unit_arrivals();
+
                     if pause_at_trader && can_move {
                         #[cfg(feature = "native-replay")]
                         {
@@ -242,7 +223,7 @@ impl Simulator {
                     if returned {
                         crate::economy::trade::complete_route(
                             &self.rules,
-                            &mut self.state.world_mut(&mut self.deltas),
+                            &mut self.state.world_mut(&mut self.runtime),
                             key,
                         );
                     }
@@ -321,12 +302,12 @@ impl Simulator {
                         // stops. Known-only orders without capture avoidance
                         // discard waypoints so they can retry after other units move.
                         if returning {
-                            self.state.world_mut(&mut self.deltas).take_waypoints(id);
+                            self.world_mut().take_waypoints(id);
                         }
                         Some(if returning {
-                            crate::engine::orders::RouteOrder::Projected(false)
+                            crate::movement::search::MovementPolicy::projected(false, false)
                         } else {
-                            crate::engine::orders::RouteOrder::KnownProjected(avoid_capture)
+                            crate::movement::search::MovementPolicy::projected(true, avoid_capture)
                         })
                     } else {
                         None
@@ -350,7 +331,7 @@ impl Simulator {
                     ) {
                         movement::orders::fortify(
                             &self.rules,
-                            &mut self.state.world_mut(&mut self.deltas),
+                            &mut self.state.world_mut(&mut self.runtime),
                             id,
                             true,
                         );
@@ -375,7 +356,7 @@ impl Simulator {
                     healing && movement::orders::healing_blocked(&self.rules, &self.state, u);
                 movement::orders::fortify(
                     &self.rules,
-                    &mut self.state.world_mut(&mut self.deltas),
+                    &mut self.state.world_mut(&mut self.runtime),
                     id,
                     healing,
                 );
@@ -396,7 +377,7 @@ impl Simulator {
         } else {
             !movement::orders::can_alert(&self.rules, &self.state, &self.runtime, u.owner, id)
         };
-        self.state.world_mut(&mut self.deltas).edit_unit(id, |u| {
+        self.state.world_mut(&mut self.runtime).edit_unit(id, |u| {
             // Update adds defense before CheckComplete sees a new enemy.
             if !wake || u.standing_order == StandingOrder::Alert {
                 movement::orders::alert(&self.rules, u);
@@ -430,14 +411,10 @@ impl Simulator {
         order: StandingOrder,
         events: &mut Vec<GameEvent>,
     ) {
-        let command = if matches!(order, StandingOrder::HeldAirAttack { .. }) {
-            crate::CombatOrder::AirAttack { attacker: id, plot }
-        } else {
-            crate::CombatOrder::RangeAttack { attacker: id, plot }
-        };
-        if let Ok(plan) = self.prepare_combat(actor, &command) {
-            let updated = matches!(plan, crate::engine::domains::combat::Plan::Attack(_));
-            self.apply_combat(actor, plan, events);
+        let air = matches!(order, StandingOrder::HeldAirAttack { .. });
+        if let Ok(updated) =
+            crate::engine::dispatch::Dispatch::Internal(self, events).shot(actor, id, plot, air)
+        {
             // Only Update restores INTERCEPT. A canceled or invalid
             // order never reaches it. MoveChildren may have placed
             // the fighter on its carrier while the order was held.
@@ -452,11 +429,8 @@ impl Simulator {
                 && let Some(u) = self.state.units().get(id).filter(|u| u.hp > 0)
             {
                 let plot = u.plot;
-                self.state
-                    .world_mut(&mut self.deltas)
-                    .patrol(id, Some(plot));
+                self.world_mut().patrol(id, Some(plot));
             }
-            self.publish_unit_arrivals();
         } else {
             self.finish_front_operation(id);
         }
@@ -466,7 +440,7 @@ impl Simulator {
         &mut self,
         actor: PlayerId,
         id: UnitId,
-        projection: Option<crate::engine::orders::RouteOrder>,
+        projection: Option<crate::movement::search::MovementPolicy>,
         events: &mut Vec<GameEvent>,
     ) {
         if let StandingOrder::HeldMoveTo {
@@ -478,7 +452,7 @@ impl Simulator {
             allow_attack,
         } = self.state.units().get(id).unwrap().standing_order
         {
-            self.state.world_mut(&mut self.deltas).edit_unit(id, |u| {
+            self.world_mut().edit_unit(id, |u| {
                 u.standing_order = StandingOrder::MoveTo {
                     destination,
                     allow_attack,
@@ -487,7 +461,6 @@ impl Simulator {
         }
         self.advance_unit_move_to(actor, id, true, projection, events);
         // An attack can finish the route without taking a normal step.
-        self.publish_unit_arrivals();
     }
 
     pub(super) fn resume_orders(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
@@ -557,8 +530,7 @@ impl Simulator {
                     | StandingOrder::HeldHeal
                     | StandingOrder::HeldRestRepair
             ) {
-                self.state
-                    .world_mut(&mut self.deltas)
+                self.world_mut()
                     .edit_unit(id, |u| u.standing_order = StandingOrder::None);
                 let can_start = match order {
                     StandingOrder::HeldFortify | StandingOrder::QueuedFortify => {
@@ -575,7 +547,6 @@ impl Simulator {
             match order {
                 StandingOrder::Teleport | StandingOrder::HeldTeleport => {
                     self.advance_teleports(id);
-                    self.publish_unit_arrivals();
                 }
                 StandingOrder::HeldMoveToUnit { target }
                 | StandingOrder::HeldWaitFor { target } => {
@@ -613,7 +584,6 @@ impl Simulator {
                     .is_ok()
                     {
                         self.launch_or_hold(actor, strike, events);
-                        self.publish_unit_arrivals();
                     } else {
                         self.finish_front_operation(id);
                     }
@@ -637,14 +607,13 @@ impl Simulator {
                     self.continue_alert(id);
                 }
                 StandingOrder::HeldRestRepair | StandingOrder::RestRepair => {
-                    self.state
-                        .world_mut(&mut self.deltas)
+                    self.world_mut()
                         .edit_unit(id, movement::orders::rest_repair);
                 }
                 StandingOrder::HeldHeal => {
                     // The prior hold has expired. Keep the operation
                     // interruptible through this seat's decisions.
-                    self.state.world_mut(&mut self.deltas).edit_unit(id, |u| {
+                    self.world_mut().edit_unit(id, |u| {
                         u.standing_order = StandingOrder::FortifyUntilHealed;
                     });
                 }
@@ -653,7 +622,7 @@ impl Simulator {
                 | StandingOrder::Fortify => {
                     movement::orders::fortify(
                         &self.rules,
-                        &mut self.state.world_mut(&mut self.deltas),
+                        &mut self.state.world_mut(&mut self.runtime),
                         id,
                         false,
                     );
@@ -734,7 +703,7 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
     let owner = PlayerId::new(0);
     let id = sim.state.players().get(owner).unwrap().units[0];
     sim.state
-        .world_mut(&mut sim.deltas)
+        .world_mut(&mut sim.runtime)
         .edit_unit(id, |u| u.attacks_remaining = 0);
     sim.activate_units(owner, &mut Vec::new());
     let u = sim.state.units().get(id).unwrap();
@@ -809,7 +778,7 @@ fn fortified_builder_holds_its_move_until_the_controller_replaces_it() {
     let mut sim = Simulator::new_stock(crate::world::MatchConfig::default());
     let actor = sim.state.active_player();
     let [origin, destination] = [0, 1].map(c6_core::PlotId::new);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     for plot in [origin, destination] {
         w.set_terrain(plot, c6_rules::Terrain::Grassland, false);
         w.set_feature(plot, c6_rules::Feature::None);
@@ -869,7 +838,7 @@ fn barbarian_held_move_waits_for_closing_automation() {
         .unwrap()
         .0;
     let [start, destination] = [0, 1].map(PlotId::new);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_active_player(actor);
     for plot in [start, destination] {
         w.set_terrain(plot, Terrain::Grassland, false);
@@ -914,7 +883,7 @@ fn closing_automation_preserves_a_future_capture_but_cannot_initiate_it() {
         .unwrap()
         .0;
     let [start, destination] = [0, 1].map(PlotId::new);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_active_player(actor);
     for p in [start, destination] {
         w.set_terrain(p, c6_rules::Terrain::Grassland, false);
@@ -939,11 +908,11 @@ fn closing_automation_preserves_a_future_capture_but_cannot_initiate_it() {
         u.movement = c6_core::MovementPoints::from_whole(2);
         u.has_moved = true;
     });
-    sim.publish_unit_arrivals();
+
     for hill in [false, true] {
         let mut state = sim.snapshot();
-        let mut log = c6_state::DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_terrain(destination, c6_rules::Terrain::Plains, hill);
         w.set_feature(destination, c6_rules::Feature::Rainforest);
         let mut sim = Simulator::from_snapshot(state);
@@ -972,7 +941,7 @@ fn barbarian_held_shot_can_be_replaced_before_closing_automation() {
         .unwrap()
         .0;
     let [start, plot] = [0, 1].map(PlotId::new);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_active_player(actor);
     for p in [start, plot] {
         w.set_terrain(p, c6_rules::Terrain::Grassland, false);
@@ -989,7 +958,7 @@ fn barbarian_held_shot_can_be_replaced_before_closing_automation() {
     let target =
         crate::world::spawn_unit(&sim.rules, &mut w, enemy, sim.stock_ids.warrior, plot, None);
     w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
-    sim.publish_unit_arrivals();
+
     let mut sim = Simulator::from_snapshot(sim.snapshot());
     let fire = Command::Combat(CombatOrder::RangeAttack {
         attacker: unit,

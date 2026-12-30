@@ -9,12 +9,12 @@ pub(crate) fn production_bonus_q8(
     ctx: &EvalContext,
 ) -> i32 {
     let rounding = if channel == Channel::UnitProductionPercent
-        && let Some(kind) = ctx.target_unit_kind
+        && let Some(kind) = ctx.unit.target
         && let Some(player) = state.players().get(ctx.player)
     {
         let local = ctx
             .city
-            .and_then(|id| state.cities().get(id))
+            .get(state)
             .filter(|c| c.owner == ctx.player)
             .map_or(0, |city| {
                 let industry = match rules
@@ -36,12 +36,12 @@ pub(crate) fn production_bonus_q8(
     } else if matches!(
         channel,
         Channel::DistrictProductionPercent | Channel::BuildingProductionPercent
-    ) && let Some(city) = ctx.city.and_then(|id| state.cities().get(id))
+    ) && let Some(city) = ctx.city.get(state)
     {
         use c6_state::{ProductionItem::*, entities::ConstructionRounding};
         let data = &city.construction_rounding;
         let district = |k| ConstructionRounding::for_district(&data.districts, k);
-        match (channel, ctx.production) {
+        match (channel, ctx.city.production) {
             (Channel::BuildingProductionPercent, Some(Building(k) | RepairBuilding(k))) => {
                 ConstructionRounding::for_district(&data.buildings, rules.building(k).district)
             }

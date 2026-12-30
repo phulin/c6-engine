@@ -1,4 +1,5 @@
 use super::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn fork(reverse: bool, reopen: bool, visible: bool) -> (Simulator, UnitId) {
     let (r, ids) = stock_rules();
@@ -38,7 +39,7 @@ fn first(sim: &Simulator, unit: UnitId) -> PlotId {
     let mut q = v.spatial_queries();
     assert!(q.can_cross_tunnel(unit, plot(9)));
     assert!(q.can_cross_tunnel(unit, plot(34)));
-    let route = q.known_route(unit, plot(10), None).unwrap();
+    let route = q.ordered(unit, plot(10), MovePolicy::KNOWN, None).unwrap();
     assert_eq!(route.len(), 2);
     assert!(route[0].tunnel);
     route[0].plot
@@ -66,7 +67,9 @@ fn exploration_unknown_goal_does_not_relax_an_ordinary_path() {
     let mut q = v.spatial_queries();
     assert!(q.route(u, plot(10)).is_none());
     for future in [false, true] {
-        let path = q.exploration_route(u, plot(10), true, future).unwrap();
+        let path = q
+            .ordered(u, plot(10), MovePolicy::explore(true, future), None)
+            .unwrap();
         assert_eq!(path.last().unwrap().plot, plot(10));
         assert!(q.route(u, plot(10)).is_none());
     }

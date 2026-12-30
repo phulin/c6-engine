@@ -1,6 +1,7 @@
 use super::*;
 use c6_core::{Direction, MovementPoints as Mp, RouteTier};
 use c6_rules::Feature;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn replay(sim: &mut Simulator, order: MovementOrder) {
     let mut copy = restore(sim);
@@ -62,7 +63,7 @@ fn swapping_linked_stacks_wakes_both_queues_and_pays_each_city_route_cap() {
         );
         assert!(
             sim.snapshot()
-                .world_mut(&mut DeltaLog::new())
+                .world_mut(&mut c6_sim::SimRuntime::setup())
                 .take_waypoints(member)
                 .is_empty()
         );
@@ -174,11 +175,9 @@ fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
             w.set_terrain(plot(5), Terrain::Coast, false);
             for (x, kind) in [(4, i.campus), (5, i.harbor)] {
                 w.claim_plot_for_city(city, plot(x));
-                let rt = SimRuntime::rebuild(w.state());
                 economy::complete_item(
                     r,
                     w,
-                    &rt,
                     city,
                     c6_state::ProductionItem::District {
                         kind,
@@ -195,7 +194,7 @@ fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
         assert_eq!(
             view(&sim)
                 .spatial_queries()
-                .ordered_route(unit, to)
+                .ordered(unit, to, MovePolicy::MOVE, None)
                 .unwrap()[0]
                 .remaining,
             remaining
@@ -236,6 +235,6 @@ fn city_landing_caps_the_warrior_before_both_live_steps() {
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!((u.plot, u.movement), (plot(6), Mp::ZERO));
     let mut q = view(&sim).spatial_queries();
-    let fresh = q.ordered_route(unit, plot(8)).unwrap();
+    let fresh = q.ordered(unit, plot(8), MovePolicy::MOVE, None).unwrap();
     assert_eq!(fresh[0].turn, 1);
 }

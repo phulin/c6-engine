@@ -13,8 +13,8 @@ fn gotm_227_launch_history_and_expedition_distance() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     crate::traits::initialize(r, &mut w, A, r.leader(Some(Leader::Ambiorix)).unwrap());
     let capital = crate::lifecycle::apply_found_city(
         r,
@@ -62,7 +62,6 @@ fn gotm_227_launch_history_and_expedition_distance() {
     assert_eq!(survey_score, 2);
     let baseline = w.state().players().get(A).unwrap().buildings_constructed;
     assert_eq!(baseline, 1); // Palace
-    let rt = SimRuntime::rebuild(w.state());
     let counts = &pair["project_counts"];
     let mut signals = pair["actions"].as_array().unwrap().iter().filter(|row| {
         row[1] == "PROJECT_STARTED"
@@ -108,10 +107,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
         order(&mut w, capital, Project(kind));
         // Supply one point at first investment and the remaining cost on
         // completion. The save does not split credits between these dates.
-        assert_eq!(
-            economy::credit_production(r, &mut w, &rt, capital, 100),
-            None
-        );
+        assert_eq!(economy::credit_production(r, &mut w, capital, 100), None);
         let cost = w
             .state()
             .cities()
@@ -165,7 +161,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
         let score = |s: &GameState| s.players().get(A).unwrap().ages.era_score;
         let start = score(w.state());
         assert_eq!(
-            economy::credit_production(r, &mut w, &rt, capital, cost - 100),
+            economy::credit_production(r, &mut w, capital, cost - 100),
             Some(Project(kind))
         );
         assert_eq!(
@@ -206,7 +202,6 @@ fn gotm_227_launch_history_and_expedition_distance() {
         districts::complete(&mut w, id, row, i.spaceport, num(&port["plot"]));
         hosts.push((center, id));
     }
-    let rt = SimRuntime::rebuild(w.state());
     let mut launches = pair["lasers"].as_array().unwrap().iter();
     w.player_mut(A)
         .unwrap()
@@ -247,7 +242,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
             );
             expected.push((turn as u32, Gossip::SpaceProject(kind)));
             economy::can_produce(r, w.state(), city, Project(kind)).unwrap();
-            economy::complete_item(r, &mut w, &rt, city, Project(kind));
+            economy::complete_item(r, &mut w, city, Project(kind));
             w.edit_city(city, |c| c.power_supplied = c.required_power(r));
         }
     }
@@ -333,7 +328,6 @@ fn conversions(pair: &Value, w: &mut WorldMut<'_>, rockets: u32) {
         for b in [i.workshop, i.factory, source] {
             w.add_city_building(id, b);
         }
-        let rt = SimRuntime::rebuild(w.state());
         for target in next.into_iter().chain([i.coal_plant]) {
             let def = r.projects.iter().find(|p| {
                 matches!(p.plant, Some(c6_rules::PlantProject::Convert { create, .. }) if create == target)
@@ -343,7 +337,7 @@ fn conversions(pair: &Value, w: &mut WorldMut<'_>, rockets: u32) {
                 .insert_tech(def.prereq_tech.unwrap());
             let item = Project(def.kind);
             economy::can_produce(r, w.state(), id, item).unwrap();
-            economy::complete_item(r, w, &rt, id, item);
+            economy::complete_item(r, w, id, item);
             let c = w.state().cities().get(id).unwrap();
             assert_eq!(c.building_plot(target), Some(PlotId::new(site)));
             assert_eq!(c.buildings.count(), 3);
@@ -409,8 +403,8 @@ fn gotm_227_project_rates_and_fair() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let hk = minor(&mut w, CityState::HongKong);
     w.add_envoys(A, hk, 3);
     let rows = pair["cities"].as_array().unwrap();
@@ -497,7 +491,7 @@ fn gotm_227_project_rates_and_fair() {
         .find(|d| d.key == "campus_research_grants")
         .unwrap()
         .kind;
-    let rt = SimRuntime::rebuild(w.state());
+
     for (&city, row) in cities.iter().zip(rows) {
         let expected = &pair["project_rates"][num(&row["plot"]).to_string()];
         for (index, k) in [
@@ -532,13 +526,12 @@ fn gotm_227_project_rates_and_fair() {
             }
         }
     }
-    fair(&pair, &mut w, &rt, &cities[..4], grants);
+    fair(&pair, &mut w, &cities[..4], grants);
 }
 
 fn fair(
     pair: &Value,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
     cities: &[c6_core::CityId],
     grants: c6_core::ProjectKind,
 ) {
@@ -579,7 +572,7 @@ fn fair(
     }
     for &city in cities {
         order(w, city, Project(grants));
-        assert_eq!(economy::credit_production(r, w, rt, city, 100), None);
+        assert_eq!(economy::credit_production(r, w, city, 100), None);
         let q = w
             .state()
             .cities()
@@ -589,7 +582,7 @@ fn fair(
             .unwrap();
         assert_eq!(i64::from(q.progress) * 64 + i64::from(q.fraction), 407 * 25);
         assert_eq!(
-            economy::credit_production(r, w, rt, city, 50000),
+            economy::credit_production(r, w, city, 50000),
             Some(Project(grants))
         );
     }

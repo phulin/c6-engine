@@ -79,17 +79,16 @@ fn observer_ages_each_type_once_per_activation_and_keeps_an_empty_location() {
     let mut ai = NpcDriver::new();
     npc_order(&sim, &mut ai);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    s.world_mut(&mut log)
+    let mut context = c6_sim::SimRuntime::setup();
+    s.world_mut(&mut context)
         .edit_unit(unit, |u| u.kind = ids.swordsman);
     for i in 1..=23 {
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         w.set_turn(1 + 3 * i);
         if i == 2 {
             w.move_unit(unit, plot(3));
         }
-        let mut rt = SimRuntime::rebuild(w.state());
-        c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+        c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
         let sim = Simulator::from_snapshot(s.clone());
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(v.is_visible(plot(9)));
@@ -133,12 +132,11 @@ fn combat_report_uses_the_attack_location_and_only_the_defender_receives_it() {
     )
     .unwrap();
     let mut s: GameState = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.move_unit(attacker, plot(4));
     w.set_active_player(C);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     let mut sim = Simulator::from_snapshot(s);
     for other in [A, B, PlayerId::new(3)] {
         assert!(
@@ -197,12 +195,11 @@ fn deactivation_observes_a_new_unit_without_aging_the_opening_report() {
         }
     }
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.move_unit(unit, plot(3));
     let other = spawn(&mut w, B, ids.archer, 11);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     let sim = Simulator::from_snapshot(s);
     let mut restored = restore(&ai);
     assert_eq!(npc_order(&sim, &mut restored), Command::EndTurn);

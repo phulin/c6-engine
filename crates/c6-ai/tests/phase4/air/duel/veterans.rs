@@ -332,8 +332,8 @@ fn levy_and_recall_recreate_experience_without_custom_names_or_training() {
     assert_eq!(sim.state().unit_grants(id), Default::default());
     replay(&mut sim, name(id, "Auxilia"));
     let mut s = checkpoint(&sim).snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(expiry);
     c6_sim::diplomacy::settle_influence(&mut w, C);
     let returned = s.players().get(C).unwrap().units[0];

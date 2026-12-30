@@ -41,8 +41,8 @@ fn gotm_222_score_sources_and_boundaries() {
     // Feed the recorded historic credits, not simulated orders. The three
     // tables assign all non-moment points to just two eligible ages.
     let mut s = opening(&pair, Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let mut start = 1;
     let (r, _) = stock_rules();

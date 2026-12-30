@@ -244,8 +244,8 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
                     .map(|q| (p, q))
             })
             .unwrap();
-        let mut log = DeltaLog::new();
-        let mut w = s.state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.state.world_mut(&mut context);
         w.set_active_player(actor);
         // UpgradeUnits iterates recycled slots. Return the first slot
         // last so the city guard wins the equal-efficiency tie.
@@ -279,8 +279,7 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
                 units: vec![],
             },
         ];
-        let mut rt = SimRuntime::rebuild(w.state());
-        c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+        c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
         let (end, commands) = replay(s, actor);
         assert!(
             commands.contains(&Command::Unit(UnitOrder::UpgradeUnit { unit: old })),
@@ -337,9 +336,9 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
     let mut driver = NpcDriver::new();
     npc_order(&sim, &mut driver);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     let turn = s.turn() + 1;
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(turn);
     w.player_mut(C).unwrap().insert_tech(i.archery);
     let save = MatchSnapshot {
@@ -369,9 +368,9 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
             .iter()
             .any(|op| matches!(op,Relief{units,..} if units.contains(&guard)))
     );
-    next.state.world_mut(&mut log).remove_unit(siege);
+    next.state.world_mut(&mut context).remove_unit(siege);
     for age in 1..=3 {
-        let mut w = next.state.world_mut(&mut log);
+        let mut w = next.state.world_mut(&mut context);
         w.set_turn(turn + age);
         for unit in [guard, slinger] {
             w.edit_unit(unit, |u| {
@@ -490,13 +489,13 @@ fn existing_defense_lends_only_after_free_recruits_and_keeps_its_creation_priori
         assert_eq!(assigned(&ai), Some(expected));
         let mut state = sim.snapshot();
         let turn = state.turn() + 1;
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_turn(turn);
         w.edit_city(capital, |c| c.population = 5);
         npc_order(&Simulator::from_snapshot(state.clone()), &mut ai);
         assert_eq!(assigned(&ai), Some(expected));
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         w.set_turn(turn + 1);
         w.transfer_city(capital, A);
         npc_order(&Simulator::from_snapshot(state), &mut ai);

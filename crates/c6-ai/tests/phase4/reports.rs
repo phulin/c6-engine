@@ -91,8 +91,8 @@ fn first_power_includes_surplus_and_is_not_repeated_after_a_blackout() {
         city
     });
     let mut state = reload(&sim, A, 1).snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for pillaged in [true, false] {
         w.set_improvement_pillaged(plot(3), pillaged);
         economy::power::settle(r, &mut w, A);
@@ -140,19 +140,13 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
     .unwrap();
     let mut state = sim.snapshot();
     assert!(state.intelligence().pending.is_empty());
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for credit in [100, 100, 2_000_000] {
-        economy::credit_production(r, &mut w, sim.runtime(), home, credit);
+        economy::credit_production(r, &mut w, home, credit);
     }
     for _ in 0..2 {
-        economy::complete_item(
-            r,
-            &mut w,
-            sim.runtime(),
-            home,
-            ProductionItem::Project(build.kind),
-        );
+        economy::complete_item(r, &mut w, home, ProductionItem::Project(build.kind));
     }
     let sim = Simulator::from_snapshot(state);
     assert_eq!(
@@ -356,8 +350,7 @@ fn first_construction_updates_local_counts_without_competing_for_the_research_re
         contact(w, B, C, 1);
         w.player_mut(C).unwrap().set_era(Era::Industrial);
         for (city, kind) in [(a, ids.archer), (b, ids.archer), (c, ids.galley)] {
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, w, &rt, city, ProductionItem::Unit(kind));
+            economy::complete_item(r, w, city, ProductionItem::Unit(kind));
         }
         w.player_mut(A).unwrap().set_current_tech(Some(ids.mining));
         progression::credit_science(r, w, A, 100_000);
@@ -434,8 +427,7 @@ fn moon_landing_archives_culture_completion_before_public_launch_news() {
             ids.c_code_of_laws.index(),
             19 * 256 * c6_state::income::TICK,
         );
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, city, ProductionItem::Project(ids.moon_landing));
+        economy::complete_item(r, w, city, ProductionItem::Project(ids.moon_landing));
         let intel = w.state().intelligence();
         let launch = Gossip::SpaceProject(ids.moon_landing);
         assert!(

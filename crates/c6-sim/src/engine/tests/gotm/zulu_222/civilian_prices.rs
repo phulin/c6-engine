@@ -11,8 +11,8 @@ fn gotm_222_civilian_prices() {
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
     let mut s = opening(&pair, Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
         r,
         i,

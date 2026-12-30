@@ -1,13 +1,12 @@
 //! Isolate the two independent cities' cumulative identity from growth,
 //! combat, reinforcement orders and the unknown earlier loyalty balances.
 use super::*;
+use crate::WorldMut;
 use crate::{
-    SimRuntime,
     diplomacy::loyalty::{self, Rebellion},
     lifecycle,
 };
 use c6_core::CityId;
-use c6_state::WorldMut;
 
 fn site(w: &mut WorldMut<'_>, seat: u32, q: u32) -> CityId {
     let (r, ids) = stock_rules();
@@ -29,8 +28,8 @@ fn gotm_228_free_city_identity_ledgers() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, ids) = stock_rules();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let rows = d["city_entities"].as_array().unwrap();
     let saved = d["independent"].as_array().unwrap();
     assert_eq!(d["survivors_3"], serde_json::json!([907, 1242, 1154]));
@@ -124,12 +123,11 @@ fn gotm_228_free_city_identity_ledgers() {
             assert!(w.state().players().get(free).unwrap().capital.is_none());
             active.push(id);
         }
-        let runtime = SimRuntime::rebuild(w.state());
         for (&id, row) in active.iter().zip(saved) {
             // Only source population affects accumulated totals. Hold
             // the destination at its final size to test the closing rate.
             w.edit_city(id, |c| c.population = num(&row["population"]) as u16);
-            loyalty::settle_city_loyalty(r, &mut w, &runtime, id);
+            loyalty::settle_city_loyalty(r, &mut w, id);
         }
     }
     assert_eq!(active.len(), 2);
@@ -162,8 +160,8 @@ fn gotm_228_empty_assault_is_still_active() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, _) = stock_rules();
     let mut state = load_map(&d, "end", Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let saved = &d["independent"];
     let raid = &d["raid"];
     let attacker = num(&saved[0]["attacker"]);
@@ -217,7 +215,7 @@ fn gotm_228_empty_assault_is_still_active() {
     )
     .unwrap();
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     for id in w.state().players().get(free).unwrap().units.clone() {
         w.remove_unit(id);
     }
@@ -238,8 +236,7 @@ fn gotm_228_empty_assault_is_still_active() {
     w.edit_unit(survivor, |u| {
         u.movement = MovementPoints::from_q8(num(&raid["moves"]))
     });
-    let rt = SimRuntime::rebuild(w.state());
-    lifecycle::free_cities::activate(r, &mut w, &rt, free);
+    lifecycle::free_cities::activate(r, &mut w, free);
     let reloaded: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let city = reloaded.cities().get(home).unwrap();
@@ -280,8 +277,8 @@ fn gotm_228_castle_with_inherited_urban_defenses() {
     assert_eq!(row["inherited"], 0);
     let (r, ids) = stock_rules();
     let mut state = load_map(&d, "end", Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     site(&mut w, 1, 3522);
     let city = site(&mut w, 1, num(&row["plot"]));
     let steel = r.urban_defenses.unwrap().0;
@@ -300,7 +297,7 @@ fn gotm_228_castle_with_inherited_urban_defenses() {
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(free, order).unwrap();
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     assert_eq!(w.state().cities().get(city).unwrap().queue[0].item, item);
     crate::economy::create_building(r, &mut w, city, ids.medieval_walls);
     let c = w.state().cities().get(city).unwrap();

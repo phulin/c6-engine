@@ -1,5 +1,6 @@
 //! Formation operations in the README match and controlled placements.
 use super::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn replay(sim: &mut Simulator, cmd: Command) {
     let bytes = bincode::serialize(sim.state()).unwrap();
@@ -204,7 +205,9 @@ fn retained_fog_boundary_replans_after_reveal_on_both_sides_of_resume() {
         }),
     );
     let mut saved = sim.snapshot();
-    let path = saved.world_mut(&mut DeltaLog::new()).take_waypoints(guard);
+    let path = saved
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .take_waypoints(guard);
     assert_eq!(
         path.iter()
             .filter(|a| a.unseen)
@@ -252,7 +255,11 @@ fn linked_support_and_garrison_keep_their_own_combat_roles() {
     assert!(v.can_attack(guard, mode, p.inland));
     let forecast = v.projected_attack(guard, mode, p.inland).unwrap().forecast;
     assert!(forecast.wall_damage > 0);
-    assert!(v.spatial_queries().attack_route(ram, p.inland).is_none());
+    assert!(
+        v.spatial_queries()
+            .ordered(ram, p.inland, MovePolicy::PREVIEW, None)
+            .is_none()
+    );
     replay(
         &mut sim,
         Command::Movement(MovementOrder::AttackMove {
@@ -303,7 +310,7 @@ fn shared_path_reassignment_only_invalidates_when_a_participant_clears_an_order(
         assert!(view(&sim).can_cancel(guard));
         assert_eq!(
             sim.snapshot()
-                .world_mut(&mut DeltaLog::new())
+                .world_mut(&mut c6_sim::SimRuntime::setup())
                 .take_waypoints(guard)
                 .is_empty(),
             pending

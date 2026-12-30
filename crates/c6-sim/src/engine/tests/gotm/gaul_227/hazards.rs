@@ -37,8 +37,8 @@ fn gotm_227_final_hazard_pool_and_world_history() {
     let d = pair();
     let (r, ids) = stock_rules();
     let mut state = opening(&d, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     climate::warming(r, &mut w);
     let initial = w.state().climate().initial_removable.unwrap();
     let tail = &d["climate_tail"];
@@ -173,8 +173,8 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
     let d = pair();
     let (r, ids) = stock_rules();
     let mut state = opening(&d, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let cone = PlotId::new(3168);
     let site = d["hazard_sites"]
         .as_array()
@@ -299,8 +299,8 @@ fn eruption_notice_recipients_and_affected_city_footprints() {
         Board::new(14, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [a, b, dead, minor] = [
         PlayerKind::Major,
         PlayerKind::Major,

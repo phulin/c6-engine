@@ -2,13 +2,16 @@
 use super::*;
 use crate::{ProgressionOrder, lifecycle::ownership::transfer, progression::ages};
 use c6_rules::{Age, Dedication, Dedication::*};
-use c6_state::{Delta, MomentKey::*};
+use c6_state::{MomentKey::*, Report};
 
-fn points(log: &DeltaLog, actor: PlayerId) -> Vec<(u32, Option<Dedication>)> {
-    log.entries()
+fn points(context: &crate::SimRuntime, actor: PlayerId) -> Vec<(u32, Option<Dedication>)> {
+    context
+        .reports()
+        .progress
+        .as_slice()
         .iter()
         .filter_map(|entry| match *entry {
-            Delta::EraScoreAwarded {
+            Report::EraScoreAwarded {
                 player,
                 points,
                 dedication,
@@ -29,7 +32,7 @@ fn conquest_uses_retained_size_and_preserves_religious_pressure() {
         (34, 25, Some(25)),
     ] {
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut crate::SimRuntime::setup())
             .edit_city(city, |c| c.population = old);
         let pressure = s.cities().get(city).unwrap().faiths.clone();
         let mut sim = resume(&s, CHINA, 1);
@@ -51,8 +54,8 @@ fn conquest_uses_retained_size_and_preserves_religious_pressure() {
 fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_encampments() {
     let (r, i) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = outpost(&mut w);
     let c = w.state().cities().get(city).unwrap();
     let plot = c
@@ -67,18 +70,16 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
         .find(|b| b.district == i.encampment && b.completes_district)
         .unwrap()
         .kind;
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.encampment,
             plot,
         },
     );
-    economy::complete_item(r, &mut w, &rt, city, ProductionItem::Building(academy));
+    economy::complete_item(r, &mut w, city, ProductionItem::Building(academy));
     w.edit_city(city, |c| c.population = 20);
     w.pillage_building(city, academy);
     w.edit_age(CHINA, |a| {
@@ -87,8 +88,8 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
     w.set_world_era(Era::Industrial);
     let mut copy: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     for state in [&mut s, &mut copy] {
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         transfer(r, &mut w, city, CHINA, 100);
         assert!(
             w.state()
@@ -103,15 +104,15 @@ fn academy_copy_counts_for_steam_before_size_but_only_original_builds_finish_enc
         assert!(w.state().history().contains(&(CHINA, CitySize(20))));
         assert!(!w.state().history().contains(&(CHINA, CitySize(15))));
         assert_eq!(
-            points(&log, CHINA),
+            points(&context, CHINA),
             [(1, Some(HeartbeatOfSteam)), (2, None)]
         );
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         transfer(r, &mut w, city, ROME, 100);
         transfer(r, &mut w, city, CHINA, 100);
-        assert_eq!(points(&log, ROME), [(2, None), (1, None)]);
-        assert_eq!(points(&log, CHINA), [(1, Some(HeartbeatOfSteam))]);
+        assert_eq!(points(&context, ROME), [(2, None), (1, None)]);
+        assert_eq!(points(&context, CHINA), [(1, Some(HeartbeatOfSteam))]);
     }
     assert_eq!(s, copy);
 }
@@ -121,8 +122,8 @@ fn replacement_palace_satisfies_both_early_quests_and_can_tip_a_dark_age_into_he
     let (r, i) = stock_rules();
     for d in [FreeInquiry, PenBrushAndVoice] {
         let mut s = duel();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let second = outpost(&mut w);
         w.edit_age(ROME, |a| a.era_score = 0);
         ages::advance(&mut w, Era::Classical);
@@ -135,8 +136,8 @@ fn replacement_palace_satisfies_both_early_quests_and_can_tip_a_dark_age_into_he
             a.era_score = threshold - 1;
         });
         let first = capital(w.state(), ROME);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         transfer(r, &mut w, first, CHINA, 100);
         assert!(
             w.state()
@@ -145,8 +146,8 @@ fn replacement_palace_satisfies_both_early_quests_and_can_tip_a_dark_age_into_he
                 .unwrap()
                 .has_building(i.palace)
         );
-        assert_eq!(points(&log, ROME), [(1, Some(d))]);
-        let mut w = s.world_mut(&mut log);
+        assert_eq!(points(&context, ROME), [(1, Some(d))]);
+        let mut w = s.world_mut(&mut context);
         ages::advance(&mut w, Era::Medieval);
         let p = w.state().players().get(ROME).unwrap();
         assert_eq!((p.ages.age, p.ages.dedication_choices), (Age::Heroic, 3));
@@ -167,8 +168,8 @@ fn replacement_palace_satisfies_both_early_quests_and_can_tip_a_dark_age_into_he
 fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
     let (r, _) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let first = capital(w.state(), ROME);
     let second = outpost(&mut w);
     let home = w
@@ -204,7 +205,7 @@ fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
         );
     }
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     transfer(r, &mut w, first, CHINA, 100);
     assert_eq!(capital(w.state(), ROME), second);
     assert_eq!(
@@ -238,8 +239,8 @@ fn reconquest_can_convert_the_attackers_own_holy_city_and_credit_the_defending_f
     let (sim, city) = declare();
     for initiated in [false, true] {
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let roman = w.insert_religion(Religion {
             id: ReligionId::NONE,
             founder: ROME,

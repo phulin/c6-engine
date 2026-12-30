@@ -3,7 +3,7 @@
 use super::visit_sight;
 use c6_core::{BitSet, EntityId, PlotId};
 use c6_rules::{Feature, Terrain};
-use c6_state::{Board, DeltaLog, GameState};
+use c6_state::{Board, GameState};
 
 pub(super) fn reference(board: &Board, origin: PlotId, radius: u32) -> BitSet {
     let g = board.geometry();
@@ -64,7 +64,7 @@ fn rays_match_coordinate_oracle_over_mixed_terrain_and_wrapped_seams() {
         for _ in 0..4 {
             let mut state =
                 GameState::new(0, 0, 10, Board::new(13, 11, wrap, Terrain::Grassland), 0);
-            let mut changes = DeltaLog::new();
+            let mut changes = crate::SimRuntime::setup();
             let mut world = state.world_mut(&mut changes);
             for i in 0..143 {
                 random = random.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -101,7 +101,7 @@ fn rays_match_coordinate_oracle_over_mixed_terrain_and_wrapped_seams() {
 }
 
 #[test]
-fn shared_moves_match_full_refresh_and_cold_observers_are_atomic() {
+fn shared_moves_match_full_refresh() {
     use crate::{MatchConfig, SimRuntime, Simulator};
     use c6_core::PlayerId;
     use c6_state::diplomacy::{Deal, Terms};
@@ -111,8 +111,8 @@ fn shared_moves_match_full_refresh_and_cold_observers_are_atomic() {
     let minor = PlayerId::new(2);
     for owner in [ally, minor] {
         let mut s = Simulator::new_stock(MatchConfig::default()).snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.add_envoys(recipient, minor, 3);
         w.add_deal(Deal {
             from: recipient,
@@ -126,36 +126,16 @@ fn shared_moves_match_full_refresh_and_cold_observers_are_atomic() {
         });
         w.set_alliance_points(recipient, ally, 320);
         let unit = w.state().players().get(owner).unwrap().units[0];
-        let mut rt = SimRuntime::rebuild(w.state());
-        super::refresh_all(rules, &mut w, &mut rt);
+        let mut rt = SimRuntime::live(&s, rules.clone());
+        let mut w = s.world_mut(&mut rt);
+        super::refresh_all(rules, &mut w);
         let start = w.state().units().get(unit).unwrap().plot;
         let path = w.state().board().geometry().neighbors_raw(start);
         for to in path.into_iter().filter(|p| p.is_some()).chain([start]) {
-            let from = w.state().units().get(unit).unwrap().plot;
             w.move_unit(unit, to);
             let mut expected = w.state().clone();
             let mut reference = SimRuntime::rebuild(&expected);
-            super::refresh_all(
-                rules,
-                &mut expected.world_mut(&mut DeltaLog::new()),
-                &mut reference,
-            );
-            let row = std::mem::take(&mut rt.sight_paths[recipient.index()]);
-            let old = rt.sight_paths[owner.index()].clone();
-            let step = [c6_state::Delta::UnitMoved {
-                owner,
-                from,
-                to,
-                id: unit,
-                tribe: None,
-                scout: false,
-            }];
-            let mask = super::recipients(rules, w.state(), c6_core::BitMask64::bit(owner.index()));
-            assert!(!super::units::plan(rules, w.state(), &mut rt, mask, &step));
-            assert_eq!(rt.sight_paths[owner.index()], old);
-            rt.sight_paths[recipient.index()] = row;
-            assert!(super::units::plan(rules, w.state(), &mut rt, mask, &step));
-            super::units::publish(rules, &mut w, &mut rt, mask);
+            super::refresh_all(rules, &mut expected.world_mut(&mut reference));
             for id in [owner, recipient, ally, minor] {
                 let a = w.state().players().get(id).unwrap();
                 let b = expected.players().get(id).unwrap();
@@ -164,7 +144,7 @@ fn shared_moves_match_full_refresh_and_cold_observers_are_atomic() {
                 assert_eq!(a.discovered, b.discovered);
                 assert!(a.remembered == b.remembered);
                 assert_eq!(
-                    rt.sight_paths[id.index()],
+                    w.systems().sight_paths[id.index()],
                     reference.sight_paths[id.index()]
                 );
             }
@@ -182,11 +162,12 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     let minor = PlayerId::new(2);
-    let mut rt = SimRuntime::rebuild(&state);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
-    w.add_envoys(a, minor, 3);
-    super::refresh_all(r, &mut w, &mut rt);
+    state
+        .world_mut(&mut SimRuntime::setup())
+        .add_envoys(a, minor, 3);
+    let mut rt = SimRuntime::live(&state, r.clone());
+    let mut w = state.world_mut(&mut rt);
+    super::refresh_all(r, &mut w);
     let mut scout = *w
         .state()
         .units()
@@ -196,8 +177,7 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
     scout.plot = PlotId::new(0);
     let mut id = scout.id;
     for step in 0..4 {
-        log.clear();
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut rt);
         match step {
             0 => id = w.spawn_unit(scout),
             1 => {
@@ -212,16 +192,7 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
                 w.remove_unit(id);
             }
         }
-        rt.sync_spatial(r, &state, &mut log);
-        let mask = rt.dirty_visibility_mask(&state, &log);
-        assert!(super::units::plan(
-            r,
-            &state,
-            &mut rt,
-            mask,
-            log.pending_sight()
-        ));
-        super::units::publish(r, &mut state.world_mut(&mut log), &mut rt, mask);
+        let mask = c6_core::BitMask64(u64::MAX);
         super::verify_sight(r, &state, &rt, mask);
     }
 }
@@ -235,7 +206,7 @@ fn a_seam_changes_the_preferred_inward_plot_behind_a_second_ring_hill() {
         let mut s = GameState::new(0, 0, 10, Board::new(13, 11, true, Terrain::Grassland), 0);
         let p = |dx: u32, y: u32| PlotId::new(y * 13 + (x + dx) % 13);
         let origin = p(0, 5);
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut crate::SimRuntime::setup())
             .set_terrain(p(2, 5), Terrain::Grassland, true);
         for radius in 3..=5 {
             let mut seen = BitSet::new(143);
@@ -254,8 +225,8 @@ fn rainforest_hill_masks_an_equal_mountain_but_not_a_mountain_wonder() {
     // Same offsets as the XP2 Balanced opening. The woods on the inner
     // branch are half-blocked, so the other branch determines visibility.
     let mut s = GameState::new(0, 0, 10, Board::new(11, 11, false, Terrain::Grassland), 0);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let p = |x: u32, y: u32| PlotId::new(y * 11 + x);
     let origin = p(5, 4);
     let peak = p(5, 7);

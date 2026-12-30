@@ -17,11 +17,11 @@ const POINT: i64 = 256 * TICK;
 
 // The two free border claims precede the wonder-specific rewards.
 fn acquired(city: CityId, id: u32) -> GameEvent {
-    GameEvent::CityPlot(c6_state::delta::CityPlotReport {
+    GameEvent::CityPlot(c6_state::reports::CityPlotReport {
         player: A,
         city,
         plot: PlotId::new(id),
-        change: c6_state::delta::CityPlotChange::Acquired,
+        change: c6_state::reports::CityPlotChange::Acquired,
     })
 }
 
@@ -53,11 +53,9 @@ fn leaders(w: &mut WorldMut<'_>) {
 }
 
 fn finish(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, x: u32) {
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         stock_rules().0,
         w,
-        &rt,
         city,
         ProductionItem::Wonder {
             kind,
@@ -263,8 +261,8 @@ fn big_ben_and_oracle_leave_exact_change_after_patronage_and_no_grants_on_reacqu
     perform(&mut sim, A, Patronize(scientist.person, Gold));
     perform(&mut sim, A, Patronize(merchant.person, Faith));
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for owner in [B, A] {
         w.transfer_city(city, owner);
         let rng = *w.state().rng();

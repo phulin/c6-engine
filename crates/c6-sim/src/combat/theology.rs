@@ -1,8 +1,9 @@
 //! Religious combat uses the normal damage rolls and an independent strength stat.
 use super::modifiers;
+use crate::WorldMut;
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules};
-use c6_state::{GameState, Unit, WorldMut};
+use c6_state::{GameState, Unit};
 
 /// Filter by carried faith before comparing base religious strength.
 /// Equal strengths keep arrival order. A plot-only query has no attacker.
@@ -194,8 +195,8 @@ pub(super) fn strength(
         defender_plot
     };
     let mut ctx = modifiers::EvalContext::for_unit(unit.owner, unit.id, plot);
-    ctx.aura_observer = observer;
-    ctx.unit_ground = Some(memory.map_or_else(
+    ctx.unit.aura_observer = observer;
+    ctx.plot.ground = Some(memory.map_or_else(
         || {
             (
                 state.board().feature(defender_plot).vegetation(),
@@ -204,7 +205,7 @@ pub(super) fn strength(
         },
         |m| (m.feature.vegetation(), m.owner() == Some(unit.owner)),
     ));
-    ctx.friendly_territory = Some(
+    ctx.plot.friendly = Some(
         memory.map_or_else(|| state.board().owner(defender_plot), |m| m.owner())
             == Some(unit.owner),
     );
@@ -229,7 +230,7 @@ pub(super) fn strength(
 pub(super) fn approach(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &crate::SimRuntime,
+
     attacker: UnitId,
     defender: UnitId,
 ) {
@@ -240,7 +241,7 @@ pub(super) fn approach(
         crate::movement::religious_approach(r, s, u, to).expect("validated religious approach");
     if s.units().get(defender).unwrap().hp > 0
         || super::district::target(r, s, u.owner, to).is_some()
-        || rt
+        || w.systems()
             .units_at(to)
             .filter(|id| *id != defender)
             .filter_map(|id| s.units().get(id))

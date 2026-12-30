@@ -1,12 +1,12 @@
 mod consulate;
 mod hunza;
 use super::*;
+use crate::WorldMut;
 use crate::{
     lifecycle,
     progression::{grant_civic, grant_technology},
 };
 use c6_rules::Era::{Industrial, Modern};
-use c6_state::WorldMut;
 
 fn add(w: &mut WorldMut<'_>, kind: PlayerKind) -> PlayerId {
     let (r, i) = stock_rules();
@@ -54,8 +54,8 @@ fn field() -> GameState {
 fn walls_can_finish_shared_engineering_or_precede_a_later_assignment() {
     let (r, i) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Industrial);
     let majors: [_; 6] = std::array::from_fn(|_| add(&mut w, PlayerKind::Major));
     let early = add(&mut w, PlayerKind::CityState);
@@ -113,8 +113,8 @@ fn gotm_222_late_city_state_research() {
     }
     let (r, i) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let majors: [_; 6] = std::array::from_fn(|_| add(&mut w, PlayerKind::Major));
     w.set_world_era(Industrial);
     // Supply prior discoveries. A new player doesn't inherit these balances.
@@ -190,8 +190,8 @@ fn gotm_222_late_city_state_research() {
 fn trader_price_follows_both_research_tracks_before_another_credit() {
     let (r, i) = stock_rules();
     let mut s = field();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let actor = add(&mut w, PlayerKind::Major);
     let city = lifecycle::apply_found_city(
         r,
@@ -207,8 +207,7 @@ fn trader_price_follows_both_research_tracks_before_another_credit() {
     let item = ProductionItem::Unit(i.trader);
     order(&mut w, city, item);
     assert_eq!(w.state().cities().get(city).unwrap().queue[0].cost, 4100);
-    let rt = SimRuntime::rebuild(w.state());
-    assert_eq!(economy::settle_city_activation(r, &mut w, &rt, city), None);
+    assert_eq!(economy::settle_city_activation(r, &mut w, city), None);
     let paid = w.state().cities().get(city).unwrap().queue[0].progress;
     assert!(paid > 0);
     for tech in [i.mining, i.pottery] {
@@ -243,8 +242,8 @@ fn gotm_222_shared_research_refreshes_barbarian_surveys() {
     let survey = &clans[5];
     let (r, _) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let barb = add(&mut w, PlayerKind::Barbarian);
     // Hold the observed footprint fixed in fog. Supply existing deposits
     // and the sharing threshold without assigning actual discovery turns.
@@ -295,11 +294,10 @@ fn gotm_222_shared_research_refreshes_barbarian_surveys() {
             );
         }
     }
-    let mut rt = SimRuntime::rebuild(&s);
-    log.clear();
-    crate::world::barbarians::activate_research(r, &mut s.world_mut(&mut log), barb);
-    rt.sync_spatial(r, &s, &mut log);
-    rt.verify_matches_rebuild(&s).unwrap();
+    context.clear_reports();
+    crate::world::barbarians::activate_research(r, &mut s.world_mut(&mut context), barb);
+
+    context.verify_matches_rebuild(&s).unwrap();
     let p = s.players().get(barb).unwrap();
     assert_eq!((p.techs.count(), p.civics.count()), (43, 31));
     for (n, kind, expected) in deposits {

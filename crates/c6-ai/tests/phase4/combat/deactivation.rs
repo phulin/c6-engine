@@ -124,8 +124,8 @@ fn stranded_carrier_and_ship_free_slots_in_reverse_order_while_aircraft_await_cl
     assert_eq!(deleted, [carrier, ship]);
     let mut s = sim.snapshot();
     assert!(s.flight(plane).is_none() && s.units().get(plane).is_none());
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [a, b, c] = [4, 6, 8].map(|x| spawn(&mut w, C, i.builder, x));
     assert_eq!(
         s.players()

@@ -20,8 +20,8 @@ fn setup() -> GameState {
     )
     .snapshot();
     let (r, ids) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for owner in [A, B, C, ZANZIBAR] {
         let unit = w
             .state()
@@ -61,11 +61,9 @@ fn setup() -> GameState {
         p.set_current_tech(Some(ids.rocketry));
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
         p.set_gold(100000);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, &mut w, &rt, city, ProductionItem::Unit(ids.spy));
+        economy::complete_item(r, &mut w, city, ProductionItem::Unit(ids.spy));
     }
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     state
 }
 
@@ -97,8 +95,8 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
     use c6_sim::combat::{CombatTarget, evaluate_unit_strength};
     let (r, ids) = stock_rules();
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for (owner, target) in [(A, B), (B, A)] {
         w.player_mut(owner).unwrap().insert_tech(ids.printing);
         w.set_representation(
@@ -204,7 +202,12 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
 fn alliance_expels_agents_immediately_preserving_last_observation_until_deactivation() {
     use c6_sim::diplomacy::deals::Order::{Accept, Offer};
     let mut state = setup();
-    super::super::pacts::agreement(&mut state.world_mut(&mut DeltaLog::new()), A, B, None);
+    super::super::pacts::agreement(
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+        A,
+        B,
+        None,
+    );
     let mut s = restore(&state);
     dispatch(&mut s, A, B);
     until(&mut s, 1, B);
@@ -268,11 +271,9 @@ fn district(w: &mut WorldMut<'_>, kind: c6_core::DistrictKind) -> PlotId {
             b.is_passable_land(p) && b.district(p).is_none() && b.natural_wonder(p).is_none()
         })
         .unwrap();
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         stock_rules().0,
         w,
-        &rt,
         city,
         ProductionItem::District { kind, plot },
     );
@@ -284,7 +285,7 @@ fn peak_loot_survives_in_the_private_record_when_police_recover_it() {
     let ids = stock_rules().1;
     let mut state = setup();
     let plot = district(
-        &mut state.world_mut(&mut DeltaLog::new()),
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
         ids.commercial_hub,
     );
     let mut sim = restore(&state);
@@ -295,7 +296,9 @@ fn peak_loot_survives_in_the_private_record_when_police_recover_it() {
     let mut state = sim.snapshot();
     let amount = agent(&sim, A).station.unwrap().assignment.unwrap().siphon;
     assert!(amount > 0);
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = (0..10000)
+    *state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = (0..10000)
         .map(c6_core::StockRng::from_seed)
         .find(|&seed| {
             let mut rng = seed;
@@ -354,8 +357,8 @@ fn capture_cancels_the_post_and_revival_does_not_restore_city_sources() {
     let record = view(&s, A).spy_history()[0];
     s.execute(A, operate(Mission::ListeningPost)).unwrap();
     let mut state = s.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.transfer_city(city, A);
     w.mark_defeated(B);
     w.transfer_city(city, B);

@@ -2,6 +2,7 @@
 //! Survivors pursue the player that dispersed their camp, even at lethal odds.
 use super::*;
 use c6_sim::CombatOrder;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn enemy(v: &PlayerView<'_>, u: &Unit) -> Option<PlayerId> {
     let tribe = v.own_tribe(u.tribe?)?;
@@ -112,7 +113,7 @@ impl MinorSeat {
                     command = act_on_tile(v, targets, id, target);
                 }
             } else {
-                let path = q.ordered_route(id, plot);
+                let path = q.ordered(id, plot, MovePolicy::MOVE, None);
                 if let Some(path) = path {
                     command = movement(v, u, path);
                     if command.is_some()
@@ -286,7 +287,9 @@ fn advance(
     if mode == AttackMode::Melee {
         // MoveTo(0x10) picks the approach with the actual destination's
         // control exemption. Split off combat to revalidate after movement.
-        let (_, prefix) = q.attack_route(u.id, plot)?.split_last()?;
+        let (_, prefix) = q
+            .ordered(u.id, plot, MovePolicy::PREVIEW, None)?
+            .split_last()?;
         return movement(v, u, prefix);
     }
     // ExecuteAttack only repositions a ranged attacker outside weapon range.
@@ -299,11 +302,11 @@ fn advance(
         .find(|a| a.turn == 0 && !a.remaining.is_zero() && v.distance(a.plot, plot) <= range)
         .map(|a| a.plot)
     {
-        return movement(v, u, q.ordered_route(u.id, stop)?);
+        return movement(v, u, q.ordered(u.id, stop, MovePolicy::MOVE, None)?);
     }
     for p in v.ring(plot, range.max(1) as u16) {
         if v.is_discovered(p)
-            && let Some(path) = q.ordered_route(u.id, p)
+            && let Some(path) = q.ordered(u.id, p, MovePolicy::MOVE, None)
         {
             return movement(v, u, path);
         }

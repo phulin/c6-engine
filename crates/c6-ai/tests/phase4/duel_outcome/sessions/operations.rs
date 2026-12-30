@@ -18,8 +18,8 @@ fn view(sim: &Simulator, id: PlayerId) -> PlayerView<'_> {
 
 fn modern() -> Simulator {
     let mut s = opening();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Modern);
     w.set_turn(301);
     *w.gameplay_rng() = StockRng::from_seed(96);

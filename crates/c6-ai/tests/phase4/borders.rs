@@ -121,8 +121,8 @@ fn completing_or_boosting_early_empire_relocates_visitors_without_charging_moves
             (u, spawn(w, A, ids.missionary, 13))
         });
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         if boost {
             assert!(progression::boost_civic(r, &mut w, B, ids.c_early_empire));
         } else {
@@ -198,29 +198,26 @@ fn bilateral_war_and_peace_move_guests_and_escorts_even_without_enforced_borders
 
 #[test]
 fn newly_placed_guest_reveals_the_western_exit_before_war() {
-    for published in [false, true] {
-        let (sim, id) = scenario(&[MAJOR; 2], |w| {
+    for reload in [false, true] {
+        let (mut sim, ()) = scenario(&[MAJOR; 2], |w| {
             found(w, A, 2);
             found(w, B, 12);
             w.set_met(A, B);
-            let id = spawn(w, A, stock_rules().1.warrior, 11);
-            if !published {
-                diplomacy::apply_declare_war(w, A, B);
-            }
-            id
         });
-        let mut state = sim.snapshot();
-        if published {
-            assert!(
-                state
-                    .players()
-                    .get(A)
-                    .unwrap()
-                    .discovered
-                    .contains(plot(10).index())
-            );
-            diplomacy::apply_declare_war(&mut state.world_mut(&mut DeltaLog::new()), A, B);
+        let id = spawn(&mut sim.world_mut(), A, stock_rules().1.warrior, 11);
+        assert!(
+            sim.state()
+                .players()
+                .get(A)
+                .unwrap()
+                .discovered
+                .contains(plot(10).index())
+        );
+        if reload {
+            sim = Simulator::from_snapshot(sim.snapshot());
         }
+        diplomacy::apply_declare_war(&mut sim.world_mut(), A, B);
+        let state = sim.state();
         // Placement::Set updates sight before ExpelFromTerritory searches
         // the revealed alternatives. The west neighbor wins the distance tie.
         let guest = state.units().get(id).unwrap();
@@ -254,7 +251,11 @@ fn stranded_guests_survive_diplomatic_expulsion_when_no_alternative_is_revealed(
         });
         let mut state = sim.snapshot();
         if published {
-            diplomacy::apply_declare_war(&mut state.world_mut(&mut DeltaLog::new()), A, B);
+            diplomacy::apply_declare_war(
+                &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+                A,
+                B,
+            );
         }
         assert!(state.is_at_war(A, B));
         assert_eq!(state.units().get(id).unwrap().plot, plot(11));
@@ -300,8 +301,8 @@ fn overlapping_grants_expel_only_on_final_directional_expiry() {
     });
     for turn in [11, 12, 15] {
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_turn(turn);
         diplomacy::deals::settle(&mut w, &mut vec![]);
         assert_eq!(foreign(&s, u, B), turn < 12);
@@ -558,8 +559,8 @@ fn observed_search_uses_the_live_owner_when_hidden_land_changes_hands() {
         spawn(w, A, ids.warrior, 8)
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, plot(11));
     w.remember_plot(A, plot(11), m);
     found(&mut w, B, 12);
@@ -588,8 +589,8 @@ fn early_empire_respects_the_permanent_hostility_of_barbarians() {
         spawn(w, B, ids.warrior, 3)
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     assert_eq!(
         progression::credit_culture(r, &mut w, A, 10000),
         Some(ids.c_early_empire)
@@ -751,8 +752,8 @@ fn usurpation_notice_on_defeat_uses_the_surviving_capital_if_any() {
         });
         let mut state = sim.snapshot();
         let city = state.players().get(defeated).unwrap().capital;
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.remove_city(city).unwrap();
         lifecycle::reconcile_defeats(stock_rules().0, &mut w);
         assert!(

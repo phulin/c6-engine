@@ -300,7 +300,7 @@ mod appeal_tests {
     use c6_core::{PlayerId, UnitId};
     use c6_rules::{Era, Terrain, stock_rules};
     use c6_sim::{SimRuntime, lifecycle, visibility};
-    use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
+    use c6_state::{Board, GameState, Player, PlayerKind};
 
     #[test]
     fn minor_resort_values_use_current_appeal_and_distinct_tourism_priorities() {
@@ -338,8 +338,8 @@ mod appeal_tests {
                 Board::new(10, 10, false, Terrain::Grassland),
                 r.wonders.len(),
             );
-            let mut log = DeltaLog::new();
-            let mut w = s.world_mut(&mut log);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = s.world_mut(&mut context);
             let actor = w.add_player(Player::new(
                 PlayerId::NONE,
                 String::new(),
@@ -372,8 +372,8 @@ mod appeal_tests {
                     w.set_terrain(p, Terrain::Coast, false);
                 }
             }
-            let mut rt = SimRuntime::rebuild(w.state());
-            visibility::refresh_all(r, &mut w, &mut rt);
+            let rt = SimRuntime::rebuild(w.state());
+            visibility::refresh_all(r, &mut w);
             let v = PlayerView::new(r, ids, &s, &rt, actor).unwrap();
             // An undiscounted two-turn horizon minus the turn-zero principal.
             let value = |k| improvement(&v, site, k, 0, 0, 2, 0).unwrap();
@@ -395,7 +395,7 @@ mod appeal_tests {
                 .iter()
                 .find(|d| d.city_state == Some(c6_rules::CityState::LaVenta))
                 .unwrap();
-            let mut w = s.world_mut(&mut log);
+            let mut w = s.world_mut(&mut context);
             w.set_improvement(site, head.kind);
             let rt = SimRuntime::rebuild(w.state());
             let v = PlayerView::new(r, ids, &s, &rt, actor).unwrap();
@@ -404,12 +404,12 @@ mod appeal_tests {
                 improvement(&v, site, head.kind, 0, 0, 2, 0),
                 Some(base + 2 * tourism * factor)
             );
-            let mut w = s.world_mut(&mut log);
+            let mut w = s.world_mut(&mut context);
             w.set_improvement_pillaged(site, true);
             let rt = SimRuntime::rebuild(w.state());
             let v = PlayerView::new(r, ids, &s, &rt, actor).unwrap();
             assert_eq!(improvement(&v, site, head.kind, 0, 0, 2, 0), Some(base));
-            let mut w = s.world_mut(&mut log);
+            let mut w = s.world_mut(&mut context);
             w.set_improvement(site, science.kind);
             let rt = SimRuntime::rebuild(w.state());
             let v = PlayerView::new(r, ids, &s, &rt, actor).unwrap();

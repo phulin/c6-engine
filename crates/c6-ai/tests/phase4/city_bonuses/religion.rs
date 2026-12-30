@@ -43,12 +43,11 @@ fn kandy_gives_one_relic_per_wonder_and_scales_only_faith_with_reliquaries() {
     let (y, t) = works::owner_output(r, sim.state(), city);
     assert_eq!((y.science, y.faith, t), (100, 1800, 24));
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_natural_wonder(plot(11), NaturalWonderKind::new(1));
     spawn(&mut w, A, i.scout, 10);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     let city = w.state().cities().get(home).unwrap();
     assert_eq!(city.works.len(), 2);
     assert_ne!(city.works[0].relic, city.works[1].relic);
@@ -65,8 +64,7 @@ fn kandy_cannot_bank_an_unplaced_relic_before_founding_a_capital() {
         found(w, B, 18);
         w.set_natural_wonder(plot(8), NaturalWonderKind::new(0));
         spawn(w, A, i.scout, 7);
-        let mut rt = SimRuntime::rebuild(w.state());
-        c6_sim::visibility::refresh_all(r, w, &mut rt);
+        c6_sim::visibility::refresh_all(r, w);
         found(w, A, 2)
     });
     assert!(sim.state().cities().get(home).unwrap().works.is_empty());
@@ -154,13 +152,11 @@ fn ayutthaya_uses_nominal_cost_once_and_skips_repairs() {
         let home = found(w, A, 2);
         found(w, B, 16);
         effect(w, C, CityState::Ayutthaya);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, home, ProductionItem::Building(i.monument));
+        economy::complete_item(r, w, home, ProductionItem::Building(i.monument));
         let grant = r.building(i.monument).cost * 10;
         assert_eq!(w.state().players().get(A).unwrap().culture_overflow, grant);
         w.pillage_building(home, i.monument);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, home, ProductionItem::RepairBuilding(i.monument));
+        economy::complete_item(r, w, home, ProductionItem::RepairBuilding(i.monument));
         assert!(
             w.state()
                 .cities()
@@ -219,8 +215,7 @@ fn grant_speed_scales_nominal_building_cost_and_total_initiation_science() {
             let rel = faith(w, B, holy);
             effect(w, C, CityState::Fez);
             effect(w, PlayerId::new(3), CityState::Ayutthaya);
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, w, &rt, home, ProductionItem::Building(i.monument));
+            economy::complete_item(r, w, home, ProductionItem::Building(i.monument));
             let u = spawn(w, A, i.missionary, 3);
             w.edit_unit(u, |u| u.religion = Some(rel));
             w.edit_city(home, |c| c.population = 3);

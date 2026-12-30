@@ -2,11 +2,11 @@
 //! specific deadlines without playing intervening empire turns.
 use super::*;
 use c6_rules::{Age, Alliance, CompetitionKind, Difficulty, Era};
+use c6_sim::WorldMut;
 use c6_sim::{
     GameEvent, Obligation, ReligionOrder, progression::great_people::settle_great_people,
 };
 use c6_state::{
-    WorldMut,
     congress::{Competition, Entrant, Resolution, Stage, Vote},
     diplomacy::{Deal, Payment, Terms},
     quests::Assignment,
@@ -78,16 +78,16 @@ fn classical(w: &mut WorldMut<'_>) {
 
 pub(super) fn assign(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId, objective: Quest) {
     w.set_met(actor, minor);
-    w.edit_quests(|log| {
-        if let Some(q) = log
+    w.edit_quests(|context| {
+        if let Some(q) = context
             .active()
             .iter()
             .find(|q| q.for_pair(actor, minor))
             .copied()
         {
-            log.finish(q, false);
+            context.finish(q, false);
         }
-        log.assign(Assignment {
+        context.assign(Assignment {
             actor,
             minor,
             objective,
@@ -98,8 +98,8 @@ pub(super) fn assign(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId, obj
 fn passed_claim() -> Simulator {
     let sim = opening();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     classical(&mut w);
     for actor in [ROME, QIN] {
         w.player_mut(actor)
@@ -247,8 +247,8 @@ fn passed_claim_completes_both_assignments_before_medieval_refresh_and_vote() {
 fn late_alliance_quest_waits_for_cleanup_and_trade_waits_for_tax() {
     let sim = opening();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     classical(&mut w);
     let chemistry = sim.stock_ids().chemistry;
     assign(&mut w, ROME, AYUTTHAYA, Quest::Eureka(chemistry));
@@ -347,8 +347,8 @@ fn late_alliance_quest_waits_for_cleanup_and_trade_waits_for_tax() {
 fn worlds_fair_closes_before_the_new_era_ballot_and_ignores_activation_points() {
     let sim = opening();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(251);
     w.set_world_era(Era::Modern);
     w.set_turn(300);
@@ -410,7 +410,7 @@ fn worlds_fair_closes_before_the_new_era_ballot_and_ignores_activation_points() 
         Some(8)
     );
     let mut state = sim.snapshot();
-    state.world_mut(&mut log).set_turn(359);
+    state.world_mut(&mut context).set_turn(359);
     let mut sim = restore(&state);
     let events = rollover(&mut sim);
     assert!(!events.contains(&GameEvent::CompetitionCompleted(kind)));

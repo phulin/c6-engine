@@ -40,8 +40,7 @@ fn activate(
     let mut opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), city);
     production(&mut opening, report, turn, base);
-    let rt = SimRuntime::rebuild(w.state());
-    let result = economy::settle_opening(r, w, &rt, city, opening).unwrap();
+    let result = economy::settle_opening(r, w, city, opening).unwrap();
     w.edit_city(city, |c| c.worked_plots = jobs);
     result.completed
 }
@@ -60,8 +59,7 @@ fn chop(w: &mut WorldMut<'_>, pair: &Value, city: CityId, site: u32) -> Option<P
     let unit = crate::world::spawn_unit(r, w, A, i.builder, plot, None);
     let plan = prepare_builder_action(r, w.state(), A, unit, BuilderAction::RemoveFeature).unwrap();
     assert_eq!((plan.city, plan.yields.production), (city, 8600));
-    let rt = SimRuntime::rebuild(w.state());
-    apply_builder_action(r, w, &rt, A, plan)
+    apply_builder_action(r, w, A, plan)
 }
 
 pub(super) fn run(

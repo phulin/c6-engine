@@ -1,12 +1,13 @@
 //! XP2 player operations against a named outpost.
 use super::{clans, interaction};
+use crate::WorldMut;
 use crate::movement::{orders, placement};
 use c6_core::{EntityId, PlayerId, PlotId, TribeId, UnitId, UnitKind};
 use c6_rules::{
     CompiledRules,
     barbarians::{ClanDeal, ClanKind, TribeKind},
 };
-use c6_state::{ClanTransaction, GameState, PlayerKind, WorldMut};
+use c6_state::{ClanTransaction, GameState, PlayerKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClanOffer {
@@ -293,7 +294,7 @@ fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, barb: PlayerId, tribe: TribeId
         if s.board().owner(u.plot) != Some(host) {
             continue;
         }
-        let seen = crate::visibility::units::placement_discoveries(r, s, w.pending_changes(), barb);
+        let seen = &s.players().get(barb).unwrap().discovered;
         if let Some(to) = placement::alternate_for_member(r, s, u, u.plot, &seen, |p| {
             s.board().owner(p) == Some(host)
         }) {
@@ -323,8 +324,8 @@ mod tests {
     #[test]
     fn bribe_timer_counts_activations_and_cooldown_counts_turns() {
         let mut s = setup();
-        let mut log = c6_state::DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let r = stock_rules().0;
         let actor = PlayerId::new(1);
         w.set_clan_claim_counter(0);
@@ -363,8 +364,8 @@ mod tests {
     fn reused_site_directs_operations_and_adjacent_movement_to_original_tribe() {
         let r = stock_rules().0;
         let mut s = setup();
-        let mut log = c6_state::DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let actor = PlayerId::new(1);
         w.set_clan_claim_counter(0);
         w.set_clan_seats(vec![(
@@ -416,7 +417,7 @@ mod tests {
             .unwrap();
         w.set_turn(182);
         assert!(bribe(w.state()).is_none());
-        interaction::arrival(&mut w, actor, PlotId::new(104), &[]);
+        interaction::arrival(&mut w, actor, PlotId::new(104));
         w.set_turn(201);
         clans::advance(r, &mut w, BARB, first);
         bribe(w.state()).unwrap().apply(r, &mut w);
@@ -435,8 +436,8 @@ mod tests {
     fn bribe_after_dispersal_can_finish_conversion_on_an_open_site() {
         let (r, i) = stock_rules();
         let mut s = setup();
-        let mut log = c6_state::DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let actor = PlayerId::new(1);
         w.set_clan_claim_counter(0);
         w.set_clan_seats(vec![(
@@ -473,8 +474,8 @@ mod tests {
     fn a_stranded_survivor_does_not_cancel_a_retired_tribes_payment() {
         let (r, i) = stock_rules();
         let mut s = setup();
-        let mut log = c6_state::DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let actor = PlayerId::new(1);
         w.set_clan_claim_counter(0);
         let id = w
@@ -514,8 +515,8 @@ mod tests {
         let (r, i) = stock_rules();
         for assault in [false, true] {
             let mut s = setup();
-            let mut log = c6_state::DeltaLog::new();
-            let mut w = s.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut w = s.world_mut(&mut context);
             let actor = PlayerId::new(1);
             w.set_turn(181);
             w.set_clan_claim_counter(0);

@@ -1,8 +1,9 @@
 //! Heathen Conversion acts on every primary-layer barbarian around the apostle.
 use crate::SimRuntime;
+use crate::WorldMut;
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, RuleFlag};
-use c6_state::{GameState, PlayerKind, WorldMut};
+use c6_state::{GameState, PlayerKind};
 
 pub fn targets(
     r: &CompiledRules,

@@ -128,8 +128,8 @@ fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload()
         .unit(ids.swordsman);
     assert_ne!(legion, ids.swordsman);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut p = w.player_mut(A).unwrap();
     p.insert_tech(ids.iron_working);
     p.strategic_stock_mut()[ids.iron.index()] = 20;
@@ -191,7 +191,7 @@ fn wounded_defender_activates_tomyris_in_both_forecast_and_kill_hook() {
     });
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .set_leader(Some(Leader::Tomyris));
@@ -281,28 +281,19 @@ fn camp_grant_checks_active_pantheon_and_clamps_healing() {
 }
 
 #[test]
-fn scoped_player_edits_emit_specific_deltas_and_serialize_nested_subsystems() {
-    use c6_state::Delta;
+fn scoped_player_edits_serialize_nested_subsystems() {
     let ids = stock_rules().1;
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |_| ());
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     {
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(c6_core::TechKind::new(72));
         p.active_policies_mut().push(ids.discipline);
         p.ages_mut().era_score = 25;
         p.space_mut().space_stage = 2;
         p.arsenal_mut().weapons[0] = 1;
-    }
-    for delta in [
-        Delta::PlayerResearchChanged { player: A },
-        Delta::PlayerPoliciesChanged { player: A },
-        Delta::AgeChanged { player: A },
-        Delta::ArsenalChanged { player: A },
-    ] {
-        assert!(log.entries().contains(&delta));
     }
     let player = state.players().get(A).unwrap();
     let bytes = serde_json::to_vec(player).unwrap();

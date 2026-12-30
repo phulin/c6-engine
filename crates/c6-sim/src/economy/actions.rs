@@ -1,10 +1,11 @@
 //! Unit upgrades (gold + strategic resource inside friendly territory) and tile/district pillaging.
 
+use crate::WorldMut;
 use crate::climate::{Usage, consume};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{CompiledRules, PlunderKind};
-use c6_state::{GameState, Unit, WorldMut};
+use c6_state::{GameState, Unit};
 
 #[derive(Clone, Copy, Debug)]
 pub struct UpgradePlan {
@@ -848,7 +849,7 @@ fn harvest_rewards(
 pub fn apply_builder_action(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &crate::SimRuntime,
+
     actor: PlayerId,
     mut plan: BuilderPlan,
 ) -> Option<c6_state::ProductionItem> {
@@ -907,7 +908,7 @@ pub fn apply_builder_action(
     // spending the charge. A completed wonder can change the acting unit's
     // live charges. The rainforest production row precedes its food row.
     let finished = if plan.yields.production > 0 {
-        super::credit_production(rules, world, runtime, plan.city, plan.yields.production)
+        super::credit_production(rules, world, plan.city, plan.yields.production)
     } else {
         None
     };

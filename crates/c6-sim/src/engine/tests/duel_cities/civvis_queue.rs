@@ -53,8 +53,8 @@ fn replay(steps: &[Frame]) {
     let mut s = duel();
     // China has no free Monument.
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let seed = &steps[0];
     assert_eq!(seed.action, Action::Seed);
     w.edit_city(city, |c| c.population = seed.pop);
@@ -75,9 +75,8 @@ fn replay(steps: &[Frame]) {
             economy::queue::place_order(rules, &mut w, city, order, false);
         }
         if matches!(step.action, Action::Yield | Action::SwitchYield) {
-            let rt = SimRuntime::rebuild(w.state());
             assert_eq!(
-                economy::credit_production(rules, &mut w, &rt, city, step.production * 100),
+                economy::credit_production(rules, &mut w, city, step.production * 100),
                 None,
                 "{key}"
             );

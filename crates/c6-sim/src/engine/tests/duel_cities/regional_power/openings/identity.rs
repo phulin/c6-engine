@@ -4,9 +4,9 @@ use c6_core::ReligionId;
 
 fn visible(s: &GameState) -> GameState {
     let mut known = s.clone();
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     known
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .update_player_sight(CHINA, |p, b, _| {
             for i in 0..b.plot_count() {
                 p.visible.insert(i);
@@ -30,8 +30,8 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let settler = *w
         .state()
         .players()
@@ -88,8 +88,8 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
     w.player_mut(CHINA).unwrap().set_faith(1000000);
     let item = Building(worship.worship_building.unwrap());
     assert!(economy::can_produce(r, w.state(), edge, item).is_err());
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    let rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w);
     unavailable(&s);
     let known = visible(&s);
     let prediction = predict(&known, None);
@@ -148,8 +148,8 @@ fn cultural_claim_reallocates_workers_and_unknown_replacement_declines() {
     let (r, _) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let plot = w
         .state()
@@ -175,7 +175,7 @@ fn cultural_claim_reallocates_workers_and_unknown_replacement_declines() {
     });
     unavailable(w.state());
     let mut s = visible(&s);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.edit_city(home, |c| c.worked_plots.clear());
     let forecast = predict(w.state(), None);
     let a = &forecast.activation[0];
@@ -200,8 +200,8 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let iz = district(&mut w, home, i.industrial_zone);
     let site = w.state().districts().get(iz).unwrap().plot;
     let other = found(&mut w, site, 5);
@@ -213,8 +213,8 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
         c.set_loyalty_q8(1);
         c.military_loyalty = -40;
     });
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    let rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w);
     let has_free_cities = |s: &GameState| {
         s.players()
             .iter()
@@ -258,12 +258,12 @@ fn post_dispatch_order_quotes_recheck_training_population_and_never_probe_a_fore
     let mut s = duel();
     let home = capital(&s, CHINA);
     let rome = capital(&s, ROME);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_city(home, |c| c.food_stored = 1499);
     w.player_mut(CHINA).unwrap().set_gold(500000);
-    let mut rt = SimRuntime::rebuild(w.state());
-    visibility::refresh_all(r, &mut w, &mut rt);
+    let rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w);
     let settler = Unit(i.settler);
     assert!(economy::can_produce(r, &s, home, settler).is_err());
     assert!(power::forecast_order(r, i, &s, &rt, CHINA, rome, settler).is_none());
@@ -300,8 +300,8 @@ fn growth_in_contested_territory_cannot_be_used_to_measure_foreign_population() 
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = w.state().cities().get(home).unwrap().plot;
     let remote = found(&mut w, site, 5);
     lifecycle::ownership::transfer(r, &mut w, remote, ROME, 100);

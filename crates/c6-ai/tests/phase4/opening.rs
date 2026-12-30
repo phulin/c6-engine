@@ -127,8 +127,8 @@ fn opening_deity_grants_one_per_type_per_founding_after_reload_without_populatio
     );
     let mut settler = grants[0].id;
     for (n, expected) in [(2, 2), (3, 2)] {
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let s = w.state();
         let plot = s
             .board()
@@ -184,8 +184,8 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
     });
     let ctx = EvalContext::for_city(A, city);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     assert_eq!(w.state().players().get(A).unwrap().difficulty(), None);
     let base = economy::city_yields(r, w.state(), city);
     for (human, difficulty, levels, strength, xp) in [
@@ -276,8 +276,8 @@ fn opening_prince_default_and_garrison_martial_law_bonuses_are_independent() {
         capital
     });
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for (difficulty, bonus) in [
         (Settler, 7),
         (Chieftain, 7),
@@ -329,8 +329,8 @@ fn opening_district_combat_applies_each_participants_modifier_once() {
     };
     let (a, b) = forecasts(sim.state());
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(A)
         .unwrap()
         .set_human_difficulty(Some(Chieftain));
@@ -467,8 +467,8 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
             era,
             true,
         );
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.add_player(Player::new(
             A,
             "Test".to_owned(),
@@ -512,9 +512,9 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
             }
         }
         let start = state.start_turn();
-        state.world_mut(&mut log).set_turn(start + 6);
+        state.world_mut(&mut context).set_turn(start + 6);
         assert!(!state.reached_turn_limit());
-        state.world_mut(&mut log).set_turn(start + 7);
+        state.world_mut(&mut context).set_turn(start + 7);
         assert!(state.reached_turn_limit());
     }
 }
@@ -548,7 +548,7 @@ fn human_advanced_start_review_expires_after_the_second_turn_and_does_not_use_ch
     for offset in 0..=2 {
         let mut s = original.clone();
         let turn = s.start_turn() + offset;
-        s.world_mut(&mut DeltaLog::new()).set_turn(turn);
+        s.world_mut(&mut c6_sim::SimRuntime::setup()).set_turn(turn);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.policy_slots(), [0; 4]);
@@ -588,8 +588,8 @@ fn advanced_start_replacement_city_keeps_first_settlement_bonuses_through_captur
         c6_rules::Era::Renaissance,
         true,
     );
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for id in [A, B] {
         w.add_player(Player::new(
             id,
@@ -626,7 +626,7 @@ fn advanced_start_replacement_city_keeps_first_settlement_bonuses_through_captur
     assert_eq!((city.owner, city.population), (B, 7));
     let mut control = restored.clone();
     control
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .edit_city(replacement, |c| c.first_city_at_founding = false);
     assert_eq!(
         economy::city_housing(r, restored, replacement)

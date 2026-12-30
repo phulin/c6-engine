@@ -1,7 +1,8 @@
 //! The ledger identifies the unit and owner but omits coordinates and acquisition method.
 use super::*;
+use crate::WorldMut;
 use crate::{progression, world::spawn_unit};
-use c6_state::{MomentKey, WorldMut};
+use c6_state::MomentKey;
 
 fn archer(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) -> c6_core::UnitKind {
     let (r, i) = stock_rules();
@@ -21,8 +22,8 @@ fn gotm_226_unique_archer_moments() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     // Use land in each seat's ending territory solely as placement controls.
     for (turn, seat, leader, index, sites) in [
         (22, 7, Leader::Amanitore, 100, [2514, 2512, 2597]),
@@ -65,8 +66,8 @@ fn gotm_226_archer_training_and_upgrades() {
         (Leader::LadySixSky, 60, 2, 15, 28, 12, 6000, 256),
     ] {
         let (mut s, city) = synthetic_capital();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let kind = archer(&mut w, owner, leader);
         let def = r.unit(kind);
         assert_eq!(
@@ -93,8 +94,7 @@ fn gotm_226_archer_training_and_upgrades() {
             Some(turns)
         );
         let center = capital.plot;
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, &mut w, &rt, city, item);
+        economy::complete_item(r, &mut w, city, item);
         let p = w.state().players().get(owner).unwrap();
         let trained = w.state().units().get(p.units[0]).unwrap();
         assert_eq!(trained.kind, kind);
@@ -130,8 +130,8 @@ fn gotm_226_hulche_attack_and_capital_range() {
     let (r, i) = stock_rules();
     for (site, distance, bonus) in [(2, 6, 5), (1, 7, 0)] {
         let (mut s, _) = synthetic_capital();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let owner = PlayerId::new(0);
         let enemy = w.add_player(Player::new(
             PlayerId::NONE,

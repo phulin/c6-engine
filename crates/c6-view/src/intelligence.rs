@@ -276,8 +276,8 @@ fn opening_agenda_requires_contact_and_open_visibility() {
     );
     let [a, b] = [0, 1].map(PlayerId::new);
     let mut state = sim.snapshot();
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let observe = |s: &c6_state::GameState, target| {
         let sim = Simulator::from_snapshot(s.clone());
         PlayerView::from_simulator(&sim, a)
@@ -339,8 +339,8 @@ fn civic_agenda_and_its_opinion_need_secret_access() {
     );
     let [a, b] = [0, 1].map(PlayerId::new);
     let mut state = sim.snapshot();
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(b).unwrap().set_opening_agenda(Some(Devout));
     w.player_mut(b).unwrap().set_civic_agenda(Some(Sympathizer));
     w.set_met(a, b);

@@ -13,8 +13,8 @@ fn gotm_226_varangian_unique_moments() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let owner = PlayerId::new(4);
     let leader = r.leader(Some(Leader::HaraldVarangian)).unwrap();
     crate::traits::initialize(r, &mut w, owner, leader);
@@ -66,11 +66,9 @@ fn gotm_226_varangian_unique_moments() {
     let plot = PlotId::new(899);
     assert_eq!(pair["end"]["plots"][899]["saved_owner"], 4);
     w.claim_plot_for_city(city, plot);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.holy_site,
@@ -85,8 +83,7 @@ fn gotm_226_varangian_unique_moments() {
     let before = score(w.state());
     let item = ProductionItem::Building(church);
     economy::can_produce(r, w.state(), city, item).unwrap();
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, &mut w, &rt, city, item);
+    economy::complete_item(r, &mut w, city, item);
     assert_eq!(score(w.state()), before + 4);
     assert!(
         w.state()
@@ -113,8 +110,8 @@ fn gotm_226_varangian_unique_moments() {
 fn gotm_226_varangian_levy_and_kill_rewards() {
     let (r, i) = stock_rules();
     let (mut s, _) = synthetic_capital();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     w.player_mut(a)
         .unwrap()
@@ -178,8 +175,8 @@ fn gotm_226_varangian_levy_and_kill_rewards() {
 fn gotm_226_knarr_and_berserker() {
     let (r, i) = stock_rules();
     let (mut s, city) = synthetic_capital();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     let b = w.add_player(Player::new(
         PlayerId::NONE,
@@ -250,8 +247,8 @@ fn gotm_226_berserker_projected_refill_distinguishes_peace_and_war() {
     use c6_core::MovementPoints;
     let (r, i) = stock_rules();
     let (mut s, city) = synthetic_capital();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
     let b = w.add_player(Player::new(
         PlayerId::NONE,
@@ -334,8 +331,8 @@ fn gotm_226_norway_religion() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let owner = PlayerId::new(4);
     let leader = r.leader(Some(Leader::HaraldVarangian)).unwrap();
     crate::traits::initialize(r, &mut w, owner, leader);
@@ -360,9 +357,8 @@ fn gotm_226_norway_religion() {
     let capital = found(2, 896);
     let second = found(6, 815);
     let holy = found(12, 725);
-    let complete = |w: &mut c6_state::WorldMut<'_>, city, item| {
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, city, item);
+    let complete = |w: &mut crate::WorldMut<'_>, city, item| {
+        economy::complete_item(r, w, city, item);
     };
     let score = |s: &GameState| s.players().get(owner).unwrap().ages.era_score;
     let site = PlotId::new(641);

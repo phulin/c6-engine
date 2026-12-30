@@ -2,7 +2,7 @@
 use super::unit_sight;
 use c6_core::{BitSet, EntityId, PlotId};
 use c6_rules::{Feature, Terrain, stock_rules};
-use c6_state::{Board, DeltaLog, GameState, delta::SightTerrain};
+use c6_state::{Board, GameState, reports::SightTerrain};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -29,8 +29,8 @@ fn replay(frame: Frame) {
     let count = board.geometry().plot_count();
     let mut expected = BitSet::new(count);
     let mut state = GameState::new(0, 0, 1, board, 0);
-    let mut log = DeltaLog::new();
-    let mut world = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut world = state.world_mut(&mut context);
     for tile in frame.plots {
         let p = world
             .state()

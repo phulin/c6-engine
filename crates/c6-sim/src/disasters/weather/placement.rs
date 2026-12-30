@@ -1,12 +1,13 @@
 //! Weather origin scoring, spacing, footprints and prevailing winds.
 use super::super::events::roll;
+use crate::WorldMut;
 use c6_core::{BitSet, Direction, EntityId, PlayerId, PlotId};
 use c6_rules::{
     CompiledRules, Feature,
     disasters::Source,
     weather::{Weather, winds},
 };
-use c6_state::{Board, GameState, PlayerKind, WorldMut};
+use c6_state::{Board, GameState, PlayerKind};
 
 /// XP2 tests ocean adjacency by the size of each connected water body.
 /// Lakes and ice still count toward area, but ice cannot provide an entrance.

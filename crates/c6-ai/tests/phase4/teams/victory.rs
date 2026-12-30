@@ -68,7 +68,7 @@ fn disabled_conquest_uses_last_team_but_conquest_tracks_capitals_held_by_minors(
     assert!(lifecycle::evaluate_victory(sim.state()).is_none());
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_victory_options(VictoryOptions {
             domination: false,
             ..Default::default()
@@ -98,8 +98,8 @@ fn first_settler_loss_and_last_city_loss_use_distinct_peak_conditions() {
         (city, spare, first)
     });
     let mut s = restore(&sim).snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.transfer_city(city, A);
     w.remove_unit(first);
     assert_eq!(
@@ -215,8 +215,8 @@ fn disabled_culture_and_science_leave_progress_intact_and_unlimited_turns_never_
     };
     let sim = Simulator::new_stock_with_victories(cfg, opts);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(2000);
     w.set_met(A, B);
     let mut p = w.player_mut(A).unwrap();
@@ -232,7 +232,7 @@ fn disabled_culture_and_science_leave_progress_intact_and_unlimited_turns_never_
         (false, true, VictoryKind::Culture),
     ] {
         state
-            .world_mut(&mut log)
+            .world_mut(&mut context)
             .set_victory_options(VictoryOptions {
                 science,
                 culture,
@@ -263,7 +263,7 @@ fn culture_waits_for_a_major_activation_and_never_pools_teammates() {
     });
     assert!(lifecycle::evaluate_victory(sim.state()).is_none());
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(C)
         .unwrap()
         .tourism_mut()
@@ -428,7 +428,10 @@ fn pending_capture_preserves_earlier_religious_claim_through_save_and_competing_
     });
     // Deliver the conversion before OnCityBuilt claims the last capital.
     let mut s = sim.snapshot();
-    progression::religion::settle_passive_pressure(&mut s.world_mut(&mut DeltaLog::new()), B);
+    progression::religion::settle_passive_pressure(
+        &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+        B,
+    );
     sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     attack(&mut sim, unit, 8);
     let s = sim.snapshot();

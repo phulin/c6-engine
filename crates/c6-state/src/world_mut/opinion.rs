@@ -1,7 +1,7 @@
 use crate::diplomacy::{OpinionScore, PromiseKind, opinion::Incursion};
 use c6_core::PlayerId;
 use c6_rules::modifier::opinion::Opinion;
-impl crate::WorldMut<'_> {
+impl<S: crate::WorldSystems> crate::WorldMut<'_, S> {
     pub fn edit_age(&mut self, id: PlayerId, update: impl FnOnce(&mut crate::AgeProgress)) {
         let Some(p) = self.state.players.get_mut(id) else {
             return;
@@ -11,7 +11,7 @@ impl crate::WorldMut<'_> {
         if old != p.ages.age {
             self.refresh_age_opinions(id);
         }
-        self.deltas.push(crate::Delta::AgeChanged { player: id });
+        self.systems.invalidate_navigation();
     }
 
     /// A positive first meeting answer writes history after PlayersMet.
@@ -127,18 +127,11 @@ impl crate::WorldMut<'_> {
         } else {
             return;
         }
-        self.deltas
-            .push(crate::Delta::DiplomaticOpinionChanged { a, b });
     }
     pub fn set_joint_emergency_opinion(&mut self, a: PlayerId, b: PlayerId, met: bool) {
         let kind = Opinion::SharedEmergency;
         for (owner, other) in [(a, b), (b, a)] {
-            let old = self.state.diplomacy.opinion(owner, other, kind);
             self.state.diplomacy.requirement(owner, other, kind, met);
-            if old != self.state.diplomacy.opinion(owner, other, kind) {
-                self.deltas
-                    .push(crate::Delta::DiplomaticOpinionChanged { a: owner, b: other });
-            }
         }
     }
 
@@ -146,15 +139,11 @@ impl crate::WorldMut<'_> {
         self.state
             .diplomacy
             .requirement(a, b, Opinion::NearBorder, met);
-        self.deltas
-            .push(crate::Delta::DiplomaticOpinionChanged { a, b });
     }
 
     pub fn set_opinion(&mut self, a: PlayerId, b: PlayerId, kind: Opinion, score: OpinionScore) {
         if self.state().diplomacy().opinion(a, b, kind) != score {
             self.state.diplomacy.set_opinion(a, b, kind, score);
-            self.deltas
-                .push(crate::Delta::DiplomaticOpinionChanged { a, b });
         }
     }
 
@@ -169,8 +158,6 @@ impl crate::WorldMut<'_> {
                 kind,
                 turn,
             });
-            self.deltas
-                .push(crate::Delta::DiplomaticOpinionChanged { a, b });
         }
     }
 
@@ -179,10 +166,6 @@ impl crate::WorldMut<'_> {
     pub fn clear_incursions_by(&mut self, other: PlayerId) {
         self.state.diplomacy.incursions.retain(|e| {
             if e.other == other && e.owner != other {
-                self.deltas.push(crate::Delta::DiplomaticOpinionChanged {
-                    a: e.owner,
-                    b: other,
-                });
                 false
             } else {
                 true
@@ -194,10 +177,6 @@ impl crate::WorldMut<'_> {
         let turn = self.state().turn();
         self.state.diplomacy.incursions.retain(|e| {
             if e.owner == owner && turn.saturating_sub(e.turn) > 50 {
-                self.deltas.push(crate::Delta::DiplomaticOpinionChanged {
-                    a: owner,
-                    b: e.other,
-                });
                 false
             } else {
                 true
@@ -213,17 +192,13 @@ impl crate::WorldMut<'_> {
                     .kind
                     .def()
                     .recover(&mut score.value, &mut score.recovery_turns);
-                self.deltas.push(crate::Delta::DiplomaticOpinionChanged {
-                    a: owner,
-                    b: entry.other,
-                });
             }
             score.value != 0
         });
     }
 }
 
-impl crate::WorldMut<'_> {
+impl<S: crate::WorldSystems> crate::WorldMut<'_, S> {
     fn refresh_age_opinions(&mut self, other: PlayerId) {
         for i in 0..self.state.players.slot_count() {
             let owner = PlayerId::new(i as u32);

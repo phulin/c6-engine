@@ -1,11 +1,9 @@
 //! Directed snapshots from the last complete Maya activation.
 use super::*;
+use crate::WorldMut;
 use crate::diplomacy::{opinion, statements};
 use c6_rules::{Alliance, modifier::opinion::Opinion::*};
-use c6_state::{
-    WorldMut,
-    diplomacy::{Deal, Terms, WarCause},
-};
+use c6_state::diplomacy::{Deal, Terms, WarCause};
 
 fn agreement(w: &mut WorldMut<'_>, turn: u32, a: u32, b: u32, alliance: Option<Alliance>) {
     w.set_turn(turn);
@@ -32,8 +30,8 @@ fn gotm_226_maya_third_party_opinions() {
     )
     .unwrap();
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let maya = PlayerId::new(6);
     let norway = PlayerId::new(4);
     // Supply only the relationships used in these samples. The T212
@@ -79,7 +77,7 @@ fn gotm_226_maya_third_party_opinions() {
     }
     w.set_turn(242);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     opinion::start(&mut w, maya);
     w.set_turn(243);
     let s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
@@ -104,8 +102,8 @@ fn seats() -> GameState {
         Board::new(8, 8, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for _ in 0..6 {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -128,8 +126,8 @@ fn pact_signal_direction_and_renewal_do_not_change_war_obligations() {
     let [low, high, attacker] = [0, 1, 2].map(PlayerId::new);
     for (from, to) in [(low, high), (high, low)] {
         let mut s = seats();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_met(attacker, low);
         agreement(
             &mut w,
@@ -150,7 +148,11 @@ fn pact_signal_direction_and_renewal_do_not_change_war_obligations() {
         w.set_turn(61);
         deals::settle(&mut w, &mut vec![]);
         let mut active = w.state().clone();
-        apply_declare_war(&mut active.world_mut(&mut DeltaLog::new()), attacker, low);
+        apply_declare_war(
+            &mut active.world_mut(&mut crate::SimRuntime::setup()),
+            attacker,
+            low,
+        );
         assert!(active.is_at_war(attacker, high));
         assert!(active.diplomacy().has_met(attacker, high));
         w.set_turn(62);
@@ -179,7 +181,7 @@ fn gotm_226_mali_treaty_opinions() {
     )
     .unwrap();
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     let partners = [
         (3, Alliance::Economic),
         (6, Alliance::Research),
@@ -188,7 +190,7 @@ fn gotm_226_mali_treaty_opinions() {
         (7, Alliance::Religious),
     ];
     let mali = PlayerId::new(0);
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     for turn in 44..=243 {
         w.set_turn(turn);
         deals::settle(&mut w, &mut vec![]);
@@ -234,7 +236,7 @@ fn gotm_226_mali_treaty_opinions() {
         }
         if turn == 165 {
             s = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-            w = s.world_mut(&mut log);
+            w = s.world_mut(&mut context);
         }
     }
     let d = w.state().diplomacy();
@@ -260,8 +262,8 @@ fn gotm_226_mali_treaty_opinions() {
 #[test]
 fn third_party_subject_rejoins_the_major_collection_on_revival() {
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [owner, other] = [0, 1].map(PlayerId::new);
     w.set_met(owner, other);
     agreement(&mut w, 1, 0, 2, None);
@@ -289,8 +291,8 @@ fn third_party_subject_rejoins_the_major_collection_on_revival() {
 #[test]
 fn third_party_opinions_follow_initiators_and_independent_clocks() {
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [owner, other, friend, enemy, reverse, mutual] = [0, 1, 2, 3, 4, 5].map(PlayerId::new);
     agreement(&mut w, 1, 0, 2, None);
     agreement(&mut w, 1, 0, 4, None);
@@ -336,8 +338,8 @@ fn gotm_226_friendly_meeting_samples() {
     )
     .unwrap();
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [mali, babylon, second, egypt, norway, korea, maya, seventh] =
         [0, 1, 2, 3, 4, 5, 6, 7].map(PlayerId::new);
     let r = stock_rules().0;
@@ -362,7 +364,7 @@ fn gotm_226_friendly_meeting_samples() {
     assert_eq!(score(&w, mali, babylon).value, 2);
     assert_eq!(score(&w, babylon, mali).value, 0);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(229);
     // Recorded satellite survey, moments 2032–35.
     boosts::met(r, &mut w, babylon, korea);
@@ -400,8 +402,8 @@ fn gotm_226_lord_of_mines_rank_bands() {
     assert_eq!(pair["seat"]["players"], 8);
     assert_eq!(pair["end"]["turn"], 243);
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mali = PlayerId::new(0);
     // First recorded friendship gives a latest possible contact.
     for (turn, seat) in [
@@ -453,8 +455,8 @@ fn gotm_226_lord_of_mines_rank_bands() {
 #[test]
 fn lord_of_mines_uses_first_contact_and_living_majors_last_tax() {
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [owner, subject, unknown, fourth, fifth, sixth] = [0, 1, 2, 3, 4, 5].map(PlayerId::new);
     w.player_mut(owner)
         .unwrap()
@@ -476,7 +478,7 @@ fn lord_of_mines_uses_first_contact_and_living_majors_last_tax() {
     opinion::start(&mut w, owner);
     assert_eq!(score(&w), 0);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(27);
     income(&mut w, owner, 1);
     opinion::start(&mut w, owner);

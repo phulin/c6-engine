@@ -1,14 +1,13 @@
-use super::{Delta, WorldMut};
+use super::WorldMut;
 use crate::diplomacy::CityReport;
 use c6_core::{BitMask64, CityId, PlayerId};
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub fn change_war_score_q8(&mut self, a: PlayerId, b: PlayerId, delta: i32) {
         if a == b || delta == 0 {
             return;
         }
         self.state.diplomacy.change_war_score(a, b, delta);
-        self.deltas.push(Delta::DiplomaticOpinionChanged { a, b });
     }
 
     /// Only the first district observation between activations refreshes
@@ -43,8 +42,6 @@ impl WorldMut<'_> {
                 wonders,
             });
         }
-        self.deltas
-            .push(Delta::ArmyReportsChanged { player: observer });
     }
 
     /// The combat signal runs after ownership transfer, once for each

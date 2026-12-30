@@ -12,7 +12,7 @@ use c6_state::{VictoryKind, climate::MapSize};
 
 fn resume(sim: &Simulator, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut s: GameState = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    edit(&mut s.world_mut(&mut DeltaLog::new()));
+    edit(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
     Simulator::from_snapshot(s).with_runtime_verification(true)
 }
 
@@ -216,8 +216,8 @@ fn founding_with_an_enhancer_scores_two_beliefs_and_scripture_spreads_in_order()
     .unwrap();
     assert_eq!(score(&sim), start + 15);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     // Holy city contributes 4 * 125%. The newly converted foreign city
     // contributes 1 to the next city during this same founder turn.
     for (city, pressure) in [(near, 45), (far, 48)] {
@@ -322,11 +322,9 @@ fn city_patron_goddess_counts_completed_specialty_districts_even_if_pillaged() {
             )
         };
         assert_eq!(bonus(w), 25);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: i.holy_site,

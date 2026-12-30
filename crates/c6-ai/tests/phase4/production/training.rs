@@ -129,10 +129,11 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
     assert!(grants.training.has(Training::Alpine));
     assert_eq!(sim.state().unit_grants(reinforcement), Default::default());
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new()).edit_unit(primary, |u| {
-        u.movement = MovementPoints::ONE;
-        u.acted_this_turn = false;
-    });
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_unit(primary, |u| {
+            u.movement = MovementPoints::ONE;
+            u.acted_this_turn = false;
+        });
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: primary }))
         .unwrap();
@@ -148,7 +149,7 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
     assert_eq!(upgraded.experience_percent, 2);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .transfer_unit(primary, B);
     assert_eq!(state.unit_grants(primary), Default::default());
 }

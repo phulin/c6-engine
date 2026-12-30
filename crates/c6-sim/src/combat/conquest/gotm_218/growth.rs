@@ -1,5 +1,6 @@
 use super::*;
-use c6_state::{CitizenFocus, WorldMut, entities::GrowthNotices};
+use crate::WorldMut;
+use c6_state::{CitizenFocus, entities::GrowthNotices};
 
 fn city(w: &mut WorldMut<'_>, center: u32) -> c6_core::CityId {
     let (r, ids) = stock_rules();
@@ -20,8 +21,8 @@ fn city(w: &mut WorldMut<'_>, center: u32) -> c6_core::CityId {
 fn gotm_218_growth_notices_follow_the_applied_rate_and_survive_reload() {
     let (r, _) = stock_rules();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     city(&mut w, 3733);
     let id = city(&mut w, 3350);
     // Control housing separately from food. The submission retains all
@@ -38,13 +39,12 @@ fn gotm_218_growth_notices_follow_the_applied_rate_and_survive_reload() {
         c.growth_notices = prior;
     });
     w.set_turn(147);
-    let rt = SimRuntime::rebuild(w.state());
     let mut opening = economy::OpeningYields {
         food_q8: 17 * 256,
         amenities: -1,
         ..Default::default()
     };
-    economy::settle_opening(r, &mut w, &rt, id, opening).unwrap();
+    economy::settle_opening(r, &mut w, id, opening).unwrap();
     let c = w.state().cities().get(id).unwrap();
     assert_eq!((c.population, c.food_stored), (8, 8800));
     let expected = GrowthNotices {
@@ -53,14 +53,14 @@ fn gotm_218_growth_notices_follow_the_applied_rate_and_survive_reload() {
     };
     assert_eq!(c.growth_notices, expected);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     // Independent reminders at exactly ten turns even when there
     // is enough stored food to avoid a further population loss.
     let mut expected = expected;
     for turn in [149, 150, 154, 155, 156, 157] {
         w.set_turn(turn);
         opening.food_q8 = (if turn <= 155 { 16 } else { 15 }) * 256;
-        economy::settle_opening(r, &mut w, &rt, id, opening).unwrap();
+        economy::settle_opening(r, &mut w, id, opening).unwrap();
         match turn {
             150 => expected.amenities = Some(turn),
             155 => expected.food_focus = Some(turn),
@@ -75,10 +75,9 @@ fn gotm_218_growth_notices_follow_the_applied_rate_and_survive_reload() {
 fn growth_notices_use_post_growth_housing_and_skip_food_advice_when_favored() {
     let (r, _) = stock_rules();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let id = city(&mut w, 3733);
-    let rt = SimRuntime::rebuild(w.state());
     let pop = economy::city_housing(r, w.state(), id) as u16 - 2;
     w.set_turn(130);
     w.edit_city(id, |c| {
@@ -89,7 +88,7 @@ fn growth_notices_use_post_growth_housing_and_skip_food_advice_when_favored() {
         food_q8: i64::from(2 * pop + 1) * 256,
         ..Default::default()
     };
-    economy::settle_opening(r, &mut w, &rt, id, opening).unwrap();
+    economy::settle_opening(r, &mut w, id, opening).unwrap();
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(c.population, pop + 1);
     assert_eq!(c.growth_notices.housing, Some(130));
@@ -100,7 +99,7 @@ fn growth_notices_use_post_growth_housing_and_skip_food_advice_when_favored() {
     opening.food_q8 += 512;
     for turn in [139, 140] {
         w.set_turn(turn);
-        let step = economy::settle_opening(r, &mut w, &rt, id, opening).unwrap();
+        let step = economy::settle_opening(r, &mut w, id, opening).unwrap();
         assert_eq!(step.food_change_q8, 0);
         let notices = w.state().cities().get(id).unwrap().growth_notices;
         assert_eq!(notices.housing, Some(if turn == 139 { 130 } else { 140 }));
@@ -116,8 +115,8 @@ fn gotm_218_hill_removal_can_leave_the_opening_job_until_growth() {
     use economy::actions::{BuilderAction, apply_builder_action, prepare_builder_action};
     let (r, ids) = stock_rules();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let owner = PlayerId::new(0);
     city(&mut w, 3733);
     let id = city(&mut w, 3685);
@@ -172,7 +171,6 @@ fn gotm_218_hill_removal_can_leave_the_opening_job_until_growth() {
         c.growth_notices.amenities = Some(143);
     });
     let builder = world::spawn_unit(r, &mut w, owner, ids.builder, p(3600), None);
-    let rt = SimRuntime::rebuild(w.state());
     let plan = prepare_builder_action(
         r,
         w.state(),
@@ -181,10 +179,10 @@ fn gotm_218_hill_removal_can_leave_the_opening_job_until_growth() {
         BuilderAction::RemoveImprovement,
     )
     .unwrap();
-    apply_builder_action(r, &mut w, &rt, owner, plan);
+    apply_builder_action(r, &mut w, owner, plan);
     assert_eq!(&economy::city_output_whole(r, w.state(), id)[..2], &[14, 9]);
     w.set_turn(147);
-    economy::settle_city_activation(r, &mut w, &rt, id);
+    economy::settle_city_activation(r, &mut w, id);
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(
         c.growth_notices,
@@ -221,8 +219,8 @@ fn gotm_218_harvest_growth_and_kampung_projection() {
         (3636, 3638, 5, 42, 11700, 6200),
     ] {
         let mut s = world_for_pair();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         city(&mut w, 3733);
         let id = city(&mut w, center);
         let plot = p(target);
@@ -254,8 +252,7 @@ fn gotm_218_harvest_growth_and_kampung_projection() {
         }
         let builder = world::spawn_unit(r, &mut w, owner, ids.builder, plot, None);
         w.edit_unit(builder, |u| u.embarked = sea);
-        let mut rt = SimRuntime::rebuild(w.state());
-        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        crate::visibility::refresh_all(r, &mut w);
         let plan = prepare_builder_action(r, w.state(), owner, builder, HarvestResource).unwrap();
         assert_eq!(plan.yields.food, credit);
         let kampung = |s: &GameState, action| {
@@ -264,7 +261,7 @@ fn gotm_218_harvest_growth_and_kampung_projection() {
         };
         assert!(!kampung(w.state(), None));
         assert_eq!(kampung(w.state(), Some(HarvestResource)), sea);
-        apply_builder_action(r, &mut w, &rt, owner, plan);
+        apply_builder_action(r, &mut w, owner, plan);
         assert_eq!(kampung(w.state(), None), sea);
         let c = w.state().cities().get(id).unwrap();
         assert_eq!((c.population, c.food_stored), (pop + 1, stored));

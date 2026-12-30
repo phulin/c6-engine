@@ -92,12 +92,10 @@ fn vilnius_uses_only_highest_alliance_and_only_theater_adjacency() {
     scenario(&[Major, Major, Minor, Major], |w| {
         let home = found(w, A, 4);
         effect(w, C, CityState::Vilnius);
-        let rt = SimRuntime::rebuild(w.state());
         for (x, kind) in [(3, ids.theater_square), (5, ids.campus)] {
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 home,
                 c6_state::ProductionItem::District {
                     kind,
@@ -107,7 +105,7 @@ fn vilnius_uses_only_highest_alliance_and_only_theater_adjacency() {
         }
         let pct = |w: &WorldMut<'_>, x| {
             let mut ctx = EvalContext::for_city(A, home);
-            ctx.plot = Some(plot(x));
+            ctx.plot.id = Some(plot(x));
             modifiers::sum_i32(
                 r,
                 w.state(),
@@ -201,7 +199,6 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
             economy::complete_item(
                 r,
                 w,
-                &SimRuntime::rebuild(w.state()),
                 city,
                 District {
                     kind: project.district,
@@ -217,8 +214,7 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
         let mut s = sim.snapshot();
         economy::credit_production(
             r,
-            &mut s.world_mut(&mut DeltaLog::new()),
-            sim.runtime(),
+            &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
             city,
             100,
         );
@@ -226,10 +222,10 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
         assert_eq!(q.progress * 64 + i32::from(q.fraction), 25 * (256 + bonus));
         if matches!(item, Wonder { .. }) {
             let card = r.policies.iter().find(|d| d.key == "corvee").unwrap().kind;
-            let mut log = DeltaLog::new();
-            let mut w = s.world_mut(&mut log);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = s.world_mut(&mut context);
             w.player_mut(A).unwrap().active_policies_mut().push(card);
-            economy::credit_production(r, &mut w, sim.runtime(), city, 100);
+            economy::credit_production(r, &mut w, city, 100);
             let q = w.state().cities().get(city).unwrap().queue[0];
             // Brussels and Corvée each add 38 ticks to distinct factors.
             assert_eq!(

@@ -1,4 +1,4 @@
-use super::{Delta, GameState, PlayerId, UnitId, WorldMut};
+use super::{GameState, PlayerId, UnitId, WorldMut};
 use c6_core::PlotId;
 
 impl GameState {
@@ -14,7 +14,7 @@ impl GameState {
     }
 }
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     /// UpdateSuzerain targets the minor itself, even without a capital.
     /// Instance::IsDuplicate compares both target and original location.
     pub fn report_usurpation(&mut self, player: PlayerId, minor: PlayerId) {
@@ -35,7 +35,7 @@ impl WorldMut<'_> {
         let notice = (player, minor, location);
         if !self.state.usurpations.contains(&notice) {
             self.state.usurpations.push(notice);
-            self.deltas.push(Delta::PlayerChanged { player });
+            self.systems.invalidate_navigation();
         }
     }
 
@@ -52,22 +52,23 @@ impl WorldMut<'_> {
             .position(|&notice| notice == (player, minor, location))
         {
             self.state.usurpations.remove(index);
-            self.deltas.push(Delta::PlayerChanged { player });
+            self.systems.invalidate_navigation();
         }
     }
 }
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     /// Any ownership change ends this unit's temporary service. The
     /// provider's timer survives even if the entire cohort is lost.
     pub(super) fn detach_levy(&mut self, id: UnitId) {
         for levy in &mut self.state.diplomacy.levies {
             if let Some(pos) = levy.units.iter().position(|u| *u == id) {
                 levy.units.remove(pos);
-                self.deltas.push(Delta::DiplomacyChanged {
-                    a: levy.commander,
-                    b: levy.city_state,
-                });
+                self.state.waypoints.clear();
+                self.systems.invalidate_navigation();
+                self.systems
+                    .output()
+                    .diplomacy_changed(levy.commander, levy.city_state);
             }
         }
         self.state
@@ -82,18 +83,20 @@ impl WorldMut<'_> {
             self.remove_levy(index);
         } else {
             levy.counter_active = false;
-            self.deltas.push(Delta::DiplomacyChanged {
-                a: levy.commander,
-                b: levy.city_state,
-            });
+            self.state.waypoints.clear();
+            self.systems.invalidate_navigation();
+            self.systems
+                .output()
+                .diplomacy_changed(levy.commander, levy.city_state);
         }
     }
 
     pub fn add_levy(&mut self, levy: crate::diplomacy::Levy) {
-        self.deltas.push(Delta::DiplomacyChanged {
-            a: levy.commander,
-            b: levy.city_state,
-        });
+        self.state.waypoints.clear();
+        self.systems.invalidate_navigation();
+        self.systems
+            .output()
+            .diplomacy_changed(levy.commander, levy.city_state);
         self.state.diplomacy.levies.push(levy);
     }
 
@@ -102,10 +105,11 @@ impl WorldMut<'_> {
         for levy in &mut self.state.diplomacy.levies {
             if let Some(id) = levy.units.iter_mut().find(|id| **id == previous) {
                 *id = replacement;
-                self.deltas.push(Delta::DiplomacyChanged {
-                    a: levy.commander,
-                    b: levy.city_state,
-                });
+                self.state.waypoints.clear();
+                self.systems.invalidate_navigation();
+                self.systems
+                    .output()
+                    .diplomacy_changed(levy.commander, levy.city_state);
                 return;
             }
         }
@@ -113,10 +117,11 @@ impl WorldMut<'_> {
 
     pub fn remove_levy(&mut self, index: usize) -> crate::diplomacy::Levy {
         let levy = self.state.diplomacy.levies.remove(index);
-        self.deltas.push(Delta::DiplomacyChanged {
-            a: levy.commander,
-            b: levy.city_state,
-        });
+        self.state.waypoints.clear();
+        self.systems.invalidate_navigation();
+        self.systems
+            .output()
+            .diplomacy_changed(levy.commander, levy.city_state);
         levy
     }
 }

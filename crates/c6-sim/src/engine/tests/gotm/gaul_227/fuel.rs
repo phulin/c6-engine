@@ -9,8 +9,8 @@ fn gotm_227_final_upkeep_and_climate_accounts() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut cities = Vec::new();
     for row in pair["cities"].as_array().unwrap() {
         let id = crate::lifecycle::apply_found_city(

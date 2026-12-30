@@ -17,7 +17,7 @@ fn checkpoint(ai: &NpcDriver) -> NpcDriver {
 
 fn for_seat(sim: &Simulator, actor: PlayerId, elapsed: u32) -> Simulator {
     let mut state = sim.snapshot();
-    let mut changes = DeltaLog::new();
+    let mut changes = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut changes);
     w.set_active_player(actor);
     w.set_turn(sim.state().turn() + elapsed);

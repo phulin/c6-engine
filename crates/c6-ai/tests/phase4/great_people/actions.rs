@@ -24,11 +24,9 @@ pub(super) fn setup(
                 .find(|d| d.role == role && d.replaces.is_none())
                 .unwrap()
                 .kind;
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind,
@@ -47,7 +45,7 @@ pub(super) fn setup(
     let mut state = sim.snapshot();
     let unit = *state.players().get(A).unwrap().units.last().unwrap();
     assert_eq!(state.great_people().individual(unit), Some(person));
-    state.world_mut(&mut DeltaLog::new()).move_unit(
+    state.world_mut(&mut c6_sim::SimRuntime::setup()).move_unit(
         unit,
         if role == Some(DistrictRole::Center) {
             plot(2)
@@ -219,8 +217,8 @@ fn requirements_reject_non_district_wrong_district_pillaged_stacked_and_exhauste
     let (sim, _, unit) = setup("hypatia", Some(DistrictRole::Campus), |_, _| {});
     for case in 0..6 {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let district = w.state().board().district(plot(3)).unwrap();
         match case {
             0 => w.move_unit(unit, plot(4)),
@@ -381,14 +379,16 @@ fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
             .is_err()
     );
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).edit_city(city, |c| {
-        c.queue = vec![c6_state::ProductionOrder {
-            item: ProductionItem::Project(ids.earth_satellite),
-            progress: 0,
-            fraction: 0,
-            cost: 90000,
-        }]
-    });
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_city(city, |c| {
+            c.queue = vec![c6_state::ProductionOrder {
+                item: ProductionItem::Project(ids.earth_satellite),
+                progress: 0,
+                fraction: 0,
+                cost: 90000,
+            }]
+        });
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     activate(&mut sim, unit);
     assert_eq!(sim.state().players().get(A).unwrap().space.space_stage, 1);
@@ -553,8 +553,8 @@ fn crassus_requires_unowned_adjacent_plot_for_each_of_three_charges() {
     assert!(sim.validate(A, &command).is_err());
     for x in 4..=6 {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         if x > 4 {
             w.break_escort(u);
         }
@@ -622,7 +622,11 @@ fn trade_merchants_change_the_correct_endpoints() {
         }
         if name == "john_rockefeller" {
             let mut state = sim.snapshot();
-            economy::collect_strategic_resources(r, &mut state.world_mut(&mut DeltaLog::new()), A);
+            economy::collect_strategic_resources(
+                r,
+                &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
+                A,
+            );
             assert_eq!(
                 state.players().get(A).unwrap().strategic_stock[ids.oil.index()],
                 3
@@ -679,17 +683,15 @@ fn medici_adds_two_wildcards_to_the_local_bank() {
     let writer = choice(&sim, A, G::Writer).unwrap();
     let mut state = sim.snapshot();
     let existing = state.players().get(A).unwrap().gp_points[G::Writer as usize];
-    state.world_mut(&mut DeltaLog::new()).change_person_points(
-        A,
-        G::Writer,
-        writer.points_cost * 100 - existing,
-    );
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .change_person_points(A, G::Writer, writer.points_cost * 100 - existing);
     let mut sim = Simulator::from_snapshot(state);
     perform(&mut sim, A, Recruit(writer.person));
     let mut state = sim.snapshot();
     let creator = *state.players().get(A).unwrap().units.last().unwrap();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .move_unit(creator, plot(3));
     let work = works::creation(r, &state, A, creator).unwrap();
     use c6_state::works::{Slot, Venue};
@@ -697,7 +699,7 @@ fn medici_adds_two_wildcards_to_the_local_bank() {
     assert_eq!(work.kind, WorkKind::Writing);
     let stage = r.wonders.iter().find(|w| w.key == "broadway").unwrap().kind;
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .complete_wonder(stage, city, plot(1));
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(

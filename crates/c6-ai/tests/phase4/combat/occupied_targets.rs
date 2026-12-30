@@ -110,8 +110,8 @@ fn duel_guard_defeat_clears_support_and_recapture_creates_a_second_fresh_builder
         .0;
     assert_eq!(s.captured_from(first), Some(B));
     let mut branch = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = branch.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = branch.world_mut(&mut context);
     w.set_active_player(B);
     w.edit_unit(winner, |u| u.hp = 1);
     let mut sim = Simulator::from_snapshot(branch).with_runtime_verification(true);
@@ -188,7 +188,7 @@ fn duel_priority_target_is_distinct_from_the_visible_guard_and_loses_the_order_i
         plot: to,
     });
     let mut fog = sim.snapshot();
-    fog.world_mut(&mut DeltaLog::new())
+    fog.world_mut(&mut c6_sim::SimRuntime::setup())
         .update_player_sight(A, |p, _, _| p.visible.clear());
     let hidden = Simulator::from_snapshot(fog);
     let v = PlayerView::from_simulator(&hidden, A).unwrap();
@@ -297,13 +297,7 @@ fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
                 w.player_mut(A).unwrap().strategic_stock_mut()[k.index()] +=
                     i32::from(def.resource_cost);
             }
-            economy::complete_item(
-                r,
-                w,
-                &SimRuntime::rebuild(w.state()),
-                home,
-                c6_state::ProductionItem::Unit(i.fighter),
-            );
+            economy::complete_item(r, w, home, c6_state::ProductionItem::Unit(i.fighter));
             let plane = w.state().flights().last().unwrap().unit;
             w.set_war(A, B, true);
             (carrier, plane, attacker)
@@ -319,7 +313,9 @@ fn loaded_carrier_loses_the_plane_but_stops_the_melee_advance() {
             .unwrap();
         }
         let mut state = sim.snapshot();
-        state.world_mut(&mut DeltaLog::new()).set_active_player(B);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_active_player(B);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         let v = PlayerView::from_simulator(&sim, B).unwrap();
         assert_eq!(

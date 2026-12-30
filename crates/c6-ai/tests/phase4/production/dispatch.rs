@@ -4,11 +4,9 @@ use c6_rules::GovernorPromotion;
 
 fn station(w: &mut WorldMut<'_>, city: CityId, x: u32, kind: BuildingKind) {
     let (r, ids) = stock_rules();
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         w,
-        &rt,
         city,
         District {
             kind: ids.industrial_zone,
@@ -16,7 +14,7 @@ fn station(w: &mut WorldMut<'_>, city: CityId, x: u32, kind: BuildingKind) {
         },
     );
     w.add_city_building(city, ids.factory);
-    economy::complete_item(r, w, &rt, city, Building(kind));
+    economy::complete_item(r, w, city, Building(kind));
 }
 
 #[test]
@@ -126,8 +124,8 @@ fn plant_supplies_host_first_and_the_last_units_of_power_reach_only_in_range_cit
     let supplied = |id| sim.state().cities().get(id).unwrap().power_supplied;
     assert_eq!((supplied(first), supplied(host), supplied(far)), (2, 2, 0));
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(A).unwrap().strategic_stock_mut()[ids.oil.index()] = 2;
     economy::power::settle(r, &mut w, A);
     assert_eq!(w.state().cities().get(first).unwrap().power_supplied, 3);
@@ -287,7 +285,7 @@ fn first_power_reports_follow_station_priority_and_surplus_before_city_order() {
         let payments = w
             .take_progress()
             .filter_map(|d| match d {
-                c6_state::Delta::ResourceConsumed {
+                c6_state::Report::ResourceConsumed {
                     resource, amount, ..
                 } => Some((resource, amount)),
                 _ => None,

@@ -1,7 +1,8 @@
 //! XP2 PlayerIsNeighbor and the territorial war casus belli.
+use crate::WorldMut;
 use c6_core::{EntityId, PlayerId};
 use c6_rules::modifier::opinion::Opinion;
-use c6_state::{GameState, PlayerKind, WorldMut, diplomacy::OpinionScore};
+use c6_state::{GameState, PlayerKind, diplomacy::OpinionScore};
 
 /// AreAdjacentEmpires counts distinct cities of the observer. One
 /// opposing center can satisfy the distance test for both of them.

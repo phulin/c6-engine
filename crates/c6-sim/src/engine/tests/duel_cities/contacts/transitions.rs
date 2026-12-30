@@ -8,16 +8,20 @@ use c6_core::{ImprovementKind, UnitId};
 use c6_state::diplomacy::Levy;
 
 fn seen(game: &Simulator, owner: PlayerId, at: PlotId) -> bool {
-    visibility::units::placement_discoveries(game.rules(), &game.state, &game.deltas, owner)
+    game.state
+        .players()
+        .get(owner)
+        .unwrap()
+        .discovered
         .contains(at.index())
 }
 
 #[test]
-fn returned_column_uses_the_first_replacements_sight_before_publication() {
+fn returned_column_uses_the_first_replacements_sight_immediately() {
     let (r, i) = stock_rules();
     let (mut sim, at) = field();
     let invalid = shift(at, 2);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_met(ROME, MOHENJO);
     w.add_envoys(ROME, MOHENJO, 3);
     let lead = spawn_unit(r, &mut w, ROME, i.warrior, at, None);
@@ -30,7 +34,6 @@ fn returned_column_uses_the_first_replacements_sight_before_publication() {
         units: vec![lead, other],
         expires: 30,
     });
-    publish(&mut sim);
     assert!(!seen(&sim, MOHENJO, at));
     let mut saved = replay(&sim);
     let order = Command::Diplomacy(DiplomacyOrder::ReturnLevy {
@@ -63,31 +66,28 @@ fn returned_column_uses_the_first_replacements_sight_before_publication() {
 fn rejected_replacement_never_surveys_or_introduces_a_bystander() {
     let (r, i) = stock_rules();
     let (mut sim, at) = field();
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     let victim = spawn_unit(r, &mut w, CHINA, i.warrior, at, None);
     spawn_unit(r, &mut w, BOLOGNA, i.scout, shift(at, 1), None);
     w.set_terrain(at, Terrain::Mountain, false);
-    publish(&mut sim);
     let mut saved = replay(&sim);
     for game in [&mut sim, &mut saved] {
-        let mut w = game.state.world_mut(&mut game.deltas);
+        let mut w = game.state.world_mut(&mut game.runtime);
         assert_eq!(
             ownership::change(r, &mut w, victim, ROME, Source::GreatPerson),
             None
         );
         assert!(!seen(game, ROME, at));
-        publish(game);
         assert!(!seen(game, ROME, at));
         assert!(!game.state.diplomacy().has_met(ROME, BOLOGNA));
         let next = spawn_unit(
             r,
-            &mut game.state.world_mut(&mut game.deltas),
+            &mut game.state.world_mut(&mut game.runtime),
             ROME,
             i.warrior,
             shift(at, 2),
             None,
         );
-        publish(game);
         assert!(game.state.diplomacy().has_met(ROME, BOLOGNA));
         assert!(game.runtime.units_at(shift(at, 2)).any(|id| id == next));
         game.runtime.verify_matches_rebuild(game.state()).unwrap();
@@ -102,13 +102,12 @@ fn annexation_and_outposts_reveal_departing_occupants_in_order() {
         for first in [false, true] {
             let (mut sim, at) = field();
             let target = shift(at, 1);
-            let mut w = sim.state.world_mut(&mut sim.deltas);
+            let mut w = sim.state.world_mut(&mut sim.runtime);
             let guard = spawn_unit(r, &mut w, CHINA, i.scout, target, None);
-            publish(&mut sim);
             let mut cold = replay(&sim);
             for game in [&mut sim, &mut cold] {
                 let city = capital(game.state(), ROME);
-                let mut w = game.state.world_mut(&mut game.deltas);
+                let mut w = game.state.world_mut(&mut game.runtime);
                 if !first {
                     w.move_unit(guard, shift(at, 4));
                 }
@@ -122,16 +121,6 @@ fn annexation_and_outposts_reveal_departing_occupants_in_order() {
                     w.move_unit(guard, shift(at, 4));
                 }
                 assert!(seen(game, ROME, target));
-                assert!(
-                    !game
-                        .state
-                        .players()
-                        .get(ROME)
-                        .unwrap()
-                        .discovered
-                        .contains(target.index())
-                );
-                publish(game);
                 let p = game.state.players().get(ROME).unwrap();
                 assert!(p.discovered.contains(target.index()));
                 assert_eq!(p.visible.contains(target.index()), !temporary);
@@ -163,19 +152,17 @@ fn a_first_ring_from_a_new_donor_is_shared_without_unit_detection() {
     let (r, i) = stock_rules();
     let (mut sim, at) = field();
     let target = shift(at, 1);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     let guard = camouflaged(&mut w, target);
     w.set_improvement_by(at, i.fort, Some(BOLOGNA));
-    publish(&mut sim);
     assert!(!seen(&sim, ROME, target));
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
-        let mut w = game.state.world_mut(&mut game.deltas);
+        let mut w = game.state.world_mut(&mut game.runtime);
         w.set_met(ROME, BOLOGNA);
         w.add_envoys(ROME, BOLOGNA, 3);
         assert!(seen(game, ROME, target));
         assert!(!seen(game, MOHENJO, target));
-        publish(game);
         let exposed = |game: &Simulator| {
             visibility::sees_unit(
                 r,
@@ -195,16 +182,14 @@ fn a_first_ring_from_a_new_donor_is_shared_without_unit_detection() {
         );
         let id = spawn_unit(
             r,
-            &mut game.state.world_mut(&mut game.deltas),
+            &mut game.state.world_mut(&mut game.runtime),
             BOLOGNA,
             i.warrior,
             at,
             None,
         );
-        publish(game);
         assert!(exposed(game));
-        game.state.world_mut(&mut game.deltas).remove_unit(id);
-        publish(game);
+        game.state.world_mut(&mut game.runtime).remove_unit(id);
         assert!(!exposed(game));
     }
     assert_eq!(sim.state, cold.state);
@@ -216,7 +201,7 @@ fn encampment_edits_change_the_firing_arc_before_the_scout_is_replaced() {
     let (mut sim, at) = field();
     let target = shift(at, 2);
     let city = capital(sim.state(), BOLOGNA);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_met(ROME, BOLOGNA);
     w.add_envoys(ROME, BOLOGNA, 3);
     w.claim_plot_for_city(city, at);
@@ -224,7 +209,6 @@ fn encampment_edits_change_the_firing_arc_before_the_scout_is_replaced() {
     economy::complete_item(
         r,
         &mut w,
-        &sim.runtime,
         city,
         ProductionItem::District {
             kind: i.encampment,
@@ -235,7 +219,6 @@ fn encampment_edits_change_the_firing_arc_before_the_scout_is_replaced() {
     let scout = spawn_unit(r, &mut w, BOLOGNA, i.scout, at, None);
     let guard = camouflaged(&mut w, target);
     w.edit_district(district, |d| d.pillaged = true);
-    publish(&mut sim);
     assert!(seen(&sim, ROME, target));
     let mut previous = true;
     for (pillaged, hp, active) in [
@@ -247,13 +230,12 @@ fn encampment_edits_change_the_firing_arc_before_the_scout_is_replaced() {
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {
             game.state
-                .world_mut(&mut game.deltas)
+                .world_mut(&mut game.runtime)
                 .edit_district(district, |d| {
                     d.pillaged = pillaged;
                     d.max_hp = hp;
                 });
 
-            publish(game);
             let s = game.state();
             for owner in [ROME, BOLOGNA] {
                 let p = s.players().get(owner).unwrap();
@@ -270,10 +252,9 @@ fn encampment_edits_change_the_firing_arc_before_the_scout_is_replaced() {
             let mut projected = false;
             visibility::projected_sight(r, s, BOLOGNA, scout, at, |p| projected |= p == target);
             assert_eq!(projected, active);
-            let mut w = game.state.world_mut(&mut game.deltas);
+            let mut w = game.state.world_mut(&mut game.runtime);
             w.move_unit(scout, shift(at, -3));
             w.move_unit(scout, at);
-            publish(game);
             for id in [ROME, BOLOGNA] {
                 let p = game.state.players().get(id).unwrap();
                 assert_eq!(p.visible.contains(target.index()), active);
@@ -293,7 +274,7 @@ fn a_border_claim_after_the_scouts_view_cannot_retroactively_make_contact() {
         let mut cold = replay(&sim);
         let city = capital(sim.state(), CHINA);
         for game in [&mut sim, &mut cold] {
-            let mut w = game.state.world_mut(&mut game.deltas);
+            let mut w = game.state.world_mut(&mut game.runtime);
             if before {
                 w.claim_plot_for_city(city, at);
             }
@@ -301,7 +282,6 @@ fn a_border_claim_after_the_scouts_view_cannot_retroactively_make_contact() {
             if !before {
                 w.claim_plot_for_city(city, at);
             }
-            publish(game);
             let p = game.state.players().get(ROME).unwrap();
             assert!(p.visible.contains(at.index()));
             assert_eq!(p.remembered[at.index()].owner(), Some(CHINA));
@@ -318,11 +298,10 @@ fn a_later_claim_is_not_written_into_a_departed_units_fog() {
     let mut cold = replay(&sim);
     let city = capital(sim.state(), CHINA);
     for game in [&mut sim, &mut cold] {
-        let mut w = game.state.world_mut(&mut game.deltas);
+        let mut w = game.state.world_mut(&mut game.runtime);
         let scout = spawn_unit(r, &mut w, ROME, i.scout, shift(at, 2), None);
         w.move_unit(scout, shift(at, 4));
         w.claim_plot_for_city(city, at);
-        publish(game);
         let p = game.state.players().get(ROME).unwrap();
         assert!(p.discovered.contains(at.index()));
         assert!(!p.visible.contains(at.index()));
@@ -341,25 +320,21 @@ fn last_observed_claim_survives_departure_and_a_second_transfer() {
         let first = capital(sim.state(), CHINA);
         let next = capital(sim.state(), MOHENJO);
         for game in [&mut sim, &mut cold] {
-            let mut w = game.state.world_mut(&mut game.deltas);
+            let mut w = game.state.world_mut(&mut game.runtime);
             let scout = spawn_unit(r, &mut w, ROME, ids.scout, shift(at, 2), None);
             w.claim_plot_for_city(first, at);
-            if split {
-                publish(game);
-            }
-            let mut w = game.state.world_mut(&mut game.deltas);
+            if split {}
+            let mut w = game.state.world_mut(&mut game.runtime);
             w.move_unit(scout, shift(at, 4));
             w.transfer_territory(next, at);
-            publish(game);
             let p = game.state.players().get(ROME).unwrap();
             assert!(!p.visible.contains(at.index()));
             assert_eq!(p.remembered[at.index()].owner(), Some(CHINA));
             assert_eq!(game.state.board().owner(at), Some(MOHENJO));
             assert!(!game.state.diplomacy().has_met(ROME, CHINA));
             game.state
-                .world_mut(&mut game.deltas)
+                .world_mut(&mut game.runtime)
                 .move_unit(scout, shift(at, 2));
-            publish(game);
             let p = game.state.players().get(ROME).unwrap();
             assert_eq!(p.remembered[at.index()].owner(), Some(MOHENJO));
             assert!(game.state.diplomacy().has_met(ROME, MOHENJO));
@@ -373,22 +348,20 @@ fn cold_placement_replay_refreshes_unrelated_visible_ownership() {
     let (r, ids) = stock_rules();
     let (mut sim, at) = field();
     let city = capital(sim.state(), ROME);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     spawn_unit(r, &mut w, ROME, ids.scout, at, None);
-    publish(&mut sim);
     // A scenario snapshot has no command log for the last annexation.
     sim.state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut crate::SimRuntime::setup())
         .claim_plot_for_city(city, at);
     assert_eq!(
         sim.state.players().get(ROME).unwrap().remembered[at.index()].owner(),
         None
     );
     let mut cold = replay(&sim);
-    let mut w = cold.state.world_mut(&mut cold.deltas);
+    let mut w = cold.state.world_mut(&mut cold.runtime);
     let scout = spawn_unit(r, &mut w, ROME, ids.scout, shift(at, 3), None);
     w.move_unit(scout, shift(at, 4));
-    publish(&mut cold);
     assert_eq!(
         cold.state.players().get(ROME).unwrap().remembered[at.index()].owner(),
         Some(ROME)
@@ -402,12 +375,11 @@ fn shared_detection_ends_at_the_envoy_tie_and_memory_tracks_claim_order() {
     for claim_first in [false, true] {
         let (mut sim, at) = field();
         let city = capital(sim.state(), MOHENJO);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_met(ROME, BOLOGNA);
         w.set_met(CHINA, BOLOGNA);
         w.add_envoys(ROME, BOLOGNA, 3);
         spawn_unit(r, &mut w, BOLOGNA, ids.scout, shift(at, 2), None);
-        publish(&mut sim);
         assert!(
             sim.state
                 .players()
@@ -418,7 +390,7 @@ fn shared_detection_ends_at_the_envoy_tie_and_memory_tracks_claim_order() {
         );
         let mut cold = replay(&sim);
         for game in [&mut sim, &mut cold] {
-            let mut w = game.state.world_mut(&mut game.deltas);
+            let mut w = game.state.world_mut(&mut game.runtime);
             if claim_first {
                 w.claim_plot_for_city(city, at);
             }
@@ -426,7 +398,6 @@ fn shared_detection_ends_at_the_envoy_tie_and_memory_tracks_claim_order() {
             if !claim_first {
                 w.claim_plot_for_city(city, at);
             }
-            publish(game);
             let p = game.state.players().get(ROME).unwrap();
             assert!(!p.visible.contains(at.index()));
             assert!(!p.detection.contains(at.index()));
@@ -435,10 +406,9 @@ fn shared_detection_ends_at_the_envoy_tie_and_memory_tracks_claim_order() {
                 claim_first.then_some(MOHENJO)
             );
             assert!(!game.state.diplomacy().has_met(ROME, MOHENJO));
-            let mut w = game.state.world_mut(&mut game.deltas);
+            let mut w = game.state.world_mut(&mut game.runtime);
             diplomacy::influence::grant(r, &mut w, ROME, BOLOGNA, 1);
             w.claim_plot_for_city(city, shift(at, -1));
-            publish(game);
             let p = game.state.players().get(ROME).unwrap();
             assert!(p.detection.contains(at.index()));
             assert_eq!(p.remembered[at.index()].owner(), Some(MOHENJO));
@@ -454,7 +424,7 @@ fn replacing_the_patron_returns_a_levy_before_sharing_and_then_tracks_its_depart
     let (mut sim, at) = field();
     let site = shift(at, 2);
     let city = capital(sim.state(), MOHENJO);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_met(ROME, BOLOGNA);
     w.set_met(CHINA, BOLOGNA);
     w.add_envoys(ROME, BOLOGNA, 3);
@@ -466,10 +436,9 @@ fn replacing_the_patron_returns_a_levy_before_sharing_and_then_tracks_its_depart
         units: vec![scout],
         expires: 30,
     });
-    publish(&mut sim);
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
-        let mut w = game.state.world_mut(&mut game.deltas);
+        let mut w = game.state.world_mut(&mut game.runtime);
         diplomacy::influence::grant(r, &mut w, CHINA, BOLOGNA, 4);
         let returned = w
             .state()
@@ -480,7 +449,6 @@ fn replacing_the_patron_returns_a_levy_before_sharing_and_then_tracks_its_depart
             .0;
         w.claim_plot_for_city(city, at);
         w.move_unit(returned, shift(at, 4));
-        publish(game);
         for (viewer, owner) in [
             (ROME, None),
             (CHINA, Some(MOHENJO)),

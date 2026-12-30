@@ -36,9 +36,8 @@ impl GameState {
     }
 }
 
-impl WorldMut<'_> {
-    /// The moment key publishes the AgeChanged delta for both the
-    /// award and its immutable route details.
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
+    /// Remember the award and its immutable route details together.
     pub fn remember_railroad(
         &mut self,
         player: PlayerId,
@@ -67,8 +66,12 @@ impl WorldMut<'_> {
         Some(world_first)
     }
 
-    pub fn report_trading_post(&mut self, report: crate::delta::TradingPostReport) {
-        self.deltas.push(Delta::TradingPostCreated(report));
+    pub fn report_trading_post(&mut self, report: crate::reports::TradingPostReport) {
+        self.systems
+            .output()
+            .reports
+            .progress
+            .push(Report::TradingPostCreated(report));
     }
 
     /// A transfer destroys the old trade component. Retire reports only
@@ -85,28 +88,22 @@ impl WorldMut<'_> {
                 })
         });
         if old != p.trading_post_reports.len() {
-            self.deltas.push(Delta::PlayerChanged { player: actor });
+            self.systems.invalidate_navigation();
         }
     }
 
     fn retire_city_itineraries(&mut self, city: CityId) {
         let entries = &mut self.state.trade_edges;
-        let mut changed = false;
         entries.retain_mut(|edge| {
             if edge.origin != city && edge.destination != city {
                 return true;
             }
             let Some(history) = &mut edge.history else {
-                changed = true;
                 return false;
             };
-            changed |= !history.retired;
             history.retired = true;
             true
         });
-        if changed {
-            self.deltas.push(Delta::TradeRoutesChanged);
-        }
     }
 
     fn trade_edge(
@@ -125,7 +122,7 @@ impl WorldMut<'_> {
                     path: Vec::new(),
                     history: None,
                 });
-                self.deltas.push(Delta::TradeRoutesChanged);
+
                 edges.len() - 1
             });
         &mut edges[index]
@@ -169,7 +166,6 @@ impl WorldMut<'_> {
         let edge = self.trade_edge(origin, destination);
         if edge.path != path {
             edge.path = path;
-            self.deltas.push(Delta::TradeRoutesChanged);
         }
     }
 
@@ -224,7 +220,7 @@ impl WorldMut<'_> {
             outward: true,
             retired: false,
         }));
-        self.deltas.push(Delta::TradeRoutesChanged);
+
         id
     }
 
@@ -239,7 +235,7 @@ impl WorldMut<'_> {
             h.trader = removed.trader_unit;
             (h.index, h.outward) = removed.cursor();
         }
-        self.deltas.push(Delta::TradeRoutesChanged);
+
         Some(removed)
     }
 
@@ -252,7 +248,6 @@ impl WorldMut<'_> {
                 self.update_trade_traffic(old.0, &old.1, false);
                 self.update_trade_traffic(new.0, &new.1, true);
             }
-            self.deltas.push(Delta::TradeRoutesChanged);
         }
     }
 
@@ -260,7 +255,6 @@ impl WorldMut<'_> {
     pub fn set_trade_route_remaining(&mut self, id: TradeRouteId, turns: u16) {
         if let Some(route) = self.state.trade_routes.get_mut(id) {
             route.turns_remaining = turns;
-            self.deltas.push(Delta::TradeRoutesChanged);
         }
     }
 

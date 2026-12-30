@@ -8,11 +8,9 @@ pub(super) fn district(
     kind: c6_core::DistrictKind,
     x: u32,
 ) -> c6_core::DistrictId {
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         stock_rules().0,
         w,
-        &rt,
         city,
         ProductionItem::District {
             kind,

@@ -5,8 +5,8 @@ use agendas::environment::{improved_percentage, start};
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_maat_and_environmentalist() {
     let (pair, mut s) = submitted_districts();
-    let mut log = DeltaLog::new();
-    let w = &mut s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let w = &mut s.world_mut(&mut context);
     let r = stock_rules().0;
     let [m, egypt, six] = [0, 3, 6].map(PlayerId::new);
     let cities = w.state().players().get(m).unwrap().cities.clone();
@@ -91,8 +91,8 @@ fn maat_excludes_random_land_agendas_from_both_pools() {
 fn land_use_counts_after_contact_and_samples_only_on_attachment_and_owner_starts() {
     let (r, i) = stock_rules();
     let mut s = seats();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [m, a, b] = [0, 1, 2].map(PlayerId::new);
     let city = found(&mut w, m, 65);
     found(&mut w, b, 85);
@@ -116,7 +116,7 @@ fn land_use_counts_after_contact_and_samples_only_on_attachment_and_owner_starts
         |s: &GameState| [a, b].map(|id| s.diplomacy().requirements(id, m).feature_removals);
     assert_eq!(counts(w.state()), [27, 25]);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert_eq!(counts(w.state()), [27, 25]);
     let scores = |s: &GameState| {
         [(a, Environment), (b, Exploitation)].map(|(id, k)| s.diplomacy().opinion(id, m, k).value)

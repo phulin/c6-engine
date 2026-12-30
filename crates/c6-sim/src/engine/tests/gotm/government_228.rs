@@ -22,8 +22,8 @@ use c6_rules::{Channel, PolicySlotKind, TargetKind};
 fn founding_fathers_counts_empty_slots_and_keeps_wildcards_on_potala_loss() {
     let (r, ids) = stock_rules();
     let (mut state, actor, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let plot = PlotId::new(41);
     let potala = r
         .wonders
@@ -75,8 +75,8 @@ fn gotm_228_policy_positions_and_city_culture() {
     let (d, mut state) = restored();
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let cards = d["policies"].as_array().unwrap();
     let mut p = w.player_mut(actor).unwrap();
     p.set_government(ids.digital_democracy);
@@ -385,8 +385,8 @@ fn gotm_228_studio_power_and_festivals() {
     let (d, mut state) = restored();
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let cards = d["policies"].as_array().unwrap();
     let mut p = w.player_mut(actor).unwrap();
     p.set_government(ids.digital_democracy);
@@ -755,8 +755,8 @@ fn disinformation_credits_operating_broadcast_centers_only() {
         (Leader::Trajan, "broadcast_center", 3),
     ] {
         let (mut state, actor, city) = grassland_city();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let policy = r
             .policies
             .iter()
@@ -784,13 +784,13 @@ fn disinformation_credits_operating_broadcast_centers_only() {
 fn bull_moose_checks_wonder_completion_even_when_the_building_needs_repair() {
     let (r, _) = stock_rules();
     let (mut state, actor, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let plot = PlotId::new(41);
     let subject = PlotId::new(40);
     let kind = r.wonders.iter().find(|v| v.key == "petra").unwrap().kind;
     let mut ctx = EvalContext::for_city(actor, city);
-    ctx.plot = Some(subject);
+    ctx.plot.id = Some(subject);
     let adjacent = |s: &GameState| {
         modifiers::predicate_matches(r, s, &ctx, &c6_rules::Predicate::AdjacentOwnedWonder)
     };
@@ -814,8 +814,8 @@ fn bull_moose_checks_wonder_completion_even_when_the_building_needs_repair() {
 fn preserve_buildings_require_a_commissioned_location_at_the_adjacent_site() {
     let (r, ids) = stock_rules();
     let (mut state, actor, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().districts[0];
     let mut district = *w.state().districts().get(center).unwrap();
     let grove = r.buildings.iter().find(|v| v.key == "grove").unwrap();
@@ -851,7 +851,7 @@ fn preserve_buildings_require_a_commissioned_location_at_the_adjacent_site() {
     );
 }
 
-fn culture_resources(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+fn culture_resources(d: &Value, w: &mut crate::WorldMut<'_>) {
     let (r, _) = stock_rules();
     for (q, key) in [
         (3822, "marble"),

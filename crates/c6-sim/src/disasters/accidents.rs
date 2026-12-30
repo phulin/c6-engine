@@ -1,9 +1,10 @@
 //! XP2 reactor accidents. Each severity visits reactors in construction order.
+use crate::WorldMut;
 use c6_rules::{
     CompiledRules,
     disasters::{Effect, Severity, Source, accident_damage, accident_weight},
 };
-use c6_state::{GameState, WorldMut, disasters::Occurrence};
+use c6_state::{GameState, disasters::Occurrence};
 
 pub(super) struct Candidate {
     pub weight: u32,

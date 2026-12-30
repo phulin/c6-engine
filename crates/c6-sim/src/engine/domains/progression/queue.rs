@@ -137,7 +137,7 @@ impl Simulator {
             };
             if !matches!(
                 signal.completion,
-                c6_state::delta::ResearchCompletion::Civic { .. }
+                c6_state::reports::ResearchCompletion::Civic { .. }
             ) || player.current_civic.is_none()
                 || !self.rules.civics.get(item.index()).is_some_and(|d| {
                     self.state

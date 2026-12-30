@@ -38,8 +38,8 @@ fn setup() -> (Simulator, CityId, PlotId) {
     .unwrap();
     let city = sim.state().players().get(A).unwrap().capital;
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(340);
     w.set_world_era(Era::Future);
     for id in [A, B] {

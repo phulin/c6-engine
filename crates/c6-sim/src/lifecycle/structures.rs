@@ -1,8 +1,9 @@
 //! XP2 city transfers rebuild the new owner's districts and buildings from
 //! completed sites, retaining each surviving site's damage and original price.
+use crate::WorldMut;
 use c6_core::{BuildingKind, CityId, DistrictKind, PlayerId};
 use c6_rules::{CompiledRules, DistrictRole};
-use c6_state::{Player, PlayerKind, WorldMut, works::Work};
+use c6_state::{Player, PlayerKind, works::Work};
 
 fn acquired_kind(rules: &CompiledRules, p: &Player, kind: DistrictKind) -> Option<DistrictKind> {
     let d = rules.district(kind);
@@ -330,7 +331,7 @@ pub(super) fn transfer(
             .wonder(p)
             .is_some_and(|k| rules.wonder(k).canal)
     }) {
-        crate::economy::wonder_construction::complete_connections(rules, w, None, city, plot);
+        crate::economy::wonder_construction::complete_connections(rules, w, city, plot);
     }
     palaces(rules, w, city, old, owner, lost_capital);
     for i in buildings.iter_ones() {

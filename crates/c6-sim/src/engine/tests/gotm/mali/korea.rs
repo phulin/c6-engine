@@ -1,8 +1,9 @@
 //! Seat 5. observations_226.py checks definition indices and dates in the ledger.
 use super::*;
+use crate::WorldMut;
 use crate::{progression, world::spawn_unit};
 use c6_core::{DistrictKind, UnitKind};
-use c6_state::{MomentKey, WorldMut};
+use c6_state::MomentKey;
 
 fn korea(w: &mut WorldMut<'_>, actor: PlayerId, leader: Leader) -> (DistrictKind, UnitKind) {
     let (r, i) = stock_rules();
@@ -26,8 +27,8 @@ fn gotm_226_sejong_seowon_and_hwacha() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let owner = PlayerId::new(5);
     let (district, unit) = korea(&mut w, owner, Leader::Sejong);
     assert_eq!(r.district(district).collection_index, 22);
@@ -84,8 +85,7 @@ fn gotm_226_sejong_seowon_and_hwacha() {
             };
             economy::can_produce(r, w.state(), city, item).unwrap();
             let before = score(w.state());
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, &mut w, &rt, city, item);
+            economy::complete_item(r, &mut w, city, item);
             assert_eq!(score(w.state()), before + 4);
             assert!(
                 w.state()
@@ -156,8 +156,8 @@ fn gotm_226_sejong_first_tech_uses_live_fractional_science() {
     let owner = PlayerId::new(0);
     for leader in [Leader::Sejong, Leader::Seondeok] {
         let (mut s, city) = synthetic_capital();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         korea(&mut w, owner, leader);
         w.edit_city(city, |c| c.luxury_amenities = 1);
         let rate = economy::treasury::science_rate_q8(r, w.state(), owner);
@@ -210,8 +210,8 @@ fn gotm_226_hwacha_field_setup_and_replacement() {
     let (r, i) = stock_rules();
     let (mut s, city) = synthetic_capital();
     let owner = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let (_, kind) = korea(&mut w, owner, Leader::Sejong);
     let item = ProductionItem::Unit(kind);
     assert!(economy::can_produce(r, w.state(), city, item).is_err());
@@ -224,8 +224,7 @@ fn gotm_226_hwacha_field_setup_and_replacement() {
         p,
         r.unit(i.crossbowman).upgrade_to.unwrap()
     ));
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, &mut w, &rt, city, item);
+    economy::complete_item(r, &mut w, city, item);
     let id = w.state().players().get(owner).unwrap().units[0];
     let unit = w.state().units().get(id).unwrap();
     assert_eq!(unit.kind, kind);

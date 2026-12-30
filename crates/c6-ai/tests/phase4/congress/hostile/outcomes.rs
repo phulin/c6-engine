@@ -211,8 +211,7 @@ fn new_target_settlement_reuses_each_expired_reward_only_for_the_new_source() {
 }
 
 fn refresh(w: &mut WorldMut<'_>) {
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, w);
 }
 
 #[test]

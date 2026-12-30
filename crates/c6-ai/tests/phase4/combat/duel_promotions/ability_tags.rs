@@ -175,19 +175,17 @@ fn training_abilities_filter_the_chassis_independently_of_combat_and_promotion_c
 fn auto_veterancy_sets_level_once_without_a_promotion() {
     let (sim, ()) = duel(|w, _| intelligence(w));
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let id = spawn(&mut s.world_mut(&mut log), A, kind("giant_death_robot"), 4);
+    let mut context = c6_sim::SimRuntime::setup();
+    let id = spawn(
+        &mut s.world_mut(&mut context),
+        A,
+        kind("giant_death_robot"),
+        4,
+    );
     let robot = s.units().get(id).unwrap();
     assert_eq!(
         (robot.level, robot.xp, robot.promotions.iter_ones().count()),
         (2, 0, 0)
-    );
-    assert_eq!(
-        log.entries()
-            .iter()
-            .filter(|d| matches!(d,c6_state::Delta::UnitChanged{id:u,..} if *u==id))
-            .count(),
-        1
     );
     assert_eq!(s.intelligence().pending, sim.state().intelligence().pending);
 }

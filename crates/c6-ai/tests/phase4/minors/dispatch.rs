@@ -73,9 +73,9 @@ fn capture_decision_preempts_wander_completion_without_restarting_research() {
         ActivationPhase::Movement
     );
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     state
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .set_pending_capture(Some(c6_state::PendingCapture {
             city,
             previous_owner: A,
@@ -125,7 +125,9 @@ fn interleaved_seats_cannot_borrow_each_others_targets_or_phase() {
         (attacker, spawn(w, d, ids.archer, 16))
     });
     let mut other = sim.snapshot();
-    other.world_mut(&mut DeltaLog::new()).set_active_player(d);
+    other
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_active_player(d);
     let mut games = [sim, Simulator::from_snapshot(other)];
     let mut driver = NpcDriver::new();
     let mut acted = [false; 2];

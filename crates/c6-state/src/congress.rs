@@ -350,7 +350,7 @@ impl Congress {
     }
 }
 
-impl crate::WorldMut<'_> {
+impl<S: crate::WorldSystems> crate::WorldMut<'_, S> {
     /// Ignore project completions and point awards from nonparticipants.
     pub fn score_competition(&mut self, actor: PlayerId, kind: CompetitionKind, points: i32) {
         if points <= 0

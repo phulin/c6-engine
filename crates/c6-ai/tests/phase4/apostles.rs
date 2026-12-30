@@ -29,8 +29,7 @@ fn moksha(w: &mut WorldMut<'_>, city: CityId, turns: u8) {
     });
 }
 fn produce(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(stock_rules().0, w, &rt, city, item);
+    economy::complete_item(stock_rules().0, w, city, item);
 }
 
 #[test]

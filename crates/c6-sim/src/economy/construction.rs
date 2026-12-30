@@ -6,12 +6,12 @@ mod projects;
 use super::{production::CityTurn, queue, stockpile};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
-use crate::runtime::SimRuntime;
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{Channel, CompiledRules, Domain, StockIds, TargetKind};
 pub use improvements::*;
 mod cost;
-use c6_state::{GameState, ProductionItem, ProductionOrder, StandingOrder, Unit, WorldMut};
+use crate::WorldMut;
+use c6_state::{GameState, ProductionItem, ProductionOrder, StandingOrder, Unit};
 pub use cost::*;
 
 pub(super) mod buildings;
@@ -242,11 +242,11 @@ pub(super) fn check_item(
 pub fn complete_item(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
+
     city_id: CityId,
     item: ProductionItem,
 ) {
-    complete_immediate(rules, world, runtime, city_id, item, |_| {});
+    complete_immediate(rules, world, city_id, item, |_| {});
 }
 
 /// Only a unit order returns an ID. Units granted by buildings, projects
@@ -254,7 +254,7 @@ pub fn complete_item(
 pub(super) fn complete_immediate(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
+
     city_id: CityId,
     item: ProductionItem,
     pay: impl FnOnce(&mut WorldMut<'_>),
@@ -305,7 +305,7 @@ pub(super) fn complete_immediate(
     if let Some(kind) = item.unit() {
         pay_population(rules, world, city_id, kind);
     }
-    finish_funded(rules, world, runtime, city_id, item)
+    finish_funded(rules, world, city_id, item)
 }
 
 /// Provision suppresses the payment, leaving CanTrain's minimum intact.
@@ -338,7 +338,7 @@ pub(super) fn pay_population(
 pub(crate) fn grant_building(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
+
     city: CityId,
     kind: c6_core::BuildingKind,
 ) {
@@ -351,7 +351,7 @@ pub(crate) fn grant_building(
     else {
         return;
     };
-    finish_building_grant(rules, w, rt, city, item, true);
+    finish_building_grant(rules, w, city, item, true);
 }
 
 /// Both building grants remove the matching order before creation.
@@ -359,7 +359,7 @@ pub(crate) fn grant_building(
 pub(super) fn finish_building_grant(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
-    rt: &SimRuntime,
+
     city: CityId,
     item: ProductionItem,
     refund_existing: bool,
@@ -395,7 +395,7 @@ pub(super) fn finish_building_grant(
         }
         post_create_building(rules, w, city, kind, true);
     } else {
-        finish_funded(rules, w, rt, city, item);
+        finish_funded(rules, w, city, item);
     }
     if changed {
         queue::activate_front(rules, w, city);
@@ -600,17 +600,17 @@ fn commission(
 pub(super) fn finish_funded(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
+
     city_id: CityId,
     item: ProductionItem,
 ) -> Option<UnitId> {
-    finish_order(rules, world, runtime, city_id, item, CityTurn::Live)
+    finish_order(rules, world, city_id, item, CityTurn::Live)
 }
 
 pub(super) fn finish_order(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
+
     city_id: CityId,
     item: ProductionItem,
     turn: CityTurn,
@@ -663,7 +663,7 @@ pub(super) fn finish_order(
             if rules.district(kind).repeatable {
                 super::zoning::clear(world, city_id, kind);
             }
-            finish_district(rules, world, runtime, city_id, kind, plot);
+            finish_district(rules, world, city_id, kind, plot);
         }
         ProductionItem::Wonder { kind, plot } => {
             // Only the first construction can annex tiles, consume draws or
@@ -678,7 +678,7 @@ pub(super) fn finish_order(
                 }
                 return None;
             }
-            super::wonder_construction::finish(rules, world, runtime, city_id, kind, plot, turn);
+            super::wonder_construction::finish(rules, world, city_id, kind, plot, turn);
             world
                 .player_mut(owner)
                 .unwrap()
@@ -701,7 +701,7 @@ pub(super) fn finish_order(
             // GameEffects subscribes to OnBuildingConstructed before the
             // player and boost managers. In particular Oxford draws from
             // the technologies available before the wonder boosts Flight.
-            super::wonders::reward(rules, world, runtime, city_id, kind, plot);
+            super::wonders::reward(rules, world, city_id, kind, plot);
             match turn {
                 CityTurn::Live => crate::progression::boosts::wonder(rules, world, owner, def.era),
                 CityTurn::Forecast { .. } => {
@@ -716,7 +716,7 @@ pub(super) fn finish_order(
             );
         }
         ProductionItem::Project(kind) => {
-            projects::finish(rules, world, runtime, city_id, owner, kind, turn);
+            projects::finish(rules, world, city_id, owner, kind, turn);
         }
     }
     None
@@ -728,7 +728,7 @@ pub(super) fn finish_order(
 pub(super) fn finish_district(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
+
     city_id: CityId,
     kind: c6_core::DistrictKind,
     plot: PlotId,
@@ -780,7 +780,7 @@ pub(super) fn finish_district(
     // Its boosts and rewards resolve before City::Manager installs the road.
     crate::progression::ages::settlement::district(rules, world, owner, kind, plot);
     crate::progression::boosts::district(rules, world, owner, kind, plot);
-    crate::traits::first_district(rules, world, runtime, owner, city_id, kind);
+    crate::traits::first_district(rules, world, owner, city_id, kind);
     if d.specialty {
         world.player_mut(owner).unwrap().record_specialty_district();
         crate::progression::ages::record_with_rules(

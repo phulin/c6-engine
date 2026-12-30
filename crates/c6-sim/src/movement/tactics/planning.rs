@@ -12,23 +12,19 @@ pub struct PlannedPosition {
 
 impl SpatialQueries<'_> {
     fn plan(&mut self, u: &Unit) -> bool {
-        self.indexed_reach = false;
-        self.last_path = None;
-        self.last_reach = None;
+        self.invalidate_paths();
         if self.planned == Some((u.id, self.scratch.paths.generation)) {
             return true;
         }
         if self.rules.unit(u.kind).domain == Domain::Air
-            || !search::run::<false>(
-                self.rules,
-                self.state,
-                self.runtime,
-                &mut self.scratch.nav,
-                &mut self.scratch.paths,
+            || !self.run::<false>(
                 u,
-                NavView::Observed(self.actor),
-                Target::Plan,
-                usize::MAX,
+                Target::Order {
+                    goal: None,
+                    policy: search::MovementPolicy::PLAN,
+                    exposure: None,
+                },
+                None,
             )
         {
             return false;
@@ -72,19 +68,14 @@ impl SpatialQueries<'_> {
         {
             return None;
         }
-        self.indexed_reach = false;
-        self.last_path = None;
-        self.last_reach = None;
-        if !search::run::<false>(
-            self.rules,
-            self.state,
-            self.runtime,
-            &mut self.scratch.nav,
-            &mut self.scratch.paths,
+        if !self.run::<false>(
             u,
-            NavView::Observed(self.actor),
-            Target::CampPatrol,
-            usize::MAX,
+            Target::Order {
+                goal: None,
+                policy: search::MovementPolicy::PATROL,
+                exposure: None,
+            },
+            None,
         ) {
             return None;
         }

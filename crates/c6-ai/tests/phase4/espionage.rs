@@ -21,14 +21,12 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
             p.discovered.insert(plot(16).index());
         });
         let spy = ProductionItem::Unit(ids.spy);
-        let rt = SimRuntime::rebuild(w.state());
         assert!(economy::can_produce(rules, w.state(), home, spy).is_ok());
-        economy::complete_item(rules, w, &rt, home, spy);
+        economy::complete_item(rules, w, home, spy);
         assert!(economy::can_produce(rules, w.state(), home, spy).is_err());
         economy::complete_item(
             rules,
             w,
-            &rt,
             target,
             ProductionItem::District {
                 kind: ids.industrial_zone,
@@ -46,14 +44,13 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
 }
 
 pub(super) fn advance(mut s: GameState, turn: u32) -> (Simulator, Vec<GameEvent>) {
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let (rules, ids) = stock_rules();
     let mut events = vec![];
     w.set_turn(turn);
     espionage::settle(rules, ids, &mut w, A, &mut events);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(rules, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(rules, &mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),
         events,
@@ -143,7 +140,7 @@ fn sabotage_revalidates_target_and_resumes_deterministically() {
     let ids = stock_rules().1;
     for building in [ids.factory, ids.workshop] {
         interrupted
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .pillage_building(city, building);
     }
     let (after, events) = advance(interrupted, 9);
@@ -158,7 +155,9 @@ fn sabotage_revalidates_target_and_resumes_deterministically() {
     let mut found_success = false;
     for seed in 0..32 {
         let mut state = sim.snapshot();
-        *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = c6_core::StockRng::from_seed(seed);
+        *state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .gameplay_rng() = c6_core::StockRng::from_seed(seed);
         let save = serde_json::to_vec(&state).unwrap();
         let (a, events) = advance(state, 16);
         let (b, restored) = advance(serde_json::from_slice(&save).unwrap(), 16);
@@ -183,8 +182,8 @@ fn dominance_halves_operations_in_the_target_civilization() {
         .unwrap();
     let (sim, _) = advance(sim.snapshot(), 8);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(B).unwrap().set_lifetime_culture(10_000);
     w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 400;
     c6_sim::progression::culture::settle_tourism(sim.rules(), &mut w, A);
@@ -210,7 +209,7 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
         let mut state = sim.snapshot();
         if unlimited {
             state
-                .world_mut(&mut DeltaLog::new())
+                .world_mut(&mut c6_sim::SimRuntime::setup())
                 .player_mut(A)
                 .unwrap()
                 .active_policies_mut()
@@ -225,7 +224,7 @@ fn spy_promotion_proposals_are_drawn_at_success_and_survive_reload() {
         let sim = (0..128)
             .find_map(|seed| {
                 let mut s = state.clone();
-                *s.world_mut(&mut DeltaLog::new()).gameplay_rng() =
+                *s.world_mut(&mut c6_sim::SimRuntime::setup()).gameplay_rng() =
                     c6_core::StockRng::from_seed(seed);
                 let (result, events) = advance(s, 16);
                 matches!(
@@ -298,12 +297,11 @@ fn travel_uses_fastest_completed_district_and_linguist_reaches_expansion_mission
     let (rules, ids) = stock_rules();
     for (disguise, expected) in [(false, 6), (true, 3)] {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         economy::complete_item(
             rules,
             &mut w,
-            sim.runtime(),
             city,
             ProductionItem::District {
                 kind: ids.harbor,
@@ -343,8 +341,8 @@ fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery()
             .is_err()
     );
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     apply_assign_governor(&mut w, B, Victor, city);
     w.edit_spies(A, |spies| {
         let spy = spies[0].as_mut().unwrap();
@@ -357,7 +355,7 @@ fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery()
     sim.execute(A, operate(Mission::NeutralizeGovernor))
         .unwrap();
     let mut departed = sim.snapshot();
-    departed.world_mut(&mut log).unassign_governor(B, city);
+    departed.world_mut(&mut context).unassign_governor(B, city);
     let (aborted, events) = advance(departed, 9);
     assert!(matches!(
         &events[..],
@@ -377,7 +375,7 @@ fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery()
     ));
     let bytes = bincode::serialize(sim.state()).unwrap();
     let mut state: GameState = bincode::deserialize(&bytes).unwrap();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     for remaining in (1..=8).rev() {
         let p = w.state().players().get(B).unwrap();
         assert!(p.governor_at(city).is_none() && p.has_governor(Victor));
@@ -400,8 +398,8 @@ fn guard_district_changes_the_weighted_result_for_the_same_draw() {
         .unwrap();
     let id = sim.state().board().district(plot(15)).unwrap();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     *w.gameplay_rng() = roll_seed(181..196); // total of fourteen
     w.edit_spies(B, |spies| {
         spies.push(Some(Spy {
@@ -463,12 +461,12 @@ fn scandal_strips_the_largest_rival_delegations_and_changes_suzerainty() {
     sim.execute(A, operate(Mission::FabricateScandal)).unwrap();
     assert_eq!(completion(&sim), 24);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    *state.world_mut(&mut log).gameplay_rng() = roll_seed(160..181);
+    let mut context = c6_sim::SimRuntime::setup();
+    *state.world_mut(&mut context).gameplay_rng() = roll_seed(160..181);
     let mut interrupted = state.clone();
     for player in [B, C] {
         interrupted
-            .world_mut(&mut log)
+            .world_mut(&mut context)
             .remove_envoys(player, minor, 5);
     }
     let (_, events) = advance(interrupted, 9);
@@ -503,12 +501,11 @@ fn heist() -> (Simulator, CityId, CityId) {
     let (sim, _) = advance(sim.snapshot(), 8);
     let home = sim.state().players().get(A).unwrap().capital;
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     economy::complete_item(
         rules,
         &mut w,
-        sim.runtime(),
         city,
         ProductionItem::District {
             kind: ids.theater_square,
@@ -549,7 +546,9 @@ fn heist_uses_theater_slot_order_and_preserves_creator_and_cooldown() {
     let (mut sim, home, city) = heist();
     sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
     let mut state = sim.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(196..216);
+    *state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = roll_seed(196..216);
     let (sim, events) = advance(state, 16);
     assert!(matches!(
         events.as_slice(),
@@ -578,8 +577,8 @@ fn heist_rechecks_source_and_destination_before_consuming_rng() {
     sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
     for close_source in [true, false] {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let ids = stock_rules().1;
         if close_source {
             w.edit_works(city, |works| {
@@ -639,8 +638,8 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         (Some(Leader::GenghisKhan), 3, true, true, 4, 18),
     ] {
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let unit = spawn(&mut w, A, ids.warrior, 7);
         let enemy = spawn(&mut w, B, ids.warrior, 8);
         w.player_mut(A).unwrap().set_leader(leader);
@@ -705,8 +704,8 @@ fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_s
         home
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let capacity =
         |w: &WorldMut| espionage::capacity(rules, w.state(), w.state().players().get(A).unwrap());
     assert_eq!(capacity(&w), 0);
@@ -722,13 +721,7 @@ fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_s
         .find(|b| b.key == "gov_spies")
         .unwrap()
         .kind;
-    economy::complete_item(
-        rules,
-        &mut w,
-        sim.runtime(),
-        home,
-        ProductionItem::Building(agency),
-    );
+    economy::complete_item(rules, &mut w, home, ProductionItem::Building(agency));
     assert_eq!(capacity(&w), 2);
     let agents = &w.state().players().get(A).unwrap().espionage.spies;
     assert_eq!(agents.len(), 2);
@@ -740,13 +733,7 @@ fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_s
     );
     w.pillage_building(home, agency);
     assert_eq!(capacity(&w), 1);
-    economy::complete_item(
-        rules,
-        &mut w,
-        sim.runtime(),
-        home,
-        ProductionItem::RepairBuilding(agency),
-    );
+    economy::complete_item(rules, &mut w, home, ProductionItem::RepairBuilding(agency));
     assert_eq!(capacity(&w), 2);
     assert_eq!(w.state().players().get(A).unwrap().espionage.spies.len(), 2);
 }
@@ -772,8 +759,8 @@ fn army_reports_refresh_visible_units_and_expire_on_the_twenty_second_activation
     assert!(!reports.iter().any(|r| r.unit == hidden));
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.observe_armies(B, &[known, known], true);
     w.remove_unit(known);
     for _ in 0..21 {
@@ -817,7 +804,9 @@ fn unit_combat_reveals_the_attacker_to_the_defenders_military_records() {
             .any(|r| r.owner == A && r.unit == attacker && r.kind == ids.warrior)
     );
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).forget_army(A);
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .forget_army(A);
     assert!(
         state
             .players()
@@ -836,15 +825,17 @@ fn bodyguard_of_lies_uses_age_for_time_or_successful_mission_score() {
     for golden in [false, true] {
         let (sim, city) = training();
         let mut state = sim.snapshot();
-        state.world_mut(&mut DeltaLog::new()).edit_age(A, |p| {
-            p.dedications
-                .insert(c6_rules::Dedication::BodyguardOfLies as usize);
-            p.age = if golden {
-                c6_rules::Age::Golden
-            } else {
-                c6_rules::Age::Dark
-            };
-        });
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .edit_age(A, |p| {
+                p.dedications
+                    .insert(c6_rules::Dedication::BodyguardOfLies as usize);
+                p.age = if golden {
+                    c6_rules::Age::Golden
+                } else {
+                    c6_rules::Age::Dark
+                };
+            });
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
             .unwrap();
@@ -856,7 +847,9 @@ fn bodyguard_of_lies_uses_age_for_time_or_successful_mission_score() {
         let end = arrival + if golden { 6 } else { 8 };
         assert_eq!(completion(&sim), end);
         let mut state = sim.snapshot();
-        *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(215..216);
+        *state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .gameplay_rng() = roll_seed(215..216);
         let (after, events) = advance(state, end);
         assert!(
             events.iter().any(|e| matches!(
@@ -891,8 +884,8 @@ fn peacetime_interception_enables_a_warning_and_redeployment_can_break_the_promi
         (0..1, true, Outcome::Killed),
     ] {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         *w.gameplay_rng() = roll_seed(roll);
         w.player_mut(B).unwrap().set_diplomatic_favor(30);
         if war {
@@ -952,7 +945,9 @@ fn peacetime_interception_enables_a_warning_and_redeployment_can_break_the_promi
             sim.execute(A, operate(Mission::SabotageProduction))
                 .unwrap();
             let mut state = sim.snapshot();
-            *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(0..1);
+            *state
+                .world_mut(&mut c6_sim::SimRuntime::setup())
+                .gameplay_rng() = roll_seed(0..1);
             let (sim, _) = advance(state, 34);
             let observer = PlayerView::from_simulator(&sim, B).unwrap();
             let status = observer.promise_status(A, Espionage).unwrap();

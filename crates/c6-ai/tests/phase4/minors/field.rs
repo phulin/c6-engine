@@ -3,6 +3,7 @@ use crate::*;
 use PlayerKind::*;
 use c6_ai::NpcDriver;
 use c6_rules::MilitaryFormation;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 pub(super) fn tactical(sim: &mut Simulator, ai: &mut NpcDriver) -> Command {
     let decision = tactical_decision(sim, ai);
@@ -472,7 +473,9 @@ fn wander_draws_uniformly_in_planner_order_even_with_one_stop() {
                 // Wander queues the selected destination in one operation.
                 // Verify every waypoint, including the first legal stop.
                 assert_eq!(to, destination);
-                let path = q.ordered_route(reserve, destination).unwrap();
+                let path = q
+                    .ordered(reserve, destination, MovePolicy::MOVE, None)
+                    .unwrap();
                 let via = match &cmd {
                     Command::Movement(MovementOrder::MoveVia { via, .. }) => via.as_slice(),
                     _ => &[],

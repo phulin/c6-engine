@@ -29,8 +29,8 @@ fn branch(
     (improved, extra_luxury): (bool, bool),
 ) {
     let mut builder = UnitId::NONE;
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let a = PlayerId::new(0);
     let p = PlotId::new;
     let edges = [
@@ -146,8 +146,7 @@ fn branch(
                     }
                 }
             }
-            let rt = SimRuntime::rebuild(w.state());
-            let done = economy::settle_city_activation(r, &mut w, &rt, id);
+            let done = economy::settle_city_activation(r, &mut w, id);
             assert_eq!(
                 done,
                 (t == 74 && k != 0).then(|| dark::harbor(i, [0, 3741, 3403][k]))
@@ -192,8 +191,7 @@ fn branch(
                 ProductionItem::Building(i.arena),
             ] {
                 economy::can_produce(r, w.state(), second, item).unwrap();
-                let rt = SimRuntime::rebuild(w.state());
-                economy::complete_item(r, &mut w, &rt, second, item);
+                economy::complete_item(r, &mut w, second, item);
             }
             assert_eq!(
                 economy::city_net_amenities(r, w.state(), second),
@@ -245,14 +243,7 @@ fn branch(
             assert_eq!(after[2], before[2] + 1);
         }
         if t == 73 {
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(
-                r,
-                &mut w,
-                &rt,
-                towns[0],
-                ProductionItem::Building(i.lighthouse),
-            );
+            economy::complete_item(r, &mut w, towns[0], ProductionItem::Building(i.lighthouse));
         }
         if t == 72 {
             assert!(economy::construction::grant_in_city(
@@ -317,8 +308,8 @@ fn branch(
         for (k, site, old) in [(1, 3400, 3569), (3, 3237, 3320)] {
             assert_eq!(pair["end"]["plots"][site]["oc"], pair["cities"][k]["id"]);
             let mut trial = w.state().clone();
-            let mut log = DeltaLog::new();
-            let mut alt = trial.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut alt = trial.world_mut(&mut context);
             alt.claim_plot_for_city(towns[k], p(site as u32));
             let y = |q| economy::plot_yields(r, alt.state(), p(q), Some(a));
             assert_eq!(y(site as u32), Yields::whole(3, 2, 0, 0, 0, 0));
@@ -363,7 +354,7 @@ fn branch(
         use crate::modifiers::{self, EvalContext};
         let bonus = |s: &GameState, unit| {
             let mut ctx = EvalContext::for_city(a, towns[3]);
-            ctx.target_unit_kind = Some(unit);
+            ctx.unit.target = Some(unit);
             modifiers::production_bonus_q8(r, s, c6_rules::Channel::UnitProductionPercent, &ctx)
         };
         let before = r
@@ -394,7 +385,7 @@ fn branch(
 fn republic(
     r: &CompiledRules,
     i: StockIds,
-    w: &mut c6_state::WorldMut<'_>,
+    w: &mut crate::WorldMut<'_>,
     towns: &[CityId],
     pair: &Value,
 ) {
@@ -468,8 +459,8 @@ fn republic(
             // The save retains only the later Renaissance selection.
             // Test two Medieval choices in isolation with jobs held fixed.
             let mut branch = w.state().clone();
-            let mut log = DeltaLog::new();
-            let mut test = branch.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut test = branch.world_mut(&mut context);
             let base = economy::city_output_whole(r, test.state(), third);
             test.edit_age(a, |age| {
                 for d in [Dedication::FreeInquiry, Dedication::PenBrushAndVoice] {
@@ -485,17 +476,10 @@ fn republic(
             assert_eq!(after[2], base[2]);
             assert_eq!(third_history["Gold"]["88"], 21);
         }
-        let rt = SimRuntime::rebuild(w.state());
-        economy::settle_city_activation(r, w, &rt, third);
+        economy::settle_city_activation(r, w, third);
         if t == 82 || t == 84 {
             let host = if t == 82 { fourth } else { third };
-            economy::complete_item(
-                r,
-                w,
-                &SimRuntime::rebuild(w.state()),
-                host,
-                ProductionItem::Building(i.lighthouse),
-            );
+            economy::complete_item(r, w, host, ProductionItem::Building(i.lighthouse));
             assert_eq!(
                 trade::trade_capacity(r, w.state(), a),
                 if t == 82 { 4 } else { 5 }
@@ -507,7 +491,6 @@ fn republic(
             economy::complete_item(
                 r,
                 w,
-                &SimRuntime::rebuild(w.state()),
                 capital,
                 ProductionItem::District {
                     kind: i.campus,
@@ -591,8 +574,8 @@ fn republic(
     // different edge with the same full unit identifier.
     assert_eq!(links[0][1], links[1][1]);
     let mut later = w.state().clone();
-    let mut log = DeltaLog::new();
-    let w = &mut later.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let w = &mut later.world_mut(&mut context);
     let next = num(&links[1][2]);
     for t in 89..next {
         w.set_turn(t);
@@ -613,8 +596,8 @@ fn gotm_218_occupied_trader_keeps_movement_for_its_itinerary() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = load_map(&pair, "end", Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let a = PlayerId::new(0);
     let p = PlotId::new;
     w.set_turn(145);
@@ -664,13 +647,13 @@ fn gotm_218_occupied_trader_keeps_movement_for_its_itinerary() {
     // Spend that balance before automation, then resume after a reload.
     let mut stalled = before;
     stalled
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
     let mut alt = Simulator::from_snapshot(stalled).with_runtime_verification(true);
     alt.finish_unit_orders(a, &mut vec![]);
     assert_eq!(alt.state().units().get(unit).unwrap().plot, path[2]);
     let mut resumed = alt.snapshot();
-    let mut w = resumed.world_mut(&mut log);
+    let mut w = resumed.world_mut(&mut context);
     w.set_turn(148);
     w.edit_unit(unit, |u| u.movement = MovementPoints::from_whole(2));
     let mut alt = Simulator::from_snapshot(resumed).with_runtime_verification(true);
@@ -689,8 +672,8 @@ fn gotm_218_route_52_cannot_complete_before_war() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::Gitarja);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let a = PlayerId::new(0);
     let b = PlayerId::new(2);
     w.set_turn(112);

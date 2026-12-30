@@ -34,8 +34,8 @@ fn standing_army_keeps_equal_incumbents_and_replaces_the_first_weakest_only() {
     npc_order(&sim, &mut ai);
     assert_eq!(defenders(&ai), [first, second]);
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
     w.edit_city(city, |c| c.population = 1);
     w.edit_unit(reserve, |u| u.formation = MilitaryFormation::Corps);
@@ -44,7 +44,7 @@ fn standing_army_keeps_equal_incumbents_and_replaces_the_first_weakest_only() {
     let mut ai = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
     );
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 2);
     w.edit_unit(archer, |u| u.formation = MilitaryFormation::Army);
     npc_order(&Simulator::from_snapshot(s), &mut ai);
@@ -123,7 +123,8 @@ fn field_attack_beyond_home_ring_follows_suzerain_and_stops_on_allegiance_change
         }
         assert_eq!(sim.state().is_at_war(A, C), !change);
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new()).set_active_player(C);
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
+            .set_active_player(C);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         let mut ai = NpcDriver::new();
         let issued = replay(&mut sim, &mut ai, C);

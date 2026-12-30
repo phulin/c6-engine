@@ -9,7 +9,7 @@ use c6_state::PlayerKind::{CityState, FreeCities, Major};
 fn unit_bonus(w: &WorldMut<'_>, id: CityId, kind: UnitKind) -> i32 {
     let owner = w.state().cities().get(id).unwrap().owner;
     let mut ctx = EvalContext::for_city(owner, id);
-    ctx.target_unit_kind = Some(kind);
+    ctx.unit.target = Some(kind);
     modifiers::sum_i32(
         stock_rules().0,
         w.state(),
@@ -169,7 +169,7 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
         assert!(sim.validate(A, &command).is_err());
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
             .set_gold(price);
@@ -307,11 +307,9 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
             w.player_mut(A)
                 .unwrap()
                 .set_city_state(Some(c6_rules::CityState::Jerusalem));
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 District {
                     kind,

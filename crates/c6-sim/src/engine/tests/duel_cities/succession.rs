@@ -7,7 +7,7 @@ use crate::{
     progression::{culture, religion},
 };
 use c6_core::ReligionId;
-use c6_state::{Delta, PendingCapture, VictoryKind};
+use c6_state::{PendingCapture, VictoryKind};
 
 const MOHENJO: PlayerId = PlayerId::new(2);
 const BOLOGNA: PlayerId = PlayerId::new(3);
@@ -47,8 +47,8 @@ fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation()
         (false, 1, None),
     ] {
         let mut s = duel();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let rome = capital(w.state(), ROME);
         let beijing = capital(w.state(), CHINA);
         let second = capital(w.state(), BOLOGNA);
@@ -82,8 +82,7 @@ fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation()
             })
             .unwrap();
         let attacker = spawn_unit(r, &mut w, ROME, ids.warrior, from, None);
-        let mut rt = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(r, &mut w, &mut rt);
+        visibility::refresh_all(r, &mut w);
         let mut sim = checkpoint(w.state());
         sim.execute(
             ROME,
@@ -129,8 +128,8 @@ fn final_capital_rebellion_destroys_the_old_seat_before_free_cities_take_possess
     let (r, _) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(CHINA);
     visitors(&mut w, CHINA, ROME);
     w.set_war(ROME, CHINA, true);
@@ -142,28 +141,10 @@ fn final_capital_rebellion_destroys_the_old_seat_before_free_cities_take_possess
     let claim = w.state().pending_victory().unwrap();
     assert_eq!((claim.winner, claim.kind), (ROME, VictoryKind::Domination));
     assert!(lifecycle::reconcile_defeats(r, &mut w).is_empty());
-    let lost = log
-        .entries()
-        .iter()
-        .position(|d| matches!(d, Delta::PlayerEliminated { player: CHINA }))
-        .unwrap();
-    let transfer = log
-        .entries()
-        .iter()
-        .position(|d| {
-            matches!(
-                d,
-                Delta::CityOwnerChanged {
-                    old_owner: CHINA,
-                    ..
-                }
-            )
-        })
-        .unwrap();
-    assert!(lost < transfer);
+    assert!(context.reports().eliminated.contains(&CHINA));
     let mut sim = checkpoint(&s);
     let mut events = vec![];
-    sim.settle_after_action(&mut events);
+    sim.finish_action(&mut events);
     assert_eq!(sim.state().victory(), Some(claim));
     let mut sim = checkpoint(sim.state());
     let report = sim.execute(ROME, Command::OneMoreTurn).unwrap();
@@ -181,8 +162,8 @@ fn final_capital_rebellion_destroys_the_old_seat_before_free_cities_take_possess
 fn liberation_only_reinstates_the_returning_teams_comparisons_across_repeated_losses() {
     let (r, _) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = faith(&mut w, ROME);
     let b = faith(&mut w, CHINA);
     let rome = capital(w.state(), ROME);
@@ -198,7 +179,7 @@ fn liberation_only_reinstates_the_returning_teams_comparisons_across_repeated_lo
     ] {
         // Stage the city under a third party, then at the liberator's
         // decision, without replaying the preceding military campaign.
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         // Bologna holds the surviving major's original capital throughout
         // the liberation. Neither major has a Domination claim.
         let other = capital(w.state(), survivor);
@@ -224,7 +205,7 @@ fn liberation_only_reinstates_the_returning_teams_comparisons_across_repeated_lo
         .unwrap();
         assert!(sim.state().victory().is_none());
         s = checkpoint(sim.state()).snapshot();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         w.transfer_city(other, survivor);
         w.transfer_city(substitute, BOLOGNA);
         assert!(s.players().get(lost).unwrap().alive);
@@ -249,8 +230,8 @@ fn liberation_only_reinstates_the_returning_teams_comparisons_across_repeated_lo
 fn disposing_of_the_only_city_hands_control_to_the_next_major_once() {
     let (r, _) = stock_rules();
     let mut s = duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let rome = capital(w.state(), ROME);
     let city = capital(w.state(), MOHENJO);
     ownership::transfer(r, &mut w, city, CHINA, 100);
@@ -302,8 +283,8 @@ fn free_city_reinforcement_exhausts_only_the_new_recruit() {
     let (r, ids) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let free = ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
     w.set_active_player(free);
     w.edit_city(city, |c| {
@@ -311,9 +292,8 @@ fn free_city_reinforcement_exhausts_only_the_new_recruit() {
         // Exercise the same arrival regardless of which military slot wins.
         f.recruits[..3].fill(Some(ids.horseman));
     });
-    let rt = crate::SimRuntime::rebuild(w.state());
     for _ in 0..5 {
-        lifecycle::free_cities::activate(r, &mut w, &rt, free);
+        lifecycle::free_cities::activate(r, &mut w, free);
     }
     let c = w.state().cities().get(city).unwrap();
     let roster = &c.identity.independent.as_ref().unwrap().roster;

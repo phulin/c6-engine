@@ -9,12 +9,11 @@ fn project(
     let (r, _) = stock_rules();
     let def = r.projects.iter().find(|d| d.key == key).unwrap();
     let (mut sim, city) = setup(|w, city| {
-        let rt = SimRuntime::rebuild(w.state());
         let district = District {
             kind: def.district,
             plot: plot(3),
         };
-        economy::complete_item(r, w, &rt, city, district);
+        economy::complete_item(r, w, city, district);
         extra(w, city);
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -60,9 +59,9 @@ fn conversion_uses_q8_rate_and_whole_price_cap_then_expires_at_next_build() {
             1000
         );
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
-        economy::settle_city_activation(sim.rules(), &mut w, sim.runtime(), city);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
+        economy::settle_city_activation(sim.rules(), &mut w, city);
         assert_eq!(
             w.state().cities().get(city).unwrap().project_yields_q8,
             [0; 4]
@@ -124,8 +123,8 @@ fn logistics_bypasses_fuel_dispatch_and_switching_project_removes_power() {
         w.player_mut(A).unwrap().strategic_stock_mut()[ids.coal.index()] = 1;
     });
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     economy::power::settle(r, &mut w, A);
     assert_eq!(
         w.state()
@@ -169,8 +168,8 @@ fn holy_site_prayers_adds_a_hundred_percentage_points_while_active() {
     let faith = sim.state().players().get(A).unwrap().religion.unwrap();
     let spread = |sim: &Simulator| {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         c6_sim::progression::religion::settle_pressure(r, &mut w, A);
         w.state()
             .city_at_plot(plot(9))

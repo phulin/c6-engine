@@ -43,8 +43,8 @@ fn gotm_227_excavation_reports_and_museum() {
     let (r, i) = stock_rules();
     let d = r.archaeology.unwrap();
     let mut s = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = crate::lifecycle::apply_found_city(
         r,
         i,
@@ -182,8 +182,8 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
         Board::new(10, 10, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for kind in [PlayerKind::Major, PlayerKind::CityState] {
         w.add_player(Player::new(
             PlayerId::NONE,

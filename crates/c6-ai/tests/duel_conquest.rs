@@ -3,6 +3,7 @@
 use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
 use c6_rules::{AttackMode, Leader};
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use c6_sim::{
     CaptureDisposition, CityOrder, CombatOrder, Command, DiplomacyOrder, GameEvent, MatchConfig,
     MovementOrder, Obligation, ProgressionOrder, Simulator, UnitOrder, combat::CombatTarget,
@@ -314,7 +315,7 @@ fn march(sim: &mut Simulator, unit: UnitId, target: PlotId, hold_fire: bool) {
         goals.insert(0, target);
     }
     for destination in goals {
-        if q.exploration_route(unit, destination, false, false)
+        if q.ordered(unit, destination, MovePolicy::explore(false, false), None)
             .is_some()
         {
             issue(

@@ -14,8 +14,8 @@ fn solar() -> c6_core::ImprovementKind {
 
 pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [CityId; 6]) {
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(242);
     let [capital, second, third, fifth, sixth, eighth] = cities;
     for (city, n) in [(capital, 3116), (second, 3702), (fifth, 2617)] {
@@ -163,8 +163,8 @@ fn annexing_damaged_solar_attaches_power_before_repair_and_releases_it_on_pillag
     let (r, i) = stock_rules();
     let (mut s, city, _) = policy_cities();
     let owner = PlayerId::new(0);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let other = found(&mut w, owner, 59);
     let plot = PlotId::new(57);
     w.transfer_territory(other, plot);
@@ -198,8 +198,8 @@ fn annexing_damaged_solar_attaches_power_before_repair_and_releases_it_on_pillag
 fn inner(pair: &Value, mut s: GameState, owner: PlayerId, [capital, second, third]: [CityId; 3]) {
     use c6_state::diplomacy::{Deal, Terms};
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(243);
     let ally = PlayerId::new(7);
     w.set_met(owner, ally);

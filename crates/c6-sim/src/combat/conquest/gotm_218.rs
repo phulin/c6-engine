@@ -3,7 +3,7 @@
 use crate::{SimRuntime, economy, lifecycle, world};
 use c6_core::{Direction, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Leader, Terrain, stock_rules};
-use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
+use c6_state::{Board, GameState, Player, PlayerKind};
 use serde_json::Value;
 mod actions;
 mod admirals;
@@ -43,8 +43,8 @@ fn gotm_218_first_conquest() {
     assert!(after["Population"]["94"].is_null());
     let (r, ids) = stock_rules();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [owner, defender] = [PlayerId::new(0), PlayerId::new(1)];
     // Retain the original capitals so neither palace moves on capture.
     for (player, center) in [(owner, 3733), (defender, 2482)] {
@@ -81,8 +81,7 @@ fn gotm_218_first_conquest() {
         .neighbor(plot, Direction::East)
         .unwrap();
     let unit = world::spawn_unit(r, &mut w, owner, ids.warrior, from, None);
-    let rt = SimRuntime::rebuild(w.state());
-    assert_eq!(super::take_city(r, &mut w, &rt, unit, city), Some(city));
+    assert_eq!(super::take_city(r, &mut w, unit, city), Some(city));
     let captured = w.state().cities().get(city).unwrap();
     assert_eq!(captured.owner, owner);
     assert_eq!(after["Population"]["95"], captured.population);
@@ -114,8 +113,8 @@ fn world_for_pair() -> GameState {
     let (r, ids) = stock_rules();
     let board = Board::new(84, 54, true, Terrain::Grassland);
     let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [owner, _] = [(); 2].map(|_| {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -136,7 +135,7 @@ fn world_for_pair() -> GameState {
 }
 
 // Only copy the shallow water needed for the district requirement.
-fn coastline(w: &mut c6_state::WorldMut<'_>, board: &Value, center: PlotId) {
+fn coastline(w: &mut crate::WorldMut<'_>, board: &Value, center: PlotId) {
     for p in w
         .state()
         .board()
@@ -165,8 +164,8 @@ fn gotm_218_coastal_faith() {
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
     let (r, ids) = stock_rules();
     let mut s = world_for_pair();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let owner = PlayerId::new(0);
     let mut total = 0;
     for city in d["cities"]
@@ -246,8 +245,8 @@ fn gotm_218_final_coastal_transfers() {
         assert_eq!(before["BuildingsBuiltByType"][key], 1);
         assert_eq!(before["BuildingsConstructed"]["146"], 1);
         let mut s = world_for_pair();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let owner = PlayerId::new(0);
         let defender = PlayerId::new(1);
         let center = PlotId::new(p);
@@ -286,8 +285,7 @@ fn gotm_218_final_coastal_transfers() {
         let from = PlotId::new(p + 1);
         assert_eq!(w.state().board().terrain(from), Terrain::Coast);
         let unit = world::spawn_unit(r, &mut w, owner, ids.caravel, from, None);
-        let rt = SimRuntime::rebuild(w.state());
-        assert_eq!(super::take_city(r, &mut w, &rt, unit, city), Some(city));
+        assert_eq!(super::take_city(r, &mut w, unit, city), Some(city));
         let captured = w.state().cities().get(city).unwrap();
         assert_eq!(captured.owner, owner);
         assert_eq!(after["Population"]["147"], captured.population);

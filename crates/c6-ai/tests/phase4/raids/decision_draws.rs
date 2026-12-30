@@ -38,7 +38,9 @@ fn two_patrols_consume_in_slot_order_before_their_moves_and_only_once() {
     });
     // Isolate the patrol from initial offers and future research draws.
     let mut state = sim.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = c6_core::StockRng::from_seed(1);
+    *state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = c6_core::StockRng::from_seed(1);
     sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut driver = NpcDriver::new();
     let mut issued = 0;
@@ -102,8 +104,8 @@ fn bad_receipt_or_rejected_order_cannot_spend_a_draw() {
     }
     for turn in [false, true] {
         let mut state = before.clone();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         if turn {
             w.set_turn(before.turn() + 1)
         } else {

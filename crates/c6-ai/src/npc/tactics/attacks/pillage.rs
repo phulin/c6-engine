@@ -1,6 +1,7 @@
 //! Ordinary Barbarian tactical list, separate from an expedition's
 //! city-scoped pillage operation. Targets enter in map-index order.
 use super::*;
+use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use c6_state::RememberedPlot;
 
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -367,7 +368,7 @@ impl MinorSeat {
                 } else {
                     if !v.can_queue_move_to(id, e.plot)
                         || !q
-                            .attack_route(id, e.plot)
+                            .ordered(id, e.plot, MovePolicy::PREVIEW, None)
                             .is_some_and(|path| path.iter().any(|a| a.turn == 0 && a.can_stop))
                     {
                         continue;

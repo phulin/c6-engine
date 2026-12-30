@@ -1,5 +1,6 @@
 mod queue;
 use crate::diplomacy::influence::Influence;
+use crate::engine::dispatch::Dispatch;
 use crate::engine::{CommandError, Simulator};
 use crate::progression::government::{self, Loadout};
 use crate::{diplomacy, progression};
@@ -59,28 +60,9 @@ pub enum ProgressionOrder {
     },
 }
 
-pub(in crate::engine) enum Plan {
-    ChooseDedication(c6_rules::Dedication),
-    AppointGovernor(GovernorKind),
-    PromoteGovernor {
-        promotion: c6_rules::GovernorPromotion,
-    },
-    AssignGovernor {
-        governor: GovernorKind,
-        city: CityId,
-    },
-    QueueTech(queue::Edit<TechKind>),
-    QueueCivic(queue::Edit<CivicKind>),
-    SetGovernment(GovernmentKind),
-    UnlockPolicies(i64),
-    SetPolicies(government::PolicyChange),
-    ConsiderGovernment,
-    Unchanged,
-}
-
 impl Simulator {
     fn appoint_governor(&mut self, actor: PlayerId, governor: GovernorKind) {
-        let mut world = self.state.world_mut(&mut self.deltas);
+        let mut world = self.state.world_mut(&mut self.runtime);
         world.appoint_governor(actor, governor);
         progression::ages::record_with_rules(
             &self.rules,
@@ -89,165 +71,24 @@ impl Simulator {
             progression::ages::Moment::GovernorAppointed,
         );
     }
+}
 
-    pub(in crate::engine) fn prepare_progression(
-        &self,
+impl Dispatch<'_> {
+    pub(in crate::engine) fn progression(
+        self,
         actor: PlayerId,
         command: &ProgressionOrder,
-        player: &c6_state::Player,
-    ) -> Result<Plan, CommandError> {
-        match command {
-            ProgressionOrder::ChooseDedication { dedication } => {
-                if !progression::ages::available(player, self.state.world_era())
-                    .any(|d| d == *dedication)
-                {
-                    return Err(CommandError::Rule("dedication unavailable".into()));
-                }
-                Ok(Plan::ChooseDedication(*dedication))
-            }
-            ProgressionOrder::AppointGovernor { governor } => {
-                if !player.can_appoint_governor(*governor) {
-                    return Err(CommandError::Rule(
-                        "governor appointment unavailable".into(),
-                    ));
-                }
-                Ok(Plan::AppointGovernor(*governor))
-            }
-            ProgressionOrder::PromoteGovernor { promotion } => {
-                if !player.can_promote_governor(*promotion) {
-                    return Err(CommandError::Rule("governor promotion unavailable".into()));
-                }
-                Ok(Plan::PromoteGovernor {
-                    promotion: *promotion,
-                })
-            }
-            ProgressionOrder::AssignGovernor { governor, city } => {
-                diplomacy::loyalty::can_assign_governor(&self.state, actor, *governor, *city)
-                    .map_err(|m| CommandError::Rule(m.into()))?;
-                Ok(Plan::AssignGovernor {
-                    governor: *governor,
-                    city: *city,
-                })
-            }
-            ProgressionOrder::ChooseTech { tech } => Ok(self
-                .tech_edit(
-                    player,
-                    &ResearchSelection::Single(*tech),
-                    ResearchMode::Exclusive,
-                )?
-                .map_or(Plan::Unchanged, Plan::QueueTech)),
-            ProgressionOrder::QueueTech { selection, mode } => Ok(self
-                .tech_edit(player, selection, *mode)?
-                .map_or(Plan::Unchanged, Plan::QueueTech)),
-            ProgressionOrder::ChooseCivic { civic } => Ok(self
-                .civic_edit(
-                    player,
-                    &ResearchSelection::Single(*civic),
-                    ResearchMode::Exclusive,
-                )?
-                .map_or(Plan::Unchanged, Plan::QueueCivic)),
-            ProgressionOrder::QueueCivic { selection, mode } => Ok(self
-                .civic_edit(player, selection, *mode)?
-                .map_or(Plan::Unchanged, Plan::QueueCivic)),
-            ProgressionOrder::SetGovernment { government } => {
-                progression::can_adopt_government(&self.rules, &self.state, actor, *government)
-                    .map_err(|m| CommandError::Rule(m.into()))?;
-                Ok(Plan::SetGovernment(*government))
-            }
-            ProgressionOrder::UnlockPolicies => {
-                let price = progression::policy_unlock_cost(&self.rules, &self.state, actor);
-                if price <= 0
-                    || player.last_policy_change == Some(self.state.turn())
-                    || player.gold < price
-                    || player.government.is_none()
-                {
-                    return Err(CommandError::Rule("cannot purchase a policy unlock".into()));
-                }
-                Ok(Plan::UnlockPolicies(price))
-            }
-            ProgressionOrder::ConsiderGovernment => {
-                if !government::needs_review(&self.state, player) {
-                    return Err(CommandError::Rule("no pending government review".into()));
-                }
-                Ok(Plan::ConsiderGovernment)
-            }
-            ProgressionOrder::SetPolicies { policies } => {
-                self.plan_policies(player, Loadout::Auto(policies))
-            }
-            ProgressionOrder::EditPolicySlots { clear, add } => {
-                self.plan_policies(player, Loadout::Edit(clear, add))
-            }
-            ProgressionOrder::SetPolicySlots { placements } => {
-                self.plan_policies(player, Loadout::Explicit(placements))
-            }
-        }
-    }
-
-    fn plan_policies(
-        &self,
-        player: &c6_state::Player,
-        loadout: Loadout<'_>,
-    ) -> Result<Plan, CommandError> {
-        let Some(change) = government::prepare(&self.rules, &self.state, player, loadout)
-            .map_err(|e| CommandError::Rule(e.into()))?
-        else {
-            return Ok(Plan::Unchanged);
-        };
-        Ok(Plan::SetPolicies(change))
-    }
-
-    pub(in crate::engine) fn apply_progression(
-        &mut self,
-        actor: PlayerId,
-        plan: Plan,
-        events: &mut Vec<crate::GameEvent>,
-    ) {
-        match plan {
-            Plan::ChooseDedication(d) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                world.edit_age(actor, |p| {
-                    p.dedications.insert(d as usize);
-                    p.dedication_choices -= 1;
-                });
-                events.push(crate::GameEvent::DedicationStarted {
-                    player: actor,
-                    dedication: d,
-                });
-                crate::traits::dedicated(&self.rules, &mut world, actor, d);
-            }
-            Plan::AppointGovernor(governor) => self.appoint_governor(actor, governor),
-            Plan::PromoteGovernor { promotion } => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                let before = Influence::ambassador(world.state(), actor);
-                world.promote_governor_with_rules(&self.rules, actor, promotion);
-                if let Some(before) = before {
-                    before.resolve(&self.rules, &mut world, actor);
-                }
-                progression::ages::record_with_rules(
-                    &self.rules,
-                    &mut world,
-                    actor,
-                    progression::ages::Moment::GovernorPromoted(promotion.governor()),
-                );
-            }
-            Plan::AssignGovernor { governor, city } => {
-                // The combined order completes the appointment and its moment
-                // before removing a previous occupant or assigning the new one.
-                if !self
-                    .state
-                    .players()
-                    .get(actor)
-                    .unwrap()
-                    .has_governor(governor)
-                {
-                    self.appoint_governor(actor, governor);
-                }
-                let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::loyalty::assign_governor(&self.rules, &mut world, actor, governor, city);
-            }
-            Plan::QueueTech(edit) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                let mut p = world.player_mut(actor).unwrap();
+    ) -> Result<(), CommandError> {
+        let sim = self.sim();
+        let (r, s) = (sim.rules(), &sim.state);
+        let player = s
+            .players()
+            .get(actor)
+            .ok_or(CommandError::PlayerEliminated)?;
+        let set_tech = |edit: Option<queue::Edit<TechKind>>, dispatch: Self| {
+            dispatch.edit(|_, w, events| {
+                let Some(edit) = edit else { return };
+                let mut p = w.player_mut(actor).unwrap();
                 p.set_tech_queue(&edit.items);
                 if edit.report_front {
                     events.push(crate::GameEvent::TechSelected {
@@ -256,10 +97,12 @@ impl Simulator {
                     });
                 }
                 events.push(crate::GameEvent::TechQueueChanged { player: actor });
-            }
-            Plan::QueueCivic(edit) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                let mut p = world.player_mut(actor).unwrap();
+            })
+        };
+        let set_civic = |edit: Option<queue::Edit<CivicKind>>, dispatch: Self| {
+            dispatch.edit(|_, w, events| {
+                let Some(edit) = edit else { return };
+                let mut p = w.player_mut(actor).unwrap();
                 p.set_civic_queue(&edit.items);
                 if edit.report_front {
                     events.push(crate::GameEvent::CivicSelected {
@@ -268,33 +111,137 @@ impl Simulator {
                     });
                 }
                 events.push(crate::GameEvent::CivicQueueChanged { player: actor });
+            })
+        };
+        let loadout = match *command {
+            ProgressionOrder::ChooseDedication { dedication } => {
+                if !progression::ages::available(player, s.world_era()).any(|d| d == dedication) {
+                    return Err("dedication unavailable".into());
+                }
+                return self.edit(|r, w, events| {
+                    w.edit_age(actor, |p| {
+                        p.dedications.insert(dedication as usize);
+                        p.dedication_choices -= 1;
+                    });
+                    events.push(crate::GameEvent::DedicationStarted {
+                        player: actor,
+                        dedication,
+                    });
+                    crate::traits::dedicated(r, w, actor, dedication);
+                });
             }
-            Plan::UnlockPolicies(price) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                let mut player = world.player_mut(actor).unwrap();
-                *player.gold_mut() -= price;
-                player.set_policy_unlocked_this_turn(true);
+            ProgressionOrder::AppointGovernor { governor } => {
+                if !player.can_appoint_governor(governor) {
+                    return Err("governor appointment unavailable".into());
+                }
+                return self.apply(|sim, _| sim.appoint_governor(actor, governor));
             }
-            Plan::SetGovernment(gov) => {
-                progression::government::adopt(
-                    &self.rules,
-                    &mut self.state.world_mut(&mut self.deltas),
-                    actor,
-                    gov,
+            ProgressionOrder::PromoteGovernor { promotion } => {
+                if !player.can_promote_governor(promotion) {
+                    return Err("governor promotion unavailable".into());
+                }
+                return self.edit(|r, w, _| {
+                    let before = Influence::ambassador(w.state(), actor);
+                    w.promote_governor_with_rules(r, actor, promotion);
+                    if let Some(before) = before {
+                        before.resolve(r, w, actor);
+                    }
+                    progression::ages::record_with_rules(
+                        r,
+                        w,
+                        actor,
+                        progression::ages::Moment::GovernorPromoted(promotion.governor()),
+                    );
+                });
+            }
+            ProgressionOrder::AssignGovernor { governor, city } => {
+                diplomacy::loyalty::can_assign_governor(s, actor, governor, city)?;
+                return self.apply(|sim, _| {
+                    // The combined order completes the appointment and its moment
+                    // before removing a previous occupant or assigning the new one.
+                    if !sim
+                        .state
+                        .players()
+                        .get(actor)
+                        .unwrap()
+                        .has_governor(governor)
+                    {
+                        sim.appoint_governor(actor, governor);
+                    }
+                    let mut world = sim.state.world_mut(&mut sim.runtime);
+                    diplomacy::loyalty::assign_governor(
+                        &sim.rules, &mut world, actor, governor, city,
+                    );
+                });
+            }
+            ProgressionOrder::QueueTech {
+                ref selection,
+                mode,
+            } => return set_tech(sim.tech_edit(player, selection, mode)?, self),
+            ProgressionOrder::ChooseTech { tech } => {
+                return set_tech(
+                    sim.tech_edit(
+                        player,
+                        &ResearchSelection::Single(tech),
+                        ResearchMode::Exclusive,
+                    )?,
+                    self,
                 );
             }
-            Plan::Unchanged => {}
-            Plan::ConsiderGovernment => {
-                self.state
-                    .world_mut(&mut self.deltas)
-                    .player_mut(actor)
-                    .unwrap()
-                    .set_government_review(c6_state::GovernmentReview::Considered);
+            ProgressionOrder::QueueCivic {
+                ref selection,
+                mode,
+            } => return set_civic(sim.civic_edit(player, selection, mode)?, self),
+            ProgressionOrder::ChooseCivic { civic } => {
+                return set_civic(
+                    sim.civic_edit(
+                        player,
+                        &ResearchSelection::Single(civic),
+                        ResearchMode::Exclusive,
+                    )?,
+                    self,
+                );
             }
-            Plan::SetPolicies(change) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                change.apply(&self.rules, &mut world, actor);
+            ProgressionOrder::SetGovernment { government } => {
+                progression::can_adopt_government(r, s, actor, government)?;
+                return self.edit(|r, w, _| {
+                    progression::government::adopt(r, w, actor, government);
+                });
             }
-        }
+            ProgressionOrder::UnlockPolicies => {
+                let price = progression::policy_unlock_cost(r, s, actor);
+                if price <= 0
+                    || player.last_policy_change == Some(s.turn())
+                    || player.gold < price
+                    || player.government.is_none()
+                {
+                    return Err("cannot purchase a policy unlock".into());
+                }
+                return self.edit(|_, w, _| {
+                    let mut player = w.player_mut(actor).unwrap();
+                    *player.gold_mut() -= price;
+                    player.set_policy_unlocked_this_turn(true);
+                });
+            }
+            ProgressionOrder::ConsiderGovernment => {
+                if !government::needs_review(s, player) {
+                    return Err("no pending government review".into());
+                }
+                return self.edit(|_, w, _| {
+                    w.player_mut(actor)
+                        .unwrap()
+                        .set_government_review(c6_state::GovernmentReview::Considered);
+                });
+            }
+            ProgressionOrder::SetPolicies { ref policies } => Loadout::Auto(policies),
+            ProgressionOrder::EditPolicySlots { ref clear, ref add } => Loadout::Edit(clear, add),
+            ProgressionOrder::SetPolicySlots { ref placements } => Loadout::Explicit(placements),
+        };
+        let change = government::prepare(r, s, player, loadout)?;
+        self.edit(|r, w, _| {
+            if let Some(change) = change {
+                change.apply(r, w, actor);
+            }
+        })
     }
 }

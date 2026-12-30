@@ -50,14 +50,13 @@ fn promotion_and_cancel_preserve_the_local_post_and_spend_only_one_spys_moves() 
     let promote = Order::Promote { spy: 0, promotion };
     for (actor, host) in [(A, B), (B, A)] {
         let mut state = setup();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_active_player(actor);
         let home = capital(w.state(), actor);
         let city = capital(w.state(), host);
         super::unit_activation::reserve_training_slot(&mut w, actor);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(rules, &mut w, &rt, home, ProductionItem::Unit(ids.spy));
+        economy::complete_item(rules, &mut w, home, ProductionItem::Unit(ids.spy));
         w.edit_spies(actor, |v| {
             v[0].as_mut().unwrap().choices.insert(promotion.index());
         });
@@ -113,8 +112,8 @@ fn promotion_and_cancel_preserve_the_local_post_and_spend_only_one_spys_moves() 
 fn cancelled_siphon_drops_its_peak_and_an_abort_restores_travel_before_the_next_order() {
     let (rules, ids) = stock_rules();
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = capital(w.state(), B);
     district(&mut w, ids.commercial_hub);
     let site = district(&mut w, ids.industrial_zone);
@@ -145,7 +144,7 @@ fn cancelled_siphon_drops_its_peak_and_an_abort_restores_travel_before_the_next_
     until(&mut sim, 8, B);
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .pillage_building(city, ids.workshop);
     let mut sim = restore(&state);
     check(&sim, A, CANCEL, false);
@@ -163,8 +162,8 @@ fn cancelled_siphon_drops_its_peak_and_an_abort_restores_travel_before_the_next_
 fn copied_civics_cannot_open_a_city_state_spy_slot() {
     let (rules, ids) = stock_rules();
     let mut state = setup();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for civic in rules.civics.iter().filter(|c| c.grants_spy) {
         w.player_mut(C).unwrap().insert_civic(civic.kind);
     }
@@ -187,8 +186,8 @@ fn unavailable_orders_do_not_disclose_hidden_cities_or_foreign_agents() {
         let mut state = setup();
         let city = capital(&state, host);
         let plot = state.cities().get(city).unwrap().plot;
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_active_player(actor);
         w.update_player_sight(actor, |p, _, _| {
             p.discovered.remove(plot.index());
@@ -218,10 +217,14 @@ fn escape_is_the_only_order_until_the_route_is_chosen_and_no_promotions_apply_in
     until(&mut sim, 8, A);
     run(&mut sim, A, job(Mission::FomentUnrest));
     let mut state = sim.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(108..135);
+    *state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = roll_seed(108..135);
     let (sim, _) = advance(state, 16);
     let mut state = sim.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = (0..10000)
+    *state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = (0..10000)
         .map(c6_core::StockRng::from_seed)
         .find(|&seed| {
             let mut rng = seed;
@@ -284,7 +287,7 @@ fn ongoing_listening_post_can_be_cancelled_before_automation_for_promotion_or_tr
         .kind;
     let mut state = sim.snapshot();
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_spies(A, |agents| {
             agents[0]
                 .as_mut()

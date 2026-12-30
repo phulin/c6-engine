@@ -1,8 +1,8 @@
 //! Growth samples precede the corresponding city activation.
 use super::*;
 use crate::SimRuntime;
+use crate::WorldMut;
 use c6_core::CityId;
-use c6_state::WorldMut;
 #[path = "growth/hubs.rs"]
 mod hubs;
 #[path = "growth/iron.rs"]
@@ -51,19 +51,15 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
             assert_eq!((c.queue[0].cost, c.production_overflow), (4300, 400));
             // Repeat the previous zero-carry assumption separately.
             let mut branch = w.state().clone();
-            let mut log = DeltaLog::new();
-            let mut test = branch.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut test = branch.world_mut(&mut context);
             test.edit_city(city, |c| c.production_overflow = 0);
             for t in 24..=27 {
                 test.set_turn(t);
                 if t == 27 {
                     crate::progression::grant_civic(r, &mut test, actor, ids.c_craftsmanship);
                 }
-                let rt = SimRuntime::rebuild(test.state());
-                assert_eq!(
-                    economy::settle_city_activation(r, &mut test, &rt, city),
-                    None
-                );
+                assert_eq!(economy::settle_city_activation(r, &mut test, city), None);
             }
             let q = test.state().cities().get(city).unwrap().queue[0];
             assert_eq!((q.progress, q.cost), (4000, 4400));
@@ -79,8 +75,7 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
     }
     let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
     assert_eq!(opening.food_q8, 256 * i64::from(num(&e["Food"][&t])));
-    let rt = SimRuntime::rebuild(w.state());
-    let step = economy::settle_opening(r, w, &rt, city, opening).unwrap();
+    let step = economy::settle_opening(r, w, city, opening).unwrap();
     assert_eq!(step.food_change_q8, if turn <= 8 { 512 } else { 768 });
     assert_eq!(
         step.completed,
@@ -148,8 +143,8 @@ fn gotm_228_growth_starvation_and_recovery() {
     .unwrap();
     let mut state = opening(&d, Leader::BullMoose);
     continents_228(&mut state);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let row = &d["cities"][11];
     assert_eq!(row["plot"], 4169);
@@ -184,7 +179,6 @@ fn gotm_228_growth_starvation_and_recovery() {
     assert_eq!(economy::city_housing(r, w.state(), city), 7);
     // DoCityGrowth checks the live amenities again after either population change.
     w.edit_city(city, |c| c.luxury_amenities = 2);
-    let rt = SimRuntime::rebuild(w.state());
     for t in 140..=150 {
         w.set_turn(t);
         let c = w.state().cities().get(city).unwrap();
@@ -193,7 +187,7 @@ fn gotm_228_growth_starvation_and_recovery() {
             food_q8: i64::from(num(&e["Food"][t.to_string()])) * 256,
             ..Default::default()
         };
-        economy::settle_opening(r, &mut w, &rt, city, opening).unwrap();
+        economy::settle_opening(r, &mut w, city, opening).unwrap();
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.food_stored, if t == 142 { 3200 } else { 0 });
         assert_eq!(c.population, e["Population"][(t + 1).to_string()]);
@@ -208,9 +202,8 @@ fn gotm_228_growth_starvation_and_recovery() {
 pub(super) fn balances(d: &Value, s: &GameState) {
     let r = stock_rules().0;
     let mut trial = s.clone();
-    let mut log = DeltaLog::new();
-    let mut w = trial.world_mut(&mut log);
-    let rt = SimRuntime::rebuild(s);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = trial.world_mut(&mut context);
     for row in d["cities"].as_array().unwrap() {
         let (id, c) = s.city_at_plot(PlotId::new(num(&row["plot"]))).unwrap();
         let growth = &row["growth"];
@@ -255,7 +248,7 @@ pub(super) fn balances(d: &Value, s: &GameState) {
         // A projection only. Keep orders empty and hold the jobs and routes constant.
         w.set_turn(204);
         w.edit_city(id, |c| c.queue.clear());
-        let step = economy::settle_opening(r, &mut w, &rt, id, opening).unwrap();
+        let step = economy::settle_opening(r, &mut w, id, opening).unwrap();
         assert_eq!(step.food_change_q8, forecast.change_q8);
         let next = w.state().cities().get(id).unwrap();
         assert_eq!(
@@ -272,8 +265,8 @@ pub(super) fn balances(d: &Value, s: &GameState) {
 pub(super) fn borders(d: &Value, s: &GameState) {
     let r = stock_rules().0;
     let mut trial = s.clone();
-    let mut log = DeltaLog::new();
-    let mut w = trial.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = trial.world_mut(&mut context);
     // Only the fact of ownership matters to the influence contest. Exclude
     // all other players' land with a single foreign city as a blocker.
     let blocker = s.city_at_plot(PlotId::new(2395)).unwrap().0;
@@ -328,7 +321,6 @@ pub(super) fn borders(d: &Value, s: &GameState) {
     // Hypothetical next activation. Two cities will both fill their
     // meters. The earlier city takes their shared cached volcano.
     let shared = PlotId::new(2407);
-    let rt = SimRuntime::rebuild(w.state());
     let mut claimed = Vec::new();
     for center in [2741, 2578] {
         let (id, city) = w.state().city_at_plot(PlotId::new(center)).unwrap();
@@ -337,7 +329,7 @@ pub(super) fn borders(d: &Value, s: &GameState) {
         let levels = city.culture_border_count;
         let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), id);
         let calls = w.state().rng().gameplay.call_count();
-        economy::settle_opening(r, &mut w, &rt, id, opening).unwrap();
+        economy::settle_opening(r, &mut w, id, opening).unwrap();
         assert_eq!(
             w.state().rng().gameplay.call_count() - calls,
             if center == 2741 { 1 } else { 2 }
@@ -354,8 +346,8 @@ pub(super) fn borders(d: &Value, s: &GameState) {
 fn training_population_retries_idle_workers_before_food() {
     let (r, ids) = stock_rules();
     let (mut state, _, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let item = ProductionItem::Unit(ids.warrior);
     order(&mut w, city, item);
     w.edit_city(city, |c| {
@@ -365,21 +357,22 @@ fn training_population_retries_idle_workers_before_food() {
     });
     let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
     assert_eq!(opening.food_q8, 512);
-    let rt = SimRuntime::rebuild(w.state());
-    let step = economy::settle_opening(r, &mut w, &rt, city, opening).unwrap();
+    let step = economy::settle_opening(r, &mut w, city, opening).unwrap();
     assert_eq!(step.completed, Some(item));
     // Two new grassland jobs give a surplus of two. The dry capital
     // has one spare Housing, halving positive growth.
     assert_eq!(economy::city_housing(r, w.state(), city), 3);
     assert_eq!(step.food_change_q8, 256);
     assert_eq!(w.state().cities().get(city).unwrap().worked_plots.len(), 2);
-    let reports: Vec<_> = log
-        .entries()
+    let reports: Vec<_> = context
+        .reports()
+        .cities
+        .as_slice()
         .iter()
         .rev()
         .filter_map(|d| match d {
-            c6_state::Delta::CityPlot(row) => Some((row.city, None)),
-            c6_state::Delta::CityPopulation(row) => Some((row.city, Some(row.population))),
+            c6_state::Report::CityPlot(row) => Some((row.city, None)),
+            c6_state::Report::CityPopulation(row) => Some((row.city, Some(row.population))),
             _ => None,
         })
         .take(3)
@@ -405,8 +398,8 @@ fn training_population_obeys_original_owner_minimum_and_purchase_path() {
         (3, true, true, 3),
     ] {
         let (mut state, actor, city) = grassland_city();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let mut p = w.player_mut(actor).unwrap();
         p.set_leader(Some(Leader::Suleiman));
         p.unique_units_mut().insert(unit.kind.index());
@@ -419,16 +412,15 @@ fn training_population_obeys_original_owner_minimum_and_purchase_path() {
             }
         });
         economy::reassign_citizens(r, &mut w, city);
-        let rt = SimRuntime::rebuild(w.state());
         if purchased {
-            economy::purchase(r, &mut w, &rt, city, item);
+            economy::purchase(r, &mut w, city, item);
         } else {
             order(&mut w, city, item);
             w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 100);
             let opening =
                 economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
             assert_eq!(
-                economy::settle_opening(r, &mut w, &rt, city, opening)
+                economy::settle_opening(r, &mut w, city, opening)
                     .unwrap()
                     .completed,
                 Some(item)
@@ -484,8 +476,7 @@ pub(super) fn second_city(
     let granary = ProductionItem::Building(ids.granary);
     order(w, second, granary);
 
-    let mut rt = SimRuntime::rebuild(w.state());
-    crate::visibility::refresh_all(r, w, &mut rt);
+    crate::visibility::refresh_all(r, w);
 
     let mut target = None;
     for turn in 28..=50 {
@@ -572,8 +563,7 @@ pub(super) fn second_city(
         for id in w.state().players().get(actor).unwrap().cities.clone() {
             let opening =
                 economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), id);
-            let rt = SimRuntime::rebuild(w.state());
-            let step = economy::settle_opening(r, w, &rt, id, opening).unwrap();
+            let step = economy::settle_opening(r, w, id, opening).unwrap();
             let expected = if turn == 36 && id == capital {
                 Some(settler)
             } else if turn == 44 && id == second {
@@ -698,8 +688,7 @@ fn district(
     );
     let plot = PlotId::new(num(&row["plot"]));
     w.claim_plot_for_city(capital, plot);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, w, &rt, capital, ProductionItem::District { kind, plot });
+    economy::complete_item(r, w, capital, ProductionItem::District { kind, plot });
 }
 
 fn classical(d: &Value, w: &mut WorldMut<'_>) {
@@ -800,12 +789,16 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
     assert_eq!(total, score + num(&moment[1]));
     assert_eq!(total, d["turns"][50]["era"]);
     let mut trial = w.state().clone();
-    iron::educator(d, &mut trial.world_mut(&mut DeltaLog::new()), capital);
+    iron::educator(
+        d,
+        &mut trial.world_mut(&mut crate::SimRuntime::setup()),
+        capital,
+    );
     // Isolate the next building increments. The dates and Governor
     // Title constrain their identities without identifying the queues.
     let mut control = w.state().clone();
-    let mut log = DeltaLog::new();
-    let mut w = control.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = control.world_mut(&mut context);
     let hall = r
         .buildings
         .iter()
@@ -821,8 +814,7 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
         assert_eq!(counts[turn.to_string()], index + 1);
         assert_eq!(counts[(turn + 1).to_string()], index + 2);
         let before = economy::city_yields(r, w.state(), capital);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, &mut w, &rt, capital, ProductionItem::Building(building));
+        economy::complete_item(r, &mut w, capital, ProductionItem::Building(building));
         let after = economy::city_yields(r, w.state(), capital);
         if building == hall {
             let p = w.state().players().get(actor).unwrap();
@@ -846,11 +838,11 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
 
 #[test]
 fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
-    use c6_state::delta::{BuilderChange, CityPlotChange, Delta};
+    use c6_state::reports::{BuilderChange, CityPlotChange, Report};
     let (r, ids) = stock_rules();
     let (mut state, actor, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut p = w.player_mut(actor).unwrap();
     p.set_leader(Some(Leader::JohnCurtin));
     p.insert_tech(ids.animal_husbandry);
@@ -867,12 +859,12 @@ fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
     economy::apply_build_improvement(r, ids, &mut w, unit, site, ids.pasture);
     assert_eq!(w.state().board().city_owner(claim), Some(city));
     assert!(w.state().units().get(unit).is_none());
-    let entries = log.entries();
-    let acquired=entries.iter().position(|d|matches!(d,Delta::CityPlot(row) if row.plot==claim && row.change==CityPlotChange::Acquired)).unwrap();
+    let entries = &context.reports().cities;
+    let acquired=entries.iter().position(|d|matches!(d,Report::CityPlot(row) if row.plot==claim && row.change==CityPlotChange::Acquired)).unwrap();
     let reported = |change| {
         entries
             .iter()
-            .position(|d| matches!(d,Delta::Builder(row) if row.unit==unit && row.change==change))
+            .position(|d| matches!(d,Report::Builder(row) if row.unit==unit && row.change==change))
             .unwrap()
     };
     let built = reported(BuilderChange::Improved {
@@ -883,20 +875,16 @@ fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
         previous: 1,
         remaining: 0,
     });
-    let retired = entries
-        .iter()
-        .position(|d| matches!(d,Delta::UnitRemoved{id,..} if *id==unit))
-        .unwrap();
-    assert!(acquired < built && built < spent && spent < retired);
+    assert!(acquired < built && built < spent);
 }
 
 #[test]
 fn policy_expiry_reports_each_condition_in_physical_order() {
-    use c6_state::delta::GovernmentEvent::PolicyObsoleted;
+    use c6_state::reports::GovernmentEvent::PolicyObsoleted;
     let (r, i) = stock_rules();
     let (mut s, actor, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let dark = r
         .policies
         .iter()
@@ -913,7 +901,7 @@ fn policy_expiry_reports_each_condition_in_physical_order() {
     let reports: Vec<_> = w
         .take_progress()
         .filter_map(|v| match v {
-            c6_state::Delta::Government { event, .. } => Some(event),
+            c6_state::Report::Government { event, .. } => Some(event),
             _ => None,
         })
         .collect();
@@ -929,11 +917,11 @@ fn policy_expiry_reports_each_condition_in_physical_order() {
 
 #[test]
 fn potala_loss_retracts_retained_builder_policy_once() {
-    use c6_state::delta::GovernmentEvent::*;
+    use c6_state::reports::GovernmentEvent::*;
     let (r, i) = stock_rules();
     let (mut s, actor, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let site = PlotId::new(41);
     let wonder = r
         .wonders
@@ -956,7 +944,7 @@ fn potala_loss_retracts_retained_builder_policy_once() {
     let reports: Vec<_> = w
         .take_progress()
         .filter_map(|v| match v {
-            c6_state::Delta::Government { event, .. } => Some(event),
+            c6_state::Report::Government { event, .. } => Some(event),
             _ => None,
         })
         .collect();

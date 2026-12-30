@@ -1,8 +1,9 @@
 //! Classical controls for the Indonesia opening.
 use super::*;
+use crate::WorldMut;
 use c6_core::CityId;
 use c6_rules::{CompiledRules, StockIds};
-use c6_state::{MomentKey, WorldMut};
+use c6_state::MomentKey;
 const A: PlayerId = PlayerId::new(0);
 
 pub(super) fn evidence(pair: &Value) {
@@ -36,19 +37,11 @@ pub(super) fn ship(r: &CompiledRules, i: StockIds, w: &mut WorldMut<'_>, city: C
     let price = economy::faith_purchase_cost_hundredths(r, w.state(), city, i.galley).unwrap();
     let faith = w.state().players().get(A).unwrap().faith_precise();
     assert!(faith >= price * 64, "{faith} {price}");
-    let rt = SimRuntime::rebuild(w.state());
-    economy::purchases::purchase_with_payment(
-        r,
-        w,
-        &rt,
-        city,
-        ProductionItem::Unit(i.galley),
-        |w| {
-            w.player_mut(A)
-                .unwrap()
-                .set_faith_precise(faith - price * 64)
-        },
-    );
+    economy::purchases::purchase_with_payment(r, w, city, ProductionItem::Unit(i.galley), |w| {
+        w.player_mut(A)
+            .unwrap()
+            .set_faith_precise(faith - price * 64)
+    });
 }
 
 pub(super) fn plaza(i: StockIds) -> ProductionItem {
@@ -142,8 +135,7 @@ pub(super) fn buy(
     let price = economy::gold_purchase_cost_hundredths(r, w.state(), city, item).unwrap();
     assert_eq!(price, amount);
     assert!(w.state().players().get(A).unwrap().gold >= price);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::purchases::purchase_with_payment(r, w, &rt, city, item, |w| {
+    economy::purchases::purchase_with_payment(r, w, city, item, |w| {
         w.player_mut(A).unwrap().change_gold(-price)
     });
 }
@@ -244,9 +236,9 @@ pub(super) fn currency(
     pair: &Value,
     fourth: CityId,
 ) {
-    use c6_state::delta::EnterpriseOpportunity::Industry;
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    use c6_state::reports::EnterpriseOpportunity::Industry;
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let site = PlotId::new(3234);
     assert_eq!(pair["end"]["plots"][3234]["im"], "IMPROVEMENT_INDUSTRY");
     if w.state().board().city_owner(site) != Some(fourth) {
@@ -255,7 +247,7 @@ pub(super) fn currency(
     // The moment also allows the second Plantation after Currency
     // on the same turn, which changes both the source and the location.
     let mut late = w.state().clone();
-    let mut late_log = DeltaLog::new();
+    let mut late_log = crate::SimRuntime::setup();
     let mut alt = late.world_mut(&mut late_log);
     alt.set_turn(88);
     progression::grant_technology(r, &mut alt, A, i.currency);
@@ -336,9 +328,8 @@ pub(super) fn activate(
     let p = PlotId::new;
     let a = A;
     let mut trained = None;
-    let rt = SimRuntime::rebuild(w.state());
     let before = w.state().players().get(a).unwrap().ages.era_score;
-    let result = economy::settle_city_activation(r, w, &rt, city);
+    let result = economy::settle_city_activation(r, w, city);
     if t == 68 {
         assert_eq!(
             w.state().players().get(a).unwrap().ages.era_score - before,
@@ -381,17 +372,17 @@ pub(super) fn activate(
         assert_eq!(candidates, [p(3820), p(3484)]);
         // Both previews can win. Only the latter is used in this control.
         let mut other = w.state().clone();
-        let mut log = DeltaLog::new();
-        let mut alt = other.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut alt = other.world_mut(&mut context);
         *alt.gameplay_rng() = StockRng::from_seed(1);
-        economy::settle_city_activation(r, &mut alt, &rt, second);
+        economy::settle_city_activation(r, &mut alt, second);
         assert_eq!(
             alt.state().cities().get(second).unwrap().next_culture_plot,
             Some(p(3820))
         );
         *w.gameplay_rng() = StockRng::from_seed(3);
     }
-    let completed = economy::settle_city_activation(r, w, &rt, second);
+    let completed = economy::settle_city_activation(r, w, second);
     if t == 48 {
         assert_eq!(
             w.state().cities().get(second).unwrap().next_culture_plot,
@@ -402,7 +393,7 @@ pub(super) fn activate(
         assert_eq!(w.state().board().city_owner(p(3484)), Some(second));
     }
     for &town in &towns[2..] {
-        assert_eq!(economy::settle_city_activation(r, w, &rt, town), None);
+        assert_eq!(economy::settle_city_activation(r, w, town), None);
     }
     assert_eq!(
         completed,
@@ -472,11 +463,9 @@ pub(super) fn harbors(
             });
         }
         if t != 61 {
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 towns[n],
                 ProductionItem::District {
                     kind: i.harbor,
@@ -608,8 +597,8 @@ pub(super) fn training(
     // Reserve an additional Trader in a separate branch, without
     // assuming its city of origin in the submission.
     let mut branch = w.state().clone();
-    let mut log = DeltaLog::new();
-    let mut alt = branch.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut alt = branch.world_mut(&mut context);
     order(&mut alt, second, item);
     assert!(economy::can_produce(r, alt.state(), second, item).is_ok());
     assert_eq!(

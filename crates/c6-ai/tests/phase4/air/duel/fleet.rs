@@ -309,11 +309,9 @@ fn naval_barrage_and_bombing_resolve_independent_coastal_wall_rolls() {
             .unwrap();
         let settler = spawn_at(w, B, i.settler, center);
         let city = lifecycle::apply_found_city(r, i, w, B, settler, center, "Outpost".into());
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             ProductionItem::District {
                 kind: i.encampment,

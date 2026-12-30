@@ -52,9 +52,9 @@ fn defense_caps_each_team_separately_and_retains_recruits_until_the_threat_ends(
         }
         assert_eq!(roster(&ai, C), expected);
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
+        let mut context = c6_sim::SimRuntime::setup();
         let turn = s.turn();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         w.set_turn(turn + 1);
         w.edit_unit(enemy, |u| u.hp = 1);
         let upgrade = stock_rules().0.unit(i.warrior).obsolete_tech.unwrap();
@@ -63,7 +63,7 @@ fn defense_caps_each_team_separately_and_retains_recruits_until_the_threat_ends(
         npc_order(&next, &mut ai);
         assert_eq!(roster(&ai, C), expected);
         let mut s = next.snapshot();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         w.remove_unit(near);
         w.set_turn(turn + 2);
         let next = Simulator::from_snapshot(s);
@@ -71,10 +71,10 @@ fn defense_caps_each_team_separately_and_retains_recruits_until_the_threat_ends(
         expected.retain(|&id| id != near);
         assert_eq!(roster(&ai, C), expected);
         let mut s = next.snapshot();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         w.remove_unit(enemy);
         for offset in 3..=5 {
-            s.world_mut(&mut log).set_turn(turn + offset);
+            s.world_mut(&mut context).set_turn(turn + offset);
             npc_order(&Simulator::from_snapshot(s.clone()), &mut ai);
         }
         assert!(
@@ -168,8 +168,8 @@ fn duel_defense_replays_mid_operation_then_both_levies_recall_to_new_ids() {
             })
             .collect::<Vec<_>>();
         plots.sort();
-        let mut log = DeltaLog::new();
-        let mut w = s.state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.state.world_mut(&mut context);
         w.set_active_player(actor);
         w.set_met(A, actor);
         w.set_met(B, actor);
@@ -181,8 +181,7 @@ fn duel_defense_replays_mid_operation_then_both_levies_recall_to_new_ids() {
         spawn_at(&mut w, barb, i.musketman, plots[1].1);
         spawn_at(&mut w, actor, i.archer, plots[2].1);
         spawn_at(&mut w, actor, i.warrior, plots[3].1);
-        let mut rt = SimRuntime::rebuild(w.state());
-        c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+        c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
         let mut live = restore(s);
         let policy = live.snapshot().policy_rng;
         let turn = live.sim.state().turn();
@@ -289,14 +288,14 @@ fn defense_replaces_a_casualty_without_replacing_a_surviving_distant_recruit() {
     npc_order(&sim, &mut ai);
     assert_eq!(roster(&ai, C), [guard, first, second]);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     let turn = state.turn();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     let new = spawn(&mut w, C, i.archer, 11);
     w.set_turn(turn + 1);
     npc_order(&Simulator::from_snapshot(state.clone()), &mut ai);
     assert_eq!(roster(&ai, C), [guard, first, second]);
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_turn(turn + 2);
     w.remove_unit(first);
     npc_order(&Simulator::from_snapshot(state), &mut ai);

@@ -32,8 +32,8 @@ fn check_forecasts(include_neighbors: bool) {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     // The Catholic holy city is restored below for the wider control.
     let faiths = [
         ("CATHOLICISM", 3),
@@ -142,11 +142,9 @@ fn check_forecasts(include_neighbors: bool) {
             if let Some(site) = record["holy_site"].as_u64() {
                 let plot = PlotId::new(site as u32);
                 w.transfer_territory(id, plot);
-                let rt = SimRuntime::rebuild(w.state());
                 economy::complete_item(
                     r,
                     &mut w,
-                    &rt,
                     id,
                     ProductionItem::District {
                         kind: i.holy_site,
@@ -262,8 +260,8 @@ fn conversion_forecast_waits_for_refresh_and_requires_more_than_half() {
         Board::new(30, 6, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for _ in 0..2 {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -322,8 +320,8 @@ fn conversion_forecast_waits_for_refresh_and_requires_more_than_half() {
 
 #[test]
 fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes() {
-    use c6_state::Delta;
-    use c6_state::delta::CityReligionChange::*;
+    use c6_state::Report;
+    use c6_state::reports::CityReligionChange::*;
     let (r, i) = stock_rules();
     let mut s = GameState::new(
         1,
@@ -332,8 +330,8 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
         Board::new(32, 6, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for _ in 0..2 {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -370,7 +368,7 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
         a.dedications
             .insert(c6_rules::Dedication::ExodusOfTheEvangelists as usize);
     });
-    let mut conversion = DeltaLog::new();
+    let mut conversion = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut conversion);
     religion::benefits::change(r, &mut w, target, |c| c.add_religion_pressure(faith, 100));
     // Further pressure with unchanged leading followers is silent.
@@ -380,17 +378,17 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
         matches!(
             progress.as_slice(),
             [
-                Delta::EraScoreAwarded { points: 2, .. },
-                Delta::EraScoreAwarded { points: 3, .. },
-                Delta::ResearchBoosted { .. },
+                Report::EraScoreAwarded { points: 2, .. },
+                Report::EraScoreAwarded { points: 3, .. },
+                Report::ResearchBoosted { .. },
                 ..
             ]
         ),
         "{progress:?}"
     );
-    let reports = |d: &DeltaLog| {
+    let reports = |d: &crate::SimRuntime| {
         let mut events = Vec::new();
-        crate::engine::turn::income::report_city_changes(d, &mut events);
+        crate::engine::turn::income::report_city_changes(&d.reports().cities, &mut events);
         events
             .into_iter()
             .filter_map(|ev| match ev {
@@ -399,6 +397,6 @@ fn first_conversion_scores_before_six_city_inspiration_and_reports_both_changes(
             })
             .collect::<Vec<_>>()
     };
-    assert_eq!(reports(&log), [Religion(None), Followers]);
+    assert_eq!(reports(&context), [Religion(None), Followers]);
     assert_eq!(reports(&conversion), [Religion(Some(faith)), Followers]);
 }

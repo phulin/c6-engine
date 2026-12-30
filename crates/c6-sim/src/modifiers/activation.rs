@@ -43,7 +43,7 @@ pub(crate) fn active(
         ModifierSource::Building(_) if m.def.target == TargetKind::Plot => plots::source(
             state,
             ctx,
-            ctx.plot.and_then(|p| state.board().city_owner(p)),
+            ctx.plot.id.and_then(|p| state.board().city_owner(p)),
             m.source,
         ),
         ModifierSource::Building(kind) if m.def.target == TargetKind::Player => {
@@ -65,18 +65,15 @@ pub(crate) fn active(
         && m.def.predicate
             == Predicate::EstablishedPromotion(c6_rules::GovernorPromotion::RenewableEnergy)
         && let ModifierSource::Building(k) = m.source
-        && ctx
-            .city
-            .and_then(|id| state.cities().get(id))
-            .is_some_and(|c| {
-                c.pending_renewables
-                    .contains(&c6_state::governors::RenewableSource::Building(k))
-            })
+        && ctx.city.get(state).is_some_and(|c| {
+            c.pending_renewables
+                .contains(&c6_state::governors::RenewableSource::Building(k))
+        })
     {
         return false;
     }
     if matches!(m.def.channel, Channel::Amenities | Channel::GrowthPercent)
-        && let Some(city) = ctx.city
+        && let Some(city) = ctx.city.id
         && let Some((_, minor)) = district_bonus(m)
         && state
             .players()
@@ -86,7 +83,7 @@ pub(crate) fn active(
         return predicate_matches(rules, state, ctx, &Predicate::ReceivesCityStateBonus(minor));
     }
     if let Predicate::SpecialtyDistricts(n) = m.def.predicate
-        && let Some(city) = ctx.city
+        && let Some(city) = ctx.city.id
         && state
             .players()
             .get(ctx.player)
@@ -96,7 +93,7 @@ pub(crate) fn active(
     }
     if m.def.channel == Channel::BuildingYieldPercent
         && let ModifierSource::Policy(card) = m.source
-        && let Some(city) = ctx.city
+        && let Some(city) = ctx.city.id
         && let Some(adjacency) = state
             .players()
             .get(ctx.player)
@@ -105,7 +102,13 @@ pub(crate) fn active(
         return predicate_matches(
             rules,
             state,
-            &EvalContext { adjacency, ..*ctx },
+            &EvalContext {
+                city: CityContext {
+                    adjacency,
+                    ..ctx.city
+                },
+                ..*ctx
+            },
             &m.def.predicate,
         );
     }

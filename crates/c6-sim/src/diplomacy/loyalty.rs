@@ -1,6 +1,7 @@
 //! Gathering Storm Loyalty pressure (9-tile population radius, amenities,
 //! Monument, garrison, Governors) and Governor assignments.
 
+use crate::WorldMut;
 use crate::{
     economy,
     modifiers::{EvalContext, YieldBatch, has_flag, sum_i32},
@@ -8,7 +9,7 @@ use crate::{
 };
 use c6_core::{CityId, PlayerId};
 use c6_rules::{Alliance, Channel, CompiledRules, GovernorKind, RuleFlag, TargetKind};
-use c6_state::{City, GameState, PlayerKind, WorldMut};
+use c6_state::{City, GameState, PlayerKind};
 
 pub const LOYALTY_RADIUS: u32 = 9;
 
@@ -188,7 +189,7 @@ fn pressure_for_owner(
                 continue;
             }
             let mut ctx = EvalContext::for_city(id, site);
-            ctx.plot = Some(city.plot);
+            ctx.plot.id = Some(city.plot);
             let raw = ONE
                 * sum_i32(
                     rules,
@@ -284,7 +285,7 @@ fn pressure_for_owner(
         // The preview reassigns the target only for grouping sources.
         // Dominance still checks the actual owner of the destination plot.
         if other != city.owner {
-            ctx.plot = Some(city.plot);
+            ctx.plot.id = Some(city.plot);
             let bonus = sum_i32(
                 rules,
                 state,
@@ -323,7 +324,7 @@ fn local(
         return 0;
     };
     let mut ctx = EvalContext::for_city(owner, city.id);
-    ctx.plot = Some(city.plot);
+    ctx.plot.id = Some(city.plot);
     let preslav = if state.has_city_state_bonus(owner, c6_rules::CityState::Preslav) {
         2 * economy::military_tiers(rules, city)
     } else {
@@ -376,7 +377,7 @@ fn local(
     }
     if let Some(garrison) = arrival.or(defender) {
         let mut ctx = ctx;
-        ctx.unit = Some(garrison.id);
+        ctx.unit.id = Some(garrison.id);
         points += sum_i32(
             rules,
             state,
@@ -618,7 +619,7 @@ pub(crate) fn refresh_trend(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId)
 pub(crate) fn settle(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
+
     id: CityId,
     opening: economy::OpeningYields,
 ) -> Option<Rebellion> {
@@ -650,7 +651,7 @@ pub(crate) fn settle(
     let delta = if floor == 100 {
         100 * ONE - city.loyalty_q8()
     } else {
-        pressure.delta() + local(rules, state, Some(runtime), city, opening)
+        pressure.delta() + local(rules, state, Some(world.systems()), city, opening)
     };
     let next = (city.loyalty_q8() + delta).clamp(floor * ONE, 100 * ONE);
     let trend = if floor == 100 {
@@ -718,12 +719,7 @@ pub(crate) fn settle(
     Some(target)
 }
 
-pub fn settle_city_loyalty(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    runtime: &SimRuntime,
-    id: CityId,
-) -> bool {
+pub fn settle_city_loyalty(rules: &CompiledRules, world: &mut WorldMut<'_>, id: CityId) -> bool {
     let yields = opening(rules, world.state(), id);
-    settle(rules, world, runtime, id, yields).is_some()
+    settle(rules, world, id, yields).is_some()
 }

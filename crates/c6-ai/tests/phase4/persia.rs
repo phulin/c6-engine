@@ -14,11 +14,9 @@ fn immortal() -> UnitKind {
     r.leader(Some(Leader::Cyrus)).unwrap().unit(ids.swordsman)
 }
 fn complete(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, p: PlotId) {
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         stock_rules().0,
         w,
-        &rt,
         city,
         ProductionItem::District { kind, plot: p },
     );
@@ -56,7 +54,9 @@ fn surprise_declaration_caps_grievances_and_combat_weariness_without_refreshing_
     for (turn, moves) in [(14, 4), (15, 2)] {
         let reloaded = super::pacts::reload(&sim, A, turn);
         let mut state = reloaded.snapshot();
-        state.world_mut(&mut DeltaLog::new()).end_war(A, B, false);
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .end_war(A, B, false);
         assert_eq!(
             max_movement(r, &state, worker),
             MovementPoints::from_whole(moves)
@@ -102,7 +102,7 @@ fn martial_law_needs_both_garrison_and_occupation() {
         });
         let mut baseline = sim.snapshot();
         baseline
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
             .set_leader(None);
@@ -124,7 +124,7 @@ fn satrapies_grants_capacity_only_with_political_philosophy_and_pays_only_domest
     });
     let mut baseline = sim.snapshot();
     baseline
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
         .set_leader(None);
@@ -138,7 +138,7 @@ fn satrapies_grants_capacity_only_with_political_philosophy_and_pays_only_domest
     let capacity = |s: &GameState| economy::trade::trade_capacity(r, s, A);
     assert_eq!(capacity(&state), capacity(&baseline));
     for s in [&mut baseline, &mut state] {
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
             .insert_civic(ids.c_political_philosophy);
@@ -270,8 +270,8 @@ fn pairidaeza_uses_named_operating_districts_across_borders_and_flight_counts_on
         appeal + 1
     );
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(A).unwrap().insert_tech(ids.flight);
     assert_eq!(tourism(w.state()), original + 3);
     w.player_mut(A)
@@ -325,8 +325,7 @@ fn new_units_start_with_diplomatic_moves_while_existing_units_wait_for_refill() 
         w.set_met(A, B);
         w.set_turn(4);
         w.begin_war(A, B, WarCause::Surprise);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, city, ProductionItem::Unit(i.builder));
+        economy::complete_item(r, w, city, ProductionItem::Unit(i.builder));
         let (_, u) = w
             .state()
             .units()

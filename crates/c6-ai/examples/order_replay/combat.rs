@@ -174,11 +174,10 @@ impl Exchange {
 
 #[test]
 fn capital_damage_uses_owner_local_district_slots_and_persistent_hit_date() {
-    use c6_state::DeltaLog;
     let sim = super::duel();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     for owner in [0, 1].map(c6_core::PlayerId::new) {
         let settler = w.state().players().get(owner).unwrap().units[0];
         let site =

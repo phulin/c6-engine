@@ -27,12 +27,10 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
         let other = found(w, A, 10);
         found(w, B, 17);
         w.edit_city(city, |c| c.population = 4);
-        let rt = SimRuntime::rebuild(w.state());
         for (id, x) in [(city, 3), (other, 11)] {
             economy::complete_item(
                 rules,
                 w,
-                &rt,
                 id,
                 ProductionItem::District {
                     kind: ids.campus,
@@ -67,8 +65,8 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
     };
     let before = flat(&state, city);
     let before_other = economy::city_yields(rules, &state, other);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.advance_governors(A);
     let after = flat(w.state(), city);
     assert_eq!(
@@ -99,7 +97,7 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
         WorkKind::Relic,
         WorkKind::Artifact,
     ] {
-        ctx.work = Some(kind);
+        ctx.city.work = Some(kind);
         assert_eq!(
             modifiers::sum_i32(rules, w.state(), TargetKind::City, WorkTourismPercent, &ctx),
             if matches!(kind, WorkKind::Relic | WorkKind::Artifact) {
@@ -141,7 +139,7 @@ fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bon
     });
     let mut state = sim.snapshot();
     establish(
-        &mut state.world_mut(&mut DeltaLog::new()),
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
         city,
         G::Magnus,
         &[P::SurplusLogistics],
@@ -186,8 +184,7 @@ fn liang_adds_a_builder_charge_only_in_her_established_city() {
         found(w, B, 17);
         establish(w, city, G::Liang, &[P::ZoningCommissioner], 5);
         for id in [city, other] {
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(rules, w, &rt, id, ProductionItem::Unit(ids.builder));
+            economy::complete_item(rules, w, id, ProductionItem::Unit(ids.builder));
             let builder = w
                 .state()
                 .units()
@@ -260,8 +257,8 @@ fn victor_strength_and_arms_race_apply_to_his_city_and_weapon_projects() {
         c6_sim::combat::evaluate_city_defense(rules, state, sim.runtime(), city)
     };
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     establish(
         &mut w,
         city,
@@ -303,11 +300,9 @@ fn harbormaster_doubles_gold_adjacency_only_for_commercial_hubs_and_harbors() {
         w.set_terrain(plot(3), Terrain::Coast, false);
         for (x, kind) in [(1, ids.commercial_hub), (3, ids.harbor), (4, ids.campus)] {
             w.claim_plot_for_city(city, plot(x));
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 rules,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind,
@@ -321,7 +316,7 @@ fn harbormaster_doubles_gold_adjacency_only_for_commercial_hubs_and_harbors() {
         assert!(after.gold > before.gold);
         for (x, bonus) in [(1, 100), (3, 100), (4, 0)] {
             let mut ctx = EvalContext::for_city(A, city);
-            ctx.plot = Some(plot(x));
+            ctx.plot.id = Some(plot(x));
             assert_eq!(
                 modifiers::sum_i32(
                     rules,
@@ -387,8 +382,8 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
         }
         assigned.unwrap();
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         for _ in 0..5 {
             assert_eq!(w.state().effective_envoys(A, C), 0);
             w.advance_governors(A);
@@ -500,8 +495,8 @@ fn war_expelled_ambassadors_keep_their_titles_and_capture_clears_all_postings() 
         },
     );
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     c6_sim::diplomacy::apply_declare_war(&mut w, A, C);
     assert_eq!(w.state().effective_envoys(A, C), 0);
     assert_eq!(w.state().suzerain(C), Some(B));

@@ -1,7 +1,7 @@
 //! The save gives closing balances and placement. Supply construction
 //! orders and one additional charge to test the two operation exits.
 use super::*;
-use c6_state::{PolicyPlacement, PolicyPosition, delta::BuilderChange};
+use c6_state::{PolicyPlacement, PolicyPosition, reports::BuilderChange};
 
 #[test]
 #[ignore = "requires GOTM 222 pair and ratings with the Builder balances"]
@@ -42,8 +42,8 @@ fn gotm_222_final_builder_operations() {
             )
         );
         let mut state = load_map(&pair, "end", Leader::Shaka);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let city = crate::lifecycle::apply_found_city(
             r,
             i,
@@ -131,7 +131,7 @@ fn gotm_222_final_builder_operations() {
             assert_eq!(p.delayed_unit_types().collect::<Vec<_>>(), [i.builder]);
             let mut pass = p.unit_turn_end();
             assert!(pass.next_instance(&s).is_none());
-            s.world_mut(&mut log).finish_unit_turn(pass);
+            s.world_mut(&mut context).finish_unit_turn(pass);
             assert_eq!(
                 s.players().get(actor).unwrap().delayed_unit_types().count(),
                 0
@@ -163,8 +163,8 @@ fn gotm_222_final_builder_captures() {
         let previous = PlayerId::new(seat);
         let plot = PlotId::new(site);
         let mut state = load_map(&pair, "end", Leader::Shaka);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_war(actor, previous, true);
         // Isolate the inherited grant by giving Sailing to the previous owner alone.
         w.player_mut(previous).unwrap().insert_tech(i.sailing);

@@ -167,11 +167,10 @@ fn surviving_escort_detaches_and_cleanup_removes_the_projected_end_turn_damage()
     assert_eq!(view(&sim).fallout_damage(robot), Some(0));
 
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let cleaner = spawn_at(&mut w, A, i.builder, strike.target);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(r, &mut w);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut replay = checkpoint(&sim);
     let action = c6_sim::BuilderAction::CleanFallout;

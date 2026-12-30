@@ -8,6 +8,7 @@ mod opening;
 #[path = "windows_game/raids.rs"]
 mod raids;
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
+use c6_sim::movement::search::MovementPolicy as Policy;
 use c6_sim::{CityOrder, Command, MovementOrder as Move, ProgressionOrder, Simulator, UnitOrder};
 use c6_state::ProductionItem;
 use serde_json::Value;
@@ -664,7 +665,7 @@ impl Game {
                     .iter()
                     .rposition(|signal| {
                         signal.completion
-                            == c6_state::delta::ResearchCompletion::Civic { player, civic }
+                            == c6_state::reports::ResearchCompletion::Civic { player, civic }
                     })
                     .ok_or("missing discovery for civic vote")?;
                 self.issue(
@@ -741,7 +742,7 @@ impl Game {
             .filter_map(|(index, signal)| {
                 matches!(
                     signal.completion,
-                    c6_state::delta::ResearchCompletion::Civic { .. }
+                    c6_state::reports::ResearchCompletion::Civic { .. }
                 )
                 .then_some(index)
             })
@@ -1877,10 +1878,10 @@ impl Game {
                                 "event {} unit {unit:?} from {:?} to {destination:?} visible={visible} flags={flags:x}, known {:?}, projected {:?}, attack {:?}, ordered {:?}",
                                 a["event_index"],
                                 u.plot,
-                                describe(q.known_route(unit, destination, None)),
-                                describe(q.projected_route(unit, destination, None)),
-                                describe(q.attack_route(unit, destination)),
-                                describe(q.ordered_route(unit, destination))
+                                describe(q.ordered(unit, destination, Policy::KNOWN, None)),
+                                describe(q.ordered(unit, destination, Policy::PROJECTED, None)),
+                                describe(q.ordered(unit, destination, Policy::PREVIEW, None)),
+                                describe(q.ordered(unit, destination, Policy::MOVE, None))
                             );
                         }
                         if flags & 0x10 != 0 {
@@ -2380,8 +2381,8 @@ fn only_identical_training_pairs_bind_in_report_order() {
         .1;
     horse.kind = sim.stock_ids().horseman;
     horse.plot = PlotId::new(3);
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let a = w.spawn_unit(horse);
     let b = w.spawn_unit(horse);
     let request = |id| json!({"owner": 0, "id": id, "x": 3, "y": 0});
@@ -2585,8 +2586,8 @@ fn replacement_after_a_swap_uses_the_chariots_current_allowance() {
         (Feature::None, 2, true),
     ] {
         let mut state = sim.snapshot();
-        let mut log = c6_state::DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_terrain(u.plot, Terrain::Grassland, false);
         w.set_feature(u.plot, feature);
         w.edit_unit(unit, |u| {
@@ -2619,8 +2620,8 @@ fn exhausted_unit_replaces_an_active_route_with_a_queued_current_tile_move() {
     let g = state.board().geometry();
     let c = g.coord(u.plot);
     let destination = g.neighborhood(u.plot, 1).find(|&p| p != u.plot).unwrap();
-    let mut log = c6_state::DeltaLog::new();
-    state.world_mut(&mut log).edit_unit(id, |u| {
+    let mut context = c6_sim::SimRuntime::setup();
+    state.world_mut(&mut context).edit_unit(id, |u| {
         u.movement = c6_core::MovementPoints::ZERO;
         u.has_moved = true;
         u.standing_order = c6_state::StandingOrder::MoveTo {
@@ -2683,8 +2684,8 @@ fn missionary_on_open_ground(moves: u32) -> (c6_state::GameState, UnitId) {
         .iter()
         .find(|(_, u)| u.owner == seat(0) && u.kind == ids.warrior)
         .unwrap();
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let religion = w.insert_religion(c6_state::Religion {
         id: c6_core::ReligionId::NONE,
         founder: seat(0),
@@ -2718,8 +2719,8 @@ fn condemn_heretic_removes_the_missionary_and_preserves_the_archers_activity() {
         .find(|(_, u)| u.owner == actor && u.kind == ids.warrior)
         .unwrap()
         .0;
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_active_player(actor);
     w.set_met(actor, seat(0));
     w.set_war(actor, seat(0), true);
@@ -2797,8 +2798,8 @@ fn empty_ranged_target_preserves_an_unspent_archer_and_checks_the_result() {
         .find(|(_, u)| u.owner == actor && u.kind == ids.warrior)
         .unwrap()
         .0;
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     // Row zero has identical plot indices on Duel and Small maps.
     let [start, empty] = [3, 4].map(PlotId::new);
     for p in [start, empty] {
@@ -2859,8 +2860,8 @@ fn blocked_shot_after_moving_replaces_the_route_and_survives_finish_moves() {
     };
     let archer = warrior(actor);
     let target = warrior(seat(1));
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [start, ridge, goal] = [3, 4, 5].map(PlotId::new);
     for plot in [start, ridge, goal] {
         w.set_terrain(plot, Terrain::Grassland, plot == ridge);
@@ -2981,7 +2982,7 @@ fn promotion_cancels_unstarted_and_active_moves_with_distinct_activities() {
     ] {
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut c6_state::DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(unit, |u| {
                 u.xp = u.xp_for_next_level();
                 u.standing_order = order;
@@ -3024,7 +3025,7 @@ fn a_denouncement_records_the_issuer_once_and_requires_contact() {
             .is_err()
     );
     state
-        .world_mut(&mut c6_state::DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_met(actor, target);
     let mut game = Game::new(Simulator::from_snapshot(state));
     let mut unknown = request.clone();
@@ -3047,8 +3048,8 @@ fn a_suzerain_war_verifies_the_automatic_join_without_a_second_command() {
     use serde_json::json;
     let mut state = Simulator::new_stock(Default::default()).snapshot();
     let (actor, target, ally) = (seat(0), seat(1), seat(2));
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_met(actor, target);
     w.set_met(actor, ally);
     w.add_envoys(actor, ally, 3);
@@ -3074,8 +3075,8 @@ fn a_suzerain_war_verifies_the_automatic_join_without_a_second_command() {
 fn opposing_city_states_can_each_declare_the_same_war() {
     use serde_json::json;
     let mut state = Simulator::new_stock(Default::default()).snapshot();
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for a in 0..4 {
         for b in 0..a {
             w.set_met(seat(a), seat(b));
@@ -3106,8 +3107,8 @@ fn peace_with_a_city_state_checks_the_patrons_follower_once() {
     use serde_json::json;
     let mut state = Simulator::new_stock(Default::default()).snapshot();
     let (patron, ally, target) = (seat(0), seat(2), seat(3));
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_met(patron, ally);
     w.add_envoys(patron, ally, 3);
     for actor in [patron, ally] {
@@ -3147,8 +3148,8 @@ fn envoy_return_checks_the_replacements_movement_and_draws() {
         .find(|(_, u)| u.owner == commander && sim.rules().unit(u.kind).key == "warrior")
         .unwrap();
     let c = state.board().geometry().coord(warrior.plot);
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_met(actor, city_state);
     w.set_met(commander, city_state);
     w.add_envoys(commander, city_state, 3);
@@ -3216,8 +3217,8 @@ fn city_center_harvest_leaves_a_fresh_builder_idle() {
     )
     .unwrap();
     let mut state = sim.snapshot();
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.move_unit(builder, site);
     w.edit_unit(builder, |u| {
         u.kind = ids.builder;
@@ -3265,8 +3266,8 @@ fn unavailable_fortify_keeps_fresh_units_awake() {
             .unwrap();
         let site = u.plot;
         let c = state.board().geometry().coord(site);
-        let mut log = c6_state::DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         if kind == ids.galley {
             w.set_terrain(site, c6_rules::Terrain::Coast, false);
         }
@@ -3439,8 +3440,8 @@ fn recruitment_confirms_the_automatic_claim_once_on_the_correct_turn() {
     let mut state = Simulator::new_stock(Default::default()).snapshot();
     let person = individual(&json!("GREAT_PERSON_INDIVIDUAL_SIMON_PETER")).unwrap();
     let turn = state.turn();
-    let mut log = c6_state::DeltaLog::new();
-    state.world_mut(&mut log).edit_great_people(|people| {
+    let mut context = c6_sim::SimRuntime::setup();
+    state.world_mut(&mut context).edit_great_people(|people| {
         people.past.push(c6_state::great_people::Past {
             cost: 60,
             person,
@@ -3481,8 +3482,8 @@ fn city_strike_selects_the_defender_at_the_requested_plot() {
     };
     let settler = find(actor, ids.settler);
     let defender = find(enemy, ids.warrior);
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     // Plot indices agree across map sizes on the first row.
     let [site, target, fort, far] = [3, 4, 5, 6].map(PlotId::new);
     for p in [site, target, fort, far] {
@@ -3501,7 +3502,7 @@ fn city_strike_selects_the_defender_at_the_requested_plot() {
     .unwrap();
     let mut state = sim.snapshot();
     let city = state.cities().iter().next().unwrap().0;
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.edit_city(city, |c| {
         c.outer_max_hp = 100;
         c.outer_hp = 100;
@@ -3573,8 +3574,8 @@ fn rebellion_releases_the_old_city_key_before_the_first_free_city_order() {
     .unwrap();
     let mut state = sim.snapshot();
     let city = state.cities().iter().next().unwrap().0;
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.edit_city(city, |c| {
         c.set_loyalty_q8(1);
         c.military_loyalty = -40;
@@ -3679,8 +3680,8 @@ fn foreign_fort_request_preserves_the_legions_charge_and_movement() {
         .find(|&p| p != city.plot && !state.units().iter().any(|(_, u)| u.plot == p))
         .unwrap();
     let c = state.board().geometry().coord(site);
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_active_player(actor);
     w.set_war(actor, seat(0), true);
     w.set_terrain(site, c6_rules::Terrain::Plains, true);

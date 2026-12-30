@@ -1,9 +1,9 @@
 //! XP2 first reshapes continent boundaries, then proportionally distributes
 //! any outstanding volcanoes across the remaining inland mountain groups.
 use super::super::{features::boundary_distance, landscape::neighbors};
+use crate::WorldMut;
 use c6_core::{EntityId, PlotId};
 use c6_rules::{Feature, Terrain};
-use c6_state::WorldMut;
 
 /// The Lua table is populated with ascending zero-based IDs, including
 /// continents with no eligible mountains. Its pairs traversal visits the
@@ -157,7 +157,7 @@ pub(super) fn place(world: &mut WorldMut<'_>, bases: &[Terrain], age: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use c6_state::{Board, DeltaLog, GameState};
+    use c6_state::{Board, GameState};
     #[test]
     fn continent_tables_visit_dense_then_scattered_keys_in_hks_order() {
         assert_eq!(order(vec![0, 8, 10, 13, 15, 19]), [0, 10, 19, 13, 8, 15]);
@@ -231,8 +231,8 @@ mod tests {
                 Board::new(40, 24, true, Terrain::Grassland),
                 0,
             );
-            let mut log = DeltaLog::new();
-            let mut w = state.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut w = state.world_mut(&mut context);
             for i in 0..960 {
                 let p = PlotId::from_index(i);
                 w.set_continent(p, if single || i % 40 < 20 { 2 } else { 3 });

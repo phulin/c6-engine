@@ -24,8 +24,7 @@ fn recruit(w: &mut WorldMut<'_>, who: PlayerId) {
         .unwrap()
         .kind;
     w.player_mut(who).unwrap().insert_civic(civic);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, w, &rt, city, ProductionItem::Unit(ids.spy));
+    economy::complete_item(r, w, city, ProductionItem::Unit(ids.spy));
 }
 
 fn contact(w: &mut WorldMut<'_>, who: PlayerId) -> CityId {
@@ -75,15 +74,14 @@ fn seed(draw: u32, prior_draws: usize) -> StockRng {
 fn resolve(s: &GameState, turn: u32, draw: u32) -> (Simulator, Vec<GameEvent>) {
     let (r, ids) = stock_rules();
     let settle = |mut state: GameState| {
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_active_player(ROME);
         w.set_turn(turn);
         *w.gameplay_rng() = seed(draw, 0);
         let mut events = vec![];
         spies::settle(r, ids, &mut w, ROME, &mut events);
-        let mut rt = SimRuntime::rebuild(w.state());
-        visibility::refresh_all(r, &mut w, &mut rt);
+        visibility::refresh_all(r, &mut w);
         (state, events)
     };
     let outcome = settle(s.clone());
@@ -100,8 +98,8 @@ fn upkeep(s: &GameState) -> i64 {
 fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let home = capital(w.state(), ROME);
     let target = contact(&mut w, CHINA);
     let at = w.state().cities().get(home).unwrap().plot;
@@ -137,12 +135,11 @@ fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
     assert!(sim.validate(ROME, &train(other)).is_ok());
     assert!(sim.validate(ROME, &train(home)).is_err());
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.edit_city(other, |c| c.queue[0].progress = c.queue[0].cost - 1);
     let base = upkeep(w.state());
-    let rt = SimRuntime::rebuild(w.state());
     assert_eq!(
-        economy::settle_city_activation(r, &mut w, &rt, other),
+        economy::settle_city_activation(r, &mut w, other),
         Some(ProductionItem::Unit(ids.spy))
     );
     let mut sim = loaded(w.state());
@@ -165,8 +162,8 @@ fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
 fn exposed_unrest_changes_fractional_loyalty_before_escape_and_capture() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = contact(&mut w, CHINA);
     recruit(&mut w, ROME);
     let promotion = r
@@ -189,7 +186,7 @@ fn exposed_unrest_changes_fractional_loyalty_before_escape_and_capture() {
     sim.execute(ROME, dispatch(0, city)).unwrap();
     let (arrived, _) = resolve(sim.state(), end(sim.state(), 0), 0);
     let mut state = arrived.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().plot;
     w.set_fallout(center, 4);
     w.edit_city(city, |c| c.set_loyalty_q8(25 * 256 + 71));
@@ -208,7 +205,7 @@ fn exposed_unrest_changes_fractional_loyalty_before_escape_and_capture() {
     ));
     assert_eq!(exposed.state().cities().get(city).unwrap().loyalty_q8(), 71);
     let mut state = exposed.snapshot();
-    *state.world_mut(&mut log).gameplay_rng() = seed(108, 1);
+    *state.world_mut(&mut context).gameplay_rng() = seed(108, 1);
     let escape = Command::Espionage(Order::Escape {
         spy: 0,
         route: ids.city_center,
@@ -233,8 +230,8 @@ fn exposed_unrest_changes_fractional_loyalty_before_escape_and_capture() {
 #[test]
 fn release_restores_earned_promotions_but_does_not_restore_unspent_experience() {
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let home = capital(w.state(), ROME);
     let promotion = stock_rules()
         .0
@@ -272,8 +269,8 @@ fn release_restores_earned_promotions_but_does_not_restore_unspent_experience() 
 fn one_city_accepts_distinct_operations_and_listening_uses_the_first_timer_reduction() {
     let (r, _) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = contact(&mut w, CHINA);
     recruit(&mut w, ROME);
     recruit(&mut w, ROME);
@@ -303,7 +300,7 @@ fn one_city_accepts_distinct_operations_and_listening_uses_the_first_timer_reduc
     );
     let mut state = sim.snapshot();
     let plot = state.cities().get(city).unwrap().plot;
-    state.world_mut(&mut log).set_fallout(plot, 10);
+    state.world_mut(&mut context).set_fallout(plot, 10);
     let (sim, events) = resolve(&state, start + 6, 0);
     assert_eq!(
         sim.state()
@@ -329,8 +326,8 @@ fn one_city_accepts_distinct_operations_and_listening_uses_the_first_timer_reduc
 fn zero_loyalty_waits_for_the_hosts_city_phase_and_a_flat_turn_preserves_the_flip() {
     let (r, _) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = contact(&mut w, CHINA);
     recruit(&mut w, ROME);
     w.edit_city(city, |c| c.set_loyalty_q8(19 * 256));
@@ -347,11 +344,10 @@ fn zero_loyalty_waits_for_the_hosts_city_phase_and_a_flat_turn_preserves_the_fli
     assert_eq!(rate % 256, 0);
     for gain in [0, 1] {
         let mut state = after.snapshot();
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         w.edit_city(city, |c| c.military_loyalty += gain - (rate / 256) as i16);
-        let rt = SimRuntime::rebuild(w.state());
         assert_eq!(
-            diplomacy::loyalty::settle_city_loyalty(r, &mut w, &rt, city),
+            diplomacy::loyalty::settle_city_loyalty(r, &mut w, city),
             gain == 0
         );
         assert_eq!(w.state().cities().get(city).unwrap().loyalty, gain);
@@ -362,8 +358,8 @@ fn zero_loyalty_waits_for_the_hosts_city_phase_and_a_flat_turn_preserves_the_fli
 fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_guard() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = contact(&mut w, CHINA);
     recruit(&mut w, ROME);
     recruit(&mut w, CHINA);
@@ -385,11 +381,9 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
         .unwrap();
     w.claim_plot_for_city(city, plot);
     w.player_mut(CHINA).unwrap().insert_tech(ids.rocketry);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: ids.spaceport,
@@ -416,7 +410,7 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
     )
     .unwrap();
     let mut state = sim.snapshot();
-    state.world_mut(&mut log).set_active_player(ROME);
+    state.world_mut(&mut context).set_active_player(ROME);
     let mut sim = loaded(&state);
     sim.execute(ROME, dispatch(0, city)).unwrap();
     let (mut sim, _) = resolve(sim.state(), end(sim.state(), 0), 0);
@@ -486,9 +480,9 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
     assert!(after.state().districts().get(port).unwrap().pillaged);
     assert!(economy::can_produce(r, after.state(), city, project).is_err());
     let mut state = after.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 1);
-    economy::settle_city_activation(r, &mut w, after.runtime(), city);
+    economy::settle_city_activation(r, &mut w, city);
     assert!(
         w.state()
             .cities()
@@ -515,8 +509,8 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
     use c6_rules::GovernorKind::Amani;
     let minor = PlayerId::new(3);
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = contact(&mut w, minor);
     recruit(&mut w, ROME);
     w.set_met(CHINA, minor);
@@ -538,14 +532,14 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
         assert!(sim.validate(ROME, &operate(0, mission)).is_err());
     }
     let mut state = sim.snapshot();
-    state.world_mut(&mut log).add_envoys(CHINA, minor, 4);
+    state.world_mut(&mut context).add_envoys(CHINA, minor, 4);
     assert_eq!(state.suzerain(minor), Some(CHINA));
     // The Pact changes the difficulty independently of Linguist and
     // Machiavellianism. Both timers reach the expansion operation.
     {
         let mut branch = state.clone();
         let (rules, _) = stock_rules();
-        let mut w = branch.world_mut(&mut log);
+        let mut w = branch.world_mut(&mut context);
         let preview = |s: &GameState| {
             spies::mission_briefing(rules, s, ROME, 0, Mission::FabricateScandal).unwrap()
         };
@@ -620,8 +614,8 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
 fn governor_departure_aborts_but_new_fallout_does_not_cancel_neutralization() {
     use c6_rules::GovernorKind::Victor;
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = contact(&mut w, CHINA);
     recruit(&mut w, ROME);
     w.player_mut(CHINA).unwrap().set_governor_titles(1);
@@ -636,14 +630,14 @@ fn governor_departure_aborts_but_new_fallout_does_not_cancel_neutralization() {
     )
     .unwrap();
     let mut state = sim.snapshot();
-    state.world_mut(&mut log).set_active_player(ROME);
+    state.world_mut(&mut context).set_active_player(ROME);
     let mut sim = loaded(&state);
     sim.execute(ROME, dispatch(0, city)).unwrap();
     let (mut sim, _) = resolve(sim.state(), end(sim.state(), 0), 0);
     sim.execute(ROME, operate(0, Mission::NeutralizeGovernor))
         .unwrap();
     let mut state = sim.snapshot();
-    state.world_mut(&mut log).unassign_governor(CHINA, city);
+    state.world_mut(&mut context).unassign_governor(CHINA, city);
     let (_, events) = resolve(&state, state.turn() + 1, 215);
     assert!(matches!(
         events.as_slice(),
@@ -654,7 +648,7 @@ fn governor_departure_aborts_but_new_fallout_does_not_cancel_neutralization() {
     ));
     let mut state = sim.snapshot();
     let plot = state.cities().get(city).unwrap().plot;
-    state.world_mut(&mut log).set_fallout(plot, 10);
+    state.world_mut(&mut context).set_fallout(plot, 10);
     let (after, _) = resolve(&state, end(&state, 0), 215);
     let china = after.state().players().get(CHINA).unwrap();
     assert_eq!(china.governor_at(city), None);
@@ -665,8 +659,8 @@ fn governor_departure_aborts_but_new_fallout_does_not_cancel_neutralization() {
 fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalty() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = capital(w.state(), ROME);
     let center = w.state().cities().get(city).unwrap().plot;
     recruit(&mut w, CHINA);
@@ -678,7 +672,7 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
     let mut sim = loaded(w.state());
     sim.execute(CHINA, dispatch(0, city)).unwrap();
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     let arrival = agent(w.state(), CHINA, 0)
         .station
         .unwrap()
@@ -691,7 +685,7 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
     sim.execute(CHINA, operate(0, Mission::FomentUnrest))
         .unwrap();
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_turn(arrival + 8);
     w.set_active_player(ROME);
     // Roman intelligence records first contact at deactivation, drawing

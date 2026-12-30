@@ -1,5 +1,6 @@
 use super::super::profile::UnitMoveProfile;
 use super::*;
+use crate::movement::search::MovementPolicy;
 
 /// A legal station on the observed board, bound to the query's snapshot
 /// and actor. Consumers can validate it without exposing the backing state.
@@ -109,19 +110,14 @@ impl<'a> SpatialQueries<'a> {
         if !self.can_explore_with_scout(unit) {
             return;
         }
-        self.indexed_reach = false;
-        self.last_path = None;
-        self.last_reach = None;
-        if !search::run::<true>(
-            self.rules,
-            self.state,
-            self.runtime,
-            &mut self.scratch.nav,
-            &mut self.scratch.paths,
+        if !self.run::<true>(
             u,
-            NavView::Observed(self.actor),
-            Target::Scout,
-            usize::MAX,
+            Target::Order {
+                goal: None,
+                policy: MovementPolicy::SCOUT,
+                exposure: None,
+            },
+            None,
         ) {
             return;
         }
@@ -150,74 +146,11 @@ impl<'a> SpatialQueries<'a> {
         unit: UnitId,
         danger: &[u16],
     ) -> &[Arrival] {
-        self.indexed_reach = false;
-        self.last_path = None;
-        self.last_reach = None;
         let Some(u) = self.own(unit) else { return &[] };
-        if !search::run::<true>(
-            self.rules,
-            self.state,
-            self.runtime,
-            &mut self.scratch.nav,
-            &mut self.scratch.paths,
-            u,
-            NavView::Observed(self.actor),
-            Target::ExplorationReach(danger),
-            usize::MAX,
-        ) {
+        if !self.run::<true>(u, Target::ExplorationReach(danger), None) {
             return &[];
         }
         &self.scratch.paths.results
-    }
-
-    // TestMoveTo(0) checks access without exploration weights or the
-    // movement operation's combat restrictions.
-    pub(in crate::movement) fn test_exploration_goal(
-        &mut self,
-        unit: UnitId,
-        goal: PlotId,
-    ) -> bool {
-        self.indexed_reach = false;
-        self.last_path = None;
-        self.last_reach = None;
-        let Some(u) = self.own(unit) else {
-            return false;
-        };
-        search::run::<false>(
-            self.rules,
-            self.state,
-            self.runtime,
-            &mut self.scratch.nav,
-            &mut self.scratch.paths,
-            u,
-            crate::movement::exploration_view(self.rules, self.state, u),
-            Target::MoveTo(goal),
-            usize::MAX,
-        )
-    }
-
-    /// Formation MoveTo(0) uses the weighted queue with the live movement
-    /// balance, without an attack or future-blocker exemption. Unknown
-    /// plots use the same formation domain assumptions as the order.
-    pub fn ordered_route(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
-        self.route_with_policy(unit, Target::MoveTo(goal))
-    }
-
-    /// Attack-enabled MoveTo. Only the visible destination can be entered
-    /// through a hostile formation. The final edge still needs a live attack.
-    pub fn attack_route(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
-        let player = self.state.players().get(self.actor)?;
-        if goal.index() >= self.state.board().plot_count() || !player.visible.contains(goal.index())
-        {
-            return None;
-        }
-        self.route_with_policy(unit, Target::Attack(goal, false))
-    }
-
-    // The issued destination was visible. A refreshed first-turn stop
-    // need not be visible and cannot grant sight of hidden occupants.
-    pub(crate) fn attack_leg(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
-        self.route_with_policy(unit, Target::Attack(goal, true))
     }
 
     /// Planning::CanReach includes visible occupied targets under
@@ -235,90 +168,43 @@ impl<'a> SpatialQueries<'a> {
         self.planner_can_reach(unit, goal, turns, 0, false)
     }
 
-    /// Formation exploration (0x40).
-    pub fn exploration_route(
+    /// Weighted formation path. Supply exposure by plot for projected orders.
+    /// Human exploration uses observed influence for the current activation.
+    pub fn ordered(
         &mut self,
         unit: UnitId,
         goal: PlotId,
-        avoid_enemy_territory: bool,
-        ignore_future_blockers: bool,
+        policy: MovementPolicy,
+        exposure: Option<&[u16]>,
     ) -> Option<&[Arrival]> {
-        let automated = self
-            .state
-            .players()
-            .get(self.actor)?
-            .human_difficulty
-            .is_some();
-        let danger = automated.then(|| self.observed_influence());
+        let influence = (policy.danger == search::Danger::Influence
+            && self
+                .state
+                .players()
+                .get(self.actor)?
+                .human_difficulty
+                .is_some())
+        .then(|| self.observed_influence());
         self.route_with_policy(
             unit,
-            Target::Explore {
-                goal,
-                avoid_territory: avoid_enemy_territory,
-                ignore_future: ignore_future_blockers,
-                exposure: danger.as_deref(),
+            Target::Order {
+                goal: Some(goal),
+                policy,
+                exposure: influence.as_deref().or(exposure),
             },
         )
     }
 
-    /// MoveTo with 0x1000 can cross unexplored terrain and assume that an
-    /// occupied stop is vacated after the first turn. Recheck every turn.
-    pub fn projected_route(
+    pub(super) fn route_with_policy(
         &mut self,
         unit: UnitId,
-        goal: PlotId,
-        exposure: Option<&[u16]>,
+        target: Target<'_>,
     ) -> Option<&[Arrival]> {
-        self.route_with_policy(
-            unit,
-            Target::Projected(goal, exposure.map(|e| (e, false)), false),
-        )
-    }
-
-    /// As above, but 0x1001 and 0x9001 may only end on the first unexplored
-    /// tile. The exposure flag limits its effect to embarked steps.
-    pub fn known_route(
-        &mut self,
-        unit: UnitId,
-        goal: PlotId,
-        exposure: Option<(&[u16], bool)>,
-    ) -> Option<&[Arrival]> {
-        self.route_with_policy(unit, Target::Projected(goal, exposure, true))
-    }
-
-    pub(crate) fn projected_safe_route(
-        &mut self,
-        unit: UnitId,
-        goal: PlotId,
-        risk: &CivilianDanger,
-    ) -> Option<&[Arrival]> {
-        let danger = risk.for_goal(goal);
-        self.projected_route(unit, goal, Some(&danger))
-    }
-
-    /// Formation orders share one weighted search. A restricted route
-    /// never leaves explored ground.
-    fn route_with_policy(&mut self, unit: UnitId, target: Target<'_>) -> Option<&[Arrival]> {
-        self.indexed_reach = false;
-        self.last_reach = None;
-        self.last_path = None;
-        let u = self.own(unit)?;
-        let view = if matches!(target, Target::Restricted(..)) {
-            NavView::Observed(self.actor)
-        } else {
-            crate::movement::exploration_view(self.rules, self.state, u)
+        let Some(u) = self.own(unit) else {
+            self.invalidate_paths();
+            return None;
         };
-        if !search::run::<false>(
-            self.rules,
-            self.state,
-            self.runtime,
-            &mut self.scratch.nav,
-            &mut self.scratch.paths,
-            u,
-            view,
-            target,
-            usize::MAX,
-        ) {
+        if !self.run::<false>(u, target, None) {
             return None;
         }
         self.last_path = Some(unit);

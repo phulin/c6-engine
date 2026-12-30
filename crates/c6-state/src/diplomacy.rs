@@ -263,8 +263,8 @@ pub(crate) struct CityReport {
 }
 
 impl Relation {
-    pub fn sight(self, speed: c6_rules::GameSpeed) -> crate::delta::AllianceSight {
-        use crate::delta::AllianceSight;
+    pub fn sight(self, speed: c6_rules::GameSpeed) -> crate::reports::AllianceSight {
+        use crate::reports::AllianceSight;
         if self.permanent_alliance
             || self.shared_emergency
             || self.alliance_kind == Some(c6_rules::Alliance::Military)

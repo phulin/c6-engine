@@ -1,5 +1,6 @@
 //! Tribal village entry. Draw a category before drawing a reward. In particular,
 //! an exhausted research tree does not invalidate a science or culture roll.
+use crate::WorldMut;
 use crate::{
     economy::{construction, stockpile, trade},
     progression::{self, ages, experience, works},
@@ -9,7 +10,7 @@ use c6_rules::{
     CompiledRules,
     villages::{Category, Choice, Reward, Villages},
 };
-use c6_state::{GameState, Player, PlayerKind, Unit, WorldMut};
+use c6_state::{GameState, Player, PlayerKind, Unit};
 
 fn strategic(
     r: &CompiledRules,
@@ -113,7 +114,7 @@ pub(crate) fn enter(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, mover
     let Some(u) = super::activating_unit(r, s, mover) else {
         return false;
     };
-    // Meteor claims publish their own site delta. The return value is
+    // Meteor claims have their own site report. The return value is
     // reserved for the movement/combat VillageClaimed event.
     if s.board().has_meteor(plot) {
         meteor(r, w, plot, u.owner, Some(*u));
@@ -172,7 +173,7 @@ fn activate(
             c6_state::archaeology::Source::Village,
             None,
         );
-        use c6_state::delta::{VillageReward, VillageTrigger};
+        use c6_state::reports::{VillageReward, VillageTrigger};
         let trigger = match unit {
             Some(u) => Some(VillageTrigger::Unit(u.id)),
             None => w.state().board().city_owner(plot).map(VillageTrigger::City),

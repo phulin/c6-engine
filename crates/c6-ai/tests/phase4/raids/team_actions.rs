@@ -89,8 +89,8 @@ fn entry_rechecks_civilian_identity_and_camp_after_checkpoint() {
     let entry = Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) });
     for variant in 0..3 {
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         if variant == 1 {
             w.remove_unit(builder);
         }

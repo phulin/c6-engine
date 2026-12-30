@@ -27,8 +27,8 @@ fn load_map(pair: &Value, snapshot: &str, leader: Leader) -> GameState {
         Terrain::Grassland,
     );
     let mut state = GameState::new(1, 1, 500, board, r.wonders.len());
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for (i, p) in plots.iter().enumerate() {
         assert_eq!(
             (num(&p["x"]), num(&p["y"])),
@@ -135,8 +135,8 @@ fn replay(pair: &Value, mut state: GameState, exploration: bool) -> Vec<(u32, u3
         let plot = PlotId::new(num(&c["plot"]));
         assert!(turn >= last && turn < num(&pair["end"]["turn"]));
         last = turn;
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_turn(turn);
         // Keep acquired sites as spacing obstacles. Reacquisitions
         // do not establish additional centers.
@@ -249,7 +249,6 @@ mod zulu_222;
 #[ignore = "requires the full GOTM 227 save pair"]
 fn gotm_227_acquired_campus_and_mine_border() {
     use crate::{
-        SimRuntime,
         economy::construction,
         lifecycle::{apply_found_city, ownership},
     };
@@ -300,8 +299,8 @@ fn gotm_227_acquired_campus_and_mine_border() {
     let (r, i) = stock_rules();
     let gaul = PlayerId::new(0);
     let other = PlayerId::new(3);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut found = |owner, plot| {
         apply_found_city(
             r,
@@ -337,11 +336,9 @@ fn gotm_227_acquired_campus_and_mine_border() {
         13
     );
     w.set_feature(campus, Feature::None);
-    let rt = SimRuntime::rebuild(w.state());
     construction::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.campus,
@@ -390,7 +387,7 @@ fn report<'a>(pair: &'a Value, c: &Value) -> &'a Value {
         .unwrap()
 }
 
-fn order(w: &mut c6_state::WorldMut<'_>, id: c6_core::CityId, item: ProductionItem) {
+fn order(w: &mut crate::WorldMut<'_>, id: c6_core::CityId, item: ProductionItem) {
     let (r, _) = stock_rules();
     let city = w.state().cities().get(id).unwrap();
     assert!(city.queue.is_empty());
@@ -413,8 +410,8 @@ fn order(w: &mut c6_state::WorldMut<'_>, id: c6_core::CityId, item: ProductionIt
 fn continents_228(state: &mut GameState) {
     // GOTM 228. Group the four distinct continent hashes at the
     // fifteen saved centers (v6 Plot::Instance, byte 22).
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for (continent, plots) in [
         (1, &[2912, 2741, 2905, 3329][..]),
         (2, &[2916, 2578][..]),

@@ -16,7 +16,7 @@ impl SpatialQueries<'_> {
                 .players()
                 .get(self.actor)
                 .is_some_and(|p| p.visible.contains(target.index()))
-            || !self.search(u, None, Some(2))
+            || !self.search_reach(u, 2, None)
         {
             return &[];
         }

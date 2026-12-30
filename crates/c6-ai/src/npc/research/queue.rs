@@ -100,7 +100,7 @@ impl MinorSeat {
         if p.cities.is_empty() && p.kind != c6_state::PlayerKind::FreeCities {
             return None;
         }
-        use c6_state::delta::ResearchCompletion;
+        use c6_state::reports::ResearchCompletion;
         // Both callbacks fire even when an off-queue boost finishes an
         // item. A chained grant may put either track first.
         while let Some(&report) = p
@@ -306,7 +306,7 @@ mod tests {
     use c6_core::{PlayerId, PlotId, UnitId};
     use c6_rules::{Terrain, stock_rules};
     use c6_sim::{Command, Simulator, lifecycle};
-    use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
+    use c6_state::{Board, GameState, Player, PlayerKind};
 
     mod barbarian_opening;
     mod chains;
@@ -320,8 +320,8 @@ mod tests {
             Board::new(12, 12, false, Terrain::Grassland),
             r.wonders.len(),
         );
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let me = w.add_player(Player::new(
             PlayerId::NONE,
             "Minor".into(),
@@ -353,9 +353,9 @@ mod tests {
         let (r, ids) = stock_rules();
         let (sim, me) = minor();
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
+        let mut context = c6_sim::SimRuntime::setup();
         {
-            let mut w = state.world_mut(&mut log);
+            let mut w = state.world_mut(&mut context);
             let mut p = w.player_mut(me).unwrap();
             p.set_current_tech(Some(ids.writing));
             p.set_current_civic(Some(ids.c_code_of_laws));
@@ -402,9 +402,9 @@ mod tests {
         // solo score is stored before prerequisite values are added.
         for (strength, expected) in [(0, 13895), (40, 84039)] {
             let mut state = sim.snapshot();
-            let mut log = DeltaLog::new();
+            let mut context = c6_sim::SimRuntime::setup();
             state
-                .world_mut(&mut log)
+                .world_mut(&mut context)
                 .player_mut(me)
                 .unwrap()
                 .set_military_strength_without_gold(strength);
@@ -546,8 +546,8 @@ mod tests {
         let mut expected_rng = sim.state().rng().gameplay;
         let mut s = sim.snapshot();
         {
-            let mut log = DeltaLog::new();
-            let mut world = s.world_mut(&mut log);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut world = s.world_mut(&mut context);
             let mut p = world.player_mut(me).unwrap();
             p.clear_research_reports();
             p.complete_civic(ids.c_code_of_laws);

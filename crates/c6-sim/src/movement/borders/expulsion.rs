@@ -1,10 +1,11 @@
 //! Territory, tile and city expulsions use different callbacks and failure
 //! rules. They agree on how a formation chooses and applies its alternative.
 use super::{exempt, placement};
+use crate::WorldMut;
 use crate::{combat::air, diplomacy::war, movement::orders};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain};
-use c6_state::{GameState, PlayerKind, Unit, WorldMut};
+use c6_state::{GameState, PlayerKind, Unit};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Cause {
@@ -61,8 +62,7 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
     }
     // Rank for the first invalid member alone. An unplaceable member
     // prevents checking the rest, even if the group has a different captain.
-    let seen =
-        crate::visibility::units::placement_discoveries(r, s, w.pending_changes(), first.owner);
+    let seen = &s.players().get(first.owner).unwrap().discovered;
     let Some(to) = placement::alternate_for_member(r, s, first, plot, &seen, |p| {
         cause.excludes(r, s, first, p)
     }) else {

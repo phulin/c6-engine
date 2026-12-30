@@ -1,10 +1,12 @@
+use crate::combat::strikes;
 use crate::combat::strikes::Site;
-use crate::combat::{CombatOutcome, strikes};
-use crate::engine::{CommandError, GameEvent, Simulator};
+use crate::engine::dispatch::Dispatch;
+use crate::engine::{CommandError, GameEvent};
 use crate::world::barbarians::{deals, interaction};
 use crate::{combat, economy};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::AttackMode;
+use c6_state::StandingOrder;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,236 +66,152 @@ pub enum CombatOrder {
     },
 }
 
-pub(in crate::engine) enum Plan {
-    Attack(combat::AttackPlan),
-    HoldAttack(UnitId, c6_state::StandingOrder),
-    Strike(combat::strikes::StrikePlan),
-    Occupation(UnitId, combat::occupation::Action),
-    Clan(interaction::Plan),
-    Deal(deals::Plan),
-    Pillage(economy::actions::PillagePlan),
-    PillageRoute(economy::routes::PillageRoute),
-    CoastalRaid(economy::coastal_raid::Plan),
-}
-
-impl Simulator {
-    pub(in crate::engine) fn prepare_combat(
-        &self,
+impl Dispatch<'_> {
+    pub(in crate::engine) fn combat(
+        self,
         actor: PlayerId,
         command: &CombatOrder,
-    ) -> Result<Plan, CommandError> {
-        match command {
-            CombatOrder::RangeAttack { attacker, plot }
-            | CombatOrder::AirAttack { attacker, plot } => {
-                let air = matches!(command, CombatOrder::AirAttack { .. });
-                let prepare = if air {
-                    combat::air_order
-                } else {
-                    combat::range_order
-                };
-                Ok(
-                    match prepare(
-                        &self.rules,
-                        &self.state,
-                        &self.runtime,
-                        actor,
-                        *attacker,
-                        *plot,
-                    )? {
-                        Some(plan) => Plan::Attack(plan),
-                        None => Plan::HoldAttack(
-                            *attacker,
-                            if air {
-                                c6_state::StandingOrder::HeldAirAttack {
-                                    plot: *plot,
-                                    resume_patrol: self
-                                        .state
-                                        .flight(*attacker)
-                                        .is_some_and(|f| f.patrol.is_some()),
-                                }
-                            } else {
-                                c6_state::StandingOrder::HeldRangeAttack { plot: *plot }
-                            },
-                        ),
-                    },
-                )
+    ) -> Result<(), CommandError> {
+        use CombatOrder::*;
+        let sim = self.sim();
+        let (r, s, rt) = (sim.rules(), &sim.state, &sim.runtime);
+        let (site, target) = match *command {
+            RangeAttack { attacker, plot } | AirAttack { attacker, plot } => {
+                return self
+                    .shot(actor, attacker, plot, matches!(command, AirAttack { .. }))
+                    .map(|_| ());
             }
-            CombatOrder::PriorityTarget { attacker, plot } => {
-                Ok(Plan::Attack(combat::prepare_priority_target(
-                    &self.rules,
-                    &self.state,
-                    &self.runtime,
-                    actor,
-                    *attacker,
-                    *plot,
-                )?))
+            PriorityTarget { attacker, plot } => {
+                let plan = combat::prepare_priority_target(r, s, rt, actor, attacker, plot)?;
+                return self.attack(actor, plan);
             }
-            CombatOrder::Attack {
+            Attack {
                 attacker,
                 mode,
                 plot,
-            } => Ok(Plan::Attack(combat::prepare_unit_attack(
-                &self.rules,
-                &self.state,
-                &self.runtime,
-                actor,
-                *attacker,
-                *mode,
-                *plot,
-            )?)),
-            CombatOrder::CityStrike { city, target } => Ok(Plan::Strike(strikes::prepare(
-                &self.rules,
-                &self.state,
-                &self.runtime,
-                actor,
-                Site::City(*city),
-                *target,
-            )?)),
-            CombatOrder::DistrictStrike { district, target } => Ok(Plan::Strike(strikes::prepare(
-                &self.rules,
-                &self.state,
-                &self.runtime,
-                actor,
-                Site::District(*district),
-                *target,
-            )?)),
-            CombatOrder::CondemnHeretic { unit } | CombatOrder::PlunderTradeRoute { unit } => {
+            } => {
+                let plan = combat::prepare_unit_attack(r, s, rt, actor, attacker, mode, plot)?;
+                return self.attack(actor, plan);
+            }
+            CityStrike { city, target } => (Site::City(city), target),
+            DistrictStrike { district, target } => (Site::District(district), target),
+            CondemnHeretic { unit } | PlunderTradeRoute { unit } => {
                 use combat::occupation::Action;
-                let action = if matches!(command, CombatOrder::CondemnHeretic { .. }) {
+                let action = if matches!(command, CondemnHeretic { .. }) {
                     Action::Condemn
                 } else {
                     Action::Plunder
                 };
-                action
-                    .validate(&self.rules, &self.state, &self.runtime, actor, *unit)
-                    .map_err(|m| CommandError::Rule(m.into()))?;
-                Ok(Plan::Occupation(*unit, action))
+                action.validate(r, s, rt, actor, unit)?;
+                return self.edit(|r, w, events| action.apply(r, w, actor, unit, events));
             }
-            CombatOrder::CoastalRaid { unit, plot } => economy::coastal_raid::prepare(
-                &self.rules,
-                &self.state,
-                &self.runtime,
-                actor,
-                *unit,
-                *plot,
-            )
-            .map(Plan::CoastalRaid)
-            .ok_or_else(|| CommandError::Rule("cannot raid this plot".into())),
-            CombatOrder::ClanDeal { camp, deal } => {
-                deals::prepare(&self.rules, &self.state, actor, *camp, *deal)
-                    .map(Plan::Deal)
-                    .ok_or_else(|| CommandError::Rule("unavailable clan deal".into()))
+            CoastalRaid { unit, plot } => {
+                let plan = economy::coastal_raid::prepare(r, s, rt, actor, unit, plot)
+                    .ok_or("cannot raid this plot")?;
+                return self.edit(|r, w, _| plan.apply(r, w));
             }
-            CombatOrder::RaidClan { unit } | CombatOrder::DisperseClan { unit } => {
-                interaction::prepare(
-                    &self.rules,
-                    &self.state,
-                    actor,
-                    *unit,
-                    matches!(command, CombatOrder::RaidClan { .. }),
-                )
-                .map(Plan::Clan)
-                .ok_or_else(|| CommandError::Rule("cannot perform clan action".into()))
+            ClanDeal { camp, deal } => {
+                let plan =
+                    deals::prepare(r, s, actor, camp, deal).ok_or("unavailable clan deal")?;
+                return self.edit(|r, w, _| plan.apply(r, w));
             }
-            CombatOrder::PillageRoute { unit } => {
-                economy::routes::pillage(&self.rules, &self.state, actor, *unit)
-                    .map(Plan::PillageRoute)
-                    .map_err(|e| CommandError::Rule(e.into()))
+            RaidClan { unit } | DisperseClan { unit } => {
+                let plan =
+                    interaction::prepare(r, s, actor, unit, matches!(command, RaidClan { .. }))
+                        .ok_or("cannot perform clan action")?;
+                return self.edit(|r, w, _| plan.apply(r, w));
             }
-            CombatOrder::Pillage { unit } => {
-                let pp = economy::actions::prepare_pillage(&self.rules, &self.state, actor, *unit)
-                    .map_err(|m| CommandError::Rule(m.into()))?;
-                Ok(Plan::Pillage(pp))
+            PillageRoute { unit } => {
+                let plan = economy::routes::pillage(r, s, actor, unit)?;
+                return self.edit(|r, w, _| plan.apply(r, w));
             }
-        }
+            Pillage { unit } => {
+                let plan = economy::actions::prepare_pillage(r, s, actor, unit)?;
+                return self.edit(|r, w, _| {
+                    economy::actions::apply_pillage(r, w, actor, plan);
+                });
+            }
+        };
+        let plan = strikes::prepare(r, s, rt, actor, site, target)?;
+        self.edit(|r, w, events| {
+            let target_plot = w.state().units().get(plan.target).unwrap().plot;
+
+            let outcome = strikes::apply(r, w, plan);
+            events.push(GameEvent::CombatResolved {
+                attacker: UnitId::NONE,
+                target_plot,
+                defender_damage: outcome.defender_damage,
+                wall_damage: outcome.wall_damage,
+                attacker_damage: 0,
+                defender_killed: outcome.defender_killed,
+                attacker_killed: false,
+                city_captured: None,
+            });
+        })
     }
 
-    pub(in crate::engine) fn apply_combat(
-        &mut self,
+    /// Returns whether the shot fired immediately. Only a fired shot restores patrol.
+    pub(in crate::engine) fn shot(
+        self,
         actor: PlayerId,
-        plan: Plan,
-        events: &mut Vec<GameEvent>,
-    ) {
-        match plan {
-            Plan::HoldAttack(unit, order) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                if matches!(
-                    order,
-                    c6_state::StandingOrder::HeldAirAttack {
-                        resume_patrol: true,
-                        ..
-                    }
-                ) {
-                    world.suspend_patrol(unit);
-                }
-                world.edit_unit(unit, |u| u.standing_order = order);
-            }
-            Plan::Attack(atk_plan) => {
-                let outcome: CombatOutcome = {
-                    let mut world = self.state.world_mut(&mut self.deltas);
-                    combat::apply_unit_attack(&self.rules, &mut world, &self.runtime, atk_plan)
-                };
-                events.push(GameEvent::CombatResolved {
-                    attacker: atk_plan.attacker,
-                    target_plot: atk_plan.target_plot,
-                    defender_damage: outcome.defender_damage,
-                    wall_damage: outcome.wall_damage,
-                    attacker_damage: outcome.attacker_damage,
-                    defender_killed: outcome.defender_killed,
-                    attacker_killed: outcome.attacker_killed,
-                    city_captured: outcome.city_captured,
-                });
-                if outcome.claimed_village {
-                    events.push(GameEvent::VillageClaimed {
-                        player: actor,
-                        plot: atk_plan.target_plot,
-                    });
-                }
-                if let combat::CombatTarget::City(city) = atk_plan.target
-                    && self.state.cities().get(city).is_none()
-                {
-                    events.push(GameEvent::CaptureResolved {
-                        city,
-                        disposition: crate::CaptureDisposition::Raze,
-                        owner: None,
-                    });
-                }
-            }
-            Plan::Strike(plan) => {
-                let target_plot = self.state.units().get(plan.target).unwrap().plot;
-                let mut world = self.state.world_mut(&mut self.deltas);
-                let outcome = strikes::apply(&self.rules, &mut world, &self.runtime, plan);
-                events.push(GameEvent::CombatResolved {
-                    attacker: UnitId::NONE,
-                    target_plot,
-                    defender_damage: outcome.defender_damage,
-                    wall_damage: outcome.wall_damage,
-                    attacker_damage: 0,
-                    defender_killed: outcome.defender_killed,
-                    attacker_killed: false,
-                    city_captured: None,
-                });
-            }
-            Plan::Occupation(id, action) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                action.apply(&self.rules, &mut world, &self.runtime, actor, id, events);
-            }
-            Plan::CoastalRaid(plan) => {
-                plan.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas))
-            }
-            Plan::Deal(plan) => {
-                plan.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas))
-            }
-            Plan::Clan(plan) => {
-                plan.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas))
-            }
-            Plan::PillageRoute(plan) => {
-                plan.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas))
-            }
-            Plan::Pillage(pp) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                economy::actions::apply_pillage(&self.rules, &mut world, actor, pp);
-            }
+        unit: UnitId,
+        plot: PlotId,
+        air: bool,
+    ) -> Result<bool, CommandError> {
+        let sim = self.sim();
+        if let Some(plan) =
+            combat::plot_order(&sim.rules, &sim.state, &sim.runtime, actor, unit, plot, air)?
+        {
+            self.attack(actor, plan)?;
+            return Ok(true);
         }
+        let resume_patrol = air && sim.state.flight(unit).is_some_and(|f| f.patrol.is_some());
+        self.edit(|_, w, _| {
+            if resume_patrol {
+                w.suspend_patrol(unit);
+            }
+            w.edit_unit(unit, |u| {
+                u.standing_order = if air {
+                    StandingOrder::HeldAirAttack {
+                        plot,
+                        resume_patrol,
+                    }
+                } else {
+                    StandingOrder::HeldRangeAttack { plot }
+                }
+            });
+        })?;
+        Ok(false)
+    }
+
+    fn attack(self, actor: PlayerId, atk_plan: combat::AttackPlan) -> Result<(), CommandError> {
+        self.edit(|r, w, events| {
+            let outcome = combat::apply_unit_attack(r, w, atk_plan);
+            events.push(GameEvent::CombatResolved {
+                attacker: atk_plan.attacker,
+                target_plot: atk_plan.target_plot,
+                defender_damage: outcome.defender_damage,
+                wall_damage: outcome.wall_damage,
+                attacker_damage: outcome.attacker_damage,
+                defender_killed: outcome.defender_killed,
+                attacker_killed: outcome.attacker_killed,
+                city_captured: outcome.city_captured,
+            });
+            if outcome.claimed_village {
+                events.push(GameEvent::VillageClaimed {
+                    player: actor,
+                    plot: atk_plan.target_plot,
+                });
+            }
+            if let combat::CombatTarget::City(city) = atk_plan.target
+                && w.state().cities().get(city).is_none()
+            {
+                events.push(GameEvent::CaptureResolved {
+                    city,
+                    disposition: crate::CaptureDisposition::Raze,
+                    owner: None,
+                });
+            }
+        })
     }
 }

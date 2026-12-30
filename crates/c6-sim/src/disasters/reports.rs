@@ -242,7 +242,7 @@ impl Notices {
 mod tests {
     use super::*;
     use c6_rules::{Terrain, disasters::Severity, stock_rules};
-    use c6_state::{Board, DeltaLog, Player};
+    use c6_state::{Board, Player};
 
     #[test]
     fn compiled_fire_reports_use_last_anchor_revealed_to_each_major() {
@@ -254,8 +254,8 @@ mod tests {
             Board::new(12, 8, false, Terrain::Grassland),
             r.wonders.len(),
         );
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_turn(10);
         let first = PlotId::new(25);
         let second = PlotId::new(31);

@@ -3,7 +3,7 @@ use super::*;
 use crate::progression::{ages, government};
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{Age, Dedication, Era, stock_rules};
-use c6_state::{Board, DeltaLog, Player, PlayerKind, ProductionItem::*};
+use c6_state::{Board, Player, PlayerKind, ProductionItem::*};
 
 fn withdraw(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, key: &str) {
     let card = r.policies.iter().find(|p| p.key == key).unwrap().kind;
@@ -56,8 +56,8 @@ pub(crate) fn compare_construction_tables(
             .zip([(6, 3), (3, 2), (1, 2), (0, 2), (0, 0)])
     {
         let mut state = s.clone();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         // Isolate the submitted multipliers from the earlier control.
         w.edit_city(id, |c| c.construction_rounding = Default::default());
         w.player_mut(owner).unwrap().set_policy_slots(&[]);
@@ -109,8 +109,8 @@ fn construction_withdrawal_keeps_other_eras_and_live_dedication_separate() {
         Board::new(12, 8, true, c6_rules::Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let a = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),

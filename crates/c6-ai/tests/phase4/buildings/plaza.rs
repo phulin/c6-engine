@@ -160,14 +160,13 @@ fn ancestral_hall_grants_builders_empire_wide_but_accelerates_only_local_settler
     }
     for damaged in [false, true] {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         if damaged {
             w.pillage_building(home, building("gov_wide"));
         }
-        let rt = SimRuntime::rebuild(w.state());
         for city in [home, other] {
-            economy::credit_production(r, &mut w, &rt, city, 1000);
+            economy::credit_production(r, &mut w, city, 1000);
             let progress = w
                 .state()
                 .cities()
@@ -203,8 +202,8 @@ fn warlords_throne_uses_the_latest_occupation_inclusive_through_five_turns() {
     )
     .unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     assert_eq!(
         w.state().players().get(A).unwrap().city_captured_turn,
         Some(8)
@@ -430,7 +429,7 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
     ] {
         let (sim, _, city, unit) = royal(leader, kind);
         let mut s = sim.snapshot();
-        s.world_mut(&mut DeltaLog::new())
+        s.world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
             .insert_tech(i.writing);
@@ -452,12 +451,20 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
         assert!(c.used_project_charge);
         let mut s: GameState =
             bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-        let next = spawn(&mut s.world_mut(&mut DeltaLog::new()), A, i.builder, 10);
+        let next = spawn(
+            &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+            A,
+            i.builder,
+            10,
+        );
         let sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         assert!(sim.validate(A, &project_command(next)).is_err());
         let mut s = sim.snapshot();
-        let rt = SimRuntime::rebuild(&s);
-        economy::settle_city_activation(r, &mut s.world_mut(&mut DeltaLog::new()), &rt, city);
+        economy::settle_city_activation(
+            r,
+            &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
+            city,
+        );
         let sim = Simulator::from_snapshot(s);
         assert!(sim.validate(A, &project_command(next)).is_ok());
     }
@@ -469,8 +476,8 @@ fn royal_society_requires_a_matching_site_an_operating_building_and_actual_build
     let (sim, home, _, unit) = royal(None, i.builder);
     for case in 0..5 {
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         match case {
             0 => w.pillage_building(home, building("gov_science")),
             1 => w.edit_unit(unit, |u| u.charges = 0),
@@ -495,9 +502,10 @@ fn royal_society_completes_immediately_with_no_new_overflow() {
     let (_, i) = stock_rules();
     let (sim, _, city, unit) = royal(None, i.builder);
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new()).edit_city(city, |c| {
-        c.queue[0].progress = c.queue[0].cost - 1;
-    });
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .edit_city(city, |c| {
+            c.queue[0].progress = c.queue[0].cost - 1;
+        });
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let report = sim.execute(A, project_command(unit)).unwrap();
     assert!(report.events.contains(&GameEvent::ProductionCompleted {

@@ -10,7 +10,7 @@ use c6_sim::{
     ResearchSelection::{self, *},
     Simulator, UnitOrder, progression,
 };
-use c6_state::DeltaLog;
+
 use c6_view::PlayerView;
 
 const A: PlayerId = PlayerId::new(0);
@@ -127,8 +127,8 @@ fn scalar_and_path_notifications_and_partial_progress() {
     let mut s = duel();
     let (r, i) = stock_rules();
     let mut state = s.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(A).unwrap().set_current_tech(Some(i.pottery));
     progression::credit_science(r, &mut w, A, 137);
     progression::credit_culture(r, &mut w, A, 149);
@@ -226,8 +226,8 @@ fn future_repeats_can_be_reselected_and_completed_successors_are_skipped() {
     let culture = civic(Exclusive, Path(vec![c.kind, c.kind]));
     assert!(s.validate(A, &research).is_err() && s.validate(A, &culture).is_err());
     let mut state = s.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let techs = w.state().technology_node(t).prereqs;
     let civics = w.state().civic_node(c).prereqs;
     let mut p = w.player_mut(A).unwrap();
@@ -241,7 +241,7 @@ fn future_repeats_can_be_reselected_and_completed_successors_are_skipped() {
     assert!(view(&s).tech_queue().eq([t.kind, t.kind]));
     assert!(view(&s).civic_queue().eq([c.kind, c.kind]));
     let mut state = s.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     progression::credit_science(r, &mut w, A, view(&s).technology_cost(t.kind).unwrap());
     progression::credit_culture(r, &mut w, A, view(&s).civic_cost(c.kind).unwrap());
     let p = w.state().players().get(A).unwrap();
@@ -294,8 +294,8 @@ fn resumed_activation_completes_each_front_once_and_keeps_successors_active() {
     sim.execute(A, civic(Append, Single(i.c_foreign_trade)))
         .unwrap();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(A).unwrap();
     p.set_science_overflow(2500);
     p.set_culture_overflow(2000);

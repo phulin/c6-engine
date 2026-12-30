@@ -1,7 +1,7 @@
 //! Opening scores and the four enacted tiers in 791528.
 use super::*;
 use crate::lifecycle::{ScoreBreakdown, live_score, victory_score};
-use c6_state::{Delta, MomentKey, delta::GovernmentEvent};
+use c6_state::{MomentKey, Report, reports::GovernmentEvent};
 
 const US: PlayerId = PlayerId::new(0);
 
@@ -46,8 +46,8 @@ fn gotm_228_government_moments_and_closing_score() {
     assert_eq!(expected.total(), 1199);
     let (r, ids) = stock_rules();
     let mut state = final_map(&d);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     // Exercise the four tier transitions in isolation on the closing map.
     // The intervening policy choices and government reviews are unknown.
     w.remember_moment(PlayerId::new(3), MomentKey::GovernmentTier(1));
@@ -171,9 +171,9 @@ fn gotm_228_government_moments_and_closing_score() {
     let events = w.take_progress().collect::<Vec<_>>();
     assert!(
         matches!(events.as_slice(),[
-        Delta::EraScoreAwarded{points:3,total:246,..},
-        Delta::ResearchBoosted{reward:c6_rules::boosts::Reward::Inspiration(k),progress_before:0,..},
-        Delta::Government{event:GovernmentEvent::GovernmentChanged(g),..}
+        Report::EraScoreAwarded{points:3,total:246,..},
+        Report::ResearchBoosted{reward:c6_rules::boosts::Reward::Inspiration(k),progress_before:0,..},
+        Report::Government{event:GovernmentEvent::GovernmentChanged(g),..}
     ] if *k==future && *g==ids.digital_democracy),
         "{events:?}"
     );
@@ -212,6 +212,6 @@ fn gotm_228_government_moments_and_closing_score() {
         );
     }
     assert_eq!(victory_score(r, &loaded, US), 1199);
-    loaded.world_mut(&mut log).set_turn(204);
+    loaded.world_mut(&mut context).set_turn(204);
     assert_eq!(victory_score(r, &loaded, US), 1213);
 }

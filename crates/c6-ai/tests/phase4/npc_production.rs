@@ -48,7 +48,7 @@ fn submitted(sim: &Simulator, actor: PlayerId) -> (Simulator, NpcDriver) {
         }
     }
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .set_turn(sim.state().turn() + 1);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),
@@ -439,7 +439,7 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
     let switch = |sim: &mut Simulator, actor| {
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .set_active_player(actor);
         *sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     };
@@ -664,11 +664,9 @@ fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() 
     let (r, i) = stock_rules();
     for (identity, should_repair) in [(CityState::Geneva, true), (CityState::Jerusalem, false)] {
         let (sim, city) = minor(|w, city| {
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 ProductionItem::District {
                     kind: i.campus,
@@ -784,8 +782,8 @@ fn disband_maintenance_uses_roster_ties_and_stops_on_a_damaged_winner() {
         let mut driver = NpcDriver::new();
         let _ = next(&sim, &mut driver);
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_turn(2);
         w.player_mut(C).unwrap().set_gold(100);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
@@ -822,8 +820,8 @@ fn new_research_triggers_upgrade_tree_after_normal_military_opportunity() {
         let mut driver = NpcDriver::new();
         let _ = next(&sim, &mut driver);
         let mut s = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         // Exercise the refit trigger after the two founding turns.
         w.set_turn(3);
         let mut p = w.player_mut(C).unwrap();
@@ -885,11 +883,10 @@ fn losing_the_reviewed_capital_does_not_skip_or_cancel_the_successor() {
     );
     sim.execute(C, command).unwrap();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.transfer_city(city, A);
-    let mut rt = SimRuntime::rebuild(w.state());
-    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let mut cold = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
@@ -961,8 +958,8 @@ fn accepted_purchase_crosses_the_maintenance_threshold_by_one_tick() {
     let boundary = (3 * 32_000 + price) * CENT / 4;
     for offset in [0, TICK] {
         let mut s = prior.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.player_mut(C).unwrap().set_gold_precise(boundary - offset);
         let archer = spawn(&mut w, C, i.archer, 12);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);

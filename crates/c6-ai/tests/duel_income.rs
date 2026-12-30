@@ -3,7 +3,7 @@ use c6_core::PlayerId;
 use c6_rules::{GreatPersonClass, Leader, stock_rules};
 use c6_sim::{Command, Simulator, economy, lifecycle, progression};
 use c6_state::{
-    DeltaLog, GameState,
+    GameState,
     income::{CENT, TICK},
 };
 use c6_view::PlayerView;
@@ -17,8 +17,8 @@ fn start() -> GameState {
         &[Leader::Trajan, Leader::QinShiHuang],
     )
     .snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let settler = *w
         .state()
         .players()
@@ -53,8 +53,8 @@ fn checkpoint_one_tick_either_side_of_both_discoveries() {
     assert_eq!(cities[0].yields().culture, 140);
     for extra in [-1, 0, 1] {
         let mut s = initial.clone();
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         let mut p = w.player_mut(QIN).unwrap();
         p.set_current_tech(Some(t));
         p.set_current_civic(Some(c));
@@ -102,8 +102,8 @@ fn checkpoint_one_tick_either_side_of_both_discoveries() {
 #[test]
 fn unused_points_and_projects_join_the_same_balances_before_rounding() {
     let mut s = start();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let class = GreatPersonClass::Scientist as usize;
     w.edit_great_people(|gp| gp.current[class] = None);
     let mut p = w.player_mut(QIN).unwrap();
@@ -130,8 +130,8 @@ fn unused_points_and_projects_join_the_same_balances_before_rounding() {
 fn forecast_samples_castles_culture_and_god_king_tax_before_theology_retires_it() {
     let (r, i) = stock_rules();
     let mut s = start();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = w.state().players().get(QIN).unwrap().capital;
     let center = w.state().cities().get(city).unwrap().plot;
     let ring = w.state().board().geometry().neighbors_raw(center);
@@ -189,8 +189,8 @@ fn forecast_samples_castles_culture_and_god_king_tax_before_theology_retires_it(
 fn forecasting_bronze_working_never_reports_a_hidden_iron_deposit() {
     let (r, i) = stock_rules();
     let mut s = start();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = w.state().players().get(QIN).unwrap().capital;
     let tile = w.state().cities().get(city).unwrap().plot;
     let mut p = w.player_mut(QIN).unwrap();

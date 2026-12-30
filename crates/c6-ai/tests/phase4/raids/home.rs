@@ -41,8 +41,8 @@ fn threatened_reporter_shelters_at_quarter_damage_before_delivery() {
         // its finish. Restoring the old order must not fortify a new team.
         for cancelled in [true, false] {
             let mut state = sim.snapshot();
-            let mut log = DeltaLog::new();
-            let mut w = state.world_mut(&mut log);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = state.world_mut(&mut context);
             let tribe = w.state().units().get(scout).unwrap().tribe.unwrap();
             w.edit_unit(scout, |u| u.movement = MovementPoints::ONE);
             if cancelled {
@@ -139,15 +139,16 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
         Some(TacticalOrder::RaidCity { .. })
     ));
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new()).transfer_city(city, B);
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
+        .transfer_city(city, B);
     let sim = resume(s.clone());
     let _ = choose(&sim, &mut ai);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(
         matches!(TacticalOrder::for_unit(&v,&[],unit),Some(TacticalOrder::DefendHome{home_plot,..}) if home_plot==plot(16))
     );
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     assert!(w.remove_camp(stock_rules().0, plot(16)));
     camp(&mut w, 16, 15);
     let sim = resume(s);
@@ -197,8 +198,8 @@ fn capture() -> (Simulator, UnitId, UnitId) {
 fn capture_guard_survives_relocation_without_rebinding_to_a_colocated_warrior() {
     let (sim, guard, charge) = capture();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.edit_unit(guard, |u| u.movement = MovementPoints::from_whole(2));
     let other = spawn(&mut w, C, stock_rules().1.warrior, 8);
     let t = w.state().units().get(guard).unwrap().tribe;
@@ -234,7 +235,7 @@ fn capture_guard_survives_relocation_without_rebinding_to_a_colocated_warrior() 
             .captor,
         guard
     );
-    s.world_mut(&mut log).transfer_unit(guard, B);
+    s.world_mut(&mut context).transfer_unit(guard, B);
     assert!(s.barbarian_captures().is_empty());
     ai.decide(&resume(s));
     assert!(ai.state().seats[C.index()].captives.is_empty());
@@ -245,9 +246,9 @@ fn capture_pair_marches_then_breaks_formation_at_camp_ring_after_restore() {
     let (sim, guard, charge) = capture();
     let mut ai = NpcDriver::new();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     for unit in [guard, charge] {
-        s.world_mut(&mut log).edit_unit(unit, |u| {
+        s.world_mut(&mut context).edit_unit(unit, |u| {
             u.movement = MovementPoints::from_whole(2);
             u.has_moved = false;
             u.acted_this_turn = false;
@@ -273,7 +274,7 @@ fn capture_pair_marches_then_breaks_formation_at_camp_ring_after_restore() {
     sim.execute(C, cmd).unwrap();
     let mut s = sim.snapshot();
     let next = s.turn() + 1;
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(next);
     w.edit_unit(charge, |u| u.movement = MovementPoints::from_whole(2));
     let mut sim = resume(s);
@@ -306,8 +307,8 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
     );
     sim.execute(C, cmd).unwrap();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     // Keep the ordinary movement batch suspended, with two new reports
     // and one newly observed attacker.
     w.edit_tribe(first_id, |t| t.report = Some(target(city)));
@@ -327,7 +328,7 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
     assert_eq!(choose(&sim, &mut restored), next);
     assert_eq!(ai.state(), restored.state());
     let mut s = sim.snapshot();
-    s.world_mut(&mut DeltaLog::new())
+    s.world_mut(&mut c6_sim::SimRuntime::setup())
         .edit_unit(second, |u| u.hp = 76);
     let mut fresh = NpcDriver::new();
     // The mover reached its camp before the two later sightings.
@@ -422,8 +423,8 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
 fn marching_pair(hp: i16, threatened: bool) -> (Simulator, UnitId, UnitId) {
     let (sim, guard, charge) = capture();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(2);
     for id in [guard, charge] {
         w.edit_unit(id, |u| {
@@ -494,8 +495,8 @@ fn lethal_contact_moves_the_capture_pair_before_healing_and_survives_restore() {
 fn a_mountain_barrier_rules_out_the_nearer_camp_for_a_stolen_worker() {
     let (sim, guard, charge) = capture();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(2);
     for id in [guard, charge] {
         w.edit_unit(id, |u| u.movement = MovementPoints::from_whole(2));
@@ -635,7 +636,7 @@ fn duel_opening_camps_raise_defenders_but_only_the_land_messenger_launches_a_rai
             assert!(state.board().is_passable_land(approach));
             assert!(state.units().iter().all(|(_, u)| u.plot != approach));
             state
-                .world_mut(&mut DeltaLog::new())
+                .world_mut(&mut c6_sim::SimRuntime::setup())
                 .move_unit(scout, approach);
             runner.sim = resume(state);
         }

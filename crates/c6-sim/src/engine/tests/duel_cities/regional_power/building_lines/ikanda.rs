@@ -4,8 +4,8 @@ fn check_city(keys: &[&str]) -> (i32, i32) {
     let (r, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut owner = w.player_mut(CHINA).unwrap();
     owner.set_leader(Some(Leader::Shaka));
     owner.set_human_difficulty(None);
@@ -34,8 +34,7 @@ fn check_city(keys: &[&str]) -> (i32, i32) {
         w.pillage_building(city, k);
         assert_eq!(income(w.state()), before);
         assert_eq!(preview(w.state()), (200, 100));
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, &mut w, &rt, city, RepairBuilding(k));
+        economy::complete_item(r, &mut w, city, RepairBuilding(k));
         assert_eq!(income(w.state()), after);
     }
     w.edit_district(site, |d| d.pillaged = true);
@@ -105,8 +104,8 @@ fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(CHINA).unwrap().set_leader(Some(Leader::Shaka));
     w.player_mut(CHINA).unwrap().set_human_difficulty(None);
     let kind = r
@@ -142,8 +141,7 @@ fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
     assert_eq!(after.gold - before.gold, 4 * 256);
     assert_eq!(after.science - before.science, 2 * 256);
     assert_eq!(after.culture - before.culture, 2 * 256);
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, &mut w, &rt, city, RepairBuilding(academy));
+    economy::complete_item(r, &mut w, city, RepairBuilding(academy));
     assert_eq!(income(w.state()), before);
     policy(&mut w, "third_alternative");
     assert_eq!(preview(w.state()), (0, -200, 0));

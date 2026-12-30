@@ -19,9 +19,10 @@ pub(super) fn policy_percent(
     role: DistrictRole,
     raw: Yields,
 ) -> i32 {
-    ctx.adjacency = adjacency_value(role, raw);
+    ctx.city.adjacency = adjacency_value(role, raw);
     let erased = ctx
         .city
+        .id
         .and_then(|id| s.cities().get(id))
         .and_then(|c| c.erased_building_percent.iter().find(|(k, _)| *k == role))
         .map_or(0, |&(_, n)| n);
@@ -143,6 +144,7 @@ fn base(
 ) -> Yields {
     let mut base = ctx
         .city
+        .id
         .and_then(|id| s.cities().get(id))
         .map_or(b.yields, |city| intrinsic(r, s, city, b));
     for m in &b.modifiers {
@@ -269,7 +271,7 @@ fn project_building(
         }
     }
     if let Some(d) = district {
-        ctx.plot = Some(d.plot);
+        ctx.plot.id = Some(d.plot);
         let (raw, adj) = if d.pillaged {
             (Yields::ZERO, Yields::ZERO)
         } else {

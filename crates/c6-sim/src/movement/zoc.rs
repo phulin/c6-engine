@@ -153,8 +153,7 @@ fn at_layer(
         }
         if rt.units_at(n).filter_map(|id| s.units().get(id)).any(|u| {
             let def = r.unit(u.kind);
-            // Placement updates the first ring before IsInZOC runs. At
-            // this point the published mask still covers the departure.
+            // Planning checks the prospective first ring before placement.
             let detected = || {
                 s.players()
                     .get(actor)
@@ -185,38 +184,26 @@ fn at_layer(
 /// formation pinned. Ordinary sight losses do not release a lock.
 pub(crate) fn release_after_removal(
     r: &CompiledRules,
-    w: &mut c6_state::WorldMut<'_>,
-    rt: &SimRuntime,
+    w: &mut crate::WorldMut,
+    kind: c6_core::UnitKind,
+    plot: PlotId,
 ) {
-    let count = w.pending_changes().pending_sight().len();
-    for i in 0..count {
-        let log = w.pending_changes();
-        let c6_state::Delta::UnitRemoved {
-            id, owner, plot, ..
-        } = log.pending_sight()[i]
-        else {
+    let layer = r.unit(kind).layer_mask();
+    for p in w.state().board().geometry().neighbors_raw(plot) {
+        if p.is_none() {
             continue;
-        };
-        let Some((kind, _)) = log.departed_sight(id, owner) else {
-            continue;
-        };
-        let layer = r.unit(kind).layer_mask();
-        for p in w.state().board().geometry().neighbors_raw(plot) {
-            if p.is_none() {
+        }
+        for other in w.systems().units_at(p).collect::<Vec<_>>() {
+            let s = w.state();
+            let Some(u) = s.units().get(other) else {
                 continue;
-            }
-            for other in rt.units_at(p) {
-                let s = w.state();
-                let Some(u) = s.units().get(other) else {
-                    continue;
-                };
-                if u.moved_into_zoc
-                    && u.plot == p
-                    && r.unit(u.kind).layer_mask() == layer
-                    && !super::is_in_enemy_zoc(r, s, rt, other, p, u.embarked)
-                {
-                    w.edit_unit(other, |u| u.moved_into_zoc = false);
-                }
+            };
+            if u.moved_into_zoc
+                && u.plot == p
+                && r.unit(u.kind).layer_mask() == layer
+                && !super::is_in_enemy_zoc(r, s, w.systems(), other, p, u.embarked)
+            {
+                w.edit_unit(other, |u| u.moved_into_zoc = false);
             }
         }
     }

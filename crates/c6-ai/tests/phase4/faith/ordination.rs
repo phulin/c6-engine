@@ -97,16 +97,15 @@ fn prerequisite_damage_center_fallback_and_repairs_are_independent() {
             }
         }
         let mut s = before;
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
-        let rt = SimRuntime::rebuild(w.state());
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         if district {
             let d = w.state().board().district(SITE).unwrap();
-            economy::complete_item(r, &mut w, &rt, city, ProductionItem::RepairDistrict(d));
+            economy::complete_item(r, &mut w, city, ProductionItem::RepairDistrict(d));
         }
         for (k, damaged) in [(i.shrine, shrine), (i.temple, temple)] {
             if damaged {
-                economy::complete_item(r, &mut w, &rt, city, ProductionItem::RepairBuilding(k));
+                economy::complete_item(r, &mut w, city, ProductionItem::RepairBuilding(k));
             }
         }
         w.player_mut(A).unwrap().set_launched_inquisition(true);
@@ -307,11 +306,9 @@ fn religious_unity_updates_rewards_and_future_ordination_without_redrawing_exist
                     enhancer: None,
                     worship: None,
                 });
-                let rt = SimRuntime::rebuild(w.state());
                 economy::complete_item(
                     r,
                     w,
-                    &rt,
                     home,
                     ProductionItem::District {
                         kind: i.holy_site,

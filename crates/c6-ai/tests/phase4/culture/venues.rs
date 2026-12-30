@@ -206,8 +206,8 @@ fn transferred_park_preserves_founder_dedication_and_sums_signed_appeal_before_s
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     let plots = s.parks()[0].plots;
     assert_eq!(s.parks()[0].founder, B);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_feature(plots[1], Feature::Marsh);
     w.set_feature(plots[2], Feature::Marsh);
     // The two northern/southern end tiles now contribute -2 each.

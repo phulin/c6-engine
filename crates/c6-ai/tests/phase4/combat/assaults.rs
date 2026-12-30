@@ -24,12 +24,10 @@ fn embrasure_restores_each_site_and_preserves_unspent_shots_across_reload() {
         found(w, B, 15);
         w.set_war(A, B, true);
         victor(w, city);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, city, Building(i.ancient_walls));
+        economy::complete_item(r, w, city, Building(i.ancient_walls));
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             District {
                 kind: i.encampment,
@@ -62,11 +60,11 @@ fn embrasure_restores_each_site_and_preserves_unspent_shots_across_reload() {
         assert!(sim.validate(A, shot).is_err());
     }
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
-    economy::complete_item(r, &mut w, sim.runtime(), city, Building(i.medieval_walls));
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    economy::complete_item(r, &mut w, city, Building(i.medieval_walls));
     assert_eq!(w.state().cities().get(city).unwrap().strikes_remaining, 0);
-    economy::settle_city_activation(r, &mut w, sim.runtime(), city);
+    economy::settle_city_activation(r, &mut w, city);
     assert_eq!(s.cities().get(city).unwrap().strikes_remaining, 2);
     assert_eq!(s.districts().get(fort).unwrap().strikes_remaining, 2);
 }
@@ -78,18 +76,16 @@ fn walls_activate_only_the_center_until_an_existing_encampment_restores() {
         let city = found(w, A, 5);
         found(w, B, 15);
         w.set_war(A, B, true);
-        let rt = SimRuntime::rebuild(w.state());
         economy::complete_item(
             r,
             w,
-            &rt,
             city,
             District {
                 kind: i.encampment,
                 plot: plot(6),
             },
         );
-        economy::complete_item(r, w, &rt, city, Building(i.ancient_walls));
+        economy::complete_item(r, w, city, Building(i.ancient_walls));
         let fort = w.state().board().district(plot(6)).unwrap();
         (city, fort, spawn(w, B, i.warrior, 7))
     });
@@ -97,12 +93,7 @@ fn walls_activate_only_the_center_until_an_existing_encampment_restores() {
     assert!(v.forecast_strike(Site::City(city), target).is_some());
     assert!(v.forecast_strike(Site::District(fort), target).is_none());
     let mut s = sim.snapshot();
-    economy::settle_city_activation(
-        r,
-        &mut s.world_mut(&mut DeltaLog::new()),
-        sim.runtime(),
-        city,
-    );
+    economy::settle_city_activation(r, &mut s.world_mut(&mut c6_sim::SimRuntime::setup()), city);
     assert_eq!(s.districts().get(fort).unwrap().strikes_remaining, 1);
 }
 
@@ -114,12 +105,10 @@ fn strikes_select_the_strongest_visible_defender_and_cannot_shoot_through_a_fort
             let city = found(w, A, 5);
             let enemy = found(w, B, 9);
             w.set_war(A, B, true);
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, w, &rt, city, Building(i.ancient_walls));
+            economy::complete_item(r, w, city, Building(i.ancient_walls));
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 District {
                     kind: i.encampment,
@@ -131,7 +120,6 @@ fn strikes_select_the_strongest_visible_defender_and_cannot_shoot_through_a_fort
                 economy::complete_item(
                     r,
                     w,
-                    &rt,
                     enemy,
                     District {
                         kind: i.encampment,
@@ -171,8 +159,7 @@ fn commander_uses_defending_hex_and_embrasure_grants_one_promotion() {
         found(w, B, 15);
         w.set_war(A, B, true);
         victor(w, city);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(r, w, &rt, city, Train(i.warrior));
+        economy::complete_item(r, w, city, Train(i.warrior));
         let a = w.state().players().get(A).unwrap().units[0];
         (city, a, spawn(w, B, i.warrior, 6))
     });
@@ -259,12 +246,10 @@ fn garrison_commander_protects_the_arrival_hex_from_both_batteries() {
                 gov.sites.push((Victor, home, Victor.turns_to_establish()));
             });
             w.claim_plot_for_city(home, plot(7));
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, w, &rt, city, Building(i.ancient_walls));
+            economy::complete_item(r, w, city, Building(i.ancient_walls));
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 District {
                     kind: i.encampment,

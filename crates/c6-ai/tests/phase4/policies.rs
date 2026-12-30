@@ -314,9 +314,9 @@ fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
     let housing = economy::city_housing(r, sim.state(), city);
     let amenities = economy::city_net_amenities(r, sim.state(), city);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     for turn in 1..=3 {
-        state.world_mut(&mut log).advance_governors(A);
+        state.world_mut(&mut context).advance_governors(A);
         let active = i32::from(turn == 3);
         assert_eq!(economy::city_housing(r, &state, city), housing + 2 * active);
         assert_eq!(
@@ -341,11 +341,9 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
         let (mut sim, (city, apostle, rel, other)) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
             let rival = found(w, B, 18);
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 city,
                 c6_state::ProductionItem::District {
                     kind: ids.holy_site,
@@ -419,7 +417,7 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
         assert!(sim.validate(A, &purge).is_err());
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_unit(inquisitor, |u| u.movement = u.movement_start);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         sim.execute(A, purge).unwrap();
@@ -528,8 +526,7 @@ fn hallyu_expands_new_rock_band_choices_without_rerolling_existing_offers() {
         let two = found(w, A, 9);
         found(w, B, 18);
         for city in [one, two] {
-            let rt = SimRuntime::rebuild(w.state());
-            economy::complete_item(r, w, &rt, city, c6_state::ProductionItem::Unit(band));
+            economy::complete_item(r, w, city, c6_state::ProductionItem::Unit(band));
             slot(w, &["future_victory_culture"]);
         }
     });
@@ -594,11 +591,9 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             w.player_mut(A)
                 .unwrap()
                 .insert_civic(band.prereq_civic.unwrap());
-            let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
                 r,
                 w,
-                &rt,
                 venue,
                 c6_state::ProductionItem::District {
                     kind: ids.campus,
@@ -608,7 +603,6 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             economy::complete_item(
                 r,
                 w,
-                &SimRuntime::rebuild(w.state()),
                 venue,
                 c6_state::ProductionItem::Building(ids.university),
             );
@@ -728,8 +722,8 @@ fn dark_age_cards_follow_inclusive_world_era_windows() {
     ] {
         for age in [Age::Normal, Age::Dark, Age::Golden, Age::Heroic] {
             let mut s = sim.snapshot();
-            let mut log = DeltaLog::new();
-            let mut w = s.world_mut(&mut log);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = s.world_mut(&mut context);
             w.set_world_era(era);
             w.edit_age(A, |p| p.age = age);
             let sim = Simulator::from_snapshot(s);

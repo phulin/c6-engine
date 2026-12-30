@@ -19,7 +19,7 @@ fn activate(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<GameEvent>
         ROME
     };
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut crate::SimRuntime::setup())
         .set_active_player(previous);
     let mut sim = loaded(&state);
     if previous == ROME {
@@ -56,8 +56,8 @@ fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
     for actor in [ROME, CHINA] {
         let mut state = duel();
         let city = capital(&state, actor);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_active_player(actor);
         w.player_mut(actor).unwrap().set_governor_titles(2);
         w.assign_governor(actor, Pingala, city);
@@ -67,11 +67,11 @@ fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
         let mut sim = loaded(w.state());
         sim.execute(actor, assign(Victor, city)).unwrap();
         let mut state = sim.snapshot();
-        state.world_mut(&mut log).advance_governors(actor);
+        state.world_mut(&mut context).advance_governors(actor);
         let mut sim = loaded(&state);
         sim.execute(actor, assign(Pingala, city)).unwrap();
         let mut state = sim.snapshot();
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         let mut p = w.player_mut(actor).unwrap();
         assert!(!p.is_established(Pingala));
         assert_eq!(p.governor_titles, 0);
@@ -83,7 +83,7 @@ fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
         let income = |s: &GameState| economy::treasury::budget(r, ids, s, actor, |_, _| {}).total;
         let before = income(&state);
         let mut established = state.clone();
-        established.world_mut(&mut log).advance_governors(actor);
+        established.world_mut(&mut context).advance_governors(actor);
         let after = income(&established);
         assert!(after.science > before.science && after.culture > before.culture);
         let border = economy::opening_yields(
@@ -111,8 +111,8 @@ fn amani_establishes_after_research_and_before_luxury_sensitive_production() {
     let minor = PlayerId::new(3);
     for actor in [ROME, CHINA] {
         let mut state = duel();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_active_player(actor);
         let home = capital(w.state(), actor);
         let city = capital(w.state(), minor);
@@ -136,7 +136,7 @@ fn amani_establishes_after_research_and_before_luxury_sensitive_production() {
         .unwrap();
         let mut state = sim.snapshot();
         for _ in 1..Amani.turns_to_establish() {
-            state.world_mut(&mut log).advance_governors(actor);
+            state.world_mut(&mut context).advance_governors(actor);
         }
         assert_eq!(state.effective_envoys(actor, minor), 1);
         assert!(
@@ -185,8 +185,8 @@ fn amani_establishes_after_research_and_before_luxury_sensitive_production() {
 fn off_map_return_precedes_production_and_sabotage_follows_it() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_active_player(CHINA);
     let home = capital(w.state(), CHINA);
     let target = capital(w.state(), ROME);
@@ -210,11 +210,9 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
         .neighborhood(center, 1)
         .find(|&p| b.is_passable_land(p) && b.district(p).is_none())
         .unwrap();
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         target,
         ProductionItem::District {
             kind: ids.industrial_zone,
@@ -235,7 +233,7 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
     };
     let mut state = sim.snapshot();
     let arrival = due(&state, 0);
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_turn(arrival);
     spies::settle(r, ids, &mut w, CHINA, &mut vec![]);
     let mut sim = loaded(w.state());
@@ -250,7 +248,7 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
     .unwrap();
     let mut state = sim.snapshot();
     let turn = due(&state, 0).max(due(&state, 1));
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_turn(turn);
     w.add_spy_sources(CHINA, ROME, target, turn);
     w.edit_city(home, |c| c.queue[0].progress = c.queue[0].cost - 1);
@@ -300,8 +298,8 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
 fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = contact(&mut w, CHINA);
     recruit(&mut w, ROME);
     let c = w.state().cities().get(city).unwrap();
@@ -310,11 +308,9 @@ fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls()
         .iter()
         .find(|&&p| p != c.plot && w.state().board().is_passable_land(p))
         .unwrap();
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: ids.campus,
@@ -341,7 +337,7 @@ fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls()
         t.era,
         state.world_era(),
     )) * CENT;
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_turn(turn - 1);
     w.player_mut(ROME)
         .unwrap()
@@ -384,8 +380,8 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
     for actor in [ROME, CHINA] {
         let mut state = duel();
         let city = capital(&state, actor);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_active_player(actor);
         w.player_mut(actor).unwrap().set_governor_titles(2);
         w.appoint_governor(actor, Victor);
@@ -400,7 +396,7 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
         }));
         sim.execute(actor, order).unwrap();
         let mut state = sim.snapshot();
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         if actor == CHINA {
             w.player_mut(ROME).unwrap().set_current_tech(None);
             w.edit_city(capital(w.state(), ROME), |c| c.queue.clear());
@@ -435,8 +431,8 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
 fn interception_rewards_the_first_local_guard_after_both_spies_return() {
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let city = contact(&mut w, CHINA);
     recruit(&mut w, ROME);
     recruit(&mut w, CHINA);
@@ -450,11 +446,9 @@ fn interception_rewards_the_first_local_guard_after_both_spies_return() {
             b.is_passable_land(p) && b.district(p).is_none() && b.natural_wonder(p).is_none()
         })
         .unwrap();
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: ids.campus,
@@ -466,13 +460,13 @@ fn interception_rewards_the_first_local_guard_after_both_spies_return() {
     sim.execute(ROME, dispatch(0, city)).unwrap();
     let (arrived, _) = resolve(sim.state(), end(sim.state(), 0), 0);
     let mut state = arrived.snapshot();
-    state.world_mut(&mut log).set_active_player(CHINA);
+    state.world_mut(&mut context).set_active_player(CHINA);
     let mut sim = loaded(&state);
     for id in [1, 0] {
         sim.execute(CHINA, dispatch(id, city)).unwrap();
     }
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_turn(20);
     spies::settle(r, ids, &mut w, CHINA, &mut vec![]);
     let mut sim = loaded(w.state());
@@ -480,7 +474,7 @@ fn interception_rewards_the_first_local_guard_after_both_spies_return() {
     sim.execute(CHINA, operate(1, Mission::GuardDistrict(campus)))
         .unwrap();
     let mut state = sim.snapshot();
-    state.world_mut(&mut log).set_active_player(ROME);
+    state.world_mut(&mut context).set_active_player(ROME);
     let mut sim = loaded(&state);
     sim.execute(ROME, operate(0, Mission::FomentUnrest))
         .unwrap();
@@ -506,8 +500,8 @@ fn live_unit_cursor_skips_earlier_replacements_and_visits_later_transfers() {
     let (r, ids) = stock_rules();
     for (actor, other) in [(ROME, CHINA), (CHINA, ROME)] {
         let mut state = duel();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let plot = w
             .state()
             .cities()
@@ -565,8 +559,8 @@ fn hold_expires_at_round_end_even_without_healing_except_for_fortified_ai() {
     use c6_state::StandingOrder;
     let (r, ids) = stock_rules();
     let mut state = duel();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(ROME).unwrap().set_human_difficulty(None);
     let home = capital(w.state(), ROME);
     let center = w.state().cities().get(home).unwrap().plot;
@@ -615,15 +609,13 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     let mut state = duel();
     let city = capital(&state, ROME);
     let plot = PlotId::new(784);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     coast::claim(r, &mut w, city, plot);
     w.player_mut(ROME).unwrap().insert_tech(i.writing);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.campus,
@@ -636,7 +628,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     sim.execute(ROME, operate(0, Mission::GuardDistrict(district)))
         .unwrap();
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.edit_spies(ROME, |agents| agents[0].as_mut().unwrap().damage = 40);
     let sentry = spawn_unit(r, &mut w, ROME, i.warrior, plot, None);
     w.edit_unit(sentry, |u| {
@@ -676,7 +668,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     assert_eq!(spy.damage, 25);
     assert_eq!(spies::post_plot(r, state, spy.station.unwrap()), Some(plot));
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     let zone = w.state().board().lowland(plot).unwrap();
     coast::apply(r, &mut w, zone.flood_phase());
     assert!(w.state().districts().get(district).unwrap().pillaged);
@@ -700,8 +692,8 @@ fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
     let (r, i) = stock_rules();
     let mut state = duel();
     let city = capital(&state, CHINA);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let center = w.state().cities().get(city).unwrap().plot;
     let mine = w
         .state()
@@ -751,7 +743,7 @@ fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
     assert_eq!(amount(sim.state()), 4);
     sim.execute(CHINA, assign(Victor, city)).unwrap();
     let mut s = loaded(sim.state()).snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_improvement_pillaged(mine, true);
     assert_eq!(amount(w.state()), 3);
     w.neutralize_governor(CHINA, city, 7);

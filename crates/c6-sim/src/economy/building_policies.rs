@@ -1,9 +1,9 @@
 //! CityHasHighAdjacencyDistrict listens to district construction and
 //! destruction in its subject city. Plot changes and SetPillaged alone
 //! change the district yield, but leave the attached requirement alone.
+use crate::WorldMut;
 use c6_core::{CityId, PlayerId, PlotId, PolicyKind};
 use c6_rules::{Channel, CompiledRules, DistrictRole, Predicate};
-use c6_state::WorldMut;
 
 fn role(r: &CompiledRules, card: PolicyKind) -> Option<DistrictRole> {
     r.policy(card).modifiers.iter().find_map(|m| {
@@ -80,7 +80,7 @@ pub(crate) fn transfer(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
                 .find(|d| r.district(d.kind).role == role)
         {
             let mut ctx = crate::modifiers::EvalContext::for_city(c.owner, city);
-            ctx.plot = Some(d.plot);
+            ctx.plot.id = Some(d.plot);
             let n = crate::modifiers::sum_i32(
                 r,
                 s,

@@ -172,7 +172,7 @@ fn saved_district_appeal() {
                     if name == &focus {
                         deferred.push(item);
                     } else {
-                        complete_item(r, w, &SimRuntime::rebuild(w.state()), city, item);
+                        complete_item(r, w, city, item);
                     }
                 }
             }
@@ -194,7 +194,7 @@ fn saved_district_appeal() {
             }
             let control = appeal(r, w.state(), target);
             for item in deferred {
-                complete_item(r, w, &SimRuntime::rebuild(w.state()), city, item);
+                complete_item(r, w, city, item);
             }
             let model = appeal(r, w.state(), target);
             w.player_mut(A)

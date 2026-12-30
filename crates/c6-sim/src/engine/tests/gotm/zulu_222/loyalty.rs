@@ -19,8 +19,8 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
     let a = PlayerId::new(0);
     let b = PlayerId::new(4);
     let mut s = load_map(&pair, "end", Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_turn(211);
     w.player_mut(a)
         .unwrap()
@@ -117,7 +117,6 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
                 _ => 100 * 256,
             });
         });
-        let rt = SimRuntime::rebuild(w.state());
         let mut output =
             economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), city);
         output.food_q8 = i64::from(num(&history["Food"]["211"])) * 256;
@@ -127,7 +126,7 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
             pressure,
             "{q}"
         );
-        assert!(settle(r, &mut w, &rt, city, output).is_none());
+        assert!(settle(r, &mut w, city, output).is_none());
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(
             c.identity.last_change_q8 as i64,
@@ -247,8 +246,8 @@ fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
     let (r, i) = stock_rules();
     let a = PlayerId::new(0);
     let mut s = opening(&pair, Leader::Shaka);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let city = found(&mut w, 0, 2602);
     let center = PlotId::new(2602);
     let fort = PlotId::new(2530);
@@ -275,11 +274,9 @@ fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
     assert_eq!(tank["rank"], 2);
     let kind = r.units.iter().find(|u| tank["kind"] == u.key).unwrap().kind;
     let ikanda = r.districts.iter().find(|d| d.key == "ikanda").unwrap().kind;
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: ikanda,
@@ -302,11 +299,9 @@ fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
         (guard, 2530, 0),
     ] {
         sim.state
-            .world_mut(&mut sim.deltas)
+            .world_mut(&mut sim.runtime)
             .move_unit(unit, PlotId::new(q));
-        sim.resolve_arrivals();
-        sim.runtime
-            .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
+
         sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
         assert_eq!(rate(&sim), initial + extra * 256, "{unit:?} at {q}");
         let saved = serde_json::to_vec(sim.state()).unwrap();
@@ -324,8 +319,8 @@ fn gotm_222_center_and_improvement_resource_events_rank_at_different_populations
     // Limit the pool and vary the extractor layout to isolate timing.
     for (q, after_resort, expected) in [(1543, false, 0), (2180, false, 1), (2180, true, 0)] {
         let mut s = load_map(&pair, "end", Leader::Shaka);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         for center in [1578, 1510, 1798, 2026] {
             let id = found(&mut w, 0, center);
             let bonus = economy::city_amenities(r, w.state(), id).net() + 1;

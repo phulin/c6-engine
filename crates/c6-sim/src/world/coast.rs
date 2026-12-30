@@ -1,9 +1,10 @@
 //! Expansion 2 FeatureGenerator and CoastalLowlands map passes.
 use super::rank;
+use crate::WorldMut;
 use c6_core::{EntityId, PlotId};
 use c6_rules::{Feature, Terrain};
 use c6_state::{
-    Board, WorldMut,
+    Board,
     climate::{ICE_LOSS_PERCENT, Lowland},
 };
 
@@ -132,12 +133,12 @@ pub(super) fn mark_lowlands(w: &mut WorldMut<'_>) {
 mod tests {
     use super::*;
     use crate::{MapProfile, MatchConfig, world::generate_game};
-    use c6_state::{DeltaLog, GameState};
+    use c6_state::GameState;
     #[test]
     fn coastal_eligibility_prioritizes_marsh_and_excludes_hazards() {
         let mut state = GameState::new(1, 1, 500, Board::new(5, 5, false, Terrain::Grassland), 0);
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         let p = PlotId::new(12);
         w.set_terrain(PlotId::new(13), Terrain::Coast, false);
         assert_eq!(score(w.state().board(), p), Some(550));

@@ -1,7 +1,8 @@
 //! Seat 1 construction and exploration milestones.
 use super::*;
+use crate::WorldMut;
 use crate::world::spawn_unit;
-use c6_state::{MomentKey, WorldMut};
+use c6_state::MomentKey;
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
@@ -12,8 +13,8 @@ fn gotm_226_babylon_satellite_meets_korea_then_egypt() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [owner, korea, egypt] = [1, 5, 3].map(PlayerId::new);
     crate::traits::initialize(r, &mut w, owner, r.leader(Some(Leader::Hammurabi)).unwrap());
     let mut found = |seat: u32, site: u32| {
@@ -55,11 +56,9 @@ fn gotm_226_babylon_satellite_meets_korea_then_egypt() {
     };
     let [a, b, c] = scores(&w);
     w.set_turn(229);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         capital,
         ProductionItem::Project(i.earth_satellite),
     );
@@ -74,7 +73,7 @@ fn gotm_226_babylon_satellite_meets_korea_then_egypt() {
 fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
     use c6_core::{MovementPoints, RouteTier, StockRng};
     use c6_rules::Era;
-    use c6_state::{Delta, delta::ResearchCompletion};
+    use c6_state::{Report, reports::ResearchCompletion};
 
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
@@ -82,8 +81,8 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let owner = PlayerId::new(1);
     crate::traits::initialize(r, &mut w, owner, r.leader(Some(Leader::Hammurabi)).unwrap());
     let mut found = |site: u32| {
@@ -122,23 +121,16 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
     let score = |s: &GameState| s.players().get(owner).unwrap().ages.era_score;
     let before = score(w.state());
     w.take_progress().count();
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(
-        r,
-        &mut w,
-        &rt,
-        capital,
-        ProductionItem::Wonder { kind, plot },
-    );
+    economy::complete_item(r, &mut w, capital, ProductionItem::Wonder { kind, plot });
     let events: Vec<_> = w
         .take_progress()
         .filter_map(|d| match d {
-            Delta::ResearchCompleted(ResearchCompletion::Technology { player, tech })
+            Report::ResearchCompleted(ResearchCompletion::Technology { player, tech })
                 if player == owner =>
             {
                 Some((Some(r.tech(tech).collection_index), 0))
             }
-            Delta::EraScoreAwarded { player, points, .. } if player == owner => {
+            Report::EraScoreAwarded { player, points, .. } if player == owner => {
                 Some((None, points))
             }
             _ => None,
@@ -195,7 +187,7 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
 fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     use c6_core::{MovementPoints, RouteTier};
     use c6_rules::Era;
-    use c6_state::Delta;
+    use c6_state::Report;
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
@@ -210,8 +202,8 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     assert_eq!(entity["WondersConstructed"]["216"], 1);
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let owner = PlayerId::new(1);
     crate::traits::initialize(r, &mut w, owner, r.leader(Some(Leader::Hammurabi)).unwrap());
     let [center, coast, plot, extension] = [1858, 1771, 1772, 1773].map(PlotId::new);
@@ -239,14 +231,16 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     // wins first and reserves 1857 instead of the recorded Canal.
     let aqueduct = PlotId::new(1857);
     let mut empty = w.state().clone();
-    order(&mut empty.world_mut(&mut DeltaLog::new()), city, item);
+    order(
+        &mut empty.world_mut(&mut crate::SimRuntime::setup()),
+        city,
+        item,
+    );
     assert!(empty.board().district(aqueduct).is_some());
     assert!(empty.board().district(extension).is_none());
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.aqueduct,
@@ -275,13 +269,13 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     w.set_turn(215);
     w.take_progress().count();
     assert_eq!(
-        economy::credit_production(r, &mut w, &rt, city, 92000),
+        economy::credit_production(r, &mut w, city, 92000),
         Some(item)
     );
     let scores: Vec<_> = w
         .take_progress()
         .filter_map(|delta| match delta {
-            Delta::EraScoreAwarded { player, points, .. } if player == owner => Some(points),
+            Report::EraScoreAwarded { player, points, .. } if player == owner => Some(points),
             _ => None,
         })
         .collect();
@@ -378,8 +372,8 @@ fn mali_coast() -> (Value, GameState, c6_core::CityId, c6_core::CityId) {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let mut found = |site| {
         let p = PlotId::new(site);
@@ -400,14 +394,7 @@ fn mali_coast() -> (Value, GameState, c6_core::CityId, c6_core::CityId) {
             w.claim_plot_for_city(city, plot);
         }
         w.set_feature(plot, Feature::None);
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(
-            r,
-            &mut w,
-            &rt,
-            city,
-            ProductionItem::District { kind, plot },
-        );
+        economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
     }
     let wonder = |n| {
         r.wonders
@@ -426,8 +413,8 @@ fn gotm_226_mali_resort_gold_and_tourism_before_and_after_eiffel() {
     use crate::progression::{culture, parks};
     let (pair, mut state, capital, city) = mali_coast();
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let resort = r.improvements.iter().find(|d| d.seaside_resort).unwrap();
     let sites = [2875, 2707].map(PlotId::new);
@@ -493,8 +480,8 @@ fn gotm_226_mali_coast_location_totals() {
     use c6_rules::Era;
     let (_, mut state, capital, city) = mali_coast();
     let (r, _) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let actor = PlayerId::new(0);
     let resort = r.improvements.iter().find(|d| d.seaside_resort).unwrap();
     let environmentalism = r
@@ -565,8 +552,8 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
         .unwrap();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let actor = PlayerId::new(1);
     crate::traits::initialize(r, &mut w, actor, r.leader(Some(Leader::Hammurabi)).unwrap());
     let mut found = |q| {
@@ -634,14 +621,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
         let plot = PlotId::new(q);
         w.transfer_territory(host, plot);
         let kind = r.districts.iter().find(|d| d.key == key).unwrap().kind;
-        let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(
-            r,
-            &mut w,
-            &rt,
-            host,
-            ProductionItem::District { kind, plot },
-        );
+        economy::complete_item(r, &mut w, host, ProductionItem::District { kind, plot });
     }
     for (host, q, index) in [(games, 1779, 55), (city, 1772, 126)] {
         let plot = PlotId::new(q);
@@ -736,14 +716,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
                 let kind = r.building(building(99)).district;
                 let plot = PlotId::new(1771);
                 w.transfer_territory(city, plot);
-                let rt = SimRuntime::rebuild(w.state());
-                economy::complete_item(
-                    r,
-                    &mut w,
-                    &rt,
-                    city,
-                    ProductionItem::District { kind, plot },
-                );
+                economy::complete_item(r, &mut w, city, ProductionItem::District { kind, plot });
                 assert!(
                     w.state()
                         .cities()
@@ -831,10 +804,9 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
                 229 => (Some(bank), 1600),
                 _ => (None, 0),
             };
-            let rt = SimRuntime::rebuild(w.state());
             let gain = economy::city_yields(r, w.state(), city).production;
             assert_eq!(
-                economy::credit_production(r, &mut w, &rt, city, gain),
+                economy::credit_production(r, &mut w, city, gain),
                 expected,
                 "T{turn}"
             );

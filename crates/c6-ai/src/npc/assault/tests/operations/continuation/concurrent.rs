@@ -208,8 +208,7 @@ fn levy_replaces_both_rosters_and_only_returned_ids_can_march_again() {
             w.set_active_player(QIN);
             w.add_envoys(QIN, actor, 5);
             w.player_mut(QIN).unwrap().set_gold(500_000);
-            let mut rt = c6_sim::SimRuntime::rebuild(w.state());
-            c6_sim::visibility::refresh_all(sim.rules(), w, &mut rt);
+            c6_sim::visibility::refresh_all(sim.rules(), w);
         });
         sim.execute(
             QIN,
@@ -221,8 +220,7 @@ fn levy_replaces_both_rosters_and_only_returned_ids_can_march_again() {
             w.set_turn(sim.state().turn() + 31);
             c6_sim::diplomacy::levy::settle(w);
             w.set_active_player(actor);
-            let mut rt = c6_sim::SimRuntime::rebuild(w.state());
-            c6_sim::visibility::refresh_all(sim.rules(), w, &mut rt);
+            c6_sim::visibility::refresh_all(sim.rules(), w);
         });
         let units = &returned.state().players().get(actor).unwrap().units;
         assert!(
@@ -416,8 +414,7 @@ fn attack_pass_revalidates_after_a_visible_march_to_a_second_objective() {
             .unwrap();
         let mut sim = edit(&sim, |w| {
             w.move_unit(fighter, approach);
-            let mut rt = c6_sim::SimRuntime::rebuild(w.state());
-            c6_sim::visibility::refresh_all(sim.rules(), w, &mut rt);
+            c6_sim::visibility::refresh_all(sim.rules(), w);
         });
         let mut attacked = false;
         for _ in 0..125 {

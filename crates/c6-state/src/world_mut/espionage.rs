@@ -1,9 +1,9 @@
 //! Spy roster changes and displacement on changes of sovereignty.
-use super::{Delta, WorldMut};
+use super::WorldMut;
 use crate::espionage::{Mission, MissionRecord, NoticeKind, Outcome, Spy, SpyNotice, Station};
 use c6_core::{CityId, PlayerId, PlotId};
 
-impl WorldMut<'_> {
+impl<S: crate::WorldSystems> WorldMut<'_, S> {
     pub fn spy_notice(&mut self, player: PlayerId, city: CityId, kind: NoticeKind) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.espionage.notices.push(SpyNotice {
@@ -11,7 +11,6 @@ impl WorldMut<'_> {
                 city,
                 kind,
             });
-            self.deltas.push(Delta::EspionageChanged { player });
         }
     }
 
@@ -20,7 +19,6 @@ impl WorldMut<'_> {
             return;
         };
         p.espionage.missions.push(record);
-        self.deltas.push(Delta::EspionageChanged { player });
     }
 
     pub fn record_spy_escape(
@@ -52,7 +50,6 @@ impl WorldMut<'_> {
         }) {
             record.escape = Some(outcome);
             record.level = record.level.max(level);
-            self.deltas.push(Delta::EspionageChanged { player });
         }
     }
 
@@ -71,7 +68,7 @@ impl WorldMut<'_> {
             return;
         }
         let reports = &mut p.espionage.armies;
-        let mut changed = activation && !reports.is_empty();
+        let changed = activation && !reports.is_empty();
         if changed {
             reports.retain_mut(|report| {
                 if report.age >= 21 {
@@ -88,7 +85,6 @@ impl WorldMut<'_> {
             let key = (unit, u.owner, u.kind);
             match reports.binary_search_by_key(&key, |r| (r.unit, r.owner, r.kind)) {
                 Ok(i) => {
-                    changed |= reports[i].age != 0 || reports[i].plot != u.plot;
                     reports[i].plot = u.plot;
                     reports[i].age = 0;
                 }
@@ -103,12 +99,8 @@ impl WorldMut<'_> {
                             age: 0,
                         },
                     );
-                    changed = true;
                 }
             }
-        }
-        if changed {
-            self.deltas.push(Delta::ArmyReportsChanged { player });
         }
     }
 
@@ -146,7 +138,6 @@ impl WorldMut<'_> {
             Ok(i) => items[i] = event,
             Err(i) => items.insert(i, event),
         }
-        self.deltas.push(Delta::ArmyReportsChanged { player });
     }
 
     pub fn clear_contacts(&mut self, player: PlayerId) {
@@ -154,21 +145,15 @@ impl WorldMut<'_> {
             && !p.espionage.contacts.is_empty()
         {
             p.espionage.contacts.clear();
-            self.deltas.push(Delta::ArmyReportsChanged { player });
         }
     }
 
     pub fn forget_army(&mut self, defeated: PlayerId) {
         for (player, p) in self.state.players.iter_mut() {
             let reports = &mut p.espionage.armies;
-            let old = reports.len();
             reports.retain(|r| r.owner != defeated && player != defeated);
             let contacts = &mut p.espionage.contacts;
-            let before = contacts.len();
             contacts.retain(|r| r.owner != defeated && player != defeated);
-            if old != reports.len() || before != contacts.len() {
-                self.deltas.push(Delta::ArmyReportsChanged { player });
-            }
         }
     }
 
@@ -178,7 +163,6 @@ impl WorldMut<'_> {
         };
         p.espionage.sources.retain(|&(_, at, _)| at != city);
         p.espionage.sources.push((owner, city, until));
-        self.deltas.push(Delta::EspionageChanged { player });
     }
 
     pub fn expire_spy_sources(&mut self, player: PlayerId) {
@@ -187,7 +171,6 @@ impl WorldMut<'_> {
             && p.espionage.needs_expiry(turn)
         {
             p.espionage.sources.retain(|&(_, _, until)| until > turn);
-            self.deltas.push(Delta::EspionageChanged { player });
         }
     }
 
@@ -198,7 +181,6 @@ impl WorldMut<'_> {
         let agent = p.espionage.spies[index].unwrap();
         debug_assert!(agent.captured_by.is_some());
         p.espionage.stranded.push(agent.citizen);
-        self.deltas.push(Delta::EspionageChanged { player });
     }
 
     pub fn remove_stranded_records(
@@ -208,11 +190,7 @@ impl WorldMut<'_> {
     ) {
         let p = self.state.players.get_mut(player).unwrap();
         let records = &mut p.espionage.stranded;
-        let before = records.len();
         records.retain(|&name| name != Some(citizen));
-        if records.len() != before {
-            self.deltas.push(Delta::EspionageChanged { player });
-        }
     }
 
     pub fn retain_detection(&mut self, contributions: &[(PlayerId, PlotId)]) {
@@ -228,14 +206,10 @@ impl WorldMut<'_> {
                 Err(i) => counts.insert(i, (plot, 1)),
             }
         }
-        if !contributions.is_empty() {
-            self.deltas.push(Delta::IntelligenceChanged);
-        }
     }
 
-    pub fn replace_placed_sight(&mut self, records: Vec<crate::delta::PlacedSight>) {
+    pub fn replace_placed_sight(&mut self, records: Vec<crate::reports::PlacedSight>) {
         self.state.placed_sight = records;
-        self.deltas.push(Delta::IntelligenceChanged);
     }
 
     fn spy_placement(&mut self, owner: PlayerId, index: u16, old: Option<Spy>, displaced: bool) {
@@ -276,12 +250,7 @@ impl WorldMut<'_> {
                         Some(Mission::Counterspy | Mission::GuardDistrict(_))
                     ));
         if from != to || replaces {
-            self.deltas.push(Delta::SpyPlaced {
-                owner,
-                index,
-                from,
-                to,
-            });
+            S::spy(self, owner, index, from, to);
         }
     }
 
@@ -318,7 +287,6 @@ impl WorldMut<'_> {
         for i in 0..len {
             self.spy_placement(player, i as u16, before.get(i).copied().flatten(), false);
         }
-        self.deltas.push(Delta::EspionageChanged { player });
     }
 
     /// On-map spies flee immediately. Agents still in transit check their
@@ -370,7 +338,6 @@ impl WorldMut<'_> {
                 }
             }
             player.sync_spy_instances(&previous);
-            self.deltas.push(Delta::EspionageChanged { player: id });
         }
         for (id, index, old) in displaced {
             self.spy_placement(id, index, old, true);
@@ -381,13 +348,9 @@ impl WorldMut<'_> {
         self.displace_spies(false, |_, post| post.city == city);
         // Native source records use the old owner's local city ID. Our
         // stable ID must not revive them on recapture of the same plot.
-        for (player, p) in self.state.players.iter_mut() {
+        for (_, p) in self.state.players.iter_mut() {
             let sources = &mut p.espionage.sources;
-            let before = sources.len();
             sources.retain(|&(_, site, _)| site != city);
-            if sources.len() != before {
-                self.deltas.push(Delta::EspionageChanged { player });
-            }
         }
     }
     pub(super) fn expel_allied_spies(&mut self, a: PlayerId, b: PlayerId) {

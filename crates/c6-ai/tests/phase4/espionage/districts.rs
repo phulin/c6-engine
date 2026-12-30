@@ -10,8 +10,8 @@ fn dam_mission(established: bool) -> (Simulator, CityId) {
     let (sim, _) = advance(sim.snapshot(), 8);
     let home = sim.state().players().get(A).unwrap().capital;
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for (x, river, owner) in [(3, 2, home), (1, 3, home), (15, 1, city), (17, 1, city)] {
         w.claim_plot_for_city(owner, plot(x));
         w.set_feature(plot(x), Feature::Floodplains);
@@ -33,7 +33,6 @@ fn dam_mission(established: bool) -> (Simulator, CityId) {
     economy::complete_item(
         rules,
         &mut w,
-        sim.runtime(),
         city,
         ProductionItem::District {
             kind,
@@ -104,8 +103,8 @@ fn contaminated_or_pillaged_dam_aborts_before_the_roll() {
     for fallout in [false, true] {
         let mut state = sim.snapshot();
         let id = state.board().district(plot(17)).unwrap();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         if fallout {
             w.set_fallout(plot(17), 5);
         } else {
@@ -133,13 +132,12 @@ fn fallout_on_a_second_dam_invalidates_the_first_target() {
         .get(state.board().district(plot(17)).unwrap())
         .unwrap()
         .kind;
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.claim_plot_for_city(city, plot(18));
     economy::complete_item(
         sim.rules(),
         &mut w,
-        sim.runtime(),
         city,
         ProductionItem::District {
             kind,
@@ -165,12 +163,11 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         .unwrap();
     let (sim, _) = advance(sim.snapshot(), 8);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     economy::complete_item(
         rules,
         &mut w,
-        sim.runtime(),
         city,
         ProductionItem::District {
             kind: ids.campus,
@@ -188,7 +185,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         ([ids.rocketry, tech("advanced_ai")], tech("advanced_ai")),
     ] {
         let mut prepared = state.clone();
-        let mut w = prepared.world_mut(&mut log);
+        let mut w = prepared.world_mut(&mut context);
         w.player_mut(B)
             .unwrap()
             .tech_boosts_mut()
@@ -203,7 +200,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         sim.execute(A, operate(Mission::StealTechBoost)).unwrap();
         let mut lost = sim.snapshot();
         for t in available {
-            lost.world_mut(&mut log)
+            lost.world_mut(&mut context)
                 .player_mut(A)
                 .unwrap()
                 .insert_tech(t);
@@ -232,12 +229,11 @@ fn siphon_mission() -> (Simulator, CityId) {
         .unwrap();
     let (sim, _) = advance(sim.snapshot(), 8);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     economy::complete_item(
         rules,
         &mut w,
-        sim.runtime(),
         city,
         ProductionItem::District {
             kind: ids.commercial_hub,
@@ -258,15 +254,17 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     let start = sim.state().players().get(A).unwrap().gold;
     let (sim, _) = advance(sim.snapshot(), 9);
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
+    let mut context = c6_sim::SimRuntime::setup();
     state
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .add_city_building(city, ids.market);
     let payout = (economy::city_yields(rules, &state, city).gold / 100 + 1) * 8;
     let (sim, _) = advance(state, 10);
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
-    state.world_mut(&mut log).pillage_building(city, ids.market);
+    state
+        .world_mut(&mut context)
+        .pillage_building(city, ids.market);
     assert!((economy::city_yields(rules, &state, city).gold / 100 + 1) * 8 < payout);
     let (sim, _) = advance(state, 15);
     let (sim, events) = advance(sim.snapshot(), 16);
@@ -287,7 +285,7 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
         payout
     );
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.player_mut(B).unwrap().set_gold(10000);
     let home = w.state().players().get(A).unwrap().capital;
     w.edit_city(home, |c| {
@@ -307,7 +305,7 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     assert!(income > 1);
     let activation = |mut state: GameState, owed: i32| {
         state
-            .world_mut(&mut DeltaLog::new())
+            .world_mut(&mut c6_sim::SimRuntime::setup())
             .edit_city(city, |c| c.siphoned_gold = owed);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         sim.execute(A, Command::EndTurn).unwrap();
@@ -332,7 +330,7 @@ fn siphon_does_not_sample_the_completion_turn() {
     let (rules, ids) = stock_rules();
     let payout = (economy::city_yields(rules, &state, city).gold / 100 + 1) * 8;
     state
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut c6_sim::SimRuntime::setup())
         .add_city_building(city, ids.market);
     let (sim, _) = advance(state, 16);
     assert_eq!(
@@ -365,7 +363,7 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
     let (sim, _) = advance(sim.snapshot(), 15);
     let mut s = sim.snapshot();
     // Mission roll 11 against 13. Police cover the Hub and the escape roll is 12.
-    *s.world_mut(&mut DeltaLog::new()).gameplay_rng() = (0..10000)
+    *s.world_mut(&mut c6_sim::SimRuntime::setup()).gameplay_rng() = (0..10000)
         .map(c6_core::StockRng::from_seed)
         .find(|rng| {
             let mut r = rng.clone();
@@ -466,7 +464,9 @@ fn exposed_heist_keeps_the_original_work_in_place_until_escape() {
     let (mut sim, home, city) = heist();
     sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
     let mut state = sim.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(160..181);
+    *state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = roll_seed(160..181);
     let (sim, events) = advance(state, 16);
     assert!(matches!(
         events.as_slice(),
@@ -477,7 +477,9 @@ fn exposed_heist_keeps_the_original_work_in_place_until_escape() {
     for (range, escaped) in [(181..196, true), (108..135, false)] {
         let mut restored: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-        *restored.world_mut(&mut DeltaLog::new()).gameplay_rng() = escape_seed(range);
+        *restored
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .gameplay_rng() = escape_seed(range);
         let mut after = Simulator::from_snapshot(restored).with_runtime_verification(true);
         after
             .execute(A, escape(stock_rules().1.city_center))
@@ -501,14 +503,18 @@ fn failed_heist_can_require_escape_without_loot_or_promotion() {
     let (mut sim, home, _) = heist();
     sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
     let mut state = sim.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(81..108);
+    *state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = roll_seed(81..108);
     let (sim, events) = advance(state, 16);
     assert!(matches!(
         events.as_slice(),
         [GameEvent::SpyEscapeRequired { success: false, .. }]
     ));
     let mut state = sim.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = escape_seed(181..196);
+    *state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = escape_seed(181..196);
     let mut after = Simulator::from_snapshot(state);
     let report = after
         .execute(A, escape(stock_rules().1.city_center))
@@ -540,7 +546,9 @@ fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
     sim.execute(A, operate(Mission::SabotageProduction))
         .unwrap();
     let mut state = sim.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(135..160);
+    *state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = roll_seed(135..160);
     let (sim, events) = advance(state, 16);
     assert!(matches!(
         events.as_slice(),
@@ -554,7 +562,9 @@ fn exposed_sabotage_is_immediate_and_survives_the_agents_capture() {
             .has_operating_building(ids.factory)
     );
     let mut state = sim.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = escape_seed(135..160);
+    *state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = escape_seed(135..160);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(A, escape(ids.city_center)).unwrap();
     assert_eq!(
@@ -582,8 +592,8 @@ fn only_a_direct_interception_ends_counterspy_duty_and_offers_a_promotion() {
     sim.execute(A, operate(Mission::SabotageProduction))
         .unwrap();
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.edit_spies(B, |agents| {
         agents.push(Some(Spy {
             station: Some(Station {
@@ -603,7 +613,7 @@ fn only_a_direct_interception_ends_counterspy_duty_and_offers_a_promotion() {
     // and capture directly. Roll 12 requires a separate escape.
     for (range, direct) in [(56..81, true), (81..108, true), (135..160, false)] {
         let mut state = sim.snapshot();
-        let mut w = state.world_mut(&mut log);
+        let mut w = state.world_mut(&mut context);
         w.set_active_player(A);
         *w.gameplay_rng() = roll_seed(range);
         let (after, _) = advance(state, 16);
@@ -611,7 +621,7 @@ fn only_a_direct_interception_ends_counterspy_duty_and_offers_a_promotion() {
             after
         } else {
             let mut state = after.snapshot();
-            *state.world_mut(&mut log).gameplay_rng() = escape_seed(81..108);
+            *state.world_mut(&mut context).gameplay_rng() = escape_seed(81..108);
             let mut host = Simulator::from_snapshot(state);
             host.execute(A, escape(stock_rules().1.city_center))
                 .unwrap();
@@ -629,12 +639,14 @@ fn displacement_cancels_pending_escape_and_restores_the_home_post() {
     let (mut sim, home, city) = heist();
     sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
     let mut state = sim.snapshot();
-    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = roll_seed(160..181);
+    *state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .gameplay_rng() = roll_seed(160..181);
     let (sim, _) = advance(state, 16);
     for reason in 0..3 {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         match reason {
             0 => w.transfer_city(city, A),
             1 => {
@@ -682,16 +694,18 @@ fn alliance_displaces_on_map_agents_at_ratification_and_expiry_but_travel_contin
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
         .unwrap();
     let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).add_deal(Deal {
-        from: B,
-        to: A,
-        terms: Terms {
-            alliance: Some(c6_rules::Alliance::Cultural),
-            ..Default::default()
-        },
-        expires: 31,
-        active: true,
-    });
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .add_deal(Deal {
+            from: B,
+            to: A,
+            terms: Terms {
+                alliance: Some(c6_rules::Alliance::Cultural),
+                ..Default::default()
+            },
+            expires: 31,
+            active: true,
+        });
     assert_eq!(
         state.players().get(A).unwrap().espionage.spies[0]
             .unwrap()
@@ -708,8 +722,8 @@ fn alliance_displaces_on_map_agents_at_ratification_and_expiry_but_travel_contin
     assert_eq!(spy(sim.state()).station.unwrap().city, city);
     assert!(sim.validate(A, &operate(Mission::ListeningPost)).is_err());
     let mut state = sim.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(31);
     w.remove_deal(0);
     let (mut sim, _) = advance(state, 31);
@@ -721,13 +735,13 @@ fn exposed_heist_rechecks_city_slots_and_awards_escape_after_storage_fills() {
     let (mut sim, home, target) = heist();
     sim.execute(A, operate(Mission::GreatWorkHeist)).unwrap();
     let mut s = sim.snapshot();
-    let mut log = DeltaLog::new();
-    *s.world_mut(&mut log).gameplay_rng() = roll_seed(160..181);
+    let mut context = c6_sim::SimRuntime::setup();
+    *s.world_mut(&mut context).gameplay_rng() = roll_seed(160..181);
     let (sim, _) = advance(s, 16);
     for storage in [false, true] {
         let mut s: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         let i = stock_rules().1;
         let mut filled = w.state().cities().get(target).unwrap().works[0];
         filled.slot.city = home;

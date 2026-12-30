@@ -1,5 +1,6 @@
 //! T243 majority controls. City faith and contact are inputs, not reconstructed actions.
 use super::*;
+use crate::WorldMut;
 use crate::{
     diplomacy::opinion,
     progression::{
@@ -9,7 +10,7 @@ use crate::{
 };
 use c6_core::{BeliefId, CityId, ReligionId};
 use c6_rules::{ReligionKind, modifier::opinion::Opinion::AcceptedConversion};
-use c6_state::{Religion, WorldMut};
+use c6_state::Religion;
 
 fn register(w: &mut WorldMut<'_>, actor: u32, kind: ReligionKind) -> ReligionId {
     w.register_religion_with_identity(
@@ -41,8 +42,8 @@ fn gotm_226_accepted_conversion() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     use ReligionKind::*;
     let mut religions = [None; 8];
     for (t, actor, kind) in [
@@ -101,8 +102,8 @@ fn gotm_226_accepted_conversion() {
 fn accepted_conversion_changes_with_city_majority_contact_and_founding() {
     let (r, _) = stock_rules();
     let mut s = super::super::super::duel_cities::duel();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let [a, b, minor] = [0, 1, 2].map(PlayerId::new);
     let city = w.state().players().get(a).unwrap().capital;
     let other = w.state().players().get(minor).unwrap().capital;

@@ -14,8 +14,8 @@ fn flood(severity: Severity) -> Event {
 fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
     let (r, ids) = stock_rules();
     let (mut state, actor, _) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let other = w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -71,8 +71,8 @@ fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
 fn pillaged_bath_stops_protecting_and_repair_restores_registry_order_faith() {
     let (r, ids) = stock_rules();
     let (mut state, actor, city) = grassland_city();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let [bath, field] = [39, 41].map(PlotId::new);
     let kind = r.wonders.iter().find(|v| v.prevents_floods).unwrap().kind;
     w.set_river(field, Direction::East);
@@ -104,8 +104,8 @@ fn gotm_228_lena_protection_and_wadi_population() {
     let climate = &d["climate"];
     let history = climate["events"].as_array().unwrap();
     let mut state = opening(&d, Leader::BullMoose);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let lena = PlayerId::new(4);
     let wadi = PlayerId::new(1);
     for (index, start) in [1422, 3441].into_iter().enumerate() {

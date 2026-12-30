@@ -84,8 +84,8 @@ fn gotm_227_radio_at_the_second_center() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let site = PlotId::new(3338);
     for snapshot in ["start", "end"] {
         assert_eq!(pair[snapshot]["plots"][3338]["r"], "RESOURCE_ALUMINUM");
@@ -186,8 +186,8 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
             Board::new(10, 10, false, Terrain::Grassland),
             r.wonders.len(),
         );
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.add_player(Player::new(
             PlayerId::NONE,
             String::new(),
@@ -242,7 +242,7 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
         let completions: Vec<_> = w
             .take_research_completions()
             .filter_map(|d| match d {
-                c6_state::delta::ResearchCompletion::Technology { tech, .. } => Some(tech),
+                c6_state::reports::ResearchCompletion::Technology { tech, .. } => Some(tech),
                 _ => None,
             })
             .collect();
@@ -254,12 +254,14 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
                 vec![i.bronze_working]
             }
         );
-        let sequence: Vec<_> = log
-            .entries()
+        let sequence: Vec<_> = context
+            .reports()
+            .progress
+            .as_slice()
             .iter()
             .filter_map(|d| match d {
-                c6_state::Delta::ResourceDiscovered { plot, .. } => Some(*plot),
-                c6_state::Delta::ResearchBoosted {
+                c6_state::Report::ResourceDiscovered { plot, .. } => Some(*plot),
+                c6_state::Report::ResearchBoosted {
                     reward: c6_rules::boosts::Reward::Eureka(k),
                     ..
                 } if *k == i.iron_working => Some(PlotId::NONE),
@@ -283,8 +285,8 @@ fn gotm_227_pantheon_and_civilian_prices() {
     let pair = pair();
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::Ambiorix);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let c = &pair["cities"][0];
     w.set_turn(num(&c["founded"]));
     let city = crate::lifecycle::apply_found_city(
@@ -380,8 +382,8 @@ fn strategic_discovery_credits_completed_sources_before_stockpile_trim() {
         Board::new(10, 10, false, Terrain::Grassland),
         r.wonders.len(),
     );
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.add_player(Player::new(
         PlayerId::NONE,
         String::new(),
@@ -396,11 +398,9 @@ fn strategic_discovery_credits_completed_sources_before_stockpile_trim() {
     let [center, campus, mine, damaged] = [44, 43, 45, 54].map(PlotId::new);
     let city =
         crate::lifecycle::apply_found_city(r, i, &mut w, A, UnitId::NONE, center, String::new());
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District {
             kind: i.campus,
@@ -425,8 +425,8 @@ fn strategic_discovery_credits_completed_sources_before_stockpile_trim() {
         (true, false, 3, 6),
     ] {
         let mut branch = state.clone();
-        let mut log = DeltaLog::new();
-        let mut w = branch.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = branch.world_mut(&mut context);
         w.edit_district(district, |d| {
             d.completed = complete;
             d.pillaged = pillaged;

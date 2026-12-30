@@ -167,8 +167,8 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
         .kind;
     let mut state = start().snapshot();
     let seat = last(&state);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let settler = w
         .state()
         .units()
@@ -230,7 +230,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     );
     sim.execute(A, policy.clone()).unwrap();
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_turn(120);
     w.set_active_player(seat);
     w.schedule_era_transition(121);
@@ -264,7 +264,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
 
     // Medieval choices are deliberately reversed relative to the catalog.
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.set_active_player(seat);
     w.set_turn(180);
     w.schedule_era_transition(181);
@@ -309,8 +309,8 @@ fn last_era_victory_ends_bonuses_before_extended_play_only_in_future() {
     for era in [Era::Information, Era::Future] {
         let mut s = start().snapshot();
         let seat = last(&s);
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_turn(500);
         w.edit_congress(|c| c.next_session = 511);
         w.set_active_player(seat);
@@ -362,8 +362,8 @@ fn later_start_omits_ancient_shift_and_obsoletes_land_formations_only() {
     )
     .unwrap()
     .snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     for (id, bonus) in [(A, 2), (B, 1)] {
         let p = w.state().players().get(id).unwrap();
         assert_eq!(ages::thresholds(p), (14, 28));

@@ -16,8 +16,8 @@ fn accept() -> Command {
 }
 fn grant(s: &Simulator, actor: PlayerId, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut state = s.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_active_player(actor);
     edit(&mut w);
     Simulator::from_snapshot(state).with_runtime_verification(true)
@@ -245,8 +245,8 @@ fn mixed_tribute_checks_each_stock_then_keeps_only_recurring_resources() {
     assert!(d.active && d.terms.demand);
     assert_eq!(d.terms.request.resources, [(i.silk, 2)]);
     let mut state = s.snapshot();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_turn(d.expires);
     deals::settle(&mut w, &mut Vec::new());
     let s = Simulator::from_snapshot(state);

@@ -9,11 +9,9 @@ use c6_rules::{
 use c6_state::{ProductionItem::Unit, air::Base};
 
 fn checkpoint(mut s: GameState) -> Simulator {
-    let mut rt = SimRuntime::rebuild(&s);
     visibility::refresh_all(
         stock_rules().0,
-        &mut s.world_mut(&mut DeltaLog::new()),
-        &mut rt,
+        &mut s.world_mut(&mut crate::SimRuntime::setup()),
     );
     let bytes = serde_json::to_vec(&s).unwrap();
     Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap())
@@ -26,8 +24,8 @@ fn stage(kind: DistrictKind) -> (GameState, CityId, PlotId, PlotId, DistrictId) 
     let city = capital(&s, ROME);
     let center = s.cities().get(city).unwrap().plot;
     let site = PlotId::new(center.index() as u32 + 2);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(ROME).unwrap().set_gold(1_000_000);
     w.claim_plot_for_city(city, site);
     let terrain = if r.district(kind).role == DistrictRole::Harbor {
@@ -37,11 +35,9 @@ fn stage(kind: DistrictKind) -> (GameState, CityId, PlotId, PlotId, DistrictId) 
     };
     w.set_terrain(site, terrain, false);
     w.set_feature(site, Feature::None);
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         city,
         ProductionItem::District { kind, plot: site },
     );
@@ -65,8 +61,8 @@ fn last(s: &GameState, who: PlayerId) -> UnitId {
     *s.players().get(who).unwrap().units.last().unwrap()
 }
 fn credit(sim: &mut Simulator, city: CityId, n: i32) -> Option<ProductionItem> {
-    let mut w = sim.state.world_mut(&mut sim.deltas);
-    let result = economy::credit_production(stock_rules().0, &mut w, &sim.runtime, city, n);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
+    let result = economy::credit_production(stock_rules().0, &mut w, city, n);
     *sim = checkpoint(sim.snapshot());
     result
 }
@@ -75,8 +71,8 @@ fn credit(sim: &mut Simulator, city: CityId, n: i32) -> Option<ProductionItem> {
 fn full_encampment_and_center_block_payment_but_completion_stacks_at_the_camp() {
     let (r, i) = stock_rules();
     let (mut s, city, center, site, _) = stage(i.encampment);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.add_city_building(city, i.barracks);
     w.player_mut(ROME).unwrap().set_governor_titles(3);
     w.assign_governor(ROME, GovernorKind::Victor, city);
@@ -100,7 +96,7 @@ fn full_encampment_and_center_block_payment_but_completion_stacks_at_the_camp() 
     assert!(sim.execute(ROME, buy(city, i.warrior)).is_err());
     assert_eq!(sim.state(), &before);
     let mut s = before;
-    s.world_mut(&mut log).pillage_building(city, i.barracks);
+    s.world_mut(&mut context).pillage_building(city, i.barracks);
     let mut sim = checkpoint(s);
     assert_eq!(credit(&mut sim, city, 10000), Some(Unit(i.warrior)));
     let u = last(sim.state(), ROME);
@@ -109,7 +105,7 @@ fn full_encampment_and_center_block_payment_but_completion_stacks_at_the_camp() 
     assert_eq!(sim.state().unit_grants(u).training.xp_bonus(), 0);
     assert_eq!(sim.state().unit_grants(prior).training.xp_bonus(), 25);
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert!(economy::construction::grant_in_city(
         r, &mut w, city, i.slinger
     ));
@@ -125,8 +121,8 @@ fn city_state_civilians_share_the_center_until_the_separate_disperse_command() {
     let actor = PlayerId::new(3);
     let city = capital(&s, actor);
     let center = s.cities().get(city).unwrap().plot;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(actor);
     let first = spawn_unit(r, &mut w, actor, i.builder, center, None);
     let mut sim = checkpoint(s);
@@ -156,15 +152,15 @@ fn inland_harbor_rechecks_each_credit_and_the_center_does_not_receive_the_ship()
         .filter_map(PlotId::into_option)
     {
         if s.board().terrain(p).is_water() {
-            let mut log = DeltaLog::new();
-            let mut w = s.world_mut(&mut log);
+            let mut context = crate::SimRuntime::setup();
+            let mut w = s.world_mut(&mut context);
             w.set_feature(p, Feature::None);
             w.set_terrain(p, Terrain::Grassland, false);
         }
     }
     assert!(!s.board().center_sea_access(center));
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(ROME).unwrap().insert_tech(i.sailing);
     w.add_city_building(city, i.lighthouse);
     let mut sim = checkpoint(s);
@@ -173,7 +169,7 @@ fn inland_harbor_rechecks_each_credit_and_the_center_does_not_receive_the_ship()
     let invested = sim.state().cities().get(city).unwrap().queue[0].progress;
     for cause in 0..3 {
         let mut s = sim.snapshot();
-        let mut w = s.world_mut(&mut log);
+        let mut w = s.world_mut(&mut context);
         match cause {
             0 => w.edit_district(port, |d| d.pillaged = true),
             1 => w.set_fallout(site, 3),
@@ -217,8 +213,8 @@ fn mandatory_aerodrome_is_checked_again_at_completion_and_only_intact_buildings_
         .unwrap()
         .kind;
     let (mut s, city, _, site, base) = stage(kind);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
     p.insert_tech(r.unit(i.fighter).prereq_tech.unwrap());
     p.strategic_stock_mut()[i.aluminum.index()] = 10;
@@ -235,7 +231,7 @@ fn mandatory_aerodrome_is_checked_again_at_completion_and_only_intact_buildings_
     sim.execute(ROME, train(city, i.fighter)).unwrap();
     credit(&mut sim, city, 500);
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.set_fallout(site, 2);
     assert_eq!(
         combat::air::production_base(r, w.state(), city),
@@ -249,7 +245,7 @@ fn mandatory_aerodrome_is_checked_again_at_completion_and_only_intact_buildings_
     assert_eq!(credit(&mut blocked, city, 100000), None);
     assert!(blocked.state().flights().is_empty());
     let mut s = sim.snapshot();
-    s.world_mut(&mut log)
+    s.world_mut(&mut context)
         .pillage_building(city, building(Training::Airport));
     let mut sim = checkpoint(s);
     assert_eq!(credit(&mut sim, city, 100000), Some(Unit(i.fighter)));
@@ -267,8 +263,8 @@ fn center_fallout_gates_faith_only_civilians_and_build_charges_bypass_contaminat
         .iter()
         .find(|d| d.promotion_class == UnitClass::RockBand)
         .unwrap();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.player_mut(ROME)
         .unwrap()
         .insert_civic(band.prereq_civic.unwrap());
@@ -304,14 +300,14 @@ fn center_fallout_gates_faith_only_civilians_and_build_charges_bypass_contaminat
 fn contaminated_camp_still_passes_the_purchase_slot_check_but_not_the_spawn_check() {
     let (r, i) = stock_rules();
     let (mut s, city, center, site, camp) = stage(i.encampment);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.add_city_building(city, i.barracks);
     spawn_unit(r, &mut w, ROME, i.warrior, center, None);
     w.set_fallout(site, 1);
     let mut damaged = s.clone();
     damaged
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .edit_district(camp, |d| d.pillaged = true);
     let sim = checkpoint(damaged);
     assert!(sim.validate(ROME, &buy(city, i.slinger)).is_err());
@@ -326,8 +322,8 @@ fn contaminated_camp_still_passes_the_purchase_slot_check_but_not_the_spawn_chec
 fn friendly_support_can_share_a_camp_but_two_enemy_garrisons_block_training() {
     let (r, i) = stock_rules();
     let (mut s, city, center, site, _) = stage(i.encampment);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     spawn_unit(r, &mut w, ROME, i.battering_ram, site, None);
     assert!(economy::construction::grant_in_city(
         r, &mut w, city, i.warrior
@@ -363,8 +359,8 @@ fn scythia_trains_two_light_cavalry_for_one_payment() {
             .map(|k| economy::trained_copies(r, s, city, k))
     };
     assert_eq!(copies(&s), [1; 5]);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
     p.set_leader(Some(Leader::Tomyris));
     p.insert_tech(i.horseback_riding);
@@ -396,8 +392,8 @@ fn arsenal_records_both_copies_and_reevaluates_the_coastal_center() {
         .find(|d| d.key == "venetian_arsenal")
         .unwrap()
         .kind;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let coast = PlotId::new(center.index() as u32 + 1);
     w.set_terrain(coast, Terrain::Coast, false);
     w.set_feature(coast, Feature::None);
@@ -426,8 +422,8 @@ fn arsenal_records_both_copies_and_reevaluates_the_coastal_center() {
 fn prince_training_tracks_each_experience_adjustment_and_waits_for_activation() {
     let (r, i) = stock_rules();
     let (mut s, city, _, _, _) = stage(i.encampment);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.add_city_building(city, i.barracks);
     w.player_mut(ROME).unwrap().set_government(i.oligarchy);
     assert!(economy::construction::grant_in_city(
@@ -465,8 +461,8 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
         .find(|b| b.training == Some(Training::Airport))
         .unwrap();
     let (mut s, city, _, _, field) = stage(hangar.district);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
     p.insert_tech(hangar.prereq_tech.unwrap());
     p.insert_tech(airport.prereq_tech.unwrap());
@@ -481,7 +477,7 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     assert!(sim.validate(ROME, &train(city, i.fighter)).is_err());
     assert!(sim.validate(ROME, &buy(city, i.fighter)).is_err());
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     assert!(economy::construction::grant_in_city(
         r, &mut w, city, i.fighter
     ));
@@ -496,7 +492,7 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     sim.execute(ROME, buy(city, i.fighter)).unwrap();
     let trained = last(sim.state(), ROME);
     let mut s = sim.snapshot();
-    let mut w = s.world_mut(&mut log);
+    let mut w = s.world_mut(&mut context);
     w.pillage_building(city, airport.kind);
     assert_eq!(capacity(w.state()), (4, 4));
     w.edit_great_people(|gp| gp.extra_air_slot = Some(field));
@@ -528,8 +524,8 @@ fn zeus_grants_receive_training_once_and_ongoing_production_tracks_damage() {
         .unwrap()
         .kind;
     let plot = PlotId::new(center.index() as u32 + 1);
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.claim_plot_for_city(city, plot);
     w.set_terrain(plot, Terrain::Grassland, false);
     w.set_feature(plot, Feature::None);
@@ -537,13 +533,12 @@ fn zeus_grants_receive_training_once_and_ongoing_production_tracks_damage() {
     w.player_mut(ROME)
         .unwrap()
         .insert_tech(r.unit(i.spearman).prereq_tech.unwrap());
-    let rt = SimRuntime::rebuild(w.state());
-    economy::complete_item(r, &mut w, &rt, city, ProductionItem::Wonder { kind, plot });
+    economy::complete_item(r, &mut w, city, ProductionItem::Wonder { kind, plot });
     let mut sim = checkpoint(s);
     sim.execute(ROME, train(city, i.spearman)).unwrap();
     for (damaged, expected) in [(false, 1500), (true, 2500), (false, 4000)] {
         let mut s = sim.snapshot();
-        economy::wonders::set_damage(r, &mut s.world_mut(&mut log), plot, damaged);
+        economy::wonders::set_damage(r, &mut s.world_mut(&mut context), plot, damaged);
         sim = checkpoint(s);
         assert_eq!(credit(&mut sim, city, 1000), None);
         assert_eq!(
@@ -576,9 +571,9 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
         .find(|b| b.training == Some(Training::Hangar))
         .unwrap();
     let (mut state, city, _, site, _) = stage(hangar.district);
-    let mut log = DeltaLog::new();
+    let mut context = crate::SimRuntime::setup();
     state
-        .world_mut(&mut log)
+        .world_mut(&mut context)
         .player_mut(ROME)
         .unwrap()
         .insert_tech(hangar.prereq_tech.unwrap());
@@ -603,7 +598,7 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
     for slots_before in 3..=5 {
         let mut state = sim.snapshot();
         state
-            .world_mut(&mut log)
+            .world_mut(&mut context)
             .pillage_building(city, hangar.kind);
         sim = checkpoint(state);
         assert_eq!(slots(sim.state()), (0, slots_before));
@@ -614,7 +609,7 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
         assert_eq!(slots(sim.state()), (0, slots_before + 1));
     }
     let mut state = sim.snapshot();
-    let mut w = state.world_mut(&mut log);
+    let mut w = state.world_mut(&mut context);
     w.pillage_building(city, hangar.kind);
     lifecycle::ownership::transfer(r, &mut w, city, CHINA, 100);
     let sim = checkpoint(state);
@@ -632,8 +627,8 @@ fn dispersal_preserves_sentry_without_restarting_completed_fortification() {
     for turns in [1, 2] {
         let mut s = duel();
         let center = s.cities().get(capital(&s, ROME)).unwrap().plot;
-        let mut log = DeltaLog::new();
-        let mut w = s.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
         w.set_active_player(ROME);
         w.player_mut(ROME).unwrap().set_human_difficulty(None);
         let first = spawn_unit(r, &mut w, ROME, i.warrior, center, None);
@@ -658,8 +653,8 @@ fn major_ai_can_disperse_a_stack_but_human_players_cannot() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let center = s.cities().get(capital(&s, ROME)).unwrap().plot;
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
     w.set_active_player(ROME);
     let first = spawn_unit(r, &mut w, ROME, i.scout, center, None);
     let second = spawn_unit(r, &mut w, ROME, i.scout, center, None);

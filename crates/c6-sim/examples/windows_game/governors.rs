@@ -155,8 +155,8 @@ fn empty_assignment_requires_an_appointed_governor_and_both_sentinels() {
     let mut game = Game::new(sim);
     assert!(game.governor_order(actor, key, &empty).is_err());
     let mut state = game.sim.snapshot();
-    let mut log = c6_state::DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.player_mut(actor).unwrap().set_governor_titles(1);
     w.appoint_governor(actor, G::Pingala);
     let mut game = Game::new(Simulator::from_snapshot(state));

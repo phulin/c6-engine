@@ -1,9 +1,10 @@
 //! XP2 stores one zoning plot and one progress account per district type.
 //! Repeatable districts can change plots without abandoning that work.
 use super::district_cost;
+use crate::WorldMut;
 use c6_core::{CityId, DistrictId, DistrictKind};
 use c6_rules::{CompiledRules, DistrictRole};
-use c6_state::{City, District, GameState, ProductionItem, ProductionOrder, WorldMut};
+use c6_state::{City, District, GameState, ProductionItem, ProductionOrder};
 
 // City placement bypasses PreCreateDistrict. A new city center has a
 // zero stored price until its first repair order locks the player price.
@@ -95,7 +96,7 @@ pub fn district_progress_q8(r: &CompiledRules, s: &GameState, c: &City, k: Distr
             });
         (invested.saturating_add(free), fraction)
     };
-    (i64::from(paid) * super::settlement::CENT + i64::from(fraction)) / super::settlement::TICK
+    c6_core::Precise::from_parts(paid, fraction).trunc_q8().0
 }
 
 pub(super) fn quote(

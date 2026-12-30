@@ -1,6 +1,7 @@
 //! Formation::Movement on the seed-one Duel. Classical roads remove
 //! river costs without changing the price of a flat grassland edge.
 use super::*;
+use crate::movement::search::MovementPolicy as Policy;
 use crate::{GameEvent, movement::SpatialQueries};
 use c6_core::{Direction, RouteTier};
 
@@ -9,7 +10,7 @@ fn fork(sim: &mut Simulator, start: PlotId) -> (PlotId, PlotId, PlotId) {
     let ne = g.neighbor(start, Direction::NorthEast).unwrap();
     let e = shift(start, 1);
     let goal = shift(ne, 1);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     for p in [start, ne, e, goal] {
         w.set_route(p, RouteTier::Classical);
     }
@@ -41,7 +42,7 @@ fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
         let (mut sim, start) = field();
         let (ne, east, destination) = fork(&mut sim, start);
         let bad = shift(start, -1);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_terrain(bad, Terrain::Mountain, false);
         if own {
             w.claim_plot_for_city(capital(w.state(), ROME), ne);
@@ -51,12 +52,11 @@ fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
             u.movement = MovementPoints::ONE;
             u.has_moved = true;
         });
-        publish(&mut sim);
         // Equal 1009 scores put the newer east node ahead of NE.
         // An owned end-turn tile costs 1006 and takes precedence.
         let expected = if own { ne } else { east };
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-        let path = q.ordered_route(unit, destination).unwrap();
+        let path = q.ordered(unit, destination, Policy::MOVE, None).unwrap();
         assert_eq!(
             path.iter().map(|a| (a.plot, a.turn)).collect::<Vec<_>>(),
             [(expected, 0), (destination, 1)]
@@ -88,15 +88,20 @@ fn ordinary_move_cannot_capture_a_visible_worker_or_use_it_for_transit() {
     let (r, ids) = stock_rules();
     let (mut sim, start) = field();
     let (ne, east, goal) = fork(&mut sim, start);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_war(ROME, CHINA, true);
     let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
     let worker = spawn_unit(r, &mut w, CHINA, ids.builder, east, None);
-    publish(&mut sim);
     let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-    assert!(q.ordered_route(unit, east).is_none());
-    assert_eq!(q.attack_route(unit, east).unwrap()[0].plot, east);
-    assert_eq!(q.ordered_route(unit, goal).unwrap()[0].plot, ne);
+    assert!(q.ordered(unit, east, Policy::MOVE, None).is_none());
+    assert_eq!(
+        q.ordered(unit, east, Policy::PREVIEW, None).unwrap()[0].plot,
+        east
+    );
+    assert_eq!(
+        q.ordered(unit, goal, Policy::MOVE, None).unwrap()[0].plot,
+        ne
+    );
     for order in [
         MovementOrder::MoveTo {
             unit,
@@ -140,7 +145,7 @@ fn a_continuing_order_discards_a_still_legal_detour_after_a_checkpoint() {
     let (r, ids) = stock_rules();
     let (mut sim, start) = field();
     let (ne, east, destination) = fork(&mut sim, start);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
     let guard = spawn_unit(r, &mut w, ROME, ids.builder, start, None);
     w.link_escort(guard, unit);
@@ -150,7 +155,6 @@ fn a_continuing_order_discards_a_still_legal_detour_after_a_checkpoint() {
             u.has_moved = true;
         });
     }
-    publish(&mut sim);
     let order = MovementOrder::MoveVia {
         unit,
         via: vec![ne, east],
@@ -165,7 +169,7 @@ fn a_continuing_order_discards_a_still_legal_detour_after_a_checkpoint() {
         .unwrap()
         .0;
     sim.state
-        .world_mut(&mut sim.deltas)
+        .world_mut(&mut sim.runtime)
         .set_active_player(previous);
     assert_eq!(leg(&mut sim, Command::EndTurn), [destination]);
     for id in [unit, guard] {
@@ -186,7 +190,7 @@ fn projected_order_checks_new_borders_in_fog() {
         let (mut sim, start) = field();
         let middle = shift(start, 1);
         let goal = shift(start, 2);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_met(ROME, CHINA);
         if closed {
             w.player_mut(CHINA)
@@ -197,16 +201,14 @@ fn projected_order_checks_new_borders_in_fog() {
             w.set_route(p, RouteTier::Classical);
         }
         let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
-        publish(&mut sim);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.update_player_sight(ROME, |s, _, _| {
             s.visible.remove(middle.index());
         });
         w.claim_plot_for_city(capital(w.state(), CHINA), middle);
-        sim.runtime
-            .sync_spatial(&sim.rules, &sim.state, &mut sim.deltas);
+
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-        let leg = q.projected_route(unit, goal, None).unwrap();
+        let leg = q.ordered(unit, goal, Policy::PROJECTED, None).unwrap();
         assert_eq!(leg.iter().any(|step| step.plot == middle), !closed);
     }
 }
@@ -219,30 +221,26 @@ fn attack_into_fog_checks_a_new_encampment() {
     let (mut sim, goal) = field();
     let start = shift(goal, -4);
     let city = capital(sim.state(), CHINA);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
     let unit = spawn_unit(r, &mut w, ROME, ids.scout, shift(goal, -1), None);
-    publish(&mut sim);
-    sim.state.world_mut(&mut sim.deltas).move_unit(unit, start);
-    publish(&mut sim);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    sim.state.world_mut(&mut sim.runtime).move_unit(unit, start);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.claim_plot_for_city(city, goal);
     economy::complete_item(
         r,
         &mut w,
-        &sim.runtime,
         city,
         ProductionItem::District {
             kind: ids.encampment,
             plot: goal,
         },
     );
-    publish(&mut sim);
     let viewer = sim.state.players().get(ROME).unwrap();
     assert!(viewer.discovered.contains(goal.index()) && !viewer.visible.contains(goal.index()));
     let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-    assert!(q.ordered_route(unit, goal).is_none());
+    assert!(q.ordered(unit, goal, Policy::MOVE, None).is_none());
     let before = sim.state.units().get(unit).unwrap().movement;
     assert!(
         leg(
@@ -267,16 +265,15 @@ fn unknown_goal_projects_the_same_route_regardless_of_hidden_terrain() {
     for terrain in [Terrain::Grassland, Terrain::Mountain] {
         let (mut sim, start) = field();
         let destination = shift(start, 4);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_terrain(destination, terrain, false);
         for offset in 0..=2 {
             w.set_route(shift(start, offset), RouteTier::Classical);
         }
         let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
-        publish(&mut sim);
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
         assert!(q.route(unit, destination).is_none());
-        let steps = q.ordered_route(unit, destination).unwrap();
+        let steps = q.ordered(unit, destination, Policy::MOVE, None).unwrap();
         assert_eq!(
             steps.iter().map(|s| s.plot).collect::<Vec<_>>(),
             [
@@ -308,7 +305,7 @@ fn visible_burning_waypoint_uses_both_target_axes_and_the_issuers_automation() {
             shift(middle, 1)
         };
         let next = if aligned { shift(start, 2) } else { middle };
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         if manual {
             human(&mut w, ROME);
         } else {
@@ -320,11 +317,13 @@ fn visible_burning_waypoint_uses_both_target_axes_and_the_issuers_automation() {
         }
         let unit = spawn_unit(r, &mut w, ROME, ids.horseman, start, None);
         spawn_unit(r, &mut w, ROME, ids.builder, destination, None);
-        publish(&mut sim);
         let first = if aligned || manual { east } else { ne };
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
         if !manual {
-            assert_eq!(q.ordered_route(unit, destination).unwrap()[0].plot, first);
+            assert_eq!(
+                q.ordered(unit, destination, Policy::MOVE, None).unwrap()[0].plot,
+                first
+            );
         }
         assert_eq!(
             leg(
@@ -346,7 +345,7 @@ fn allied_land_does_not_earn_the_owners_tie_break() {
     let (r, ids) = stock_rules();
     let (mut sim, start) = field();
     let (ne, east, destination) = fork(&mut sim, start);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_met(ROME, CHINA);
     w.add_deal(Deal {
         from: ROME,
@@ -364,10 +363,12 @@ fn allied_land_does_not_earn_the_owners_tie_break() {
         u.movement = MovementPoints::ONE;
         u.has_moved = true;
     });
-    publish(&mut sim);
     assert!(sim.state.diplomacy().get(ROME, CHINA).alliance);
     let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-    assert_eq!(q.ordered_route(unit, destination).unwrap()[0].plot, east);
+    assert_eq!(
+        q.ordered(unit, destination, Policy::MOVE, None).unwrap()[0].plot,
+        east
+    );
     assert_eq!(
         leg(
             &mut sim,
@@ -382,21 +383,20 @@ fn avoiding_enemy_territory_tests_the_departure_owner_at_war() {
     let (r, ids) = stock_rules();
     for war in [false, true] {
         let (mut sim, start) = field();
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_met(ROME, CHINA);
         w.set_war(ROME, CHINA, war);
         w.claim_plot_for_city(capital(w.state(), CHINA), start);
         let unit = spawn_unit(r, &mut w, ROME, ids.scout, start, None);
-        publish(&mut sim);
         let destination = shift(start, 1);
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
         assert_eq!(
-            q.exploration_route(unit, destination, true, false)
+            q.ordered(unit, destination, Policy::explore(true, false), None)
                 .is_some(),
             !war
         );
         assert_eq!(
-            q.ordered_route(unit, destination).unwrap()[0].plot,
+            q.ordered(unit, destination, Policy::MOVE, None).unwrap()[0].plot,
             destination
         );
     }
@@ -411,7 +411,7 @@ fn replanning_in_transit_spends_the_last_move_to_leave_the_stack() {
         let (mut sim, transit) = field();
         let (back, hill, destination) = (shift(transit, -1), shift(transit, 1), shift(transit, 2));
         let neighbors = sim.state.board().geometry().neighbors_raw(transit);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         for p in neighbors {
             if p != back && p != hill {
                 w.set_terrain(p, Terrain::Mountain, false);
@@ -430,7 +430,6 @@ fn replanning_in_transit_spends_the_last_move_to_leave_the_stack() {
         if stacked {
             spawn_unit(r, &mut w, CHINA, ids.archer, transit, None);
         }
-        publish(&mut sim);
         let order = Command::Movement(MovementOrder::ProjectedMove {
             unit,
             destination,
@@ -461,7 +460,7 @@ fn blocked_transit_keeps_movement_spent_and_new_sight_when_returning() {
             .geometry()
             .neighborhood(second, 1)
             .collect::<Vec<_>>();
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         for p in exits {
             if ![first, second, stop].contains(&p) {
                 w.set_terrain(p, Terrain::Mountain, false);
@@ -478,7 +477,6 @@ fn blocked_transit_keeps_movement_spent_and_new_sight_when_returning() {
         if blocked {
             spawn_unit(r, &mut w, CHINA, ids.warrior, stop, None);
         }
-        publish(&mut sim);
         assert!(
             !sim.state
                 .players()
@@ -488,7 +486,7 @@ fn blocked_transit_keeps_movement_spent_and_new_sight_when_returning() {
                 .contains(stop.index())
         );
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-        let path = q.ordered_route(unit, destination).unwrap();
+        let path = q.ordered(unit, destination, Policy::MOVE, None).unwrap();
         assert_eq!(
             path.iter().take(3).map(|s| s.plot).collect::<Vec<_>>(),
             [first, second, stop]
@@ -537,7 +535,7 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
         let transit = shift(start, 1);
         let stop = shift(start, 2);
         let destination = shift(start, 3);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_met(ROME, CHINA);
         w.set_war(ROME, CHINA, true);
         for p in [start, transit, stop, destination] {
@@ -560,10 +558,9 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
         w.edit_unit(blocker, |u| {
             u.promotions.insert(camo.index());
         });
-        publish(&mut sim);
         assert!(!visible(&sim, blocker));
         let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-        let path = q.ordered_route(unit, destination).unwrap();
+        let path = q.ordered(unit, destination, Policy::MOVE, None).unwrap();
         assert_eq!(path[0].plot, transit);
         assert!(!path[0].can_stop);
         let moves = leg(
@@ -613,7 +610,7 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
         let dir = (0..6).find(|i| rivers & (1 << i) == 0).unwrap();
         let middle = neighbors[dir];
         let goal = sim.state.board().geometry().neighbors_raw(middle)[dir];
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         for p in neighbors {
             if p != middle {
                 w.set_terrain(p, Terrain::Mountain, false);
@@ -624,9 +621,8 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
         w.set_route(start, RouteTier::Modern);
         w.set_route(middle, road);
         let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
-        publish(&mut sim);
         sim.state
-            .world_mut(&mut sim.deltas)
+            .world_mut(&mut sim.runtime)
             .update_player_sight(ROME, |s, _, _| {
                 s.discovered.remove(middle.index());
                 s.visible.remove(middle.index());
@@ -637,33 +633,33 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
         // An unembarkable warrior can plan up to the unseen coast.
         // The revealed land beyond requires a legal landing (109868).
         let target = if terrain == Terrain::Coast {
-            assert!(q.projected_route(unit, goal, None).is_none());
-            assert!(q.attack_leg(unit, goal).is_none());
+            assert!(q.ordered(unit, goal, Policy::PROJECTED, None).is_none());
+            assert!(q.ordered(unit, goal, Policy::ATTACK, None).is_none());
             middle
         } else {
             goal
         };
-        let first = q.projected_route(unit, target, None).unwrap()[0];
+        let first = q.ordered(unit, target, Policy::PROJECTED, None).unwrap()[0];
         assert_eq!(first.plot, middle);
         assert_eq!(first.remaining, remaining);
-        let first = q.attack_leg(unit, target).unwrap()[0];
+        let first = q.ordered(unit, target, Policy::ATTACK, None).unwrap()[0];
         assert_eq!(first.plot, middle);
         assert_eq!(first.remaining, remaining);
 
-        let first = q.ordered_route(unit, target).unwrap()[0];
+        let first = q.ordered(unit, target, Policy::MOVE, None).unwrap()[0];
         assert_eq!((first.plot, first.remaining), (middle, remaining));
 
         // Beyond that first unexplored step, a hidden coast does not
         // change a land approach into a water approach (Standard 32891).
         if terrain == Terrain::Plains && road == RouteTier::None {
-            let mut w = sim.state.world_mut(&mut sim.deltas);
+            let mut w = sim.state.world_mut(&mut sim.runtime);
             w.set_terrain(goal, Terrain::Coast, false);
             w.update_player_sight(ROME, |s, _, _| {
                 s.discovered.remove(goal.index());
                 s.visible.remove(goal.index());
             });
             let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
-            let second = q.attack_leg(unit, goal).unwrap()[1];
+            let second = q.ordered(unit, goal, Policy::ATTACK, None).unwrap()[1];
             assert_eq!(
                 (second.plot, second.turn, second.remaining),
                 (goal, 1, MovementPoints::ONE)
@@ -679,11 +675,10 @@ fn swap_into_a_crowded_plot_exchanges_both_units() {
     let (r, ids) = stock_rules();
     let (mut sim, start) = field();
     let (_, target, _) = fork(&mut sim, start);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     let first = spawn_unit(r, &mut w, ROME, ids.slinger, start, None);
     let veteran = spawn_unit(r, &mut w, ROME, ids.warrior, target, None);
     let recruit = spawn_unit(r, &mut w, ROME, ids.warrior, target, None);
-    publish(&mut sim);
     let before = *sim.state.units().get(recruit).unwrap();
     let second = sim
         .runtime
@@ -715,14 +710,13 @@ fn swap_from_a_crowded_plot_moves_only_the_issuer() {
     let (mut sim, start) = field();
     let jungle = shift(start, 1);
     let retreat = shift(start, 2);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_terrain(jungle, Terrain::Plains, false);
     w.set_feature(jungle, Feature::Rainforest);
     let first = spawn_unit(r, &mut w, ROME, ids.slinger, start, None);
     let guard = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
     let second = spawn_unit(r, &mut w, ROME, ids.warrior, jungle, None);
     w.edit_unit(second, |u| u.standing_order = StandingOrder::Skip);
-    publish(&mut sim);
     let balance = sim.state.units().get(second).unwrap().movement;
     assert_eq!(
         leg(
@@ -763,7 +757,7 @@ fn a_village_claim_preserves_the_settlers_wait_but_a_terrain_edit_invalidates_it
     let (mut sim, start) = field();
     let destination = shift(start, 1);
     let village = shift(start, -3);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_terrain(destination, Terrain::Grassland, true);
     w.place_village(village);
     let unit = spawn_unit(r, &mut w, ROME, ids.settler, start, None);
@@ -771,19 +765,18 @@ fn a_village_claim_preserves_the_settlers_wait_but_a_terrain_edit_invalidates_it
         u.movement = MovementPoints::ONE;
         u.has_moved = true;
     });
-    publish(&mut sim);
-    sim.deltas.clear();
+    sim.runtime.output.clear();
     let order = Command::Movement(MovementOrder::MoveTo { unit, destination });
     assert!(leg(&mut sim, order).is_empty());
     for terrain_change in [false, true] {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         assert!(w.take_goody(village));
         if terrain_change {
             w.set_feature(village, Feature::Woods);
         }
-        w.invalidate_waypoints();
+
         let steps = w.take_waypoints(unit);
         if terrain_change {
             assert!(steps.is_empty());
@@ -805,15 +798,14 @@ fn a_road_only_reprices_orders_that_use_its_plot() {
     let (mut sim, start) = field();
     let next = shift(start, 1);
     let distant = shift(start, -3);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_feature(next, Feature::Rainforest);
     let unit = spawn_unit(r, &mut w, ROME, ids.scout, start, None);
     w.edit_unit(unit, |u| {
         u.movement = MovementPoints::ONE;
         u.has_moved = true;
     });
-    publish(&mut sim);
-    sim.deltas.clear();
+    sim.runtime.output.clear();
     let order = Command::Movement(MovementOrder::MoveTo {
         unit,
         destination: next,
@@ -821,10 +813,10 @@ fn a_road_only_reprices_orders_that_use_its_plot() {
     assert!(leg(&mut sim, order).is_empty());
     for changed in [distant, start, next] {
         let mut state = sim.snapshot();
-        let mut log = DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         w.set_route(changed, RouteTier::Classical);
-        w.invalidate_waypoints();
+
         let steps = w.take_waypoints(unit);
         assert_eq!(steps.len(), usize::from(changed == distant));
         if changed == distant {
@@ -841,13 +833,12 @@ fn projected_move_checks_occupants_on_the_moving_units_layer() {
     for (kind, allowed) in [(ids.builder, false), (ids.missionary, true)] {
         let (mut sim, start) = field();
         let destination = shift(start, 1);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_met(ROME, CHINA);
         w.set_route(start, RouteTier::Classical);
         w.set_route(destination, RouteTier::Classical);
         spawn_unit(r, &mut w, CHINA, ids.archer, destination, None);
         let unit = spawn_unit(r, &mut w, ROME, kind, start, None);
-        publish(&mut sim);
         let order = Command::Movement(MovementOrder::ProjectedMove {
             unit,
             destination,
@@ -867,7 +858,7 @@ fn only_the_ai_missionary_continues_onto_a_newly_visible_archer() {
     for manual in [false, true] {
         let (mut sim, start) = field();
         let destination = shift(start, 3);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         if manual {
             human(&mut w, ROME);
         } else {
@@ -882,7 +873,6 @@ fn only_the_ai_missionary_continues_onto_a_newly_visible_archer() {
         }
         spawn_unit(r, &mut w, CHINA, ids.archer, destination, None);
         let unit = spawn_unit(r, &mut w, ROME, ids.missionary, start, None);
-        publish(&mut sim);
         let visible = |s: &Simulator| {
             s.state
                 .players()
@@ -913,7 +903,7 @@ fn known_settler_route_uses_a_guard_only_at_the_destination() {
         let g = sim.state.board().geometry();
         let threat = g.neighbor(start, Direction::NorthEast).unwrap();
         let neighbors = g.neighbors_raw(start);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_met(ROME, CHINA);
         w.set_war(ROME, CHINA, true);
         for plot in neighbors {
@@ -927,7 +917,6 @@ fn known_settler_route_uses_a_guard_only_at_the_destination() {
         let unit = spawn_unit(r, &mut w, ROME, ids.settler, start, None);
         spawn_unit(r, &mut w, ROME, ids.horseman, post, None);
         spawn_unit(r, &mut w, CHINA, ids.horseman, threat, None);
-        publish(&mut sim);
         let order = Command::Movement(MovementOrder::ProjectedMove {
             unit,
             destination: if stop_at_guard { post } else { beyond },
@@ -947,12 +936,11 @@ fn known_civilian_order_retains_its_wait_before_woods() {
     let (mut sim, start) = field();
     let stop = shift(start, 1);
     let destination = shift(start, 2);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_route(start, RouteTier::Classical);
     w.set_route(stop, RouteTier::Classical);
     w.set_feature(destination, Feature::Woods);
     let unit = spawn_unit(r, &mut w, ROME, ids.settler, start, None);
-    publish(&mut sim);
     let order = Command::Movement(MovementOrder::ProjectedMove {
         unit,
         destination,
@@ -962,7 +950,7 @@ fn known_civilian_order_retains_its_wait_before_woods() {
     assert_eq!(leg(&mut sim, order), [stop]);
     let mut snapshot = sim.snapshot();
     let steps = snapshot
-        .world_mut(&mut DeltaLog::new())
+        .world_mut(&mut crate::SimRuntime::setup())
         .take_waypoints(unit);
     assert_eq!(steps.len(), 1);
     assert_eq!(
@@ -987,7 +975,7 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
     let next = shift(start, 1);
     let destination = shift(start, 2);
     let turn = sim.state.turn() + 1;
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     for plot in [start, next, destination] {
         w.set_route(plot, RouteTier::Classical);
     }
@@ -1002,9 +990,8 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
         u.has_moved = true;
         u.movement = MovementPoints::ONE;
     });
-    publish(&mut sim);
-    sim.deltas.clear();
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    sim.runtime.output.clear();
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_waypoints(
         builder,
         [destination, next]
@@ -1017,7 +1004,6 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
             .to_vec(),
     );
     w.move_unit(settler, shift(start, 3));
-    publish(&mut sim);
     sim.finish_unit_orders(MOHENJO, &mut vec![]);
     let u = sim.state.units().get(builder).unwrap();
     assert_eq!(u.plot, next);
@@ -1035,7 +1021,7 @@ fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
         let (mut sim, start) = field();
         let (woods, east, destination) = fork(&mut sim, start);
         let turn = sim.state.turn() + 1;
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_route(woods, RouteTier::None);
         w.set_feature(woods, Feature::Woods);
         let builder = spawn_unit(r, &mut w, MOHENJO, ids.builder, start, None);
@@ -1054,9 +1040,8 @@ fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
             u.has_moved = true;
             u.movement = MovementPoints::ONE;
         });
-        publish(&mut sim);
-        sim.deltas.clear();
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        sim.runtime.output.clear();
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_waypoints(
             builder,
             [destination, woods]
@@ -1069,7 +1054,6 @@ fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
                 .to_vec(),
         );
         w.move_unit(guard, shift(start, 2));
-        publish(&mut sim);
         sim.finish_unit_orders(MOHENJO, &mut vec![]);
         let u = sim.state.units().get(builder).unwrap();
         assert_eq!(u.plot, if leaves_goal { east } else { start });
@@ -1100,7 +1084,7 @@ fn rejoin_civilian_route(rough: bool) {
     let destination = g.neighbor(next, Direction::NorthEast).unwrap();
     let nearby = g.neighborhood(start, 2).collect::<Vec<_>>();
     let turn = sim.state.turn() + 1;
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     for plot in nearby {
         if ![start, next, east, destination].contains(&plot) {
             w.set_terrain(plot, Terrain::Mountain, false);
@@ -1126,9 +1110,8 @@ fn rejoin_civilian_route(rough: bool) {
         u.has_moved = true;
         u.movement = MovementPoints::ONE;
     });
-    publish(&mut sim);
-    sim.deltas.clear();
-    sim.state.world_mut(&mut sim.deltas).set_waypoints(
+    sim.runtime.output.clear();
+    sim.state.world_mut(&mut sim.runtime).set_waypoints(
         civilian,
         [destination, next]
             .map(|plot| c6_state::game::Waypoint {
@@ -1151,7 +1134,7 @@ fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
     let (r, ids) = stock_rules();
     let (mut sim, start) = field();
     let (next, east, destination) = fork(&mut sim, start);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_route(next, RouteTier::None);
     w.set_terrain(next, Terrain::Grassland, true);
     let id = spawn_unit(r, &mut w, MOHENJO, ids.great_prophet, start, None);
@@ -1164,10 +1147,9 @@ fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
         u.has_moved = true;
         u.movement = MovementPoints::ONE;
     });
-    publish(&mut sim);
-    sim.deltas.clear();
+    sim.runtime.output.clear();
     let tomorrow = sim.state.turn() + 1;
-    sim.state.world_mut(&mut sim.deltas).set_waypoints(
+    sim.state.world_mut(&mut sim.runtime).set_waypoints(
         id,
         [destination, next]
             .map(|plot| c6_state::game::Waypoint {
@@ -1209,7 +1191,7 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
     ] {
         let (mut sim, start) = field();
         let (next, east, destination) = fork(&mut sim, start);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         let civilian = kind != ids.slinger;
         if let Some(owner) = blocker {
             // Standard seed 44, 117355 reroutes around a friendly slinger.
@@ -1235,8 +1217,7 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
             u.has_moved = true;
             u.movement = MovementPoints::ONE;
         });
-        publish(&mut sim);
-        sim.deltas.clear();
+        sim.runtime.output.clear();
         if cached {
             let turn = sim.state.turn() + 1;
             let path = if civilian && blocker.is_none() {
@@ -1244,7 +1225,7 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
             } else {
                 vec![destination, next]
             };
-            sim.state.world_mut(&mut sim.deltas).set_waypoints(
+            sim.state.world_mut(&mut sim.runtime).set_waypoints(
                 id,
                 path.into_iter()
                     .map(|plot| c6_state::game::Waypoint {
@@ -1276,7 +1257,7 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
         let (mut sim, start) = field();
         let (next, east, destination) = fork(&mut sim, start);
         let turn = sim.state.turn() + 1;
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_route(next, RouteTier::None);
         w.set_feature(next, Feature::Woods);
         let waiting = spawn_unit(r, &mut w, MOHENJO, ids.builder, start, None);
@@ -1290,9 +1271,8 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
             u.has_moved = true;
             u.movement = MovementPoints::ONE;
         });
-        publish(&mut sim);
-        sim.deltas.clear();
-        sim.state.world_mut(&mut sim.deltas).set_waypoints(
+        sim.runtime.output.clear();
+        sim.state.world_mut(&mut sim.runtime).set_waypoints(
             waiting,
             [destination, next]
                 .map(|plot| c6_state::game::Waypoint {
@@ -1305,13 +1285,7 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
         );
         let plan = crate::movement::prepare_step(r, &sim.state, &sim.runtime, MOHENJO, other, next)
             .unwrap();
-        crate::movement::apply_step(
-            r,
-            &mut sim.state.world_mut(&mut sim.deltas),
-            &sim.runtime,
-            plan,
-        );
-        publish(&mut sim);
+        crate::movement::apply_step(r, &mut sim.state.world_mut(&mut sim.runtime), plan);
         sim.finish_unit_orders(MOHENJO, &mut vec![]);
         let u = sim.state.units().get(waiting).unwrap();
         assert_eq!(u.plot, if incoming == ids.builder { east } else { start });
@@ -1325,7 +1299,7 @@ fn swap_with_an_unaffordable_first_step_wakes_both_units_in_place() {
     let (r, ids) = stock_rules();
     let (mut sim, start) = field();
     let marsh = shift(start, 1);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_feature(marsh, Feature::Marsh);
     let first = spawn_unit(r, &mut w, ROME, ids.slinger, start, None);
     let second = spawn_unit(r, &mut w, ROME, ids.warrior, marsh, None);
@@ -1335,7 +1309,6 @@ fn swap_with_an_unaffordable_first_step_wakes_both_units_in_place() {
         u.standing_order = StandingOrder::Skip;
     });
     w.edit_unit(second, |u| u.standing_order = StandingOrder::Skip);
-    publish(&mut sim);
     let full = sim.state.units().get(second).unwrap().movement;
     assert!(
         leg(
@@ -1360,7 +1333,7 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
     let (r, ids) = stock_rules();
     let (mut sim, start) = field();
     let hill = shift(start, 1);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_terrain(hill, Terrain::Grassland, true);
     let first = spawn_unit(r, &mut w, ROME, ids.builder, start, None);
     let second = spawn_unit(r, &mut w, ROME, ids.settler, hill, None);
@@ -1376,7 +1349,6 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
             allow_attack: false,
         }
     });
-    publish(&mut sim);
     let balance = sim.state.units().get(second).unwrap().movement;
     assert!(
         crate::movement::prepare_swap(r, &sim.state, &sim.runtime, ROME, first, second).is_err()
@@ -1409,7 +1381,7 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
         let (mut sim, stop) = field();
         let (blocked, east, destination) = fork(&mut sim, stop);
         let start = shift(stop, -1);
-        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let mut w = sim.state.world_mut(&mut sim.runtime);
         w.set_route(start, RouteTier::Classical);
         let id = spawn_unit(r, &mut w, MOHENJO, ids.slinger, start, None);
         if occupied {
@@ -1425,10 +1397,9 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
             };
             u.has_moved = true;
         });
-        publish(&mut sim);
-        sim.deltas.clear();
+        sim.runtime.output.clear();
         let turn = sim.state.turn();
-        sim.state.world_mut(&mut sim.deltas).set_waypoints(
+        sim.state.world_mut(&mut sim.runtime).set_waypoints(
             id,
             [destination, blocked, stop]
                 .map(|plot| c6_state::game::Waypoint {
@@ -1451,11 +1422,10 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
 // planned stop. Repricing the entire route would pick another branch.
 #[test]
 fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
-    use crate::engine::orders::RouteOrder;
     let (r, ids) = stock_rules();
     let (mut sim, start) = field();
     let (stop, east, destination) = fork(&mut sim, start);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     let unit = spawn_unit(r, &mut w, ROME, ids.missionary, start, None);
     w.edit_unit(unit, |u| {
         u.movement = MovementPoints::ONE;
@@ -1465,16 +1435,15 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
             allow_attack: false,
         };
     });
-    publish(&mut sim);
     let turn = sim.state.turn();
     let mut direct = replay(&sim);
     let advance = |s: &mut Simulator, order| {
         s.advance_unit_move_to(ROME, unit, false, Some(order), &mut vec![]);
         s.state.units().get(unit).unwrap().plot
     };
-    assert_eq!(advance(&mut direct, RouteOrder::KnownProjected(true)), east);
-    sim.deltas.clear();
-    sim.state.world_mut(&mut sim.deltas).set_waypoints(
+    assert_eq!(advance(&mut direct, Policy::projected(true, true)), east);
+    sim.runtime.output.clear();
+    sim.state.world_mut(&mut sim.runtime).set_waypoints(
         unit,
         [destination, stop]
             .map(|plot| c6_state::game::Waypoint {
@@ -1485,7 +1454,7 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
             })
             .to_vec(),
     );
-    assert_eq!(advance(&mut sim, RouteOrder::Projected(true)), stop);
+    assert_eq!(advance(&mut sim, Policy::projected(false, true)), stop);
 }
 
 #[cfg(feature = "native-replay")]
@@ -1502,7 +1471,7 @@ fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
         .neighbor(goal, Direction::NorthEast)
         .unwrap();
     let threat = shift(look, 2);
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     w.set_met(MOHENJO, CHINA);
     w.set_war(MOHENJO, CHINA, true);
     for p in [start, goal, look, shift(goal, 1), shift(goal, 2), threat] {
@@ -1511,7 +1480,6 @@ fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
     let builder = spawn_unit(r, &mut w, MOHENJO, ids.builder, start, None);
     let archer = spawn_unit(r, &mut w, MOHENJO, ids.archer, goal, None);
     spawn_unit(r, &mut w, CHINA, ids.scout, threat, None);
-    publish(&mut sim);
     sim.advance_roster(CHINA, &mut Vec::new());
     let visible = |sim: &Simulator| {
         sim.state
@@ -1559,7 +1527,7 @@ fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
     let west = g.neighbor(start, Direction::West).unwrap();
     let destination = g.neighbor(woods, Direction::NorthWest).unwrap();
     let nearby = g.neighborhood(start, 2).collect::<Vec<_>>();
-    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut w = sim.state.world_mut(&mut sim.runtime);
     for plot in nearby {
         if ![start, woods, stack, west, destination].contains(&plot) {
             w.set_terrain(plot, Terrain::Mountain, false);
@@ -1582,10 +1550,9 @@ fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
         u.has_moved = true;
         u.movement = MovementPoints::ONE;
     });
-    publish(&mut sim);
-    sim.deltas.clear();
+    sim.runtime.output.clear();
     let tomorrow = sim.state.turn() + 1;
-    sim.state.world_mut(&mut sim.deltas).set_waypoints(
+    sim.state.world_mut(&mut sim.runtime).set_waypoints(
         builder,
         [destination, woods]
             .map(|plot| c6_state::game::Waypoint {

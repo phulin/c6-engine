@@ -53,8 +53,8 @@ fn gotm_226_structure_moment_indices() {
 fn gotm_226_niani_memphis_expiry() {
     let (pair, mut state, cities) = controlled_growth(54);
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let egypt = PlayerId::new(3);
     let home = cities[0];
     w.set_met(ACTOR, egypt);
@@ -117,8 +117,8 @@ fn gotm_226_niani_memphis_expiry() {
 fn gotm_226_petra_tourism_and_theater() {
     let (pair, mut state, _) = through_t90();
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let home = w.state().players().get(ACTOR).unwrap().capital;
     let tourism = &series(&pair, 0)["Tourism"];
     assert_eq!(pair["end"]["plots"][3143]["wonder_type"], "BUILDING_PETRA");
@@ -128,11 +128,9 @@ fn gotm_226_petra_tourism_and_theater() {
     w.set_turn(108);
     w.player_mut(ACTOR).unwrap().set_era(Era::Medieval);
     let before = score(w.state());
-    let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(
         r,
         &mut w,
-        &rt,
         home,
         ProductionItem::Wonder {
             kind: petra.kind,
@@ -175,8 +173,8 @@ fn gotm_226_niani_three_egyptian_routes() {
     .unwrap();
     let mut state = opening(&pair, Leader::MansaMusa);
     let (r, i) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let egypt = PlayerId::new(3);
     w.set_met(ACTOR, egypt);
     w.set_world_era(Era::Classical);
@@ -245,7 +243,7 @@ fn gotm_226_niani_three_egyptian_routes() {
                 // Price the next launch separately so the second trip cannot
                 // change the measured expiry dates for the first three.
                 let mut repeat = w.state().clone();
-                let mut changes = DeltaLog::new();
+                let mut changes = crate::SimRuntime::setup();
                 let mut branch = repeat.world_mut(&mut changes);
                 let income = dispatch(&mut branch, if t == 84 { &mem[..] } else { &akh });
                 assert_eq!(income.gold, 1300);
@@ -342,8 +340,8 @@ fn gotm_226_zanzibar_levy_and_ages() {
     .unwrap();
     let (r, i) = stock_rules();
     let mut state = opening(&pair, Leader::MansaMusa);
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     let mut roster = 0;
     let center = |w: &mut WorldMut<'_>, owner, plot| {
         crate::lifecycle::apply_found_city(
@@ -473,8 +471,8 @@ fn gotm_226_unit_moment_indices() {
 fn gotm_226_tawdenni_expiry_and_cancellation() {
     let (pair, mut state, home) = through_t90();
     let (r, _) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = state.world_mut(&mut log);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
     w.set_world_era(Era::Medieval);
     let destination = |s: &GameState, plot| s.city_at_plot(PlotId::new(plot)).unwrap().0;
     let vatican = destination(w.state(), 2212);
@@ -525,7 +523,7 @@ fn gotm_226_tawdenni_expiry_and_cancellation() {
         }
         if turn == 116 {
             let mut branch = w.state().clone();
-            let mut events = DeltaLog::new();
+            let mut events = crate::SimRuntime::setup();
             let mut recalled = branch.world_mut(&mut events);
             let id = recalled
                 .state()

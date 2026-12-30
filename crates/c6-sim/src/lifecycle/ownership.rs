@@ -1,4 +1,5 @@
 //! City ownership changes shared by combat, liberation and loyalty rebellions.
+use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::progression::government::{Layout, city_slots};
 use crate::{
@@ -7,7 +8,7 @@ use crate::{
 };
 use c6_core::{CityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, Domain};
-use c6_state::{GameState, Player, PlayerKind, WorldMut};
+use c6_state::{GameState, Player, PlayerKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

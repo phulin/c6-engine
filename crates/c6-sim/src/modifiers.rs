@@ -20,27 +20,11 @@ pub(crate) use resources::{TradeDestination, improved_types};
 pub struct EvalContext {
     pub player: PlayerId,
     pub foreign_player: Option<PlayerId>,
-    pub city: Option<CityId>,
-    pub unit: Option<UnitId>,
-    pub plot: Option<PlotId>,
-    /// Hypothetical turn start for movement planning, including remembered borders.
-    pub friendly_territory: Option<bool>,
+    pub city: CityContext,
+    pub unit: UnitContext,
+    pub plot: PlotContext,
     /// Influence imports change before OnPlayerGaveInfluenceToken.
     pub prior_city_state_bonus: Option<(c6_rules::CityState, bool)>,
-    /// Override (vegetation present, owned by unit) for planned activations.
-    pub unit_ground: Option<(bool, bool)>,
-    /// Restrict local unit auras when evaluating a proposed tactical position.
-    pub aura_observer: Option<PlayerId>,
-    pub enemy_territory: Option<bool>,
-    pub at_war_with_plot_owner: Option<bool>,
-    pub adjacency: i32,
-    pub work: Option<c6_rules::WorkKind>,
-    /// Optional target unit class/era when evaluating production or combat.
-    pub target_unit_kind: Option<c6_core::UnitKind>,
-    /// Military rank of a roster slot no longer present on the map.
-    pub delayed_formation: Option<c6_rules::MilitaryFormation>,
-    /// Forecasts may evaluate a different item from the one in the queue.
-    pub production: Option<c6_state::ProductionItem>,
     pub combat: Option<CombatEvalFacts>,
     pub great_person: Option<c6_rules::GreatPersonClass>,
 }
@@ -68,74 +52,100 @@ pub struct CombatEvalFacts {
     pub defender_plot: PlotId,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CityContext {
+    pub id: Option<CityId>,
+    pub adjacency: i32,
+    pub work: Option<c6_rules::WorkKind>,
+    /// Forecasts can replace the current queue item.
+    pub production: Option<c6_state::ProductionItem>,
+}
+impl CityContext {
+    pub fn get<'a>(&self, state: &'a GameState) -> Option<&'a c6_state::City> {
+        self.id.and_then(|id| state.cities().get(id))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct UnitContext {
+    pub id: Option<UnitId>,
+    /// A production order or a projected combat can specify a different kind.
+    pub target: Option<c6_core::UnitKind>,
+    pub delayed_formation: Option<c6_rules::MilitaryFormation>,
+    pub aura_observer: Option<PlayerId>,
+}
+impl UnitContext {
+    pub fn get<'a>(&self, state: &'a GameState) -> Option<&'a c6_state::Unit> {
+        self.id.and_then(|id| state.units().get(id))
+    }
+    fn kind(&self, state: &GameState) -> Option<c6_core::UnitKind> {
+        self.target.or_else(|| self.get(state).map(|u| u.kind))
+    }
+}
+
+/// Planning overrides for remembered terrain and hypothetical borders.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PlotContext {
+    pub id: Option<PlotId>,
+    pub friendly: Option<bool>,
+    pub enemy: Option<bool>,
+    pub at_war: Option<bool>,
+    /// Vegetation present and owned by the unit's player.
+    pub ground: Option<(bool, bool)>,
+}
+impl PlotContext {
+    fn friendly_to(&self, state: &GameState, player: PlayerId) -> bool {
+        self.friendly.unwrap_or_else(|| {
+            self.id
+                .is_some_and(|p| state.board().owner(p) == Some(player))
+        })
+    }
+}
+
 impl EvalContext {
+    fn player_in<'a>(&self, state: &'a GameState) -> Option<&'a c6_state::Player> {
+        state.players().get(self.player)
+    }
+
     pub fn for_player(player: PlayerId) -> Self {
         Self {
             player,
             foreign_player: None,
-            city: None,
-            unit: None,
-            plot: None,
-            friendly_territory: None,
+            city: CityContext::default(),
+            unit: UnitContext::default(),
+            plot: PlotContext::default(),
             prior_city_state_bonus: None,
-            unit_ground: None,
-            aura_observer: None,
-            enemy_territory: None,
-            at_war_with_plot_owner: None,
-            adjacency: 0,
-            work: None,
-            target_unit_kind: None,
-            delayed_formation: None,
-            production: None,
             combat: None,
             great_person: None,
         }
     }
-
     pub fn for_city(player: PlayerId, city: CityId) -> Self {
         Self {
-            player,
-            foreign_player: None,
-            city: Some(city),
-            unit: None,
-            plot: None,
-            friendly_territory: None,
-            prior_city_state_bonus: None,
-            unit_ground: None,
-            aura_observer: None,
-            enemy_territory: None,
-            at_war_with_plot_owner: None,
-            adjacency: 0,
-            work: None,
-            target_unit_kind: None,
-            delayed_formation: None,
-            production: None,
-            combat: None,
-            great_person: None,
+            city: CityContext {
+                id: Some(city),
+                ..Default::default()
+            },
+            ..Self::for_player(player)
         }
     }
-
     pub fn for_unit(player: PlayerId, unit: UnitId, plot: PlotId) -> Self {
         Self {
-            player,
-            foreign_player: None,
-            city: None,
-            unit: Some(unit),
-            plot: Some(plot),
-            friendly_territory: None,
-            prior_city_state_bonus: None,
-            unit_ground: None,
-            aura_observer: None,
-            enemy_territory: None,
-            at_war_with_plot_owner: None,
-            adjacency: 0,
-            work: None,
-            target_unit_kind: None,
-            delayed_formation: None,
-            production: None,
-            combat: None,
-            great_person: None,
+            unit: UnitContext {
+                id: Some(unit),
+                ..Default::default()
+            },
+            plot: PlotContext {
+                id: Some(plot),
+                ..Default::default()
+            },
+            ..Self::for_player(player)
         }
+    }
+    pub fn for_trade(origin: &c6_state::City, partner: PlayerId) -> Self {
+        let mut ctx = Self::for_city(origin.owner, origin.id);
+        ctx.foreign_player = Some(partner);
+        ctx.plot.friendly = Some(partner == origin.owner);
+        ctx
     }
 }
 
@@ -154,7 +164,7 @@ fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource
             let founded = || player.religion.and_then(|rid| state.religions().get(rid));
             let local = || {
                 ctx.city
-                    .and_then(|cid| state.cities().get(cid))
+                    .get(state)
                     .and_then(|c| c.majority_religion())
                     .and_then(|rid| state.religions().get(rid))
             };
@@ -165,7 +175,7 @@ fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource
                 Worship => local().is_some_and(|r| r.worship == Some(id)),
                 // Missionary Zeal attaches to the founder's units, including
                 // those bought in cities following somebody else's religion.
-                Enhancer if ctx.combat.is_some() || ctx.city.is_none() => {
+                Enhancer if ctx.combat.is_some() || ctx.city.id.is_none() => {
                     founded().is_some_and(|r| r.enhancer == Some(id))
                 }
                 Enhancer => local().is_some_and(|r| r.enhancer == Some(id)),
@@ -181,31 +191,24 @@ fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource
         }),
         ModifierSource::Building(kind) => ctx
             .city
-            .and_then(|cid| state.cities().get(cid))
+            .get(state)
             .is_some_and(|c| c.has_operating_building(kind)),
-        ModifierSource::District(kind) => ctx
-            .city
-            .and_then(|cid| state.cities().get(cid))
-            .is_some_and(|c| {
-                c.districts.iter().any(|&did| {
-                    state
-                        .districts()
-                        .get(did)
-                        .is_some_and(|d| d.kind == kind && d.completed && !d.pillaged)
-                })
-            }),
+        ModifierSource::District(kind) => ctx.city.get(state).is_some_and(|c| {
+            c.districts.iter().any(|&did| {
+                state
+                    .districts()
+                    .get(did)
+                    .is_some_and(|d| d.kind == kind && d.completed && !d.pillaged)
+            })
+        }),
         ModifierSource::Wonder(kind) => state
             .operating_wonder_city(kind)
             .and_then(|cid| state.cities().get(cid))
             .is_some_and(|c| c.owner == ctx.player),
-        ModifierSource::Promotion(kind) => ctx
-            .unit
-            .and_then(|uid| state.units().get(uid))
-            .is_some_and(|u| u.has_promotion(kind)),
-        ModifierSource::Unit(kind) => ctx
-            .unit
-            .and_then(|uid| state.units().get(uid))
-            .is_some_and(|u| u.kind == kind),
+        ModifierSource::Promotion(kind) => {
+            ctx.unit.get(state).is_some_and(|u| u.has_promotion(kind))
+        }
+        ModifierSource::Unit(kind) => ctx.unit.get(state).is_some_and(|u| u.kind == kind),
     }
 }
 
@@ -221,13 +224,10 @@ pub(crate) fn matching_modifiers<'r>(
     channel: Channel,
     ctx: &'r EvalContext,
 ) -> impl Iterator<Item = &'r CompiledModifier> + 'r {
-    let entries = rules.modifiers.candidates(
-        target,
-        channel,
-        ctx.unit
-            .and_then(|id| state.units().get(id))
-            .map(|u| &u.promotions),
-    );
+    let entries =
+        rules
+            .modifiers
+            .candidates(target, channel, ctx.unit.get(state).map(|u| &u.promotions));
     entries
         .iter()
         .chain(rules.modifiers.traits(
@@ -391,7 +391,7 @@ pub(crate) fn scalar_contributions(
                 total += amount * improved_types(rules, state, ctx, Some(class)).count() as i32;
             }
             ModifierOp::PerCompletedDistrict(role, amount) => {
-                if let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) {
+                if let Some(city) = ctx.city.get(state) {
                     total += amount
                         * city
                             .districts
@@ -402,7 +402,7 @@ pub(crate) fn scalar_contributions(
                 }
             }
             ModifierOp::PerCoastalWonder(amount) => {
-                if let Some(city) = ctx.city.and_then(|cid| state.cities().get(cid)) {
+                if let Some(city) = ctx.city.get(state) {
                     total += amount * coastal_wonders(state, city).count() as i32;
                 }
             }
@@ -419,7 +419,7 @@ pub(crate) fn scalar_contributions(
                 else {
                     continue;
                 };
-                if let Some(c) = ctx.city.and_then(|id| state.cities().get(id)) {
+                if let Some(c) = ctx.city.get(state) {
                     total += c
                         .territory
                         .iter()
@@ -449,7 +449,7 @@ pub(crate) fn scalar_contributions(
             }
             ModifierOp::PerTechCompletion(k, pct) => total += tech_completions(state, ctx, k) * pct,
             ModifierOp::ParkAmenities => {
-                if let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) {
+                if let Some(city) = ctx.city.get(state) {
                     total += i32::from(city.park_amenities);
                 }
             }
@@ -549,7 +549,7 @@ impl<'a> YieldBatch<'a> {
                     }
                 }
                 ModifierOp::PerMajorTradingPartner(y) => {
-                    if let Some(city) = ctx.city {
+                    if let Some(city) = ctx.city.id {
                         let mut partners = c6_core::BitMask64::default();
                         for (_, route) in state.trade_routes().iter() {
                             if route.origin == city
@@ -567,7 +567,7 @@ impl<'a> YieldBatch<'a> {
                     }
                 }
                 ModifierOp::PerOriginFollower(y) => {
-                    if let Some(origin) = ctx.city.and_then(|id| state.cities().get(id))
+                    if let Some(origin) = ctx.city.get(state)
                         && let Some(owner) = state.players().get(origin.owner)
                         && let Some(religion) = owner.religion.or_else(|| {
                             crate::progression::culture::majority_religion(state, owner)
@@ -581,12 +581,12 @@ impl<'a> YieldBatch<'a> {
                     let count = if trade && matches!(m.def.op, ModifierOp::PerSpecialtyDistrict(_))
                     {
                         observed.map(|d| d.specialties).or_else(|| {
-                            let (_, city) = state.city_at_plot(ctx.plot?)?;
+                            let (_, city) = state.city_at_plot(ctx.plot.id?)?;
                             Some(resources::specialties(rules, state, city, true))
                         })
                     } else {
                         ctx.city
-                            .and_then(|id| state.cities().get(id))
+                            .get(state)
                             .map(|city| resources::specialties(rules, state, city, trade))
                     };
                     for _ in 0..count.unwrap_or_default() {
@@ -605,6 +605,7 @@ impl<'a> YieldBatch<'a> {
                     if let Some(origin) = state.players().get(ctx.player)
                         && let Some(other) = ctx
                             .plot
+                            .id
                             .and_then(|p| state.board().owner(p))
                             .and_then(|owner| state.players().get(owner))
                         && other.kind == PlayerKind::Major
@@ -618,7 +619,7 @@ impl<'a> YieldBatch<'a> {
                 }
                 ModifierOp::PerDestinationResource(class, y) if channel == Channel::TradeSent => {
                     if deposits.is_none()
-                        && let Some((_, city)) = ctx.plot.and_then(|p| state.city_at_plot(p))
+                        && let Some((_, city)) = ctx.plot.id.and_then(|p| state.city_at_plot(p))
                     {
                         deposits = Some(LocalResources::count(rules, state, city));
                     }
@@ -630,7 +631,7 @@ impl<'a> YieldBatch<'a> {
                 }
                 ModifierOp::PerOriginResource(class, y)
                 | ModifierOp::PerDestinationResource(class, y) => {
-                    if let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) {
+                    if let Some(city) = ctx.city.get(state) {
                         for _ in 0..LocalResources::count(rules, state, city).get(class) {
                             total += y;
                         }
@@ -642,10 +643,11 @@ impl<'a> YieldBatch<'a> {
                         && matches!(m.def.op, ModifierOp::PerDestinationImprovement(..))
                     {
                         ctx.plot
+                            .id
                             .and_then(|p| state.city_at_plot(p))
                             .map(|(_, city)| city)
                     } else {
-                        ctx.city.and_then(|id| state.cities().get(id))
+                        ctx.city.get(state)
                     };
                     if let Some(city) = city {
                         let b = state.board();
@@ -694,7 +696,7 @@ impl<'a> YieldBatch<'a> {
                 ModifierOp::PerCityTerrainPair(t, y) => {
                     // CalculateYieldPerTerrainType counts assigned plots, worked
                     // or idle, in the first three rings and floors the total.
-                    if let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) {
+                    if let Some(city) = ctx.city.get(state) {
                         let board = state.board();
                         let count = city
                             .territory
@@ -712,7 +714,7 @@ impl<'a> YieldBatch<'a> {
                     }
                 }
                 ModifierOp::PerTerritoryTerrain(t, y) => {
-                    if let Some(city) = ctx.city.and_then(|c| state.cities().get(c)) {
+                    if let Some(city) = ctx.city.get(state) {
                         for &p in &city.territory {
                             if state.board().terrain(p) == t {
                                 total += y;
@@ -721,7 +723,7 @@ impl<'a> YieldBatch<'a> {
                     }
                 }
                 ModifierOp::PoweredBuildingBonus(extra) => {
-                    if let Some(city) = ctx.city.and_then(|c| state.cities().get(c)) {
+                    if let Some(city) = ctx.city.get(state) {
                         for i in city
                             .buildings
                             .iter_ones()
@@ -746,13 +748,13 @@ impl<'a> YieldBatch<'a> {
                     }
                 }
                 ModifierOp::PerForeignRoutePassingThrough(y) => {
-                    if let Some(c) = ctx.city.and_then(|id| state.cities().get(id)) {
+                    if let Some(c) = ctx.city.get(state) {
                         total +=
                             y.scale_percent((c.foreign_routes_passing_through as i32 - 1) * 100);
                     }
                 }
                 ModifierOp::PerPopulation(y) => {
-                    if let Some(c) = ctx.city.and_then(|id| state.cities().get(id)) {
+                    if let Some(c) = ctx.city.get(state) {
                         total += y.scale_percent((i32::from(c.population) - 1) * 100);
                     }
                 }
@@ -775,7 +777,7 @@ impl<'a> YieldBatch<'a> {
                     }
                 }
                 ModifierOp::PerAdjacentTerrainPair(t, y) => {
-                    if let Some(plot) = ctx.plot {
+                    if let Some(plot) = ctx.plot.id {
                         let pairs = state
                             .board()
                             .geometry()
@@ -791,9 +793,7 @@ impl<'a> YieldBatch<'a> {
                     }
                 }
                 ModifierOp::PerAdjacentFeature(_, y) | ModifierOp::PerAdjacentTerrain(_, y) => {
-                    if let Some(plot) = ctx
-                        .plot
-                        .or_else(|| ctx.city.and_then(|c| state.cities().get(c)).map(|c| c.plot))
+                    if let Some(plot) = ctx.plot.id.or_else(|| ctx.city.get(state).map(|c| c.plot))
                     {
                         for p in state
                             .board()
@@ -819,12 +819,12 @@ impl<'a> YieldBatch<'a> {
                     }
                 }
                 ModifierOp::GreatWorks => {
-                    if let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) {
+                    if let Some(city) = ctx.city.get(state) {
                         total += crate::progression::works::owner_output(rules, state, city).0;
                     }
                 }
                 ModifierOp::PerWonder(y) => {
-                    if let Some(c) = ctx.city.and_then(|id| state.cities().get(id)) {
+                    if let Some(c) = ctx.city.get(state) {
                         for &plot in &c.territory {
                             if state.board().operating_wonder(plot).is_some() {
                                 total += y;
@@ -871,8 +871,8 @@ mod tests {
         let mut state = crate::Simulator::new_stock(Default::default()).snapshot();
         let owner = PlayerId::new(0);
         let uid = state.players().get(owner).unwrap().units[0];
-        let mut log = c6_state::DeltaLog::new();
-        let mut w = state.world_mut(&mut log);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         *w.player_mut(owner).unwrap().active_policies_mut() =
             rules.rules.policies.iter().map(|p| p.kind).collect();
         for promotion in
