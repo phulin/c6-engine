@@ -186,7 +186,7 @@ pub(super) fn valid(
         || (def.river && !b.has_any_river(plot))
         || (def.excludes_lakes && b.feature(plot) == Feature::Lake)
         || (def.must_be_lake && b.feature(plot) != Feature::Lake)
-        || (def.requires_adjacent_land && !neighbors().any(|n| !b.terrain(n).is_water()))
+        || (def.requires_adjacent_land && !state.adjacent_land(plot))
     {
         return Err("wonder site requirements not met");
     }
@@ -198,7 +198,7 @@ pub(super) fn valid(
     {
         return Err("must be adjacent to the capital");
     }
-    if (def.mountain && !neighbors().any(|p| b.terrain(p) == Terrain::Mountain))
+    if (def.mountain && !state.adjacent_terrain(plot, Terrain::Mountain))
         || def
             .adjacent_resource
             .is_some_and(|r| !neighbors().any(|p| b.resource(p) == Some(r)))

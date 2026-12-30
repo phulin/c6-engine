@@ -306,17 +306,16 @@ pub fn projected_improvement_site(
     if state.in_park(plot) {
         return Err("protected national park");
     }
-    if idef.adjacent_land || idef.requires_adjacent_bonus_or_luxury {
-        let neighbors = b
+    if idef.adjacent_land && !state.adjacent_land(plot) {
+        return Err("requires adjacent land");
+    }
+    if idef.requires_adjacent_bonus_or_luxury
+        && !b
             .geometry()
             .neighbors_raw(plot)
             .into_iter()
-            .filter_map(PlotId::into_option);
-        if idef.adjacent_land && !neighbors.clone().any(|n| !b.terrain(n).is_water()) {
-            return Err("requires adjacent land");
-        }
-        if idef.requires_adjacent_bonus_or_luxury
-            && !neighbors.into_iter().any(|n| {
+            .filter_map(PlotId::into_option)
+            .any(|n| {
                 if player.surveyed_without_resources.contains(n.index()) {
                     return false;
                 }
@@ -336,9 +335,8 @@ pub fn projected_improvement_site(
                     )
                 })
             })
-        {
-            return Err("requires adjacent bonus or luxury resource");
-        }
+    {
+        return Err("requires adjacent bonus or luxury resource");
     }
     let valid_territory = if idef.only_open_borders {
         b.owner(plot).is_some_and(|host| {

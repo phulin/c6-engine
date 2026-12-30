@@ -439,7 +439,7 @@ fn district_site<const FORECAST: bool>(
         return Err("wrong elevation for district");
     }
     if def.coastal_only {
-        if b.terrain(plot) != Terrain::Coast || !neighbors().any(|n| !b.terrain(n).is_water()) {
+        if b.terrain(plot) != Terrain::Coast || !state.adjacent_land(plot) {
             return Err("district requires shallow water adjacent to land");
         }
     } else if !b.is_passable_land(plot) {

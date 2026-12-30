@@ -4,6 +4,7 @@ mod supply;
 use super::GameState;
 use crate::economy::{self, envoys, regional};
 use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, UnitId};
+use c6_rules::Terrain;
 use std::sync::{Arc, OnceLock};
 
 #[derive(Default, Clone)]
@@ -87,6 +88,10 @@ impl GameState {
         self.derived.values.get_or_init(|| {
             // During bootstrap the later phases read earlier ones through
             // ordinary GameState accessors. Publish the completed store once.
+            let mut tiles = vec![economy::TileDerived::default(); self.board().plot_count()];
+            for (i, tile) in tiles.iter_mut().enumerate() {
+                tile.adjacent_terrain = self.neighbor_terrain_mask(PlotId::from_index(i));
+            }
             let mut work = self.clone();
             work.derived.values = OnceLock::from(Arc::new(Derived {
                 branch: Branch::new(),
@@ -99,7 +104,7 @@ impl GameState {
                 providers: Vec::new(),
                 recipients: Vec::new(),
                 parts: Vec::new(),
-                tiles: Arc::new(vec![Default::default(); self.board().plot_count()]),
+                tiles: Arc::new(tiles),
                 effects: Default::default(),
                 tile_tick: vec![0; self.board().plot_count()],
                 player_tick: vec![0; self.players().slot_count()],
@@ -157,6 +162,40 @@ impl GameState {
         let mut effects = std::mem::take(&mut self.derived_mut().effects);
         effects.add_kind(self, id);
         self.derived_mut().effects = effects;
+    }
+
+    fn neighbor_terrain_mask(&self, plot: PlotId) -> u8 {
+        let b = self.board();
+        b.geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .fold(0, |bits, n| bits | (1 << b.terrain(n) as u8))
+    }
+
+    pub(super) fn terrain_changed(&mut self, plot: PlotId) {
+        if !self.derived.warm() {
+            return;
+        }
+        for p in self
+            .board()
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+        {
+            let mask = self.neighbor_terrain_mask(p);
+            Arc::make_mut(&mut self.derived_mut().tiles)[p.index()].adjacent_terrain = mask;
+        }
+    }
+
+    pub(crate) fn adjacent_terrain(&self, p: PlotId, terrain: Terrain) -> bool {
+        self.tile(p).adjacent_terrain & (1 << terrain as u8) != 0
+    }
+
+    pub(crate) fn adjacent_land(&self, p: PlotId) -> bool {
+        const WATER: u8 = (1 << Terrain::Coast as u8) | (1 << Terrain::Ocean as u8);
+        self.tile(p).adjacent_terrain & !WATER != 0
     }
 
     fn refresh_tiles(&mut self, plots: &[PlotId]) {
@@ -991,6 +1030,7 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
                     .iter()
                     .map(|&p| {
                         (
+                            s.tile(p).adjacent_terrain,
                             s.tile(p).appeal,
                             economy::plot_yields(rules, s, p, Some(actor)),
                         )
@@ -1027,6 +1067,12 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
         &after.supply[actor.index()]
     ));
     assert!(Arc::ptr_eq(&before.tiles, &after.tiles));
+    let terrain = w.board().terrain(plot);
+    let hills = w.board().is_hills(plot);
+    w.set_terrain(plot, Terrain::Mountain, false);
+    check(w.state());
+    w.set_terrain(plot, terrain, hills);
+    check(w.state());
     w.set_resource(plot, ResourceKind::Diamonds);
     w.build_improvement(plot, ImprovementKind::Mine, Some(actor));
     check(w.state());

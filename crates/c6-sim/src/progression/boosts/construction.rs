@@ -31,23 +31,13 @@ pub(crate) fn building(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind) {
     let campus = r.building(university).district;
     let campus = leader.map_or(campus, |l| l.district(campus));
     let s = w.state();
-    let map = s.board();
     if s.cities()
         .get(city)
         .unwrap()
         .districts
         .iter()
         .filter_map(|&id| s.districts().get(id))
-        .any(|d| {
-            d.kind == campus
-                && d.completed
-                && map
-                    .geometry()
-                    .neighbors_raw(d.plot)
-                    .into_iter()
-                    .filter_map(PlotId::into_option)
-                    .any(|p| map.terrain(p) == Terrain::Mountain)
-        })
+        .any(|d| d.kind == campus && d.completed && s.adjacent_terrain(d.plot, Terrain::Mountain))
     {
         boost_tech(w, owner, tech);
     }

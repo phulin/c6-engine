@@ -19,6 +19,7 @@ pub const CITY_WORK_RADIUS: u32 = 3;
 
 #[derive(Default, Clone)]
 pub(crate) struct TileDerived {
+    pub(crate) adjacent_terrain: u8,
     pub(crate) appeal: i32,
     pub(super) adjacency: Yields,
     pub(super) jobs: super::citizens::Jobs,
@@ -44,6 +45,7 @@ impl TileDerived {
                 super::adjacency::at_event(r, s, d.kind, p, None)
             });
         Self {
+            adjacent_terrain: s.tile(p).adjacent_terrain,
             appeal: s.tile(p).appeal,
             jobs,
             adjacency,

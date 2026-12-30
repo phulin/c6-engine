@@ -203,12 +203,7 @@ impl Evaluation<'_, '_> {
                     .any(|p| b.owner(p) == Some(c.owner) && b.feature(p) == *feature)
             }
             DistrictNearShallowWater(kind) => operating(city?).any(|d| {
-                is_kind(d.kind, *kind)
-                    && b.geometry()
-                        .neighbors_raw(d.plot)
-                        .into_iter()
-                        .filter_map(PlotId::into_option)
-                        .any(|p| b.terrain(p) == c6_rules::Terrain::Coast)
+                is_kind(d.kind, *kind) && state.adjacent_terrain(d.plot, c6_rules::Terrain::Coast)
             }),
             FounderWorshipBuilding => {
                 let c = city?;
@@ -384,7 +379,7 @@ impl Evaluation<'_, '_> {
                 })
             }
             AdjacentFeature(f) => neighbors(plot?).any(|p| b.feature(p) == *f),
-            AdjacentTerrain(t) => neighbors(plot?).any(|p| b.terrain(p) == *t),
+            AdjacentTerrain(t) => state.adjacent_terrain(plot?, *t),
             AdjacentNaturalWonder => neighbors(plot?).any(|p| b.natural_wonder(p).is_some()),
             // The internal wonder district survives pillage of the building.
             AdjacentOwnedWonder => {

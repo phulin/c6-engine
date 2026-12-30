@@ -3,7 +3,7 @@
 use super::{boost_civic, boost_tech};
 use crate::WorldMut;
 use crate::state::{GameState, Player, PlayerKind};
-use c6_core::{CityId, CivicKind, EntityId, PlayerId, PlotId, TechKind};
+use c6_core::{CityId, CivicKind, PlayerId, PlotId, TechKind};
 use c6_rules::{CompiledRules, boosts::Reward};
 
 mod construction;

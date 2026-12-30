@@ -7,11 +7,13 @@ use c6_rules::{Feature, Terrain};
 impl WorldMut<'_> {
     pub fn set_terrain(&mut self, plot: PlotId, terrain: Terrain, hills: bool) {
         let i = plot.index();
-        let water_changed = self.state.board.terrain[i].is_water() != terrain.is_water();
+        let old = self.state.board.terrain[i];
         let before = crate::state::reports::SightTerrain::read(&self.state.board, plot);
-        let was_land = self.state.board.terrain[i].is_passable_land();
-        self.state.board.terrain[i] = terrain;
-        if was_land != terrain.is_passable_land() {
+        if old != terrain {
+            self.state.board.terrain[i] = terrain;
+            self.state.terrain_changed(plot);
+        }
+        if old.is_passable_land() != terrain.is_passable_land() {
             self.state.board.refresh_fresh_water(plot);
         }
         if hills {
@@ -22,7 +24,7 @@ impl WorldMut<'_> {
         if before != crate::state::reports::SightTerrain::read(&self.state.board, plot) {
             preserve(self, Previous::Terrain(plot, before));
         }
-        if water_changed {
+        if old.is_water() != terrain.is_water() {
             for center in self
                 .state
                 .board
