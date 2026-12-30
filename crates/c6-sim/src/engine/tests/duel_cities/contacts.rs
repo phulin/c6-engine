@@ -432,7 +432,7 @@ fn recorded_civic_vote_requires_the_matching_off_turn_discovery() {
     w.player_mut(minor)
         .unwrap()
         .set_current_civic(Some(CivicKind::ForeignTrade));
-    w.runtime_mut().clear_reports();
+    w.runtime_mut().output.clear();
     progression::grant_civic(&mut w, minor, CivicKind::PoliticalPhilosophy);
     let vote = |report| {
         Command::Progression(ProgressionOrder::QueueCivic {

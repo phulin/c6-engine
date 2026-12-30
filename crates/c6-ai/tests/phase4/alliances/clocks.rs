@@ -198,9 +198,7 @@ fn all_pairs_level_before_research_even_when_research_was_signed_first() {
                 );
             }
             w.set_turn(32);
-            let mut events = Vec::new();
             deals::settle(w);
-            events.extend(w.runtime_mut().take_notices());
         });
     }
 }

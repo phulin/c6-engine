@@ -415,7 +415,7 @@ fn gotm_226_settler_payment_sequence() {
         if !purchase {
             ready_settler(&mut s.world_mut(&mut context), city);
         }
-        context.clear_reports();
+        context.output.clear();
         let mut w = s.world_mut(&mut context);
         if purchase {
             economy::purchase(&mut w, city, item);

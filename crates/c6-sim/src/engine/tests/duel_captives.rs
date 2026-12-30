@@ -125,7 +125,7 @@ fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edg
             movement::prepare_step(crate::World::from_parts(r, w.state(), &rt), ROME, mover, TO)
                 .unwrap();
         assert!(plan.triggers_zoc);
-        context.clear_reports();
+        context.output.clear();
         let mut w = s.world_mut(&mut context);
         let outcome = movement::apply_step(&mut w, plan);
         let replacement = outcome[0];

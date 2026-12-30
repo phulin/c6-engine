@@ -104,7 +104,7 @@ fn unguarded_outpost_grants_first_ring_sight_until_dispersal() {
         assert!(observer.visible.contains(plot.index()));
     }
 
-    log.clear_reports();
+    log.output.clear();
     assert!(s.world_mut(&mut log).remove_camp(CAMP));
     assert_eq!(s.board().improvement_owner(CAMP), None);
     let observer = s.players().get(BARB).unwrap();
@@ -672,7 +672,7 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
             p.remembered.fill(old);
         });
     }
-    log.clear_reports();
+    log.output.clear();
     super::share_research(&mut s.world_with_rules(r, &mut log), BARB);
     activate(&mut s.world_with_rules(r, &mut log), BARB);
     let events = log.take_notices();

@@ -55,9 +55,9 @@ pub struct SightEdit<'a> {
     pub remembered: &'a mut [RememberedPlot],
 }
 
-/// Command reports and domain-specific bookkeeping, independent of saved state.
+/// Transient command results and changes awaiting reconciliation.
 #[derive(Default, Debug, Clone)]
-pub struct Output {
+pub(crate) struct Output {
     pub(crate) recipient: Option<PlayerId>,
     pub(crate) notices: Vec<crate::Notice>,
     pub(crate) trace: Option<Vec<crate::Observation>>,
@@ -1110,12 +1110,11 @@ impl Output {
         }
     }
     fn diplomacy_changed(&mut self, a: PlayerId, b: PlayerId) {
-        let out = self;
-        out.supply_changed = true;
+        self.supply_changed = true;
 
         for id in [a, b] {
             if id.is_some() {
-                out.diplomacy.insert(id.index());
+                self.diplomacy.insert(id.index());
             }
         }
     }

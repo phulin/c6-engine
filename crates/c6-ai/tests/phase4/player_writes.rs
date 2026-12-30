@@ -39,7 +39,6 @@ fn established_ambassador_move_invalidates_both_hosts_and_same_city_promotion_on
         gov.earned[Amani as usize] |= Puppeteer.bit();
     });
     assert_eq!(s.effective_envoys(A, C), 6);
-    context.clear_reports();
     s.world_mut(&mut context)
         .edit_governors(A, |gov, _| gov.earned[Amani as usize] |= Puppeteer.bit());
     s.world_mut(&mut context).advance_governors(A);

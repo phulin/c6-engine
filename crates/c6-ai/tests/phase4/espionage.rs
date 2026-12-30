@@ -49,10 +49,10 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
 pub(super) fn advance(mut s: GameState, turn: u32) -> (Simulator, Vec<Notice>) {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut events = vec![];
+    w.runtime_mut().collect_notices_for(A);
     w.set_turn(turn);
     espionage::settle(&mut w, A);
-    events.extend(w.runtime_mut().take_notices());
+    let events = w.runtime_mut().take_notices();
     c6_sim::visibility::refresh_all(&mut w);
     (
         Simulator::from_snapshot(s).with_runtime_verification(true),

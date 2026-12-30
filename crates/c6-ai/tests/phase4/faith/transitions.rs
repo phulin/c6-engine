@@ -66,7 +66,6 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
     step(&mut sim, prophet, 697);
     let mut saved = reload(&sim);
     let mut s = sim.snapshot();
-    context.clear_reports();
     let faith = religion::apply_found_religion(
         &mut s.world_mut(&mut context),
         A,

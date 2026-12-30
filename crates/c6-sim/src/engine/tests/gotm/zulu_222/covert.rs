@@ -221,7 +221,7 @@ fn gotm_222_loyalty_and_theft_balances() {
             turns: num(&v["trend_turns"]),
         };
     });
-    context.clear_reports();
+    context.output.clear();
     assert!(!settle_city_loyalty(&mut s.world_mut(&mut context), city));
     assert!(s.cities().get(city).unwrap().identity.trend.losing());
     assert!(

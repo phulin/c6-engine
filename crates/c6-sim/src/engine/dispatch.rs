@@ -72,7 +72,6 @@ impl Simulator {
             access: Access::Run(self, cursor),
         }
         .order()?;
-        self.runtime.output.recipient = None;
         Ok(self.runtime.take_notices())
     }
 

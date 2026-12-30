@@ -254,7 +254,6 @@ fn patron_research_and_elimination_change_fresh_minor_snapshots() {
         c6_sim::visibility::snapshot_plot_for_player(stock_rules(), &s, C, plot(12)).resource,
         ResourceKind::Iron
     );
-    context.clear_reports();
     s.world_mut(&mut context).set_alive(A, false);
     assert_eq!(
         c6_sim::visibility::snapshot_plot_for_player(stock_rules(), &s, C, plot(12)).resource,

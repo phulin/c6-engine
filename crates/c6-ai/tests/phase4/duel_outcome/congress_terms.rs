@@ -48,11 +48,8 @@ fn stock_draws_remove_in_order_screen_only_first_and_advance_singletons() {
                 support: true,
             },
         ];
-        let mut events = vec![];
         congress::advance(&mut w);
-        events.extend(w.runtime_mut().take_notices());
         congress::advance(&mut w);
-        events.extend(w.runtime_mut().take_notices());
 
         let c = s.congress();
         assert_eq!(s.rng().gameplay.call_count(), draws);

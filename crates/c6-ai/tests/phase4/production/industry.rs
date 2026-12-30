@@ -224,11 +224,9 @@ fn bankruptcy_rescans_independent_cargo_and_promotion_records_after_each_loss() 
             economy::treasury::upkeep(r, w.state().units().get(army).unwrap(), 1),
             1
         );
-        let mut events = Vec::new();
         // The first pass has a discount. The archer's base maintenance
         // is too low to select it even though an army still costs gold.
         economy::treasury::settle(&mut w, A, -1901, 1);
-        events.extend(w.runtime_mut().take_notices());
 
         assert!(w.state().units().get(army).is_some());
         assert!(w.state().flights().is_empty());

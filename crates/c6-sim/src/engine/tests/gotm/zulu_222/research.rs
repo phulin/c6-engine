@@ -288,7 +288,7 @@ fn gotm_222_shared_research_refreshes_barbarian_surveys() {
             );
         }
     }
-    context.clear_reports();
+    context.output.clear();
     crate::world::barbarians::activate_research(&mut s.world_with_rules(r, &mut context), barb);
 
     context.verify_matches_rebuild(&s).unwrap();

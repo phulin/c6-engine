@@ -146,7 +146,7 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
     }
     assert_eq!(copied, 33);
     for _ in 0..2 {
-        context.clear_reports();
+        context.output.clear();
         barbarians::activate_research(&mut s.world_with_rules(r, &mut context), barb);
 
         context.verify_matches_rebuild(&s).unwrap();

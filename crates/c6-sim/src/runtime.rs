@@ -111,17 +111,22 @@ impl SimRuntime {
     pub(crate) fn take_trace(&mut self) -> Vec<crate::Observation> {
         self.output.trace.take().unwrap_or_default()
     }
-    pub fn notices(&self) -> &[crate::Notice] {
+    #[cfg(test)]
+    pub(crate) fn notices(&self) -> &[crate::Notice] {
         &self.output.notices
     }
 
+    /// Start a command or a direct simulation step with one notice recipient.
+    pub fn collect_notices_for(&mut self, player: PlayerId) {
+        self.output.notices.clear();
+        self.output.recipient = Some(player);
+    }
+
     pub fn take_notices(&mut self) -> Vec<crate::Notice> {
+        self.output.recipient = None;
         std::mem::take(&mut self.output.notices)
     }
 
-    pub fn clear_reports(&mut self) {
-        self.output.clear();
-    }
     /// Copy only occupancy for a hypothetical turn. Forecasts have their
     /// own scratch and reports and never run discovery or contact effects.
     pub(crate) fn projection(&self) -> Self {

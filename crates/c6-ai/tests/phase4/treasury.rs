@@ -19,10 +19,8 @@ fn deficits_apply_amenity_loss_and_disband_unpromoted_paid_units_first() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let base = economy::city_net_amenities(rules, w.state(), city);
-    let mut events = vec![];
     for (net, loss) in [(-900, 1), (-901, 2), (100, 0)] {
         economy::treasury::settle(&mut w, A, net, 0);
-        events.extend(w.runtime_mut().take_notices());
         assert_eq!(
             economy::city_net_amenities(rules, w.state(), city),
             base - loss

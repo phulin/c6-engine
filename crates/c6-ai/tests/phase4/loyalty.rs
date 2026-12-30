@@ -616,10 +616,10 @@ fn loyalty_warning_remembers_direction_across_reloads_and_governor_moves() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let tick = |s: &mut GameState, context: &mut c6_sim::SimRuntime| {
-        context.clear_reports();
+        context.collect_notices_for(A);
         assert!(!settle_city_loyalty(&mut s.world_mut(context), city));
         context
-            .notices()
+            .take_notices()
             .iter()
             .filter(
                 |d| matches!(d,c6_sim::Notice::CityLosingLoyalty{player:A,city:id} if *id==city),
@@ -659,11 +659,12 @@ fn loyalty_warning_is_private_to_the_current_owner_until_activation_or_transfer(
     });
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
+    context.collect_notices_for(A);
     // Both warning conditions hold. They generate only one message.
     assert!(!settle_city_loyalty(&mut s.world_mut(&mut context), city));
     assert_eq!(
         context
-            .notices()
+            .take_notices()
             .iter()
             .filter(|d| matches!(d, c6_sim::Notice::CityLosingLoyalty { .. }))
             .count(),
