@@ -310,7 +310,7 @@ fn training_adds_culture_to_existing_inspiration_progress() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = w.player_mut(A).unwrap();
-    p.facts.civics.insert(CivicKind::CodeOfLaws.index());
+    p.setup_facts().civics.insert(CivicKind::CodeOfLaws.index());
     p.set_current_civic(Some(CivicKind::Craftsmanship));
     assert!(crate::progression::boost_civic(
         &mut w,

@@ -42,7 +42,6 @@ impl WorldMut<'_> {
         if plot.is_some() {
             self.state.placements.arrive(id);
             self.unit_placed(id, None, plot, scout);
-        } else {
         }
         id
     }
@@ -121,6 +120,7 @@ impl WorldMut<'_> {
             let old_order = u.standing_order;
             let old_promotions = u.promotions;
             let religion = u.religion;
+            let formation = (u.formation, u.escort);
 
             f(u);
             if u.avoid_capture
@@ -152,6 +152,7 @@ impl WorldMut<'_> {
             let new_order = u.standing_order;
             if old_plot.is_some()
                 && (sight_changed
+                    || formation != (u.formation, u.escort)
                     || religion != u.religion
                     || u.hp != old_hp
                     || old_order != new_order)
@@ -322,7 +323,6 @@ impl WorldMut<'_> {
         }
         if unit.plot.is_some() {
             self.unit_removed(unit);
-        } else {
         }
         Some(unit)
     }

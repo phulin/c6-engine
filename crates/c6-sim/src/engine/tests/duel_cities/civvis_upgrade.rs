@@ -117,7 +117,7 @@ fn replay(mut s: GameState, case: Case) {
     }
     let p = w.player_mut(CHINA).unwrap();
     for k in techs {
-        p.facts.techs.insert(
+        p.setup_facts().techs.insert(
             r.techs
                 .iter()
                 .find(|d| d.key == name(&k))
@@ -127,7 +127,7 @@ fn replay(mut s: GameState, case: Case) {
         );
     }
     for k in civics {
-        p.facts.civics.insert(
+        p.setup_facts().civics.insert(
             r.civics
                 .iter()
                 .find(|d| d.key == name(&k))

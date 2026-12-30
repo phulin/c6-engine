@@ -8,13 +8,48 @@ use c6_rules::{Channel, CompiledRules, TargetKind};
 use std::sync::{Arc, OnceLock};
 
 /// Position zero is the center. District selection still uses territory order.
+#[derive(Clone)]
 pub(crate) struct Sites {
     pub owner: c6_core::PlayerId,
     pub center: PlotId,
     plots: Vec<PlotId>,
-    wonders: Vec<OnceLock<BitMask64>>,
-    districts: Vec<OnceLock<BitMask64>>,
-    improvements: Vec<OnceLock<BitMask64>>,
+    wonders: Vec<Mask>,
+    districts: Vec<Mask>,
+    improvements: Vec<Mask>,
+}
+// Preserve valid positions across terrain edits. The next reader checks
+// only affected positions, including multiple edits between reads.
+#[derive(Clone, Default)]
+struct Mask {
+    previous: BitMask64,
+    dirty: BitMask64,
+    current: OnceLock<BitMask64>,
+}
+impl Sites {
+    pub(crate) fn tile_changed(&mut self, g: &c6_core::HexGeometry, plot: PlotId) {
+        let mut affected = BitMask64::EMPTY;
+        for (i, &p) in self.plots.iter().enumerate() {
+            if g.distance(plot, p) <= 2 {
+                affected.insert(i);
+            }
+        }
+        if affected.is_empty() {
+            return;
+        }
+        for row in self
+            .wonders
+            .iter_mut()
+            .chain(&mut self.districts)
+            .chain(&mut self.improvements)
+        {
+            if let Some(mask) = row.current.take() {
+                row.previous = mask;
+                row.dirty = affected;
+            } else if !row.dirty.is_empty() {
+                row.dirty.0 |= affected.0;
+            }
+        }
+    }
 }
 pub(super) enum Site {
     Wonder(WonderKind),
@@ -45,9 +80,9 @@ pub(super) fn allowed(
             owner: c.owner,
             center: c.plot,
             plots: s.board().geometry().city_plots(c.plot).collect(),
-            wonders: vec![OnceLock::new(); r.wonders.len()],
-            districts: vec![OnceLock::new(); r.districts.len() * 2],
-            improvements: vec![OnceLock::new(); r.improvements.len() * 4],
+            wonders: vec![Mask::default(); r.wonders.len()],
+            districts: vec![Mask::default(); r.districts.len() * 2],
+            improvements: vec![Mask::default(); r.improvements.len() * 4],
         })
     });
     let Some(index) = masks.plots.iter().position(|&p| p == plot) else {
@@ -58,9 +93,13 @@ pub(super) fn allowed(
         Site::District(k, forecast) => &masks.districts[2 * k.index() + usize::from(forecast)],
         Site::Improvement(k, clear) => &masks.improvements[4 * k.index() + clear],
     };
-    let mask = slot.get_or_init(|| {
-        let mut bits = BitMask64::EMPTY;
+    let mask = slot.current.get_or_init(|| {
+        let mut bits = slot.previous;
         for (i, &p) in masks.plots.iter().enumerate() {
+            if !slot.dirty.is_empty() && !slot.dirty.contains(i) {
+                continue;
+            }
+            bits.remove(i);
             if s.board().city_owner(p) == Some(c.id) && check(p).is_ok() {
                 bits.insert(i);
             }

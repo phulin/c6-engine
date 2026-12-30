@@ -386,3 +386,63 @@ impl<'a> Effects<'a> {
 
 #[cfg(test)]
 mod tests;
+
+/// A ballot uses one snapshot of the contracts, sightings and city outputs.
+/// Policy previews have their own delayed update and never enter this key.
+#[derive(Default)]
+pub(in crate::npc) struct Analyses {
+    version: Option<c6_sim::state::EconomyRevision>,
+    memory: Vec<Sighting>,
+    contracts: Contracts,
+    government: Vec<Option<(i32, i32)>>,
+    policy: Vec<Option<(i32, i32)>>,
+}
+impl Analyses {
+    pub(super) fn refresh(
+        &mut self,
+        effects: &Effects<'_>,
+        previews: &mut super::Previews,
+        civic: impl Fn(c6_core::CivicKind) -> i32,
+    ) {
+        let v = effects.view;
+        let version = v.economy_revision();
+        if self.version.as_ref() != Some(&version)
+            || self.memory != effects.memory
+            || &self.contracts != effects.contracts
+        {
+            self.version = Some(version);
+            self.memory = effects.memory.to_vec();
+            self.contracts.clone_from(effects.contracts);
+            self.government = vec![None; v.rules().governments.len()];
+            self.policy = vec![None; v.rules().policies.len()];
+        }
+        fn score(
+            slot: &mut Option<(i32, i32)>,
+            horizon: i32,
+            compute: impl FnOnce() -> i32,
+        ) -> i32 {
+            if let Some((h, value)) = *slot
+                && h == horizon
+            {
+                return value;
+            }
+            let value = compute();
+            *slot = Some((horizon, value));
+            value
+        }
+        previews.refresh(
+            v,
+            civic,
+            |g, h| {
+                score(&mut self.government[g.kind.index()], h, || {
+                    effects.government(g, h)
+                })
+            },
+            |p, h| {
+                score(&mut self.policy[p.kind.index()], h, || {
+                    effects.policy(&p.modifiers, h)
+                })
+            },
+        );
+    }
+}

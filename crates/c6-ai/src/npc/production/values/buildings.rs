@@ -6,6 +6,7 @@ use c6_rules::BuildingDef;
 
 const SWITCH_DELAY: i32 = 10;
 
+#[derive(Clone)]
 pub(in crate::npc::production) struct BuildingBids {
     buildings: Vec<Option<i32>>,
     pub(in crate::npc::production) districts: Vec<i32>,
@@ -23,6 +24,12 @@ impl BuildingBids {
     }
 
     pub(in crate::npc::production) fn new(eval: &Evaluation<'_>) -> Self {
+        match eval.bids {
+            Some(row) => row.buildings.get_or_init(|| Self::compute(eval)).clone(),
+            None => Self::compute(eval),
+        }
+    }
+    fn compute(eval: &Evaluation<'_>) -> Self {
         let r = eval.v.rules();
         let c = eval.c;
         let mut result = Self {

@@ -154,7 +154,8 @@ impl MinorSeat {
                     research,
                     military,
                     self.savings.best_trade(v),
-                );
+                )
+                .cached(&mut self.values.production);
                 let order = active.purchase(
                     v,
                     city,
@@ -190,7 +191,8 @@ impl MinorSeat {
             research,
             military,
             self.savings.best_trade(v),
-        );
+        )
+        .cached(&mut self.values.production);
         city_order(v, c, &mut Stage::Review, eval, &mut self.development, None)
     }
 
@@ -308,7 +310,8 @@ impl MinorSeat {
                                     })),
                                     military,
                                     self.savings.best_trade(v),
-                                );
+                                )
+                                .cached(&mut self.values.production);
                             let managed = self
                                 .development
                                 .receipts

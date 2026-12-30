@@ -112,7 +112,6 @@ pub(super) fn participants(
         }
         player.gold = i64::from(setup.speed.adjust(opening.gold)) * 100;
         player.faith = i64::from(setup.speed.adjust(opening.faith)) * 100;
-        player.facts.era = era;
         player.highest_melee_strength = opening.melee[usize::from(minor.is_some())];
         player.highest_ranged_strength = opening.ranged;
         if minor.is_none() {
@@ -137,6 +136,7 @@ pub(super) fn participants(
                 Some(draw_agenda(history, |len| w.gameplay_rng().draw_index(len)));
         }
         let owner = w.add_player(player);
+        w.player_facts_mut(owner).unwrap().era = era;
         if human {
             w.player_mut(owner)
                 .unwrap()
@@ -325,17 +325,22 @@ pub(crate) fn previous_research(w: &mut WorldMut<'_>, owner: PlayerId) {
         return;
     }
     let mut agenda = false;
-    let p = w.player_mut(owner).unwrap();
-    p.facts.era = era;
+    let facts = w.player_facts_mut(owner).unwrap();
+    facts.era = era;
     for d in &r.techs {
         if d.era < era {
-            p.facts.techs.insert(d.kind.index());
+            facts.techs.insert(d.kind.index());
         }
     }
     for d in &r.civics {
         if d.era < era
-            && p.facts.civics.insert(d.kind.index())
-            && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
+            && w.player_facts_mut(owner)
+                .unwrap()
+                .civics
+                .insert(d.kind.index())
+            && let Some(p) = w
+                .player_mut(owner)
+                .filter(|p| matches!(p.kind, PlayerKind::Major | PlayerKind::CityState))
         {
             agenda |= d.grants_random_agenda;
             p.trade_capacity = p.trade_capacity.saturating_add(d.trade_routes);

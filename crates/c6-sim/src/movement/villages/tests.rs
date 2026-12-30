@@ -238,8 +238,12 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
     w.set_world_era(Era::Classical);
     w.set_met(ACTOR, MINOR);
     let p = w.player_mut(ACTOR).unwrap();
-    p.facts.techs.insert(TechKind::AnimalHusbandry.index());
-    p.facts.techs.insert(TechKind::BronzeWorking.index());
+    p.setup_facts()
+        .techs
+        .insert(TechKind::AnimalHusbandry.index());
+    p.setup_facts()
+        .techs
+        .insert(TechKind::BronzeWorking.index());
     p.trade_capacity = 1;
     p.set_current_tech(Some(TechKind::Pottery));
     p.set_science_overflow(43);
@@ -411,7 +415,7 @@ fn two_boosts_draw_only_once_when_the_earliest_era_has_one_left() {
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Classical);
     let p = w.player_mut(ACTOR).unwrap();
-    p.facts
+    p.setup_facts()
         .ages
         .dedications
         .insert(c6_rules::Dedication::FreeInquiry as usize);
@@ -443,9 +447,13 @@ fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
     assert_eq!(pick(w.state()), None);
     let cap = stockpile::capacity(r, w.state(), w.state().players().get(ACTOR).unwrap());
     let p = w.player_mut(ACTOR).unwrap();
-    p.facts.techs.insert(TechKind::Machinery.index());
-    p.facts.techs.insert(TechKind::BronzeWorking.index());
-    p.facts.techs.insert(TechKind::AnimalHusbandry.index());
+    p.setup_facts().techs.insert(TechKind::Machinery.index());
+    p.setup_facts()
+        .techs
+        .insert(TechKind::BronzeWorking.index());
+    p.setup_facts()
+        .techs
+        .insert(TechKind::AnimalHusbandry.index());
     p.strategic_stock[ResourceKind::Iron.index()] = cap;
     p.strategic_stock[ResourceKind::Horses.index()] = cap - 1;
     assert_eq!(pick(w.state()), Some(ResourceKind::Horses));
@@ -556,7 +564,9 @@ fn meteor_uses_best_researched_heavy_cavalry_without_oil_or_village_score() {
         .unwrap();
     let p = w.player_mut(ACTOR).unwrap();
     let initial_score = p.ages.era_score;
-    p.facts.techs.insert(tank.prereq_tech.unwrap().index());
+    p.setup_facts()
+        .techs
+        .insert(tank.prereq_tech.unwrap().index());
     p.set_human_difficulty(Some(Difficulty::Prince));
     w.place_meteor(HUT);
     w.move_unit(unit, HUT);

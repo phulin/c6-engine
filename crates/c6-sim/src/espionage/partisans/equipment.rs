@@ -152,8 +152,10 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     let gun = r.units.iter().find(|u| u.key == "artillery").unwrap();
     let tank = r.units.iter().find(|u| u.key == "tank").unwrap().kind;
     let p = w.player_mut(a).unwrap();
-    p.facts.techs.insert(gun.prereq_tech.unwrap().index());
-    p.facts
+    p.setup_facts()
+        .techs
+        .insert(gun.prereq_tech.unwrap().index());
+    p.setup_facts()
         .techs
         .insert(r.resource(ResourceKind::Oil).reveal_tech.unwrap().index());
     let chosen = |s: &GameState| choose(r, s, s.players().get(a).unwrap(), RecruitTag::Ranged);

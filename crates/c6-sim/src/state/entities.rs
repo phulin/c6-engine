@@ -192,7 +192,7 @@ impl std::ops::Deref for Player {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
-    pub(crate) facts: PlayerFacts,
+    pub(in crate::state) facts: PlayerFacts,
     #[serde(default)]
     pub village_history: VillageHistory,
     /// Original construction events, including wonders and transient project buildings.
@@ -418,6 +418,11 @@ pub struct Anarchy {
 }
 
 impl Player {
+    #[cfg(test)]
+    pub(crate) fn setup_facts(&mut self) -> &mut PlayerFacts {
+        &mut self.facts
+    }
+
     /// Free Cities Assault Force requests UNITAI_COMBAT across domains.
     /// Existing assignments are grandfathered when obsolete.
     pub fn can_recruit_assault(&self, d: &c6_rules::UnitDef) -> bool {

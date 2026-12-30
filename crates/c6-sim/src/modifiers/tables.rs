@@ -79,6 +79,9 @@ fn settled(p: &Predicate) -> bool {
         | HasBuilding(_)
         | HasExactBuilding(_)
         | HasDistrict(_)
+        | SuzerainOf(_)
+        | ReceivesCityStateBonus(_)
+        | SpecialtyDistricts(_)
         | HasWorldWonder
         | CityOnCoast
         | EstablishedGovernor(_)
@@ -113,7 +116,10 @@ impl Table {
                 continue;
             }
             let channel = m.def.channel;
-            let live = promotion
+            // A retained specialty requirement overrides the count until
+            // the policy is detached. Nested count checks use current districts.
+            let live = matches!(m.def.predicate, Predicate::SpecialtyDistricts(_))
+                || promotion
                 || !settled(&m.def.predicate)
                 || matches!(channel, Channel::CityPower | Channel::BuildingYieldPercent)
                 || district_bonus(m).is_some();

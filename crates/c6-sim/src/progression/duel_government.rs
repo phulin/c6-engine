@@ -48,8 +48,8 @@ fn castles_improves_worked_great_wall_before_the_same_openings_culture() {
     }
     w.edit_city(city, |c| c.worked_plots = vec![ring[0]]);
     let p = w.player_mut(QIN).unwrap();
-    p.facts.techs.insert(TechKind::Masonry.index());
-    p.facts.techs.insert(TechKind::Construction.index());
+    p.setup_facts().techs.insert(TechKind::Masonry.index());
+    p.setup_facts().techs.insert(TechKind::Construction.index());
     p.set_current_tech(Some(TechKind::Castles));
     p.set_science_overflow(100_000);
     p.set_current_civic(Some(CivicKind::CodeOfLaws));
@@ -106,7 +106,7 @@ fn theology_retires_god_king_after_tax_before_faith_and_keeps_swap_history() {
     settle_qin(&mut w);
     let theology = r.policy(PolicyKind::GodKing).obsolete_civic.unwrap();
     let p = w.player_mut(QIN).unwrap();
-    p.facts.civics.insert(CivicKind::CodeOfLaws.index());
+    p.setup_facts().civics.insert(CivicKind::CodeOfLaws.index());
     p.set_current_civic(Some(theology));
     p.set_culture_overflow(100_000);
     p.last_policy_change = Some(1);
@@ -165,7 +165,7 @@ fn a_free_civic_does_not_reset_a_paid_swap_or_its_decay_clock() {
     let mut w = s.world_mut(&mut context);
     w.set_turn(30);
     let p = w.player_mut(ROME).unwrap();
-    p.facts.civics.insert(CivicKind::CodeOfLaws.index());
+    p.setup_facts().civics.insert(CivicKind::CodeOfLaws.index());
     p.policy_unlocked_this_turn = false;
     *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning];
     p.last_policy_change = Some(28);
@@ -209,7 +209,7 @@ fn returning_twice_to_oligarchy_restores_no_duplicate_legacy() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
-    p.facts
+    p.setup_facts()
         .civics
         .insert(CivicKind::PoliticalPhilosophy.index());
     p.set_government(GovernmentKind::Oligarchy);
@@ -260,8 +260,8 @@ fn losing_big_ben_clears_only_economic_slots_and_does_not_unlock_government() {
     let wonder = r.wonders.iter().find(|d| d.key == "big_ben").unwrap().kind;
     w.complete_wonder(wonder, city, site);
     let p = w.player_mut(QIN).unwrap();
-    p.facts.civics.insert(CivicKind::CodeOfLaws.index());
-    p.facts
+    p.setup_facts().civics.insert(CivicKind::CodeOfLaws.index());
+    p.setup_facts()
         .civics
         .insert(CivicKind::PoliticalPhilosophy.index());
     p.policy_unlocked_this_turn = false;
@@ -536,7 +536,7 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
         .find(|d| d.key == "integrated_space_cell")
         .unwrap();
     let p = w.player_mut(QIN).unwrap();
-    p.facts.techs.insert(TechKind::Rocketry.index());
+    p.setup_facts().techs.insert(TechKind::Rocketry.index());
     p.set_government(
         r.governments
             .iter()
@@ -599,9 +599,11 @@ fn policy_edits_after_government_change_use_physical_slot_numbers() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let p = w.player_mut(ROME).unwrap();
-    p.facts.civics.insert(CivicKind::CodeOfLaws.index());
-    p.facts.civics.insert(CivicKind::EarlyEmpire.index());
-    p.facts
+    p.setup_facts().civics.insert(CivicKind::CodeOfLaws.index());
+    p.setup_facts()
+        .civics
+        .insert(CivicKind::EarlyEmpire.index());
+    p.setup_facts()
         .civics
         .insert(CivicKind::PoliticalPhilosophy.index());
     p.set_government(GovernmentKind::Autocracy);

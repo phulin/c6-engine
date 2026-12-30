@@ -273,8 +273,10 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
     let mut w = sim.world_mut();
     let p = w.player_mut(ROME).unwrap();
     p.set_gold(500000);
-    p.facts.techs.insert(k.prereq_tech.unwrap().index());
-    p.facts.civics.insert(other.prereq_civic.unwrap().index());
+    p.setup_facts().techs.insert(k.prereq_tech.unwrap().index());
+    p.setup_facts()
+        .civics
+        .insert(other.prereq_civic.unwrap().index());
     for plot in [a, b] {
         economy::complete_item(
             &mut w,

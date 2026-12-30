@@ -6,6 +6,7 @@ use c6_core::{BitMask128, CivicKind, TechKind};
 use c6_sim::ProgressionOrder;
 use c6_view::PlayerView;
 mod effects;
+pub(super) use effects::Analyses;
 mod preferences;
 mod queue;
 pub(super) use queue::Pending;
@@ -205,12 +206,9 @@ impl MinorSeat {
                 // Their results do not affect the current civic priority.
                 let effects =
                     effects::Effects::new(v, &self.observations, &self.development, &outputs);
-                self.previews.refresh(
-                    v,
-                    |c| rows[c.index()].solo,
-                    |g, horizon| effects.government(g, horizon),
-                    |p, horizon| effects.policy(&p.modifiers, horizon),
-                );
+                self.values
+                    .research
+                    .refresh(&effects, &mut self.previews, |c| rows[c.index()].solo);
             }
             aggregate(&mut rows, if science { p.techs } else { p.civics }, science);
             if science {

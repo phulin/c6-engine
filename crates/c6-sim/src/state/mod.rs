@@ -4,6 +4,7 @@
 //! Derived indexes are disposable and excluded from snapshot identity.
 
 mod derived;
+pub use derived::{EconomyRevision, SightRevision};
 
 pub mod air;
 pub mod archaeology;

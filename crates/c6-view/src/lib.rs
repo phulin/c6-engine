@@ -369,17 +369,40 @@ impl<'a> PlayerView<'a> {
             .filter_map(|&cid| self.sim.state().cities().get(cid).map(|c| (cid, c)))
     }
 
-    pub fn iter_visible_foreign_units(&self) -> impl Iterator<Item = VisibleUnit> + '_ {
-        c6_sim::visibility::observed_units(self.sim.world(), self.player).filter_map(|(u, plot)| {
-            (u.owner != self.actor).then_some(VisibleUnit {
-                formation: u.formation,
-                id: u.id,
-                owner: u.owner,
-                kind: u.kind,
-                plot,
-                hp: u.hp,
-            })
+    pub fn economy_revision(&self) -> c6_sim::state::EconomyRevision {
+        self.sim.state().economy_revision(self.player)
+    }
+    pub fn sight_changes(
+        &self,
+        last: &mut c6_sim::state::SightRevision,
+        plots: &mut c6_core::BitSet,
+    ) -> bool {
+        self.sim.state().sight_changes(self.actor, last, plots)
+    }
+    pub fn visible_units_on(&self, plot: PlotId) -> impl Iterator<Item = VisibleUnit> + '_ {
+        let state = self.sim.state();
+        state.units_at(plot).filter_map(move |id| {
+            let u = state.units().get(id)?;
+            (u.owner == self.actor
+                || self.is_visible(plot)
+                    && c6_sim::visibility::sees_unit(self.rules(), state, self.player, u))
+            .then_some(VisibleUnit::at(u, plot))
         })
+    }
+    pub fn visible_city_at(&self, plot: PlotId) -> Option<(CityId, PlayerId)> {
+        self.is_visible(plot)
+            .then(|| {
+                self.sim
+                    .state()
+                    .city_at_plot(plot)
+                    .map(|(id, c)| (id, c.owner))
+            })
+            .flatten()
+    }
+
+    pub fn iter_visible_foreign_units(&self) -> impl Iterator<Item = VisibleUnit> + '_ {
+        c6_sim::visibility::observed_units(self.sim.world(), self.player)
+            .filter_map(|(u, plot)| (u.owner != self.actor).then_some(VisibleUnit::at(u, plot)))
     }
 
     pub fn iter_visible_foreign_cities(&self) -> impl Iterator<Item = VisibleCity> + '_ {
@@ -582,3 +605,16 @@ mod airlift;
 mod clans;
 mod tactics;
 pub use tactics::VisibleThreat;
+
+impl VisibleUnit {
+    fn at(u: &Unit, plot: PlotId) -> Self {
+        Self {
+            formation: u.formation,
+            id: u.id,
+            owner: u.owner,
+            kind: u.kind,
+            plot,
+            hp: u.hp,
+        }
+    }
+}

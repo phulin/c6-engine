@@ -129,7 +129,7 @@ fn commando_still_adds_a_move_after_upgrading_across_multiple_eras() {
         while r.unit(kind).key != "line_infantry" {
             kind = r.unit(kind).upgrade_to.unwrap();
             player
-                .facts
+                .setup_facts()
                 .techs
                 .insert(r.unit(kind).prereq_tech.unwrap().index());
         }

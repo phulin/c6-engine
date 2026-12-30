@@ -19,7 +19,7 @@ use c6_sim::{CityOrder, Command};
 use c6_view::PlayerView;
 pub(super) use military::Military;
 pub use savings::Savings;
-pub(super) use values::Evaluation;
+pub(super) use values::{Bids, Evaluation};
 
 mod activation;
 pub(super) use activation::EconomicActivation;

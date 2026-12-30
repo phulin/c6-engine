@@ -32,8 +32,8 @@ pub(crate) mod zoc;
 pub use navigation::NavView;
 pub(crate) use tactics::CivilianDanger;
 pub use tactics::{
-    AttackPosition, NavalContact, ObservedStop, PlannedPosition, ReachPlan, SpatialQueries,
-    SpatialScratch,
+    AttackPosition, NavalContact, ObservedStop, PlannedPosition, ReachPlan, ReachRevision,
+    SpatialQueries, SpatialScratch,
 };
 pub use zoc::projects as exerts_control;
 

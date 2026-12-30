@@ -82,7 +82,7 @@ fn world(seed: u32) -> (GameState, Vec<CityId>) {
     }
     let embark = r.trader_embark_tech.or(r.embark_tech).unwrap();
     let p = w.player_mut(PlayerId::new(0)).unwrap();
-    p.facts.techs.insert(embark.index());
+    p.setup_facts().techs.insert(embark.index());
     w.update_player_sight(PlayerId::new(0), |s, _, _| {
         for i in 0..SIZE as usize {
             if noise(seed, 5000 + i as u32) % 40 != 0 {

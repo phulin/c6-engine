@@ -271,8 +271,8 @@ fn district_and_collection_round_separately_before_plot_distribution() {
     w.set_met(ROME, CHINA);
     w.player_mut(ROME).unwrap().set_lifetime_culture(200_000);
     let p = w.player_mut(CHINA).unwrap();
-    p.facts.civics.insert(conservation.index());
-    p.facts.techs.insert(TechKind::Computers.index());
+    p.setup_facts().civics.insert(conservation.index());
+    p.setup_facts().techs.insert(TechKind::Computers.index());
     p.cumulative_tourism[0] = 1994;
     settle_tourism(&mut w, CHINA);
     let q = w.state().players().get(CHINA).unwrap();

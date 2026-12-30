@@ -277,7 +277,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     let p = w.state().units().get(other).unwrap().plot;
     w.set_feature(p, Feature::None);
     let player = w.player_mut(ROME).unwrap();
-    player.facts.techs.insert(
+    player.setup_facts().techs.insert(
         r.improvement(ImprovementKind::Fort)
             .prereq_tech
             .unwrap()
@@ -295,7 +295,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     let mut w = sim.world_mut();
     let player = w.player_mut(ROME).unwrap();
     player
-        .facts
+        .setup_facts()
         .techs
         .insert(c6_core::TechKind::SteamPower.index());
     player.strategic_stock[ResourceKind::Iron.index()] = 1;

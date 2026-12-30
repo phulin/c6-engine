@@ -178,7 +178,9 @@ mod tests {
                 rules.resources.len(),
                 c6_core::GovernmentKind::Chiefdom,
             );
-            p.facts.techs.insert(rules.ocean_tech.unwrap().index());
+            p.setup_facts()
+                .techs
+                .insert(rules.ocean_tech.unwrap().index());
             w.add_player(p);
         }
         // A single legal Bermuda exit, adjacent to Lysefjord.

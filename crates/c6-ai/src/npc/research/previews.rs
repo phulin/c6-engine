@@ -89,8 +89,8 @@ impl Previews {
         &mut self,
         v: &PlayerView<'_>,
         civic_value: impl Fn(CivicKind) -> i32,
-        government_effect: impl Fn(&GovernmentDef, i32) -> i32,
-        policy_effect: impl Fn(&PolicyDef, i32) -> i32,
+        mut government_effect: impl FnMut(&GovernmentDef, i32) -> i32,
+        mut policy_effect: impl FnMut(&PolicyDef, i32) -> i32,
     ) {
         let speed = v.game_speed();
         let short = speed.adjust(50);

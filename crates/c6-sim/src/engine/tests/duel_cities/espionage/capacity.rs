@@ -24,7 +24,9 @@ fn agency(w: &mut WorldMut<'_>, city: CityId) -> c6_core::BuildingKind {
     let building = |key: &str| r.buildings.iter().find(|b| b.key == key).unwrap().kind;
     let agency = building("gov_spies");
     let p = w.player_mut(ROME).unwrap();
-    p.facts.civics.insert(CivicKind::StateWorkforce.index());
+    p.setup_facts()
+        .civics
+        .insert(CivicKind::StateWorkforce.index());
     p.set_government(c6_core::GovernmentKind::Monarchy);
     let s = w.state();
     let p = s.players().get(ROME).unwrap();

@@ -233,7 +233,13 @@ pub(super) fn collect(
     let sites = (0..=radius as u16)
         .flat_map(|r| v.ring(u.plot, r))
         .filter(|&p| district(v, owner, p).is_some());
-    for p in targets.plots.iter().copied().chain(sites) {
+    for p in targets
+        .plots
+        .iter()
+        .copied()
+        .chain(targets.cities.iter().map(|&(_, p)| p))
+        .chain(sites)
+    {
         if v.distance(u.plot, p) > radius || result.iter().any(|t: &Target| t.plot == p) {
             continue;
         }

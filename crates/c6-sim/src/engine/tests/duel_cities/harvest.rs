@@ -151,9 +151,11 @@ fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
     w.set_resource(site, ResourceKind::Deer);
     magnus(&mut w, city);
     let p = w.player_mut(ROME).unwrap();
-    p.facts.techs.insert(TechKind::Mining.index());
-    p.facts.techs.insert(TechKind::AnimalHusbandry.index());
-    p.facts
+    p.setup_facts().techs.insert(TechKind::Mining.index());
+    p.setup_facts()
+        .techs
+        .insert(TechKind::AnimalHusbandry.index());
+    p.setup_facts()
         .civics
         .insert(c6_core::CivicKind::Craftsmanship.index());
     p.active_policies_mut()

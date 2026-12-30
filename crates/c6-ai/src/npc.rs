@@ -89,6 +89,8 @@ impl NpcAiState {
 /// records only that player's progress through its current turn.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MinorSeat {
+    #[serde(skip)]
+    values: Values,
     pub operations: Vec<NpcOperation>,
     pub city_targets: CityTargets,
     pub observations: Vec<Sighting>,
@@ -205,5 +207,29 @@ impl MinorSeat {
             NpcOperation::Assault(f) => f.refresh(v),
             NpcOperation::FreeCityAssault { .. } => true,
         });
+    }
+}
+
+/// Reproducible from this seat's observations and the current player view.
+/// Saves and equality include the observations, never the evaluation scratch.
+#[derive(Default)]
+struct Values {
+    production: production::Bids,
+    research: research::Analyses,
+}
+impl Clone for Values {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+impl PartialEq for Values {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+impl Eq for Values {}
+impl std::fmt::Debug for Values {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Values")
     }
 }

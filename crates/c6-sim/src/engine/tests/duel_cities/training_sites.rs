@@ -219,7 +219,7 @@ fn mandatory_aerodrome_is_checked_again_at_completion_and_only_intact_buildings_
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = w.player_mut(ROME).unwrap();
-    p.facts
+    p.setup_facts()
         .techs
         .insert(r.unit(UnitKind::Fighter).prereq_tech.unwrap().index());
     p.strategic_stock[ResourceKind::Aluminum.index()] = 10;
@@ -383,8 +383,10 @@ fn scythia_trains_two_light_cavalry_for_one_payment() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = w.player_mut(ROME).unwrap();
-    p.facts.leader = Some(Leader::Tomyris);
-    p.facts.techs.insert(TechKind::HorsebackRiding.index());
+    p.setup_facts().leader = Some(Leader::Tomyris);
+    p.setup_facts()
+        .techs
+        .insert(TechKind::HorsebackRiding.index());
     p.strategic_stock[ResourceKind::Horses.index()] = 20;
     assert_eq!(copies(&s), [2, 2, 1, 1, 1]);
     let mut sim = checkpoint(s);
@@ -492,8 +494,12 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = w.player_mut(ROME).unwrap();
-    p.facts.techs.insert(hangar.prereq_tech.unwrap().index());
-    p.facts.techs.insert(airport.prereq_tech.unwrap().index());
+    p.setup_facts()
+        .techs
+        .insert(hangar.prereq_tech.unwrap().index());
+    p.setup_facts()
+        .techs
+        .insert(airport.prereq_tech.unwrap().index());
     p.set_gold(2_000_000);
     p.strategic_stock[ResourceKind::Aluminum.index()] = 12;
     let capacity = |s: &GameState| combat::air::aerodrome_capacity(r, s, city).unwrap();

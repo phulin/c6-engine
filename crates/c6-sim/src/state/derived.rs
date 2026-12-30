@@ -39,7 +39,7 @@ pub(crate) struct Derived {
     branch: Branch,
     pub(crate) tick: u64,
     pub(crate) diplomacy: u64,
-    pub(crate) terrain: u64,
+    economy: u64,
     blocks: Vec<u64>,
     pub(crate) tile_tick: Vec<u64>,
     pub(crate) player_tick: Vec<u64>,
@@ -100,7 +100,7 @@ impl GameState {
                 branch: Branch::new(),
                 tick: 0,
                 diplomacy: 0,
-                terrain: 0,
+                economy: 0,
                 blocks: vec![0; self.board().plot_count().div_ceil(64)],
                 sites: vec![OnceLock::new(); self.cities().slot_count()],
                 parts: vec![OnceLock::new(); self.cities().slot_count()],
@@ -139,10 +139,10 @@ impl GameState {
                 Change::Tile(p) => {
                     d.floods.tile(self.board.geometry(), p);
                     for cell in &mut d.sites {
-                        if cell.get().is_some_and(|sites| {
-                            self.board.geometry().distance(sites.center, p) <= 5
-                        }) {
-                            cell.take();
+                        if let Some(sites) = cell.get_mut()
+                            && self.board.geometry().distance(sites.center, p) <= 5
+                        {
+                            Arc::make_mut(sites).tile_changed(self.board.geometry(), p);
                         }
                     }
                 }
@@ -346,6 +346,12 @@ impl Cache {
             v[i] = tick;
         };
         use Change::*;
+        // Trade, regional buildings, opponents and tile values may affect
+        // scoring outside the owning city. Local balances use city_tick.
+        if !matches!(change, Workers(_) | CityStatus(_)) {
+            d.economy = tick;
+        }
+
         if !matches!(
             change,
             Unit { .. } | UnitStats(_) | Workers(_) | CityStatus(_)
@@ -355,6 +361,11 @@ impl Cache {
                     cell.take();
                 }
             }
+        }
+        // Envoy leaders can change on a third player's write. Level-three
+        // economic allies also share these effects, including Congress bans.
+        if matches!(change, Relations(..) | Congress | Cities) {
+            d.effects = crate::modifiers::Effects::new(d.player_tick.len(), d.city_tick.len());
         }
         if matches!(change, Relations(..) | Posts | Cities | Climate) {
             d.floods = Default::default();
@@ -387,12 +398,12 @@ impl Cache {
         match change {
             Tile(p) => {
                 mark(p);
-                d.terrain = tick;
             }
             UnitStats(p) => mark(p),
             Player(id) => {
                 d.effects.player_changed(id);
                 touch(&mut d.player_tick, id.index());
+                d.supply.resize_with(d.player_tick.len(), Default::default);
             }
             Workers(id) | CityStatus(id) => touch(&mut d.city_tick, id.index()),
             Posts => {}
@@ -421,7 +432,6 @@ impl Cache {
                 d.tiles.take();
                 for id in [a, b] {
                     if id.is_some() {
-                        d.effects.player_changed(id);
                         touch(&mut d.player_tick, id.index());
                     }
                 }
@@ -438,5 +448,78 @@ impl Cache {
                 }
             }
         }
+    }
+}
+
+/// Opaque validation keys. Revisions are local to a fork and never serialized.
+#[derive(Default)]
+pub struct SightRevision {
+    branch: u64,
+    tick: u64,
+    actor: Option<PlayerId>,
+    visible: BitSet,
+}
+
+#[derive(PartialEq, Eq)]
+pub struct EconomyRevision {
+    branch: u64,
+    turn: u32,
+    player: u64,
+    cities: Vec<(CityId, u64)>,
+    surroundings: u64,
+}
+
+impl GameState {
+    pub fn economy_revision(&self, player: &super::Player) -> EconomyRevision {
+        let d = self.derived();
+        EconomyRevision {
+            branch: d.branch(),
+            turn: self.turn(),
+            player: d.player_tick[player.id.index()],
+            cities: player
+                .cities
+                .iter()
+                .map(|&id| (id, d.city_tick[id.index()]))
+                .collect(),
+            surroundings: d.economy,
+        }
+    }
+    /// Return only current sightings and tiles on which sight was lost.
+    /// A new observer or relationship requires a full replacement.
+    pub fn sight_changes(
+        &self,
+        actor: PlayerId,
+        last: &mut SightRevision,
+        changes: &mut BitSet,
+    ) -> bool {
+        let d = self.derived();
+        let visible = &self.players().get(actor).unwrap().visible;
+        let reset = last.branch != d.branch()
+            || last.actor != Some(actor)
+            || last.tick < d.diplomacy
+            || changes.len() != visible.len();
+        if reset {
+            changes.clone_from(visible);
+            last.visible.clone_from(visible);
+        } else {
+            changes.clear();
+            for p in d.changed_plots(last.tick) {
+                if visible.contains(p.index()) {
+                    changes.insert(p.index());
+                }
+            }
+            last.visible.replace_diff(visible, |i| {
+                changes.insert(i);
+            });
+        }
+        last.tick = d.tick;
+        last.branch = d.branch();
+        last.actor = Some(actor);
+        reset
+    }
+}
+impl std::fmt::Debug for SightRevision {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("SightRevision")
     }
 }

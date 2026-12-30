@@ -96,7 +96,7 @@ fn stage(ordinary: bool) -> (Simulator, CityId, CityId, UnitId) {
         r.trader_embark_tech.unwrap(),
         r.unit(UnitKind::Caravel).prereq_tech.unwrap(),
     ] {
-        player.facts.techs.insert(t.index());
+        player.setup_facts().techs.insert(t.index());
     }
     (checkpoint(w.state()), city, port, trader)
 }

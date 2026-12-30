@@ -11,7 +11,32 @@ use c6_core::{BuildingKind, DistrictKind, ProjectKind};
 pub(super) use effects::tests::with_city;
 
 use crate::npc::development::Research;
+#[derive(Default)]
+pub(in crate::npc) struct Bids(Vec<CityBids>);
+struct CityBids {
+    city: CityId,
+    version: c6_sim::state::EconomyRevision,
+    military: Military,
+    best_trade: i32,
+    buildings: std::sync::OnceLock<BuildingBids>,
+    items: std::sync::Mutex<std::collections::HashMap<Candidate, Option<i32>>>,
+}
+#[derive(PartialEq, Eq, Hash)]
+enum Candidate {
+    Ready(ProductionItem),
+    Potential(UnitKind),
+    District(
+        DistrictKind,
+        PlotId,
+        ProductionItem,
+        Option<DistrictKind>,
+        bool,
+        i32,
+    ),
+}
+
 pub(in crate::npc) struct Evaluation<'a> {
+    bids: Option<&'a CityBids>,
     pub(super) v: &'a PlayerView<'a>,
     c: &'a City,
     pub(super) military: Military,
@@ -35,6 +60,7 @@ impl<'a> Evaluation<'a> {
     ) -> Self {
         let speed = v.game_speed();
         Self {
+            bids: None,
             v,
             c: forecast.city(),
             research,
@@ -48,6 +74,46 @@ impl<'a> Evaluation<'a> {
         }
     }
 
+    pub(super) fn cached(mut self, bids: &'a mut Bids) -> Self {
+        let version = self.v.economy_revision();
+        let city = self.c.id;
+        bids.0.retain(|row| {
+            self.v.own_city(row.city).is_some()
+                && (row.city != city
+                    || row.version == version
+                        && row.military == self.military
+                        && row.best_trade == self.best_trade)
+        });
+        let index = bids
+            .0
+            .iter()
+            .position(|row| row.city == city)
+            .unwrap_or_else(|| {
+                bids.0.push(CityBids {
+                    city,
+                    version,
+                    military: self.military.clone(),
+                    best_trade: self.best_trade,
+                    buildings: Default::default(),
+                    items: Default::default(),
+                });
+                bids.0.len() - 1
+            });
+        self.bids = Some(&bids.0[index]);
+        self
+    }
+    fn score(&self, item: Candidate, compute: impl FnOnce() -> Option<i32>) -> Option<i32> {
+        let Some(row) = self.bids else {
+            return compute();
+        };
+        if let Some(&value) = row.items.lock().unwrap().get(&item) {
+            return value;
+        }
+        // One bid can depend on another. Compute without holding the row lock.
+        let value = compute();
+        row.items.lock().unwrap().insert(item, value);
+        value
+    }
     fn delay(&self, item: ProductionItem) -> Option<i32> {
         if let ProductionItem::District { kind, plot } = item {
             self.v
@@ -108,15 +174,19 @@ impl<'a> Evaluation<'a> {
     }
 
     pub fn unit(&self, k: UnitKind) -> Option<i32> {
-        self.v.production_cost(self.c.id, ProductionItem::Unit(k))?;
-        self.unit_value(k, None)
+        self.score(Candidate::Ready(ProductionItem::Unit(k)), || {
+            self.v.production_cost(self.c.id, ProductionItem::Unit(k))?;
+            self.unit_value(k, None)
+        })
     }
 
     /// CityPlotEvaluation also computes bids for units with pending
     /// prerequisites. QueueNextBuild separately filters legal orders.
     pub fn potential_unit(&self, k: UnitKind) -> Option<i32> {
-        self.v.potential_combat_unit(self.c.id, k).then_some(())?;
-        self.unit_value(k, Some(&self.research))
+        self.score(Candidate::Potential(k), || {
+            self.v.potential_combat_unit(self.c.id, k).then_some(())?;
+            self.unit_value(k, Some(&self.research))
+        })
     }
 
     fn unit_value(&self, k: UnitKind, research: Option<&Research>) -> Option<i32> {
@@ -376,144 +446,159 @@ impl<'a> Evaluation<'a> {
         item: ProductionItem,
         scoring: DistrictScoring<'_>,
     ) -> Option<i32> {
-        let def = self.v.rules().district(kind);
-        let turn = self.delay(item)?;
-        let tile = self.v.remembered_plot(plot)?;
-        if def.coastal_only && tile.feature == c6_rules::Feature::Lake {
-            return None;
-        }
-        use c6_sim::BuilderAction;
-        let v = self.v;
-        let mut pv = 0;
-        if !def.requires_forest && tile.feature != c6_rules::Feature::None {
-            pv += value::harvest(
-                v,
+        self.score(
+            Candidate::District(
+                kind,
                 plot,
-                BuilderAction::RemoveFeature,
-                self.discount,
-                turn,
-                self.horizon,
-            )
-            .unwrap_or(0);
-        }
-        if tile.resource.is_some() {
-            pv += value::harvest(
-                v,
-                plot,
-                BuilderAction::HarvestResource,
-                self.discount,
-                turn,
-                self.horizon,
-            )?;
-        }
-        pv -= value::intact(
-            v,
-            || value::Housing::forecast(v, self.forecast),
-            plot,
-            self.discount,
-            turn,
-            self.horizon,
-        )?;
-        let end = if def.role == DistrictRole::Dam {
-            self.horizon
-        } else {
-            v.improvement_horizon(plot, self.horizon)?
-        };
-        let finalize = |mut pv: i32| {
-            if matches!(item, ProductionItem::RepairDistrict(_)) {
-                if self.c.plot == plot {
-                    pv += 50_000 * 256;
+                item,
+                scoring.favored,
+                scoring.open_slot,
+                scoring.buildings.districts[kind.index()],
+            ),
+            || {
+                let def = self.v.rules().district(kind);
+                let turn = self.delay(item)?;
+                let tile = self.v.remembered_plot(plot)?;
+                if def.coastal_only && tile.feature == c6_rules::Feature::Lake {
+                    return None;
                 }
-                pv *= 2;
-            }
-            if scoring.favored == Some(kind) {
-                pv = pv * 3 / 2;
-            }
-            // Building bids are attributed after CityPlotEvaluation
-            // applies the repair and preference factors to the site.
-            if pv > 0 {
-                let bonus = scoring.buildings.districts[kind.index()];
-                if bonus > 0 && plot == self.c.plot {
-                    pv = 0;
+                use c6_sim::BuilderAction;
+                let v = self.v;
+                let mut pv = 0;
+                if !def.requires_forest && tile.feature != c6_rules::Feature::None {
+                    pv += value::harvest(
+                        v,
+                        plot,
+                        BuilderAction::RemoveFeature,
+                        self.discount,
+                        turn,
+                        self.horizon,
+                    )
+                    .unwrap_or(0);
                 }
-                pv += bonus;
-            }
-            pv
-        };
-        if end <= turn {
-            return Some(finalize(pv));
-        }
-        let chron = self.v.player().era as i32 + 1;
-        // GrandStrategic::PseudoYieldBonus adds half the era chronology
-        // before ValueManager applies its open-capacity and repair bonuses.
-        let base = 4 * 256 + 2 * 256 * chron;
-        let mut income = base;
-        if !def.specialty || scoring.open_slot {
-            income += base * chron / 2;
-        }
-        if tile.district_kind == kind {
-            income += base * chron;
-        }
-        if def.defensible {
-            income += if def.role == DistrictRole::Center {
-                4 * 256
-            } else {
-                2 * 256
-            };
-        }
-        let adjacency = value::normalize(v.district_site_yields(kind, plot)?);
-        income += adjacency;
-        if def.role != DistrictRole::Aqueduct {
-            let other = self.competing_adjacency(kind, plot);
-            if other > adjacency {
-                income -= other;
-            }
-        }
-        if let Some(covered) = self.region_coverage(kind, plot) {
-            income = income * covered / 2;
-        }
-        if def.appeal != 0
-            && v.neighbors(plot)
-                .into_iter()
-                .filter(|p| p.is_some())
-                .filter_map(|p| v.remembered_plot(p))
-                .any(|p| {
-                    p.district_kind.is_some() && v.rules().district(p.district_kind).housing > 0
-                })
-        {
-            income += 128 * i32::from(def.appeal);
-        }
-        if def.role == DistrictRole::Harbor && !v.can_train_naval(self.c.id) {
-            let first = !v.owned_cities().any(|(id, _)| v.can_train_naval(id));
-            income += 5 * 256 * (1 + i32::from(first));
-        }
-        income -= 128 * def.maintenance;
-        income += def
-            .person_points
-            .iter()
-            .map(|(_, points)| 128 * i32::from(*points))
-            .sum::<i32>();
-        pv +=
-            value::income(income, self.discount, end) - value::income(income, self.discount, turn);
-        let change = value::normalize(v.district_neighbor_change(kind, plot)?);
-        pv +=
-            value::income(change, self.discount, end) - value::income(change, self.discount, turn);
-        let housing = v.district_site_housing(kind, plot)?;
-        if housing > 0 {
-            pv += value::Housing::forecast(v, self.forecast).interval(
-                housing,
-                self.discount,
-                turn,
-                end,
-            );
-        }
-        pv += self.formation_value(&def.modifiers);
-        Some(finalize(pv))
+                if tile.resource.is_some() {
+                    pv += value::harvest(
+                        v,
+                        plot,
+                        BuilderAction::HarvestResource,
+                        self.discount,
+                        turn,
+                        self.horizon,
+                    )?;
+                }
+                pv -= value::intact(
+                    v,
+                    || value::Housing::forecast(v, self.forecast),
+                    plot,
+                    self.discount,
+                    turn,
+                    self.horizon,
+                )?;
+                let end = if def.role == DistrictRole::Dam {
+                    self.horizon
+                } else {
+                    v.improvement_horizon(plot, self.horizon)?
+                };
+                let finalize = |mut pv: i32| {
+                    if matches!(item, ProductionItem::RepairDistrict(_)) {
+                        if self.c.plot == plot {
+                            pv += 50_000 * 256;
+                        }
+                        pv *= 2;
+                    }
+                    if scoring.favored == Some(kind) {
+                        pv = pv * 3 / 2;
+                    }
+                    // Building bids are attributed after CityPlotEvaluation
+                    // applies the repair and preference factors to the site.
+                    if pv > 0 {
+                        let bonus = scoring.buildings.districts[kind.index()];
+                        if bonus > 0 && plot == self.c.plot {
+                            pv = 0;
+                        }
+                        pv += bonus;
+                    }
+                    pv
+                };
+                if end <= turn {
+                    return Some(finalize(pv));
+                }
+                let chron = self.v.player().era as i32 + 1;
+                // GrandStrategic::PseudoYieldBonus adds half the era chronology
+                // before ValueManager applies its open-capacity and repair bonuses.
+                let base = 4 * 256 + 2 * 256 * chron;
+                let mut income = base;
+                if !def.specialty || scoring.open_slot {
+                    income += base * chron / 2;
+                }
+                if tile.district_kind == kind {
+                    income += base * chron;
+                }
+                if def.defensible {
+                    income += if def.role == DistrictRole::Center {
+                        4 * 256
+                    } else {
+                        2 * 256
+                    };
+                }
+                let adjacency = value::normalize(v.district_site_yields(kind, plot)?);
+                income += adjacency;
+                if def.role != DistrictRole::Aqueduct {
+                    let other = self.competing_adjacency(kind, plot);
+                    if other > adjacency {
+                        income -= other;
+                    }
+                }
+                if let Some(covered) = self.region_coverage(kind, plot) {
+                    income = income * covered / 2;
+                }
+                if def.appeal != 0
+                    && v.neighbors(plot)
+                        .into_iter()
+                        .filter(|p| p.is_some())
+                        .filter_map(|p| v.remembered_plot(p))
+                        .any(|p| {
+                            p.district_kind.is_some()
+                                && v.rules().district(p.district_kind).housing > 0
+                        })
+                {
+                    income += 128 * i32::from(def.appeal);
+                }
+                if def.role == DistrictRole::Harbor && !v.can_train_naval(self.c.id) {
+                    let first = !v.owned_cities().any(|(id, _)| v.can_train_naval(id));
+                    income += 5 * 256 * (1 + i32::from(first));
+                }
+                income -= 128 * def.maintenance;
+                income += def
+                    .person_points
+                    .iter()
+                    .map(|(_, points)| 128 * i32::from(*points))
+                    .sum::<i32>();
+                pv += value::income(income, self.discount, end)
+                    - value::income(income, self.discount, turn);
+                let change = value::normalize(v.district_neighbor_change(kind, plot)?);
+                pv += value::income(change, self.discount, end)
+                    - value::income(change, self.discount, turn);
+                let housing = v.district_site_housing(kind, plot)?;
+                if housing > 0 {
+                    pv += value::Housing::forecast(v, self.forecast).interval(
+                        housing,
+                        self.discount,
+                        turn,
+                        end,
+                    );
+                }
+                pv += self.formation_value(&def.modifiers);
+                Some(finalize(pv))
+            },
+        )
     }
 
     pub fn project(&self, k: ProjectKind) -> Option<i32> {
-        let turns = self.delay(ProductionItem::Project(k))?;
-        self.project_at(k, turns, self.horizon)
+        self.score(Candidate::Ready(ProductionItem::Project(k)), || {
+            let turns = self.delay(ProductionItem::Project(k))?;
+            self.project_at(k, turns, self.horizon)
+        })
     }
 
     fn project_at(&self, k: ProjectKind, turn: i32, end: i32) -> Option<i32> {

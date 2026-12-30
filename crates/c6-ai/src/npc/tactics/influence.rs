@@ -146,6 +146,54 @@ mod tests {
     }
 
     #[test]
+    fn warmed_targets_stops_and_influence_match_fresh_queries_after_edits() {
+        let (state, guard, _) = position();
+        let mut sim = restore(state);
+        let enemy = sim.state().units_at(plot(8)).next().unwrap();
+        let mut targets = Targets::default();
+        let mut scratch = SpatialScratch::default();
+        for step in 0..7 {
+            match step {
+                1 => sim.world_mut().edit_unit(enemy, |u| u.hp = 22),
+                2 => sim.world_mut().move_unit(enemy, plot(7)),
+                3 => sim.world_mut().move_unit(guard, plot(13)),
+                4 => sim.world_mut().move_unit(guard, plot(9)),
+                5 => sim.world_mut().set_war(BARB, PlayerId::new(0), false),
+                6 => sim.world_mut().set_war(BARB, PlayerId::new(0), true),
+                _ => {}
+            }
+            let v = PlayerView::from_simulator(&sim, BARB).unwrap();
+            targets.invalidate();
+            targets.observe(&v);
+            let mut cold = Targets::default();
+            cold.observe(&v);
+            let enemies = |t: &Targets| {
+                t.enemies
+                    .iter()
+                    .map(|e| (e.id, e.plot, e.hp))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(enemies(&targets), enemies(&cold));
+            assert_eq!(targets.plots, cold.plots);
+            let mut q = v.spatial_queries(scratch);
+            let mut fresh = v.spatial_queries(Default::default());
+            assert_eq!(
+                q.observed_influence(),
+                fresh.observed_influence(),
+                "edit {step}"
+            );
+            assert_eq!(
+                q.planning_reach(guard),
+                fresh.planning_reach(guard),
+                "edit {step}"
+            );
+            let key = q.reach_revision(guard).unwrap();
+            assert!(q.reach_current(&key));
+            scratch = q.into_scratch(None);
+        }
+    }
+
+    #[test]
     fn scout_regional_stop_prefers_current_region_then_known_regions() {
         for current_region in [true, false] {
             let (mut state, guard, worker) = position();

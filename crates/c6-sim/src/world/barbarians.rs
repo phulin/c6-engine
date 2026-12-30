@@ -64,7 +64,7 @@ fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
         return false;
     }
     {
-        let mut p = w.player_mut(actor).unwrap();
+        let p = w.player_mut(actor).unwrap();
         let mut grants: Vec<_> = added_techs.iter_ones().map(|i| &rules.techs[i]).collect();
         grants.sort_unstable_by_key(|t| t.collection_index);
         for grant in grants {
@@ -77,8 +77,11 @@ fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
         let mut grants: Vec<_> = added_civics.iter_ones().map(|i| &rules.civics[i]).collect();
         grants.sort_unstable_by_key(|c| c.collection_index);
         for grant in grants {
-            p.facts.civics.insert(grant.kind.index());
-            crate::progression::civic_grants(&mut p, grant);
+            w.player_facts_mut(actor)
+                .unwrap()
+                .civics
+                .insert(grant.kind.index());
+            crate::progression::civic_grants(w.player_mut(actor).unwrap(), grant);
         }
     }
     // Direct SetTech / SetCivic grants keep research progress, but still
@@ -269,13 +272,13 @@ mod tests {
         let mut w = state.world_mut(&mut context);
         let major = w.player_mut(PlayerId::new(1)).unwrap();
         let seasteads = r.techs.iter().find(|d| d.victory_points > 0).unwrap().kind;
-        major.facts.techs.insert(seasteads.index());
+        major.setup_facts().techs.insert(seasteads.index());
         for d in r
             .civics
             .iter()
             .filter(|d| d.victory_points > 0 || d.favor > 0)
         {
-            major.facts.civics.insert(d.kind.index());
+            major.setup_facts().civics.insert(d.kind.index());
         }
         for _ in 0..2 {
             share_research(&mut w, BARB);
@@ -320,8 +323,10 @@ mod tests {
         for id in [a, minor, dead] {
             w.set_alive(id, id != dead);
             let p = w.player_mut(id).unwrap();
-            p.facts.techs.insert(c6_core::TechKind::Writing.index());
-            p.facts
+            p.setup_facts()
+                .techs
+                .insert(c6_core::TechKind::Writing.index());
+            p.setup_facts()
                 .civics
                 .insert(c6_core::CivicKind::ForeignTrade.index());
             p.district_discounts = None;

@@ -610,7 +610,7 @@ pub(super) use crate::state::world_mut::escorts::CAPACITY;
 pub(super) type Escorts = [Option<Member>; CAPACITY - 1];
 
 /// Resolve rule lookups once for every member of a formation.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct UnitMoveProfile {
     pub lead: Member,
     pub escort: Escorts,

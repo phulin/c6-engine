@@ -63,7 +63,7 @@ fn foreign_replacements_and_hills() {
     assert!(!economy::trainable_unit_type(r, &p, unit(118)));
     assert!(economy::trainable_unit_type(r, &p, oromo));
     assert_eq!(economy::available_upgrade(r, &p, unit(34)), None);
-    p.facts
+    p.setup_facts()
         .techs
         .insert(r.unit(oromo).prereq_tech.unwrap().index());
     assert_eq!(economy::available_upgrade(r, &p, unit(34)), Some(oromo));

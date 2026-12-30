@@ -271,6 +271,7 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_treasury_precise(&mut self, player: PlayerId, balance: i64, amenity_loss: u16) {
+        self.state.changed(Change::Player(player));
         let Some(p) = self.state.players.get_mut(player) else {
             return;
         };

@@ -376,3 +376,73 @@ impl SpatialQueries<'_> {
         }
     }
 }
+
+/// The search may visit more positions than the public stop limit. Keep
+/// dependencies for those positions too, including blocked approaches.
+pub struct ReachRevision {
+    branch: u64,
+    tick: u64,
+    topology: u64,
+    unit: Unit,
+    profile: super::super::profile::UnitMoveProfile,
+    footprint: Vec<PlotId>,
+}
+impl SpatialQueries<'_> {
+    pub fn reach_revision(&self, id: UnitId) -> Option<ReachRevision> {
+        let u = self.own(id)?;
+        if self.planned != Some((id, self.scratch.paths.generation)) {
+            return None;
+        }
+        let d = self.state.derived();
+        let g = self.state.board().geometry();
+        let mut footprint = Vec::new();
+        for a in &self.scratch.paths.results {
+            footprint.push(a.plot);
+            footprint.extend(g.neighbors_raw(a.plot).into_iter().filter(|p| p.is_some()));
+        }
+        footprint.sort_unstable();
+        footprint.dedup();
+        Some(ReachRevision {
+            branch: d.branch(),
+            tick: d.tick,
+            topology: self.runtime.live_map(self.rules, self.state).topology(),
+            unit: *u,
+            profile: super::super::profile::UnitMoveProfile::in_view(
+                self.rules,
+                self.state,
+                u,
+                NavView::Observed(self.actor),
+            )?,
+            footprint,
+        })
+    }
+    pub fn reach_current(&self, last: &ReachRevision) -> bool {
+        let d = self.state.derived();
+        let u = &last.unit;
+        d.branch() == last.branch
+            && d.diplomacy <= last.tick
+            && self.own(u.id) == Some(u)
+            && u.escort.is_none()
+            && self.runtime.live_map(self.rules, self.state).topology() == last.topology
+            && last
+                .footprint
+                .iter()
+                .all(|p| d.tile_tick[p.index()] <= last.tick)
+            && super::super::profile::UnitMoveProfile::in_view(
+                self.rules,
+                self.state,
+                u,
+                NavView::Observed(self.actor),
+            ) == Some(last.profile)
+    }
+}
+impl std::fmt::Debug for ReachRevision {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("ReachRevision")
+    }
+}
+impl ReachRevision {
+    pub fn owner(&self) -> PlayerId {
+        self.unit.owner
+    }
+}

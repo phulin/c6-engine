@@ -91,7 +91,6 @@ impl WorldMut<'_> {
                     self.edit_unit(uid, |u| u.escort = Some(key));
                 }
             }
-        } else {
         }
     }
 

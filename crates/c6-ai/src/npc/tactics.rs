@@ -117,8 +117,11 @@ impl Activation {
 pub(super) struct Targets {
     pub(super) jobs: Vec<super::schedule::Job>,
     observed: Option<(PlayerId, u32)>,
-    shape: (u16, u16, bool),
+    sight: c6_sim::state::SightRevision,
+    changed: c6_core::BitSet,
+    stops: std::collections::HashMap<UnitId, (c6_sim::movement::ReachRevision, Vec<attacks::Stop>)>,
     plots: Vec<PlotId>,
+    cities: Vec<(c6_core::CityId, PlotId)>,
     enemies: Vec<c6_view::VisibleUnit>,
     traders: Vec<PlotId>,
     foreign_primary: Vec<PlotId>,
@@ -141,51 +144,53 @@ impl Targets {
 
     fn refresh(&mut self, v: &PlayerView<'_>) {
         self.observed = Some((v.actor(), v.turn()));
-        let shape = (v.map_width(), v.map_height(), v.wraps_x());
-        let mut changed = self.shape != shape;
-        self.shape = shape;
-        let mut count = 0;
-        // Occupied trade layers suppress targets below them, even when
-        // the trader belongs to a friendly or neutral player.
-        self.traders.clear();
-        self.traders.extend(
-            v.owned_units()
-                .filter(|(_, u)| v.rules().unit(u.kind).flags.is_trader)
-                .map(|(_, u)| u.plot),
-        );
-        self.foreign_primary.clear();
-        self.foreign_religious.clear();
-        self.enemies.clear();
-        let units = v.iter_visible_foreign_units().map(|u| {
-            let d = v.rules().unit(u.kind);
-            if d.flags.is_trader {
-                self.traders.push(u.plot);
-            } else if d.on_primary_layer() {
-                self.foreign_primary.push(u.plot);
-            } else if d.class == c6_rules::UnitClass::Religious {
-                self.foreign_religious.push(u.plot);
-            }
-            if v.is_at_war(u.owner) {
-                self.enemies.push(u);
-            }
-            u.plot
-        });
-        for p in units.chain(
-            v.iter_visible_foreign_cities()
-                .filter(|c| v.is_at_war(c.owner))
-                .map(|c| c.plot),
-        ) {
-            if let Some(old) = self.plots.get_mut(count) {
-                changed |= *old != p;
-                *old = p;
-            } else {
-                self.plots.push(p);
-                changed = true;
-            }
-            count += 1;
+        let reset = v.sight_changes(&mut self.sight, &mut self.changed);
+        let keep = |p: &PlotId| !reset && !self.changed.contains(p.index());
+        self.plots.retain(keep);
+        self.cities.retain(|(_, p)| keep(p));
+        self.traders.retain(keep);
+        self.foreign_primary.retain(keep);
+        self.foreign_religious.retain(keep);
+        self.enemies.retain(|u| keep(&u.plot));
+        self.support.retain(|u| keep(&u.plot));
+        if !reset && self.changed.iter_ones().next().is_none() {
+            return;
         }
-        self.support.clear();
-        for e in &self.enemies {
+
+        let first = self.enemies.len();
+        for i in self.changed.iter_ones() {
+            let plot = PlotId::new(i as _);
+            if !v.is_visible(plot) {
+                continue;
+            }
+            if let Some((city, owner)) = v.visible_city_at(plot)
+                && owner != v.actor()
+                && v.is_at_war(owner)
+            {
+                self.cities.push((city, plot));
+            }
+            for u in v.visible_units_on(plot) {
+                let d = v.rules().unit(u.kind);
+                if d.flags.is_trader {
+                    self.traders.push(plot);
+                }
+                if u.owner == v.actor() {
+                    continue;
+                }
+                self.plots.push(plot);
+                if !d.flags.is_trader {
+                    if d.on_primary_layer() {
+                        self.foreign_primary.push(plot);
+                    } else if d.class == c6_rules::UnitClass::Religious {
+                        self.foreign_religious.push(plot);
+                    }
+                }
+                if v.is_at_war(u.owner) {
+                    self.enemies.push(u);
+                }
+            }
+        }
+        for e in &self.enemies[first..] {
             let d = v.rules().unit(e.kind);
             if d.formation == c6_rules::FormationClass::Support
                 && !d.is_combat()
@@ -194,11 +199,13 @@ impl Targets {
                 self.support.push(*e);
             }
         }
-        if changed || count != self.plots.len() {
-            self.plots.truncate(count);
-            self.nearest.clear();
-            self.nearest.resize(v.plot_count(), u32::MAX);
-        }
+        // Stable sort preserves arrival order inside each stack.
+        self.plots.sort_unstable();
+        self.cities.sort_unstable();
+        self.enemies.sort_by_key(|u| u.plot);
+        self.support.sort_by_key(|u| u.plot);
+        self.nearest.clear();
+        self.nearest.resize(v.plot_count(), u32::MAX);
     }
 
     /// Targets.cpp checks the whole visible layer, including friendly
@@ -225,7 +232,7 @@ impl Targets {
     }
 
     fn in_range(&mut self, v: &PlayerView<'_>, u: &Unit) -> bool {
-        if self.plots.is_empty() || u.attacks_remaining == 0 {
+        if (self.plots.is_empty() && self.cities.is_empty()) || u.attacks_remaining == 0 {
             return false;
         }
         let distance = &mut self.nearest[u.plot.index()];
@@ -233,6 +240,7 @@ impl Targets {
             *distance = self
                 .plots
                 .iter()
+                .chain(self.cities.iter().map(|(_, p)| p))
                 .map(|&p| v.distance(u.plot, p))
                 .min()
                 .unwrap_or(u32::MAX);
