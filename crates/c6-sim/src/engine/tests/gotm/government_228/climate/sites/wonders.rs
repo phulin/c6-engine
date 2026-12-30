@@ -63,7 +63,7 @@ fn gotm_228_philadelphia_wonders() {
     p.insert_tech(TechKind::Machinery);
     p.insert_civic(r.building(arena).prereq_civic.unwrap());
     p.insert_civic(amphitheater.prereq_civic.unwrap());
-    p.set_era(Era::Renaissance);
+    p.era = Era::Renaissance;
     w.set_world_era(Era::Medieval);
     let district = |w: &mut WorldMut<'_>, kind, q| {
         let plot = PlotId::new(q);
@@ -169,7 +169,7 @@ fn gotm_228_philadelphia_wonders() {
     let row = report(&d, &cities[4]);
     assert_eq!(tourism(w.state()), row["Tourism"]["119"]);
     hosts.push(found(&mut w, &cities[9]));
-    w.player_mut(A).unwrap().set_era(Era::Industrial);
+    w.player_mut(A).unwrap().era = Era::Industrial;
     assert_eq!(tourism(w.state()), row["Tourism"]["122"]);
     hosts.push(found(&mut w, &cities[10]));
     // Exercise completion signals alone for the later wonders. The saved

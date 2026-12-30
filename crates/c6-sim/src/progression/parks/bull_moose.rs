@@ -27,9 +27,7 @@ fn america(width: u16, height: u16, wrap: bool) -> (GameState, PlayerId) {
         r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
     ));
-    w.player_mut(player)
-        .unwrap()
-        .set_leader(Some(Leader::BullMoose));
+    w.player_mut(player).unwrap().leader = Some(Leader::BullMoose);
     (game, player)
 }
 
@@ -105,13 +103,9 @@ fn breathtaking_yields_require_appropriate_neighbors_and_persona() {
     w.set_terrain(d, Terrain::Mountain, false);
     assert_eq!(appeal(r, w.state(), q), 4);
     assert_eq!(bonuses(w.state()), (200, 200));
-    w.player_mut(player)
-        .unwrap()
-        .set_leader(Some(Leader::TeddyRoosevelt));
+    w.player_mut(player).unwrap().leader = Some(Leader::TeddyRoosevelt);
     assert_eq!(bonuses(w.state()), (0, 0));
-    w.player_mut(player)
-        .unwrap()
-        .set_leader(Some(Leader::BullMoose));
+    w.player_mut(player).unwrap().leader = Some(Leader::BullMoose);
     w.set_feature(a, Feature::None);
     w.set_feature(b, Feature::None);
     w.set_terrain(c, Terrain::Grassland, false);
@@ -129,7 +123,7 @@ fn breathtaking_yields_require_appropriate_neighbors_and_persona() {
     assert_eq!(bonuses(w.state()), (0, 0));
     w.set_natural_wonder(b, NaturalWonderKind::new(0));
     let y = bonuses(w.state());
-    w.player_mut(player).unwrap().set_leader(None);
+    w.player_mut(player).unwrap().leader = None;
     let base = bonuses(w.state());
     assert_eq!((y.0 - base.0, y.1 - base.1), (0, 200));
 }

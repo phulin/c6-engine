@@ -12,18 +12,16 @@ const B: PlayerId = PlayerId::new(1);
 pub(super) fn contact(w: &mut WorldMut<'_>, level: u8) {
     w.set_met(A, B);
     let since = w.state().turn();
-    w.edit_intelligence(|i| {
-        i.record(
-            B,
-            A,
-            Contact {
-                since,
-                level,
-                source: None,
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        B,
+        A,
+        Contact {
+            since,
+            level,
+            source: None,
+            citizen: None,
+        },
+    );
 }
 
 #[test]
@@ -74,7 +72,7 @@ fn private_occurrences_outlive_delivery_and_include_unreported_era_changes() {
     ));
     assert_eq!(intel.pending.len(), 2);
     let saved = serde_json::to_vec(intel).unwrap();
-    w.edit_intelligence(|i| *i = serde_json::from_slice(&saved).unwrap());
+    *w.intelligence_mut() = serde_json::from_slice(&saved).unwrap();
     intelligence::gossip::flush(&mut w);
     let intel = w.state().intelligence();
     assert_eq!(intel.occurrences().len(), 3);
@@ -176,8 +174,8 @@ fn gotm_227_private_occurrences() {
         w.set_turn(turn);
         let mut p = w.player_mut(A).unwrap();
         p.set_government(prior);
-        p.set_policy_unlocked_this_turn(true);
-        p.set_era(era);
+        p.policy_unlocked_this_turn = true;
+        p.era = era;
         let mut cards = vec![];
         let mut government = None;
         for row in rows.iter().filter(|row| row[0] == turn) {
@@ -323,9 +321,9 @@ fn gotm_227_private_occurrences() {
         if n == 0 {
             p.set_government(GovernmentKind::MerchantRepublic);
         }
-        p.set_era(Era::Renaissance);
+        p.era = Era::Renaissance;
         p.insert_civic(def.prereq_civic.unwrap());
-        p.set_policy_unlocked_this_turn(true);
+        p.policy_unlocked_this_turn = true;
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         sim.execute(
             A,

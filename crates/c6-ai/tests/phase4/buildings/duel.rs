@@ -20,7 +20,7 @@ fn maize_water_mill_adds_food_after_the_center_minimum_until_pillaged() {
         w.set_terrain(center, Terrain::Plains, false);
         w.set_resource(center, maize);
         w.set_river(center, Direction::East);
-        w.player_mut(A).unwrap().set_leader(Some(Leader::Trajan));
+        w.player_mut(A).unwrap().leader = Some(Leader::Trajan);
         let home = found(w, A, 4);
         let tile = |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), center, Some(A));
         let food = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), home).food;
@@ -68,9 +68,7 @@ fn doubled_adjacency_cannot_unlock_a_building_policy() {
         ),
     ] {
         let (sim, city) = scenario(&[Major, Major], |w| {
-            w.player_mut(A)
-                .unwrap()
-                .set_leader(Some(Leader::QinShiHuang));
+            w.player_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
             let city = found(w, A, 4);
             found(w, B, 17);
             let site = plot(5);
@@ -137,9 +135,7 @@ fn campus_scientists_and_power_scale_before_bologna_at_both_thresholds() {
             let city = found(w, A, 4);
             found(w, B, 17);
             w.set_met(A, C);
-            w.player_mut(C)
-                .unwrap()
-                .set_city_state(Some(CityState::Bologna));
+            w.player_mut(C).unwrap().city_state = Some(CityState::Bologna);
             w.add_envoys(A, C, 6);
             let site = plot(5);
             complete(
@@ -224,9 +220,7 @@ fn mohenjo_daro_culture_follows_amphitheater_repair_and_unscaled_wonder_adjacenc
         let city = found(w, A, 4);
         found(w, B, 17);
         w.set_met(A, C);
-        w.player_mut(C)
-            .unwrap()
-            .set_city_state(Some(CityState::MohenjoDaro));
+        w.player_mut(C).unwrap().city_state = Some(CityState::MohenjoDaro);
         w.add_envoys(A, C, 1);
         let site = plot(5);
         complete(
@@ -289,7 +283,8 @@ fn center_floor_precedes_adjacent_natural_wonder_and_drought() {
         let ring = w.state().board().geometry().neighbors_raw(p);
         w.edit_city(city, |c| c.worked_plots.clear());
         let before = economy::city_yields(r, w.state(), city);
-        w.edit_climate(|climate| {
+        {
+            let climate = w.climate_mut();
             let mut plots = [p; 7];
             plots[1..].copy_from_slice(&ring);
             climate
@@ -300,7 +295,7 @@ fn center_floor_precedes_adjacent_natural_wonder_and_drought() {
                     active: true,
                     plots,
                 });
-        });
+        };
         assert_eq!(center(w).food, 100);
         assert_eq!(
             economy::city_yields(r, w.state(), city).food,
@@ -320,7 +315,7 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
             (PlayerId::new(3), CityState::Brussels),
         ] {
             w.set_met(A, minor);
-            w.player_mut(minor).unwrap().set_city_state(Some(kind));
+            w.player_mut(minor).unwrap().city_state = Some(kind);
             w.add_envoys(A, minor, 6);
         }
         complete(

@@ -91,12 +91,11 @@ fn gotm_226_resort_rates_and_dominance() {
         w.set_met(actor, rival);
         let mut p = w.player_mut(rival).unwrap();
         p.set_lifetime_culture_precise(lifetime[seat] * 25);
-        p.tourism_mut().departed =
-            (lifetime[seat] / 25600) as i32 - domestic[seat] - visitors[seat];
+        p.tourism.departed = (lifetime[seat] / 25600) as i32 - domestic[seat] - visitors[seat];
         let mut p = w.player_mut(actor).unwrap();
-        p.cumulative_tourism_mut()[seat] = totals[seat] / 256;
-        p.tourism_mut().from.resize(8, Default::default());
-        p.tourism_mut().from[seat].fraction_q8 = totals[seat] as u8;
+        p.cumulative_tourism[seat] = totals[seat] / 256;
+        p.tourism.from.resize(8, Default::default());
+        p.tourism.from[seat].fraction_q8 = totals[seat] as u8;
         for recipient in [actor, rival] {
             expected.push(GameEvent::CulturalDominanceNotice {
                 recipient,

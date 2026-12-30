@@ -63,7 +63,7 @@ fn auckland_uses_player_era_and_coast_terrain_including_lakes() {
             output(w),
             [baseline[0] + 100, baseline[1] + 100, baseline[2]]
         );
-        w.player_mut(A).unwrap().set_era(Era::Industrial);
+        w.player_mut(A).unwrap().era = Era::Industrial;
         assert_eq!(
             output(w),
             [baseline[0] + 200, baseline[1] + 200, baseline[2]]
@@ -185,7 +185,7 @@ fn mexico_city_extends_regional_yields_and_power_from_the_district() {
         // The receiving city is one amenity short, reducing the factory by 10%.
         assert_eq!(production(w), [p + 270, q]);
         w.add_city_building(home, BuildingKind::CoalPowerPlant);
-        w.player_mut(A).unwrap().strategic_stock_mut()[c6_core::ResourceKind::Coal.index()] = 10;
+        w.player_mut(A).unwrap().strategic_stock[c6_core::ResourceKind::Coal.index()] = 10;
         let supply = |w: &mut WorldMut<'_>| {
             economy::power::settle(w, A);
             [near, far].map(|id| w.state().cities().get(id).unwrap().power_supplied)
@@ -216,8 +216,9 @@ fn antananarivo_caps_claimed_people_at_thirty_percent_empire_wide() {
         };
         let local = economy::city_yields(r, w.state(), home).culture;
         for n in 0..20 {
-            w.edit_great_people(|gp| {
-                gp.past.push(c6_sim::state::great_people::Past {
+            w.great_people_mut()
+                .past
+                .push(c6_sim::state::great_people::Past {
                     cost: 0,
                     person: c6_rules::great_people::IndividualId(n),
                     turn: 1,
@@ -226,8 +227,7 @@ fn antananarivo_caps_claimed_people_at_thirty_percent_empire_wide() {
                         1 => Some((B, UnitId::new(1))),
                         _ => Some((A, UnitId::new(n.into()))),
                     },
-                })
-            });
+                });
             assert_eq!(pct(w), (2 * i32::from(n.saturating_sub(1))).min(30));
         }
         assert_eq!(economy::city_yields(r, w.state(), home).culture, local);

@@ -25,7 +25,7 @@ pub(super) fn duel() -> Simulator {
             lifecycle::apply_found_city(w, id, settler, plot, String::new());
             let mut p = w.player_mut(id).unwrap();
             p.set_gold_precise(11 * 6400 - c6_sim::state::income::TICK);
-            p.set_diplomatic_favor(31);
+            p.diplomatic_favor = 31;
             p.insert_civic(CivicKind::EarlyEmpire);
             p.insert_civic(CivicKind::CivilService);
         }
@@ -222,7 +222,7 @@ fn peace_allows_funded_concessions_and_rechecks_before_ending_war() {
     terms.request.gold = 10;
     check(&mut s, offer(terms), true);
     let mut s = change(&s, B, |_| {});
-    let mut short = change(&s, B, |w| w.player_mut(B).unwrap().set_diplomatic_favor(30));
+    let mut short = change(&s, B, |w| w.player_mut(B).unwrap().diplomatic_favor = 30);
     check(&mut short, Accept { from: A }, false);
     assert!(short.state().is_at_war(A, B));
     check(&mut s, Accept { from: A }, true);

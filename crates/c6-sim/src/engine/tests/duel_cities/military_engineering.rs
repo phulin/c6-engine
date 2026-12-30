@@ -270,9 +270,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     disasters::pillage_district(&mut w, id);
     let center = w.state().cities().get(city).unwrap().plot;
-    w.player_mut(CHINA)
-        .unwrap()
-        .set_era(c6_rules::Era::Industrial);
+    w.player_mut(CHINA).unwrap().era = c6_rules::Era::Industrial;
     let p = w.state().units().get(other).unwrap().plot;
     w.set_feature(p, Feature::None);
     let mut player = w.player_mut(ROME).unwrap();
@@ -289,8 +287,8 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
     let mut player = w.player_mut(ROME).unwrap();
     player.insert_tech(c6_core::TechKind::SteamPower);
-    player.strategic_stock_mut()[ResourceKind::Iron.index()] = 1;
-    player.strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
+    player.strategic_stock[ResourceKind::Iron.index()] = 1;
+    player.strategic_stock[ResourceKind::Coal.index()] = 1;
     w.edit_unit(other, |u| u.movement = c6_core::MovementPoints::ONE);
     let mut sim = checkpoint(w.state());
     sim.execute(

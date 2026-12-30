@@ -457,9 +457,7 @@ fn lord_of_mines_uses_first_contact_and_living_majors_last_tax() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let [owner, subject, unknown, fourth, fifth, sixth] = [0, 1, 2, 3, 4, 5].map(PlayerId::new);
-    w.player_mut(owner)
-        .unwrap()
-        .set_leader(Some(Leader::MansaMusa));
+    w.player_mut(owner).unwrap().leader = Some(Leader::MansaMusa);
     w.set_turn(17);
     w.set_met(owner, subject);
     w.set_turn(26);

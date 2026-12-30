@@ -315,8 +315,8 @@ fn city_and_district_strikes_use_live_outer_damage_and_only_trained_ranged_stren
                 d.strikes_remaining = 1;
                 d.outer_hp = if ranged == 0 { 100 } else { 50 };
             });
-            w.player_mut(A).unwrap().set_highest_melee_strength(75);
-            w.player_mut(A).unwrap().set_highest_ranged_strength(ranged);
+            w.player_mut(A).unwrap().highest_melee_strength = 75;
+            w.player_mut(A).unwrap().highest_ranged_strength = ranged;
             (city, site, spawn(w, B, UnitKind::Warrior, 5))
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();

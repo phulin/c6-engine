@@ -79,11 +79,12 @@ fn gotm_227_sea_level_and_late_founding() {
     }
     // Hold the closing pre-activation ledger fixed to force the three
     // recorded events. It cannot determine earlier threshold crossings.
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         c.map_size = Some(MapSize::Standard);
         c.modifier_percent = num(&pair["climate_tail"][3]) as i32;
         restore_fuel(&pair, c);
-    });
+    };
     for (seat, value) in pair["current_footprints"]
         .as_array()
         .unwrap()
@@ -233,10 +234,11 @@ fn mitigation_orders_cities_by_local_id_then_owner() {
     }
     w.set_lowland(PlotId::new(41), TwoMeters);
     w.set_turn(203);
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         c.phase = 1;
         c.map_size = Some(MapSize::Standard);
-    });
+    };
     climate::consume(&mut w, A, ResourceKind::Coal, 2000, climate::Usage::Power);
     for (phase, expected) in [
         (2, vec![(42, 1), (56, 1), (48, 0)]),

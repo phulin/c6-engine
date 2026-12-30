@@ -147,7 +147,7 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
     let painting = authored(&mut w, slot(b, BuildingKind::Palace, 0), "donatello", 0);
     let attached = authored(&mut w, slot(city, BuildingKind::Palace, 0), "donatello", 1);
     captive(&mut w, B, A);
-    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 3;
+    w.player_mut(A).unwrap().strategic_stock[ResourceKind::Iron.index()] = 3;
     economy::reconcile_luxury_amenities(&mut w);
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);

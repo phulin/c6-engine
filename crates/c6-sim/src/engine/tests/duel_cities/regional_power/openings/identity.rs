@@ -230,7 +230,7 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
     w.add_city_building(home, BuildingKind::Factory);
     w.add_city_building(home, BuildingKind::CoalPowerPlant);
     w.add_city_building(other, BuildingKind::Factory);
-    w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
+    w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 2;
     w.edit_city(home, |c| {
         c.set_loyalty_q8(1);
         c.military_loyalty = -40;

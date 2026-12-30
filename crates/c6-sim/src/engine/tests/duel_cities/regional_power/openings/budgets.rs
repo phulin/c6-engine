@@ -109,8 +109,8 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(CHINA).unwrap();
     p.set_gold(0);
-    p.strategic_stock_mut()[ResourceKind::Coal.index()] = 3;
-    p.strategic_stock_mut()[ResourceKind::Oil.index()] = 3;
+    p.strategic_stock[ResourceKind::Coal.index()] = 3;
+    p.strategic_stock[ResourceKind::Oil.index()] = 3;
     drop(p);
     let mut solvent = s.clone();
     solvent
@@ -183,7 +183,7 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
     w.set_met(ROME, CHINA);
     w.player_mut(ROME)
         .unwrap()
-        .free_luxuries_mut()
+        .free_luxuries
         .push((ResourceKind::Silk, 1));
     w.edit_city(city, |c| c.population = 5);
     for (delay, payment) in [(0, 2), (1, 1)] {
@@ -393,7 +393,7 @@ fn opening_policy_waits_for_a_district_inspiration_before_the_next_city() {
     p.set_government(GovernmentKind::Chiefdom);
     p.set_current_civic(Some(CivicKind::StateWorkforce));
     p.set_civic_progress_precise(CivicKind::StateWorkforce.index(), i64::from(cost) * 48);
-    p.set_policy_unlocked_this_turn(false);
+    p.policy_unlocked_this_turn = false;
     policy(&mut w, "discipline");
     policy(&mut w, "urban_planning");
     let city = w.state().cities().get(home).unwrap();
@@ -452,7 +452,7 @@ fn growth_can_unlock_policies_without_finishing_production() {
     p.set_government(GovernmentKind::Chiefdom);
     p.set_current_civic(Some(civic));
     p.set_civic_progress_precise(civic.index(), i64::from(cost) * 48);
-    p.set_policy_unlocked_this_turn(false);
+    p.policy_unlocked_this_turn = false;
     policy(&mut w, "discipline");
     policy(&mut w, "urban_planning");
     let mut s = orders(

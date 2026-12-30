@@ -131,8 +131,7 @@ fn gotm_222_formation_payments() {
                 .unwrap()
                 .change_reserved_resource(ResourceKind::Iron, 20);
             for amount in [65, 64] {
-                w.player_mut(actor).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] =
-                    amount;
+                w.player_mut(actor).unwrap().strategic_stock[ResourceKind::Iron.index()] = amount;
                 assert_eq!(
                     economy::can_produce(r, w.state(), city, item).is_ok(),
                     amount == 64
@@ -197,8 +196,8 @@ fn gotm_222_bombard_balance() {
     // Artillery. The save only gives the Bombard balance after replacement.
     let mut p = w.player_mut(actor).unwrap();
     p.insert_tech(bombard.prereq_tech.unwrap());
-    p.strategic_stock_mut()[ResourceKind::Niter.index()] = 80;
-    p.strategic_stock_mut()[ResourceKind::Oil.index()] = 1;
+    p.strategic_stock[ResourceKind::Niter.index()] = 80;
+    p.strategic_stock[ResourceKind::Oil.index()] = 1;
     let item = ProductionItem::Unit(bombard.kind);
     let order = crate::state::ProductionOrder {
         item,

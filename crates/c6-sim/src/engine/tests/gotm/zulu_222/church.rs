@@ -41,7 +41,7 @@ fn rock_hewn_church_is_foreign_to_shaka() {
         r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
     ));
-    w.player_mut(actor).unwrap().set_leader(Some(Leader::Shaka));
+    w.player_mut(actor).unwrap().leader = Some(Leader::Shaka);
     w.player_mut(actor)
         .unwrap()
         .insert_civic(CivicKind::DramaAndPoetry);

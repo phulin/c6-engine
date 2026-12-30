@@ -177,9 +177,7 @@ fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() 
             found(w, B, 22);
             let jerusalem = found(w, C, 15);
             let last = found(w, d, 19);
-            w.player_mut(C)
-                .unwrap()
-                .set_city_state(Some(CityState::Jerusalem));
+            w.player_mut(C).unwrap().city_state = Some(CityState::Jerusalem);
             w.set_met(A, C);
             w.add_envoys(A, C, 2);
             economy::complete_item(
@@ -194,13 +192,14 @@ fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() 
             w.edit_religion(faith, |f| f.founder_belief = belief("religious_unity"));
             w.edit_city(relay, |c| c.found_religion(faith));
             w.edit_city(jerusalem, |c| c.add_religion_pressure(faith, 48));
-            w.edit_quests(|q| {
+            {
+                let q = w.quests_mut();
                 q.assign(Assignment {
                     actor: A,
                     minor: C,
                     objective: Quest::ConvertCapital(faith),
-                })
-            });
+                });
+            }
             assert_eq!(
                 religion::city_pressure_q8(r, w.state(), relay, last),
                 Some((faith, 512))
@@ -270,7 +269,7 @@ fn outgoing_route_breaks_the_tie_at_founder_activation_and_returns_pressure_befo
         c.food_stored = 1000;
         c.add_religion_pressure(faith, 245);
     });
-    w.player_mut(A).unwrap().set_trade_capacity(1);
+    w.player_mut(A).unwrap().trade_capacity = 1;
     let trader = spawn_at(&mut w, A, UnitKind::Trader, PlotId::new(498));
     spawn_at(&mut w, A, UnitKind::Scout, PlotId::new(495));
     c6_sim::visibility::refresh_all(&mut w);

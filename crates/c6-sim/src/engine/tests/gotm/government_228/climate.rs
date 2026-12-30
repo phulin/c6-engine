@@ -45,8 +45,8 @@ pub(super) fn sample(d: &Value, w: &mut WorldMut<'_>) {
         r.resources.len(),
         GovernmentKind::Chiefdom,
     ));
-    w.edit_climate(|c| {
-        // Replace the earlier power-control dispatch with the imported
+    {
+        let c = w.climate_mut(); // Replace the earlier power-control dispatch with the imported
         // pre-activation ledger, otherwise its fuel would be paid twice.
         c.accounts.clear();
         c.map_size = Some(MapSize::Standard);
@@ -73,7 +73,7 @@ pub(super) fn sample(d: &Value, w: &mut WorldMut<'_>) {
                 turn: Consumption::default(),
             });
         }
-    });
+    };
     w.resume_xp2_climate();
     crate::climate::warming(w);
     let c = w.state().climate();
@@ -111,7 +111,7 @@ pub(super) fn rail(d: &Value, w: &mut WorldMut<'_>) {
     let coal = stock(w.state(), ResourceKind::Coal);
     // The surviving engineers with no moves are candidate sites. Restore
     // the same three rail payments without inferring a construction order.
-    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 3;
+    w.player_mut(A).unwrap().strategic_stock[ResourceKind::Iron.index()] = 3;
     for row in d["treasury"]["engineers"].as_array().unwrap() {
         let plot = PlotId::new(num(&row[0]));
         let (id, _) = w
@@ -227,14 +227,15 @@ fn gotm_228_jungle_fire() {
         e.fertility_added = num(&row["gains"]) as i32;
         e
     };
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         c.disasters.history.extend(rows[..5].iter().map(event));
         let usage = |i: usize| num(&climate["usage"][i]) as i32;
         c.power_emissions = usage(0);
         c.project_emissions = usage(1);
         c.route_emissions = usage(2);
         c.unit_emissions = usage(3);
-    });
+    };
     // Use the recorded spread, without choosing a seed for the missing roll.
     let mut events = Vec::new();
     crate::disasters::spread_fire(&mut w, source, plot(4));

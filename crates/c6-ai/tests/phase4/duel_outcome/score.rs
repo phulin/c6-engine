@@ -86,7 +86,7 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
     ages::record(&mut w, A, ages::Moment::First(MomentKey::FirstShip));
     w.set_active_player(last);
     w.player_mut(B).unwrap().set_faith(100000);
-    w.player_mut(C).unwrap().ages_mut().era_score = 1000;
+    w.player_mut(C).unwrap().ages.era_score = 1000;
     let mut sim = restore(&s);
     sim.execute(last, Command::EndTurn).unwrap();
     assert_eq!((sim.state().turn(), sim.state().active_player()), (500, A));
@@ -349,7 +349,7 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
         w.set_active_player(last_seat(&base));
         w.set_met(A, B);
         for id in [A, B] {
-            w.player_mut(id).unwrap().ages_mut().era_score = 0;
+            w.player_mut(id).unwrap().ages.era_score = 0;
         }
         w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
         w.player_mut(A).unwrap().insert_tech(TechKind::Archery);
@@ -362,10 +362,10 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
         }
         let rival = if host == A { B } else { A };
         w.player_mut(rival).unwrap().set_lifetime_culture(10_000);
-        w.player_mut(rival).unwrap().tourism_mut().departed = 1;
+        w.player_mut(rival).unwrap().tourism.departed = 1;
         let mut p = w.player_mut(host).unwrap();
-        p.tourism_mut().from.resize(2, Default::default());
-        p.tourism_mut().from[rival.index()].visitors = 1;
+        p.tourism.from.resize(2, Default::default());
+        p.tourism.from[rival.index()].visitors = 1;
         let mut sim = restore(&s);
         assert_eq!(
             PlayerView::from_simulator(&sim, A).unwrap().victory_score(),

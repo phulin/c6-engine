@@ -47,7 +47,7 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
         for (owner, x, leader) in [(A, 3, Leader::Trajan), (B, 15, Leader::QinShiHuang)] {
             found(w, owner, x);
             let mut p = w.player_mut(owner).unwrap();
-            p.set_leader(Some(leader));
+            p.leader = Some(leader);
             p.insert_civic(CivicKind::CivilService);
             p.insert_civic(CivicKind::EarlyEmpire);
             p.set_gold(10000);

@@ -143,7 +143,7 @@ fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() 
     let r = stock_rules();
     let (mut sim, (home, foreign)) = scenario(&[PlayerKind::Major; 2], |w| {
         let (home, id) = establish(w, "pagoda");
-        w.player_mut(A).unwrap().set_leader(Some(Leader::Saladin));
+        w.player_mut(A).unwrap().leader = Some(Leader::Saladin);
         let foreign = w.state().players().get(B).unwrap().capital;
         temple(w, foreign, 17);
         w.edit_city(foreign, |c| c.add_religion_pressure(id, 500));

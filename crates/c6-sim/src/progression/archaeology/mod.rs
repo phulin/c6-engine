@@ -69,14 +69,12 @@ pub(crate) fn assign(w: &mut WorldMut<'_>, city: c6_core::CityId, kind: UnitKind
     if let Some(def) = w.rules().archaeology.filter(|a| a.archaeologist == kind) {
         let owner = w.state().cities().get(city).unwrap().owner;
         let citizen = crate::diplomacy::intelligence::citizen(w, owner, false);
-        w.edit_archaeology(|a| {
-            a.assignments.push(Assignment {
-                citizen,
-                city,
-                unit,
-                museum: def.museum,
-                pending: None,
-            })
+        w.archaeology_mut().assignments.push(Assignment {
+            citizen,
+            city,
+            unit,
+            museum: def.museum,
+            pending: None,
         });
     }
 }
@@ -188,7 +186,8 @@ pub(crate) fn extract(
     let previous = &w.state().archaeology().shipwreck_firsts;
     let first = water && !previous.contains(&actor);
     let world_first = first && previous.is_empty();
-    w.edit_archaeology(|a| {
+    {
+        let a = w.archaeology_mut();
         let assignment = a.assignments.iter_mut().find(|a| a.unit == unit).unwrap();
         assignment.pending = Some(artifact);
         a.excavations.push(Excavation {
@@ -202,7 +201,7 @@ pub(crate) fn extract(
         if first {
             a.shipwreck_firsts.push(actor);
         }
-    });
+    };
     if let Some(owner) = incursion {
         crate::diplomacy::statements::incursion(
             w,
@@ -281,7 +280,8 @@ pub(crate) fn choose(w: &mut WorldMut<'_>, actor: PlayerId, origin: PlayerId) ->
     artifact.origin = origin;
     let city = w.state().cities().get(a.city)?;
     let slot = available(r, city, a.museum);
-    w.edit_archaeology(|data| {
+    {
+        let data = w.archaeology_mut();
         let row = data
             .excavations
             .iter_mut()
@@ -293,7 +293,7 @@ pub(crate) fn choose(w: &mut WorldMut<'_>, actor: PlayerId, origin: PlayerId) ->
             .find(|v| v.unit == a.unit)
             .unwrap()
             .pending = None
-    });
+    };
     let work = slot.map(|slot| Work {
         authorship: None,
         artifact: Some(artifact),

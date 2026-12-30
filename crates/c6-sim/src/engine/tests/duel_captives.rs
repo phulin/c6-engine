@@ -53,7 +53,7 @@ fn field() -> GameState {
             r.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
         ));
-        w.player_mut(owner).unwrap().set_leader(leader);
+        w.player_mut(owner).unwrap().leader = leader;
     }
     let plot = PlotId::new(13);
     let settler = spawn_unit(&mut w, ROME, UnitKind::Settler, plot, None);
@@ -209,18 +209,16 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         assert!(w.state().units().get(prisoner).unwrap().escort.is_none());
         w.set_active_player(rescue);
         refresh(&mut w);
-        w.edit_intelligence(|intel| {
-            intel.record(
-                QIN,
-                rescue,
-                Contact {
-                    since: 0,
-                    level: 3,
-                    source: None,
-                    citizen: None,
-                },
-            )
-        });
+        w.intelligence_mut().record(
+            QIN,
+            rescue,
+            Contact {
+                since: 0,
+                level: 3,
+                source: None,
+                citizen: None,
+            },
+        );
         let mut sim = restore(w.state());
         let report = sim
             .execute(

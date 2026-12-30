@@ -25,7 +25,7 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
         industrial(w, home);
         w.add_city_building(home, BuildingKind::Factory);
         w.add_city_building(home, BuildingKind::CoalPowerPlant);
-        w.edit_climate(|c| c.map_size = Some(MapSize::Duel));
+        w.climate_mut().map_size = Some(MapSize::Duel);
         for (owner, city) in [(A, home), (B, other)] {
             w.edit_city(city, |c| {
                 c.queue.push(ProductionOrder {
@@ -41,8 +41,8 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
         }
         spawn(w, A, UnitKind::Infantry, 4);
         let mut p = w.player_mut(A).unwrap();
-        p.strategic_stock_mut()[ResourceKind::Oil.index()] = 2;
-        p.strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
+        p.strategic_stock[ResourceKind::Oil.index()] = 2;
+        p.strategic_stock[ResourceKind::Coal.index()] = 1;
     });
     for turn in 1..=3 {
         sim.execute(A, Command::EndTurn).unwrap();
@@ -87,7 +87,7 @@ fn climate_advanced_power_cells_discounts_unit_start_cost_and_upkeep() {
                 .unwrap()
                 .kind,
         );
-        p.strategic_stock_mut()[ResourceKind::Oil.index()] = 4;
+        p.strategic_stock[ResourceKind::Oil.index()] = 4;
         economy::complete_item(w, city, Train(UnitKind::Infantry));
         for _ in 0..4 {
             economy::power::settle(w, A);
@@ -185,7 +185,7 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
     p.insert_tech(barrier.prereq_tech.unwrap());
     p.insert_tech(TechKind::SteamPower);
     for resource in [ResourceKind::Iron, ResourceKind::Coal] {
-        p.strategic_stock_mut()[resource.index()] = 1;
+        p.strategic_stock[resource.index()] = 1;
     }
     w.set_improvement(low, c6_core::ImprovementKind::Farm);
     let engineer = spawn_at(&mut w, A, UnitKind::MilitaryEngineer, low);
@@ -200,7 +200,8 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
         raw_q8: coal * 256,
         weighted_q8: coal * 256,
     };
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         c.phase = phase - 1;
         c.modifier_percent = -20;
         let a = c.account_mut(A);
@@ -210,7 +211,7 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
             total,
             turn: Consumption::default(),
         });
-    });
+    };
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(

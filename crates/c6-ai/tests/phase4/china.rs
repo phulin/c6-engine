@@ -5,9 +5,7 @@ use c6_rules::{Era, Feature, Leader};
 use c6_sim::state::{ProductionItem as Item, climate::Lowland};
 
 fn qin(w: &mut WorldMut<'_>) {
-    w.player_mut(A)
-        .unwrap()
-        .set_leader(Some(Leader::QinShiHuang));
+    w.player_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
 }
 fn start(sim: &mut Simulator, city: CityId, item: Item) {
     sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
@@ -42,7 +40,7 @@ fn masonry_adds_the_canal_without_changing_ordinary_placement_or_steam_power() {
         w.set_terrain(plot(4), Terrain::Coast, false);
         city
     });
-    let ordinary = edit(&sim, |w| w.player_mut(A).unwrap().set_leader(None));
+    let ordinary = edit(&sim, |w| w.player_mut(A).unwrap().leader = None);
     assert!(economy::can_produce(r, ordinary.state(), city, item).is_err());
     let steam = edit(&ordinary, |w| {
         w.player_mut(A).unwrap().insert_tech(TechKind::SteamPower);
@@ -78,7 +76,7 @@ fn wall_requires_open_frontier_and_allows_bends_but_never_triangles_or_branches(
         qin(w);
         assert!(!legal(w));
         w.player_mut(A).unwrap().insert_tech(TechKind::Masonry);
-        w.player_mut(A).unwrap().set_leader(None);
+        w.player_mut(A).unwrap().leader = None;
         assert!(!legal(w));
         qin(w);
         w.set_terrain(target, Terrain::Snow, true);
@@ -304,7 +302,7 @@ fn first_emperor_spends_a_single_charge_only_on_active_ancient_or_classical_wond
             continue;
         }
         check(
-            &edit(&sim, |w| w.player_mut(A).unwrap().set_leader(None)),
+            &edit(&sim, |w| w.player_mut(A).unwrap().leader = None),
             false,
         );
         check(&edit(&sim, |w| w.edit_unit(unit, |u| u.charges = 0)), false);
@@ -390,7 +388,7 @@ fn no_fallback_to_another_era_and_pyramids_charge_grant_precedes_contributor_exh
         let mut p = w.player_mut(A).unwrap();
         for d in &r.techs {
             if d.era == Era::Ancient && d.has_boost {
-                p.tech_boosts_mut().insert(d.kind.index());
+                p.tech_boosts.insert(d.kind.index());
             }
         }
         for d in &r.civics {
@@ -435,12 +433,12 @@ fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon(
     assert_eq!((tiger.melee, tiger.ranged, tiger.range), (30, 50, 1));
     let (sim, (home, rome, archer, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         qin(w);
-        w.player_mut(B).unwrap().set_leader(Some(Leader::Trajan));
+        w.player_mut(B).unwrap().leader = Some(Leader::Trajan);
         let home = found(w, A, 2);
         let rome = found(w, B, 17);
         w.player_mut(A)
             .unwrap()
-            .unique_units_mut()
+            .unique_units
             .insert(tiger.kind.index());
         assert!(economy::can_produce(r, w.state(), home, Item::Unit(tiger.kind)).is_err());
         for actor in [A, B] {

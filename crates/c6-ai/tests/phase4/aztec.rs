@@ -13,9 +13,9 @@ fn eagle() -> UnitKind {
 fn aztec(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let mut p = w.player_mut(A).unwrap();
-    p.set_leader(Some(Leader::Montezuma));
-    p.unique_units_mut().insert(eagle().index());
-    p.unique_buildings_mut().insert(
+    p.leader = Some(Leader::Montezuma);
+    p.unique_units.insert(eagle().index());
+    p.unique_buildings.insert(
         r.leader(Some(Leader::Montezuma))
             .unwrap()
             .building(BuildingKind::Arena)
@@ -302,7 +302,7 @@ fn luxury_copies_count_once_for_attacks_and_reach_two_additional_cities() {
             found(w, A, x);
         }
         let mut p = w.player_mut(A).unwrap();
-        *p.free_luxuries_mut() = vec![(ResourceKind::Silk, 2), (ResourceKind::Wine, 1)];
+        p.free_luxuries = vec![(ResourceKind::Silk, 2), (ResourceKind::Wine, 1)];
         drop(p);
         economy::reconcile_luxury_amenities(w);
         w.set_war(A, B, true);
@@ -365,8 +365,8 @@ fn exported_and_imported_luxuries_do_not_count_as_owned() {
         for x in [1, 5, 9, 13, 17, 21] {
             found(w, A, x);
         }
-        *w.player_mut(A).unwrap().free_luxuries_mut() = vec![(ResourceKind::Silk, 1)];
-        *w.player_mut(C).unwrap().free_luxuries_mut() = vec![(ResourceKind::Wine, 1)];
+        w.player_mut(A).unwrap().free_luxuries = vec![(ResourceKind::Silk, 1)];
+        w.player_mut(C).unwrap().free_luxuries = vec![(ResourceKind::Wine, 1)];
         let payment = |k| Payment {
             resources: vec![(k, 1)],
             ..Default::default()
@@ -412,12 +412,10 @@ fn congress_allows_duplicate_luxuries_but_the_owned_bonus_is_per_type() {
         aztec(w);
         let city = found(w, A, 2);
         found(w, B, 18);
-        *w.player_mut(A).unwrap().free_luxuries_mut() = vec![(ResourceKind::Silk, 2)];
-        w.edit_congress(|c| {
-            c.resolutions.push(Resolution {
-                target: Target::Luxury(ResourceKind::Silk),
-                support: true,
-            })
+        w.player_mut(A).unwrap().free_luxuries = vec![(ResourceKind::Silk, 2)];
+        w.congress_mut().resolutions.push(Resolution {
+            target: Target::Luxury(ResourceKind::Silk),
+            support: true,
         });
         economy::reconcile_luxury_amenities(w);
         city

@@ -27,9 +27,7 @@ fn cities(w: &mut WorldMut<'_>) -> CityId {
     let home = found(w, A, 2);
     found(w, B, 13);
     found(w, C, 21);
-    w.player_mut(C)
-        .unwrap()
-        .set_city_state(Some(CityState::Lahore));
+    w.player_mut(C).unwrap().city_state = Some(CityState::Lahore);
     w.set_met(A, C);
     w.add_envoys(A, C, 3);
     w.set_war(A, B, true);

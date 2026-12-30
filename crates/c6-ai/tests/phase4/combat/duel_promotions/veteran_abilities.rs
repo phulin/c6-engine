@@ -291,7 +291,7 @@ fn upgrading_a_veteran_recomputes_the_clear_start_tag_but_keeps_breakthrough() {
         let mut p = w.player_mut(A).unwrap();
         p.set_gold(200_000);
         p.insert_tech(r.unit(UnitKind::Knight).prereq_tech.unwrap());
-        p.strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 60;
+        p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 60;
         id
     });
     assert_eq!(

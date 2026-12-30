@@ -40,11 +40,9 @@ fn causeway_monk_keeps_the_spear_in_a_corps_without_melee_advisory() {
             w.set_feature(start, Feature::None);
             w.set_terrain(start, Terrain::Grassland, false);
             let reinforcement = spawn_at(w, A, kind("warrior_monk"), start);
-            w.edit_congress(|c| {
-                c.resolutions.push(Resolution {
-                    support: true,
-                    target: Target::Units(UnitClass::Melee),
-                })
+            w.congress_mut().resolutions.push(Resolution {
+                support: true,
+                target: Target::Units(UnitClass::Melee),
             });
             (primary, reinforcement, defender, to)
         },

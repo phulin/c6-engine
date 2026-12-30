@@ -56,9 +56,7 @@ fn gotm_218_observed_scores() {
         r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
     ));
-    w.player_mut(owner)
-        .unwrap()
-        .set_leader(Some(Leader::Gitarja));
+    w.player_mut(owner).unwrap().leader = Some(Leader::Gitarja);
 
     let rows = d["turns"].as_array().unwrap();
     assert_eq!(rows.len(), 147);

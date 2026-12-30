@@ -47,7 +47,7 @@ fn wonder(name: &str) -> WonderKind {
 fn leaders(w: &mut WorldMut<'_>) {
     for (actor, leader) in [(A, Leader::Trajan), (B, Leader::QinShiHuang)] {
         let mut p = w.player_mut(actor).unwrap();
-        p.set_leader(Some(leader));
+        p.leader = Some(leader);
         p.set_human_difficulty(Some(Difficulty::Prince));
     }
 }
@@ -314,7 +314,7 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
             leaders(w);
             let mut p = w.player_mut(A).unwrap();
             p.insert_tech(r.project(ProjectKind::MoonLanding).prereq_tech.unwrap());
-            p.space_mut().space_stage = 1;
+            p.space.space_stage = 1;
             p.set_current_civic(Some(CivicKind::CodeOfLaws));
             p.set_civic_progress_precise(CivicKind::CodeOfLaws.index(), 20 * POINT - TICK);
             p.set_lifetime_culture_precise(7 * TICK);

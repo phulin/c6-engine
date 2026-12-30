@@ -152,7 +152,7 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
         w.edit_unit(flight, |u| u.hp = 70);
         let mut p = w.player_mut(A).unwrap();
         p.change_reserved_resource(ResourceKind::Aluminum, 30);
-        p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 10;
+        p.strategic_stock[ResourceKind::Aluminum.index()] = 10;
         p.set_gold(100000);
         let next = r.unit(UnitKind::Fighter).upgrade_to.unwrap();
         p.insert_tech(r.unit(next).prereq_tech.unwrap());
@@ -259,9 +259,9 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
         // The fuel debit redistributes actual copies before delivery.
         w.player_mut(A)
             .unwrap()
-            .free_luxuries_mut()
+            .free_luxuries
             .push((ResourceKind::Toys, 1));
-        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
+        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Coal.index()] = 1;
         economy::power::settle(w, A);
         (home, near)
     });

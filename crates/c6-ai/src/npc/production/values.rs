@@ -630,7 +630,7 @@ mod assaults {
         for minor in [MohenjoDaro, Bologna] {
             with_city(
                 |w, actor, _| {
-                    w.player_mut(actor).unwrap().set_city_state(Some(minor));
+                    w.player_mut(actor).unwrap().city_state = Some(minor);
                 },
                 |eval| {
                     let buildings = BuildingBids::new(eval);

@@ -163,7 +163,7 @@ mod tests {
         with_city(
             |w, p, city| {
                 let mut player = w.player_mut(p).unwrap();
-                player.set_city_state(Some(CityState::Geneva));
+                player.city_state = Some(CityState::Geneva);
                 player.insert_tech(c6_core::TechKind::Writing);
                 player.insert_tech(
                     r.building(c6_core::BuildingKind::University)
@@ -236,7 +236,7 @@ mod tests {
             |w, p, city| {
                 let mut player = w.player_mut(p).unwrap();
                 player.insert_tech(c6_core::TechKind::Writing);
-                player.set_city_state(Some(CityState::Geneva));
+                player.city_state = Some(CityState::Geneva);
                 drop(player);
                 let center = w.state().cities().get(city).unwrap().plot;
                 let plot = w.state().board().geometry().neighbors_raw(center)[0];

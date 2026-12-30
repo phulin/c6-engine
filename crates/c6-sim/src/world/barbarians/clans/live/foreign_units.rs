@@ -138,7 +138,7 @@ fn foreign_replacements_and_hills() {
     let oromo = unit(141);
     let mut p = w.player_mut(a).unwrap();
     assert!(!economy::trainable_unit_type(r, &p, oromo));
-    p.unique_units_mut().insert(oromo.index());
+    p.unique_units.insert(oromo.index());
     assert!(!economy::trainable_unit_type(r, &p, unit(118)));
     assert!(economy::trainable_unit_type(r, &p, oromo));
     assert_eq!(economy::available_upgrade(r, &p, unit(34)), None);

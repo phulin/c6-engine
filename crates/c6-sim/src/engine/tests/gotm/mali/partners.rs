@@ -40,18 +40,16 @@ fn gotm_226_egypt_declarations_and_route_115() {
     // Controlled third party with distinct sources for both partners.
     for (player, source) in [(mali, Source::Mission), (egypt, Source::Trader)] {
         w.set_met(observer, player);
-        w.edit_intelligence(|intel| {
-            intel.record(
-                observer,
-                player,
-                Contact {
-                    level: 1,
-                    source: Some(source),
-                    since: 44,
-                    citizen: None,
-                },
-            )
-        });
+        w.intelligence_mut().record(
+            observer,
+            player,
+            Contact {
+                level: 1,
+                source: Some(source),
+                since: 44,
+                citizen: None,
+            },
+        );
     }
     let mut expected = vec![];
     for turn in 44..=243 {

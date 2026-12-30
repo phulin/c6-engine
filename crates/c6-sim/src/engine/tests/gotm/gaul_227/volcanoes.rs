@@ -17,7 +17,7 @@ pub(super) fn restore_eruption(pair: &Value, w: &mut WorldMut<'_>) {
 pub(super) fn start_route(w: &mut WorldMut<'_>, origin: CityId, destination: CityId) {
     let r = stock_rules();
     // Foreign Trade was supplied without a civic completion.
-    w.player_mut(A).unwrap().set_trade_capacity(1);
+    w.player_mut(A).unwrap().trade_capacity = 1;
     let path = [3338, 3339, 3340, 3425, 3426, 3427].map(PlotId::new);
     w.update_player_sight(A, |s, _, _| {
         for p in path {

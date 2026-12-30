@@ -238,7 +238,7 @@ fn gotm_222_strategic_balances() {
         .iter()
         .filter(|d| d.class == ResourceClass::Strategic)
     {
-        w.player_mut(a).unwrap().strategic_stock_mut()[d.kind.index()] =
+        w.player_mut(a).unwrap().strategic_stock[d.kind.index()] =
             num(&data["stock"][&d.key]["amount"]) as i32;
     }
     let saved: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
@@ -286,12 +286,12 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
         c6_core::GovernmentKind::Chiefdom,
     ));
     let mut p = w.player_mut(a).unwrap();
-    p.set_leader(Some(Leader::Shaka));
-    p.strategic_stock_mut()[ResourceKind::Oil.index()] = 102;
-    p.strategic_stock_mut()[ResourceKind::Coal.index()] = 146;
-    p.unit_demand_mut().push((ResourceKind::Oil, 12));
-    p.power_fuel_mut().push((ResourceKind::Coal, 4));
-    p.extracted_resources_mut()
+    p.leader = Some(Leader::Shaka);
+    p.strategic_stock[ResourceKind::Oil.index()] = 102;
+    p.strategic_stock[ResourceKind::Coal.index()] = 146;
+    p.unit_demand.push((ResourceKind::Oil, 12));
+    p.power_fuel.push((ResourceKind::Coal, 4));
+    p.extracted_resources
         .extend([(ResourceKind::Oil, 11), (ResourceKind::Coal, 3)]);
     let mut events = vec![];
     stockpile::check_notifications(r, w.state().players().get(a).unwrap(), &mut events);
@@ -305,8 +305,8 @@ fn gotm_222_negative_resource_rate_uses_opening_demand_in_collection_order() {
         })
     );
     let mut p = w.player_mut(a).unwrap();
-    p.extracted_resources_mut()[0].1 = 12;
-    p.extracted_resources_mut()[1].1 = 4;
+    p.extracted_resources[0].1 = 12;
+    p.extracted_resources[1].1 = 4;
     events.clear();
     stockpile::check_notifications(r, w.state().players().get(a).unwrap(), &mut events);
     assert!(events.is_empty());

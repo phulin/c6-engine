@@ -8,14 +8,12 @@ fn setup(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let leader = r.leader(Some(Leader::Trajan)).unwrap();
     let mut p = w.player_mut(A).unwrap();
-    p.set_leader(Some(Leader::Trajan));
-    p.unique_units_mut()
+    p.leader = Some(Leader::Trajan);
+    p.unique_units
         .insert(leader.unit(UnitKind::Swordsman).index());
-    p.unique_districts_mut()
+    p.unique_districts
         .insert(leader.district(DistrictKind::Aqueduct).index());
-    w.player_mut(B)
-        .unwrap()
-        .set_leader(Some(Leader::QinShiHuang));
+    w.player_mut(B).unwrap().leader = Some(Leader::QinShiHuang);
     w.update_player_sight(A, |p, b, _| {
         for i in 0..b.plot_count() {
             p.discovered.insert(i);
@@ -254,13 +252,13 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
         let old = spawn(w, A, UnitKind::Warrior, 3);
         let mut p = w.player_mut(A).unwrap();
         p.set_gold(26000);
-        p.strategic_stock_mut()[ResourceKind::Iron.index()] = 10;
+        p.strategic_stock[ResourceKind::Iron.index()] = 10;
         assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(TechKind::IronWorking);
-        p.strategic_stock_mut()[ResourceKind::Iron.index()] = 9;
+        p.strategic_stock[ResourceKind::Iron.index()] = 9;
         assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
-        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 10;
+        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Iron.index()] = 10;
         old
     });
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: old }))

@@ -213,7 +213,7 @@ fn exposed(hp: i16, support: bool, battery: bool) -> (Simulator, (UnitId, Option
                 c.outer_max_hp = 100;
                 c.strikes_remaining = 0;
             });
-            w.player_mut(B).unwrap().set_highest_ranged_strength(20);
+            w.player_mut(B).unwrap().highest_ranged_strength = 20;
         }
         let unit = spawn(w, C, UnitKind::Warrior, 10);
         w.edit_unit(unit, |u| u.hp = hp);

@@ -153,12 +153,8 @@ fn yield_comparison_uses_previous_stats_until_the_next_owner_start() {
     w.set_turn(1);
     w.set_met(owner, subject);
     let city = found(&mut w, subject, 65);
-    w.player_mut(subject)
-        .unwrap()
-        .set_agenda_yields_q8([40 * 256, 0]);
-    w.player_mut(owner)
-        .unwrap()
-        .set_agenda_yields_q8([20 * 256, 0]);
+    w.player_mut(subject).unwrap().agenda_yields_q8 = [40 * 256, 0];
+    w.player_mut(owner).unwrap().agenda_yields_q8 = [20 * 256, 0];
     let score = |s: &GameState| {
         [HighIndustry, LowIndustry].map(|k| s.diplomacy().opinion(owner, subject, k).value)
     };
@@ -194,17 +190,13 @@ fn gotm_226_agenda_yield_samples() {
     let mut s = opening(&pair, Leader::MansaMusa);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(mali).unwrap().set_opening_agenda(Some(Devout));
-    w.player_mut(mali)
-        .unwrap()
-        .set_civic_agenda(Some(Industrialist));
+    w.player_mut(mali).unwrap().opening_agenda = Some(Devout);
+    w.player_mut(mali).unwrap().civic_agenda = Some(Industrialist);
     // Seat 7 is early-only too. Norway's Industry alone does not identify
     // a slot. Exercise both possibilities below without selecting one.
     let norway = PlayerId::new(4);
     let observer = PlayerId::new(7);
-    w.player_mut(observer)
-        .unwrap()
-        .set_opening_agenda(Some(Devout));
+    w.player_mut(observer).unwrap().opening_agenda = Some(Devout);
     for (turn, seat) in [
         (44, 3),
         (59, 6),
@@ -236,15 +228,13 @@ fn gotm_226_agenda_yield_samples() {
                         .map(|x| x * 256 + if upper { 255 } else { 0 })
                         .sum::<i64>()
                 });
-                w.player_mut(PlayerId::new(id))
-                    .unwrap()
-                    .set_agenda_yields_q8(yields);
+                w.player_mut(PlayerId::new(id)).unwrap().agenda_yields_q8 = yields;
             }
             w.set_turn(242);
             for civic in [false, true] {
                 let mut p = w.player_mut(norway).unwrap();
-                p.set_opening_agenda((!civic).then_some(Industrialist));
-                p.set_civic_agenda(civic.then_some(Industrialist));
+                p.opening_agenda = (!civic).then_some(Industrialist);
+                p.civic_agenda = civic.then_some(Industrialist);
                 opinion::start(&mut w, norway);
                 assert_eq!(
                     w.state()
@@ -304,15 +294,11 @@ fn nationalism_attaches_only_the_new_trait_and_keeps_the_opening_clock() {
     w.set_turn(1);
     w.set_met(a, b);
     w.set_met(b, c);
-    w.player_mut(a)
-        .unwrap()
-        .set_opening_agenda(Some(StandingArmy));
-    w.player_mut(a).unwrap().set_land_military_strength(100);
-    w.player_mut(b).unwrap().set_land_military_strength(120);
-    w.player_mut(a).unwrap().set_military_strength(999);
-    w.player_mut(a)
-        .unwrap()
-        .set_pending_civic_agenda(Some(Sycophant));
+    w.player_mut(a).unwrap().opening_agenda = Some(StandingArmy);
+    w.player_mut(a).unwrap().land_military_strength = 100;
+    w.player_mut(b).unwrap().land_military_strength = 120;
+    w.player_mut(a).unwrap().military_strength = 999;
+    w.player_mut(a).unwrap().pending_civic_agenda = Some(Sycophant);
     w.edit_age(b, |p| p.age = Age::Heroic);
     w.set_turn(30);
     opinion::start(&mut w, a);
@@ -329,7 +315,7 @@ fn nationalism_attaches_only_the_new_trait_and_keeps_the_opening_clock() {
     w.set_turn(31);
     opinion::start(&mut w, a);
     assert_eq!(scores(w.state()), [6, 0, 0, 0]);
-    w.player_mut(b).unwrap().set_land_military_strength(83);
+    w.player_mut(b).unwrap().land_military_strength = 83;
     crate::progression::grant_civic(&mut w, a, CivicKind::Nationalism);
     assert_eq!(scores(w.state()), [6, 0, 6, 0]);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
@@ -339,15 +325,9 @@ fn nationalism_attaches_only_the_new_trait_and_keeps_the_opening_clock() {
     w.set_turn(32);
     opinion::start(&mut w, a);
     assert_eq!(scores(w.state()), [0, -6, 0, -6]);
-    w.player_mut(c)
-        .unwrap()
-        .set_pending_civic_agenda(Some(Industrialist));
-    w.player_mut(c)
-        .unwrap()
-        .set_agenda_yields_q8([10 * 256, 50 * 256]);
-    w.player_mut(b)
-        .unwrap()
-        .set_agenda_yields_q8([50 * 256, 10 * 256]);
+    w.player_mut(c).unwrap().pending_civic_agenda = Some(Industrialist);
+    w.player_mut(c).unwrap().agenda_yields_q8 = [10 * 256, 50 * 256];
+    w.player_mut(b).unwrap().agenda_yields_q8 = [50 * 256, 10 * 256];
     crate::progression::grant_civic(&mut w, c, CivicKind::Nationalism);
     let pair =
         |s: &GameState| [HighIndustry, LowFaith].map(|k| s.diplomacy().opinion(c, b, k).value);
@@ -369,14 +349,10 @@ fn civic_happiness_samples_existing_cities_and_capped_traits_stay_out() {
     w.set_turn(1);
     w.set_met(a, b);
     w.set_turn(31);
-    w.player_mut(b)
-        .unwrap()
-        .set_pending_civic_agenda(Some(FunLoving));
+    w.player_mut(b).unwrap().pending_civic_agenda = Some(FunLoving);
     crate::progression::grant_civic(&mut w, b, CivicKind::Nationalism);
     assert_eq!(w.state().diplomacy().opinion(b, a, HighHappiness).value, 6);
-    w.player_mut(c)
-        .unwrap()
-        .set_pending_civic_agenda(Some(FunLoving));
+    w.player_mut(c).unwrap().pending_civic_agenda = Some(FunLoving);
     crate::progression::grant_civic(&mut w, c, CivicKind::Nationalism);
     assert_eq!(w.state().players().get(c).unwrap().civic_agenda, None);
 }
@@ -387,7 +363,7 @@ fn identified_human_draws_once_on_nationalism() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(2);
-    w.player_mut(a).unwrap().set_leader(Some(Leader::MansaMusa));
+    w.player_mut(a).unwrap().leader = Some(Leader::MansaMusa);
     w.player_mut(a)
         .unwrap()
         .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
@@ -413,9 +389,7 @@ fn advocate_samples_awards_at_creation_and_both_agenda_slots() {
     found(&mut w, a, 65);
     found(&mut w, b, 75);
     found(&mut w, c, 85);
-    w.player_mut(a)
-        .unwrap()
-        .set_opening_agenda(Some(GreatPersonAdvocate));
+    w.player_mut(a).unwrap().opening_agenda = Some(GreatPersonAdvocate);
     w.set_turn(1);
     w.set_met(a, b);
     let scores = |s: &GameState| {
@@ -432,9 +406,7 @@ fn advocate_samples_awards_at_creation_and_both_agenda_slots() {
     assert_eq!(scores(w.state()), [[0, 0], [0, 0]]);
     opinion::start(&mut w, a);
     assert_eq!(scores(w.state()), [[-6, 0], [0, 0]]);
-    w.player_mut(b)
-        .unwrap()
-        .set_pending_civic_agenda(Some(GreatPersonAdvocate));
+    w.player_mut(b).unwrap().pending_civic_agenda = Some(GreatPersonAdvocate);
     crate::progression::grant_civic(&mut w, b, CivicKind::Nationalism);
     assert_eq!(scores(w.state()), [[-6, 0], [0, 6]]);
     assert!(free_person(&mut w, a, Engineer));
@@ -461,9 +433,9 @@ fn district_threshold_updates_on_subject_events_while_babylon_waits_for_activati
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let [m, b, n] = [0, 1, 2].map(PlayerId::new);
-    w.player_mut(b).unwrap().set_leader(Some(Leader::Hammurabi));
-    w.player_mut(b).unwrap().set_civic_agenda(Some(Turtler));
-    w.player_mut(n).unwrap().set_leader(Some(Leader::Amanitore));
+    w.player_mut(b).unwrap().leader = Some(Leader::Hammurabi);
+    w.player_mut(b).unwrap().civic_agenda = Some(Turtler);
+    w.player_mut(n).unwrap().leader = Some(Leader::Amanitore);
     let c = found(&mut w, m, 65);
     found(&mut w, b, 75);
     crate::progression::religion::benefits::change_population(&mut w, c, 7);
@@ -529,11 +501,11 @@ fn submitted_districts() -> (Value, GameState) {
     assert_eq!(last["turn"], 243);
     w.player_mut(m)
         .unwrap()
-        .unique_districts_mut()
+        .unique_districts
         .insert(super::super::republic::hub().index());
-    w.player_mut(b).unwrap().set_leader(Some(Leader::Hammurabi));
-    w.player_mut(b).unwrap().set_civic_agenda(Some(Turtler));
-    w.player_mut(n).unwrap().set_leader(Some(Leader::Amanitore));
+    w.player_mut(b).unwrap().leader = Some(Leader::Hammurabi);
+    w.player_mut(b).unwrap().civic_agenda = Some(Turtler);
+    w.player_mut(n).unwrap().leader = Some(Leader::Amanitore);
     found(&mut w, b, 1358);
     for id in [b, n] {
         w.set_met(id, m);
@@ -630,10 +602,8 @@ fn turtler_attaches_without_resampling_the_historical_agenda() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let [b, m] = [0, 1].map(PlayerId::new);
-    w.player_mut(b).unwrap().set_leader(Some(Leader::Hammurabi));
-    w.player_mut(b)
-        .unwrap()
-        .set_pending_civic_agenda(Some(Turtler));
+    w.player_mut(b).unwrap().leader = Some(Leader::Hammurabi);
+    w.player_mut(b).unwrap().pending_civic_agenda = Some(Turtler);
     found(&mut w, b, 65);
     let city = found(&mut w, m, 75);
     w.set_turn(1);

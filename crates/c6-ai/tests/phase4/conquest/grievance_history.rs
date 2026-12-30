@@ -13,11 +13,9 @@ fn return_uses_current_resolution_on_original_penalty_then_clips_to_net() {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.edit_congress(|c| {
-            c.resolutions.push(Resolution {
-                target: Target::Grievances(B),
-                support,
-            })
+        w.congress_mut().resolutions.push(Resolution {
+            target: Target::Grievances(B),
+            support,
         });
         w.edit_city(city, |c| c.name = "Renamed".into());
         let sim = reload(&Simulator::from_snapshot(state), A, 11);

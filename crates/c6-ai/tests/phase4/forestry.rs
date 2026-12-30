@@ -211,7 +211,8 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
         ));
         let city = found(&mut w, A, 3);
         w.set_turn(2);
-        w.edit_climate(|c| {
+        {
+            let c = w.climate_mut();
             c.map_size = Some(MapSize::Duel);
             c.account_mut(A).fuels.push(Fuel {
                 resource: ResourceKind::Coal,
@@ -221,7 +222,7 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
                 },
                 turn: Consumption::default(),
             });
-        });
+        };
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(TechKind::Mining);
         p.insert_tech(TechKind::Pottery);

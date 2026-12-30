@@ -233,8 +233,8 @@ fn replacements_earn_unique_once_and_stack_only_the_dedication() {
         });
         {
             let mut p = w.player_mut(A).unwrap();
-            p.set_leader(Some(Leader::Seondeok));
-            p.unique_districts_mut().insert(kind.index());
+            p.leader = Some(Leader::Seondeok);
+            p.unique_districts.insert(kind.index());
         }
         complete(
             w,
@@ -393,7 +393,7 @@ fn exclusion_rows_replace_half_adjacencies_including_odd_counts() {
     for (leader, n) in [(None, 1), (Some(Leader::Pedro), 3), (Some(Leader::Hojo), 2)] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
-            w.player_mut(A).unwrap().set_leader(leader);
+            w.player_mut(A).unwrap().leader = leader;
             let target = plot(4);
             let mut a = w
                 .state()

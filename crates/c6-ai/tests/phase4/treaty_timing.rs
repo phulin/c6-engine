@@ -6,13 +6,13 @@ use c6_sim::state::diplomacy::Exchange;
 fn partners<T>(setup: impl FnOnce(&mut WorldMut<'_>) -> T) -> (Simulator, T) {
     scenario(&[PlayerKind::Major; 2], |w| {
         for (id, x, leader) in [(A, 3, Leader::Trajan), (B, 18, Leader::QinShiHuang)] {
-            w.player_mut(id).unwrap().set_leader(Some(leader));
+            w.player_mut(id).unwrap().leader = Some(leader);
             found(w, id, x);
             let mut p = w.player_mut(id).unwrap();
             p.insert_civic(CivicKind::EarlyEmpire);
             p.insert_civic(CivicKind::CivilService);
             p.set_gold(10000);
-            p.set_diplomatic_favor(10);
+            p.diplomatic_favor = 10;
         }
         w.set_met(A, B);
         setup(w)
@@ -94,9 +94,9 @@ fn access_is_checked_when_the_city_changes_hands_and_closes_after_tax() {
             let city = found(w, A, 10);
             w.player_mut(A)
                 .unwrap()
-                .free_luxuries_mut()
+                .free_luxuries
                 .push((ResourceKind::Silk, 1));
-            w.player_mut(B).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 6;
+            w.player_mut(B).unwrap().strategic_stock[ResourceKind::Iron.index()] = 6;
             (city, spawn(w, A, UnitKind::Warrior, 11))
         });
         let mut order = vec![
@@ -340,9 +340,9 @@ fn peace_settles_suzerains_before_payments_and_both_treasuries_replay_to_expiry(
             .insert_civic(CivicKind::EarlyEmpire);
         w.player_mut(A)
             .unwrap()
-            .free_luxuries_mut()
+            .free_luxuries
             .push((ResourceKind::Silk, 1));
-        w.player_mut(B).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 6;
+        w.player_mut(B).unwrap().strategic_stock[ResourceKind::Iron.index()] = 6;
     });
     replay(
         &mut sim,
@@ -526,7 +526,7 @@ fn cancellation_keeps_only_the_recurring_order_and_never_reopens_access() {
     let (mut sim, ()) = partners(|w| {
         w.player_mut(A)
             .unwrap()
-            .free_luxuries_mut()
+            .free_luxuries
             .push((ResourceKind::Silk, 1))
     });
     let give = Payment {

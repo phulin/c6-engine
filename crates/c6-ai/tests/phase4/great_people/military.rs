@@ -248,10 +248,7 @@ fn reinforcements_use_local_unique_overrides_promotion_thresholds_and_resource_g
         let k = kind(unit);
         let (mut sim, c, gp) = recruit(name, |w, _| {
             if r.unit(k).flags.unique {
-                w.player_mut(A)
-                    .unwrap()
-                    .unique_units_mut()
-                    .insert(k.index());
+                w.player_mut(A).unwrap().unique_units.insert(k.index());
             }
         });
         let mut s = sim.snapshot();
@@ -599,14 +596,14 @@ fn admiral_bonuses_do_not_stack_or_reach_land_units() {
         .find(|(_, d)| d.key == "gaius_duilius")
         .unwrap()
         .0;
-    w.edit_great_people(|g| {
-        g.past.push(c6_sim::state::great_people::Past {
+    w.great_people_mut()
+        .past
+        .push(c6_sim::state::great_people::Past {
             cost: 0,
             person,
             turn: 1,
             recipient: Some((A, other)),
-        })
-    });
+        });
     let both = Simulator::from_snapshot(s);
     let ship = sim.state().players().get(A).unwrap().units[0];
     let land = sim.state().players().get(A).unwrap().units[1];
@@ -729,7 +726,7 @@ fn nihang_uses_current_owner_era_for_commanders() {
         s.world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
-            .set_era(era);
+            .era = era;
         let sim = Simulator::from_snapshot(s);
         assert_eq!(strength(&sim, id), 25 + 5 * led);
         assert_eq!(
@@ -770,7 +767,10 @@ fn converted_horse_archer_gets_the_generals_promotion_but_no_training_ability() 
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        w.edit_great_people(|gp| gp.current[G::General as usize].as_mut().unwrap().person = person);
+        w.great_people_mut().current[G::General as usize]
+            .as_mut()
+            .unwrap()
+            .person = person;
         let cost = w.state().great_people().offer(G::General).unwrap().cost;
         w.change_person_points(A, G::General, cost * 100);
         let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);

@@ -142,7 +142,7 @@ fn simultaneous_digs_use_recycled_unit_order_and_only_the_full_museum_retires_it
     for (unit, city, plot, actor) in [(older, first, p, ROME), (newer, next, q, BOLOGNA)] {
         archaeology::assign(&mut w, city, a.archaeologist, unit);
         w.set_resource(plot, a.antiquity);
-        w.edit_archaeology(|data| data.sites.push(record(plot, actor)));
+        w.archaeology_mut().sites.push(record(plot, actor));
     }
     let mut sim = ready(s);
     for unit in [older, newer] {
@@ -262,7 +262,7 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     w.set_war(ROME, CHINA, true);
     capture(&mut w, city, ROME);
     w.player_mut(CHINA).unwrap().set_lifetime_culture(10_000);
-    w.player_mut(ROME).unwrap().cumulative_tourism_mut()[1] = 376;
+    w.player_mut(ROME).unwrap().cumulative_tourism[1] = 376;
     culture::settle_tourism(&mut w, ROME);
     let s = w.state();
     let history = |owner, plot| {

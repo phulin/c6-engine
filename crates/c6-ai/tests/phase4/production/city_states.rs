@@ -208,12 +208,12 @@ fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
             w.set_terrain(plot(2), Terrain::Coast, false);
             w.edit_city(city, |c| c.queue.clear());
             let mut p = w.player_mut(A).unwrap();
-            p.set_city_state(Some(
+            p.city_state = Some(
                 c6_rules::CityState::ALL
                     .into_iter()
                     .find(|s| s.category() == category)
                     .unwrap(),
-            ));
+            );
             for kind in pairs
                 .map(|(_, k)| k)
                 .into_iter()
@@ -322,9 +322,7 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
             found(w, A, 3);
             let city = found(w, B, 12);
             found(w, C, 19);
-            w.player_mut(A)
-                .unwrap()
-                .set_city_state(Some(c6_rules::CityState::Jerusalem));
+            w.player_mut(A).unwrap().city_state = Some(c6_rules::CityState::Jerusalem);
             economy::complete_item(
                 w,
                 city,
@@ -339,7 +337,7 @@ fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_u
             p.insert_tech(r.district(kind).prereq_tech.unwrap());
             // Isolate the category bonus with an explicit unique unlock.
             if kind == replacement {
-                p.unique_districts_mut().insert(kind.index());
+                p.unique_districts.insert(kind.index());
             }
             w.edit_district(d, |site| site.pillaged = true);
             city
@@ -370,7 +368,7 @@ fn commercial_hub_and_harbor_each_multiply_ik_kil_once_in_trade_city_states() {
                 w.set_terrain(plot(4), Terrain::Coast, false);
             }
             let mut p = w.player_mut(A).unwrap();
-            p.set_city_state(Some(c6_rules::CityState::Cahokia));
+            p.city_state = Some(c6_rules::CityState::Cahokia);
             p.insert_tech(r.district(kind).prereq_tech.unwrap());
             city
         });

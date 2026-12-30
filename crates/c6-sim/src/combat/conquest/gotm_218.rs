@@ -126,9 +126,7 @@ fn world_for_pair() -> GameState {
             c6_core::GovernmentKind::Chiefdom,
         ))
     });
-    w.player_mut(owner)
-        .unwrap()
-        .set_leader(Some(Leader::Gitarja));
+    w.player_mut(owner).unwrap().leader = Some(Leader::Gitarja);
     s
 }
 

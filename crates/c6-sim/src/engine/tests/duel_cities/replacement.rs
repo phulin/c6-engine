@@ -150,10 +150,8 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
     for kind in [BuildingKind::Shrine, BuildingKind::Temple] {
         economy::create_building(&mut w, city, kind);
     }
-    w.player_mut(CHINA).unwrap().set_trade_capacity(1);
-    w.player_mut(CHINA)
-        .unwrap()
-        .set_pantheon(Some(BeliefId::ReligiousSettlements));
+    w.player_mut(CHINA).unwrap().trade_capacity = 1;
+    w.player_mut(CHINA).unwrap().pantheon = Some(BeliefId::ReligiousSettlements);
     let prophet = spawn_unit(&mut w, CHINA, UnitKind::GreatProphet, site, None);
     works::relic(
         &mut w,

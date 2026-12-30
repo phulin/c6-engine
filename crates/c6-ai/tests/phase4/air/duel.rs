@@ -32,7 +32,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
             for t in r.techs.iter().filter(|t| t.era <= Era::Atomic) {
                 player.insert_tech(t.kind);
             }
-            player.strategic_stock_mut()[c6_core::ResourceKind::Aluminum.index()] = 40;
+            player.strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 40;
             player.set_gold(200_000);
         }
     }
@@ -42,7 +42,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
     w.set_world_era(Era::Atomic);
     w.set_met(A, B);
     w.set_war(A, B, true);
-    w.edit_congress(|c| c.next_session = 330);
+    w.congress_mut().next_session = 330;
     let data = setup(&mut w, rome, qin);
     c6_sim::visibility::refresh_all(&mut w);
     (

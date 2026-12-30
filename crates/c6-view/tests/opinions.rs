@@ -77,7 +77,7 @@ fn first_meeting_owns_the_pair_until_closed() {
     let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     for id in [A, B] {
-        *w.player_mut(id).unwrap().gold_mut() = 5000;
+        w.player_mut(id).unwrap().gold = 5000;
     }
     w.player_mut(A)
         .unwrap()
@@ -185,9 +185,7 @@ fn historical_district_reasons_are_public_while_turtler_stays_hidden() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
-    w.player_mut(B)
-        .unwrap()
-        .set_civic_agenda(Some(c6_rules::RandomAgenda::Turtler));
+    w.player_mut(B).unwrap().civic_agenda = Some(c6_rules::RandomAgenda::Turtler);
     for (kind, value) in [(DistrictSpread, 15), (TurtlerPeaceful, 4)] {
         w.set_opinion(
             B,
@@ -223,12 +221,8 @@ fn maat_is_public_even_without_access_to_random_agendas() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
-    w.player_mut(B)
-        .unwrap()
-        .set_leader(Some(c6_rules::Leader::Ramses));
-    w.player_mut(B)
-        .unwrap()
-        .set_opening_agenda(Some(c6_rules::RandomAgenda::StandingArmy));
+    w.player_mut(B).unwrap().leader = Some(c6_rules::Leader::Ramses);
+    w.player_mut(B).unwrap().opening_agenda = Some(c6_rules::RandomAgenda::StandingArmy);
     for (kind, value) in [(Maat, 10), (LowStandingArmy, -6)] {
         w.set_opinion(
             B,

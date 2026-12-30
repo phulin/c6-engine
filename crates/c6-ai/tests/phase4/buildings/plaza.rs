@@ -65,7 +65,7 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
         let library = building("queens_bibliotheque");
         w.player_mut(A)
             .unwrap()
-            .unique_buildings_mut()
+            .unique_buildings
             .insert(library.index());
         assert!(eligible(w, "queens_bibliotheque"));
         complete(w, city, Building(library));
@@ -307,7 +307,7 @@ fn chapel_faith_counts_distinct_positive_plunder_types_and_ignores_raid_scaling(
             let enemy = found(w, B, 10);
             w.set_war(A, B, true);
             if harald {
-                w.player_mut(A).unwrap().set_leader(Some(Leader::Harald));
+                w.player_mut(A).unwrap().leader = Some(Leader::Harald);
             }
             if let Some(k) = imp {
                 w.set_improvement(plot(9), k);
@@ -382,7 +382,7 @@ fn research() -> ProductionItem {
 fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, UnitId) {
     let r = stock_rules();
     let (mut sim, (home, city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().set_leader(leader);
+        w.player_mut(A).unwrap().leader = leader;
         let home = found(w, A, 2);
         let city = found(w, A, 9);
         found(w, B, 19);
@@ -393,7 +393,7 @@ fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, 
         if district != DistrictKind::Campus {
             w.player_mut(A)
                 .unwrap()
-                .unique_districts_mut()
+                .unique_districts
                 .insert(district.index());
         }
         complete(

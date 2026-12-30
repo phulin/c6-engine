@@ -105,7 +105,7 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
     w.edit_district(district, |d| d.pillaged = true);
     assert_eq!(rate(w.state()), baseline);
     let trader = spawn_unit(&mut w, CHINA, UnitKind::Trader, site, None);
-    w.player_mut(CHINA).unwrap().set_trade_capacity(1);
+    w.player_mut(CHINA).unwrap().trade_capacity = 1;
     visibility::survey_world(&mut w, CHINA);
     w.set_active_player(CHINA);
     let mut sim = ready(s);
@@ -267,7 +267,8 @@ fn independence_drops_the_conquest_charge_and_invalidates_the_disputed_plot() {
     };
     // Duel never qualifies on its own. Inject an outstanding discussion
     // to exercise the same activation review after a loyalty transfer.
-    w.edit_congress(|g| {
+    {
+        let g = w.congress_mut();
         g.emergencies.push(Emergency {
             key,
             stage: Stage::Proposed,
@@ -284,7 +285,7 @@ fn independence_drops_the_conquest_charge_and_invalidates_the_disputed_plot() {
             }],
         });
         g.proposals.push((ROME, key));
-    });
+    };
     crate::diplomacy::congress::emergency::review(&mut w, ROME);
     let g = w.state().congress();
     assert_eq!(g.emergency(key).unwrap().stage, Stage::Rejected);

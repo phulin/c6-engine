@@ -631,7 +631,7 @@ pub(super) fn publish(world: &mut WorldMut<'_>, work: Work) {
     let creator = work.creator;
     let slot = work.slot;
     let id = work.authorship.unwrap().id;
-    world.edit_great_people(|g| g.created.push(id));
+    world.great_people_mut().created.push(id);
     world.edit_works(slot.city, |v| v.push(work));
     report_placement(world, slot, GameEvent::GreatWorkCreated { work });
     super::great_people::activated(world, creator);

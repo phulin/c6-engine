@@ -192,9 +192,7 @@ fn destination_can_reward_sender_and_both_players_benefit_from_trade_tourism() {
     use c6_sim::progression::culture::{player_tourism_per_turn, settle_tourism};
     let (mut sim, (origin, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let t = setup(w, 8);
-        w.player_mut(B)
-            .unwrap()
-            .set_leader(Some(c6_rules::Leader::Cleopatra));
+        w.player_mut(B).unwrap().leader = Some(c6_rules::Leader::Cleopatra);
         policies(w, B, &["online_communities"]);
         for (i, city, x) in [(0, t.0, 3), (1, t.0, 1), (2, t.1, 7), (3, t.1, 9)] {
             w.complete_wonder(stock_rules().wonders[i].kind, city, plot(x));
@@ -251,7 +249,7 @@ fn dominance_pays_only_the_origin_of_routes_to_that_rival() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.player_mut(B).unwrap().set_lifetime_culture(10_000);
-    w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 400;
+    w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 400;
     // Before DoCulture the new visitor has not yet left B. At that
     // point one visitor would only tie B's domestic count.
     let view_sim = Simulator::from_snapshot(w.state().clone());

@@ -15,8 +15,8 @@ fn unit(key: &str) -> UnitKind {
 }
 fn australia(w: &mut WorldMut<'_>) {
     let mut p = w.player_mut(A).unwrap();
-    p.set_leader(Some(Leader::JohnCurtin));
-    p.unique_units_mut().insert(unit("digger").index());
+    p.leader = Some(Leader::JohnCurtin);
+    p.unique_units.insert(unit("digger").index());
 }
 fn baseline(s: &GameState) -> GameState {
     let mut other = s.clone();
@@ -24,7 +24,7 @@ fn baseline(s: &GameState) -> GameState {
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
-        .set_leader(None);
+        .leader = None;
     other
 }
 #[test]

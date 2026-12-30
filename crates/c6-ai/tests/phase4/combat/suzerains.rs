@@ -18,7 +18,7 @@ fn base(w: &mut WorldMut<'_>, identity: CityState) -> CityId {
     let city = found(w, A, 2);
     found(w, B, 15);
     found(w, C, 21);
-    w.player_mut(C).unwrap().set_city_state(Some(identity));
+    w.player_mut(C).unwrap().city_state = Some(identity);
     w.set_met(A, C);
     w.add_envoys(A, C, 3);
     city
@@ -38,9 +38,7 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
     let (mut sim, city) = scenario(&[Major, Major, Minor, Minor], |w| {
         let home = base(w, CityState::Ngazargamu);
         found(w, d, 9);
-        w.player_mut(d)
-            .unwrap()
-            .set_city_state(Some(CityState::Lahore));
+        w.player_mut(d).unwrap().city_state = Some(CityState::Lahore);
         w.set_met(A, d);
         w.add_envoys(A, d, 3);
         fill(w, home, "stable");
@@ -62,7 +60,7 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
             },
         );
         let resource = r.unit(UnitKind::Bomber).prereq_resource.unwrap();
-        w.player_mut(A).unwrap().strategic_stock_mut()[resource.index()] = 20;
+        w.player_mut(A).unwrap().strategic_stock[resource.index()] = 20;
         home
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -159,8 +157,8 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
             let city = base(w, CityState::Valletta);
             if key == "tsikhe" {
                 let mut p = w.player_mut(A).unwrap();
-                p.set_leader(Some(Leader::Tamar));
-                p.unique_buildings_mut().insert(kind.index());
+                p.leader = Some(Leader::Tamar);
+                p.unique_buildings.insert(kind.index());
                 w.edit_city(city, |c| {
                     c.buildings.insert(BuildingKind::AncientWalls.index());
                     c.buildings.insert(building("medieval_walls").index());
@@ -231,11 +229,11 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
     let mut state = sim.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_congress(|c| {
-            c.resolutions.push(Resolution {
-                target: Target::CityStates(CityState::Valletta.category()),
-                support: false,
-            })
+        .congress_mut()
+        .resolutions
+        .push(Resolution {
+            target: Target::CityStates(CityState::Valletta.category()),
+            support: false,
         });
     let game = Simulator::from_snapshot(state);
     assert_eq!(game.state().suzerain(C), Some(A));

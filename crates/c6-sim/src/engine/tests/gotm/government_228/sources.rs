@@ -89,8 +89,8 @@ pub(super) fn production(d: &Value, w: &mut crate::WorldMut<'_>) {
                 .kind,
         );
     // Supply two Coal for eight Power and one Oil for the queued Biplane.
-    w.player_mut(actor).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
-    w.player_mut(actor).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 1;
+    w.player_mut(actor).unwrap().strategic_stock[ResourceKind::Coal.index()] = 2;
+    w.player_mut(actor).unwrap().strategic_stock[ResourceKind::Oil.index()] = 1;
     let deliveries = economy::power::dispatch(w, actor, None);
     assert_eq!(deliveries.len(), 3);
     for row in d["cities"].as_array().unwrap() {
@@ -142,7 +142,7 @@ pub(super) fn points(d: &Value, w: &mut crate::WorldMut<'_>) {
     }
     closing_accounts(d, w.state(), completed);
     gp::initialize(w);
-    w.edit_great_people(|g| g.current[Prophet as usize] = None);
+    w.great_people_mut().current[Prophet as usize] = None;
     gp::settle_great_people(w, actor);
     let p = w.state().players().get(actor).unwrap();
     for class in [
@@ -200,11 +200,12 @@ fn closing_accounts(
             current[class as usize] = Some(offer(&d["offers"][name]));
         }
     }
-    w.edit_great_people(|gp| {
+    {
+        let gp = w.great_people_mut();
         gp.initialized = true;
         gp.current = current;
         gp.current[Class::Engineer as usize] = Some(ada);
-    });
+    };
     for (class, start) in Class::TIMELINE
         .into_iter()
         .zip([90, 311, 413, 728, 454, 639, 12, 118, 296])
@@ -226,7 +227,7 @@ fn closing_accounts(
     assert_eq!(unit.charges, d["ada"]["charges"]);
     assert_eq!(unit.movement.q8(), d["ada"]["moves"]);
     // The replacement draw depends on the global history and RNG.
-    w.edit_great_people(|gp| gp.current = current);
+    w.great_people_mut().current = current;
     let accounts: Vec<_> = gp::point_accounts(r, w.state(), actor).collect();
     assert_eq!(accounts.len(), 9);
     for a in accounts {
@@ -298,11 +299,7 @@ pub(super) fn trade(d: &Value, w: &mut crate::WorldMut<'_>) {
         .enumerate()
     {
         if value == 1 {
-            w.player_mut(actor)
-                .unwrap()
-                .tourism_mut()
-                .dominant_over
-                .insert(j);
+            w.player_mut(actor).unwrap().tourism.dominant_over.insert(j);
         }
     }
     w.retire_person(actor, Legacy::StrategicTradeGold);

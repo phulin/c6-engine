@@ -26,9 +26,7 @@ fn convert(to: BuildingKind) -> ProductionItem {
 fn prospective_load_can_black_out_a_factory_and_its_neighbor_without_sharing_power_with_qin() {
     let r = stock_rules();
     let (sim, (home, near, foreign)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(B)
-            .unwrap()
-            .set_leader(Some(Leader::QinShiHuang));
+        w.player_mut(B).unwrap().leader = Some(Leader::QinShiHuang);
         let home = found(w, A, 6);
         let near = found(w, A, 11);
         let foreign = found(w, B, 2);
@@ -46,7 +44,7 @@ fn prospective_load_can_black_out_a_factory_and_its_neighbor_without_sharing_pow
         w.add_city_building(home, BuildingKind::University);
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(r.building(BuildingKind::ResearchLab).prereq_tech.unwrap());
-        p.strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
+        p.strategic_stock[ResourceKind::Coal.index()] = 1;
         (home, near, foreign)
     });
     let before = sim.snapshot();
@@ -86,7 +84,7 @@ fn prospective_load_can_black_out_a_factory_and_its_neighbor_without_sharing_pow
     let mut state = before;
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
+    w.player_mut(A).unwrap().strategic_stock[ResourceKind::Coal.index()] = 2;
     w.add_city_building(home, BuildingKind::ResearchLab);
     w.pillage_building(home, BuildingKind::ResearchLab);
     let restored = Simulator::from_snapshot(state);
@@ -114,8 +112,8 @@ fn each_recipient_pays_separately_and_the_military_can_exhaust_the_preferred_fue
             spawn(w, A, UnitKind::Infantry, x);
         }
         let mut p = w.player_mut(A).unwrap();
-        p.strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
-        p.strategic_stock_mut()[ResourceKind::Oil.index()] = 3;
+        p.strategic_stock[ResourceKind::Coal.index()] = 2;
+        p.strategic_stock[ResourceKind::Oil.index()] = 3;
         (home, near)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -161,7 +159,7 @@ fn conversion_recommission_and_competing_decommission_use_live_queue_eligibility
                 .prereq_tech
                 .unwrap(),
         );
-        p.strategic_stock_mut()[ResourceKind::Uranium.index()] = 1;
+        p.strategic_stock[ResourceKind::Uranium.index()] = 1;
     });
     let preview = |s: &Simulator, item| {
         PlayerView::from_simulator(s, A)
@@ -177,11 +175,11 @@ fn conversion_recommission_and_competing_decommission_use_live_queue_eligibility
     let mut blocked = sim.snapshot();
     blocked
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_congress(|c| {
-            c.resolutions.push(Resolution {
-                target: Target::PowerPlant(BuildingKind::NuclearPowerPlant),
-                support: true,
-            })
+        .congress_mut()
+        .resolutions
+        .push(Resolution {
+            target: Target::PowerPlant(BuildingKind::NuclearPowerPlant),
+            support: true,
         });
     let mut banned = Simulator::from_snapshot(blocked);
     assert!(preview(&banned, switch).is_none());
@@ -208,18 +206,16 @@ fn conversion_recommission_and_competing_decommission_use_live_queue_eligibility
             .has_building(BuildingKind::NuclearPowerPlant)
     );
     w.pillage_building(home, BuildingKind::NuclearPowerPlant);
-    w.edit_climate(|c| c.disasters.reactors[0].age = 31);
-    w.edit_congress(|c| {
-        c.competitions.push(Competition {
-            kind: ClimateAccords,
-            stage: Stage::Active,
-            start: 1,
-            end: 31,
-            entrants: vec![Entrant {
-                player: A,
-                score: 0,
-            }],
-        })
+    w.climate_mut().disasters.reactors[0].age = 31;
+    w.congress_mut().competitions.push(Competition {
+        kind: ClimateAccords,
+        stage: Stage::Active,
+        start: 1,
+        end: 31,
+        entrants: vec![Entrant {
+            player: A,
+            score: 0,
+        }],
     });
     let damaged = Simulator::from_snapshot(state);
     let reset = preview(&damaged, service).unwrap();
@@ -420,7 +416,7 @@ fn new_laboratory_changes_tomorrows_extraction_but_not_todays_dispatch_tie() {
         w.set_resource(plot(2), ResourceKind::Coal);
         w.set_resource(plot(8), ResourceKind::Oil);
         let mut p = w.player_mut(A).unwrap();
-        p.competition_rewards_mut().lab_accumulation = 1;
+        p.competition_rewards.lab_accumulation = 1;
         p.insert_tech(r.building(BuildingKind::ResearchLab).prereq_tech.unwrap());
         for fuel in [ResourceKind::Coal, ResourceKind::Oil] {
             p.insert_tech(r.resource(fuel).reveal_tech.unwrap());
@@ -481,7 +477,7 @@ fn logistics_after_conversion_keeps_the_host_powered_and_exports_the_first_fuel(
         w.add_city_building(near, BuildingKind::ResearchLab);
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(r.building(BuildingKind::OilPowerPlant).prereq_tech.unwrap());
-        p.strategic_stock_mut()[ResourceKind::Oil.index()] = 1;
+        p.strategic_stock[ResourceKind::Oil.index()] = 1;
         (home, near)
     });
     set(&mut sim, home, order);

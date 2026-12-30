@@ -116,14 +116,14 @@ fn gotm_218_final_industries() {
                 .0;
             let merchant = r.great_people_units[GreatPersonClass::Merchant as usize].unwrap();
             let unit = world::spawn_unit(&mut w, owner, merchant, p, None);
-            w.edit_great_people(|g| {
-                g.past.push(crate::state::great_people::Past {
+            w.great_people_mut()
+                .past
+                .push(crate::state::great_people::Past {
                     person,
                     turn,
                     cost: 120,
                     recipient: Some((owner, unit)),
-                })
-            });
+                });
             let repair =
                 |s: &GameState| prepare_builder_action(r, s, owner, unit, RepairImprovement);
             assert!(repair(w.state()).is_err());

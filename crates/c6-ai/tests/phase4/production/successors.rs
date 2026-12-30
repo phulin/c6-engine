@@ -44,7 +44,7 @@ fn immediate_resource_threshold_uses_available_stock_and_holds_from_other_cities
             found(w, B, 17);
             let mut p = w.player_mut(A).unwrap();
             p.insert_tech(TechKind::IronWorking);
-            p.strategic_stock_mut()[ResourceKind::Iron.index()] = amount;
+            p.strategic_stock[ResourceKind::Iron.index()] = amount;
             (city, other)
         });
         assert_eq!(legal(&sim, city, UnitKind::Warrior), amount < 20);
@@ -100,7 +100,7 @@ fn an_invested_warrior_charges_for_the_replacement_once() {
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
-        .strategic_stock_mut()[ResourceKind::Iron.index()] = 20;
+        .strategic_stock[ResourceKind::Iron.index()] = 20;
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     for i in 1..=2 {
         credit(&mut sim, city, 100);

@@ -39,9 +39,7 @@ fn yerevan_mont_st_michel_and_patron_saint_keep_grants_and_choices_separate() {
         let home = found(w, A, 2);
         let rival = found(w, B, 12);
         found(w, C, 19);
-        w.player_mut(C)
-            .unwrap()
-            .set_city_state(Some(CityState::Yerevan));
+        w.player_mut(C).unwrap().city_state = Some(CityState::Yerevan);
         w.set_met(A, C);
         w.add_envoys(A, C, 3);
         moksha(w, home, 5);

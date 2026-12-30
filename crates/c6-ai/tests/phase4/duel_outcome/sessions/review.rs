@@ -104,8 +104,9 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Future);
     w.set_turn(500);
-    w.player_mut(A).unwrap().set_diplomatic_victory_points(18);
-    w.edit_congress(|c| {
+    w.player_mut(A).unwrap().diplomatic_victory_points = 18;
+    {
+        let c = w.congress_mut();
         c.next_session = 501;
         for kind in [Kind::SpaceStation, Kind::WorldGames] {
             c.competitions.push(Competition {
@@ -125,7 +126,7 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
                 ],
             });
         }
-    });
+    };
     let r = stock_rules();
     for (kind, amount, actors) in [
         (Kind::SpaceStation, 30, &[A, B][..]),
@@ -212,10 +213,11 @@ fn unmet_delegates_have_anonymous_votes_and_negative_points_display_as_zero() {
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Modern);
     w.set_turn(300);
-    w.edit_congress(|c| {
+    {
+        let c = w.congress_mut();
         c.next_session = 330;
         c.agenda.push(Issue::DiplomaticVictory);
-    });
+    };
     let mut sim = restore(&s);
     for actor in [A, B] {
         sim.execute(actor, ballot(Target::Player(actor), false))

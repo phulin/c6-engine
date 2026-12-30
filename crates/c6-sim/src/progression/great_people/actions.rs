@@ -357,7 +357,7 @@ impl ChargedAction {
                                 w.state().districts().get(id).is_some_and(|d| d.completed)
                             })
                             .collect();
-                        w.edit_great_people(|gp| gp.adjacency_tourism.extend(districts));
+                        w.great_people_mut().adjacency_tourism.extend(districts);
                     }
                 }
                 NavalMeleeMovement(n) => super::military::grant_ship(w, actor, plot, n),
@@ -424,7 +424,7 @@ impl ChargedAction {
                 }
                 TradeCapacity => {
                     let mut p = w.player_mut(actor).unwrap();
-                    p.set_trade_capacity(p.trade_capacity.saturating_add(1));
+                    p.trade_capacity = p.trade_capacity.saturating_add(1);
                 }
                 IncomingGold => w.edit_city(city(), |c| c.incoming_trade_bonuses += 1),
                 Trader => {
@@ -457,10 +457,7 @@ impl ChargedAction {
                         CopyResource => (w.state().board().resource(plot).unwrap(), 1),
                         _ => unreachable!(),
                     };
-                    w.player_mut(actor)
-                        .unwrap()
-                        .free_luxuries_mut()
-                        .push((k, n));
+                    w.player_mut(actor).unwrap().free_luxuries.push((k, n));
                     economy::allocate_luxuries(w, actor);
                 }
                 Retire(legacy) => {
@@ -487,7 +484,7 @@ impl ChargedAction {
                     self.unit,
                     crate::state::works::RelicSource::Unspecified,
                 ),
-                AirSlot => w.edit_great_people(|gp| gp.extra_air_slot = self.district),
+                AirSlot => w.great_people_mut().extra_air_slot = self.district,
                 Loyalty(n) => w.edit_city(city(), |c| c.military_loyalty += n),
                 Convert => super::military::convert(w, actor, plot),
                 Form(rank) => {
@@ -507,7 +504,7 @@ impl ChargedAction {
                     .unwrap()
                     .change_faith(i64::from(speed.adjust(n)) * 100),
                 AdjacencyScience => {
-                    w.edit_great_people(|gp| gp.holy_science = Some(self.district.unwrap()))
+                    w.great_people_mut().holy_science = Some(self.district.unwrap())
                 }
                 RevealOil => {
                     if w.player_mut(actor)

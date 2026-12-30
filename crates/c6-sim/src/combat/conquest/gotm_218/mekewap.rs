@@ -99,18 +99,12 @@ fn exercise_sites() {
         });
     };
     reveal(&mut w, industry);
-    w.player_mut(cree)
-        .unwrap()
-        .set_leader(Some(Leader::Poundmaker));
+    w.player_mut(cree).unwrap().leader = Some(Leader::Poundmaker);
     assert!(site(w.state(), west).is_err());
     w.player_mut(cree).unwrap().complete_tech(TechKind::Pottery);
-    w.player_mut(cree)
-        .unwrap()
-        .set_leader(Some(Leader::Gitarja));
+    w.player_mut(cree).unwrap().leader = Some(Leader::Gitarja);
     assert!(site(w.state(), west).is_err());
-    w.player_mut(cree)
-        .unwrap()
-        .set_leader(Some(Leader::Poundmaker));
+    w.player_mut(cree).unwrap().leader = Some(Leader::Poundmaker);
     reveal(&mut w, wheat);
     w.set_feature(east, Feature::Woods);
     assert!(site(w.state(), east).is_err());

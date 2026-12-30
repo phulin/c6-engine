@@ -73,7 +73,7 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
         ))
     });
     lifecycle::apply_found_city(&mut w, me, UnitId::NONE, plot(6), "Home".into());
-    w.player_mut(me).unwrap().set_trade_capacity(2);
+    w.player_mut(me).unwrap().trade_capacity = 2;
     w.set_war(me, rival, true);
     spawn(&mut w, me, UnitKind::Warrior, 7);
     let enemy = spawn(&mut w, rival, UnitKind::Scout, 8);
@@ -212,9 +212,9 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
         (Information, "lasers", true),
     ] {
         let mut p = w.player_mut(me).unwrap();
-        p.set_era(era);
+        p.era = era;
         p.insert_tech(tech(unlock));
-        p.set_highest_melee_strength(1);
+        p.highest_melee_strength = 1;
         let rt = SimRuntime::rebuild(w.state());
         let view = PlayerView::new(c6_sim::World::from_parts(r, w.state(), &rt), me).unwrap();
         let effects = Effects::new(&view, &[], &contracts, &view.research_and_production().1);

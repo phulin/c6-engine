@@ -9,7 +9,7 @@ use c6_sim::{
 
 fn effect(w: &mut WorldMut<'_>, pid: PlayerId, identity: CityState) {
     w.set_met(A, pid);
-    w.player_mut(pid).unwrap().set_city_state(Some(identity));
+    w.player_mut(pid).unwrap().city_state = Some(identity);
     w.add_envoys(A, pid, 3);
 }
 fn science(w: &WorldMut<'_>, city: CityId) -> i32 {
@@ -44,14 +44,14 @@ fn geneva_distinguishes_major_wars_from_minor_wars_and_economic_sharing() {
         assert_eq!(science(w, home), 0);
         w.set_alliance_points(A, B, 960);
         assert_eq!(science(w, home), 15);
-        w.edit_congress(|c| {
-            c.resolutions.push(c6_sim::state::congress::Resolution {
+        w.congress_mut()
+            .resolutions
+            .push(c6_sim::state::congress::Resolution {
                 target: c6_sim::state::congress::Target::CityStates(
                     c6_rules::CityStateCategory::Scientific,
                 ),
                 support: false,
-            })
-        });
+            });
         assert_eq!(science(w, home), 0);
     });
 }

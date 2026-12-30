@@ -9,11 +9,12 @@ fn recruit(w: &mut WorldMut<'_>, name: &str, cost: i32, patronage: bool) -> Unit
     let r = stock_rules();
     let (person, def) = individuals().find(|(_, d)| d.key == name).unwrap();
     gp::initialize(w);
-    w.edit_great_people(|g| {
+    {
+        let g = w.great_people_mut();
         let offer = g.current[def.class as usize].as_mut().unwrap();
         offer.person = person;
         offer.cost = cost;
-    });
+    };
     let order = if patronage {
         gp::Order::Patronize(person, gp::Currency::Gold)
     } else {
@@ -51,26 +52,22 @@ fn zhou_daguan_ties_then_takes_the_lead_and_surveys_before_opening_borders() {
     let mut w = state.world_mut(&mut context);
     let rival = add_seat(&mut w, PlayerKind::Major);
     let minor = add_seat(&mut w, PlayerKind::CityState);
-    w.player_mut(minor)
-        .unwrap()
-        .set_city_state(Some(c6_rules::CityState::Taruga));
+    w.player_mut(minor).unwrap().city_state = Some(c6_rules::CityState::Taruga);
     let plot = PlotId::new(36);
     crate::lifecycle::apply_found_city(&mut w, minor, UnitId::NONE, plot, String::new());
     w.set_met(A, minor);
     w.set_met(rival, minor);
     w.set_met(A, rival);
-    w.edit_intelligence(|intel| {
-        intel.record(
-            rival,
-            A,
-            Contact {
-                since: 1,
-                level: 0,
-                source: None,
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        rival,
+        A,
+        Contact {
+            since: 1,
+            level: 0,
+            source: None,
+            citizen: None,
+        },
+    );
     // Synthetic counts put the first grant exactly at a tie.
     w.add_envoys(A, minor, 2);
     w.add_envoys(rival, minor, 2);
@@ -184,9 +181,7 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
         .last()
         .unwrap();
     assert_eq!(taruga, PlayerId::new(13));
-    w.player_mut(taruga)
-        .unwrap()
-        .set_city_state(Some(c6_rules::CityState::Taruga));
+    w.player_mut(taruga).unwrap().city_state = Some(c6_rules::CityState::Taruga);
     let city = &d["cities"][10];
     let center = PlotId::new(num(&record["gold"][1]));
     let counts = &report(&d, city)["DistrictsConstructed"];
@@ -228,7 +223,7 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
     w.change_person_points(A, c6_rules::GreatPersonClass::Admiral, 6000);
     let initial_gold = (d["graphs"]["TOTALGOLD"][125][1].as_f64().unwrap() * 100.) as i64;
     w.player_mut(A).unwrap().set_gold(initial_gold);
-    w.player_mut(A).unwrap().set_era(c6_rules::Era::Industrial);
+    w.player_mut(A).unwrap().era = c6_rules::Era::Industrial;
     let score = |s: &GameState| crate::lifecycle::live_score(r, s, A);
     let start = score(w.state());
     let museum = r
@@ -381,9 +376,7 @@ fn medici_refunds_the_whole_queued_bank_account_but_does_not_repair_it() {
             economy::create_building(&mut w, host, kind);
         }
         let minor = add_seat(&mut w, PlayerKind::CityState);
-        w.player_mut(minor)
-            .unwrap()
-            .set_city_state(Some(c6_rules::CityState::Ayutthaya));
+        w.player_mut(minor).unwrap().city_state = Some(c6_rules::CityState::Ayutthaya);
         w.set_met(A, minor);
         w.add_envoys(A, minor, 3);
         w.pillage_building(host, BuildingKind::Bank);
@@ -537,7 +530,7 @@ fn gotm_228_medici_bank_and_market() {
         (11, c6_rules::CityState::Mogadishu),
     ] {
         let minor = add_seat(&mut w, PlayerKind::CityState);
-        w.player_mut(minor).unwrap().set_city_state(Some(kind));
+        w.player_mut(minor).unwrap().city_state = Some(kind);
         w.set_met(A, minor);
         w.add_envoys(A, minor, num(&d["envoys"][index][0]) as _);
         trade_states.push(minor);

@@ -29,12 +29,8 @@ fn position<T>(
     let ours = establish(A, rome, BeliefId::Tithe, BeliefId::WorkEthic);
     let theirs = establish(B, china, belief("pilgrimage"), belief("reliquaries"));
     w.edit_city(ostia, |c| c.found_religion(ours));
-    w.player_mut(A)
-        .unwrap()
-        .set_pantheon(Some(BeliefId::GodOfCraftsmen));
-    w.player_mut(B)
-        .unwrap()
-        .set_pantheon(Some(belief("divine_spark")));
+    w.player_mut(A).unwrap().pantheon = Some(BeliefId::GodOfCraftsmen);
+    w.player_mut(B).unwrap().pantheon = Some(belief("divine_spark"));
     let result = setup(&mut w, ostia, china, ours, theirs);
     c6_sim::visibility::refresh_all(&mut w);
     (
@@ -291,7 +287,7 @@ fn mont_st_michel_grant_and_proposal_share_history_and_never_refill_a_duplicate(
             .filter(|p| p.unit_class == c6_rules::UnitClass::Apostle)
         {
             if ![martyr, orator, debater].contains(&p.kind) {
-                player.promotion_history_mut().push((p.kind, 2));
+                player.promotion_history.push((p.kind, 2));
             }
         }
         city

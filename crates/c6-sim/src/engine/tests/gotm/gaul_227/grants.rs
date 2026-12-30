@@ -19,11 +19,12 @@ pub(super) fn recruit(w: &mut WorldMut<'_>, pair: &Value, index: usize) -> UnitI
     w.set_turn(turn);
     let (person, def) = individuals().find(|(_, d)| row[2] == d.key).unwrap();
     let cost = num(&row[3]) as i32;
-    w.edit_great_people(|g| {
+    {
+        let g = w.great_people_mut();
         let offer = g.current[def.class as usize].as_mut().unwrap();
         offer.person = person;
         offer.cost = cost;
-    });
+    };
     w.change_person_points(A, def.class, cost * 100);
     let order = gp::Order::Recruit(person);
     gp::validate(r, w.state(), A, order).unwrap();

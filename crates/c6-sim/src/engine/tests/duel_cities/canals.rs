@@ -86,7 +86,7 @@ fn stage(ordinary: bool) -> (Simulator, CityId, CityId, UnitId) {
     }
     let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
     let mut player = w.player_mut(ROME).unwrap();
-    player.set_trade_capacity(1);
+    player.trade_capacity = 1;
     for t in [
         TechKind::SteamPower,
         r.trader_embark_tech.unwrap(),

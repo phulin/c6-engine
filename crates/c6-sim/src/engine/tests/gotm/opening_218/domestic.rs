@@ -176,7 +176,7 @@ fn branch(
             if extra_luxury {
                 w.player_mut(a)
                     .unwrap()
-                    .free_luxuries_mut()
+                    .free_luxuries
                     .push((c6_core::ResourceKind::Silk, 1));
                 economy::allocate_luxuries(&mut w, a);
             }
@@ -612,7 +612,7 @@ fn gotm_218_occupied_trader_keeps_movement_for_its_itinerary() {
     let [origin, destination] = [3733, 3653].map(|at| {
         crate::lifecycle::apply_found_city(&mut w, a, UnitId::NONE, p(at), String::new())
     });
-    w.player_mut(a).unwrap().set_trade_capacity(14);
+    w.player_mut(a).unwrap().trade_capacity = 14;
     let path = [3733, 3734, 3735, 3736, 3737, 3653].map(p);
     w.update_player_sight(a, |s, _, _| {
         for plot in path {
@@ -700,7 +700,7 @@ fn gotm_218_route_52_cannot_complete_before_war() {
     });
     let city = |p| cities.iter().find(|(q, _)| *q == p).unwrap().1;
     w.set_met(a, b);
-    w.player_mut(a).unwrap().set_trade_capacity(5);
+    w.player_mut(a).unwrap().trade_capacity = 5;
     w.player_mut(a).unwrap().insert_tech(TechKind::Shipbuilding);
     let edges = pair["seat_two_routes"].as_array().unwrap();
     let mut dispatched = Vec::new();

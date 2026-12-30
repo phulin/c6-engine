@@ -36,7 +36,7 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
         GovernmentKind::Chiefdom,
     ));
     let mut p = w.player_mut(actor).unwrap();
-    p.set_leader(Some(Leader::Shaka));
+    p.leader = Some(Leader::Shaka);
     p.insert_tech(TechKind::Astrology);
     p.insert_tech(TechKind::Pottery);
     p.insert_civic(c6_core::CivicKind::GamesAndRecreation);
@@ -66,7 +66,7 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
     economy::create_building(&mut w, host, arena);
     w.player_mut(actor)
         .unwrap()
-        .free_luxuries_mut()
+        .free_luxuries
         .push((ResourceKind::Silk, 1));
     let grants =
         |s: &GameState| [capital, host].map(|id| s.cities().get(id).unwrap().luxury_amenities);
@@ -159,7 +159,7 @@ fn gotm_222_capital_worker_locks_after_population_loss() {
         r.resources.len(),
         GovernmentKind::Chiefdom,
     ));
-    w.player_mut(actor).unwrap().set_leader(Some(Leader::Shaka));
+    w.player_mut(actor).unwrap().leader = Some(Leader::Shaka);
     let center = PlotId::new(1578);
     let id = crate::lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, String::new());
     let sites: Vec<_> = w
@@ -334,13 +334,13 @@ fn gotm_222_first_activation_allocates_even_without_strategic_deposits() {
         r.resources.len(),
         GovernmentKind::Chiefdom,
     ));
-    w.player_mut(actor).unwrap().set_leader(Some(Leader::Shaka));
+    w.player_mut(actor).unwrap().leader = Some(Leader::Shaka);
     let found = |w: &mut crate::WorldMut<'_>, n| {
         crate::lifecycle::apply_found_city(w, actor, UnitId::NONE, PlotId::new(n), String::new())
     };
     found(&mut w, 1578);
     found(&mut w, 1510);
-    w.player_mut(actor).unwrap().free_luxuries_mut().extend([
+    w.player_mut(actor).unwrap().free_luxuries.extend([
         (ResourceKind::Wine, 1),
         (ResourceKind::Silk, 1),
         (
@@ -400,7 +400,7 @@ fn gotm_222_neighborhood_over_antiquity() {
                 GovernmentKind::Chiefdom,
             ))
         });
-        w.player_mut(zulu).unwrap().set_leader(Some(Leader::Shaka));
+        w.player_mut(zulu).unwrap().leader = Some(Leader::Shaka);
         w.player_mut(zulu).unwrap().insert_civic(a.history);
         w.player_mut(old)
             .unwrap()
@@ -412,7 +412,7 @@ fn gotm_222_neighborhood_over_antiquity() {
             era: Era::Industrial,
             opponent: None,
         };
-        w.edit_archaeology(|data| data.sites.push(record));
+        w.archaeology_mut().sites.push(record);
         w.set_resource(plot, a.antiquity);
         let center = PlotId::new(1762);
         w.set_resource(center, a.antiquity);

@@ -15,9 +15,7 @@ fn observe(w: &mut WorldMut<'_>) {
 
 fn unity(w: &mut WorldMut<'_>) -> ReligionId {
     let r = stock_rules();
-    w.player_mut(M)
-        .unwrap()
-        .set_city_state(Some(CityState::MohenjoDaro));
+    w.player_mut(M).unwrap().city_state = Some(CityState::MohenjoDaro);
     w.set_met(A, M);
     let faith = w.insert_religion(Religion {
         id: ReligionId::NONE,
@@ -53,7 +51,7 @@ fn conversion_pays_unity_then_quest_and_relays_in_order() {
     diplomacy::influence::grant(&mut w, B, M, 3);
     w.remove_envoys(B, M, 3);
     w.add_envoys(A, M, 1);
-    *w.player_mut(M).unwrap().free_luxuries_mut() =
+    w.player_mut(M).unwrap().free_luxuries =
         vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
     observe(&mut w);
     let mut projected = w.state().clone();

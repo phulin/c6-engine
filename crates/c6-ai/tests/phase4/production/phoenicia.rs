@@ -11,10 +11,9 @@ fn dido(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let leader = r.leader(Some(Leader::Dido)).unwrap();
     let mut p = w.player_mut(A).unwrap();
-    p.set_leader(Some(Leader::Dido));
-    p.unique_units_mut()
-        .insert(leader.unit(UnitKind::Galley).index());
-    p.unique_districts_mut()
+    p.leader = Some(Leader::Dido);
+    p.unique_units.insert(leader.unit(UnitKind::Galley).index());
+    p.unique_districts
         .insert(leader.district(DistrictKind::Harbor).index());
 }
 

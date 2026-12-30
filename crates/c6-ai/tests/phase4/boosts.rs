@@ -52,7 +52,7 @@ fn cross_tree_rewards_chain_completion_and_skip_ineligible_targets() {
         let tech = r.tech(robotics);
         let globalization = c("globalization");
         let mut p = w.player_mut(A).unwrap();
-        p.tech_progress_mut()[robotics.index()] =
+        p.tech_progress[robotics.index()] =
             progression::scaled_research_cost(tech.cost, tech.era, c6_rules::Era::Ancient) - 1;
         p.set_current_tech(Some(robotics));
         p.set_current_civic(Some(globalization));
@@ -93,7 +93,7 @@ fn government_tiers_are_exact_and_tier_four_grants_ninety_percent_before_roundin
             found(w, B, 18);
             let mut p = w.player_mut(A).unwrap();
             p.insert_civic(gov.prereq_civic.unwrap());
-            p.set_policy_unlocked_this_turn(true);
+            p.policy_unlocked_this_turn = true;
         });
         sim.execute(
             A,
@@ -167,7 +167,7 @@ fn specialty_counts_distinct_completed_types_and_university_uses_replacement_cam
         let leader = Some(Leader::Seondeok);
         let campus = r.leader(leader).unwrap().district(DistrictKind::Campus);
         assert_ne!(campus, DistrictKind::Campus);
-        w.player_mut(A).unwrap().set_leader(leader);
+        w.player_mut(A).unwrap().leader = leader;
         complete(
             w,
             first,
@@ -371,7 +371,7 @@ fn a_single_galley_never_suffices_and_unique_ship_replacements_count() {
             w.set_terrain(plot(9), Terrain::Coast, false);
             let a = found(w, A, 3);
             let b = found(w, A, 10);
-            w.player_mut(A).unwrap().set_leader(leader);
+            w.player_mut(A).unwrap().leader = leader;
             complete(w, a, ProductionItem::Unit(kind));
             assert!(!eureka(w.state(), "shipbuilding"));
             complete(w, b, ProductionItem::Unit(kind));
@@ -442,7 +442,7 @@ fn hoplite_kills_trigger_on_attack_or_defense_including_barbarian_threshold() {
                 w.set_war(A, C, true);
                 let hero = spawn(w, A, hoplite, 6);
                 let barb = spawn(w, C, UnitKind::Warrior, 7);
-                w.player_mut(A).unwrap().set_barbarians_killed(2);
+                w.player_mut(A).unwrap().barbarians_killed = 2;
                 w.edit_unit(barb, |u| u.hp = 1);
                 if defense { barb } else { hero }
             },
@@ -587,7 +587,7 @@ fn ironclad_and_coal_mine_can_arrive_in_either_order() {
             w.set_terrain(plot(2), Terrain::Plains, true);
             w.set_resource(plot(2), ResourceKind::Coal);
             w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
-            w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 100;
+            w.player_mut(A).unwrap().strategic_stock[ResourceKind::Coal.index()] = 100;
             if ship_first {
                 complete(w, city, ProductionItem::Unit(UnitKind::Ironclad));
             }

@@ -35,7 +35,10 @@ pub(super) fn setup(
             );
         }
         great_people::initialize(w);
-        w.edit_great_people(|gp| gp.current[class as usize].as_mut().unwrap().person = person);
+        w.great_people_mut().current[class as usize]
+            .as_mut()
+            .unwrap()
+            .person = person;
         let cost = w.state().great_people().offer(class).unwrap().cost;
         w.change_person_points(A, class, cost * 100);
         extra(w, city);
@@ -461,7 +464,7 @@ fn newton_grants_and_improves_the_owners_unique_university() {
     let (mut sim, city, u) = setup("isaac_newton", Some(DistrictRole::Campus), |w, _| {
         w.player_mut(A)
             .unwrap()
-            .unique_buildings_mut()
+            .unique_buildings
             .insert(madrasa.kind.index());
     });
     let before = economy::city_yields(r, sim.state(), city).science;
@@ -743,7 +746,7 @@ fn luxury_grants_prioritize_high_need_cities_without_stacking_duplicates() {
             w.edit_city(city, |c| c.population = 1 + i as u16 * 2);
         }
         let mut p = w.player_mut(A).unwrap();
-        *p.free_luxuries_mut() = vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)];
+        p.free_luxuries = vec![(ResourceKind::Jeans, 2), (ResourceKind::Perfume, 2)];
         economy::reconcile_luxury_amenities(w);
         economy::reconcile_luxury_amenities(w);
         cities

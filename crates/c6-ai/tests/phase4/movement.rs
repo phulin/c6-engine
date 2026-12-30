@@ -409,9 +409,7 @@ fn unbridged_river_adds_two_to_flat_cost_and_preserves_horseman_remainder() {
 fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_owner_only() {
     let r = stock_rules();
     let (mut sim, (guard, worker)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A)
-            .unwrap()
-            .set_leader(Some(c6_rules::Leader::QinShiHuang));
+        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::QinShiHuang);
         found(w, A, 2);
         found(w, B, 20);
         w.set_war(A, B, true);
@@ -499,7 +497,7 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
             let mut p = w.player_mut(A).unwrap();
             p.set_gold(100000);
             p.insert_tech(TechKind::IronWorking);
-            p.strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 20;
+            p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
             w.player_mut(C).unwrap().insert_tech(TechKind::Shipbuilding);
             w.set_terrain(plot(18), Terrain::Coast, false);
             let id = spawn(w, C, UnitKind::Warrior, 18);

@@ -24,13 +24,11 @@ pub(super) fn create(w: &mut WorldMut<'_>, plot: PlotId, person: IndividualId) -
     let kind = r.great_people_units[person.definition().unwrap().class as usize].unwrap();
     let creator = spawn_unit(w, CHINA, kind, plot, None);
     let turn = w.state().turn();
-    w.edit_great_people(|g| {
-        g.past.push(Past {
-            cost: 0,
-            turn,
-            person,
-            recipient: Some((CHINA, creator)),
-        })
+    w.great_people_mut().past.push(Past {
+        cost: 0,
+        turn,
+        person,
+        recipient: Some((CHINA, creator)),
     });
     let work = works::creation(r, w.state(), CHINA, creator).unwrap();
     let order = works::Order::Create {
@@ -69,7 +67,7 @@ fn equal_visitor_and_domestic_counts_do_not_grant_dominance_or_victory() {
     writer(&mut w, city);
     w.set_met(ROME, CHINA);
     w.player_mut(ROME).unwrap().set_lifetime_culture(20_000);
-    w.player_mut(CHINA).unwrap().cumulative_tourism_mut()[ROME.index()] = 398;
+    w.player_mut(CHINA).unwrap().cumulative_tourism[ROME.index()] = 398;
     settle_tourism(&mut w, CHINA);
     let s = w.state();
     assert_eq!(visiting_tourists(s, CHINA), 1);
@@ -105,9 +103,9 @@ fn activation_records_before_contact_and_resolves_foreign_visitors_at_next_major
     credit_culture(&mut w, ROME, 1);
     assert_eq!(domestic_tourists(w.state(), ROME), 1);
     let mut q = w.player_mut(CHINA).unwrap();
-    q.cumulative_tourism_mut()[0] = 397;
-    q.tourism_mut().from.resize(2, Default::default());
-    q.tourism_mut().from[0].fraction_q8 = 128;
+    q.cumulative_tourism[0] = 397;
+    q.tourism.from.resize(2, Default::default());
+    q.tourism.from[0].fraction_q8 = 128;
     let mut sim = checkpoint(&s);
     let mut events = vec![];
     sim.finish_activation(ROME);
@@ -309,7 +307,7 @@ fn district_and_collection_round_separately_before_plot_distribution() {
     let mut p = w.player_mut(CHINA).unwrap();
     p.insert_civic(conservation);
     p.insert_tech(TechKind::Computers);
-    p.cumulative_tourism_mut()[0] = 1994;
+    p.cumulative_tourism[0] = 1994;
     settle_tourism(&mut w, CHINA);
     let q = w.state().players().get(CHINA).unwrap();
     // The Palace and walls share one plot, but 2 * 1.25 and 3 * 1.25 round separately.
@@ -495,13 +493,13 @@ fn victory_warnings_use_the_ten_turn_boundary_and_repeat_on_ties() {
     w.set_met(ROME, CHINA);
     // Two visitors, one last turn. With steady domestic counts of
     // eleven or ten, the estimated time is eleven or ten respectively.
-    w.player_mut(CHINA).unwrap().cumulative_tourism_mut()[ROME.index()] = 800;
+    w.player_mut(CHINA).unwrap().cumulative_tourism[ROME.index()] = 800;
     for (domestic, estimate) in [(11, 11), (10, 10), (2, 10)] {
         w.player_mut(ROME)
             .unwrap()
             .set_lifetime_culture(i64::from(domestic + 2) * 10_000);
-        w.player_mut(ROME).unwrap().tourism_mut().last_domestic = domestic;
-        w.player_mut(CHINA).unwrap().tourism_mut().last_visitors = 1;
+        w.player_mut(ROME).unwrap().tourism.last_domestic = domestic;
+        w.player_mut(CHINA).unwrap().tourism.last_visitors = 1;
         let mut events = vec![];
         settle_with_notices(&mut w, CHINA);
         events.extend(w.runtime_mut().take_events());

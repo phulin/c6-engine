@@ -223,7 +223,9 @@ fn condemnation_respects_the_founder_war_and_world_religion_ballot() {
         w.edit_unit(own, |u| u.religion = Some(mine));
         w.edit_unit(foreign, |u| u.religion = Some(faith));
         w.set_world_era(c6_rules::Era::Medieval);
-        w.edit_congress(|c| c.agenda.push(c6_sim::state::congress::Issue::WorldReligion));
+        w.congress_mut()
+            .agenda
+            .push(c6_sim::state::congress::Issue::WorldReligion);
         (spawn(w, A, UnitKind::Warrior, 9), own, foreign, faith)
     });
     let cmd = Command::Combat(CombatOrder::CondemnHeretic { unit });
@@ -281,9 +283,7 @@ fn plunder_uses_both_route_ends_and_applies_policy_after_the_minimum() {
             found(w, A, 2);
             let origin = found(w, B, 7);
             let destination = found(w, C, 19);
-            w.player_mut(C)
-                .unwrap()
-                .set_leader(Some(c6_rules::Leader::Wilhelmina));
+            w.player_mut(C).unwrap().leader = Some(c6_rules::Leader::Wilhelmina);
             w.player_mut(A)
                 .unwrap()
                 .active_policies_mut()
@@ -369,7 +369,9 @@ fn world_religion_support_boosts_units_by_carried_faith_and_expires() {
         w.edit_unit(attacker, |u| u.religion = Some(second));
         w.edit_unit(defender, |u| u.religion = Some(first));
         w.set_world_era(c6_rules::Era::Industrial);
-        w.edit_congress(|c| c.agenda.push(c6_sim::state::congress::Issue::WorldReligion));
+        w.congress_mut()
+            .agenda
+            .push(c6_sim::state::congress::Issue::WorldReligion);
         (attacker, second)
     });
     let forecast = |sim: &Simulator| {

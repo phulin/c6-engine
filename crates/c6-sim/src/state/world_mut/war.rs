@@ -376,7 +376,7 @@ impl WorldMut<'_> {
                     minor: host,
                     objective,
                 };
-                self.edit_quests(|q| q.finish(assignment, false));
+                self.quests_mut().finish(assignment, false);
             }
             if let Some(p) = self.state.players.get(sender) {
                 let site = p.governor_assignments[c6_rules::GovernorKind::Amani as usize];
@@ -393,13 +393,9 @@ impl WorldMut<'_> {
         }) {
             let turn = self.state.turn;
             if cause == WarCause::Surprise {
-                self.player_mut(a)
-                    .unwrap()
-                    .set_surprise_war_turn(Some(turn));
+                self.player_mut(a).unwrap().surprise_war_turn = Some(turn);
             }
-            self.player_mut(b)
-                .unwrap()
-                .set_war_received_turn(Some(turn));
+            self.player_mut(b).unwrap().war_received_turn = Some(turn);
         }
         // The attacked City-State blocks influence from the aggressor.
         if self

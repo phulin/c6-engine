@@ -415,9 +415,7 @@ fn air_reward_primary_defender_receives_the_post_combat_heal_for_an_interceptor_
     let (mut sim, (plane, ace, defender)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let base = found(w, B, 10);
-        w.player_mut(B)
-            .unwrap()
-            .set_leader(Some(c6_rules::Leader::Tomyris));
+        w.player_mut(B).unwrap().leader = Some(c6_rules::Leader::Tomyris);
         let plane = train(w, home, UnitKind::Fighter);
         w.edit_unit(plane, |u| u.hp = 1);
         let ace = train(w, base, UnitKind::Fighter);
@@ -460,9 +458,7 @@ fn air_reward_location_interception_never_pays_a_primary_kill_yield() {
     let (mut sim, (bomber, ace)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let base = found(w, B, 10);
-        w.player_mut(A)
-            .unwrap()
-            .set_leader(Some(c6_rules::Leader::Gorgo));
+        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Gorgo);
         let bomber = train(w, home, UnitKind::Bomber);
         let ace = train(w, base, UnitKind::Fighter);
         w.edit_unit(ace, |u| u.hp = 1);

@@ -63,9 +63,9 @@ pub(crate) fn establish_post(
     let owner = c.owner;
     let plot = c.plot;
     if let Some(mut p) = w.player_mut(actor)
-        && !p.trading_post_reports_mut().contains(&(city, plot))
+        && !p.trading_post_reports.contains(&(city, plot))
     {
-        p.trading_post_reports_mut().push((city, plot));
+        p.trading_post_reports.push((city, plot));
     }
     w.edit_city(city, |c| {
         c.trading_posts.insert(actor.index());
@@ -97,10 +97,7 @@ pub(crate) fn check_capacity_notification(world: &mut WorldMut<'_>, player: Play
     if current > previous && current > active_route_count(state, player) {
         world.notify(crate::GameEvent::TradeRouteAvailable { player });
     }
-    world
-        .player_mut(player)
-        .unwrap()
-        .set_last_trade_capacity(current as u32);
+    world.player_mut(player).unwrap().last_trade_capacity = current as u32;
 }
 
 /// Effective trade route capacity: player base (`Foreign Trade` grants +1) + Markets + Lighthouses.

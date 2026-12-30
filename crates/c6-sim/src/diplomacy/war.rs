@@ -313,11 +313,8 @@ fn individual(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
     if !matches!(cause, WarCause::Surprise | WarCause::Formal) {
         let turn = w.state().turn();
         match cause {
-            WarCause::Liberation => w.player_mut(a).unwrap().set_liberation_war_turn(Some(turn)),
-            WarCause::Territorial => w
-                .player_mut(a)
-                .unwrap()
-                .set_territorial_war_turn(Some(turn)),
+            WarCause::Liberation => w.player_mut(a).unwrap().liberation_war_turn = Some(turn),
+            WarCause::Territorial => w.player_mut(a).unwrap().territorial_war_turn = Some(turn),
             _ => {}
         }
     }

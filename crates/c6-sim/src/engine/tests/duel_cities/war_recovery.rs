@@ -414,7 +414,7 @@ fn unchanged_luxuries_and_one_recovered_amenity_restore_happy_growth() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = capital(w.state(), CHINA);
-    *w.player_mut(CHINA).unwrap().free_luxuries_mut() =
+    w.player_mut(CHINA).unwrap().free_luxuries =
         vec![(ResourceKind::Jeans, 1), (ResourceKind::Toys, 1)];
     economy::allocate_luxuries(&mut w, CHINA);
     w.set_met(CHINA, ROME);

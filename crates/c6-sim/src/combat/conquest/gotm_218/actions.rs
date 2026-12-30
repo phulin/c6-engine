@@ -27,18 +27,16 @@ fn fixture(turn: u32) -> GameState {
     }
     w.set_turn(turn);
     w.set_met(OWNER, OTHER);
-    w.edit_intelligence(|intel| {
-        intel.record(
-            OTHER,
-            OWNER,
-            Contact {
-                since: 1,
-                level: 2,
-                source: Some(Source::Alliance),
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        OTHER,
+        OWNER,
+        Contact {
+            since: 1,
+            level: 2,
+            source: Some(Source::Alliance),
+            citizen: None,
+        },
+    );
     s
 }
 
@@ -68,13 +66,13 @@ fn gotm_218_policy_occurrences_follow_command_order() {
         let mut w = s.world_mut(&mut context);
         let mut p = w.player_mut(OWNER).unwrap();
         p.set_government(prior);
-        p.set_policy_unlocked_this_turn(true);
-        p.set_era(match turn {
+        p.policy_unlocked_this_turn = true;
+        p.era = match turn {
             39..=47 => Era::Ancient,
             48..=85 => Era::Classical,
             86..=95 => Era::Medieval,
             _ => Era::Renaissance,
-        });
+        };
         let mut cards = vec![];
         for name in names {
             let (category, key) = name.split_once('_').unwrap();
@@ -158,7 +156,7 @@ fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(OWNER).unwrap();
     p.set_government(republic.kind);
-    p.set_era(Era::Medieval);
+    p.era = Era::Medieval;
     for card in [army, serfdom] {
         p.insert_civic(card.prereq_civic.unwrap());
     }
@@ -179,9 +177,7 @@ fn professional_army_can_be_enacted_again_in_the_only_wildcard() {
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_turn(95);
-    w.player_mut(OWNER)
-        .unwrap()
-        .set_policy_unlocked_this_turn(true);
+    w.player_mut(OWNER).unwrap().policy_unlocked_this_turn = true;
     let pos = PolicyPosition {
         slot: Wildcard,
         index: 0,
@@ -243,7 +239,7 @@ fn explicit_clear_reactivates_a_restored_card_and_only_retracts_live_modifiers()
     let military = card(c6_rules::PolicySlotKind::Military, PolicyKind::Discipline);
     p.restore_policy_slots(&[military, economic]);
     p.set_gold(100000);
-    p.set_policy_unlocked_this_turn(false);
+    p.policy_unlocked_this_turn = false;
     let price = crate::progression::policy_unlock_cost(r, &s, OWNER);
     assert!(price > 0);
     let command = Command::Progression(ProgressionOrder::EditPolicySlots {

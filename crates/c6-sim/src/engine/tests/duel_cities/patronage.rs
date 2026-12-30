@@ -115,20 +115,18 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
         w.player_mut(ROME).unwrap().set_gold(1_000_000);
         let cost = diplomacy::levy::cost(r, w.state(), ROME, minor).unwrap();
         diplomacy::levy::apply(&mut w, ROME, minor, cost);
-        *w.player_mut(minor).unwrap().free_luxuries_mut() =
+        w.player_mut(minor).unwrap().free_luxuries =
             vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
-        w.edit_congress(|g| {
-            g.emergency_rewards.push(EmergencyReward {
-                key: EmergencyKey {
-                    kind: EmergencyKind::CityState,
-                    target: ROME,
-                },
-                members: vec![Entrant {
-                    player: CHINA,
-                    score: 1,
-                }],
-                success: true,
-            })
+        w.congress_mut().emergency_rewards.push(EmergencyReward {
+            key: EmergencyKey {
+                kind: EmergencyKind::CityState,
+                target: ROME,
+            },
+            members: vec![Entrant {
+                player: CHINA,
+                score: 1,
+            }],
+            success: true,
         });
         // The staged capitals and the Roman levy are already on the
         // map before loading the start-of-turn checkpoint.
@@ -184,7 +182,7 @@ fn amani_forecast_uses_visible_imports_and_refuses_to_probe_a_new_patrons_survey
             )
         };
         assert!(forecast(w.state()).is_none());
-        *w.player_mut(minor).unwrap().free_luxuries_mut() =
+        w.player_mut(minor).unwrap().free_luxuries =
             vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
         assert!(forecast(w.state()).is_none());
         let live = w.state().clone();
@@ -216,12 +214,10 @@ fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
     let home = capital(w.state(), CHINA);
     w.set_met(CHINA, MOHENJO);
     w.add_envoys(CHINA, MOHENJO, 2);
-    w.edit_quests(|q| {
-        q.assign(Assignment {
-            actor: CHINA,
-            minor: MOHENJO,
-            objective: Quest::TrainUnit(UnitKind::Warrior),
-        })
+    w.quests_mut().assign(Assignment {
+        actor: CHINA,
+        minor: MOHENJO,
+        objective: Quest::TrainUnit(UnitKind::Warrior),
     });
     economy::queue::place_order(
         &mut w,
@@ -243,7 +239,7 @@ fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
         (c.food_stored, c.food_fraction)
     };
     let base = food(w.state());
-    *w.player_mut(MOHENJO).unwrap().free_luxuries_mut() =
+    w.player_mut(MOHENJO).unwrap().free_luxuries =
         vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
     assert!(food(w.state()) > base);
 }
@@ -317,7 +313,7 @@ fn inherited_war_retracts_affluence_without_erasing_the_defenders_real_envoy() {
     let mut w = s.world_mut(&mut context);
     let city = stage(&mut w, MOHENJO);
     let home = capital(w.state(), CHINA);
-    *w.player_mut(MOHENJO).unwrap().free_luxuries_mut() =
+    w.player_mut(MOHENJO).unwrap().free_luxuries =
         vec![(ResourceKind::Toys, 1), (ResourceKind::Jeans, 1)];
     w.add_envoys(CHINA, MOHENJO, 1);
     w.add_envoys(ROME, MOHENJO, 3);

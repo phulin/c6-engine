@@ -131,7 +131,7 @@ fn commando_still_adds_a_move_after_upgrading_across_multiple_eras() {
             kind = r.unit(kind).upgrade_to.unwrap();
             player.insert_tech(r.unit(kind).prereq_tech.unwrap());
         }
-        player.strategic_stock_mut()[r.unit(kind).prereq_resource.unwrap().index()] = 40;
+        player.strategic_stock[r.unit(kind).prereq_resource.unwrap().index()] = 40;
     }
     let unit = spawn_unit(&mut w, CHINA, UnitKind::Warrior, p, None);
     w.edit_unit(unit, |u| {

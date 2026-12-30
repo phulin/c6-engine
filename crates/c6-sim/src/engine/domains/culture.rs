@@ -20,7 +20,7 @@ impl Simulator {
         if w.rules().unit(kind).promotion_class == c6_rules::UnitClass::RockBand {
             w.player_mut(actor)
                 .unwrap()
-                .tourism_mut()
+                .tourism
                 .bands
                 .push(crate::state::works::Band {
                     unit,

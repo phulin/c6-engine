@@ -389,9 +389,7 @@ fn synthetic_capital() -> (GameState, c6_core::CityId) {
         r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
     ));
-    w.player_mut(actor)
-        .unwrap()
-        .set_leader(Some(Leader::MansaMusa));
+    w.player_mut(actor).unwrap().leader = Some(Leader::MansaMusa);
     let site = PlotId::new(55);
     let settler = crate::world::spawn_unit(&mut w, actor, UnitKind::Settler, site, None);
     let city = crate::lifecycle::apply_found_city(&mut w, actor, settler, site, String::new());

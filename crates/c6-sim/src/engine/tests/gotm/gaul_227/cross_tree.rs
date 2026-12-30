@@ -84,7 +84,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     let def = r.tech(theory);
     let cost = progression::scaled_research_cost(def.cost, def.era, w.state().world_era());
     let mut p = w.player_mut(A).unwrap();
-    p.set_era(Era::Industrial);
+    p.era = Era::Industrial;
     p.set_tech_queue(&[theory, robotics]);
     p.set_civic_queue(&[enlightenment, global, synthetic]);
     p.set_tech_progress_precise(theory.index(), i64::from(cost) * CENT - TICK);
@@ -114,7 +114,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     // The second chain spans three distinct dates. No additional
     // research is credited between these supplied discoveries.
     w.set_turn(204);
-    w.player_mut(A).unwrap().set_era(Era::Information);
+    w.player_mut(A).unwrap().era = Era::Information;
     record(204, Gossip::Civic(global));
     progression::grant_civic(&mut w, A, global);
     assert_eq!(
@@ -162,7 +162,7 @@ fn gotm_227_cross_tree_research_before_the_launches() {
     assert_eq!((p.current_tech, p.current_civic), (None, None));
     assert_eq!(p.government_review, GovernmentReview::CivicUnlock);
 
-    w.player_mut(A).unwrap().set_era(Era::Future);
+    w.player_mut(A).unwrap().era = Era::Future;
     w.player_mut(A)
         .unwrap()
         .change_diplomatic_victory_points(num(&pair["turns"][213]["stats"]["DiploVP"]) as i32);

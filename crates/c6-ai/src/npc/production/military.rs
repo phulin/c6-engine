@@ -537,9 +537,8 @@ mod tests {
                     let mut p = w.player_mut(actor).unwrap();
                     p.insert_tech(oil.reveal_tech.unwrap());
                     p.insert_tech(tank.prereq_tech.unwrap());
-                    p.strategic_stock_mut()[c6_core::ResourceKind::Oil.index()] = stock;
-                    p.power_fuel_mut()
-                        .push((c6_core::ResourceKind::Oil, demand));
+                    p.strategic_stock[c6_core::ResourceKind::Oil.index()] = stock;
+                    p.power_fuel.push((c6_core::ResourceKind::Oil, demand));
                 },
                 |eval| {
                     let v = eval.v;

@@ -385,7 +385,7 @@ pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult
     // but only an actual level at the cap sets the promotion flag.
     let capped = u.level >= ConcertResult::MAX_PROMOTIONS - 1;
     if let Some(mut p) = w.player_mut(owner)
-        && let Some(b) = p.tourism_mut().bands.iter_mut().find(|b| b.unit == unit)
+        && let Some(b) = p.tourism.bands.iter_mut().find(|b| b.unit == unit)
     {
         b.sales += result.album_sales;
         b.played.push(plot);
@@ -449,7 +449,7 @@ pub(crate) fn resolve(w: &mut WorldMut<'_>, plan: Concert, result: ConcertResult
     if let Some(pct) = gold
         && let Some(mut p) = w.player_mut(owner)
     {
-        *p.gold_mut() += i64::from(tourism * pct / 100) * 100;
+        p.gold += i64::from(tourism * pct / 100) * 100;
     }
     gossip::concert(
         w,

@@ -739,7 +739,9 @@ impl<'a> WorldMut<'a> {
             .iter()
             .any(|e| e.0 == city.plot)
         {
-            self.edit_congress(|c| c.last_holy_majorities.retain(|e| e.0 != city.plot));
+            self.congress_mut()
+                .last_holy_majorities
+                .retain(|e| e.0 != city.plot);
         }
         self.plot_changed(city.plot, true);
         Some(city)
@@ -900,20 +902,17 @@ impl<'a> WorldMut<'a> {
 
     // --- Diplomacy ---
 
-    pub fn edit_quests(&mut self, update: impl FnOnce(&mut crate::state::quests::Quests)) {
-        update(&mut self.state.quests);
+    pub fn quests_mut(&mut self) -> &mut crate::state::quests::Quests {
+        &mut self.state.quests
     }
 
-    pub fn edit_intelligence(
-        &mut self,
-        update: impl FnOnce(&mut crate::state::intelligence::Intelligence),
-    ) {
-        update(&mut self.state.intelligence);
+    pub fn intelligence_mut(&mut self) -> &mut crate::state::intelligence::Intelligence {
+        &mut self.state.intelligence
     }
 
-    pub fn edit_congress(&mut self, update: impl FnOnce(&mut crate::state::congress::Congress)) {
-        update(&mut self.state.congress);
+    pub fn congress_mut(&mut self) -> &mut crate::state::congress::Congress {
         self.runtime.output.supply_changed = true;
+        &mut self.state.congress
     }
 
     pub fn set_emergency_access(&mut self, a: PlayerId, b: PlayerId, open: bool) {
@@ -1033,7 +1032,7 @@ impl<'a> WorldMut<'a> {
                             && p.envoys_considered
                     })
                 {
-                    self.player_mut(major).unwrap().set_envoys_considered(false);
+                    self.player_mut(major).unwrap().envoys_considered = false;
                 }
             }
             self.state.waypoints.clear();

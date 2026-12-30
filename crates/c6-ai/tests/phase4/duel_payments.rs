@@ -13,7 +13,7 @@ fn setup(give: Payment, request: Payment) -> Simulator {
     let r = stock_rules();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         for (id, x, leader) in [(A, 3, Leader::Trajan), (B, 16, Leader::QinShiHuang)] {
-            w.player_mut(id).unwrap().set_leader(Some(leader));
+            w.player_mut(id).unwrap().leader = Some(leader);
             let city = found(w, id, x);
             w.edit_city(city, |c| {
                 c.queue.push(ProductionOrder {
@@ -31,9 +31,9 @@ fn setup(give: Payment, request: Payment) -> Simulator {
         w.set_met(A, B);
         w.player_mut(B)
             .unwrap()
-            .free_luxuries_mut()
+            .free_luxuries
             .push((ResourceKind::Silk, 1));
-        w.player_mut(B).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 10;
+        w.player_mut(B).unwrap().strategic_stock[ResourceKind::Iron.index()] = 10;
     });
     sim.execute(
         A,
@@ -264,7 +264,7 @@ fn quote_and_tax_round_corps_upkeep_and_only_tax_deducts_siphoned_gold() {
 fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     let sim = setup(recurring(1), Payment::default());
     let mut sim = edit(&sim, |w| {
-        w.player_mut(B).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 3;
+        w.player_mut(B).unwrap().strategic_stock[ResourceKind::Oil.index()] = 3;
         let city = w.state().players().get(A).unwrap().capital;
         for (kind, x) in [(DistrictKind::IndustrialZone, 4), (DistrictKind::Campus, 2)] {
             economy::complete_item(

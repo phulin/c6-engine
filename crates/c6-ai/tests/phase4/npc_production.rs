@@ -104,11 +104,9 @@ fn scientific_minor_builds_its_own_specialty_and_skips_other_categories() {
     let (sim, city) = minor(|w, _| {
         spawn(w, C, UnitKind::Builder, 11);
         let mut p = w.player_mut(C).unwrap();
-        p.set_city_state(
-            CityState::ALL
-                .into_iter()
-                .find(|s| s.category() == CityStateCategory::Scientific),
-        );
+        p.city_state = CityState::ALL
+            .into_iter()
+            .find(|s| s.category() == CityStateCategory::Scientific);
         p.insert_tech(TechKind::Writing);
         p.insert_tech(TechKind::BronzeWorking);
     });
@@ -233,11 +231,9 @@ fn specialty_preserves_the_farm_when_an_open_site_is_available() {
         spawn(w, C, UnitKind::Builder, 11);
         w.set_improvement(plot(12), c6_core::ImprovementKind::Farm);
         let mut p = w.player_mut(C).unwrap();
-        p.set_city_state(
-            CityState::ALL
-                .into_iter()
-                .find(|s| s.category() == CityStateCategory::Scientific),
-        );
+        p.city_state = CityState::ALL
+            .into_iter()
+            .find(|s| s.category() == CityStateCategory::Scientific);
         p.insert_tech(TechKind::Writing);
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
@@ -331,14 +327,12 @@ fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
     let (sim, city) = minor(|w, _| {
         spawn(w, C, UnitKind::Builder, 11);
         let mut p = w.player_mut(C).unwrap();
-        p.set_city_state(
-            CityState::ALL
-                .into_iter()
-                .find(|s| s.category() == CityStateCategory::Scientific),
-        );
+        p.city_state = CityState::ALL
+            .into_iter()
+            .find(|s| s.category() == CityStateCategory::Scientific);
         p.insert_tech(TechKind::Pottery);
         p.set_current_tech(Some(TechKind::Writing));
-        p.tech_progress_mut()[TechKind::Writing.index()] = 4900;
+        p.tech_progress[TechKind::Writing.index()] = 4900;
     });
     let (_, mut ai) = submitted(&sim, C);
     let command = next(&sim, &mut ai);
@@ -530,11 +524,9 @@ fn blocked_campus_first_requests_research_for_the_site_without_issuing_a_chop() 
             }
             w.set_terrain(plot(11), Terrain::Plains, true);
             let mut p = w.player_mut(C).unwrap();
-            p.set_city_state(
-                CityState::ALL
-                    .into_iter()
-                    .find(|s| s.category() == CityStateCategory::Scientific),
-            );
+            p.city_state = CityState::ALL
+                .into_iter()
+                .find(|s| s.category() == CityStateCategory::Scientific);
             p.insert_tech(TechKind::Writing);
             p.insert_tech(TechKind::BronzeWorking);
         });
@@ -619,11 +611,9 @@ fn city_state_planners_reserve_the_category_district_on_a_legal_site() {
             w.set_terrain(plot(10), Terrain::Plains, true);
             w.edit_city(city, |c| c.worked_plots = vec![plot(10)]);
             let mut p = w.player_mut(C).unwrap();
-            p.set_city_state(
-                CityState::ALL
-                    .into_iter()
-                    .find(|k| k.category() == category),
-            );
+            p.city_state = CityState::ALL
+                .into_iter()
+                .find(|k| k.category() == category);
             for (_, kind) in choices {
                 let d = r.district(kind);
                 if let Some(t) = d.prereq_tech {
@@ -667,7 +657,7 @@ fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() 
             w.edit_district(d, |d| d.pillaged = true);
             spawn(w, C, UnitKind::Builder, 11);
             let mut p = w.player_mut(C).unwrap();
-            p.set_city_state(Some(identity));
+            p.city_state = Some(identity);
             p.insert_tech(TechKind::Writing);
         });
         let view = PlayerView::from_simulator(&sim, C).unwrap();

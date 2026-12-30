@@ -143,7 +143,7 @@ fn aircraft_repair_requires_access_to_a_strategic_resource() {
             w.base_aircraft(id, Base::Center(city));
             if access {
                 let resource = r.unit(UnitKind::Fighter).prereq_resource.unwrap();
-                w.player_mut(A).unwrap().strategic_stock_mut()[resource.index()] = 20;
+                w.player_mut(A).unwrap().strategic_stock[resource.index()] = 20;
             }
             id
         });
@@ -178,7 +178,7 @@ fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_
         let mut world = snapshot.world_mut(&mut context);
         world.set_world_era(c6_rules::Era::Classical);
         let mut player = world.player_mut(A).unwrap();
-        player.ages_mut().age = c6_rules::Age::Dark;
+        player.ages.age = c6_rules::Age::Dark;
         player.insert_civic(c6_core::CivicKind::PoliticalPhilosophy);
         player.set_government(c6_core::GovernmentKind::Oligarchy);
         let valor = r

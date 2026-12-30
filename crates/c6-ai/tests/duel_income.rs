@@ -105,11 +105,11 @@ fn unused_points_and_projects_join_the_same_balances_before_rounding() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let class = GreatPersonClass::Scientist as usize;
-    w.edit_great_people(|gp| gp.current[class] = None);
+    w.great_people_mut().current[class] = None;
     let mut p = w.player_mut(QIN).unwrap();
     let mut fractions = p.gp_fractions;
     fractions.earned[class] = 25;
-    p.set_gp_fractions(fractions);
+    p.gp_fractions = fractions;
     p.set_faith_precise(254 * TICK);
     p.set_gold_precise(255 * TICK);
     drop(p);

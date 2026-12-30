@@ -95,7 +95,7 @@ fn convoy_stack_limit_is_independent_of_commanders_and_healing() {
     let r = stock_rules();
     let (sim, (unit, worker, ship, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
         let unit = spawn(w, A, kind("swordsman"), 4);
-        w.player_mut(A).unwrap().strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 1;
+        w.player_mut(A).unwrap().strategic_stock[c6_core::ResourceKind::Iron.index()] = 1;
         w.edit_unit(unit, |u| {
             u.movement = MovementPoints::ZERO;
             u.hp = 30;
@@ -105,14 +105,14 @@ fn convoy_stack_limit_is_independent_of_commanders_and_healing() {
             .find(|(_, d)| d.key == "sun_tzu")
             .unwrap()
             .0;
-        w.edit_great_people(|g| {
-            g.past.push(c6_sim::state::great_people::Past {
+        w.great_people_mut()
+            .past
+            .push(c6_sim::state::great_people::Past {
                 cost: 0,
                 person,
                 turn: 1,
                 recipient: Some((A, general)),
-            })
-        });
+            });
         for x in [3, 5] {
             spawn(w, A, kind("supply_convoy"), x);
         }

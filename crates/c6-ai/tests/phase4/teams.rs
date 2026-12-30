@@ -121,7 +121,7 @@ fn completion_shares_one_boost_and_can_finish_a_teammates_research() {
         );
         let mut p = w.player_mut(C).unwrap();
         p.set_current_tech(Some(tech));
-        p.tech_progress_mut()[tech.index()] = cost - 1;
+        p.tech_progress[tech.index()] = cost - 1;
         assert_eq!(progression::credit_science(w, A, 100000), Some(tech));
         assert_eq!(progression::credit_culture(w, A, 100000), Some(civic));
         assert!(!progression::boost_civic(w, C, civic));
@@ -161,21 +161,21 @@ fn pooled_capitals_and_individual_thresholds_report_a_team_representative() {
     assert!(
         team_result(|w, _| {
             for id in [A, C] {
-                w.player_mut(id).unwrap().set_diplomatic_victory_points(10)
+                w.player_mut(id).unwrap().diplomatic_victory_points = 10
             }
         })
         .is_none()
     );
     let diplomatic =
-        team_result(|w, _| w.player_mut(C).unwrap().set_diplomatic_victory_points(20)).unwrap();
+        team_result(|w, _| w.player_mut(C).unwrap().diplomatic_victory_points = 20).unwrap();
     assert_eq!(
         (diplomatic.kind, diplomatic.winner),
         (VictoryKind::Diplomacy, A)
     );
     let science = team_result(|w, _| {
         let mut p = w.player_mut(C).unwrap();
-        p.space_mut().space_stage = 4;
-        p.space_mut().expedition_distance = c6_rules::SpaceProject::DISTANCE;
+        p.space.space_stage = 4;
+        p.space.expedition_distance = c6_rules::SpaceProject::DISTANCE;
     })
     .unwrap();
     assert_eq!((science.kind, science.winner), (VictoryKind::Science, A));
@@ -215,8 +215,8 @@ fn opposing_majorities_and_visitors_do_not_require_converting_or_dominating_team
         w.set_met(C, B);
         w.player_mut(A).unwrap().set_lifetime_culture(90000);
         let mut p = w.player_mut(C).unwrap();
-        p.tourism_mut().from.resize(3, Default::default());
-        p.tourism_mut().from[B.index()].visitors = 2;
+        p.tourism.from.resize(3, Default::default());
+        p.tourism.from[B.index()].visitors = 2;
     })
     .unwrap();
     assert_eq!((v.kind, v.winner), (VictoryKind::Culture, A));
@@ -394,11 +394,8 @@ mod wars {
         let (mut sim, ()) = scenario(&[MAJOR; 6], |w| {
             setup(w);
             let mut player = w.player_mut(A).unwrap();
-            player.ages_mut().age = Age::Golden;
-            player
-                .ages_mut()
-                .dedications
-                .insert(Dedication::ToArms as usize);
+            player.ages.age = Age::Golden;
+            player.ages.dedications.insert(Dedication::ToArms as usize);
         });
         sim.execute(
             A,
@@ -657,9 +654,9 @@ fn teammate_finishing_from_the_boost_changes_world_priority_in_both_trees() {
             if nested {
                 let era = w.state().world_era();
                 let mut p = w.player_mut(C).unwrap();
-                p.tech_progress_mut()[tech.index()] =
+                p.tech_progress[tech.index()] =
                     progression::scaled_research_cost(r.tech(tech).cost, r.tech(tech).era, era) - 1;
-                p.civic_progress_mut()[civic.index()] =
+                p.civic_progress[civic.index()] =
                     progression::scaled_research_cost(r.civic(civic).cost, r.civic(civic).era, era)
                         - 1;
             }

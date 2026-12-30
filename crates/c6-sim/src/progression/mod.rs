@@ -59,7 +59,7 @@ pub fn activate_era(world: &mut WorldMut<'_>, actor: PlayerId) {
         });
     if era != p.era {
         let old = p.era;
-        world.player_mut(actor).unwrap().set_era(era);
+        world.player_mut(actor).unwrap().era = era;
         gossip::era_changed(world, actor, Some(old), era);
         crate::economy::routes::upgrade(world, actor, era);
     }
@@ -281,7 +281,7 @@ pub(crate) fn civic_grants(
     def: &c6_rules::CivicDef,
 ) {
     p.set_envoys_available(p.envoys_available.saturating_add(def.envoy_grant as u16));
-    p.set_trade_capacity(p.trade_capacity.saturating_add(def.trade_routes));
+    p.trade_capacity = p.trade_capacity.saturating_add(def.trade_routes);
     p.change_diplomatic_victory_points(i32::from(def.victory_points));
     p.change_diplomatic_favor(def.favor);
 }
@@ -496,7 +496,7 @@ fn set_science(
     }
     let def = rules.tech(tech);
     record_tech(&mut p, def);
-    p.set_district_discounts(None);
+    p.district_discounts = None;
     crate::movement::technology_updated(world, actor);
     crate::economy::refresh_research_prices(world, actor);
     crate::economy::district_cost::refresh_all(world, actor);
@@ -590,7 +590,7 @@ fn set_culture(
     let def = rules.civic(civic);
     if progress >= i64::from(cost) * CENT {
         record_civic(&mut p, def);
-        p.set_district_discounts(None);
+        p.district_discounts = None;
     }
     if applied > 0 {
         culture::refresh_departures(world, actor);
@@ -627,14 +627,14 @@ fn set_culture(
             .governments
             .iter()
             .any(|g| g.prereq_civic == Some(def.kind));
-        p.set_government_review(if opens {
+        p.government_review = if opens {
             GovernmentReview::CivicUnlock
         } else {
             GovernmentReview::None
-        });
+        };
     }
     // A completion waives the price but leaves the last actual swap intact.
-    p.set_policy_unlocked_this_turn(true);
+    p.policy_unlocked_this_turn = true;
     Some(civic)
 }
 

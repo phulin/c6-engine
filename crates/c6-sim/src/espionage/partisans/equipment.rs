@@ -195,6 +195,6 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
         0
     );
     // Receiving stock after upkeep cannot undo a negative sampled rate.
-    w.player_mut(a).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 10;
+    w.player_mut(a).unwrap().strategic_stock[ResourceKind::Oil.index()] = 10;
     assert_ne!(chosen(w.state()), Some(gun.kind));
 }

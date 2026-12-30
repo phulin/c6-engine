@@ -563,18 +563,16 @@ fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
         });
     }
     for id in [actor, minor] {
-        w.edit_intelligence(|intel| {
-            intel.record(
-                observer,
-                id,
-                Contact {
-                    since: 1,
-                    level: 0,
-                    source: None,
-                    citizen: None,
-                },
-            );
-        });
+        w.intelligence_mut().record(
+            observer,
+            id,
+            Contact {
+                since: 1,
+                level: 0,
+                source: None,
+                citizen: None,
+            },
+        );
     }
     let mut events = vec![];
     super::weather::start_at(&mut w, DROUGHTS[0], PlotId::new(40));

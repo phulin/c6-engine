@@ -72,7 +72,7 @@ fn healing_requires_one_unreserved_resource_even_without_upkeep() {
             p.set_current_tech(Some(TechKind::Rocketry));
             p.set_current_civic(Some(r.civics.last().unwrap().kind));
             p.insert_tech(TechKind::IronWorking);
-            p.strategic_stock_mut()[ResourceKind::Iron.index()] = stock;
+            p.strategic_stock[ResourceKind::Iron.index()] = stock;
             (city, unit)
         });
         set(&mut sim, city, Train(UnitKind::Swordsman));
@@ -106,8 +106,8 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
                 p.set_gold(100_000);
                 p.insert_tech(r.unit(UnitKind::Infantry).prereq_tech.unwrap());
                 p.insert_tech(TechKind::IronWorking);
-                p.strategic_stock_mut()[ResourceKind::Iron.index()] = 20;
-                p.set_leader(Some(c6_rules::Leader::Matthias));
+                p.strategic_stock[ResourceKind::Iron.index()] = 20;
+                p.leader = Some(c6_rules::Leader::Matthias);
                 if let Some(key) = key {
                     p.active_policies_mut()
                         .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);

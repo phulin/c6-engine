@@ -21,10 +21,11 @@ fn reopened(sim: &Simulator, issues: &[Issue]) -> Simulator {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.edit_congress(|c| {
+    {
+        let c = w.congress_mut();
         c.agenda = issues.to_vec();
         assert!(c.ballots.is_empty());
-    });
+    };
     Simulator::from_snapshot(s).with_runtime_verification(true)
 }
 
@@ -136,8 +137,8 @@ fn timer_era_draw_voter_privacy_and_resume_before_activation() {
 #[test]
 fn ties_use_largest_bloc_then_first_voter_and_percentage_of_favor_spent() {
     let (sim, ()) = pair(|w, _, _| {
-        w.player_mut(A).unwrap().set_diplomatic_favor(100);
-        w.player_mut(B).unwrap().set_diplomatic_favor(20);
+        w.player_mut(A).unwrap().diplomatic_favor = 100;
+        w.player_mut(B).unwrap().diplomatic_favor = 20;
     });
     let mut s = reopened(&sim, &[Issue::TradeTreaty, Issue::MigrationTreaty]);
     s.execute(A, vote(Trade(A), true, 2)).unwrap();
@@ -152,9 +153,9 @@ fn ties_use_largest_bloc_then_first_voter_and_percentage_of_favor_spent() {
     let (mut s, ()) = scenario(&[PlayerKind::Major; 3], |w| {
         for (id, x) in [(A, 2), (B, 10), (C, 18)] {
             found(w, id, x);
-            w.player_mut(id).unwrap().set_diplomatic_favor(10);
+            w.player_mut(id).unwrap().diplomatic_favor = 10;
         }
-        w.edit_congress(|c| c.agenda.push(Issue::TradeTreaty));
+        w.congress_mut().agenda.push(Issue::TradeTreaty);
     });
     for id in [A, B] {
         s.execute(id, vote(Trade(id), true, 1)).unwrap();
@@ -194,7 +195,7 @@ fn luxury_copies_wrap_to_the_same_city_and_bans_do_not_remove_the_resource() {
         w.set_resource(plot(2), ResourceKind::Silk);
         w.player_mut(A)
             .unwrap()
-            .free_luxuries_mut()
+            .free_luxuries
             .push((ResourceKind::Silk, 1));
         home
     });
@@ -333,7 +334,7 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
         let mut p = w.player_mut(A).unwrap();
         p.set_government(GovernmentKind::Autocracy);
         p.active_policies_mut().push(PolicyKind::Discipline);
-        p.set_policy_unlocked_this_turn(false);
+        p.policy_unlocked_this_turn = false;
         p.insert_civic(c6_core::CivicKind::CodeOfLaws);
         home
     });
@@ -463,9 +464,7 @@ fn sovereignty_changes_flat_yields_or_suppresses_the_bonus_without_dislodging_th
             let (home, _, _) = crate::trade::setup(w, 13);
             let minor = found(w, C, 7);
             w.set_met(A, C);
-            w.player_mut(C)
-                .unwrap()
-                .set_city_state(Some(CityState::Anshan));
+            w.player_mut(C).unwrap().city_state = Some(CityState::Anshan);
             w.add_envoys(A, C, 3);
             (home, minor)
         },
@@ -657,10 +656,10 @@ fn target_tie_accumulates_spend_in_seat_order_and_b_uses_only_a_supporters() {
     let (mut s, ()) = scenario(&[PlayerKind::Major; 3], |w| {
         for (id, x, amount) in [(A, 2, 10), (B, 10, 10), (C, 18, 80)] {
             found(w, id, x);
-            w.player_mut(id).unwrap().set_diplomatic_favor(amount);
+            w.player_mut(id).unwrap().diplomatic_favor = amount;
         }
         w.set_met(A, B);
-        w.edit_congress(|c| c.agenda = vec![Issue::TradeTreaty, Issue::BorderControl]);
+        w.congress_mut().agenda = vec![Issue::TradeTreaty, Issue::BorderControl];
     });
     for id in [A, B, C] {
         s.execute(

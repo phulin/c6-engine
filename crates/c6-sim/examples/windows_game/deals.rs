@@ -126,8 +126,7 @@ mod tests {
         world.set_met(seller, buyer);
         world.player_mut(seller).unwrap().set_gold(0);
         world.player_mut(buyer).unwrap().set_gold(700);
-        world.player_mut(seller).unwrap().strategic_stock_mut()
-            [c6_core::ResourceKind::Iron.index()] = 20;
+        world.player_mut(seller).unwrap().strategic_stock[c6_core::ResourceKind::Iron.index()] = 20;
         let mut game = Game::new(Simulator::from_snapshot(state));
         let order = json!({"owner":0,"target":1,"items":[
             {"type":"c03f9783","subtype":"00000000","duration":0,"from":0,"to":1,"resource":"iron","amount":20},
@@ -151,8 +150,8 @@ mod tests {
         let mut world = state.world_mut(&mut context);
         let (buyer, seller) = (seat(0), seat(1));
         world.set_met(buyer, seller);
-        world.player_mut(buyer).unwrap().set_diplomatic_favor(0);
-        world.player_mut(seller).unwrap().set_diplomatic_favor(18);
+        world.player_mut(buyer).unwrap().diplomatic_favor = 0;
+        world.player_mut(seller).unwrap().diplomatic_favor = 18;
         world.player_mut(buyer).unwrap().set_gold(5000);
         let mut game = Game::new(Simulator::from_snapshot(state));
         let mut order = json!({"owner":0,"target":1,"items":[

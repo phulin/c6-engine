@@ -20,10 +20,9 @@ fn poland(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let l = r.leader(Some(Leader::Jadwiga)).unwrap();
     let mut p = w.player_mut(A).unwrap();
-    p.set_leader(Some(l.leader));
-    p.unique_units_mut()
-        .insert(l.unit(kind("cuirassier")).index());
-    p.unique_buildings_mut()
+    p.leader = Some(l.leader);
+    p.unique_units.insert(l.unit(kind("cuirassier")).index());
+    p.unique_buildings
         .insert(l.building(BuildingKind::Market).index());
 }
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
@@ -254,7 +253,7 @@ fn mercantilism_and_ten_iron_unlock_training_and_knight_upgrades() {
         let mut p = w.player_mut(A).unwrap();
         p.set_gold(100000);
         p.insert_civic(r.unit(k).prereq_civic.unwrap());
-        p.strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 10;
+        p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 10;
         (city, spawn(w, A, UnitKind::Knight, 3))
     });
     assert!(

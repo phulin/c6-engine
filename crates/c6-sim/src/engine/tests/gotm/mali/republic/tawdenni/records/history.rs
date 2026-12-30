@@ -60,7 +60,7 @@ fn gotm_226_niani_memphis_expiry() {
     let home = cities[0];
     w.set_met(ACTOR, egypt);
     w.set_world_era(Era::Classical);
-    w.player_mut(ACTOR).unwrap().set_trade_capacity(1);
+    w.player_mut(ACTOR).unwrap().trade_capacity = 1;
     let memphis = crate::lifecycle::apply_found_city(
         &mut w,
         egypt,
@@ -125,7 +125,7 @@ fn gotm_226_petra_tourism_and_theater() {
     let plot = PlotId::new(3143);
     let theater = PlotId::new(3142);
     w.set_turn(108);
-    w.player_mut(ACTOR).unwrap().set_era(Era::Medieval);
+    w.player_mut(ACTOR).unwrap().era = Era::Medieval;
     let before = score(w.state());
     economy::complete_item(
         &mut w,
@@ -160,7 +160,7 @@ fn gotm_226_petra_tourism_and_theater() {
                 400
             );
             assert_eq!(score(w.state()), before + 3);
-            w.player_mut(ACTOR).unwrap().set_era(Era::Renaissance);
+            w.player_mut(ACTOR).unwrap().era = Era::Renaissance;
         }
         let output =
             crate::progression::culture::city_tourism_per_turn(r, w.state(), home).unwrap();
@@ -195,7 +195,7 @@ fn gotm_226_niani_three_egyptian_routes() {
     let memphis = found(egypt, 3575);
     let akhetaten = found(egypt, 3649);
     let swenett = found(egypt, 3823);
-    w.player_mut(ACTOR).unwrap().set_trade_capacity(1);
+    w.player_mut(ACTOR).unwrap().trade_capacity = 1;
     let rates = &series(&pair, 0)["Gold"];
     let mem = [
         3059, 3060, 3144, 3229, 3230, 3231, 3232, 3316, 3401, 3402, 3403, 3487, 3488, 3489, 3490,
@@ -225,11 +225,7 @@ fn gotm_226_niani_three_egyptian_routes() {
                 }
                 if t != 82 {
                     if t == 63 || t == 65 {
-                        w.player_mut(ACTOR).unwrap().set_trade_capacity(if t == 63 {
-                            2
-                        } else {
-                            3
-                        });
+                        w.player_mut(ACTOR).unwrap().trade_capacity = if t == 63 { 2 } else { 3 };
                     }
                     let path = match t {
                         54 => &mem[..],
@@ -351,9 +347,7 @@ fn gotm_226_zanzibar_levy_and_ages() {
     // an era of assignment or a particular random draw.
     let observers = [3, 5].map(PlayerId::new);
     for id in observers {
-        w.player_mut(id)
-            .unwrap()
-            .set_opening_agenda(Some(c6_rules::OpeningAgenda::Sycophant));
+        w.player_mut(id).unwrap().opening_agenda = Some(c6_rules::OpeningAgenda::Sycophant);
     }
     // Supply centers for the age thresholds only. This includes acquired
     // cities and omits all rival rosters and intervening yield settlement.

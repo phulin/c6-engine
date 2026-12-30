@@ -22,8 +22,8 @@ fn orbit(kind: PlayerKind, stock: i32, speed: GameSpeed) -> (Simulator, (CityId,
             );
         }
         let mut p = w.player_mut(A).unwrap();
-        p.space_mut().space_stage = 4;
-        p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = stock;
+        p.space.space_stage = 4;
+        p.strategic_stock[ResourceKind::Aluminum.index()] = stock;
         for k in [ProjectKind::LagrangeLaser, ProjectKind::TerrestrialLaser] {
             p.insert_tech(r.project(k).prereq_tech.unwrap());
         }
@@ -210,7 +210,7 @@ fn stock_start_costs_use_each_speed_and_charge_exactly_the_project_rows() {
             if let Some(t) = def.prereq_tech {
                 p.insert_tech(t);
             }
-            p.strategic_stock_mut()[ResourceKind::Uranium.index()] = amount;
+            p.strategic_stock[ResourceKind::Uranium.index()] = amount;
             let mut game = Simulator::from_snapshot(state).with_runtime_verification(true);
             set(&mut game, city, item);
             assert_eq!(
@@ -248,9 +248,9 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
             },
         );
         let mut p = w.player_mut(B).unwrap();
-        p.space_mut().space_stage = 4;
+        p.space.space_stage = 4;
         p.insert_tech(r.project(ProjectKind::LagrangeLaser).prereq_tech.unwrap());
-        p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 30;
+        p.strategic_stock[ResourceKind::Aluminum.index()] = 30;
         w.edit_city(city, |c| c.hp = 1);
         w.set_war(A, B, true);
         w.set_active_player(B);

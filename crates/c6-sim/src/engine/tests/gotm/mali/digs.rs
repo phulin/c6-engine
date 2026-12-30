@@ -59,7 +59,7 @@ fn gotm_226_first_mali_excavations() {
         };
         w.set_turn(turn);
         w.set_resource(plot, def.antiquity);
-        w.edit_archaeology(|data| data.sites.push(site));
+        w.archaeology_mut().sites.push(site);
         // Supply arrival and remaining movement. No route or escort is recorded.
         w.move_unit(unit, plot);
         w.edit_unit(unit, |u| {
@@ -110,7 +110,7 @@ fn excavation_syncs_an_escort_only_when_the_archaeologist_spends_moves() {
         };
         w.add_city_building(city, d.museum);
         w.set_resource(plot, d.antiquity);
-        w.edit_archaeology(|a| a.sites.push(site));
+        w.archaeology_mut().sites.push(site);
         let unit = spawn_unit(&mut w, MALI, d.archaeologist, plot, None);
         archaeology::assign(&mut w, city, d.archaeologist, unit);
         let guard = spawn_unit(&mut w, MALI, c6_core::UnitKind::Warrior, plot, None);
@@ -150,7 +150,7 @@ fn gotm_226_museum_exchange_keeps_both_excavators() {
         w.add_city_building(city, d.museum);
         let unit = spawn_unit(&mut w, MALI, d.archaeologist, PlotId::new(plot), None);
         archaeology::assign(&mut w, city, d.archaeologist, unit);
-        w.edit_archaeology(|data| data.assignments.last_mut().unwrap().citizen = CitizenId(name));
+        w.archaeology_mut().assignments.last_mut().unwrap().citizen = CitizenId(name);
         unit
     });
     // No earlier Medieval or Industrial finds. The previous Ancient finds
@@ -174,7 +174,7 @@ fn gotm_226_museum_exchange_keeps_both_excavators() {
         w.set_turn(turn);
         w.move_unit(unit, plot);
         w.set_resource(plot, d.antiquity);
-        w.edit_archaeology(|data| data.sites.push(site));
+        w.archaeology_mut().sites.push(site);
         *w.gameplay_rng() = (0..)
             .map(StockRng::from_seed)
             .find(|rng| (*rng).clone().draw_index(options) == draw)

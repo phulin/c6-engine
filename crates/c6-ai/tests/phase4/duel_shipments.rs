@@ -30,13 +30,13 @@ fn duel() -> Simulator {
     change(&sim, A, |w| {
         w.set_met(A, B);
         let mut rome = w.player_mut(A).unwrap();
-        rome.strategic_stock_mut()[ResourceKind::Iron.index()] = 12;
+        rome.strategic_stock[ResourceKind::Iron.index()] = 12;
         rome.change_reserved_resource(ResourceKind::Iron, 2);
-        rome.free_luxuries_mut().push((ResourceKind::Silk, 2));
+        rome.free_luxuries.push((ResourceKind::Silk, 2));
         let mut qin = w.player_mut(B).unwrap();
-        qin.strategic_stock_mut()[ResourceKind::Iron.index()] = 50;
+        qin.strategic_stock[ResourceKind::Iron.index()] = 50;
         qin.change_reserved_resource(ResourceKind::Iron, 8);
-        qin.strategic_stock_mut()[ResourceKind::Horses.index()] = 54;
+        qin.strategic_stock[ResourceKind::Horses.index()] = 54;
     })
 }
 
@@ -166,14 +166,14 @@ fn demand_rechecks_each_destination_then_delivers_the_entire_negotiated_quantity
         proposal: pending(&s),
     };
     let mut full = change(&s, B, |w| {
-        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 52;
+        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Iron.index()] = 52;
     });
     check(&mut full, accept.clone(), false);
     let mut s = change(&full, B, |w| {
         w.player_mut(A)
             .unwrap()
             .change_reserved_resource(ResourceKind::Iron, 1);
-        w.player_mut(B).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 3;
+        w.player_mut(B).unwrap().strategic_stock[ResourceKind::Iron.index()] = 3;
     });
     check(&mut s, accept, true);
     assert_eq!(
@@ -216,7 +216,7 @@ fn opposite_shipments_debit_in_exchange_order_without_netting_or_reserving() {
             true,
         );
         let mut s = change(&s, B, |w| {
-            w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 1
+            w.player_mut(A).unwrap().strategic_stock[ResourceKind::Iron.index()] = 1
         });
         check(&mut s, Accept { from: A }, true);
         assert_eq!(
@@ -240,7 +240,7 @@ fn two_exports_compete_with_city_yields_until_their_individual_expiry_dates() {
         w.set_resource(plot(9), ResourceKind::Silk);
         w.player_mut(A)
             .unwrap()
-            .free_luxuries_mut()
+            .free_luxuries
             .push((ResourceKind::Silk, 2));
         economy::reconcile_luxury_amenities(w);
         city

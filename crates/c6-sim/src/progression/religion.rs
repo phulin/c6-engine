@@ -94,10 +94,7 @@ pub(crate) fn check_pantheon_notification(world: &mut WorldMut<'_>, actor: Playe
     {
         let mut progress = p.religion_progress;
         progress.pantheon_notification = eligible;
-        world
-            .player_mut(actor)
-            .unwrap()
-            .set_religion_progress(progress);
+        world.player_mut(actor).unwrap().religion_progress = progress;
     }
 }
 
@@ -142,7 +139,7 @@ pub(crate) fn found_pantheon(world: &mut WorldMut<'_>, actor: PlayerId, belief: 
     grant_pantheon_unit(world, actor);
     let cost = pantheon_cost(world.state());
     if let Some(mut p) = world.player_mut(actor) {
-        *p.faith_mut() = p.faith.saturating_sub(cost);
+        p.faith = p.faith.saturating_sub(cost);
     }
     gossip::notify(world, Gossip::Pantheon(belief), actor, None);
     if let Some(b) = &world.rules().boosts {
@@ -311,10 +308,7 @@ pub(crate) fn earn_belief(world: &mut WorldMut<'_>, actor: PlayerId, apostle: Un
         .unwrap()
         .religion_progress;
     progress.unspent_beliefs += 1;
-    world
-        .player_mut(actor)
-        .unwrap()
-        .set_religion_progress(progress);
+    world.player_mut(actor).unwrap().religion_progress = progress;
     world.delay_unit_death(apostle);
 }
 
@@ -330,10 +324,7 @@ pub(crate) fn add_belief(world: &mut WorldMut<'_>, id: ReligionId, belief: Belie
         .religion_progress;
     let earned = rel.belief_count() + progress.unspent_beliefs;
     progress.unspent_beliefs -= 1;
-    world
-        .player_mut(founder)
-        .unwrap()
-        .set_religion_progress(progress);
+    world.player_mut(founder).unwrap().religion_progress = progress;
     world.edit_religion(id, |rel| {
         if rules.belief(belief).kind == BeliefKind::Follower {
             rel.follower_belief = belief;
@@ -516,18 +507,12 @@ pub(crate) fn activate_prophet(
         .unwrap()
         .religion_progress;
     progress.holy_plot = world.state().cities().get(holy_city).map(|c| c.plot);
-    world
-        .player_mut(actor)
-        .unwrap()
-        .set_religion_progress(progress);
+    world.player_mut(actor).unwrap().religion_progress = progress;
     super::great_people::activated(world, prophet_id);
     super::great_people::finish_activation(world, prophet_id, true);
     progress.prophet = world.state().great_people().individual(prophet_id);
     progress.unspent_beliefs = 2;
-    world
-        .player_mut(actor)
-        .unwrap()
-        .set_religion_progress(progress);
+    world.player_mut(actor).unwrap().religion_progress = progress;
 }
 
 pub fn can_define_religion(s: &GameState, actor: PlayerId) -> bool {
@@ -805,7 +790,7 @@ pub fn apply_spread(
         && gold > 0
         && let Some(mut player) = world.player_mut(owner)
     {
-        *player.gold_mut() += i64::from(gold) * 100;
+        player.gold += i64::from(gold) * 100;
     }
     spend_charges(world, unit_id, 1);
 }

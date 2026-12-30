@@ -176,7 +176,10 @@ fn gold_bought_engineer_waits_for_refresh_transfers_then_retires_in_the_host_cit
     let settler = spawn_at(&mut w, A, UnitKind::Settler, target);
     let host = lifecycle::apply_found_city(&mut w, A, settler, target, "Ostia".into());
     let person = individuals().find(|(_, d)| d.key == "bi_sheng").unwrap().0;
-    w.edit_great_people(|g| g.current[G::Engineer as usize].as_mut().unwrap().person = person);
+    w.great_people_mut().current[G::Engineer as usize]
+        .as_mut()
+        .unwrap()
+        .person = person;
     w.player_mut(A).unwrap().set_gold(200000);
     let mut sim = replay(s, &[Command::GreatPerson(Patronize(person, Gold))]);
     let (_, unit) = sim
@@ -239,9 +242,10 @@ fn retirement_and_authorship_check_the_entire_escort_formation() {
             settle_great_people(w, A);
             if class == G::Engineer {
                 let person = individuals().find(|(_, d)| d.key == "bi_sheng").unwrap().0;
-                w.edit_great_people(|g| {
-                    g.current[class as usize].as_mut().unwrap().person = person
-                });
+                w.great_people_mut().current[class as usize]
+                    .as_mut()
+                    .unwrap()
+                    .person = person;
             }
             let cost = w.state().great_people().offer(class).unwrap().cost;
             w.change_person_points(A, class, cost * 100);
@@ -295,9 +299,7 @@ fn inland_qin_needs_a_navigable_site_and_the_newest_district_wins_fallback() {
         let c = found(w, A, 2);
         found(w, A, 9);
         found(w, B, 16);
-        w.player_mut(A)
-            .unwrap()
-            .set_leader(Some(Leader::QinShiHuang));
+        w.player_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
         w.set_terrain(plot(4), Terrain::Coast, false);
         w.player_mut(A).unwrap().set_gold(110000);
         c
@@ -394,9 +396,7 @@ fn pillaging_qins_canal_closes_the_site_but_leaves_the_city_open_to_admirals() {
         let city = found(w, A, 2);
         found(w, A, 9);
         found(w, B, 16);
-        w.player_mut(A)
-            .unwrap()
-            .set_leader(Some(Leader::QinShiHuang));
+        w.player_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
         w.set_terrain(plot(10), Terrain::Coast, false);
         w.set_terrain(plot(4), Terrain::Coast, false);
         let kind = r

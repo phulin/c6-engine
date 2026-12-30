@@ -62,7 +62,7 @@ fn offers_follow_world_era_even_for_advanced_players_and_heroic_choices_are_dist
         let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            w.player_mut(A).unwrap().set_era(Future);
+            w.player_mut(A).unwrap().era = Future;
             dedicate(w, Age::Dark, &[FreeInquiry]);
             w.edit_age(A, |p| p.era_score = 25);
             ages::advance(w, era);
@@ -180,7 +180,7 @@ fn golden_quests_require_the_georgian_trait() {
     for age in [Age::Golden, Age::Heroic, Age::Normal, Age::Dark] {
         for leader in [None, Some(c6_rules::Leader::Tamar)] {
             scenario(&[PlayerKind::Major; 2], |w| {
-                w.player_mut(A).unwrap().set_leader(leader);
+                w.player_mut(A).unwrap().leader = leader;
                 dedicate(w, age, &[FreeInquiry]);
                 assert!(!progression::boost_tech(w, A, TechKind::Mining));
                 assert!(progression::boost_tech(w, A, TechKind::Archery));
@@ -642,7 +642,7 @@ fn sky_and_stars_doubles_air_strike_experience_before_the_cap() {
             w.set_world_era(Information);
             dedicate(w, age, &[SkyAndStars]);
             if let Some(resource) = r.unit(UnitKind::Bomber).prereq_resource {
-                w.player_mut(A).unwrap().strategic_stock_mut()[resource.index()] = 50;
+                w.player_mut(A).unwrap().strategic_stock[resource.index()] = 50;
             }
             complete(w, city, ProductionItem::Unit(UnitKind::Bomber));
             spawn(w, B, UnitKind::Infantry, 6);

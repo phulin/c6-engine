@@ -74,7 +74,7 @@ fn resolve(w: &mut WorldMut<'_>, evaluate: impl Fn(&GameState, &Assignment) -> O
         .iter()
         .find_map(|q| evaluate(w.state(), q).map(|ok| (*q, ok)))
     {
-        w.edit_quests(|log| log.finish(q, success));
+        w.quests_mut().finish(q, success);
         if success {
             super::give_free_envoy(w, q.actor, q.minor);
         }

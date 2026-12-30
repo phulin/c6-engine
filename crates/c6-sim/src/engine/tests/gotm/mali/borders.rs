@@ -70,7 +70,7 @@ fn gotm_226_border_control_supplies_improvements_before_reassignment() {
             w.player_mut(mali)
                 .unwrap()
                 .record_diplomatic_victory_points();
-            w.edit_congress(|c| c.agenda = vec![Issue::BorderControl]);
+            w.congress_mut().agenda = vec![Issue::BorderControl];
             for id in (0..8).map(PlayerId::new) {
                 let vote = Vote {
                     choice: Resolution {
@@ -137,8 +137,8 @@ fn gotm_226_congress_reports_from_observed_balances() {
     for sample in pair["turns"].as_array().unwrap() {
         let stats = &sample["stats"];
         let mut p = w.player_mut(player).unwrap();
-        p.set_diplomatic_victory_points(num(&stats["DiploVP"]) as i32);
-        p.set_diplomatic_favor(num(&stats["Favor"]) as i32);
+        p.diplomatic_victory_points = num(&stats["DiploVP"]) as i32;
+        p.diplomatic_favor = num(&stats["Favor"]) as i32;
         p.record_favor_at_activation();
         let mut events = vec![];
         congress::report_points(&mut w, player);

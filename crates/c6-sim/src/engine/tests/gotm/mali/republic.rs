@@ -30,7 +30,7 @@ fn envoy(w: &mut WorldMut<'_>, name: CityState) -> PlayerId {
         r.resources.len(),
         GovernmentKind::Chiefdom,
     ));
-    w.player_mut(id).unwrap().set_city_state(Some(name));
+    w.player_mut(id).unwrap().city_state = Some(name);
     w.set_met(ACTOR, id);
     w.add_envoys(ACTOR, id, 1);
     id
@@ -277,7 +277,7 @@ fn gotm_226_flower_power_uses_the_same_unit_yield_channel() {
     let unit = ProductionItem::Unit(UnitKind::Warrior);
     // With both penalties the combined modifier clamps at -100%.
     assert_eq!(economy::production_yield(r, w.state(), city, unit), 0);
-    w.player_mut(ACTOR).unwrap().set_leader(None);
+    w.player_mut(ACTOR).unwrap().leader = None;
     assert_eq!(economy::production_yield(r, w.state(), city, unit), 30);
 }
 

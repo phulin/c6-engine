@@ -498,7 +498,7 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
         let city = found(&mut w, A, 10);
         w.set_world_era(Future);
         let mut p = w.player_mut(A).unwrap();
-        p.set_era(Future);
+        p.era = Future;
         for wonder in &r.wonders {
             let item = c6_sim::state::ProductionItem::Wonder {
                 kind: wonder.kind,

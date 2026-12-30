@@ -417,11 +417,9 @@ fn congress_bomb_rebuilds_a_damaged_mine_but_cannot_copy_qins_wall() {
     w.player_mut(ROME)
         .unwrap()
         .insert_tech(TechKind::BronzeWorking);
-    w.edit_congress(|c| {
-        c.resolutions.push(Resolution {
-            target: Target::Borders(ROME),
-            support: true,
-        })
+    w.congress_mut().resolutions.push(Resolution {
+        target: Target::Borders(ROME),
+        support: true,
     });
     economy::complete_item(
         &mut w,
@@ -479,18 +477,16 @@ fn liberation_rebuilds_the_resort_and_roman_fort_without_granting_an_era_moment(
     w.set_improvement(resort, resort_kind);
     w.set_improvement(fort, fort_kind);
     w.set_improvement_pillaged(resort, true);
-    w.edit_intelligence(|intel| {
-        intel.record(
-            CHINA,
-            ROME,
-            Contact {
-                since: 1,
-                level: 3,
-                source: None,
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        CHINA,
+        ROME,
+        Contact {
+            since: 1,
+            level: 3,
+            source: None,
+            citizen: None,
+        },
+    );
     ownership::transfer(&mut w, city, ROME, 50);
     assert!(
         w.state()

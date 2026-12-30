@@ -56,18 +56,16 @@ fn gotm_227_final_upkeep_and_climate_accounts() {
     for (kind, opening) in fuels.into_iter().zip([50, 41, 50]) {
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(r.resource(kind).reveal_tech.unwrap());
-        p.strategic_stock_mut()[kind.index()] = opening;
+        p.strategic_stock[kind.index()] = opening;
         let row = &records[&r.resource(kind).key];
         // Remove this activation's counters from the imported running totals.
-        w.edit_climate(|c| {
-            c.account_mut(A).fuels.push(Fuel {
-                resource: kind,
-                total: Consumption {
-                    raw_q8: (num(&row["raw"]) - num(&row["raw_turn"])) as i32,
-                    weighted_q8: (num(&row["total"]) - num(&row["turn"])) as i32,
-                },
-                turn: Consumption::default(),
-            })
+        w.climate_mut().account_mut(A).fuels.push(Fuel {
+            resource: kind,
+            total: Consumption {
+                raw_q8: (num(&row["raw"]) - num(&row["raw_turn"])) as i32,
+                weighted_q8: (num(&row["total"]) - num(&row["turn"])) as i32,
+            },
+            turn: Consumption::default(),
         });
     }
     w.retire_person(A, Legacy::IroncladCoal);

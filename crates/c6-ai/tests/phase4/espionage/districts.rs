@@ -188,7 +188,7 @@ fn tech_theft_prefers_critical_then_last_in_definition_order_even_without_comple
         let mut w = prepared.world_mut(&mut context);
         w.player_mut(B)
             .unwrap()
-            .tech_boosts_mut()
+            .tech_boosts
             .insert(expected.index());
         for k in available {
             if k != expected {

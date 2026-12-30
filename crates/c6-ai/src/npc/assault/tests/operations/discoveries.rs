@@ -34,9 +34,7 @@ fn copied(
         w.set_active_player(QIN);
         if reverse {
             for (id, other) in [(A, B), (B, A)] {
-                w.player_mut(id)
-                    .unwrap()
-                    .set_city_state(s.players().get(other).unwrap().city_state);
+                w.player_mut(id).unwrap().city_state = s.players().get(other).unwrap().city_state;
             }
         }
         let mut owner = w.player_mut(actor).unwrap();
@@ -62,7 +60,8 @@ fn copied(
             u.movement = MovementPoints::from_whole(2);
             slingers.push(w.spawn_unit(u));
         }
-        w.edit_quests(|log| {
+        {
+            let log = w.quests_mut();
             log.cancel_for(QIN);
             for (minor, objective) in [
                 (A, Quest::Eureka(TechKind::Archery)),
@@ -74,7 +73,7 @@ fn copied(
                     objective,
                 });
             }
-        });
+        };
         let mut q = w.player_mut(QIN).unwrap();
         q.insert_tech(TechKind::AnimalHusbandry);
         q.insert_civic(CivicKind::CodeOfLaws);

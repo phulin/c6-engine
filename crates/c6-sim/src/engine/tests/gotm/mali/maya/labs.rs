@@ -62,7 +62,7 @@ pub(super) fn check(pair: &Value, mut s: GameState, owner: PlayerId, cities: [Ci
     }
     // Only the three positive fuel deliveries survive in these cities.
     // Supply the five converted units. This does not reconstruct income.
-    w.player_mut(owner).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 5;
+    w.player_mut(owner).unwrap().strategic_stock[ResourceKind::Coal.index()] = 5;
     let deliveries = power::dispatch(&mut w, owner, None);
     assert_eq!(
         deliveries
@@ -397,7 +397,7 @@ fn reyna(pair: &Value, w: &mut WorldMut<'_>, owner: PlayerId, city: CityId, rece
             r.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
         ));
-        w.player_mut(minor).unwrap().set_city_state(Some(name));
+        w.player_mut(minor).unwrap().city_state = Some(name);
         w.set_met(owner, minor);
         w.add_envoys(owner, minor, n);
     }

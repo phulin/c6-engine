@@ -28,7 +28,7 @@ fn view(s: &Simulator, p: PlayerId) -> PlayerView<'_> {
 #[test]
 fn snapshot_is_private_and_unmet_participants_stay_redacted_after_meeting() {
     let mut sim = setup(|w| {
-        w.player_mut(A).unwrap().set_leader(Some(Leader::Catherine));
+        w.player_mut(A).unwrap().leader = Some(Leader::Catherine);
     });
     assert!(view(&sim, A).gossip_contact(B).is_none());
     assert!(view(&sim, A).diplomatic_sources(C).is_none());
@@ -159,7 +159,7 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(A).unwrap().set_leader(Some(Leader::Catherine));
+    w.player_mut(A).unwrap().leader = Some(Leader::Catherine);
     w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
     w.set_representation(A, B, Representation::Present(Mission::Embassy));
     w.edit_spies(A, |spies| {
@@ -239,7 +239,7 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
     let order = |promotion| SpyOrder::Promote { spy: 0, promotion };
     let mut sim = setup(|w| {
         w.set_met(A, C);
-        w.player_mut(A).unwrap().set_leader(Some(Leader::Catherine));
+        w.player_mut(A).unwrap().leader = Some(Leader::Catherine);
         w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
         w.set_representation(A, B, Representation::Present(Mission::Embassy));
         let city = found(w, B, 12);

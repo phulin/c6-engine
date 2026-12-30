@@ -346,18 +346,16 @@ fn minor_prefers_dispersal_within_eight_tiles_and_raids_at_nine() {
                 found(w, A, 2);
                 found(w, B, 18);
                 found(w, C, 22);
-                w.edit_intelligence(|i| {
-                    i.record(
-                        B,
-                        A,
-                        c6_sim::state::intelligence::Contact {
-                            since: 1,
-                            level: 1,
-                            source: None,
-                            citizen: None,
-                        },
-                    )
-                });
+                w.intelligence_mut().record(
+                    B,
+                    A,
+                    c6_sim::state::intelligence::Contact {
+                        since: 1,
+                        level: 1,
+                        source: None,
+                        citizen: None,
+                    },
+                );
                 clan(w, x);
                 spawn(w, A, UnitKind::Warrior, x)
             },
@@ -456,7 +454,7 @@ fn clan_transactions_reprice_and_survive_save() {
             found(w, B, 18);
             clan(w, 7);
             spawn(w, A, UnitKind::Warrior, 6);
-            *w.player_mut(A).unwrap().gold_mut() = 100000;
+            w.player_mut(A).unwrap().gold = 100000;
             let tribe = c6_core::TribeId::new(0);
             w.set_clan_seats(vec![(
                 c6_rules::CityState::Hunza,
@@ -557,7 +555,7 @@ fn clan_deals_online_prices_and_funds() {
         found(w, A, 2);
         clan(w, 7);
         spawn(w, A, UnitKind::Warrior, 6);
-        *w.player_mut(A).unwrap().gold_mut() = 4999;
+        w.player_mut(A).unwrap().gold = 4999;
     });
     let offers = PlayerView::from_simulator(&sim, A)
         .unwrap()

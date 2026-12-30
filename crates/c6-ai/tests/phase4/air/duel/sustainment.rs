@@ -140,7 +140,7 @@ fn repaired_aluminum_changes_next_mission_only_after_collection_and_payment() {
         let strip = strip(w, B, p);
         let interceptor = plane(w, B, UnitKind::Fighter, strip);
         w.patrol(interceptor, Some(target));
-        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Aluminum.index()] = 0;
+        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Aluminum.index()] = 0;
         economy::power::settle(w, A);
         (builder, bomber, interceptor, target)
     });
@@ -215,7 +215,8 @@ fn rising_water_evacuates_the_patrol_and_removes_the_field_on_a_later_round() {
         let fighter = plane(w, A, UnitKind::Fighter, base);
         let sector = strip_site(w.state(), site, 3, 4);
         w.patrol(fighter, Some(sector));
-        w.edit_climate(|c| {
+        {
+            let c = w.climate_mut();
             c.phase = 1;
             c.account_mut(A).fuels.push(Fuel {
                 resource: ResourceKind::Coal,
@@ -225,7 +226,7 @@ fn rising_water_evacuates_the_patrol_and_removes_the_field_on_a_later_round() {
                 },
                 turn: Default::default(),
             });
-        });
+        };
         (rome, base, fighter, site)
     });
     pass_to(&mut sim, A);
@@ -261,7 +262,7 @@ fn fallout_kills_the_carrier_and_both_flights_but_only_earlier_slots_still_consu
         let survivor = plane(w, A, UnitKind::Fighter, Base::Center(rome));
         w.edit_unit(ship, |u| u.hp = 50);
         w.set_fallout(port, 3);
-        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Aluminum.index()] = 1;
+        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Aluminum.index()] = 1;
         (ship, deck, patrol, survivor)
     });
     pass_to(&mut sim, A);

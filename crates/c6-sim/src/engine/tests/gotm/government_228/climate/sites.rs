@@ -11,7 +11,8 @@ fn xp2_resume_counts_protected_and_repeated_events_without_double_counting() {
     let cone = PlotId::new(31);
     w.set_floodplain(bank, 12, 0);
     w.set_feature(cone, Feature::Volcano);
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         let d = &mut c.disasters;
         d.volcanoes[0].eruptions = [0, 1, 0];
         for turn in [4, 9] {
@@ -22,7 +23,7 @@ fn xp2_resume_counts_protected_and_repeated_events_without_double_counting() {
         }
         d.history
             .push(Occurrence::new(6, Source::Volcano, Severity::Major, cone));
-    });
+    };
     for _ in 0..2 {
         w.resume_xp2_climate();
         let d = &w.state().climate().disasters;
@@ -64,7 +65,8 @@ fn gotm_228_senegal_and_volcano_weights() {
             w.set_floodplain(PlotId::new(num(p)), id, u8::MAX);
         }
     }
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         let ds = &mut c.disasters;
         for river in &mut ds.rivers {
             river.named = true;
@@ -98,7 +100,7 @@ fn gotm_228_senegal_and_volcano_weights() {
                 .collect::<Vec<_>>(),
             [156, 190]
         );
-    });
+    };
     let registry: Vec<_> = sites[6..]
         .iter()
         .map(|v| {
@@ -117,14 +119,15 @@ fn gotm_228_senegal_and_volcano_weights() {
     assert_eq!(spread["turn"], 203);
     assert_eq!(spread["spread"], true);
     let fire = PlotId::new(num(&spread["plot"]));
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         let mut e = Occurrence::new(203, Source::RainforestFire, Severity::Major, fire);
         e.spread = true;
         e.end_turn = num(&spread["end"]);
         e.population_lost = num(&spread["pop"]);
         e.fertility_added = num(&spread["gains"]) as i32;
         c.disasters.history.push(e);
-    });
+    };
     // Counterfactual draws on the same pre-flood state. Deactivate the
     // first active cone, then ticket 357 selects the new first active cone.
     let mut alternative = w.state().clone();
@@ -211,13 +214,14 @@ fn xp2_cones_reject_incomplete_registry_and_expire_independently_of_activity() {
     assert_eq!(w.state().climate().disasters.volcanoes[0].plot, a);
     w.restore_xp2_volcanoes(&rows).unwrap();
     assert_eq!(w.state().volcano_at(b).unwrap().active_since, None);
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         for (turn, severity) in [(5, Severity::Extreme), (6, Severity::Minor)] {
             c.disasters
                 .history
                 .push(Occurrence::new(turn, Source::Volcano, severity, b));
         }
-    });
+    };
     w.set_turn(6);
     assert_eq!(w.state().eruption_at(b), Some((Severity::Minor, 1)));
     w.set_turn(7);
@@ -257,7 +261,7 @@ fn gotm_228_unzen_eruption_duration_and_soil() {
         assert_eq!(w.state().volcano_at(row.0).unwrap().named, site["named"]);
     }
     assert_eq!(w.state().rng().gameplay.call_count() - before, 26);
-    w.edit_climate(|c| c.disasters.volcanoes[index].active_since = Some(21));
+    w.climate_mut().disasters.volcanoes[index].active_since = Some(21);
     for (i, key) in [(1215, "wheat"), (1297, "rice"), (1130, "coal")] {
         assert_eq!(
             d["start"]["plots"][i]["r"],
@@ -364,7 +368,7 @@ fn extended_eruption_rolls_beyond_an_impassable_inner_ring() {
     for q in w.state().board().geometry().neighbors_raw(cone) {
         w.set_terrain(q, Terrain::Mountain, false);
     }
-    w.edit_climate(|c| c.disasters.intensity = c6_rules::disasters::Intensity::Heavy);
+    w.climate_mut().disasters.intensity = c6_rules::disasters::Intensity::Heavy;
     let outer = PlotId::new(22);
     w.set_resource(outer, ResourceKind::Stone);
     let before = w.state().rng().gameplay.call_count();

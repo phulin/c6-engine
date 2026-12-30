@@ -23,7 +23,8 @@ fn climate_screen_separates_historical_majors_from_current_fuel_users() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_flooded(low, true);
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         c.phase = 6;
         c.next_ice_loss_turns = Some(10);
         c.next_sea_rise_turns = Some(10);
@@ -41,7 +42,7 @@ fn climate_screen_separates_historical_majors_from_current_fuel_users() {
             });
         }
         c.account_mut(b).captured = 50000;
-    });
+    };
     let rt = SimRuntime::rebuild(w.state());
     let v = PlayerView::new(c6_sim::World::from_parts(r, w.state(), &rt), b).unwrap();
     assert_eq!(v.flooded(low), None);
@@ -73,7 +74,7 @@ fn climate_screen_separates_historical_majors_from_current_fuel_users() {
     );
     w.set_met(a, b);
     w.player_mut(a).unwrap().set_alive(false);
-    w.edit_climate(|c| c.phase = 7);
+    w.climate_mut().phase = 7;
     w.submerge_lowland(low);
     let rt = SimRuntime::rebuild(w.state());
     let v = PlayerView::new(c6_sim::World::from_parts(r, w.state(), &rt), b).unwrap();

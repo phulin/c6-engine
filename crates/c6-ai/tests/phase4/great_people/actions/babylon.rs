@@ -224,7 +224,10 @@ fn minor(name: &str, envoys: u16) -> (Simulator, CityId, UnitId) {
                 },
             );
             great_people::initialize(w);
-            w.edit_great_people(|gp| gp.current[class as usize].as_mut().unwrap().person = person);
+            w.great_people_mut().current[class as usize]
+                .as_mut()
+                .unwrap()
+                .person = person;
             let points = w.state().great_people().offer(class).unwrap().cost;
             w.change_person_points(A, class, points * 100);
             city
@@ -481,7 +484,7 @@ fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
 fn tange_reads_mali_center_faith_and_ignores_food() {
     let r = stock_rules();
     let (mut sim, city, gp) = setup("kenzo_tange", Some(DistrictRole::Center), |w, _| {
-        w.player_mut(A).unwrap().set_leader(Some(Leader::MansaMusa));
+        w.player_mut(A).unwrap().leader = Some(Leader::MansaMusa);
         // GOTM 226, second city at 2888. Its six neighbors are three
         // flat deserts, two desert hills and a desert mountain.
         for (n, p) in w

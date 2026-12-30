@@ -252,7 +252,7 @@ fn negative_alliance_share_borrows_from_whole_tourism() {
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     w.set_met(a, b);
-    w.player_mut(a).unwrap().cumulative_tourism_mut()[1] = 400;
+    w.player_mut(a).unwrap().cumulative_tourism[1] = 400;
     w.player_mut(b).unwrap().set_lifetime_culture(20_000);
     credit(&mut w, a, b, -51);
     let p = w.state().players().get(a).unwrap();
@@ -300,7 +300,7 @@ fn concert_spillover_from_an_unmet_major_counts_only_at_attractions() {
     w.player_mut(source).unwrap().set_lifetime_culture(10_000);
     w.player_mut(actor)
         .unwrap()
-        .tourism_mut()
+        .tourism
         .locations
         .push(TourismLocation {
             plot: PlotId::new(0),

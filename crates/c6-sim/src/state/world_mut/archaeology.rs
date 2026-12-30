@@ -3,8 +3,8 @@ use crate::state::archaeology::Archaeology;
 use c6_core::BuildingKind;
 
 impl WorldMut<'_> {
-    pub fn edit_archaeology(&mut self, edit: impl FnOnce(&mut Archaeology)) {
-        edit(&mut self.state.archaeology);
+    pub fn archaeology_mut(&mut self) -> &mut Archaeology {
+        &mut self.state.archaeology
     }
 
     pub(super) fn end_assignments(&mut self, city: CityId, building: Option<BuildingKind>) {
@@ -29,9 +29,7 @@ impl WorldMut<'_> {
             .iter()
             .position(|a| a.unit == unit)
         {
-            self.edit_archaeology(|a| {
-                a.assignments.remove(i);
-            });
+            self.archaeology_mut().assignments.remove(i);
         }
     }
 }

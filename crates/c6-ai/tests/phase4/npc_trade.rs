@@ -29,7 +29,7 @@ fn activate(w: &mut WorldMut<'_>, capacity: u8) {
     p.set_current_tech(Some(c6_core::TechKind::Rocketry));
     p.insert_civic(CivicKind::ForeignTrade);
     p.set_current_civic(Some(CivicKind::EarlyEmpire));
-    p.set_trade_capacity(capacity);
+    p.trade_capacity = capacity;
 }
 
 fn choose(sim: &Simulator, ai: &mut NpcDriver) -> Command {
@@ -129,7 +129,7 @@ fn restored_trader_revalidates_capacity_before_second_dispatch() {
             destination: west
         })
     );
-    let limited = edit(&sim, 0, |w| w.player_mut(C).unwrap().set_trade_capacity(1));
+    let limited = edit(&sim, 0, |w| w.player_mut(C).unwrap().trade_capacity = 1);
     assert!(!matches!(
         choose(&limited, &mut restored),
         Command::Unit(UnitOrder::EstablishTradeRoute { .. })
@@ -154,7 +154,7 @@ fn last_seen_city_can_be_targeted_but_its_hidden_successor_cannot() {
     let _ = choose(&sim, &mut ai);
     let hidden = edit(&sim, 1, |w| {
         w.remove_unit(scout);
-        w.player_mut(C).unwrap().set_trade_capacity(1);
+        w.player_mut(C).unwrap().trade_capacity = 1;
     });
     let mut live = ai.clone();
     assert_eq!(
@@ -231,7 +231,7 @@ fn unrevealed_corridor_blocks_planning_and_hidden_improvements_do_not_change_its
         let origin = found(w, C, 13);
         w.set_active_player(C);
         w.set_met(A, C);
-        w.player_mut(C).unwrap().set_trade_capacity(1);
+        w.player_mut(C).unwrap().trade_capacity = 1;
         spawn(w, C, UnitKind::Warrior, 3);
         (origin, destination, spawn(w, C, UnitKind::Trader, 13))
     });
@@ -281,11 +281,9 @@ fn sanction_blocks_a_new_minor_route_to_a_major() {
         (spawn(w, C, UnitKind::Trader, 8), city)
     });
     let restricted = edit(&sim, 0, |w| {
-        w.edit_congress(|c| {
-            c.resolutions.push(Resolution {
-                target: Target::Trade(A),
-                support: false,
-            })
+        w.congress_mut().resolutions.push(Resolution {
+            target: Target::Trade(A),
+            support: false,
         })
     });
     let send = Command::Unit(UnitOrder::EstablishTradeRoute {
@@ -434,7 +432,7 @@ fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
     );
     let hidden = edit(&visible, 1, |w| {
         w.remove_unit(scout);
-        w.player_mut(C).unwrap().set_trade_capacity(1);
+        w.player_mut(C).unwrap().trade_capacity = 1;
     });
     let v = PlayerView::from_simulator(&hidden, C).unwrap();
     assert!(v.foreign_market(origin, target).is_none());

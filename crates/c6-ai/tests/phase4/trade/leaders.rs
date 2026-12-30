@@ -9,14 +9,14 @@ use c6_sim::{
 
 fn choose(w: &mut WorldMut<'_>, leader: Leader) {
     let mut p = w.player_mut(A).unwrap();
-    p.set_leader(Some(leader));
+    p.leader = Some(leader);
     for &u in &stock_rules().leader(Some(leader)).unwrap().unlocks {
         match u {
             Unlock::District(k, _) => {
-                p.unique_districts_mut().insert(k.index());
+                p.unique_districts.insert(k.index());
             }
             Unlock::Unit(k, _) => {
-                p.unique_units_mut().insert(k.index());
+                p.unique_units.insert(k.index());
             }
             _ => (),
         }
@@ -154,7 +154,7 @@ fn capacity_accumulates_on_consecutive_golden_and_heroic_entries_only() {
             (Era::Industrial, 100, Age::Heroic, 3),
         ] {
             for owner in [A, B] {
-                w.player_mut(owner).unwrap().ages_mut().era_score += add;
+                w.player_mut(owner).unwrap().ages.era_score += add;
             }
             ages::advance(w, era);
             ages::advance(w, era);

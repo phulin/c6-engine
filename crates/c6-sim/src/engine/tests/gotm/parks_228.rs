@@ -257,7 +257,7 @@ fn tourism_controls(d: &Value, mut state: GameState) {
     let mut p = w.player_mut(actor).unwrap();
     p.insert_tech(TechKind::Flight);
     p.insert_tech(TechKind::Computers);
-    p.set_era(c6_rules::Era::Information);
+    p.era = c6_rules::Era::Information;
     let check = |s: &GameState, center, first, last, expected| {
         let (id, _) = s.city_at_plot(PlotId::new(center)).unwrap();
         let entity = d["city_entities"]
@@ -362,9 +362,7 @@ fn grassland_city() -> (GameState, PlayerId, c6_core::CityId) {
         r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
     ));
-    w.player_mut(actor)
-        .unwrap()
-        .set_leader(Some(Leader::BullMoose));
+    w.player_mut(actor).unwrap().leader = Some(Leader::BullMoose);
     let center = PlotId::new(40);
     let city =
         crate::lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, String::new());

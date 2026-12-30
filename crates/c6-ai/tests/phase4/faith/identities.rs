@@ -11,7 +11,7 @@ fn checkpoint(sim: &Simulator, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulato
 
 fn start() -> (Simulator, [(CityId, UnitId); 2]) {
     scenario(&[PlayerKind::Major; 2], |w| {
-        w.edit_climate(|c| c.map_size = Some(c6_sim::state::climate::MapSize::Duel));
+        w.climate_mut().map_size = Some(c6_sim::state::climate::MapSize::Duel);
         [
             (A, 2, BeliefId::GodOfCraftsmen),
             (B, 18, BeliefId::FertilityRites),
@@ -26,7 +26,7 @@ fn start() -> (Simulator, [(CityId, UnitId); 2]) {
                     plot: plot(x + 1),
                 },
             );
-            w.player_mut(actor).unwrap().set_pantheon(Some(belief));
+            w.player_mut(actor).unwrap().pantheon = Some(belief);
             (city, spawn(w, actor, UnitKind::GreatProphet, x + 1))
         })
     })
@@ -132,10 +132,11 @@ fn congress_breaks_ties_by_definition_but_city_ties_follow_arrival_across_transf
     let [roman, chinese] = [A, B].map(|p| sim.state().players().get(p).unwrap().religion.unwrap());
     let mut sim = checkpoint(&sim, |w| {
         w.set_world_era(c6_rules::Era::Medieval);
-        w.edit_congress(|c| {
+        {
+            let c = w.congress_mut();
             c.agenda = vec![WorldReligion];
             c.next_session = 31;
-        });
+        };
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
@@ -475,14 +476,14 @@ fn named_prophet_reports_once_and_refreshes_the_remaining_guard() {
         w.edit_unit(guard, |u| {
             u.movement_start = c6_core::MovementPoints::from_whole(1)
         });
-        w.edit_great_people(|g| {
-            g.past.push(c6_sim::state::great_people::Past {
+        w.great_people_mut()
+            .past
+            .push(c6_sim::state::great_people::Past {
                 person,
                 cost: 60,
                 turn: 25,
                 recipient: Some((A, prophet)),
-            })
-        });
+            });
     });
     for cmd in [
         Command::Religion(ReligionOrder::ActivateProphet { prophet }),

@@ -28,9 +28,7 @@ fn avoidance_announces_only_the_first_saved_bank_and_skips_damage_draws() {
         r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
     ));
-    w.player_mut(actor)
-        .unwrap()
-        .set_leader(Some(Leader::Cleopatra));
+    w.player_mut(actor).unwrap().leader = Some(Leader::Cleopatra);
     let [a, b] = [39, 41].map(PlotId::new);
     for (player, p) in [(actor, a), (other, b)] {
         w.set_floodplain(p, 2, 0);

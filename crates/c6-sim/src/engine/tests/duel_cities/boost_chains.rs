@@ -254,7 +254,7 @@ fn qin_rolls_the_civic_pool_after_a_wonder_eureka_completes_construction() {
         let mut p = w.player_mut(owner).unwrap();
         for d in &r.techs {
             if d.era == Era::Classical && d.has_boost && d.kind != TechKind::Construction {
-                p.tech_boosts_mut().insert(d.kind.index());
+                p.tech_boosts.insert(d.kind.index());
             }
         }
         for d in &r.civics {
@@ -262,7 +262,7 @@ fn qin_rolls_the_civic_pool_after_a_wonder_eureka_completes_construction() {
                 && d.has_boost
                 && ![CivicKind::GamesAndRecreation, CivicKind::MilitaryTraining].contains(&d.kind)
             {
-                p.civic_boosts_mut().insert(d.kind.index());
+                p.civic_boosts.insert(d.kind.index());
             }
         }
         p.set_current_tech(Some(TechKind::Construction));

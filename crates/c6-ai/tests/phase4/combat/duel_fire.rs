@@ -192,14 +192,14 @@ fn general(w: &mut WorldMut<'_>, owner: PlayerId, x: u32) -> UnitId {
         .find(|(_, d)| d.key == "hannibal_barca")
         .unwrap()
         .0;
-    w.edit_great_people(|g| {
-        g.past.push(c6_sim::state::great_people::Past {
+    w.great_people_mut()
+        .past
+        .push(c6_sim::state::great_people::Past {
             cost: 0,
             person,
             turn: 1,
             recipient: Some((owner, id)),
-        })
-    });
+        });
     id
 }
 

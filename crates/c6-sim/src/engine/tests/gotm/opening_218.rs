@@ -365,9 +365,7 @@ fn gotm_218_opening_through_foreign_trade() {
                     r.resources.len(),
                     GovernmentKind::Chiefdom,
                 ));
-                w.player_mut(minor)
-                    .unwrap()
-                    .set_city_state(Some(c6_rules::CityState::Bologna));
+                w.player_mut(minor).unwrap().city_state = Some(c6_rules::CityState::Bologna);
                 bologna = Some(minor);
                 w.set_met(a, minor);
                 crate::diplomacy::give_free_envoy(&mut w, a, minor);
@@ -431,7 +429,7 @@ fn gotm_218_opening_through_foreign_trade() {
         claimant: None,
         passed: Default::default(),
     };
-    w.edit_great_people(|g| g.current[Admiral as usize] = Some(offer("artemisia")));
+    w.great_people_mut().current[Admiral as usize] = Some(offer("artemisia"));
     let mut trader = None;
     for t in 39..=78usize {
         w.set_turn(t as u32);
@@ -787,13 +785,13 @@ fn gotm_218_opening_through_foreign_trade() {
                     );
                 }
             }
-            62 | 72 => w.edit_great_people(|g| {
-                g.current[Admiral as usize] = Some(offer(if t == 62 {
+            62 | 72 => {
+                w.great_people_mut().current[Admiral as usize] = Some(offer(if t == 62 {
                     "themistocles"
                 } else {
                     "gaius_duilius"
-                }));
-            }),
+                }))
+            }
             75 => {
                 assert_eq!(
                     sources[3],

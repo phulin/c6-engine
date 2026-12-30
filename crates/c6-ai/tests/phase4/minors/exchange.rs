@@ -181,7 +181,7 @@ fn district_reply_uses_the_projected_battery_position() {
             c.outer_hp = 100;
             c.outer_max_hp = 100;
         });
-        w.player_mut(A).unwrap().set_highest_ranged_strength(35);
+        w.player_mut(A).unwrap().highest_ranged_strength = 35;
         w.set_terrain(plot(9), Terrain::Grassland, true);
         // The hill blocks sight from the firing unit. Observe the opponent independently.
         spawn(w, C, UnitKind::Builder, 7);

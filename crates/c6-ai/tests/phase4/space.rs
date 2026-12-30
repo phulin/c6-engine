@@ -106,10 +106,10 @@ fn repeatable_stations_consume_aluminum_and_check_power_even_after_port_damage()
     let ground = Project(ProjectKind::TerrestrialLaser);
     let orbital = Project(ProjectKind::LagrangeLaser);
     assert!(economy::can_produce(r, w.state(), city, ground).is_err());
-    w.player_mut(A).unwrap().space_mut().space_stage = 3;
+    w.player_mut(A).unwrap().space.space_stage = 3;
     economy::complete_item(&mut w, city, Project(ProjectKind::Exoplanet));
     assert!(economy::can_produce(r, w.state(), city, orbital).is_err());
-    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Aluminum.index()] = 50;
+    w.player_mut(A).unwrap().strategic_stock[ResourceKind::Aluminum.index()] = 50;
     economy::can_produce(r, w.state(), city, orbital).unwrap();
     economy::complete_item(&mut w, city, orbital);
     assert_eq!(
@@ -126,7 +126,7 @@ fn repeatable_stations_consume_aluminum_and_check_power_even_after_port_damage()
         economy::complete_item(&mut w, city, ground);
     }
     assert_eq!(speed(&w), 2);
-    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 3;
+    w.player_mut(A).unwrap().strategic_stock[ResourceKind::Coal.index()] = 3;
     economy::power::settle(&mut w, A);
     assert_eq!(speed(&w), 4);
     let d = w.state().board().district(plot(4)).unwrap();
@@ -148,9 +148,9 @@ fn science_victory_at_destination_survives_a_checkpoint_and_retains_overshoot() 
             w.edit_city(port, |c| c.orbital_speed = 3);
             found(w, C, 20);
             let mut p = w.player_mut(B).unwrap();
-            p.space_mut().space_stage = 4;
-            p.space_mut().expedition_distance = 49;
-            p.space_mut().lagrange_lasers = 2;
+            p.space.space_stage = 4;
+            p.space.expedition_distance = 49;
+            p.space.lagrange_lasers = 2;
         },
     );
     let saved = serde_json::to_vec(sim.state()).unwrap();
@@ -196,12 +196,12 @@ fn capture_removes_city_launch_effects_but_keeps_project_history_and_other_citie
         let other = spaceport(w, B, 18);
         let target = spaceport(w, B, 9);
         for (owner, city) in [(A, home), (B, target)] {
-            w.player_mut(owner).unwrap().space_mut().space_stage = 3;
+            w.player_mut(owner).unwrap().space.space_stage = 3;
             economy::complete_item(w, city, Project(ProjectKind::Exoplanet));
         }
         let mut p = w.player_mut(B).unwrap();
-        p.space_mut().expedition_distance = 24;
-        p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 60;
+        p.space.expedition_distance = 24;
+        p.strategic_stock[ResourceKind::Aluminum.index()] = 60;
         p.insert_tech(
             r.project(ProjectKind::TerrestrialLaser)
                 .prereq_tech
@@ -271,7 +271,7 @@ fn moon_landing_multiplies_before_converting_science_to_whole_culture() {
         let city = spaceport(w, A, 2);
         found(w, B, 15);
         let before = w.state().players().get(A).unwrap().culture_overflow;
-        w.player_mut(A).unwrap().space_mut().space_stage = 1;
+        w.player_mut(A).unwrap().space.space_stage = 1;
         w.player_mut(A).unwrap().set_science_overflow(11000);
         // 26 ticks is just over one tenth of a point.
         w.edit_city(city, |c| {
@@ -342,9 +342,7 @@ fn internal_rockets_pay_building_grants_each_launch_without_occupying_a_slot() {
             let id = spaceport(w, A, 3);
             found(w, B, 18);
             w.set_met(A, C);
-            w.player_mut(C)
-                .unwrap()
-                .set_city_state(Some(c6_rules::CityState::Ayutthaya));
+            w.player_mut(C).unwrap().city_state = Some(c6_rules::CityState::Ayutthaya);
             w.add_envoys(A, C, 3);
             let title = c6_rules::GovernorPromotion::CitadelOfGod;
             let g = title.governor();
@@ -353,7 +351,7 @@ fn internal_rockets_pay_building_grants_each_launch_without_occupying_a_slot() {
                 posts[g as usize] = id;
                 gov.sites.push((g, id, 5));
             });
-            w.player_mut(A).unwrap().space_mut().space_stage = 4;
+            w.player_mut(A).unwrap().space.space_stage = 4;
             let p = w.state().players().get(A).unwrap();
             let before = (
                 p.buildings_constructed,

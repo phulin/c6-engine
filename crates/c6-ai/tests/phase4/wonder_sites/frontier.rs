@@ -63,7 +63,7 @@ fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
         .unwrap()
         .kind;
     let (sim, (city, other, rival)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().set_leader(Some(Leader::Pericles));
+        w.player_mut(A).unwrap().leader = Some(Leader::Pericles);
         let city = found(w, A, 4);
         let other = found(w, A, 11);
         let rival = found(w, B, 18);

@@ -21,10 +21,8 @@ fn gotm_226_french_opinion_bounds() {
         .unwrap();
     // Submitted French opinion of Mali contains both BLACK_QUEEN (-8)
     // and LAST_VIKING_KING (+10). Only the random fleet can yield +10.
-    w.player_mut(f).unwrap().set_leader(Some(Leader::Catherine));
-    w.player_mut(f)
-        .unwrap()
-        .set_opening_agenda(Some(GreatWhiteFleet));
+    w.player_mut(f).unwrap().leader = Some(Leader::Catherine);
+    w.player_mut(f).unwrap().opening_agenda = Some(GreatWhiteFleet);
     assert!(!w.state().board().is_coastal_land(PlotId::new(2556)));
     let q = PlotId::new(2707);
     assert_eq!(pair["end"]["plots"][2707]["o"], 0);
@@ -35,7 +33,7 @@ fn gotm_226_french_opinion_bounds() {
     w.set_turn(115);
     w.set_met(f, m);
     w.set_turn(243);
-    w.player_mut(f).unwrap().set_naval_military_strength(50);
+    w.player_mut(f).unwrap().naval_military_strength = 50;
     let scores =
         |s: &GameState| [BlackQueen, Fleet].map(|kind| s.diplomacy().opinion(f, m, kind).value);
     for n in 1..=5 {
@@ -45,9 +43,7 @@ fn gotm_226_french_opinion_bounds() {
         }
     }
     for (strength, expected) in [(0, -10), (40, 6), (60, 6), (61, 10)] {
-        w.player_mut(m)
-            .unwrap()
-            .set_naval_military_strength(strength);
+        w.player_mut(m).unwrap().naval_military_strength = strength;
         start(&mut w, f);
         assert_eq!(scores(w.state()), [-8, expected]);
     }
@@ -55,7 +51,7 @@ fn gotm_226_french_opinion_bounds() {
     for (id, expected) in [(3, 10), (4, 4)] {
         w.player_mut(PlayerId::new(id))
             .unwrap()
-            .set_naval_military_strength(62);
+            .naval_military_strength = 62;
         start(&mut w, f);
         assert_eq!(scores(w.state()), [-8, expected]);
     }
@@ -68,11 +64,11 @@ fn coastal_and_espionage_comparisons_sample_on_separate_clocks() {
     let mut w = s.world_mut(&mut context);
     let [m, f, h] = [0, 1, 2].map(PlayerId::new);
     found(&mut w, m, 65);
-    w.player_mut(f).unwrap().set_leader(Some(Leader::Catherine));
-    w.player_mut(h).unwrap().set_leader(Some(Leader::Harald));
+    w.player_mut(f).unwrap().leader = Some(Leader::Catherine);
+    w.player_mut(h).unwrap().leader = Some(Leader::Harald);
     for id in [f, h] {
         w.set_met(id, m);
-        w.player_mut(id).unwrap().set_naval_military_strength(50);
+        w.player_mut(id).unwrap().naval_military_strength = 50;
     }
     w.edit_spies(h, |agents| agents.push(Some(Spy::default())));
     w.edit_spies(m, |agents| {
@@ -100,13 +96,11 @@ fn coastal_and_espionage_comparisons_sample_on_separate_clocks() {
     start(&mut w, h);
     assert_eq!(scores(w.state()), [-8, 0, -13]);
     w.set_turn(31);
-    w.player_mut(f)
-        .unwrap()
-        .set_pending_civic_agenda(Some(GreatWhiteFleet));
+    w.player_mut(f).unwrap().pending_civic_agenda = Some(GreatWhiteFleet);
     crate::progression::grant_civic(&mut w, f, c6_core::CivicKind::Nationalism);
     assert_eq!(scores(w.state()), [-8, -10, -13]);
     w.edit_spies(m, |agents| agents[0].as_mut().unwrap().captured_by = None);
-    w.player_mut(f).unwrap().set_naval_military_strength(0);
+    w.player_mut(f).unwrap().naval_military_strength = 0;
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let mut w = s.world_mut(&mut context);
     w.set_turn(32);
@@ -126,7 +120,7 @@ fn black_queen_excludes_spies_in_transit_until_they_arrive() {
     let mut w = s.world_mut(&mut context);
     let [m, f, b] = [0, 1, 2].map(PlayerId::new);
     let city = found(&mut w, b, 65);
-    w.player_mut(f).unwrap().set_leader(Some(Leader::Catherine));
+    w.player_mut(f).unwrap().leader = Some(Leader::Catherine);
     w.set_met(f, m);
     w.edit_spies(b, |a| a.push(Some(Spy::default())));
     w.edit_spies(m, |a| {

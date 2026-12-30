@@ -550,7 +550,7 @@ fn check_opening(cards: Option<&Value>) {
                 if cards.is_none() {
                     p.active_policies_mut().clear();
                 }
-                p.free_luxuries_mut().push((ResourceKind::Silk, 1));
+                p.free_luxuries.push((ResourceKind::Silk, 1));
                 p.set_governor_titles(1);
                 w.appoint_governor(actor, Pingala);
                 w.assign_governor(actor, Pingala, cities[0]);
@@ -577,7 +577,7 @@ fn check_opening(cards: Option<&Value>) {
             40 => {
                 w.player_mut(actor)
                     .unwrap()
-                    .free_luxuries_mut()
+                    .free_luxuries
                     .push((ResourceKind::Wine, 1));
                 improve(&mut w, cities[0], 1724, ImprovementKind::Quarry);
             }
@@ -589,7 +589,7 @@ fn check_opening(cards: Option<&Value>) {
             45 => {
                 order(&mut w, cities[0], settler);
                 assert_eq!(row["stats"]["DistrictsConstructed"], 1);
-                w.player_mut(actor).unwrap().free_luxuries_mut().pop();
+                w.player_mut(actor).unwrap().free_luxuries.pop();
                 improve(&mut w, cities[0], 1502, ImprovementKind::Pasture);
                 economy::reconcile_luxury_amenities(&mut w);
                 for n in [1431, 1358, 1650] {
@@ -635,7 +635,7 @@ fn check_opening(cards: Option<&Value>) {
             49 => {
                 w.player_mut(actor)
                     .unwrap()
-                    .free_luxuries_mut()
+                    .free_luxuries
                     .push((ResourceKind::Wine, 1));
                 economy::reconcile_luxury_amenities(&mut w);
             }
@@ -682,9 +682,10 @@ fn check_opening(cards: Option<&Value>) {
                     .find(|(_, d)| d.key == "euclid")
                     .unwrap()
                     .0;
-                w.edit_great_people(|g| {
-                    g.current[Scientist as usize].as_mut().unwrap().person = euclid
-                });
+                w.great_people_mut().current[Scientist as usize]
+                    .as_mut()
+                    .unwrap()
+                    .person = euclid;
             }
             63 => {
                 let plot = PlotId::new(1360);
@@ -872,7 +873,7 @@ fn check_opening(cards: Option<&Value>) {
                 economy::citizens::lock(&mut w, cities[2], PlotId::new(1797), 1);
             }
             81 => {
-                w.player_mut(actor).unwrap().free_luxuries_mut().pop();
+                w.player_mut(actor).unwrap().free_luxuries.pop();
                 economy::reconcile_luxury_amenities(&mut w);
                 campus::clear(&pair, &mut w, cities[2]);
             }

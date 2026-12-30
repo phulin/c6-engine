@@ -154,7 +154,7 @@ fn activate(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId, unit: Option<Un
         let reward = choices[weighted(w, choices, |c| c.weight)].reward;
         w.player_mut(owner)
             .unwrap()
-            .village_history_mut()
+            .village_history
             .record(*category);
         ages::record(w, owner, ages::Moment::Village);
         progression::archaeology::remember(
@@ -223,8 +223,8 @@ fn apply(
     let speed = s.game_speed();
     let grant = |n: u16| i64::from(speed.adjust(i32::from(n))) * 100;
     match reward {
-        Reward::Gold(n) => *w.player_mut(owner).unwrap().gold_mut() += grant(n),
-        Reward::Faith(n) => *w.player_mut(owner).unwrap().faith_mut() += grant(n),
+        Reward::Gold(n) => w.player_mut(owner).unwrap().gold += grant(n),
+        Reward::Faith(n) => w.player_mut(owner).unwrap().faith += grant(n),
         Reward::Favor(n) => w.player_mut(owner).unwrap().change_diplomatic_favor(n),
         Reward::Envoy => {
             let mut player = w.player_mut(owner).unwrap();
@@ -237,7 +237,7 @@ fn apply(
         Reward::Strategic(n) => {
             // The cap gates selection. ChangeResourceAmount credits the full grant.
             if let Some(resource) = resource {
-                w.player_mut(owner).unwrap().strategic_stock_mut()[resource.index()] +=
+                w.player_mut(owner).unwrap().strategic_stock[resource.index()] +=
                     speed.adjust(i32::from(n));
                 crate::economy::allocate_luxuries(w, owner);
             }
@@ -383,7 +383,7 @@ pub(crate) fn meteor(
     w.gameplay_rng().draw_index(100);
     w.player_mut(owner)
         .unwrap()
-        .village_history_mut()
+        .village_history
         .record(category);
     // The granted unit can itself land on this plot during placement.
     // Consume before the creation callback to prevent a second draw.

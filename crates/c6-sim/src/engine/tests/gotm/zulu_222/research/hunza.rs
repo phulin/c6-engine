@@ -254,18 +254,16 @@ fn begin_archive(w: &mut WorldMut<'_>) {
     use crate::state::intelligence::Contact;
     let [a, b] = [0, 1].map(PlayerId::new);
     w.set_met(a, b);
-    w.edit_intelligence(|intel| {
-        intel.record(
-            a,
-            b,
-            Contact {
-                since: 1,
-                level: 0,
-                source: None,
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        a,
+        b,
+        Contact {
+            since: 1,
+            level: 0,
+            source: None,
+            citizen: None,
+        },
+    );
 }
 
 fn era_signals(s: &GameState, player: PlayerId) -> Vec<Value> {

@@ -76,7 +76,7 @@ fn liberation(actor: u32, recipient: u32, alive: bool) -> u32 {
     }
     let a = PlayerId::new(actor);
     let b = PlayerId::new(recipient);
-    w.player_mut(a).unwrap().set_leader(Some(Leader::Gitarja));
+    w.player_mut(a).unwrap().leader = Some(Leader::Gitarja);
     w.set_active_player(a);
     let found = |w: &mut crate::WorldMut<'_>, p, x| {
         lifecycle::apply_found_city(w, p, UnitId::NONE, PlotId::new(x), String::new())

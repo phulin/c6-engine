@@ -206,7 +206,7 @@ fn theater_truncates_alliance_adjacency_before_city_income() {
             GovernmentKind::Chiefdom,
         ));
     }
-    w.player_mut(A).unwrap().set_leader(Some(Leader::Ambiorix));
+    w.player_mut(A).unwrap().leader = Some(Leader::Ambiorix);
     let city =
         crate::lifecycle::apply_found_city(&mut w, A, UnitId::NONE, PlotId::new(44), String::new());
     let plot = PlotId::new(46);

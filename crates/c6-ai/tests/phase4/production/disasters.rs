@@ -175,10 +175,10 @@ fn dam_stops_damage_until_breached_and_egypt_can_avoid_floods_independently() {
             let id = w.state().board().district(plot(1)).unwrap();
             w.edit_district(id, |d| d.pillaged = breached);
             if egypt {
-                w.player_mut(A).unwrap().set_leader(Some(Leader::Cleopatra));
+                w.player_mut(A).unwrap().leader = Some(Leader::Cleopatra);
             }
             w.set_improvement(plot(3), ImprovementKind::Farm);
-            w.edit_climate(|c| c.phase = 4);
+            w.climate_mut().phase = 4;
         });
         let d = roll_round(&mut sim, |rng| rng.below(2000) < 26).unwrap();
         assert_eq!(d.mitigated, !breached);
@@ -329,7 +329,8 @@ fn sea_level_overrides_an_eligible_natural_wonder_eruption() {
         w.set_terrain(plot(4), Terrain::Plains, false);
         w.set_natural_wonder(plot(4), NaturalWonderKind::new(k as u16));
         w.set_feature(plot(4), Feature::Volcano);
-        w.edit_climate(|c| {
+        {
+            let c = w.climate_mut();
             c.map_size = Some(MapSize::Duel);
             c.account_mut(A).fuels.push(Fuel {
                 resource: ResourceKind::Coal,
@@ -339,7 +340,7 @@ fn sea_level_overrides_an_eligible_natural_wonder_eruption() {
                 },
                 turn: Default::default(),
             });
-        });
+        };
     });
     assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) < 52), None);
     assert_eq!(sim.state().climate().phase, 1);

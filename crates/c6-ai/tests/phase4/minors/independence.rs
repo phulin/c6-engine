@@ -563,18 +563,18 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
         // without a trained unit, which changes the competing unit bid.
         let mut player = w.player_mut(C).unwrap();
         player.insert_tech(TechKind::Castles);
-        player.set_era(c6_rules::Era::Modern);
-        player.set_highest_melee_strength(30);
-        player.set_highest_ranged_strength(40);
+        player.era = c6_rules::Era::Modern;
+        player.highest_melee_strength = 30;
+        player.highest_ranged_strength = 40;
         drop(player);
-        w.edit_congress(|c| {
-            c.resolutions.push(c6_sim::state::congress::Resolution {
+        w.congress_mut()
+            .resolutions
+            .push(c6_sim::state::congress::Resolution {
                 target: c6_sim::state::congress::Target::District(
                     c6_core::DistrictKind::CityCenter,
                 ),
                 support: true,
-            })
-        });
+            });
         w.set_war(A, C, true);
         w.set_war(B, C, true);
         for id in [old, new] {

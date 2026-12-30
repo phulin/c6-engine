@@ -100,18 +100,16 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
         let home = found(w, A, 5);
         let nearby = found(w, A, 12);
         found(w, B, 21);
-        w.edit_intelligence(|i| {
-            i.record(
-                B,
-                A,
-                c6_sim::state::intelligence::Contact {
-                    since: 1,
-                    level: 0,
-                    source: None,
-                    citizen: None,
-                },
-            )
-        });
+        w.intelligence_mut().record(
+            B,
+            A,
+            c6_sim::state::intelligence::Contact {
+                since: 1,
+                level: 0,
+                source: None,
+                citizen: None,
+            },
+        );
         for p in parks::site(w.state(), north).unwrap() {
             w.claim_plot_for_city(home, p);
             w.set_feature(p, c6_rules::Feature::Woods);

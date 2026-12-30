@@ -9,18 +9,16 @@ use c6_sim::{ReligionOrder, progression};
 
 fn contact(w: &mut WorldMut<'_>, observer: PlayerId, subject: PlayerId, level: u8) {
     w.set_met(observer, subject);
-    w.edit_intelligence(|i| {
-        i.record(
-            observer,
-            subject,
-            Contact {
-                since: 1,
-                level,
-                source: (level > 0).then_some(Source::Mission),
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        observer,
+        subject,
+        Contact {
+            since: 1,
+            level,
+            source: (level > 0).then_some(Source::Mission),
+            citizen: None,
+        },
+    );
 }
 
 #[test]
@@ -33,7 +31,7 @@ fn unfiltered_reports_use_the_saved_contact_and_settler_creation_waits() {
         contact(w, C, A, 3);
         let mut p = w.player_mut(A).unwrap();
         p.set_faith(5000);
-        p.set_policy_unlocked_this_turn(true);
+        p.policy_unlocked_this_turn = true;
         p.insert_civic(CivicKind::PoliticalPhilosophy);
     });
     let belief = BeliefId::ReligiousSettlements;
@@ -132,7 +130,7 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(TechKind::Rocketry);
         p.insert_tech(unlock.prereq_tech.unwrap());
-        p.strategic_stock_mut()[ResourceKind::Uranium.index()] = 2 * device.cost();
+        p.strategic_stock[ResourceKind::Uranium.index()] = 2 * device.cost();
         city
     });
     let item = ProductionItem::Project(unlock.kind);
@@ -183,11 +181,11 @@ fn research_obsolescence_uses_personal_era_and_priority_counts_types_across_payl
         p.set_current_civic(Some(CivicKind::CodeOfLaws));
         progression::credit_culture(w, B, 100_000);
         let mut p = w.player_mut(B).unwrap();
-        p.set_era(Era::Classical);
+        p.era = Era::Classical;
         p.set_current_tech(Some(TechKind::AnimalHusbandry));
         progression::credit_science(w, B, 100_000);
         let mut p = w.player_mut(B).unwrap();
-        p.set_era(Era::Medieval);
+        p.era = Era::Medieval;
         p.set_current_civic(Some(CivicKind::StateWorkforce));
         progression::credit_culture(w, B, 100_000);
         let previous = Report {
@@ -197,7 +195,7 @@ fn research_obsolescence_uses_personal_era_and_priority_counts_types_across_payl
             other: None,
             contact: w.state().intelligence().contact(A, B).unwrap(),
         };
-        w.edit_intelligence(|i| i.deliver(A, previous));
+        w.intelligence_mut().deliver(A, previous);
     });
     let q = &sim.state().intelligence().pending;
     assert_eq!(
@@ -221,7 +219,8 @@ fn city_raze_qualifies_via_the_previous_owner_but_conquest_and_liberation_do_not
     let city = CityId::new(42);
     let sim = setup(|w| {
         contact(w, A, B, 4);
-        w.edit_intelligence(|i| {
+        {
+            let i = w.intelligence_mut();
             for kind in [
                 Gossip::Liberated(city),
                 Gossip::Conquered(city),
@@ -237,7 +236,7 @@ fn city_raze_qualifies_via_the_previous_owner_but_conquest_and_liberation_do_not
                     other: Some(B),
                 });
             }
-        });
+        };
     });
     let mut sim = reload(&sim, C, 1);
     sim.execute(C, Command::EndTurn).unwrap();
@@ -348,7 +347,7 @@ fn first_construction_updates_local_counts_without_competing_for_the_research_re
         contact(w, C, A, 3);
         contact(w, C, B, 1);
         contact(w, B, C, 1);
-        w.player_mut(C).unwrap().set_era(Era::Industrial);
+        w.player_mut(C).unwrap().era = Era::Industrial;
         for (city, kind) in [
             (a, UnitKind::Archer),
             (b, UnitKind::Archer),
@@ -385,7 +384,8 @@ fn one_of_two_concerts_is_reported_and_only_by_host_visibility() {
         // Access to the performer alone never qualifies a second observer.
         contact(w, C, A, 4);
         contact(w, C, B, 1);
-        w.edit_intelligence(|i| {
+        {
+            let i = w.intelligence_mut();
             for (city, name) in [
                 (CityId::new(1), "Middle Beats"),
                 (CityId::new(2), "Petit Books"),
@@ -408,7 +408,7 @@ fn one_of_two_concerts_is_reported_and_only_by_host_visibility() {
                     stars: 2,
                 });
             }
-        });
+        };
     });
     let mut sim = reload(&sim, B, 1);
     sim.execute(B, Command::EndTurn).unwrap();
@@ -430,7 +430,7 @@ fn moon_landing_archives_culture_completion_before_public_launch_news() {
         found(w, B, 16);
         contact(w, B, A, 0);
         let mut p = w.player_mut(A).unwrap();
-        p.space_mut().space_stage = 1;
+        p.space.space_stage = 1;
         p.set_current_civic(Some(CivicKind::CodeOfLaws));
         p.set_civic_progress_precise(
             CivicKind::CodeOfLaws.index(),

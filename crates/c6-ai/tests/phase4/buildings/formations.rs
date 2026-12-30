@@ -17,7 +17,7 @@ fn civic(w: &mut WorldMut<'_>, key: &str) {
 }
 fn military_city(w: &mut WorldMut<'_>, leader: Option<Leader>) -> CityId {
     let r = stock_rules();
-    w.player_mut(A).unwrap().set_leader(leader);
+    w.player_mut(A).unwrap().leader = leader;
     let city = found(w, A, 3);
     found(w, B, 18);
     let site = r.leader(leader).map_or(DistrictKind::Encampment, |l| {
@@ -270,7 +270,7 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
         civic(w, "nationalism");
         civic(w, "mobilization");
         w.player_mut(A).unwrap().insert_tech(TechKind::IronWorking);
-        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 45;
+        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Iron.index()] = 45;
         city
     });
     let army = Formation {
@@ -356,7 +356,7 @@ fn predecessor_uses_the_same_rank_and_discount_as_the_successor_order() {
             civic(w, "mobilization");
             let mut player = w.player_mut(A).unwrap();
             player.insert_tech(TechKind::IronWorking);
-            player.strategic_stock_mut()[ResourceKind::Iron.index()] = iron;
+            player.strategic_stock[ResourceKind::Iron.index()] = iron;
             city
         });
         for kind in [UnitKind::Warrior, UnitKind::Swordsman] {

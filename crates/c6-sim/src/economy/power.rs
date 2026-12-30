@@ -54,17 +54,12 @@ pub(crate) fn military_upkeep(world: &mut WorldMut<'_>, actor: PlayerId) {
         };
         // XP2 samples requests before capping payments. A unit created
         // during production first contributes at the next activation.
-        super::stockpile::record_rates(player.unit_demand_mut(), &requested);
+        super::stockpile::record_rates(&mut player.unit_demand, &requested);
         if !pay {
             return;
         }
         let mut shortages = BitMask64::EMPTY;
-        for (i, (stock, needed)) in player
-            .strategic_stock_mut()
-            .iter_mut()
-            .zip(demand)
-            .enumerate()
-        {
+        for (i, (stock, needed)) in player.strategic_stock.iter_mut().zip(demand).enumerate() {
             if needed == 0 {
                 continue;
             }
@@ -80,7 +75,7 @@ pub(crate) fn military_upkeep(world: &mut WorldMut<'_>, actor: PlayerId) {
                 needs_update = true;
             }
         }
-        player.set_shortages(shortages);
+        player.shortages = shortages;
     }
     for (i, paid) in demand.into_iter().enumerate() {
         if paid > 0 {
@@ -641,13 +636,13 @@ pub(crate) fn dispatch_with_notices(
     } = evaluate(rules, world.state(), player, extraction);
     if !player.power_fuel.is_empty() || !deliveries.is_empty() {
         let mut p = world.player_mut(actor).unwrap();
-        p.power_fuel_mut().clear();
+        p.power_fuel.clear();
         for d in deliveries.iter().filter(|d| d.units > 0) {
-            p.strategic_stock_mut()[d.fuel.index()] -= d.units;
-            if let Some((_, n)) = p.power_fuel_mut().last_mut().filter(|(r, _)| *r == d.fuel) {
+            p.strategic_stock[d.fuel.index()] -= d.units;
+            if let Some((_, n)) = p.power_fuel.last_mut().filter(|(r, _)| *r == d.fuel) {
                 *n += d.units;
             } else {
-                p.power_fuel_mut().push((d.fuel, d.units));
+                p.power_fuel.push((d.fuel, d.units));
             }
         }
     }

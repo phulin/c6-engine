@@ -23,7 +23,7 @@ fn first_tourist_prefers_gardens_before_pyramids_until_their_record_falls_behind
     w.complete_wonder(gardens, city, second);
     w.set_met(ROME, CHINA);
     w.player_mut(ROME).unwrap().set_lifetime_culture(20_000);
-    w.player_mut(CHINA).unwrap().cumulative_tourism_mut()[0] = 396;
+    w.player_mut(CHINA).unwrap().cumulative_tourism[0] = 396;
     let leader = |s: &GameState| {
         let rows = &s.players().get(CHINA).unwrap().tourism.locations;
         assert_eq!(rows.len(), 2);
@@ -82,11 +82,9 @@ fn heritage_skips_suppressed_objects_before_counting_duplicate_artist_tourism_on
     let output = |s: &GameState| works::owner_output(r, s, s.cities().get(city).unwrap());
     let (base, tourism) = output(w.state());
     assert_eq!(tourism, 2 + 2 + 1 + 1);
-    w.edit_congress(|c| {
-        c.resolutions.push(Resolution {
-            target: Target::Heritage(WorkObject::Religious),
-            support: false,
-        })
+    w.congress_mut().resolutions.push(Resolution {
+        target: Target::Heritage(WorkObject::Religious),
+        support: false,
     });
     // One sculpture earns full tourism while both still suffer the culture penalty.
     assert_eq!(output(w.state()), (base, 2 + 2 + 1));
@@ -106,7 +104,7 @@ fn heritage_skips_suppressed_objects_before_counting_duplicate_artist_tourism_on
             .lifetime,
         3
     );
-    w.edit_congress(|c| c.resolutions.clear());
+    w.congress_mut().resolutions.clear();
     assert_eq!(output(checkpoint(w.state()).state()), (base, 6));
 }
 
@@ -171,9 +169,9 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
     w.player_mut(ROME).unwrap().set_lifetime_culture(100_000);
     w.player_mut(CHINA)
         .unwrap()
-        .competition_rewards_mut()
+        .competition_rewards
         .campus_tourism = 2;
-    w.player_mut(CHINA).unwrap().cumulative_tourism_mut()[0] = 390;
+    w.player_mut(CHINA).unwrap().cumulative_tourism[0] = 390;
     let mut s = checkpoint(w.state()).snapshot();
     let mut w = s.world_mut(&mut context);
     let history = |s: &GameState, owner| {

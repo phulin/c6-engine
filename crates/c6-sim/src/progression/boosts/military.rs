@@ -170,7 +170,7 @@ pub(crate) fn kill(
                     continue;
                 }
                 let mut p = w.player_mut(owner).unwrap();
-                p.set_barbarians_killed(p.barbarians_killed.saturating_add(1));
+                p.barbarians_killed = p.barbarians_killed.saturating_add(1);
                 p.barbarians_killed >= need
             }
         };

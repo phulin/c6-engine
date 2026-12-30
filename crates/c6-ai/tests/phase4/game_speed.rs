@@ -118,7 +118,7 @@ fn durations_scale_fully_scores_scale_slightly_and_countdown_always_lasts_ten_tu
                 spawn(w, A, UnitKind::Settler, 2);
                 spawn(w, B, UnitKind::Settler, 19);
                 if advanced {
-                    w.player_mut(A).unwrap().set_era(Era::Classical);
+                    w.player_mut(A).unwrap().era = Era::Classical;
                 }
                 w.set_turn(duration - 11);
             });
@@ -147,7 +147,7 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
             w.set_turn(4);
             let mut p = w.player_mut(A).unwrap();
             p.insert_civic(CivicKind::CodeOfLaws);
-            p.set_last_policy_change(Some(1));
+            p.last_policy_change = Some(1);
             *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning];
             p.set_gold(expected * 100 - 1);
         });
@@ -254,9 +254,7 @@ fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units(
                 let city = found(w, A, 2);
                 found(w, B, 15);
                 found(w, C, 21);
-                w.player_mut(C)
-                    .unwrap()
-                    .set_city_state(Some(c6_rules::CityState::Valletta));
+                w.player_mut(C).unwrap().city_state = Some(c6_rules::CityState::Valletta);
                 w.set_met(A, C);
                 w.add_envoys(A, C, 3);
                 let mut p = w.player_mut(A).unwrap();
@@ -320,7 +318,7 @@ fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separ
             w.add_city_building(city, armory);
             let mut p = w.player_mut(A).unwrap();
             p.insert_tech(TechKind::IronWorking);
-            p.strategic_stock_mut()[ResourceKind::Iron.index()] = 26;
+            p.strategic_stock[ResourceKind::Iron.index()] = 26;
             p.set_gold(7000);
             (city, unit)
         });
@@ -371,8 +369,8 @@ fn scaled_offer_and_nobel_grant_and_science_victory_fraction() {
                 c6_sim::progression::great_people::initialize(w);
                 w.retire_person(C, Legacy::FreePersonPoints);
                 let mut p = w.player_mut(B).unwrap();
-                p.space_mut().space_stage = 4;
-                p.space_mut().expedition_distance = target - 1;
+                p.space.space_stage = 4;
+                p.space.expedition_distance = target - 1;
             },
         );
         let v = PlayerView::from_simulator(&sim, C).unwrap();

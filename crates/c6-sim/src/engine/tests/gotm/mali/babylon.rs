@@ -158,8 +158,8 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
     let engineer = spawn_unit(&mut w, owner, UnitKind::MilitaryEngineer, gap, None);
     let charges = w.state().units().get(engineer).unwrap().charges;
     let mut p = w.player_mut(owner).unwrap();
-    p.strategic_stock_mut()[ResourceKind::Iron.index()] = 1;
-    p.strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
+    p.strategic_stock[ResourceKind::Iron.index()] = 1;
+    p.strategic_stock[ResourceKind::Coal.index()] = 1;
     let before = score(w.state());
     let order = economy::routes::prepare(r, w.state(), owner, engineer).unwrap();
     order.apply(&mut w, owner);
@@ -215,7 +215,7 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     // Computers supplies a controlled +25% tourism modifier.
     w.set_world_era(Era::Modern);
     let mut p = w.player_mut(owner).unwrap();
-    p.set_era(Era::Information);
+    p.era = Era::Information;
     for tech in r.techs.iter().filter(|t| t.era <= Era::Modern) {
         p.insert_tech(tech.kind);
     }
@@ -529,15 +529,15 @@ fn gotm_226_mali_coast_location_totals() {
             }
             225 => {
                 w.complete_wonder(eiffel(), capital, PlotId::new(3060));
-                w.player_mut(actor).unwrap().set_era(Era::Atomic);
+                w.player_mut(actor).unwrap().era = Era::Atomic;
             }
             226 => w.set_improvement_pillaged(PlotId::new(2707), true),
-            227 => w.player_mut(actor).unwrap().set_era(Era::Information),
+            227 => w.player_mut(actor).unwrap().era = Era::Information,
             237 => {
                 w.player_mut(actor).unwrap().insert_civic(environmentalism);
             }
             240 => {
-                w.player_mut(actor).unwrap().set_era(Era::Future);
+                w.player_mut(actor).unwrap().era = Era::Future;
                 w.set_improvement_pillaged(PlotId::new(2875), true);
             }
             _ => {}
@@ -592,7 +592,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
     w.set_turn(216);
     let mut p = w.player_mut(actor).unwrap();
     p.set_computer_difficulty(Some(Difficulty::Deity));
-    p.set_era(Era::Information);
+    p.era = Era::Information;
     for t in r.techs.iter().filter(|t| t.era <= Era::Information) {
         p.insert_tech(t.kind);
     }
@@ -629,7 +629,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
             r.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
         ));
-        w.player_mut(minor).unwrap().set_city_state(Some(name));
+        w.player_mut(minor).unwrap().city_state = Some(name);
         w.set_met(actor, minor);
         w.add_envoys(actor, minor, n);
     }
@@ -725,7 +725,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
     for turn in 216..=243 {
         w.set_turn(turn);
         match turn {
-            223 => w.player_mut(actor).unwrap().set_era(Era::Future),
+            223 => w.player_mut(actor).unwrap().era = Era::Future,
             225 => {
                 // Space Race would obsolete Military Research. The save
                 // does not distinguish obsolescence from manual removal.

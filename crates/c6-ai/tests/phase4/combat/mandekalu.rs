@@ -5,9 +5,7 @@ use c6_rules::GameSpeed::{self, Epic, Standard};
 fn combat_gold(kind: UnitKind, owner: PlayerId, victim_hp: i16, speed: GameSpeed) -> i64 {
     let (mut sim, (attacker, victim)) = scenario_at_speed(&[Major, Major], speed, |w| {
         rivals(w);
-        w.player_mut(owner)
-            .unwrap()
-            .set_leader(Some(Leader::MansaMusa));
+        w.player_mut(owner).unwrap().leader = Some(Leader::MansaMusa);
         let cavalry = spawn(w, owner, kind, if owner == A { 7 } else { 8 });
         let target = if victim_hp == 1 {
             UnitKind::Warrior

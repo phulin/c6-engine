@@ -7,8 +7,8 @@ use c6_sim::{DiplomacyOrder, movement::max_movement};
 
 fn persia(w: &mut WorldMut<'_>, owner: PlayerId) {
     let mut p = w.player_mut(owner).unwrap();
-    p.set_leader(Some(Leader::Cyrus));
-    p.unique_units_mut().insert(immortal().index());
+    p.leader = Some(Leader::Cyrus);
+    p.unique_units.insert(immortal().index());
 }
 fn immortal() -> UnitKind {
     let r = stock_rules();
@@ -106,7 +106,7 @@ fn martial_law_needs_both_garrison_and_occupation() {
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
-            .set_leader(None);
+            .leader = None;
         let loyalty = |s: &GameState| {
             c6_sim::diplomacy::loyalty::loyalty_per_turn_q8(
                 c6_sim::World::from_parts(r, s, sim.runtime()),
@@ -131,7 +131,7 @@ fn satrapies_grants_capacity_only_with_political_philosophy_and_pays_only_domest
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
-        .set_leader(None);
+        .leader = None;
     let route = |to| {
         economy::trade::route_yields(r, sim.state(), home, to)
             - economy::trade::route_yields(r, &baseline, home, to)
@@ -186,7 +186,7 @@ fn immortal_replaces_swordsman_and_can_use_both_attack_modes() {
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(TechKind::IronWorking);
         p.set_gold(100000);
-        p.strategic_stock_mut()[ResourceKind::Iron.index()] = 10;
+        p.strategic_stock[ResourceKind::Iron.index()] = 10;
         w.set_war(A, B, true);
         spawn(w, B, UnitKind::Warrior, 8);
         spawn(w, B, UnitKind::Warrior, 9);
@@ -306,7 +306,7 @@ fn pairidaeza_requires_early_empire_clear_land_and_no_adjacent_copy_even_if_pill
             .unwrap()
             .insert_civic(CivicKind::EarlyEmpire);
         assert!(legal(w));
-        w.player_mut(A).unwrap().set_leader(None);
+        w.player_mut(A).unwrap().leader = None;
         assert!(!legal(w));
         persia(w, A);
         w.set_terrain(plot(4), Terrain::Snow, false);

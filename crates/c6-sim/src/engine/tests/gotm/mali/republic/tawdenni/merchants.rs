@@ -12,11 +12,12 @@ fn recruit(w: &mut WorldMut<'_>, key: &str, cost: i32) -> UnitId {
         .unwrap()
         .0;
     gp::initialize(w);
-    w.edit_great_people(|g| {
+    {
+        let g = w.great_people_mut();
         let offer = g.current[Merchant as usize].as_mut().unwrap();
         offer.person = person;
         offer.cost = cost;
-    });
+    };
     w.change_person_points(ACTOR, Merchant, cost * 100);
     let order = gp::Order::Recruit(person);
     gp::validate(r, w.state(), ACTOR, order).unwrap();
@@ -52,7 +53,7 @@ pub(super) fn activate(pair: &Value, w: &mut WorldMut<'_>, key: &str, cost: i32)
     );
     w.player_mut(ACTOR)
         .unwrap()
-        .unique_districts_mut()
+        .unique_districts
         .insert(hub().index());
     let before = trade::trade_capacity(r, w.state(), ACTOR);
     let unit = recruit(w, key, cost);
@@ -120,7 +121,7 @@ pub(super) fn changes(pair: &Value, w: &mut WorldMut<'_>, origin: CityId, turn: 
         }
         91 => {
             // Two Markets, Foreign Trade and Zhang Qian.
-            w.player_mut(ACTOR).unwrap().set_trade_capacity(2);
+            w.player_mut(ACTOR).unwrap().trade_capacity = 2;
             trade::establish_post(w, ACTOR, w.state().players().get(ACTOR).unwrap().capital);
             egypt(
                 pair,

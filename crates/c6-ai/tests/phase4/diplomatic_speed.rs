@@ -37,7 +37,7 @@ fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
             partners(w);
             let mut p = w.player_mut(A).unwrap();
             p.insert_civic(CivicKind::EarlyEmpire);
-            p.free_luxuries_mut().push((ResourceKind::Jeans, 1));
+            p.free_luxuries.push((ResourceKind::Jeans, 1));
         });
         let terms = Terms {
             give: Payment {
@@ -211,7 +211,7 @@ fn levy_and_government_threshold_scale_while_war_weariness_decays_by_fifty() {
             w.set_war(A, B, true);
             w.change_weariness(A, B, 450);
             let gov = rules.government(c6_core::GovernmentKind::Chiefdom);
-            *w.player_mut(A).unwrap().influence_points_mut() =
+            w.player_mut(A).unwrap().influence_points =
                 (speed.adjust(i32::from(gov.influence_threshold)) - i32::from(gov.influence)) * 100;
         });
         sim.execute(A, Command::Diplomacy(Action::Levy { city_state: C }))
@@ -300,9 +300,10 @@ fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
             w.set_world_era(Era::Modern);
             w.set_turn(period);
             for p in [A, B] {
-                w.player_mut(p).unwrap().set_diplomatic_favor(100);
+                w.player_mut(p).unwrap().diplomatic_favor = 100;
             }
-            w.edit_congress(|c| {
+            {
+                let c = w.congress_mut();
                 c.agenda.push(Issue::Competition(WorldsFair));
                 c.competitions.push(Competition {
                     kind: WorldsFair,
@@ -314,7 +315,7 @@ fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
                         .map(|player| Entrant { player, score: 0 })
                         .collect(),
                 });
-            });
+            };
         });
         let ballot = |support, votes| {
             Command::Vote(Vote {
@@ -345,7 +346,7 @@ fn swedish_favor_on_great_person_creation_scales_once() {
             w.add_city_building(city, c6_core::BuildingKind::Amphitheater);
             let mut p = w.player_mut(A).unwrap();
             p.set_human_difficulty(Some(c6_rules::Difficulty::Prince));
-            p.set_leader(Some(Leader::Kristina));
+            p.leader = Some(Leader::Kristina);
             w.change_person_points(A, GreatPersonClass::Writer, 30000);
             settle_great_people(w, A);
         });

@@ -13,9 +13,9 @@ fn korea(w: &mut WorldMut<'_>, actor: PlayerId, leader: Leader) -> (DistrictKind
     let cannon = r.unit(UnitKind::Crossbowman).upgrade_to.unwrap();
     let unit = l.unit(cannon);
     let mut p = w.player_mut(actor).unwrap();
-    p.set_leader(Some(leader));
-    p.unique_units_mut().insert(unit.index());
-    p.unique_districts_mut().insert(district.index());
+    p.leader = Some(leader);
+    p.unique_units.insert(unit.index());
+    p.unique_districts.insert(district.index());
     (district, unit)
 }
 

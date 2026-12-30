@@ -254,7 +254,7 @@ pub(crate) fn founding(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
         for kind in rows.spend(&mut grants).into_iter().flatten() {
             construction::grant_founding(w, city, kind);
         }
-        w.player_mut(owner).unwrap().set_founding_grants(grants);
+        w.player_mut(owner).unwrap().founding_grants = grants;
     }
     if w.state().players().get(owner).is_some_and(|p| {
         p.kind == PlayerKind::CityState && p.difficulty().is_some_and(|d| d.ancient_minor().1)
@@ -326,7 +326,7 @@ pub(crate) fn previous_research(w: &mut WorldMut<'_>, owner: PlayerId) {
     }
     let mut agenda = false;
     let mut p = w.player_mut(owner).unwrap();
-    p.set_era(era);
+    p.era = era;
     for d in &r.techs {
         if d.era < era {
             p.insert_tech(d.kind);
@@ -338,7 +338,7 @@ pub(crate) fn previous_research(w: &mut WorldMut<'_>, owner: PlayerId) {
             && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
         {
             agenda |= d.grants_random_agenda;
-            p.set_trade_capacity(p.trade_capacity.saturating_add(d.trade_routes));
+            p.trade_capacity = p.trade_capacity.saturating_add(d.trade_routes);
             p.set_governor_titles(p.governor_titles.saturating_add(d.governor_titles));
             p.set_envoys_available(p.envoys_available.saturating_add(u16::from(d.envoy_grant)));
         }

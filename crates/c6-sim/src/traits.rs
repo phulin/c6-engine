@@ -8,17 +8,17 @@ use c6_rules::{ModifierHook, ModifierOp};
 
 pub fn initialize(w: &mut WorldMut<'_>, owner: PlayerId, def: &c6_rules::LeaderDef) {
     let mut p = w.player_mut(owner).unwrap();
-    p.set_leader(Some(def.leader));
+    p.leader = Some(def.leader);
     for &u in &def.unlocks {
         match u {
             Unlock::Unit(k, _) => {
-                p.unique_units_mut().insert(k.index());
+                p.unique_units.insert(k.index());
             }
             Unlock::Building(k, _) => {
-                p.unique_buildings_mut().insert(k.index());
+                p.unique_buildings.insert(k.index());
             }
             Unlock::District(k, _) => {
-                p.unique_districts_mut().insert(k.index());
+                p.unique_districts.insert(k.index());
             }
         }
     }
@@ -277,7 +277,7 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
             (Event::GoldenAge, Grant::GoldenAgeTradeCapacity(n))
             | (Event::NewContinent(..), Grant::ForeignContinentTradeCapacity(n)) => {
                 let mut p = w.player_mut(owner).unwrap();
-                p.set_trade_capacity(p.trade_capacity.saturating_add(n));
+                p.trade_capacity = p.trade_capacity.saturating_add(n);
             }
             (Event::NewContinent(city, plot), Grant::ForeignContinentUnit(class)) => {
                 crate::economy::construction::grant_best_unit(w, city, plot, |u| {
@@ -307,7 +307,7 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
             (Event::Start, Grant::StartTech(k)) => {
                 let mut p = w.player_mut(owner).unwrap();
                 p.insert_tech(k);
-                p.set_district_discounts(None);
+                p.district_discounts = None;
             }
             (Event::Dedication(d), Grant::DedicationBoost(required, era, tech)) => {
                 if d == required && w.state().world_era() == era {
@@ -412,7 +412,7 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
                 match yield_kind {
                     RewardYield::Gold => {
                         if let Some(mut p) = w.player_mut(owner) {
-                            *p.gold_mut() += i64::from(amount);
+                            p.gold += i64::from(amount);
                         }
                     }
                     RewardYield::Culture => {
@@ -423,7 +423,7 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
                     }
                     RewardYield::Faith => {
                         if let Some(mut p) = w.player_mut(owner) {
-                            *p.faith_mut() += i64::from(amount);
+                            p.faith += i64::from(amount);
                         }
                     }
                 }
@@ -435,7 +435,7 @@ fn apply(w: &mut WorldMut<'_>, ctx: EvalContext, event: Event) {
                 } else {
                     n
                 };
-                *w.player_mut(owner).unwrap().faith_mut() += i64::from(n) * 100
+                w.player_mut(owner).unwrap().faith += i64::from(n) * 100
             }
             _ => unreachable!("grant indexed under the wrong hook"),
         }

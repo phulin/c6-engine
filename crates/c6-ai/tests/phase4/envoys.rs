@@ -15,7 +15,7 @@ fn building(key: &str) -> BuildingKind {
 }
 
 fn minor(w: &mut WorldMut<'_>, pid: PlayerId, kind: CityState) {
-    w.player_mut(pid).unwrap().set_city_state(Some(kind));
+    w.player_mut(pid).unwrap().city_state = Some(kind);
     w.set_met(A, pid);
 }
 
@@ -42,7 +42,7 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
             w.edit_city(city, |c| c.add_religion_pressure(religion, 500));
         }
         let mut p = w.player_mut(A).unwrap();
-        p.set_leader(Some(Leader::Tamar));
+        p.leader = Some(Leader::Tamar);
         p.set_envoys_available(3);
         p.active_policies_mut().push(
             rules
@@ -421,9 +421,7 @@ fn envoy_tiers_wait_for_contact_and_resume_after_a_city_state_declares_war() {
     let r = stock_rules();
     scenario(&[Major, Minor], |w| {
         let home = found(w, A, 2);
-        w.player_mut(B)
-            .unwrap()
-            .set_city_state(Some(CityState::Yerevan));
+        w.player_mut(B).unwrap().city_state = Some(CityState::Yerevan);
         for key in ["shrine", "temple", "consulate", "chancery"] {
             w.add_city_building(home, building(key));
         }

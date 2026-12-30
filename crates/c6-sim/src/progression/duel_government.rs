@@ -88,7 +88,7 @@ fn construction_finishes_games_before_opening_income_is_banked() {
     p.set_current_tech(Some(TechKind::Construction));
     p.set_science_overflow(100_000);
     p.set_current_civic(Some(civic));
-    p.civic_progress_mut()[civic.index()] = 6800;
+    p.civic_progress[civic.index()] = 6800;
     p.set_culture_overflow(101);
     let rate = economy::treasury::research_yields(r, w.state(), QIN).culture;
     let (sim, events) = activate_qin(s);
@@ -135,7 +135,7 @@ fn theology_retires_god_king_after_tax_before_faith_and_keeps_swap_history() {
     p.insert_civic(CivicKind::CodeOfLaws);
     p.set_current_civic(Some(theology));
     p.set_culture_overflow(100_000);
-    p.set_last_policy_change(Some(1));
+    p.last_policy_change = Some(1);
     *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::GodKing];
     let (gold, faith, envoys) = (p.gold, p.faith, p.envoys_available);
     let opening = economy::treasury::budget(r, w.state(), QIN, |_, _| {});
@@ -192,9 +192,9 @@ fn a_free_civic_does_not_reset_a_paid_swap_or_its_decay_clock() {
     w.set_turn(30);
     let mut p = w.player_mut(ROME).unwrap();
     p.insert_civic(CivicKind::CodeOfLaws);
-    p.set_policy_unlocked_this_turn(false);
+    p.policy_unlocked_this_turn = false;
     *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning];
-    p.set_last_policy_change(Some(28));
+    p.last_policy_change = Some(28);
     p.set_gold(0);
     let cards = [PolicyKind::Discipline, PolicyKind::GodKing];
     assert!(validate_policies(r, w.state(), ROME, &cards).is_err());
@@ -223,9 +223,7 @@ fn a_free_civic_does_not_reset_a_paid_swap_or_its_decay_clock() {
         )
         .is_err()
     );
-    w.player_mut(ROME)
-        .unwrap()
-        .set_policy_unlocked_this_turn(false);
+    w.player_mut(ROME).unwrap().policy_unlocked_this_turn = false;
     w.set_turn(31);
     assert!(policy_unlock_cost(r, w.state(), ROME) > cost);
 }
@@ -242,9 +240,7 @@ fn returning_twice_to_oligarchy_restores_no_duplicate_legacy() {
     government::unlock_legacy(r, &mut p, 1);
     for turn in [20, 30] {
         w.set_turn(turn);
-        w.player_mut(ROME)
-            .unwrap()
-            .set_policy_unlocked_this_turn(true);
+        w.player_mut(ROME).unwrap().policy_unlocked_this_turn = true;
         can_adopt_government(r, w.state(), ROME, GovernmentKind::Autocracy).unwrap();
         government::adopt(&mut w, ROME, GovernmentKind::Autocracy);
         if turn == 30 {
@@ -290,8 +286,8 @@ fn losing_big_ben_clears_only_economic_slots_and_does_not_unlock_government() {
     let mut p = w.player_mut(QIN).unwrap();
     p.insert_civic(CivicKind::CodeOfLaws);
     p.insert_civic(CivicKind::PoliticalPhilosophy);
-    p.set_policy_unlocked_this_turn(false);
-    p.set_last_policy_change(Some(44));
+    p.policy_unlocked_this_turn = false;
+    p.last_policy_change = Some(44);
     *p.active_policies_mut() = vec![
         PolicyKind::Discipline,
         PolicyKind::UrbanPlanning,
@@ -325,8 +321,8 @@ fn leaving_a_dark_age_keeps_monasticism_through_culture_only() {
     let mut p = w.player_mut(QIN).unwrap();
     p.set_government(GovernmentKind::Autocracy);
     p.set_current_civic(Some(CivicKind::ForeignTrade));
-    p.set_policy_unlocked_this_turn(false);
-    p.set_last_policy_change(Some(60));
+    p.policy_unlocked_this_turn = false;
+    p.last_policy_change = Some(60);
     p.set_culture_overflow(0);
     p.active_policies_mut().push(card);
     let rate = economy::treasury::research_yields(r, w.state(), QIN).culture;

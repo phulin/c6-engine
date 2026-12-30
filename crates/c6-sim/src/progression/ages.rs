@@ -448,7 +448,7 @@ fn record_event(
             world_first,
             era_score: points + bonus,
         };
-        world.player_mut(actor).unwrap().tourism_mut().first_concert = Some(debut);
+        world.player_mut(actor).unwrap().tourism.first_concert = Some(debut);
     }
     if matches!(moment, Moment::Park { .. }) {
         world.edit_age(actor, |p| p.has_created_park = true);
@@ -464,7 +464,7 @@ fn record_event(
             city_name: state.city_at_plot(plot).map(|(_, city)| city.name.clone()),
             era_score: points + bonus,
         };
-        world.edit_great_people(|g| g.moments.push((actor, item)));
+        world.great_people_mut().moments.push((actor, item));
         quests::award(world, actor, crate::state::EraQuest::GreatPerson);
     }
 }

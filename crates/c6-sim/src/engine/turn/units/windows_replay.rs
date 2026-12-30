@@ -172,14 +172,14 @@ fn predict(
             _ => continue,
         };
         let id = world::spawn_unit(&mut w, actor, source, PlotId::new(25), None);
-        w.edit_great_people(|g| {
-            g.past.push(crate::state::great_people::Past {
+        w.great_people_mut()
+            .past
+            .push(crate::state::great_people::Past {
                 person,
                 turn: 1,
                 cost: 0,
                 recipient: Some((actor, id)),
-            })
-        });
+            });
     }
     let terrain = match tile.terrain.trim_end_matches("_HILLS") {
         "TERRAIN_PLAINS" => Terrain::Plains,
@@ -245,7 +245,7 @@ fn predict(
                     Dedication::ExodusOfTheEvangelists
                 };
                 let mut player = w.player_mut(actor).unwrap();
-                let age = player.ages_mut();
+                let age = &mut player.ages;
                 age.age = Age::Golden;
                 age.dedications.insert(dedication as usize);
             }

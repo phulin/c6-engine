@@ -15,7 +15,7 @@ fn cards(w: &mut WorldMut<'_>, keys: &[&str]) {
 fn machu_picchu_uses_the_proposed_district_even_on_an_empty_site() {
     let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().set_leader(Some(Leader::Trajan));
+        w.player_mut(A).unwrap().leader = Some(Leader::Trajan);
         let city = found(w, A, 4);
         let host = found(w, A, 11);
         found(w, B, 18);
@@ -160,9 +160,7 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
             .kind,
     );
     let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A)
-            .unwrap()
-            .set_leader(Some(Leader::QinShiHuang));
+        w.player_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
         let city = found(w, A, 4);
         let home = found(w, A, 11);
         found(w, B, 18);

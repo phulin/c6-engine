@@ -358,8 +358,8 @@ fn civic_agenda_and_its_opinion_need_secret_access() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    w.player_mut(b).unwrap().set_opening_agenda(Some(Devout));
-    w.player_mut(b).unwrap().set_civic_agenda(Some(Sympathizer));
+    w.player_mut(b).unwrap().opening_agenda = Some(Devout);
+    w.player_mut(b).unwrap().civic_agenda = Some(Sympathizer);
     w.set_met(a, b);
     w.edit_age(a, |p| p.age = c6_rules::Age::Heroic);
     w.set_representation(a, b, Representation::Present(DiplomaticMission::Delegation));

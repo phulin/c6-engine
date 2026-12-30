@@ -527,7 +527,7 @@ fn gotm_218_revival_and_gift_record_pressure_even_at_full_loyalty() {
     // Control the sources independently of the observed city balances.
     w.player_mut(indonesia)
         .unwrap()
-        .tourism_mut()
+        .tourism
         .dominant_over
         .insert(revived.index());
     w.player_mut(revived).unwrap().set_governor_titles(2);

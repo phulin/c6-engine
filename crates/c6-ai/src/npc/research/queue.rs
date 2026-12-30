@@ -400,7 +400,7 @@ mod tests {
                 .world_mut(&mut context)
                 .player_mut(me)
                 .unwrap()
-                .set_military_strength_without_gold(strength);
+                .military_strength_without_gold = strength;
             let sim = Simulator::from_snapshot(state);
             let v = PlayerView::from_simulator(&sim, me).unwrap();
             let (research, cities) = Research::forecasts(&v);

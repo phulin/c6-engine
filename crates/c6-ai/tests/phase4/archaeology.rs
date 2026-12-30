@@ -20,18 +20,16 @@ fn site(w: &mut WorldMut<'_>, x: u32, actor: PlayerId, water: bool) {
         w.set_terrain(plot(x), Terrain::Coast, false);
     }
     w.set_resource(plot(x), if water { d.shipwreck } else { d.antiquity });
-    w.edit_archaeology(|a| {
-        a.sites.push(Record {
-            plot: plot(x),
-            actor,
-            opponent: Some((B, Era::Ancient)),
-            source: if water {
-                Source::Shipwreck
-            } else {
-                Source::Battle
-            },
-            era: Era::Medieval,
-        })
+    w.archaeology_mut().sites.push(Record {
+        plot: plot(x),
+        actor,
+        opponent: Some((B, Era::Ancient)),
+        source: if water {
+            Source::Shipwreck
+        } else {
+            Source::Battle
+        },
+        era: Era::Medieval,
     });
 }
 fn setup() -> (Simulator, CityId) {
@@ -410,7 +408,7 @@ fn lost_ship_and_early_clearings_seed_separate_civic_unlocks() {
     w.set_terrain(plot(6), Terrain::Plains, true);
     for (civic, remaining) in [(d.history, 1), (d.heritage, 0)] {
         let def = r.civic(civic);
-        w.player_mut(A).unwrap().civic_progress_mut()[civic.index()] =
+        w.player_mut(A).unwrap().civic_progress[civic.index()] =
             progression::scaled_research_cost(def.cost, def.era, Era::Ancient) - 1;
         assert!(progression::boost_civic(&mut w, A, civic));
         assert_eq!(w.state().archaeology().moments.len(), remaining);
@@ -500,10 +498,10 @@ fn excavation_warning_belongs_to_the_plot_owner_and_breaks_before_attribution() 
     let mut w = state.world_mut(&mut log);
     w.set_met(A, B);
     w.set_met(A, C);
-    w.player_mut(B).unwrap().set_diplomatic_favor(30);
-    w.player_mut(C).unwrap().set_diplomatic_favor(30);
+    w.player_mut(B).unwrap().diplomatic_favor = 30;
+    w.player_mut(C).unwrap().diplomatic_favor = 30;
     w.set_turn(10);
-    w.edit_archaeology(|a| a.sites.retain(|s| s.plot != plot(13)));
+    w.archaeology_mut().sites.retain(|s| s.plot != plot(13));
     w.set_terrain(plot(13), Terrain::Grassland, false);
     site(&mut w, 13, C, false);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);

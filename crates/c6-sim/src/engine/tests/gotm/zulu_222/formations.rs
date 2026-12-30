@@ -286,7 +286,7 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
         u.movement_start = u.movement;
     });
     let mut player = w.player_mut(actor).unwrap();
-    player.set_era(Era::Atomic);
+    player.era = Era::Atomic;
     let known = saved["techs"][0]["known"].as_array().unwrap();
     for (index, before, points) in [(31, 2, 3), (39, 3, 5), (49, 5, 6)] {
         assert!(known.iter().any(|v| num(v) == index));
@@ -495,14 +495,14 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
         .find(|(_, d)| d.key == "tupac_amaru")
         .unwrap()
         .0;
-    w.edit_great_people(|g| {
-        g.past.push(crate::state::great_people::Past {
+    w.great_people_mut()
+        .past
+        .push(crate::state::great_people::Past {
             cost: 855,
             person,
             turn: 199,
             recipient: Some((actor, officer)),
-        })
-    });
+        });
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let s = sim.state();
     for (slot, id, maximum) in [

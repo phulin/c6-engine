@@ -38,13 +38,11 @@ fn gotm_218_jong_credits_nelson_with_an_earlier_admirals_aura() {
                 w.remove_unit(spare);
             }
             let unit = world::spawn_unit(&mut w, a, UnitKind::GreatAdmiral, p(plot), None);
-            w.edit_great_people(|g| {
-                g.past.push(Past {
-                    person,
-                    turn,
-                    cost: 0,
-                    recipient: Some((a, unit)),
-                })
+            w.great_people_mut().past.push(Past {
+                person,
+                turn,
+                cost: 0,
+                recipient: Some((a, unit)),
             });
         }
         let ship = world::spawn_unit(&mut w, a, jong, p(2629), None);
@@ -136,13 +134,11 @@ fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
         Mp::from_whole(4)
     );
     let himerios = individuals().find(|(_, d)| d.key == "himerios").unwrap().0;
-    w.edit_great_people(|g| {
-        g.past.push(Past {
-            person: himerios,
-            turn: 101,
-            cost: 0,
-            recipient: Some((a, admiral)),
-        })
+    w.great_people_mut().past.push(Past {
+        person: himerios,
+        turn: 101,
+        cost: 0,
+        recipient: Some((a, admiral)),
     });
     w.link_escort(ship, admiral);
     assert_eq!(maximum(w.state(), ship), Mp::from_whole(7));

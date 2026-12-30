@@ -47,12 +47,10 @@ fn setup(seed: u64) -> GameState {
 
 fn assign(w: &mut WorldMut<'_>, actor: PlayerId, objective: Quest) {
     w.set_met(actor, M);
-    w.edit_quests(|context| {
-        context.assign(Assignment {
-            actor,
-            minor: M,
-            objective,
-        })
+    w.quests_mut().assign(Assignment {
+        actor,
+        minor: M,
+        objective,
     });
 }
 
@@ -152,7 +150,7 @@ fn quest_draws_and_retention_follow_collection_order_and_survive_reload() {
     assert_eq!(w.state().effective_envoys(A, M), 2);
     assert_eq!(w.state().quest(A, M), None);
     assert_eq!(w.state().quests().previous(A, M), None);
-    w.edit_quests(|q| q.cleanup());
+    w.quests_mut().cleanup();
     assert_eq!(w.state().quests().previous(A, M), Some(q));
     refresh(&mut w);
     assert!(!matches!(
@@ -225,7 +223,7 @@ fn eligible_targets_use_prerequisite_eras_not_current_unlocks() {
     assert!(choices[6].contains(&Quest::Inspiration(CivicKind::Craftsmanship)));
     assert!(choices[7].contains(&Quest::Recruit(GreatPersonClass::Prophet)));
     assert!(!choices[7].contains(&Quest::Recruit(GreatPersonClass::Musician)));
-    w.player_mut(A).unwrap().set_era(Era::Classical);
+    w.player_mut(A).unwrap().era = Era::Classical;
     let choices = pool(w.state());
     assert!(!choices[3].contains(&Quest::TrainUnit(UnitKind::Archer)));
     assert!(choices[4].contains(&Quest::ZoneDistrict(DistrictKind::Campus)));
@@ -263,7 +261,7 @@ fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
     let mut w = s.world_mut(&mut context);
     assign(&mut w, A, Quest::SendTradeRoute);
     assign(&mut w, B, Quest::SendTradeRoute);
-    w.player_mut(A).unwrap().set_trade_capacity(1);
+    w.player_mut(A).unwrap().trade_capacity = 1;
     let trader = spawn_unit(&mut w, A, UnitKind::Trader, HOME, None);
     let dest = home(&w, M);
     crate::visibility::survey_world(&mut w, A);
@@ -350,7 +348,7 @@ fn inbound_trade_does_not_fulfil_or_block_a_send_quest_and_cancellation_restores
             .contains(&Quest::SendTradeRoute)
     };
     for (actor, start, recipient) in [(M, CAPITAL, A), (A, HOME, M)] {
-        w.player_mut(actor).unwrap().set_trade_capacity(1);
+        w.player_mut(actor).unwrap().trade_capacity = 1;
         crate::visibility::survey_world(&mut w, actor);
         let trader = spawn_unit(&mut w, actor, UnitKind::Trader, start, None);
         let route = economy::trade::prepare_route(r, w.state(), actor, trader, home(&w, recipient))
@@ -439,7 +437,7 @@ fn trade_quest_rewards_precede_the_new_routes_currency_eureka() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     assign(&mut w, A, Quest::SendTradeRoute);
-    w.player_mut(A).unwrap().set_trade_capacity(1);
+    w.player_mut(A).unwrap().trade_capacity = 1;
     let trader = spawn_unit(&mut w, A, UnitKind::Trader, HOME, None);
     crate::visibility::survey_world(&mut w, A);
     let route = economy::trade::prepare_route(r, w.state(), A, trader, home(&w, M)).unwrap();
@@ -460,7 +458,7 @@ fn renaissance_train_unit_draw_places_hwacha_before_pike_and_shot() {
         A,
         r.leader(Some(c6_rules::Leader::Seondeok)).unwrap(),
     );
-    w.player_mut(A).unwrap().set_era(Era::Renaissance);
+    w.player_mut(A).unwrap().era = Era::Renaissance;
     let mut options = selection::candidates(r, w.state(), w.state().players().get(A).unwrap(), M);
     let units = &mut options[3];
     selection::order_targets(r, units);

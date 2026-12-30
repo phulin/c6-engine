@@ -26,7 +26,7 @@ fn partners() -> (Simulator, (CityId, CityId)) {
             p.insert_civic(CivicKind::CivilService);
         }
         w.player_mut(A).unwrap().set_gold(10000);
-        w.player_mut(B).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 20;
+        w.player_mut(B).unwrap().strategic_stock[ResourceKind::Iron.index()] = 20;
         (a, b)
     })
 }
@@ -185,18 +185,16 @@ fn declarations_use_both_friends_and_the_alliance_recipient_as_sources() {
     let mut w = s.world_mut(&mut context);
     for (p, source) in [(A, Source::Printing), (B, Source::Mission)] {
         w.set_met(C, p);
-        w.edit_intelligence(|intel| {
-            intel.record(
-                C,
-                p,
-                Contact {
-                    since: 1,
-                    level: 1,
-                    source: Some(source),
-                    citizen: None,
-                },
-            )
-        });
+        w.intelligence_mut().record(
+            C,
+            p,
+            Contact {
+                since: 1,
+                level: 1,
+                source: Some(source),
+                citizen: None,
+            },
+        );
     }
     let mut sim = Simulator::from_snapshot(s);
     for alliance in [None, Some(c6_rules::Alliance::Research)] {

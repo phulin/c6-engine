@@ -140,23 +140,21 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
             ready(w, B, 19);
             w.add_city_building(home, c6_core::BuildingKind::Shrine);
             w.set_met(A, B);
-            w.edit_intelligence(|intel| {
-                intel.record(
-                    B,
-                    A,
-                    Contact {
-                        since: 1,
-                        level: 1,
-                        source: Some(Source::Mission),
-                        citizen: None,
-                    },
-                )
-            });
+            w.intelligence_mut().record(
+                B,
+                A,
+                Contact {
+                    since: 1,
+                    level: 1,
+                    source: Some(Source::Mission),
+                    citizen: None,
+                },
+            );
             let mut p = w.player_mut(A).unwrap();
             p.insert_civic(CivicKind::CodeOfLaws);
             p.insert_civic(CivicKind::PoliticalPhilosophy);
             p.set_government(GovernmentKind::Autocracy);
-            p.set_policy_unlocked_this_turn(true);
+            p.policy_unlocked_this_turn = true;
             *p.active_policies_mut() = vec![PolicyKind::GodKing, PolicyKind::Discipline];
             p.set_gold(50000);
             home
@@ -232,7 +230,7 @@ fn a_new_policy_slot_reopens_the_loadout_and_preserves_existing_cards() {
         let turn = w.state().turn();
         let mut p = w.player_mut(A).unwrap();
         p.insert_civic(CivicKind::CodeOfLaws);
-        p.set_last_policy_change(Some(turn));
+        p.last_policy_change = Some(turn);
         *p.active_policies_mut() = vec![PolicyKind::Discipline, PolicyKind::GodKing];
         let kind = r
             .wonders
@@ -293,7 +291,7 @@ fn the_same_card_survives_removing_military_slots_only_when_assigned_to_wildcard
             p.set_government(GovernmentKind::Autocracy);
             p.insert_civic(CivicKind::CodeOfLaws);
             p.insert_civic(CivicKind::PoliticalPhilosophy);
-            p.set_policy_unlocked_this_turn(true);
+            p.policy_unlocked_this_turn = true;
         });
         sim.execute(A, arrange(vec![placed(slot, 0, PolicyKind::Discipline)]))
             .unwrap();
@@ -442,7 +440,7 @@ fn delayed_plaza_building_unlocks_the_last_government_of_its_tier() {
         p.insert_civic(CivicKind::PoliticalPhilosophy);
         p.insert_civic(higher.prereq_civic.unwrap());
         p.set_government(GovernmentKind::Oligarchy);
-        p.set_policy_unlocked_this_turn(true);
+        p.policy_unlocked_this_turn = true;
         home
     });
     sim.execute(A, govern(higher.kind)).unwrap();
@@ -450,8 +448,8 @@ fn delayed_plaza_building_unlocks_the_last_government_of_its_tier() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(A).unwrap();
-    p.set_policy_unlocked_this_turn(false);
-    p.set_last_policy_change(Some(1));
+    p.policy_unlocked_this_turn = false;
+    p.last_policy_change = Some(1);
     let hall = r
         .buildings
         .iter()
@@ -501,7 +499,8 @@ fn exhausted_great_person_class_releases_exactly_its_own_slot_during_culture() {
     .unwrap();
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
-        .edit_great_people(|g| g.current[c6_rules::GreatPersonClass::Scientist as usize] = None);
+        .great_people_mut()
+        .current[c6_rules::GreatPersonClass::Scientist as usize] = None;
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     assert!(
         !PlayerView::from_simulator(&sim, A)
@@ -611,7 +610,7 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
         ] {
             p.insert_civic(civic);
         }
-        p.set_policy_unlocked_this_turn(true);
+        p.policy_unlocked_this_turn = true;
         p.enact_policy(ilkum.kind);
         p.active_policies_mut().push(ilkum.kind);
         city

@@ -115,9 +115,7 @@ fn gotm_226_ramses_and_sphinx_conditions() {
         .unwrap()
         .insert_civic(CivicKind::Craftsmanship);
     assert!(site(w.state()).is_err());
-    w.player_mut(owner)
-        .unwrap()
-        .set_leader(Some(Leader::Ramses));
+    w.player_mut(owner).unwrap().leader = Some(Leader::Ramses);
     w.set_terrain(plot, Terrain::Snow, false);
     assert!(site(w.state()).is_err());
     w.set_terrain(plot, Terrain::Grassland, true);

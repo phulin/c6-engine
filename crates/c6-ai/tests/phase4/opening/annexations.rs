@@ -149,7 +149,7 @@ fn mother_russia_founds_with_five_extra_tiles_and_only_an_active_lavra_rewards_e
     for pillaged in [None, Some(true), Some(false)] {
         let (mut sim, (city, artist)) = scenario(&[PlayerKind::Major; 2], |w| {
             let leader = Some(Leader::Peter);
-            w.player_mut(A).unwrap().set_leader(leader);
+            w.player_mut(A).unwrap().leader = leader;
             let city = found(w, A, 10);
             assert_eq!(w.state().cities().get(city).unwrap().territory.len(), 12);
             assert_eq!(w.state().cities().get(city).unwrap().plots_acquired, 11);

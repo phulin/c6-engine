@@ -59,14 +59,12 @@ pub(super) fn register(world: &mut WorldMut<'_>, city: CityId, building: Buildin
         return;
     };
     let plot = plant.plot;
-    world.edit_climate(|c| {
-        c.disasters.reactors.push(Reactor {
-            city,
-            building,
-            plot,
-            age: 0,
-            last_accident_turn: None,
-        })
+    world.climate_mut().disasters.reactors.push(Reactor {
+        city,
+        building,
+        plot,
+        age: 0,
+        last_accident_turn: None,
     });
 }
 
@@ -185,7 +183,7 @@ pub(super) fn finish(
                     .iter()
                     .position(|r| r.city == city_id && r.building == building)
                 {
-                    world.edit_climate(|c| c.disasters.reactors[i].age = 0);
+                    world.climate_mut().disasters.reactors[i].age = 0;
                     world.add_city_building(city_id, building);
                 }
             }

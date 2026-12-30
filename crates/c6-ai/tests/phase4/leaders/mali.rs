@@ -10,7 +10,7 @@ fn gotm_226_capital_growth_before_second_founding() {
     // build orders, worker locks and tribal village rewards.
     scenario(&[PlayerKind::Major; 2], |w| {
         let mut p = w.player_mut(A).unwrap();
-        p.set_leader(Some(Leader::MansaMusa));
+        p.leader = Some(Leader::MansaMusa);
         p.set_human_difficulty(Some(Difficulty::Deity));
         let home = plot(6);
         w.set_turn(2);
@@ -54,7 +54,7 @@ fn gotm_226_capital_growth_before_second_founding() {
 fn mine_yield_uses_its_owner_even_for_a_foreign_observer() {
     let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().set_leader(Some(Leader::MansaMusa));
+        w.player_mut(A).unwrap().leader = Some(Leader::MansaMusa);
         let mali = found(w, A, 3);
         let other = found(w, B, 8);
         // Desert hill as at GOTM 226 plot 2887, evaluated without upgrades.
@@ -77,7 +77,7 @@ fn mine_yield_uses_its_owner_even_for_a_foreign_observer() {
 #[test]
 fn border_preview_scores_neutral_mine_before_malis_trait_applies() {
     scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A).unwrap().set_leader(Some(Leader::MansaMusa));
+        w.player_mut(A).unwrap().leader = Some(Leader::MansaMusa);
         let city = found(w, A, 6);
         // Equal distance and improvement discount. A neutral farm's three
         // food beats the mine's two production. Counting the four gold

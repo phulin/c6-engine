@@ -79,9 +79,7 @@ fn canada_bans_surprise_in_both_directions_including_minor_targets() {
     for owner in [A, B] {
         let mut sim = pair(|w| {
             w.set_met(A, C);
-            w.player_mut(owner)
-                .unwrap()
-                .set_leader(Some(Leader::Laurier));
+            w.player_mut(owner).unwrap().leader = Some(Leader::Laurier);
         });
         assert!(!view(&sim).can_declare_war(B));
         assert_eq!(view(&sim).can_declare_war(C), owner != A);
@@ -116,9 +114,9 @@ fn to_arms_needs_golden_or_heroic_and_a_denouncement_but_no_delay() {
     ] {
         let mut sim = pair(|w| {
             let mut p = w.player_mut(A).unwrap();
-            p.ages_mut().age = age;
+            p.ages.age = age;
             if dedication {
-                p.ages_mut().dedications.insert(Dedication::ToArms as usize);
+                p.ages.dedications.insert(Dedication::ToArms as usize);
             }
         });
         assert!(sim.execute(A, war(GoldenAge)).is_err());
@@ -162,7 +160,7 @@ fn territorial_requires_two_own_cities_and_chandragupta_unlocks_early() {
             spawn(w, A, UnitKind::Warrior, 3);
             let mut p = w.player_mut(A).unwrap();
             if leader {
-                p.set_leader(Some(Leader::Chandragupta));
+                p.leader = Some(Leader::Chandragupta);
             }
             p.insert_civic(CivicKind::MilitaryTraining);
         });
@@ -205,7 +203,7 @@ fn era_gap_and_distinct_tier_three_governments_gate_late_wars() {
             w.player_mut(B).unwrap().set_government(gov(other));
             let mut p = w.player_mut(A).unwrap();
             p.set_government(gov("democracy"));
-            p.set_era(era);
+            p.era = era;
             p.insert_civic(CivicKind::Nationalism);
             p.insert_civic(CivicKind::Ideology);
         });
@@ -275,7 +273,7 @@ fn reconquest_and_liberation_distinguish_own_city_from_friends_city() {
                 },
             });
             let mut p = w.player_mut(A).unwrap();
-            p.set_leader(Some(Leader::RobertTheBruce));
+            p.leader = Some(Leader::RobertTheBruce);
             p.insert_civic(CivicKind::DefensiveTactics);
         });
         assert!(!view(&sim).can_denounce(C));
@@ -323,7 +321,7 @@ fn incursion() -> (Simulator, [UnitId; 3]) {
         w.set_active_player(B);
         {
             let mut p = w.player_mut(A).unwrap();
-            p.set_diplomatic_favor(30);
+            p.diplomatic_favor = 30;
             p.insert_civic(CivicKind::DiplomaticService);
             p.insert_civic(CivicKind::EarlyEmpire);
         }

@@ -25,7 +25,8 @@ fn rising(w: &mut WorldMut<'_>, phase: u8) -> CityId {
         p.set_current_tech(Some(c6_core::TechKind::Rocketry));
         p.set_current_civic(Some(r.civics.last().unwrap().kind));
     }
-    w.edit_climate(|climate| {
+    {
+        let climate = w.climate_mut();
         climate.phase = phase;
         climate.map_size = Some(MapSize::Duel);
         climate.account_mut(A).fuels.push(Fuel {
@@ -36,7 +37,7 @@ fn rising(w: &mut WorldMut<'_>, phase: u8) -> CityId {
             },
             turn: Default::default(),
         });
-    });
+    };
     city
 }
 
@@ -66,7 +67,7 @@ fn sea_ice_melts_in_its_scheduled_phase_and_only_unprotected_lowlands_flood() {
             w.set_terrain(plot(x), Terrain::Ocean, false);
             w.set_feature(plot(x), Feature::Ice);
         }
-        w.edit_climate(|c| c.melting_ice.push((plot(6), 1)));
+        w.climate_mut().melting_ice.push((plot(6), 1));
         w.set_route(plot(3), RouteTier::Railroad);
         w.set_improvement(plot(3), ImprovementKind::Farm);
         spawn(w, A, UnitKind::Builder, 3)

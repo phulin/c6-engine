@@ -190,7 +190,7 @@ pub(super) fn spend_minor_purchase(w: &mut WorldMut<'_>, city: CityId, item: Pro
     {
         let owner = p.id;
         let remaining = (p.strategic_amount(resource) - n).max(0);
-        w.player_mut(owner).unwrap().strategic_stock_mut()[resource.index()] = remaining;
+        w.player_mut(owner).unwrap().strategic_stock[resource.index()] = remaining;
         consume(w, owner, resource, n, Usage::Unit);
     }
 }
@@ -221,7 +221,7 @@ pub(super) fn spend(
         if matches!(source, Funding::FirstCredit) {
             player.change_reserved_resource(resource, -amount);
         }
-        let stock = &mut player.strategic_stock_mut()[resource.index()];
+        let stock = &mut player.strategic_stock[resource.index()];
         *stock = (*stock - amount).max(0);
         let usage = if item.unit().is_some() {
             Usage::Unit
@@ -273,7 +273,7 @@ pub(crate) fn trim(w: &mut WorldMut<'_>, actor: PlayerId) {
         return;
     }
     if let Some(mut player) = w.player_mut(actor) {
-        for (amount, reserved) in player.strategic_stock_mut().iter_mut().zip(held) {
+        for (amount, reserved) in player.strategic_stock.iter_mut().zip(held) {
             *amount = (*amount).min(cap + reserved);
         }
     }
@@ -291,7 +291,7 @@ pub fn collect_strategic_resources(world: &mut WorldMut<'_>, actor: PlayerId) {
 pub(crate) fn collect(world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
     let extracted = increment(world, actor);
     if let Some(mut p) = world.player_mut(actor) {
-        record_rates(p.extracted_resources_mut(), &extracted);
+        record_rates(&mut p.extracted_resources, &extracted);
     }
     // XP2 Resources::DoTurnActivate allocates even on a turn with no
     // strategic gains. New cities can still lack their share at tax time.
@@ -370,7 +370,7 @@ fn credit(world: &mut WorldMut<'_>, actor: PlayerId, gains: [i32; 64]) {
     }
     for id in std::iter::once(destination).chain(recipients.iter_ones().map(PlayerId::from_index)) {
         if let Some(mut player) = world.player_mut(id) {
-            for (amount, gain) in player.strategic_stock_mut().iter_mut().zip(gains) {
+            for (amount, gain) in player.strategic_stock.iter_mut().zip(gains) {
                 *amount += gain;
             }
         }

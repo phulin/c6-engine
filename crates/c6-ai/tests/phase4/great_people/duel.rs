@@ -11,7 +11,7 @@ fn republic(w: &mut WorldMut<'_>) -> CityId {
     found(w, B, 15);
     for (actor, leader) in [(A, Leader::Trajan), (B, Leader::QinShiHuang)] {
         let mut p = w.player_mut(actor).unwrap();
-        p.set_leader(Some(leader));
+        p.leader = Some(leader);
         p.set_human_difficulty(Some(Difficulty::Prince));
         p.set_government(GovernmentKind::ClassicalRepublic);
     }
@@ -91,9 +91,7 @@ fn bologna_and_policy_points_follow_city_rates_and_projects_bypass_both() {
         |w| {
             let city = republic(w);
             w.set_met(A, C);
-            w.player_mut(C)
-                .unwrap()
-                .set_city_state(Some(CityState::Bologna));
+            w.player_mut(C).unwrap().city_state = Some(CityState::Bologna);
             w.add_envoys(A, C, 3);
             economy::complete_item(
                 w,
@@ -143,7 +141,7 @@ fn unused_class_converts_last_turn_earnings_including_fraction_and_project() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = republic(w);
         settle_great_people(w, A);
-        w.edit_great_people(|gp| gp.current[SCI] = None);
+        w.great_people_mut().current[SCI] = None;
         let project = r
             .projects
             .iter()
@@ -245,11 +243,9 @@ fn hypatia_respects_construction_bans_but_still_improves_existing_libraries() {
     let (mut sim, city, u) = setup("hypatia", Some(DistrictRole::Campus), |w, _| {
         let other = found(w, A, 9);
         w.add_city_building(other, BuildingKind::Library);
-        w.edit_congress(|c| {
-            c.resolutions.push(Resolution {
-                target: Target::District(DistrictKind::Campus),
-                support: false,
-            })
+        w.congress_mut().resolutions.push(Resolution {
+            target: Target::District(DistrictKind::Campus),
+            support: false,
         });
     });
     let other = sim.state().players().get(A).unwrap().cities[1];

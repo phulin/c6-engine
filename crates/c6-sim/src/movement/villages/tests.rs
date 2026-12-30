@@ -134,7 +134,7 @@ fn category_weight_rounds_once_and_invalid_subtypes_do_not_dilute_draws() {
     let (mut s, id) = setup(UnitKind::Warrior, &[61]);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ACTOR).unwrap().set_trade_capacity(1);
+    w.player_mut(ACTOR).unwrap().trade_capacity = 1;
     for (turn, expected) in [
         (14, [70, 55, 0, 55, 55, 75, 0]),
         (15, [70, 55, 0, 55, 55, 100, 0]),
@@ -171,7 +171,7 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ACTOR).unwrap();
     p.set_human_difficulty(Some(Difficulty::Prince));
-    p.village_history_mut().record(Category::Culture);
+    p.village_history.record(Category::Culture);
     let balance = p.gold;
     // At turn one Culture has 400 weight, followed by Gold, Military,
     // Science and Survivors at 800 each. Gold offers only the small grant.
@@ -271,7 +271,7 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
     let mut p = w.player_mut(ACTOR).unwrap();
     p.insert_tech(TechKind::AnimalHusbandry);
     p.insert_tech(TechKind::BronzeWorking);
-    p.set_trade_capacity(1);
+    p.trade_capacity = 1;
     p.set_current_tech(Some(TechKind::Pottery));
     p.set_science_overflow(43);
     let [capital, near] = p.cities[..] else {
@@ -462,12 +462,12 @@ fn two_boosts_draw_only_once_when_the_earliest_era_has_one_left() {
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Classical);
     let mut p = w.player_mut(ACTOR).unwrap();
-    p.ages_mut()
+    p.ages
         .dedications
         .insert(c6_rules::Dedication::FreeInquiry as usize);
     for d in &r.techs {
         if d.era == Era::Ancient && d.has_boost && d.kind != TechKind::Archery {
-            p.tech_boosts_mut().insert(d.kind.index());
+            p.tech_boosts.insert(d.kind.index());
         }
     }
     let u = *w.state().units().get(id).unwrap();
@@ -496,8 +496,8 @@ fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
     p.insert_tech(TechKind::Machinery);
     p.insert_tech(TechKind::BronzeWorking);
     p.insert_tech(TechKind::AnimalHusbandry);
-    p.strategic_stock_mut()[ResourceKind::Iron.index()] = cap;
-    p.strategic_stock_mut()[ResourceKind::Horses.index()] = cap - 1;
+    p.strategic_stock[ResourceKind::Iron.index()] = cap;
+    p.strategic_stock[ResourceKind::Horses.index()] = cap - 1;
     assert_eq!(pick(w.state()), Some(ResourceKind::Horses));
     apply(
         &mut w,
@@ -637,7 +637,7 @@ fn meteor_uses_best_researched_heavy_cavalry_without_oil_or_village_score() {
         .find(|(_, u)| u.kind == tank.kind)
         .unwrap();
     assert!(w.state().unit_grants(id).ignore_resource_maintenance);
-    w.player_mut(ACTOR).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 2;
+    w.player_mut(ACTOR).unwrap().strategic_stock[ResourceKind::Oil.index()] = 2;
     crate::economy::power::settle(&mut w, ACTOR);
     assert_eq!(
         w.state().players().get(ACTOR).unwrap().strategic_stock[ResourceKind::Oil.index()],
@@ -756,7 +756,7 @@ fn village_reward_precedes_discovery_by_a_later_escort_member() {
     w.edit_unit(warrior, |u| u.hp = 72);
     w.player_mut(ACTOR)
         .unwrap()
-        .village_history_mut()
+        .village_history
         .record(Category::Culture);
     let sea = PlotId::new(HUT.index() as u32 + 3);
     w.set_terrain(sea, Terrain::Coast, false);

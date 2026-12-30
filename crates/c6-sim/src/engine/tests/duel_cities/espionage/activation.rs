@@ -122,7 +122,7 @@ fn amani_establishes_after_research_and_before_luxury_sensitive_production() {
         w.set_met(actor, minor);
         visibility::reveal_capital(&mut w, actor, plot);
         w.add_envoys(actor, minor, 1);
-        *w.player_mut(minor).unwrap().free_luxuries_mut() =
+        w.player_mut(minor).unwrap().free_luxuries =
             vec![(ResourceKind::Jeans, 1), (ResourceKind::Toys, 1)];
         w.player_mut(actor).unwrap().set_governor_titles(1);
         w.player_mut(actor).unwrap().set_current_tech(None);
@@ -631,7 +631,8 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     });
     let mut event = Occurrence::new(w.state().turn(), Source::Hurricane, Severity::Extreme, plot);
     event.end_turn += 3;
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         let history = c.disasters.history.len();
         c.disasters.history.push(event);
         c.disasters.storms.push(Storm {
@@ -641,7 +642,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
             affected: vec![],
             name: None,
         });
-    });
+    };
     let (sim, events) = activate(state, ROME);
     let state = sim.state();
     let report = events

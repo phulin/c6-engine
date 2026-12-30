@@ -168,7 +168,7 @@ fn elite_guard_and_tower_pay_the_rebuilt_city_road_only_if_the_attack_succeeds()
     let center = w.state().cities().get(city).unwrap().plot;
     w.set_active_player(ROME);
     w.begin_war(ROME, CHINA, WarCause::Formal);
-    w.player_mut(ROME).unwrap().set_era(Era::Modern);
+    w.player_mut(ROME).unwrap().era = Era::Modern;
     w.set_route(ring[3], RouteTier::Modern);
     assert_eq!(w.state().board().route_tier(center), RouteTier::Ancient);
     economy::create_building(&mut w, city, BuildingKind::AncientWalls);

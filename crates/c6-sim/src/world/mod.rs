@@ -260,9 +260,7 @@ pub(crate) fn generate_seats(
     crate::progression::research::initialize(&mut world);
     world.initialize_first_impressions(usize::from(cfg.major_players) + roster.len());
 
-    world.edit_climate(|c| {
-        c.map_size = stock.map(|(size, _)| size);
-    });
+    world.climate_mut().map_size = stock.map(|(size, _)| size);
     let plot_count = world.state().board().plot_count();
     let w = width as i32;
     let h = height as i32;
@@ -537,7 +535,7 @@ pub(crate) fn populate_recording(
     assert_eq!(starts.len(), cfg.major_players as usize + roster.len());
     crate::progression::research::initialize(&mut world);
     world.initialize_first_impressions(starts.len());
-    world.edit_climate(|c| c.map_size = cfg.profile.stock_selection().map(|(size, _)| size));
+    world.climate_mut().map_size = cfg.profile.stock_selection().map(|(size, _)| size);
     world.recompute_fresh_water();
     coast::mark_lowlands(&mut world);
     populate(&mut world, cfg, setup, &roster, starts);

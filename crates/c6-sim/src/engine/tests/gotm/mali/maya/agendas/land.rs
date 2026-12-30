@@ -52,18 +52,10 @@ fn gotm_226_maat_and_environmentalist() {
         w.set_met(id, m);
     }
     w.set_turn(243);
-    w.player_mut(egypt)
-        .unwrap()
-        .set_leader(Some(Leader::Ramses));
-    w.player_mut(egypt)
-        .unwrap()
-        .set_opening_agenda(Some(StandingArmy));
-    w.player_mut(egypt)
-        .unwrap()
-        .set_civic_agenda(Some(Sycophant));
-    w.player_mut(six)
-        .unwrap()
-        .set_civic_agenda(Some(Environmentalist));
+    w.player_mut(egypt).unwrap().leader = Some(Leader::Ramses);
+    w.player_mut(egypt).unwrap().opening_agenda = Some(StandingArmy);
+    w.player_mut(egypt).unwrap().civic_agenda = Some(Sycophant);
+    w.player_mut(six).unwrap().civic_agenda = Some(Environmentalist);
 
     for q in woods {
         w.plant_forest(q);
@@ -104,9 +96,7 @@ fn land_use_counts_after_contact_and_samples_only_on_attachment_and_owner_starts
     w.chop_feature(q);
     w.set_met(b, m);
     w.plant_forest(q);
-    w.player_mut(b)
-        .unwrap()
-        .set_opening_agenda(Some(Exploitative));
+    w.player_mut(b).unwrap().opening_agenda = Some(Exploitative);
     for _ in 0..8 {
         w.chop_feature(q);
         w.plant_forest(q);
@@ -125,9 +115,7 @@ fn land_use_counts_after_contact_and_samples_only_on_attachment_and_owner_starts
     assert_eq!(scores(w.state()), [0, 0]);
     w.set_turn(31);
     start(&mut w, b);
-    w.player_mut(a)
-        .unwrap()
-        .set_pending_civic_agenda(Some(Environmentalist));
+    w.player_mut(a).unwrap().pending_civic_agenda = Some(Environmentalist);
     crate::progression::grant_civic(&mut w, a, c6_core::CivicKind::Nationalism);
     assert_eq!(scores(w.state()), [-6, 10]);
     for _ in 0..10 {

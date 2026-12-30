@@ -12,10 +12,11 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Modern);
-    w.edit_archaeology(|a| {
+    {
+        let a = w.archaeology_mut();
         a.land_generated = true;
         a.sea_generated = true;
-    });
+    };
     let barb = PlayerId::new(21);
     let tech = |key: &str| {
         let name = key.strip_prefix("TECH_").unwrap().to_ascii_lowercase();
@@ -226,7 +227,7 @@ fn gotm_227_nonmajor_research_and_unused_envoys() {
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(free).unwrap();
     p.clear_research_reports();
-    p.set_era(Era::Industrial);
+    p.era = Era::Industrial;
     p.set_current_tech(Some(rigging));
     p.set_civic_queue(&[naval, naval]);
     p.set_science_overflow_precise(i64::from(num(&row["tech_overflow_q8"])) * TICK);

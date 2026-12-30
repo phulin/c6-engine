@@ -520,8 +520,8 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
             }
             w.add_city_building(home, plant);
             let mut p = w.player_mut(A).unwrap();
-            p.strategic_stock_mut()[ResourceKind::Oil.index()] = 1;
-            p.strategic_stock_mut()[fuel.index()] += 1;
+            p.strategic_stock[ResourceKind::Oil.index()] = 1;
+            p.strategic_stock[fuel.index()] += 1;
             (home, near, far, spawn(w, A, UnitKind::Infantry, 2))
         });
         let mut state = sim.snapshot();
@@ -565,8 +565,8 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
             .map(|x| spawn(w, A, UnitKind::Infantry, x))
             .collect::<Vec<_>>();
         let minor = spawn(w, B, UnitKind::Infantry, 15);
-        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 4;
-        w.player_mut(B).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 1;
+        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Oil.index()] = 4;
+        w.player_mut(B).unwrap().strategic_stock[ResourceKind::Oil.index()] = 1;
         (army, minor)
     });
     let mut s = sim.snapshot();
@@ -588,7 +588,7 @@ fn fuel_penalties_use_whole_percent_then_q8_and_only_charge_serving_major_units(
     }
     let fresh = spawn(&mut w, A, UnitKind::Infantry, 6);
     assert_eq!(w.state().units().get(fresh).unwrap().fuel_penalty, 0);
-    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 6;
+    w.player_mut(A).unwrap().strategic_stock[ResourceKind::Oil.index()] = 6;
     economy::power::settle(&mut w, A);
     assert!(
         army.iter()
@@ -691,10 +691,7 @@ fn production_candidates_match_validation_including_unlocked_uniques() {
     for unlocked in [false, true] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             if unlocked {
-                w.player_mut(A)
-                    .unwrap()
-                    .unique_units_mut()
-                    .insert(unique.index());
+                w.player_mut(A).unwrap().unique_units.insert(unique.index());
             }
             found(w, A, 2)
         });
@@ -763,9 +760,9 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
         spawn(w, B, UnitKind::Settler, 20);
         w.set_world_era(Era::Classical);
         let mut p = w.player_mut(A).unwrap();
-        p.ages_mut().age = Age::Dark;
+        p.ages.age = Age::Dark;
         p.set_government(gov("monarchy"));
-        p.set_influence_points(14_500);
+        p.influence_points = 14_500;
         p.insert_civic(CivicKind::PoliticalPhilosophy);
         p.insert_civic(civic("suffrage"));
         *p.active_policies_mut() = vec![leader, monasticism];
@@ -831,7 +828,7 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
         let home = found(w, A, 2);
         found(w, B, 20);
         let mut p = w.player_mut(A).unwrap();
-        p.set_policy_unlocked_this_turn(true);
+        p.policy_unlocked_this_turn = true;
         p.insert_civic(CivicKind::PoliticalPhilosophy);
         p.set_government(GovernmentKind::Oligarchy);
         let plaza = r

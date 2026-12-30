@@ -73,13 +73,11 @@ fn gotm_218_opening_person_actions() {
             None,
         );
         w.edit_unit(unit, |u| u.charges = d.action_charges);
-        w.edit_great_people(|g| {
-            g.past.push(Past {
-                person,
-                turn,
-                cost: 545,
-                recipient: Some((a, unit)),
-            })
+        w.great_people_mut().past.push(Past {
+            person,
+            turn,
+            cost: 545,
+            recipient: Some((a, unit)),
         });
         let rt = SimRuntime::rebuild(w.state());
         let plan = progression::great_people::actions::prepare(
@@ -180,13 +178,11 @@ fn gotm_218_opening_admiral_retirements() {
     let (person, d) = admiral("gaius_duilius");
     let unit = world::spawn_unit(&mut w, a, UnitKind::GreatAdmiral, p(2045), None);
     w.edit_unit(unit, |u| u.charges = d.action_charges);
-    w.edit_great_people(|g| {
-        g.past.push(Past {
-            person,
-            turn: 78,
-            cost: 60,
-            recipient: Some((a, unit)),
-        })
+    w.great_people_mut().past.push(Past {
+        person,
+        turn: 78,
+        cost: 60,
+        recipient: Some((a, unit)),
     });
     let jong = r
         .units

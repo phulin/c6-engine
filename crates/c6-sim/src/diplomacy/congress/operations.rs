@@ -116,20 +116,22 @@ pub(crate) fn apply(w: &mut WorldMut<'_>, id: PlayerId, op: Operation) {
     let in_session = !w.state().congress().agenda.is_empty();
     match op {
         Operation::Propose(key) => emergency::submit(w, id, key),
-        Operation::Desire(value) => w.edit_congress(|c| c.delegate_mut(id).wants_meeting = value),
-        Operation::Consider => w.edit_congress(|c| c.delegate_mut(id).considered = Some(turn)),
-        Operation::Submit => w.edit_congress(|c| {
+        Operation::Desire(value) => w.congress_mut().delegate_mut(id).wants_meeting = value,
+        Operation::Consider => w.congress_mut().delegate_mut(id).considered = Some(turn),
+        Operation::Submit => {
+            let c = w.congress_mut();
             let d = c.delegate_mut(id);
             d.completed = Some(turn);
             d.submitted = in_session;
-        }),
-        Operation::Select(choice) => w.edit_congress(|c| {
+        }
+        Operation::Select(choice) => {
+            let c = w.congress_mut();
             let votes = c.ballot(id, choice.target.issue()).map_or(0, |v| v.votes);
             c.set_ballot(id, Vote { choice, votes });
-        }),
+        }
         Operation::Cast(vote, cost) => {
             w.player_mut(id).unwrap().change_diplomatic_favor(-cost);
-            w.edit_congress(|c| c.set_ballot(id, vote));
+            w.congress_mut().set_ballot(id, vote);
         }
     }
 }

@@ -212,9 +212,7 @@ fn eleanor_can_receive_two_rebellions_directly_in_city_order() {
         |w| {
             found(w, A, 21);
             let cities = [found(w, B, 6), found(w, B, 14)];
-            w.player_mut(C)
-                .unwrap()
-                .set_leader(Some(c6_rules::Leader::EleanorFrance));
+            w.player_mut(C).unwrap().leader = Some(c6_rules::Leader::EleanorFrance);
             let rival = found(w, C, 10);
             w.edit_city(rival, |c| c.population = 30);
             w.set_met(B, C);
@@ -282,9 +280,7 @@ fn dido_only_protects_founded_coastal_cities_on_the_home_continent() {
         (1, true, B, false),
     ] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
-            w.player_mut(A)
-                .unwrap()
-                .set_leader(Some(c6_rules::Leader::Dido));
+            w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Dido);
             w.set_continent(plot(2), 1);
             w.set_continent(plot(10), continent);
             if coastal {
@@ -339,9 +335,7 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.player_mut(A)
-            .unwrap()
-            .set_religion(Some(c6_core::ReligionId::new(0)));
+        w.player_mut(A).unwrap().religion = Some(c6_core::ReligionId::new(0));
         city
     });
     let mut state = sim.snapshot();

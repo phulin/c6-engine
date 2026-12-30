@@ -88,9 +88,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
         w.add_city_building(home, BuildingKind::Shrine);
         w.add_city_building(home, BuildingKind::Temple);
         w.player_mut(A).unwrap().set_faith(100_000);
-        w.player_mut(A)
-            .unwrap()
-            .set_pantheon(Some(BeliefId::GodOfCraftsmen));
+        w.player_mut(A).unwrap().pantheon = Some(BeliefId::GodOfCraftsmen);
         (home, spawn(w, A, UnitKind::GreatProphet, 3))
     });
     let before = economy::city_yields(r, sim.state(), home);

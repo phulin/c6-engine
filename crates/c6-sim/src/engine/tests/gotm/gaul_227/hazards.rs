@@ -99,7 +99,8 @@ fn gotm_227_final_hazard_pool_and_world_history() {
         11
     );
     w.set_turn(221);
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         c.disasters.history = history;
         for river in &mut c.disasters.rivers {
             river.named = true;
@@ -115,7 +116,7 @@ fn gotm_227_final_hazard_pool_and_world_history() {
             c.account_mut(PlayerId::new(seat)).current =
                 num(&d["previous_footprints"][seat as usize]) as i32;
         }
-    });
+    };
     w.resume_xp2_climate();
     // Sample without changing the restored activity or adding another event.
     *w.gameplay_rng() = StockRng::from_seed(33);
@@ -200,7 +201,7 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
         String::new(),
     );
     w.discover_hazards(cone);
-    w.edit_climate(|c| c.disasters.volcanoes[index].active_since = Some(num(&site["active"])));
+    w.climate_mut().disasters.volcanoes[index].active_since = Some(num(&site["active"]));
     w.set_resource(PlotId::new(3085), c6_core::ResourceKind::Iron);
     let stone = r.resources.iter().find(|k| k.key == "stone").unwrap().kind;
     w.set_resource(PlotId::new(3252), stone);
@@ -225,7 +226,7 @@ fn gotm_227_hampatu_mines_and_eruption_notices() {
         }
         if e.turn == 218 {
             w.edit_city(city, |c| c.population = 18);
-            w.edit_climate(|c| c.phase = 3);
+            w.climate_mut().phase = 3;
             for q in [3169, 3085, 3253, 3252] {
                 w.set_improvement(PlotId::new(q), ImprovementKind::Mine);
                 w.set_improvement_pillaged(PlotId::new(q), false);

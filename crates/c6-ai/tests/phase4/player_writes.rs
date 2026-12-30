@@ -62,8 +62,8 @@ fn typed_player_writes_emit_once_per_research_or_policy_batch_and_skip_repeated_
         p.insert_government_legacy(GovernmentKind::Chiefdom);
         p.active_policies_mut()
             .push(c6_core::PolicyKind::Discipline);
-        p.arsenal_mut().weapons[0] = 1;
-        p.ages_mut().era_score = 7;
+        p.arsenal.weapons[0] = 1;
+        p.ages.era_score = 7;
     }
     {
         let mut w = s.world_mut(&mut context);

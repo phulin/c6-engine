@@ -208,7 +208,7 @@ fn first_contacts_quests_influence_and_city_bonuses() {
     w.add_city_building(city, BuildingKind::Library);
     let mut p = w.player_mut(QIN).unwrap();
     p.set_gold(300_000);
-    *p.influence_points_mut() = 9_950;
+    p.influence_points = 9_950;
     drop(p);
     let mut sim = restore(&s);
     let person = s.great_people().offer(Scientist).unwrap().person;

@@ -46,7 +46,7 @@ fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
     {
         let mut w = s.world_mut(&mut context);
         w.set_turn(10);
-        w.edit_climate(|c| c.phase = 7);
+        w.climate_mut().phase = 7;
         w.set_feature(center, Feature::Rainforest);
         w.set_feature(next, Feature::Rainforest);
         w.set_feature(woods, Feature::Woods);
@@ -122,7 +122,8 @@ fn xp2_climate_resume_uses_next_turn_and_preserves_player_fuel() {
     let mut w = state.world_mut(&mut context);
     let actor = c6_core::PlayerId::new(0);
     w.set_turn(20);
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         c.route_emissions = 3280;
         c.project_emissions = 768;
         let a = c.account_mut(actor);
@@ -136,7 +137,7 @@ fn xp2_climate_resume_uses_next_turn_and_preserves_player_fuel() {
             c.disasters.history.push(e);
         }
         c.disasters.active_fires = vec![0, 1, 2];
-    });
+    };
     w.set_feature(PlotId::new(12), Feature::Woods);
     let prior = w.state().climate().accounts.clone();
     let rng = *w.gameplay_rng();

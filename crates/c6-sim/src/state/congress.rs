@@ -362,7 +362,8 @@ impl crate::state::WorldMut<'_> {
         {
             return;
         }
-        self.edit_congress(|c| {
+        {
+            let c = self.congress_mut();
             let entry = c
                 .competitions
                 .iter_mut()
@@ -373,6 +374,6 @@ impl crate::state::WorldMut<'_> {
                 .find(|e| e.player == actor)
                 .unwrap();
             entry.score = entry.score.saturating_add(points);
-        });
+        };
     }
 }

@@ -24,7 +24,7 @@ fn setup(sender: PlayerId, humans: &[PlayerId]) -> Simulator {
         let mut p = w.player_mut(a).unwrap();
         p.set_human_difficulty(humans.contains(&a).then_some(Difficulty::Prince));
         p.set_gold(10000);
-        p.set_diplomatic_favor(60);
+        p.diplomatic_favor = 60;
         for kind in [Settlement, Conversion] {
             w.set_promise(
                 a,

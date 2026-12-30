@@ -118,7 +118,7 @@ fn gotm_228_railroad_endpoints() {
     let mut p = w.player_mut(actor).unwrap();
     p.insert_tech(c6_core::TechKind::SteamPower);
     for k in [ResourceKind::Iron, ResourceKind::Coal] {
-        p.strategic_stock_mut()[k.index()] = 1;
+        p.strategic_stock[k.index()] = 1;
     }
     let engineer = spawn_unit(&mut w, actor, UnitKind::MilitaryEngineer, plot, None);
     let before = w.state().players().get(actor).unwrap().ages.era_score;

@@ -14,7 +14,7 @@ fn iron(amount: i32) -> (Simulator, (CityId, CityId, UnitId)) {
         let unit = spawn(w, A, UnitKind::Warrior, 3);
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(TechKind::IronWorking);
-        p.strategic_stock_mut()[ResourceKind::Iron.index()] = amount;
+        p.strategic_stock[ResourceKind::Iron.index()] = amount;
         p.set_gold(100_000);
         (city, other, unit)
     })
@@ -165,7 +165,7 @@ fn reserved_uranium_survives_upkeep_and_plant_dispatch_then_pays_for_device() {
             if let Some(t) = def.prereq_tech {
                 p.insert_tech(t);
             }
-            p.strategic_stock_mut()[ResourceKind::Uranium.index()] = d.cost() + 1;
+            p.strategic_stock[ResourceKind::Uranium.index()] = d.cost() + 1;
         });
         set(&mut sim, city, item);
         let mut s = sim.snapshot();
@@ -211,8 +211,8 @@ fn space_race(stage: u8) -> (Simulator, (CityId, CityId)) {
             );
         }
         let mut p = w.player_mut(A).unwrap();
-        p.space_mut().space_stage = stage;
-        p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 30;
+        p.space.space_stage = stage;
+        p.strategic_stock[ResourceKind::Aluminum.index()] = 30;
         for k in [
             ProjectKind::EarthSatellite,
             ProjectKind::LagrangeLaser,
@@ -294,7 +294,7 @@ fn stockpile_limit_trims_only_free_stock_at_end_of_activation() {
         p.set_current_civic(Some(c6_core::CivicKind::CodeOfLaws));
         p.insert_tech(TechKind::IronWorking);
         p.insert_tech(TechKind::BronzeWorking);
-        p.strategic_stock_mut()[ResourceKind::Iron.index()] = 80;
+        p.strategic_stock[ResourceKind::Iron.index()] = 80;
         economy::collect_strategic_resources(w, A);
     });
     assert_eq!(balance(&sim, ResourceKind::Iron), (82, 82));
@@ -317,7 +317,7 @@ fn military_and_english_port_buildings_add_ten_capacity_each_while_operating() {
     let r = stock_rules();
     for leader in [None, Some(Leader::Victoria), Some(Leader::EleanorEngland)] {
         let (sim, _) = setup(|w, city| {
-            w.player_mut(A).unwrap().set_leader(leader);
+            w.player_mut(A).unwrap().leader = leader;
             for key in [
                 "stable",
                 "armory",
@@ -386,7 +386,7 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
             w.set_improvement_pillaged(plot(1), true);
             w.edit_district(district, |d| d.pillaged = false);
             let mut p = w.player_mut(A).unwrap();
-            p.set_leader(Some(c6_rules::Leader::Victoria));
+            p.leader = Some(c6_rules::Leader::Victoria);
             for key in ["equestrian_orders", "drill_manuals", "resource_management"] {
                 p.active_policies_mut()
                     .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
@@ -417,7 +417,7 @@ fn upgrade_requires_iron_for_each_member_of_the_formation() {
         s.world_mut(&mut context)
             .player_mut(A)
             .unwrap()
-            .strategic_stock_mut()[ResourceKind::Iron.index()] -= 1;
+            .strategic_stock[ResourceKind::Iron.index()] -= 1;
         assert!(economy::actions::prepare_upgrade(r, &s, A, warrior).is_err());
     }
 }
@@ -444,13 +444,13 @@ fn keshig_requires_mongolian_unlock_stirrups_and_ten_horses_then_reserves_at_the
         let (mut sim, city) = setup(|w, _| {
             let mut p = w.player_mut(A).unwrap();
             if own {
-                p.set_leader(Some(c6_rules::Leader::GenghisKhan));
-                p.unique_units_mut().insert(k.index());
+                p.leader = Some(c6_rules::Leader::GenghisKhan);
+                p.unique_units.insert(k.index());
             }
             if tech {
                 p.insert_tech(TechKind::Stirrups);
             }
-            p.strategic_stock_mut()[ResourceKind::Horses.index()] = horses;
+            p.strategic_stock[ResourceKind::Horses.index()] = horses;
             p.set_gold(100_000);
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();

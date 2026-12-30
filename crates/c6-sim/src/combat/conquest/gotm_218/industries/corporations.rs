@@ -17,14 +17,14 @@ fn merchant(w: &mut WorldMut<'_>, plot: PlotId, key: &str, turn: u32) -> UnitId 
         plot,
         None,
     );
-    w.edit_great_people(|g| {
-        g.past.push(crate::state::great_people::Past {
+    w.great_people_mut()
+        .past
+        .push(crate::state::great_people::Past {
             person,
             turn,
             cost: 120,
             recipient: Some((owner, unit)),
-        })
-    });
+        });
     w.edit_unit(unit, |u| {
         u.charges = person.definition().unwrap().action_charges
     });

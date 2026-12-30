@@ -128,7 +128,7 @@ pub(super) fn library(record: &Value, w: &mut WorldMut<'_>, city: CityId) {
             // Supply two more luxuries to test Ecstatic yields through growth.
             w.player_mut(actor)
                 .unwrap()
-                .free_luxuries_mut()
+                .free_luxuries
                 .extend([(ResourceKind::Wine, 1), (ResourceKind::Diamonds, 1)]);
             economy::reconcile_luxury_amenities(w);
         }

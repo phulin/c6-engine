@@ -60,7 +60,7 @@ fn gotm_222_barbarian_battle_eras() {
                 .find(|d| d.era as u32 == data(1306798379))
                 .unwrap()
                 .era;
-            w.player_mut(actor).unwrap().set_era(era);
+            w.player_mut(actor).unwrap().era = era;
             archaeology::battle(&mut w, actor, barb, plot, water);
             let record = w.state().archaeology().moments.last().unwrap();
             assert_eq!(record.source == Source::Shipwreck, water);

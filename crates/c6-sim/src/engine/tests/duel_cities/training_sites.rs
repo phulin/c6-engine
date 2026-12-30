@@ -216,7 +216,7 @@ fn mandatory_aerodrome_is_checked_again_at_completion_and_only_intact_buildings_
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
     p.insert_tech(r.unit(UnitKind::Fighter).prereq_tech.unwrap());
-    p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 10;
+    p.strategic_stock[ResourceKind::Aluminum.index()] = 10;
     let building = |t| {
         r.buildings
             .iter()
@@ -375,9 +375,9 @@ fn scythia_trains_two_light_cavalry_for_one_payment() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut p = w.player_mut(ROME).unwrap();
-    p.set_leader(Some(Leader::Tomyris));
+    p.leader = Some(Leader::Tomyris);
     p.insert_tech(TechKind::HorsebackRiding);
-    p.strategic_stock_mut()[ResourceKind::Horses.index()] = 20;
+    p.strategic_stock[ResourceKind::Horses.index()] = 20;
     assert_eq!(copies(&s), [2, 2, 1, 1, 1]);
     let mut sim = checkpoint(s);
     sim.execute(ROME, train(city, UnitKind::Horseman)).unwrap();
@@ -484,7 +484,7 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     p.insert_tech(hangar.prereq_tech.unwrap());
     p.insert_tech(airport.prereq_tech.unwrap());
     p.set_gold(2_000_000);
-    p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 12;
+    p.strategic_stock[ResourceKind::Aluminum.index()] = 12;
     let capacity = |s: &GameState| combat::air::aerodrome_capacity(r, s, city).unwrap();
     let mut sim = checkpoint(s);
     for used in 0..2 {
@@ -514,7 +514,7 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     let mut w = s.world_mut(&mut context);
     w.pillage_building(city, airport.kind);
     assert_eq!(capacity(w.state()), (4, 4));
-    w.edit_great_people(|gp| gp.extra_air_slot = Some(field));
+    w.great_people_mut().extra_air_slot = Some(field);
     let mut sim = checkpoint(s);
     assert_eq!(capacity(sim.state()), (4, 5));
     sim.execute(ROME, buy(city, UnitKind::Fighter)).unwrap();

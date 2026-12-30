@@ -80,7 +80,8 @@ pub(crate) fn captured(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {
         .iter()
         .any(|e| e.objective == Some(plot))
     {
-        w.edit_congress(|c| {
+        {
+            let c = w.congress_mut();
             for e in &mut c.emergencies {
                 if e.stage == Stage::Active
                     && e.key.target == previous
@@ -90,7 +91,7 @@ pub(crate) fn captured(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {
                     e.success = true
                 }
             }
-        });
+        };
     }
     if military {
         qualify(
@@ -135,13 +136,14 @@ pub(crate) fn liberated(w: &mut WorldMut<'_>, plot: PlotId) {
         e.stage == Stage::Active && e.key.kind == Kind::CityState && e.objective == Some(plot)
     };
     if w.state().congress().emergencies.iter().any(matches) {
-        w.edit_congress(|c| {
+        {
+            let c = w.congress_mut();
             for e in &mut c.emergencies {
                 if matches(e) {
                     e.success = true;
                 }
             }
-        })
+        }
     }
 }
 
@@ -174,10 +176,11 @@ pub(crate) fn conversion(w: &mut WorldMut<'_>, id: CityId, before: Option<Religi
     });
     let Some(new) = c.majority_religion() else {
         if let Some(religion) = before {
-            w.edit_congress(|c| {
+            {
+                let c = w.congress_mut();
                 c.last_holy_majorities.retain(|x| x.0 != plot);
                 c.last_holy_majorities.push((plot, religion))
-            })
+            }
         }
         return;
     };
@@ -312,7 +315,8 @@ pub(crate) fn combat(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
     {
         return;
     }
-    w.edit_congress(|c| {
+    {
+        let c = w.congress_mut();
         for e in &mut c.emergencies {
             if e.key.target == target
                 && e.key.kind.armed()
@@ -322,7 +326,7 @@ pub(crate) fn combat(w: &mut WorldMut<'_>, actor: PlayerId, target: PlayerId) {
                 p.score = p.score.saturating_add(5)
             }
         }
-    })
+    }
 }
 
 pub(super) fn reward(
@@ -369,12 +373,10 @@ pub(super) fn reward(
     } else {
         record(w, key.target, Moment::EmergencyTarget);
     }
-    w.edit_congress(|c| {
-        c.emergency_rewards.push(EmergencyReward {
-            key,
-            members,
-            success,
-        })
+    w.congress_mut().emergency_rewards.push(EmergencyReward {
+        key,
+        members,
+        success,
     });
 }
 

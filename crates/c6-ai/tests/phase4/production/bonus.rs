@@ -204,9 +204,9 @@ fn resource_sites_distinguish_features_lakes_shores_starts_and_wonder_exclusions
         assert!(can(w, resource("turtles")));
         assert!(can(w, ResourceKind::Fish));
         assert!(!can(w, resource("crabs")));
-        w.player_mut(A).unwrap().set_start_plot(Some(p));
+        w.player_mut(A).unwrap().start_plot = Some(p);
         assert!(!can(w, ResourceKind::Fish));
-        w.player_mut(A).unwrap().set_start_plot(Option::None);
+        w.player_mut(A).unwrap().start_plot = Option::None;
         w.set_resource(p, ResourceKind::Fish);
         assert!(!can(w, resource("turtles")));
         w.set_resource(p, ResourceKind::NONE);

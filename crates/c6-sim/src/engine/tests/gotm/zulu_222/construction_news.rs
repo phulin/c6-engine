@@ -36,18 +36,16 @@ fn gotm_222_capital_construction_news() {
         String::new(),
     );
     // Start the private archive. No observer needs access to these events.
-    w.edit_intelligence(|intel| {
-        intel.record(
-            PlayerId::new(1),
-            actor,
-            Contact {
-                since: 1,
-                level: 0,
-                source: None,
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        PlayerId::new(1),
+        actor,
+        Contact {
+            since: 1,
+            level: 0,
+            source: None,
+            citizen: None,
+        },
+    );
     for n in [1651, 1653, 1654] {
         let plot = PlotId::new(n);
         if w.state().board().city_owner(plot) != Some(city) {
@@ -74,7 +72,7 @@ fn gotm_222_capital_construction_news() {
                     plot: PlotId::new(1651),
                 },
             ),
-            50 => w.player_mut(actor).unwrap().set_era(Era::Classical),
+            50 => w.player_mut(actor).unwrap().era = Era::Classical,
             71 => finish(
                 &mut w,
                 ProductionItem::District {
@@ -83,7 +81,7 @@ fn gotm_222_capital_construction_news() {
                 },
             ),
             77 => finish(&mut w, ProductionItem::Building(BuildingKind::Library)),
-            78 => w.player_mut(actor).unwrap().set_era(Era::Medieval),
+            78 => w.player_mut(actor).unwrap().era = Era::Medieval,
             87 | 91 => {
                 // Supply training as one source of each recorded creation.
                 w.edit_city(city, |c| c.population = 7);

@@ -33,7 +33,7 @@ impl WorldMut<'_> {
             return Err("missing ordinary volcano");
         }
         ordered.extend(remaining);
-        self.edit_climate(|c| c.disasters.volcanoes = ordered);
+        self.climate_mut().disasters.volcanoes = ordered;
         Ok(())
     }
 
@@ -44,8 +44,8 @@ impl WorldMut<'_> {
     pub fn resume_xp2_climate(&mut self) {
         use c6_rules::disasters::Source::*;
         let next = self.state.turn.saturating_add(1);
-        self.edit_climate(|c| {
-            // ClimateData::InitializeLists uses the upcoming turn, not
+        {
+            let c = self.climate_mut(); // ClimateData::InitializeLists uses the upcoming turn, not
             // the saved turn. Failed location searches have no OneOff.
             let d = &mut c.disasters;
             // XP2 keeps separate per-site histories. Rebuild their severity
@@ -84,7 +84,7 @@ impl WorldMut<'_> {
             c.project_emissions = 0;
             c.route_emissions = 0;
             c.unit_emissions = 0;
-        });
+        };
     }
 
     /// The game clock advances before random events. Hold radiation at its

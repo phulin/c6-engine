@@ -344,14 +344,13 @@ fn artifacts_keep_provenance_and_require_an_archaeological_slot_even_when_traded
             movable_on: 0,
         };
         w.edit_works(a, |v| v.push(work));
-        w.edit_archaeology(|data| {
-            data.excavations
-                .push(c6_sim::state::archaeology::Excavation {
-                    artifact,
-                    excavator: A,
-                    citizen: c6_sim::state::intelligence::CitizenId(24),
-                })
-        });
+        w.archaeology_mut()
+            .excavations
+            .push(c6_sim::state::archaeology::Excavation {
+                artifact,
+                excavator: A,
+                citizen: c6_sim::state::intelligence::CitizenId(24),
+            });
         (b, work.identity().unwrap(), artifact)
     });
     reject(&mut sim, A, propose(C, works(&[item])));

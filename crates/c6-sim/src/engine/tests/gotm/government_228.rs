@@ -63,9 +63,7 @@ fn founding_fathers_counts_empty_slots_and_keeps_wildcards_on_potala_loss() {
             .active_policies
             .contains(&PolicyKind::Agoge)
     );
-    w.player_mut(actor)
-        .unwrap()
-        .set_leader(Some(Leader::Trajan));
+    w.player_mut(actor).unwrap().leader = Some(Leader::Trajan);
     assert_eq!(slots(w.state()), [1, 1, 3, 5]);
     diplomacy::award_favor(&mut w);
     assert_eq!(favor(w.state()) - start, 29);
@@ -433,7 +431,7 @@ fn gotm_228_studio_power_and_festivals() {
             15 => CityState::VaticanCity,
             _ => continue,
         };
-        w.player_mut(minor).unwrap().set_city_state(Some(kind));
+        w.player_mut(minor).unwrap().city_state = Some(kind);
     }
     for (owner, q, t) in [
         (6, 2395, Some(2394)),
@@ -768,7 +766,7 @@ fn disinformation_credits_operating_broadcast_centers_only() {
             .kind;
         let b = r.buildings.iter().find(|b| b.key == key).unwrap().kind;
         let mut p = w.player_mut(actor).unwrap();
-        p.set_leader(Some(leader));
+        p.leader = Some(leader);
         p.active_policies_mut().push(policy);
         let favor = |s: &GameState| s.players().get(actor).unwrap().diplomatic_favor;
         let start = favor(w.state());

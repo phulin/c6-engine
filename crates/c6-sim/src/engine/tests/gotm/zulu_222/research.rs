@@ -193,7 +193,7 @@ fn trader_price_follows_both_research_tracks_before_another_credit() {
     let actor = add(&mut w, PlayerKind::Major);
     let city =
         lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, PlotId::new(34), String::new());
-    w.player_mut(actor).unwrap().set_trade_capacity(1);
+    w.player_mut(actor).unwrap().trade_capacity = 1;
     crate::progression::grant_civic(&mut w, actor, CivicKind::ForeignTrade);
     let item = ProductionItem::Unit(UnitKind::Trader);
     order(&mut w, city, item);
@@ -260,10 +260,11 @@ fn gotm_222_shared_research_refreshes_barbarian_surveys() {
     }
     assert_eq!(deposits.len(), 138);
     assert_eq!(deposits.iter().filter(|x| x.2).count(), 81);
-    w.edit_archaeology(|a| {
+    {
+        let a = w.archaeology_mut();
         a.land_generated = true;
         a.sea_generated = true;
-    });
+    };
     for seat in 0..3 {
         let mut p = w.player_mut(PlayerId::new(seat)).unwrap();
         for n in clans[4].as_array().unwrap() {

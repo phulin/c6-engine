@@ -46,9 +46,7 @@ fn gotm_226_five_levy_interruptions() {
             .unwrap()
             .set_human_difficulty(Some(Difficulty::Deity));
         if incumbent == 4 {
-            w.player_mut(old)
-                .unwrap()
-                .set_leader(Some(Leader::HaraldVarangian));
+            w.player_mut(old).unwrap().leader = Some(Leader::HaraldVarangian);
         }
         let home = shows::found(&mut w, mali, 3059);
         let destination = shows::found(&mut w, minor, site);
@@ -87,7 +85,7 @@ fn gotm_226_five_levy_interruptions() {
         let dispatched = (host == 11).then(|| {
             w.set_world_era(c6_rules::Era::Industrial);
             w.set_met(mali, minor);
-            w.player_mut(mali).unwrap().set_trade_capacity(1);
+            w.player_mut(mali).unwrap().trade_capacity = 1;
             let count = w.state().board().plot_count();
             w.update_player_sight(mali, |s, _, _| {
                 for p in 0..count {

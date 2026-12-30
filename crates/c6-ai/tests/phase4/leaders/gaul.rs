@@ -10,12 +10,12 @@ use c6_sim::{
 fn gaul(w: &mut WorldMut<'_>) -> CityId {
     let r = stock_rules();
     let mut p = w.player_mut(A).unwrap();
-    p.set_leader(Some(Leader::Ambiorix));
+    p.leader = Some(Leader::Ambiorix);
     let kind = r
         .leader(p.leader)
         .unwrap()
         .district(DistrictKind::IndustrialZone);
-    p.unique_districts_mut().insert(kind.index());
+    p.unique_districts.insert(kind.index());
     let city = found(w, A, 3);
     found(w, B, 16);
     w.claim_plot_for_city(city, plot(5));

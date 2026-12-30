@@ -18,8 +18,8 @@ fn unit(key: &str) -> UnitKind {
 }
 fn indonesia(w: &mut WorldMut<'_>) {
     let mut p = w.player_mut(A).unwrap();
-    p.set_leader(Some(Leader::Gitarja));
-    p.unique_units_mut().insert(unit("indonesian_jong").index());
+    p.leader = Some(Leader::Gitarja);
+    p.unique_units.insert(unit("indonesian_jong").index());
 }
 fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
     economy::complete_item(
@@ -96,7 +96,7 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
-            .set_leader(None);
+            .leader = None;
         assert_eq!(
             economy::city_net_amenities(r, sim.state(), city)
                 - economy::city_net_amenities(r, &state, city),
@@ -130,7 +130,7 @@ fn exalted_goddess_counts_each_coastal_center_once_and_excludes_deep_water() {
         w.set_terrain(plot(x), Terrain::Coast, false);
         assert_eq!(faith(w.state()), (200, base + 200));
     }
-    w.player_mut(A).unwrap().set_leader(None);
+    w.player_mut(A).unwrap().leader = None;
     assert_eq!(faith(w.state()), (0, base));
 }
 
@@ -155,9 +155,9 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
         assert!(!legal(w));
         w.player_mut(A).unwrap().insert_tech(TechKind::Shipbuilding);
         assert!(legal(w));
-        w.player_mut(A).unwrap().set_leader(None);
+        w.player_mut(A).unwrap().leader = None;
         assert!(!legal(w));
-        w.player_mut(A).unwrap().set_leader(Some(Leader::Gitarja));
+        w.player_mut(A).unwrap().leader = Some(Leader::Gitarja);
         let archaeology = r.archaeology.unwrap();
         w.player_mut(A).unwrap().insert_civic(archaeology.heritage);
         w.set_resource(plot(5), archaeology.shipwreck);

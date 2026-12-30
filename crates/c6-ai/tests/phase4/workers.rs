@@ -465,7 +465,7 @@ fn city_state_worker_reserves_pending_unlock_without_issuing_illegal_work() {
         let mut p = w.player_mut(C).unwrap();
         p.insert_tech(TechKind::Pottery);
         p.set_current_tech(Some(TechKind::Irrigation));
-        p.tech_progress_mut()[TechKind::Irrigation.index()] = 4900;
+        p.tech_progress[TechKind::Irrigation.index()] = 4900;
     });
     let mut ai = NpcDriver::new();
     assert_eq!(step(&mut sim, &mut ai), Command::EndTurn);

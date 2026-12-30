@@ -9,10 +9,10 @@ fn khmer(w: &mut WorldMut<'_>) {
     let r = stock_rules();
     let leader = r.leader(Some(Leader::Jayavarman)).unwrap();
     let mut p = w.player_mut(A).unwrap();
-    p.set_leader(Some(leader.leader));
-    p.unique_buildings_mut()
+    p.leader = Some(leader.leader);
+    p.unique_buildings
         .insert(leader.building(BuildingKind::Temple).index());
-    p.unique_units_mut().insert(unit("khmer_domrey").index());
+    p.unique_units.insert(unit("khmer_domrey").index());
 }
 
 fn unit(key: &str) -> UnitKind {
@@ -110,7 +110,7 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
-        .set_leader(None);
+        .leader = None;
     let diff =
         economy::city_yields(r, sim.state(), home) - economy::city_yields(r, &baseline, home);
     assert_eq!((diff.faith, diff.food), (200, 300));
@@ -223,7 +223,7 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
         let mut p = w.player_mut(A).unwrap();
         p.insert_civic(r.building(prasat).prereq_civic.unwrap());
         p.set_faith(100000);
-        p.set_pantheon(Some(BeliefId::GodOfCraftsmen));
+        p.pantheon = Some(BeliefId::GodOfCraftsmen);
         assert!(economy::can_produce(r, w.state(), city, Building(prasat)).is_err());
         w.add_city_building(city, BuildingKind::Shrine);
         assert!(economy::can_produce(r, w.state(), city, Building(prasat)).is_ok());
@@ -371,8 +371,8 @@ fn unique_unit_mask_preserves_word_boundaries_and_sorted_iteration_in_snapshots(
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let mut p = w.player_mut(A).unwrap();
         for i in bits.into_iter().rev() {
-            assert!(p.unique_units_mut().insert(i));
-            assert!(!p.unique_units_mut().insert(i));
+            assert!(p.unique_units.insert(i));
+            assert!(!p.unique_units.insert(i));
         }
     });
     let json = serde_json::to_vec(sim.state()).unwrap();

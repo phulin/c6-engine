@@ -116,7 +116,7 @@ fn city_children_capture_extraction_at_offer_and_recheck_work_ownership() {
         w.set_resource(plot(9), ResourceKind::Iron);
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(c6_core::TechKind::BronzeWorking);
-        p.strategic_stock_mut()[ResourceKind::Iron.index()] = rate + 1;
+        p.strategic_stock[ResourceKind::Iron.index()] = rate + 1;
         (city, art)
     });
     let item = |amount| Payment {
@@ -182,7 +182,7 @@ fn live_access_cannot_be_resold_and_peaceful_elimination_keeps_dated_payments() 
         }
         w.player_mut(A)
             .unwrap()
-            .free_luxuries_mut()
+            .free_luxuries
             .push((ResourceKind::Silk, 1));
     });
     let border = Payment {
@@ -237,7 +237,7 @@ fn locked_luxury_quantity_counts_after_an_extractor_is_lost() {
         w.set_resource(plot(9), ResourceKind::Wine);
         w.player_mut(A)
             .unwrap()
-            .free_luxuries_mut()
+            .free_luxuries
             .push((ResourceKind::Wine, 1));
         city
     });

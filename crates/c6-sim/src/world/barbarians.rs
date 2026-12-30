@@ -153,7 +153,7 @@ pub(super) fn disperse(
         gold = i64::from(world.state().game_speed().adjust(gold as i32));
     }
     if !clan_clear && let Some(mut p) = world.player_mut(actor) {
-        *p.gold_mut() += 100 * gold;
+        p.gold += 100 * gold;
     }
     if major
         && let Some(kind) = unit
@@ -321,7 +321,7 @@ mod tests {
             p.set_alive(id != dead);
             p.insert_tech(c6_core::TechKind::Writing);
             p.insert_civic(c6_core::CivicKind::ForeignTrade);
-            p.set_district_discounts(None);
+            p.district_discounts = None;
         }
         share_research(&mut w, barb);
         let p = w.state().players().get(barb).unwrap();

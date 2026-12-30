@@ -125,8 +125,8 @@ fn shared_to_arms_declares_twice_and_each_attacker_faces_the_pact_once() {
         trade(w, A);
         denounced(w, B, C, 10);
         let mut p = w.player_mut(B).unwrap();
-        p.ages_mut().age = Age::Golden;
-        p.ages_mut().dedications.insert(Dedication::ToArms as usize);
+        p.ages.age = Age::Golden;
+        p.ages.dedications.insert(Dedication::ToArms as usize);
         agreement(w, C, D, Some(Alliance::Cultural));
         w.set_met(A, E);
         w.add_envoys(A, E, 3);
@@ -372,8 +372,8 @@ fn third_party_war_requires_contact_and_can_use_a_joiners_own_cause() {
                 w.set_met(A, C);
                 denounced(w, A, C, 5);
                 let mut p = w.player_mut(A).unwrap();
-                p.ages_mut().age = Age::Golden;
-                p.ages_mut().dedications.insert(Dedication::ToArms as usize);
+                p.ages.age = Age::Golden;
+                p.ages.dedications.insert(Dedication::ToArms as usize);
             }
         });
         assert_eq!(

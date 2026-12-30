@@ -71,7 +71,7 @@ fn activity(w: &mut WorldMut<'_>, turns: u32) {
         .0;
     let plot = s.climate().disasters.volcanoes[chosen].plot;
     let turn = s.turn();
-    w.edit_climate(|c| c.disasters.volcanoes[chosen].active_since = activate.then_some(turn));
+    w.climate_mut().disasters.volcanoes[chosen].active_since = activate.then_some(turn);
     super::reports::activity(w, plot, activate);
 }
 
@@ -213,7 +213,7 @@ fn draw(w: &mut WorldMut<'_>, forced: bool) {
     let total = weight.max(turns.saturating_mul(10));
     let chances = hazard_chances(w.state(), &choices, &weather, &one_off, total);
     if chances != w.state().climate().hazard_chances {
-        w.edit_climate(|c| c.hazard_chances = chances);
+        w.climate_mut().hazard_chances = chances;
     }
     if forced {
         // Only the draw is replaced. The climate screen keeps the ordinary odds.
@@ -351,7 +351,8 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
     record.river = river;
     let prevention = river.and_then(|_| protector(r, s, &targets));
     record.mitigated = prevention.is_some();
-    w.edit_climate(|climate| {
+    {
+        let climate = w.climate_mut();
         let d = &mut climate.disasters;
         let counts = if river.is_some() {
             &mut d.rivers[site].floods
@@ -359,7 +360,7 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
             &mut d.volcanoes[site].eruptions
         };
         counts[event.severity.index()] += 1;
-    });
+    };
     let mut impact = damage::Impact::default();
     if !record.mitigated {
         if river.is_some() {
@@ -414,7 +415,7 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
             crate::progression::ages::Moment::First(crate::state::MomentKey::RiverFloodPrevented),
         );
     }
-    w.edit_climate(|climate| climate.disasters.history.push(record));
+    w.climate_mut().disasters.history.push(record);
     record
 }
 

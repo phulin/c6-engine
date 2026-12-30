@@ -34,7 +34,7 @@ pub(crate) fn complete(world: &mut WorldMut<'_>, city: CityId, mission: SpacePro
     match mission {
         SpaceProject::LagrangeLaser(_) => {
             let mut p = world.player_mut(owner).unwrap();
-            p.space_mut().lagrange_lasers = p.space.lagrange_lasers.saturating_add(1);
+            p.space.lagrange_lasers = p.space.lagrange_lasers.saturating_add(1);
             return;
         }
         SpaceProject::TerrestrialLaser => {
@@ -62,7 +62,7 @@ pub(crate) fn complete(world: &mut WorldMut<'_>, city: CityId, mission: SpacePro
         .players()
         .iter()
         .any(|(_, p)| p.space.space_stage >= stage);
-    world.player_mut(owner).unwrap().space_mut().space_stage = stage;
+    world.player_mut(owner).unwrap().space.space_stage = stage;
     ages::record(world, owner, Moment::SpaceMilestone { world_first });
 }
 
@@ -97,7 +97,7 @@ pub(crate) fn advance(world: &mut WorldMut<'_>, actor: PlayerId) {
         return;
     }
     let mut p = world.player_mut(actor).unwrap();
-    p.space_mut().expedition_distance = p.space.expedition_distance.saturating_add(speed);
+    p.space.expedition_distance = p.space.expedition_distance.saturating_add(speed);
     let distance = p.space.expedition_distance;
     world.notify(GameEvent::ExpeditionAdvanced {
         player: actor,

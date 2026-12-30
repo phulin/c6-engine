@@ -39,8 +39,8 @@ impl WorldMut<'_> {
         self.plot_changed(plot, true);
     }
 
-    pub fn edit_climate(&mut self, update: impl FnOnce(&mut crate::state::climate::Climate)) {
-        update(&mut self.state.climate);
+    pub fn climate_mut(&mut self) -> &mut crate::state::climate::Climate {
+        &mut self.state.climate
     }
 
     pub fn plant_forest(&mut self, plot: PlotId) {
@@ -69,7 +69,7 @@ impl WorldMut<'_> {
             };
             match p.kind {
                 crate::state::PlayerKind::Barbarian if p.alive && removals != 0 => {
-                    self.edit_climate(|c| c.removed_features += removals);
+                    self.climate_mut().removed_features += removals;
                 }
                 crate::state::PlayerKind::Major
                     if self

@@ -11,10 +11,8 @@ const D: PlayerId = PlayerId::new(3);
 fn duel(w: &mut WorldMut<'_>) {
     found(w, A, 2);
     found(w, B, 14);
-    w.player_mut(A).unwrap().set_leader(Some(Leader::Trajan));
-    w.player_mut(B)
-        .unwrap()
-        .set_leader(Some(Leader::QinShiHuang));
+    w.player_mut(A).unwrap().leader = Some(Leader::Trajan);
+    w.player_mut(B).unwrap().leader = Some(Leader::QinShiHuang);
     w.set_met(A, B);
 }
 fn view(sim: &Simulator, p: PlayerId) -> PlayerView<'_> {

@@ -112,9 +112,7 @@ fn load_map(pair: &Value, snapshot: &str, leader: Leader) -> GameState {
             c6_core::GovernmentKind::Chiefdom,
         ));
     }
-    w.player_mut(PlayerId::new(0))
-        .unwrap()
-        .set_leader(Some(leader));
+    w.player_mut(PlayerId::new(0)).unwrap().leader = Some(leader);
     state
 }
 

@@ -68,7 +68,7 @@ pub(super) fn grant(w: &mut WorldMut<'_>, event: &Competition) {
         };
         favor(w, actor, base);
         let mut p = w.player_mut(actor).unwrap();
-        let b = p.competition_rewards_mut();
+        let b = &mut p.competition_rewards;
         match event.kind {
             SpaceStation => {
                 b.expedition_speed += 3 * u16::from(first);

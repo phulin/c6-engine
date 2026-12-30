@@ -11,14 +11,14 @@ fn vietnam(w: &mut WorldMut<'_>, seat: PlayerId) {
     let r = stock_rules();
     let leader = Leader::LadyTrieu;
     let mut p = w.player_mut(seat).unwrap();
-    p.set_leader(Some(leader));
-    p.unique_units_mut().insert(
+    p.leader = Some(leader);
+    p.unique_units.insert(
         r.leader(Some(leader))
             .unwrap()
             .unit(UnitKind::Crossbowman)
             .index(),
     );
-    p.unique_districts_mut().insert(
+    p.unique_districts.insert(
         r.leader(Some(leader))
             .unwrap()
             .district(DistrictKind::Encampment)
@@ -64,7 +64,7 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
                 c6_core::GovernmentKind::Chiefdom,
             ));
         }
-        w.player_mut(A).unwrap().set_leader(Some(Leader::Gitarja));
+        w.player_mut(A).unwrap().leader = Some(Leader::Gitarja);
         vietnam(&mut w, C);
         let home = PlotId::new(center);
         let plot = PlotId::new(site);
@@ -94,7 +94,7 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
         let mut control = w.state().clone();
         let mut control_log = c6_sim::SimRuntime::setup();
         let mut ordinary = control.world_mut(&mut control_log);
-        ordinary.player_mut(C).unwrap().set_leader(None);
+        ordinary.player_mut(C).unwrap().leader = None;
         finish(&mut ordinary, city, item);
         assert_eq!(ordinary.state().board().feature(plot), Feature::None);
         finish(&mut w, city, item);

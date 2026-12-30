@@ -172,7 +172,7 @@ impl Plan {
             && bonus > 0
             && let Some(mut p) = w.player_mut(player)
         {
-            *p.gold_mut() += 100 * i64::from(bonus);
+            p.gold += 100 * i64::from(bonus);
         }
         w.edit_unit(unit, |u| {
             u.standing_order = StandingOrder::None;

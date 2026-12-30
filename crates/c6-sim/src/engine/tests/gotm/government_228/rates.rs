@@ -32,13 +32,13 @@ pub(super) fn check(d: &Value, w: &mut crate::WorldMut<'_>) {
             d["suzerains"][index]
         );
     }
-    w.player_mut(actor).unwrap().set_pantheon(Some(
+    w.player_mut(actor).unwrap().pantheon = Some(
         r.beliefs
             .iter()
             .find(|b| b.key == "earth_goddess")
             .unwrap()
             .id,
-    ));
+    );
     // Nine edges carry the Religious Alliance's +2/+1 Faith vectors.
     assert_eq!(
         d["routes"]

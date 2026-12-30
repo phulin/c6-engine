@@ -24,14 +24,14 @@ fn building(key: &str) -> BuildingKind {
 
 fn set_leader(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) {
     let mut p = w.player_mut(owner).unwrap();
-    p.set_leader(Some(leader));
+    p.leader = Some(leader);
     for &unlock in &stock_rules().leader(Some(leader)).unwrap().unlocks {
         match unlock {
             c6_rules::Unlock::District(d, _) => {
-                p.unique_districts_mut().insert(d.index());
+                p.unique_districts.insert(d.index());
             }
             c6_rules::Unlock::Building(b, _) => {
-                p.unique_buildings_mut().insert(b.index());
+                p.unique_buildings.insert(b.index());
             }
             _ => {}
         }
@@ -122,7 +122,7 @@ fn unfinished_district_and_plaza_are_removed_from_city_arena_and_board() {
         p.insert_government_legacy(GovernmentKind::Oligarchy);
         p.set_government(GovernmentKind::Autocracy);
         p.active_policies_mut().push(PolicyKind::OligarchicLegacy);
-        p.set_last_policy_change(Some(1));
+        p.last_policy_change = Some(1);
     });
     let s = sim.state();
     let c = s.cities().get(city).unwrap();

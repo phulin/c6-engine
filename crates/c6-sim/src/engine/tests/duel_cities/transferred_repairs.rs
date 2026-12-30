@@ -116,7 +116,7 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     queue(&mut w, id, repair, false);
     assert_eq!(invest(&mut w, id, 250), None);
     queue(&mut w, id, Unit(UnitKind::Warrior), false);
-    w.edit_climate(|climate| climate.phase = 1);
+    w.climate_mut().phase = 1;
     let mut s = reload(w.state());
     let mut w = s.world_mut(&mut context);
     assert_eq!(price(w.state(), id, build), 2 * full);

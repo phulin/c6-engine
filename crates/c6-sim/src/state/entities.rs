@@ -295,8 +295,8 @@ pub struct Player {
     /// Owned resource deductions shared by all production queues. A
     /// resumed project or interrupted non-major can leave lasting holds.
     pub strategic_reservations: Vec<(ResourceKind, i32)>,
-    pub(in crate::state) extracted_resources: Vec<(ResourceKind, i32)>,
-    pub(in crate::state) unit_demand: Vec<(ResourceKind, i32)>,
+    pub(crate) extracted_resources: Vec<(ResourceKind, i32)>,
+    pub(crate) unit_demand: Vec<(ResourceKind, i32)>,
     /// Resources actually converted by power plants on the last activation.
     pub power_fuel: Vec<(ResourceKind, i32)>,
     #[serde(default)]

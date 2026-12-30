@@ -421,7 +421,7 @@ fn mine_claims_vacant_land_only_within_three_tiles_of_its_city() {
         let mut state = opening();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.player_mut(A).unwrap().set_leader(leader);
+        w.player_mut(A).unwrap().leader = leader;
         w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
         let home = apply_found_city(&mut w, A, UnitId::NONE, at(3, 4), String::new());
         let foreign = apply_found_city(&mut w, b, UnitId::NONE, at(9, 4), String::new());

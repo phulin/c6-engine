@@ -27,8 +27,7 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
     let owner = w.state().cities().get(city).unwrap().owner;
     let d = r.unit(kind);
     if let Some(res) = d.prereq_resource {
-        w.player_mut(owner).unwrap().strategic_stock_mut()[res.index()] +=
-            i32::from(d.resource_cost);
+        w.player_mut(owner).unwrap().strategic_stock[res.index()] += i32::from(d.resource_cost);
     }
     economy::complete_item(w, city, ProductionItem::Unit(kind));
     *w.state()
@@ -46,18 +45,16 @@ fn robot_tech_grants_preserve_auto_veterancy_and_zero_xp() {
     let (sim, (old, new, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 19);
-        w.edit_intelligence(|intel| {
-            intel.record(
-                B,
-                A,
-                c6_sim::state::intelligence::Contact {
-                    since: 0,
-                    level: 3,
-                    source: None,
-                    citizen: None,
-                },
-            )
-        });
+        w.intelligence_mut().record(
+            B,
+            A,
+            c6_sim::state::intelligence::Contact {
+                since: 0,
+                level: 3,
+                source: None,
+                citizen: None,
+            },
+        );
         let old = spawn(w, A, kind(), 6);
         let other = spawn(w, A, UnitKind::Warrior, 8);
         for key in [

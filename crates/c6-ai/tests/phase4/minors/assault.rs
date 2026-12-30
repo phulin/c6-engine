@@ -13,7 +13,7 @@ fn walled(w: &mut WorldMut<'_>) -> CityId {
         c.outer_hp = 100;
         c.strikes_remaining = 0;
     });
-    w.player_mut(A).unwrap().set_highest_ranged_strength(35);
+    w.player_mut(A).unwrap().highest_ranged_strength = 35;
     w.set_active_player(C);
     city
 }

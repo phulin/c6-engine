@@ -37,9 +37,7 @@ fn gotm_218_opening_zanzibar_keeps_the_visitor_through_the_senders_defeat() {
     let mut w = s.world_mut(&mut context);
     add_minors(&mut w, 11);
     let [a, conqueror, sender, host] = [0, 2, 3, 11].map(PlayerId::new);
-    w.player_mut(host)
-        .unwrap()
-        .set_city_state(Some(CityState::Zanzibar));
+    w.player_mut(host).unwrap().city_state = Some(CityState::Zanzibar);
     found(&mut w, a, 3733);
     found(&mut w, conqueror, 2543);
     let last = found(&mut w, sender, 1882);
@@ -116,7 +114,7 @@ fn gotm_218_opening_granada_declares_before_both_lead_reports() {
         (sam, CityState::Samarkand),
         (bol, CityState::Bologna),
     ] {
-        w.player_mut(id).unwrap().set_city_state(Some(kind));
+        w.player_mut(id).unwrap().city_state = Some(kind);
     }
     let city = found(&mut w, host, 3766);
     let old = found(&mut w, sam, 765);
@@ -124,18 +122,16 @@ fn gotm_218_opening_granada_declares_before_both_lead_reports() {
     // Enable the global ledger through the recorded contact with seat 4.
     w.set_turn(71);
     w.set_met(a, four);
-    w.edit_intelligence(|intel| {
-        intel.record(
-            a,
-            four,
-            Contact {
-                since: 71,
-                level: 0,
-                source: None,
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        a,
+        four,
+        Contact {
+            since: 71,
+            level: 0,
+            source: None,
+            citizen: None,
+        },
+    );
     // A controlled two-token opening and a later real grant isolate
     // the two signals. The source of that grant is unknown.
     w.set_turn(127);

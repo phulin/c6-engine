@@ -201,7 +201,7 @@ fn military_upgrade_discounts_are_independent() {
             let mut p = w.player_mut(A).unwrap();
             p.set_gold(11000);
             p.insert_tech(r.unit(UnitKind::Swordsman).prereq_tech.unwrap());
-            p.strategic_stock_mut()[ResourceKind::Iron.index()] = 20;
+            p.strategic_stock[ResourceKind::Iron.index()] = 20;
         }
         for (key, gold, iron) in [
             ("professional_army", 5500, 20),

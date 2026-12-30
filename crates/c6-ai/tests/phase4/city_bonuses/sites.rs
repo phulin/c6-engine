@@ -52,7 +52,7 @@ fn city_state_builds_its_own_improvement_without_a_suzerain() {
     let r = stock_rules();
     scenario(&[Major, Minor], |w| {
         found(w, A, 3);
-        w.player_mut(B).unwrap().set_city_state(Some(RapaNui));
+        w.player_mut(B).unwrap().city_state = Some(RapaNui);
         found(w, B, 12);
         let builder = spawn(w, B, UnitKind::Builder, 13);
         assert_eq!(w.state().suzerain(B), None);

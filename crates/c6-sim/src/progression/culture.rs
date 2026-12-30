@@ -561,7 +561,7 @@ pub(super) fn refresh_departures(world: &mut WorldMut<'_>, actor: PlayerId) {
     if i64::from(p.tourism.departed) != left
         && let Some(mut p) = world.player_mut(actor)
     {
-        p.tourism_mut().departed = left as i32;
+        p.tourism.departed = left as i32;
     }
 }
 
@@ -578,7 +578,7 @@ pub(crate) fn sample_domestic(world: &mut WorldMut<'_>, actor: PlayerId) {
     };
     let domestic = domestic_tourists(s, actor) as i32;
     if p.tourism.last_domestic != domestic {
-        world.player_mut(actor).unwrap().tourism_mut().last_domestic = domestic;
+        world.player_mut(actor).unwrap().tourism.last_domestic = domestic;
     }
 }
 
@@ -727,7 +727,7 @@ fn apply_output(
             || (!targets.is_empty() && p.tourism.alliance_q8 != shared_q8))
     {
         let mut p = world.player_mut(actor).unwrap();
-        let progress = p.tourism_mut();
+        let progress = &mut p.tourism;
         out.records.apply(&mut progress.locations);
         if !targets.is_empty() {
             progress.alliance_q8 = shared_q8;
@@ -802,7 +802,7 @@ fn apply_output(
             row.dominant = mask.contains(row.source.index());
         }
         if previous.dominant_over != mask {
-            world.player_mut(actor).unwrap().tourism_mut().dominant_over = mask;
+            world.player_mut(actor).unwrap().tourism.dominant_over = mask;
         }
         return;
     }
@@ -816,7 +816,7 @@ fn apply_output(
         let at_locations = visitor_count(s, actor, false) as i32;
         let mut p = world.player_mut(actor).unwrap();
         let n = p.cumulative_tourism.len();
-        let progress = p.tourism_mut();
+        let progress = &mut p.tourism;
         locations::distribute(&mut progress.locations, at_locations);
         progress.dominant_over = mask;
         progress.last_visitors = visitors as i32;
@@ -865,15 +865,15 @@ pub(super) fn credit(world: &mut WorldMut<'_>, actor: PlayerId, id: PlayerId, ga
     if (gain != 0 || delta != 0)
         && let Some(mut p) = world.player_mut(actor)
     {
-        p.cumulative_tourism_mut()[i] = whole;
+        p.cumulative_tourism[i] = whole;
         let n = p.cumulative_tourism.len();
-        p.tourism_mut().from.resize(n, Default::default());
-        p.tourism_mut().from[i] = flow;
+        p.tourism.from.resize(n, Default::default());
+        p.tourism.from[i] = flow;
     }
     if delta != 0
         && let Some(mut source) = world.player_mut(id)
     {
-        source.tourism_mut().departed += delta;
+        source.tourism.departed += delta;
     }
 }
 

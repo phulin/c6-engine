@@ -387,7 +387,7 @@ fn observed_builder_chop_adds_two_removals_and_changes_the_first_warming_rate() 
     w.player_mut(ROME).unwrap().insert_tech(TechKind::Mining);
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     let threshold = (w.state().climate().initial_removable.unwrap() + 9) / 10;
-    w.edit_climate(|c| c.removed_features = threshold - 2);
+    w.climate_mut().removed_features = threshold - 2;
     climate::consume(&mut w, ROME, ResourceKind::Coal, 150, climate::Usage::Power);
     let mut sim = checkpoint(w.state());
     sim.execute(
@@ -519,14 +519,15 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
     assert!(before >= 1);
     // With one active volcano the deactivation roll precedes the event
     // draw. Remove river eligibility and target the first eruption interval.
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         for river in &mut c.disasters.rivers {
             river.named = false;
         }
         c.disasters.volcanoes.truncate(1);
         c.disasters.volcanoes[0].named = true;
         c.disasters.volcanoes[0].active_since = Some(29);
-    });
+    };
     *w.gameplay_rng() = (0..)
         .map(StockRng::from_seed)
         .find(|&rng| {
@@ -581,14 +582,15 @@ fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
         .collect::<Vec<_>>()
         .try_into()
         .unwrap();
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         c.disasters.history.push(event);
         c.disasters.droughts.push(Drought {
             history: 0,
             active: true,
             plots,
         });
-    });
+    };
     let repair = Command::Unit(UnitOrder::BuilderAction {
         builder,
         action: BuilderAction::RepairImprovement,

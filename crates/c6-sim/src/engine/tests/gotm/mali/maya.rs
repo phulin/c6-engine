@@ -23,8 +23,8 @@ fn maya(w: &mut WorldMut<'_>, owner: PlayerId) -> DistrictKind {
         .unwrap()
         .district(DistrictKind::Campus);
     let mut player = w.player_mut(owner).unwrap();
-    player.set_leader(Some(Leader::LadySixSky));
-    player.unique_districts_mut().insert(kind.index());
+    player.leader = Some(Leader::LadySixSky);
+    player.unique_districts.insert(kind.index());
     kind
 }
 
@@ -631,7 +631,7 @@ fn gotm_226_maya_luxury_distribution() {
     let resource = |key: &str| r.resources.iter().find(|d| d.key == key).unwrap().kind;
     w.player_mut(owner)
         .unwrap()
-        .free_luxuries_mut()
+        .free_luxuries
         .push((resource("toys"), 1));
     // Collapse saved import and export balances into one counterparty.
     let mut terms = Terms::default();
@@ -723,7 +723,7 @@ fn policy_cities() -> (GameState, CityId, PlayerId) {
             r.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
         ));
-        w.player_mut(id).unwrap().set_leader(Some(leader));
+        w.player_mut(id).unwrap().leader = Some(leader);
         id
     });
     let city = found(&mut w, owner, 55);
@@ -767,7 +767,7 @@ fn rationalism_reattaches_only_on_changed_slot() {
         .find(|p| p.key == "civil_prestige")
         .unwrap();
     p.insert_civic(prestige.prereq_civic.unwrap());
-    p.set_policy_unlocked_this_turn(true);
+    p.policy_unlocked_this_turn = true;
     let slot = |policy, slot, index| PolicyPlacement {
         policy,
         position: PolicyPosition { slot, index },

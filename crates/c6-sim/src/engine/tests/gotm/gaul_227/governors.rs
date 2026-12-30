@@ -309,7 +309,7 @@ fn gotm_227_renewable_promotion_and_ground_lasers() {
     w.transfer_territory(city, site);
     w.set_improvement(site, solar);
     w.player_mut(A).unwrap().set_governor_titles(4);
-    w.player_mut(A).unwrap().space_mut().space_stage = 4;
+    w.player_mut(A).unwrap().space.space_stage = 4;
     w.set_turn(218);
     let power = |s: &GameState| {
         let p = economy::power::CityPower::current(r, s, city).unwrap();

@@ -60,7 +60,7 @@ fn gotm_227_excavation_reports_and_museum() {
     let unit = spawn_unit(&mut w, A, d.archaeologist, PlotId::new(3169), None);
     archaeology::assign(&mut w, city, d.archaeologist, unit);
     // Citizen list index for the stored Gaul modern female 9.
-    w.edit_archaeology(|a| a.assignments[0].citizen = CitizenId(38));
+    w.archaeology_mut().assignments[0].citizen = CitizenId(38);
     let mut events = Vec::new();
     events.extend(w.runtime_mut().take_events());
     let barb = PlayerId::new(63);
@@ -92,7 +92,7 @@ fn gotm_227_excavation_reports_and_museum() {
         };
         w.set_turn(turn);
         w.set_resource(plot, d.antiquity);
-        w.edit_archaeology(|a| a.sites.push(site));
+        w.archaeology_mut().sites.push(site);
         if n != 0 {
             w.move_unit(unit, plot);
         }
@@ -245,7 +245,7 @@ fn extraction_signal_precedes_combustion_and_retires_in_local_slot_order() {
             w.move_unit(unit, plot);
         }
         w.set_resource(plot, d.antiquity);
-        w.edit_archaeology(|a| a.sites.push(site));
+        w.archaeology_mut().sites.push(site);
         let start = w.state().intelligence().occurrences().len();
         events.clear();
         archaeology::extract(&mut w, actor, unit, site);
@@ -347,7 +347,7 @@ pub(super) fn displays(pair: &Value, w: &mut WorldMut<'_>, cities: &[(c6_core::C
         };
         assert_eq!(id.object(), Some(Object::Art(Artwork::Landscape)));
         let turn = num(&row[4]);
-        w.edit_great_people(|g| g.created.push(id));
+        w.great_people_mut().created.push(id);
         w.edit_works(city, |v| {
             v.push(Work {
                 authorship: Some(Authorship {

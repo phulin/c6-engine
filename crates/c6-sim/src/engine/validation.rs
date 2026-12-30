@@ -15,7 +15,7 @@ impl Simulator {
             && p.human_difficulty.is_none()
         {
             use super::ProgressionOrder;
-            use c6_core::EntityId;
+
             let choices = &self.runtime.output;
             return match order {
                 // A defensive kill can finish Bronze Working by eureka.
@@ -175,7 +175,7 @@ impl Dispatch<'_> {
                     if matches!(command, Command::ConsiderGovernors) {
                         player.consider_governors();
                     } else {
-                        player.set_envoys_considered(true);
+                        player.envoys_considered = true;
                     }
                 })
             }

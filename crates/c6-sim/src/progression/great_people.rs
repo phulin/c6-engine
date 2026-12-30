@@ -127,8 +127,8 @@ fn record_earnings(world: &mut WorldMut<'_>, actor: PlayerId) -> Option<[i32; Cl
     let earned = gains.map(|v| v * 25 / 64);
     if p.gp_earned != earned || p.gp_fractions != fractions {
         let mut p = world.player_mut(actor).unwrap();
-        p.set_gp_earned(earned);
-        p.set_gp_fractions(fractions);
+        p.gp_earned = earned;
+        p.gp_fractions = fractions;
     }
     Some(gains)
 }
@@ -310,7 +310,7 @@ pub(crate) fn project_points(
         return;
     }
     if let Some(mut p) = w.player_mut(actor) {
-        let amount = &mut p.gp_earned_mut()[class as usize];
+        let amount = &mut p.gp_earned[class as usize];
         *amount = amount.saturating_add(points);
     }
     settlement.credit(w, actor, class, i64::from(points) * CENT);
@@ -541,7 +541,10 @@ fn highest(rules: &CompiledRules, s: &GameState, class: Class, offer: Offer) -> 
 }
 
 fn claim(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, offer: Offer) {
-    w.edit_great_people(|g| g.current[class as usize].as_mut().unwrap().claimant = Some(actor));
+    w.great_people_mut().current[class as usize]
+        .as_mut()
+        .unwrap()
+        .claimant = Some(actor);
     if w.state()
         .players()
         .get(actor)
@@ -592,7 +595,7 @@ fn pass(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, mut offer: Offer) {
     offer.claimant = None;
     offer.passed.insert(actor.index());
     offer.cost -= fee;
-    w.edit_great_people(|g| g.current[class as usize] = Some(offer));
+    w.great_people_mut().current[class as usize] = Some(offer);
     w.change_person_points(actor, class, -100 * fee);
     if let Some(other) = highest(rules, w.state(), class, offer) {
         claim(w, other, class, offer);

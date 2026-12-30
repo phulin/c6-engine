@@ -412,7 +412,7 @@ fn tesla_extends_fuel_dispatch_to_nine_tiles_but_not_ten() {
     let r = stock_rules();
     let (mut sim, _, unit) = setup("nikola_tesla", Some(IndustrialZone), |w, host| {
         w.add_city_building(host, BuildingKind::CoalPowerPlant);
-        w.player_mut(A).unwrap().strategic_stock_mut()[c6_core::ResourceKind::Coal.index()] = 10;
+        w.player_mut(A).unwrap().strategic_stock[c6_core::ResourceKind::Coal.index()] = 10;
         for x in [12, 13] {
             let c = found(w, A, x);
             w.add_city_building(c, BuildingKind::ResearchLab);
@@ -442,7 +442,7 @@ fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
     let (mut sim, city, unit) = setup("sergei_korolev", Some(Spaceport), |w, c| {
         let mut p = w.player_mut(A).unwrap();
         p.insert_tech(r.project(ProjectKind::Exoplanet).prereq_tech.unwrap());
-        p.space_mut().space_stage = 3;
+        p.space.space_stage = 3;
         w.retire_person(A, Legacy::RocketEngineering);
         w.edit_city(c, |c| c.production_overflow = 100);
     });

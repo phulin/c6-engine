@@ -96,21 +96,19 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
         r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
     ));
-    w.player_mut(minor)
-        .unwrap()
-        .set_city_state(Some(CityState::Bologna));
+    w.player_mut(minor).unwrap().city_state = Some(CityState::Bologna);
     w.set_met(actor, minor);
     w.add_envoys(actor, minor, 3);
     gp::initialize(&mut w);
-    w.edit_great_people(|g| g.current[Prophet as usize] = None);
+    w.great_people_mut().current[Prophet as usize] = None;
     // Back out exactly one regular deposit from the saved balance.
     // This controls the prior stock, irrespective of earlier projects.
     w.change_person_points_precise(actor, Prophet, (185_686 - 30 * 256) * 25);
     let mut p = w.player_mut(actor).unwrap();
-    p.gp_earned_mut()[Prophet as usize] = 4000;
+    p.gp_earned[Prophet as usize] = 4000;
     let mut fractions = p.gp_fractions;
     fractions.earned[Prophet as usize] = 25;
-    p.set_gp_fractions(fractions);
+    p.gp_fractions = fractions;
     let old = w.state().players().get(actor).unwrap();
     let balance = old.faith_precise();
     let predict = |s: &GameState| {
@@ -179,7 +177,7 @@ pub(super) fn pyramids(s: &GameState) {
     let mut w = state.world_mut(&mut context);
     w.set_turn(147);
     let mut p = w.player_mut(actor).unwrap();
-    p.set_era(Era::Modern);
+    p.era = Era::Modern;
     p.set_current_tech(Some(c6_core::TechKind::Computers));
     p.set_science_overflow(199200);
     let rate = |s: &GameState| culture::city_tourism_per_turn(r, s, city).unwrap();
@@ -335,7 +333,8 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
         .find(|(_, d)| d.key == "dmitri_mendeleev")
         .unwrap()
         .0;
-    w.edit_great_people(|g| {
+    {
+        let g = w.great_people_mut();
         g.initialized = true;
         g.current[Scientist as usize] = Some(Offer {
             person,
@@ -343,7 +342,7 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
             claimant: None,
             passed: Default::default(),
         });
-    });
+    };
     w.player_mut(actor).unwrap().set_faith_precise(996_093 * 25);
     let item = ProductionItem::Project(
         r.available_projects()
@@ -447,7 +446,7 @@ fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
     // It does not date the change. Skip the intervening activations.
     w.player_mut(owner)
         .unwrap()
-        .tourism_mut()
+        .tourism
         .dominant_over
         .insert(host.index());
     for turn in 147..149 {

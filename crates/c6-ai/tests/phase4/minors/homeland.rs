@@ -279,7 +279,7 @@ fn free_city_recruits_to_observed_district_strength_and_keeps_approach_across_re
             found(w, B, 22);
             let home = found(w, C, 9);
             w.set_active_player(C);
-            w.player_mut(A).unwrap().set_highest_melee_strength(75);
+            w.player_mut(A).unwrap().highest_melee_strength = 75;
             let mut free = c6_sim::state::entities::FreeCity::default();
             let scout = spawn(w, C, UnitKind::Scout, 9);
             free.roster.push(scout);

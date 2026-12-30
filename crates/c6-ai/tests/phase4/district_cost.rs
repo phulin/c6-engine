@@ -215,8 +215,8 @@ fn a_unique_replacement_is_one_unlocked_type_and_counts_its_own_copies() {
         found(w, B, 19);
         {
             let mut p = w.player_mut(A).unwrap();
-            p.set_leader(Some(c6_rules::Leader::Seondeok));
-            p.unique_districts_mut().insert(seowon.index());
+            p.leader = Some(c6_rules::Leader::Seondeok);
+            p.unique_districts.insert(seowon.index());
             p.insert_tech(TechKind::Writing);
             p.insert_tech(TechKind::Astrology);
         }
@@ -235,8 +235,8 @@ fn thanh_receives_but_does_not_raise_the_specialty_discount() {
         let city = found(w, A, 3);
         found(w, B, 17);
         let mut p = w.player_mut(A).unwrap();
-        p.set_leader(Some(c6_rules::Leader::LadyTrieu));
-        p.unique_districts_mut().insert(thanh.index());
+        p.leader = Some(c6_rules::Leader::LadyTrieu);
+        p.unique_districts.insert(thanh.index());
         p.insert_tech(TechKind::Writing);
         w.set_feature(plot(4), c6_rules::Feature::Woods);
         build(w, city, DistrictKind::Campus, 4);

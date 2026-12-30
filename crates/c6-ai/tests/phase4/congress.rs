@@ -7,18 +7,19 @@ fn session(era: Era) -> (Simulator, UnitId) {
     scenario(&[PlayerKind::Major; 3], |w| {
         for (player, x) in [(A, 2), (B, 9), (C, 16)] {
             found(w, player, x);
-            w.player_mut(player).unwrap().set_diplomatic_favor(100);
+            w.player_mut(player).unwrap().diplomatic_favor = 100;
         }
         let unit = spawn(w, A, c6_core::UnitKind::Warrior, 4);
         w.set_world_era(era);
-        w.edit_congress(|c| {
+        {
+            let c = w.congress_mut();
             c.agenda = if era >= Era::Modern {
                 vec![Issue::DiplomaticVictory]
             } else {
                 vec![Issue::MilitaryAdvisory, Issue::Patronage]
             };
             c.next_session = 31;
-        });
+        };
         w.set_met(A, B);
         w.set_met(A, C);
         unit
@@ -128,7 +129,7 @@ fn modern_votes_award_diplomatic_points_and_trigger_victory() {
             diplomacy: enabled,
             ..Default::default()
         });
-        w.player_mut(A).unwrap().set_diplomatic_victory_points(17);
+        w.player_mut(A).unwrap().diplomatic_victory_points = 17;
         let score = |s: &GameState, id| s.players().get(id).unwrap().ages.era_score;
         let baseline = [A, B, C].map(|id| score(w.state(), id));
         let mut sim = Simulator::from_snapshot(state);

@@ -186,7 +186,7 @@ pub(crate) fn influence_income(world: &mut WorldMut<'_>, actor: PlayerId) {
         c6_rules::Channel::InfluencePercent,
         &ctx,
     );
-    *world.player_mut(actor).unwrap().influence_points_mut() += points * (100 + percent);
+    world.player_mut(actor).unwrap().influence_points += points * (100 + percent);
     check_envoys(world, actor);
 }
 
@@ -205,7 +205,7 @@ pub(crate) fn check_envoys(world: &mut WorldMut<'_>, actor: PlayerId) {
         * 100;
     let mut p = world.player_mut(actor).unwrap();
     while threshold > 0 && p.influence_points >= threshold {
-        *p.influence_points_mut() -= threshold;
+        p.influence_points -= threshold;
         p.set_envoys_available(p.envoys_available.saturating_add(gov.envoys as u16));
     }
 }

@@ -256,7 +256,7 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
     {
         let amount = plan.resource.map_or(0, |(_, amount)| amount);
         if amount > 0 {
-            world.player_mut(actor).unwrap().strategic_stock_mut()[resource.index()] -= amount;
+            world.player_mut(actor).unwrap().strategic_stock[resource.index()] -= amount;
         }
         super::allocate_luxuries(world, actor);
         consume(world, actor, resource, amount, Usage::Unit);

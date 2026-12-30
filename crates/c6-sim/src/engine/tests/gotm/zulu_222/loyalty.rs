@@ -186,7 +186,7 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
             c.luxury_amenities = allocations.iter().filter(|x| x.0 == city).count() as i16
         });
     }
-    *w.player_mut(a).unwrap().luxury_allocations_mut() = allocations;
+    w.player_mut(a).unwrap().luxury_allocations = allocations;
     let local = economy::city_amenities(r, w.state(), target);
     assert_eq!(
         (local.required, local.districts, local.luxuries, local.net()),
@@ -352,7 +352,7 @@ fn gotm_222_center_and_improvement_resource_events_rank_at_different_populations
         if q == 1543 {
             w.player_mut(a)
                 .unwrap()
-                .free_luxuries_mut()
+                .free_luxuries
                 .push((c6_core::ResourceKind::Toys, 1));
         }
         economy::reconcile_luxury_amenities(&mut w);

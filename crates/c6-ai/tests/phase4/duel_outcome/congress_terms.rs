@@ -38,18 +38,16 @@ fn stock_draws_remove_in_order_screen_only_first_and_advance_singletons() {
         *w.gameplay_rng() = c6_core::StockRng::from_seed(1);
         // Seed 1 takes Mercenary Companies first from the nine medieval
         // or eight future issues. A repeat on the second draw still stands.
-        w.edit_congress(|c| {
-            c.resolutions = vec![
-                Resolution {
-                    target: Target::Cost(UnitCost::Gold),
-                    support: true,
-                },
-                Resolution {
-                    target: Target::PowerPlant(stock_rules().congress_plants().next().unwrap()),
-                    support: true,
-                },
-            ]
-        });
+        w.congress_mut().resolutions = vec![
+            Resolution {
+                target: Target::Cost(UnitCost::Gold),
+                support: true,
+            },
+            Resolution {
+                target: Target::PowerPlant(stock_rules().congress_plants().next().unwrap()),
+                support: true,
+            },
+        ];
         let mut events = vec![];
         congress::advance(&mut w);
         events.extend(w.runtime_mut().take_events());
@@ -100,19 +98,20 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         w.set_world_era(Era::Future);
         w.set_met(A, B);
         let gov = Target::Government(GovernmentKind::Autocracy);
-        w.edit_congress(|c| {
+        {
+            let c = w.congress_mut();
             if !rebuild {
                 c.agenda = vec![Issue::DiplomaticVictory];
-                return;
+            } else {
+                c.resolutions.push(Resolution {
+                    target: gov,
+                    support: true,
+                });
+                c.agenda = vec![Issue::WorldIdeology, Issue::DiplomaticVictory];
             }
-            c.resolutions.push(Resolution {
-                target: gov,
-                support: true,
-            });
-            c.agenda = vec![Issue::WorldIdeology, Issue::DiplomaticVictory];
-        });
+        }
         let mut p = w.player_mut(A).unwrap();
-        p.set_diplomatic_favor(100);
+        p.diplomatic_favor = 100;
         p.set_government(GovernmentKind::Autocracy);
         p.insert_civic(counter.prereq_civic.unwrap());
         p.insert_civic(c6_core::CivicKind::CodeOfLaws);
@@ -171,13 +170,11 @@ fn arms_and_diplomatic_grants_are_instant_but_mercenary_prices_expire_and_exclud
     w.set_world_era(Era::Atomic);
     w.set_met(A, B);
     w.edit_arsenal(A, |a| a.weapons = [2, 1]);
-    w.edit_congress(|c| {
-        c.agenda = vec![
-            Issue::MercenaryCompanies,
-            Issue::ArmsControl,
-            Issue::DiplomaticVictory,
-        ]
-    });
+    w.congress_mut().agenda = vec![
+        Issue::MercenaryCompanies,
+        Issue::ArmsControl,
+        Issue::DiplomaticVictory,
+    ];
     let mut sim = restore(&s);
     for id in [A, B] {
         for target in [
@@ -196,7 +193,7 @@ fn arms_and_diplomatic_grants_are_instant_but_mercenary_prices_expire_and_exclud
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.edit_arsenal(B, |a| a.weapons = [1, 0]);
-    w.edit_congress(|c| c.agenda = vec![Issue::EspionagePact]);
+    w.congress_mut().agenda = vec![Issue::EspionagePact];
     let mut sim = restore(&s);
     let cmd = ballot(Target::Operation(Mission::SiphonFunds), false);
     assert!(

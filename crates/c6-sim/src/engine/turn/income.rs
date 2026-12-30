@@ -85,10 +85,7 @@ pub(super) fn opening_before_faith(
     }
     // DoCulture resets the review target, but keeps the free change flag
     // from any earlier inspiration. Anarchy ends after taxation.
-    world
-        .player_mut(actor)
-        .unwrap()
-        .set_government_review(GovernmentReview::None);
+    world.player_mut(actor).unwrap().government_review = GovernmentReview::None;
     let restored = progression::government::restore(world, actor);
     let p = world.state().players().get(actor).unwrap();
     if expired_deals || restored || (p.bankruptcy_amenities, p.units.len()) != before_tax {
@@ -97,7 +94,7 @@ pub(super) fn opening_before_faith(
     let first_era_turn = world.state().turn() == world.state().era_start_turn();
     let mut p = world.player_mut(actor).unwrap();
     if p.current_civic.is_none() || first_era_turn && p.ages.age != c6_rules::Age::Normal {
-        p.set_policy_unlocked_this_turn(true);
+        p.policy_unlocked_this_turn = true;
     }
     let culture = opening.total.culture;
     let completed = progression::credit_culture_q8(world, actor, opening.total.culture);

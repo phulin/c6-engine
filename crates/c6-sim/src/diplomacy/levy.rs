@@ -126,7 +126,7 @@ pub(crate) fn apply(
 ) {
     let rules = world.rules();
     let units: Vec<_> = troops(rules, world.state(), city_state).collect();
-    *world.player_mut(commander).unwrap().gold_mut() -= cost;
+    world.player_mut(commander).unwrap().gold -= cost;
     let units = units
         .into_iter()
         .filter_map(|id| change(world, id, commander, Source::Levy))
@@ -150,7 +150,7 @@ pub(crate) fn apply(
     {
         let mut p = world.player_mut(commander).unwrap();
         let total = p.gold_spent_levying.wrapping_add((cost / 100) as i32);
-        p.set_gold_spent_levying(total);
+        p.gold_spent_levying = total;
     }
     super::influence::levied(world, commander, city_state);
 }

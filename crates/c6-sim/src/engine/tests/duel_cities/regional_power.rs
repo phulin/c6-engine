@@ -91,7 +91,7 @@ fn tesla_extends_generation_and_both_buildings_but_coal_copies_only_local_adjace
         w.add_city_building(id, BuildingKind::Factory);
     }
     w.add_city_building(home, BuildingKind::CoalPowerPlant);
-    w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
+    w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 2;
     let base = predict(w.state(), None);
     assert_eq!(
         base.cities.iter().map(|c| c.missing).collect::<Vec<_>>(),
@@ -282,7 +282,7 @@ fn logistics_completion_precedes_remote_production_and_dispatch_follows_both_on_
         c.project_yields_q8[c6_rules::ProjectYield::Science as usize] = 13
     });
     let mut player = w.player_mut(CHINA).unwrap();
-    player.strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
+    player.strategic_stock[ResourceKind::Coal.index()] = 2;
     player.set_current_tech(Some(TechKind::Rocketry));
     player.set_gold(100000);
     let research = player.tech_progress_precise(TechKind::Rocketry.index());
@@ -380,7 +380,7 @@ fn magnus_stacks_both_factories_and_plants_while_science_still_uses_the_best_sou
     );
     // One uranium dispatch pays for both hosts. Losing both reactors
     // cuts production and science while the factories still operate.
-    w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Uranium.index()] = 1;
+    w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Uranium.index()] = 1;
     let powered = predict(w.state(), None);
     assert_eq!(powered.fuel, [(ResourceKind::Uranium, 1)]);
     assert_eq!(
@@ -416,7 +416,7 @@ fn shortage_does_not_reprice_the_opening_or_repeat_last_turns_project_credit() {
     ] {
         w.add_city_building(home, k);
     }
-    w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 3;
+    w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 3;
     power::settle(&mut w, CHINA);
     let item = Project(
         r.projects
@@ -449,7 +449,7 @@ fn shortage_does_not_reprice_the_opening_or_repeat_last_turns_project_credit() {
     assert!(pulse.opening_income_q8.science > normal.opening_income_q8.science);
     assert_eq!(pulse.cities, normal.cities);
     assert_eq!(pulse.net_yields, normal.net_yields);
-    w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
+    w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 2;
     let restored = predict(w.state(), None);
     assert_eq!(restored.opening_income_q8, pulse.opening_income_q8);
     assert_eq!(restored.activation, pulse.activation);
@@ -493,7 +493,7 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
         .unwrap();
     let ship = spawn_unit(&mut w, CHINA, UnitKind::Ironclad, sea, None);
     w.player_mut(CHINA).unwrap().set_gold(100000);
-    w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
+    w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 2;
     // 285 coal at 3280 each leave 934 footprint units before the 20% discount.
     climate::consume(
         &mut w,
@@ -583,7 +583,7 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
         } else if turn == 21 {
             w.edit_city(home, |c| c.queue.clear());
         }
-        w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
+        w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 1;
         power::dispatch_with_notices(&mut w, CHINA, None);
         notices.extend(
             w.runtime_mut()
@@ -608,7 +608,7 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
         ]
     );
     w.set_turn(41);
-    w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
+    w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 1;
     let forecast = predict(w.state(), None);
     assert_eq!(forecast.cities[0].last_power_notice, 41);
     assert_eq!(w.state().cities().get(home).unwrap().last_power_notice, 31);
@@ -713,9 +713,7 @@ fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
     let minor = PlayerId::new(2);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(minor)
-        .unwrap()
-        .set_city_state(Some(CityState::Cardiff));
+    w.player_mut(minor).unwrap().city_state = Some(CityState::Cardiff);
     w.set_met(ROME, minor);
     w.set_met(CHINA, minor);
     w.add_envoys(ROME, minor, 3);

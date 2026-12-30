@@ -51,9 +51,7 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
         .find(|b| b.worship_building.is_some())
         .unwrap()
         .id;
-    w.player_mut(CHINA)
-        .unwrap()
-        .set_pantheon(Some(BeliefId::ReligiousSettlements));
+    w.player_mut(CHINA).unwrap().pantheon = Some(BeliefId::ReligiousSettlements);
     let prophet = spawn_unit(&mut w, CHINA, UnitKind::GreatProphet, ring[0], None);
     let mut sim = ready(s);
     replay(

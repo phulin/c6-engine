@@ -18,8 +18,8 @@ fn unique(leader: Leader) -> UnitKind {
 
 fn choose(w: &mut WorldMut<'_>, leader: Leader) {
     let mut p = w.player_mut(A).unwrap();
-    p.set_leader(Some(leader));
-    p.unique_units_mut().insert(unique(leader).index());
+    p.leader = Some(leader);
+    p.unique_units.insert(unique(leader).index());
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {

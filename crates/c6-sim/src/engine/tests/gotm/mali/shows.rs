@@ -50,7 +50,7 @@ fn performer(
         .unwrap()
         .kind;
     let unit = spawn_unit(w, owner, kind, plot, None);
-    w.player_mut(owner).unwrap().tourism_mut().bands.push(Band {
+    w.player_mut(owner).unwrap().tourism.bands.push(Band {
         unit,
         name: name.into(),
         level,
@@ -93,10 +93,11 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
         source: Some(source),
         citizen: Some(CitizenId(citizen)),
     };
-    w.edit_intelligence(|i| {
+    {
+        let i = w.intelligence_mut();
         i.record(maya, host, contact(129, 1, Source::Printing, 20));
         i.record(mali, host, contact(203, 3, Source::Mission, 35));
-    });
+    };
     // Supply pre-show levels and album sales accumulated from previous
     // results. No bonus for competitions, promotions or policy cards.
     for (turn, city, site, name, level, sales, stars, tourism) in [
@@ -107,10 +108,11 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
         if turn == 231 {
             w.set_met(korea, host);
             w.set_met(korea, mali);
-            w.edit_intelligence(|i| {
+            {
+                let i = w.intelligence_mut();
                 i.record(korea, host, contact(229, 2, Source::Journalism, 10));
                 i.record(korea, host, contact(230, 3, Source::Journalism, 31));
-            });
+            };
         }
         w.set_turn(turn);
         let plot = PlotId::new(site);
@@ -239,18 +241,16 @@ fn gotm_226_concert_political_hippos_tour() {
     let [mali, host] = [0, 1].map(PlayerId::new);
     let mut w = state.world_mut(&mut context);
     w.set_active_player(mali);
-    w.edit_intelligence(|i| {
-        i.record(
-            mali,
-            host,
-            Contact {
-                since: 203,
-                level: 3,
-                source: Some(Source::Mission),
-                citizen: Some(CitizenId(35)),
-            },
-        );
-    });
+    w.intelligence_mut().record(
+        mali,
+        host,
+        Contact {
+            since: 203,
+            level: 3,
+            source: Some(Source::Mission),
+            citizen: Some(CitizenId(35)),
+        },
+    );
     // Keep all eight majors alive through the promotion command barriers.
     for (seat, center) in [
         (0, 3059),
@@ -553,9 +553,9 @@ fn gotm_226_concert_live_visitors_between_settlements() {
         w.player_mut(id).unwrap().set_lifetime_culture(1_000_000);
         let before = raw - if id == mali { 11750 * 256 } else { 0 };
         let mut p = w.player_mut(babylon).unwrap();
-        p.cumulative_tourism_mut()[seat] = before / 256;
-        p.tourism_mut().from.resize(8, Default::default());
-        p.tourism_mut().from[seat].fraction_q8 = before as u8;
+        p.cumulative_tourism[seat] = before / 256;
+        p.tourism.from.resize(8, Default::default());
+        p.tourism.from[seat].fraction_q8 = before as u8;
     }
     settle_tourism(&mut w, babylon);
     let before = international_tourism(r, w.state(), babylon);

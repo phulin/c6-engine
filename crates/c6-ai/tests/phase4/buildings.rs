@@ -91,7 +91,7 @@ fn ordu_replaces_stable_in_both_exclusions_and_operating_prerequisites() {
             let city = found(w, A, 3);
             found(w, B, 18);
             let mut p = w.player_mut(A).unwrap();
-            p.set_leader(Some(c6_rules::Leader::GenghisKhan));
+            p.leader = Some(c6_rules::Leader::GenghisKhan);
             for t in &r.techs {
                 p.insert_tech(t.kind);
             }
@@ -544,7 +544,7 @@ fn trained_unit_xp_and_ordu_movement_follow_stock_ability_tags_and_survive_pilla
                 w.edit_city(city, |c| c.found_religion(faith));
             }
             if let Some(res) = def.prereq_resource {
-                w.player_mut(A).unwrap().strategic_stock_mut()[res.index()] =
+                w.player_mut(A).unwrap().strategic_stock[res.index()] =
                     i32::from(def.resource_cost);
             }
             let sites = if first == "hangar" {
@@ -675,7 +675,7 @@ fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
             .unwrap()
             .insert_revealed_resource(ResourceKind::Coal);
         let collect = |w: &mut WorldMut<'_>| {
-            w.player_mut(A).unwrap().strategic_stock_mut().fill(0);
+            w.player_mut(A).unwrap().strategic_stock.fill(0);
             economy::collect_strategic_resources(w, A);
             let p = w.state().players().get(A).unwrap();
             [ResourceKind::Iron, ResourceKind::Horses, ResourceKind::Coal]
@@ -695,10 +695,10 @@ fn grand_bazaar_adds_local_diversity_to_each_extracting_deposit() {
 
 fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, leader: c6_rules::Leader) {
     let mut p = w.player_mut(owner).unwrap();
-    p.set_leader(Some(leader));
+    p.leader = Some(leader);
     for &u in &stock_rules().leader(Some(leader)).unwrap().unlocks {
         if let c6_rules::Unlock::Building(kind, _) = u {
-            p.unique_buildings_mut().insert(kind.index());
+            p.unique_buildings.insert(kind.index());
         }
     }
 }

@@ -213,7 +213,7 @@ impl Simulator {
             .is_some_and(|p| !p.training_reports.is_empty() || !p.research_reports.is_empty())
         {
             let mut p = w.player_mut(actor).unwrap();
-            p.training_reports_mut().clear();
+            p.training_reports.clear();
             p.clear_research_reports();
         }
         self.finish_action();
@@ -245,7 +245,7 @@ impl Simulator {
                 self.world_mut()
                     .player_mut(actor)
                     .unwrap()
-                    .set_policy_unlocked_this_turn(false);
+                    .policy_unlocked_this_turn = false;
             }
         }
         crate::world::barbarians::reprisals(&mut self.world_mut());

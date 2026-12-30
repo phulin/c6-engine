@@ -176,7 +176,7 @@ pub(super) fn compare(
                 improve(&mut w, city, 1287, ImprovementKind::Plantation);
                 w.player_mut(actor)
                     .unwrap()
-                    .free_luxuries_mut()
+                    .free_luxuries
                     .extend([(ResourceKind::Wine, 1), (ResourceKind::Diamonds, 1)]);
                 economy::reconcile_luxury_amenities(&mut w);
                 for n in [1435, 1586, 1287] {

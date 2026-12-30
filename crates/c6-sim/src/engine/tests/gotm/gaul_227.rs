@@ -55,7 +55,7 @@ fn minor(w: &mut WorldMut<'_>, name: CityState) -> PlayerId {
         r.resources.len(),
         GovernmentKind::Chiefdom,
     ));
-    w.player_mut(id).unwrap().set_city_state(Some(name));
+    w.player_mut(id).unwrap().city_state = Some(name);
     w.set_met(A, id);
     id
 }
@@ -581,7 +581,7 @@ fn gotm_227_final_tourism() {
             .unwrap()
             .kind,
     );
-    player.set_era(Era::Future);
+    player.era = Era::Future;
     player.insert_tech(TechKind::Flight);
     player.insert_tech(r.techs.iter().find(|g| g.key == "computers").unwrap().kind);
     for key in ["environmentalism", "conservation"] {

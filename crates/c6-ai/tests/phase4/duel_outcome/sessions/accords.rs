@@ -40,7 +40,8 @@ fn session() -> Simulator {
     w.set_world_era(Era::Information);
     w.set_turn(391);
     // The prior Games lockout leaves the Accords as the sole eligible draw.
-    w.edit_congress(|c| {
+    {
+        let c = w.congress_mut();
         c.next_session = 391;
         c.competitions.push(Competition {
             kind: Kind::WorldGames,
@@ -58,7 +59,7 @@ fn session() -> Simulator {
                 },
             ],
         });
-    });
+    };
     for actor in [A, B] {
         let city = capital(w.state(), actor);
         let plot = nearby(w.state(), city, 1, 1);
@@ -98,12 +99,13 @@ fn session() -> Simulator {
                 .prereq_civic
                 .unwrap(),
         );
-        p.strategic_stock_mut()[ResourceKind::Coal.index()] = 50;
-        p.strategic_stock_mut()[ResourceKind::Oil.index()] = 50;
+        p.strategic_stock[ResourceKind::Coal.index()] = 50;
+        p.strategic_stock[ResourceKind::Oil.index()] = 50;
     }
     // Historical coal leaves the world just below phase I after the
     // light-deforestation adjustment. No scores have been assigned.
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         c.first_consumption = Some(300);
         c.modifier_percent = -20;
         c.deforestation_points = -91;
@@ -118,7 +120,7 @@ fn session() -> Simulator {
             },
             turn: Consumption::default(),
         });
-    });
+    };
     refresh(&mut w);
     congress::advance(&mut w);
     assert_eq!(
@@ -345,7 +347,7 @@ fn next_dispatch_establishes_the_governor_before_burning_fuel() {
             sites[g as usize] = city;
             gov.sites.push((g, city, g.turns_to_establish() - 1));
         });
-        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 2;
+        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Coal.index()] = 2;
         city
     });
     let v = PlayerView::from_simulator(&sim, A).unwrap();

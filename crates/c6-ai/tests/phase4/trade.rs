@@ -24,7 +24,7 @@ pub(super) fn setup(w: &mut WorldMut<'_>, end: u32) -> (CityId, CityId, UnitId) 
             })
         });
         let mut p = w.player_mut(owner).unwrap();
-        p.set_trade_capacity(2);
+        p.trade_capacity = 2;
         p.set_current_tech(Some(TechKind::Rocketry));
         p.set_current_civic(Some(rules.civics.last().unwrap().kind));
     }
@@ -239,9 +239,7 @@ fn rail_ratio_uses_full_path_and_only_multiplies_district_gold() {
         w.edit_city(t.1, |c| {
             c.trading_posts.insert(A.index());
         });
-        w.player_mut(A)
-            .unwrap()
-            .set_leader(Some(c6_rules::Leader::Cleopatra));
+        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Cleopatra);
         t
     });
     // One rail tile after origin, seven total tiles. 2 / 7 = 73 / 256.
@@ -323,9 +321,7 @@ fn completed_district_keeps_trade_yield_when_pillaged() {
 #[test]
 fn roman_acquisition_builds_capital_road_and_pays_for_each_domestic_post_after_origin() {
     let (mut sim, ((start, dest, trader), mid)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A)
-            .unwrap()
-            .set_leader(Some(c6_rules::Leader::Trajan));
+        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Trajan);
         let t = setup(w, 18);
         let mid = found(w, A, 10);
         (t, mid)
@@ -351,9 +347,7 @@ fn roman_acquisition_builds_capital_road_and_pays_for_each_domestic_post_after_o
 #[test]
 fn mongolian_post_appears_on_dispatch_and_survives_recall() {
     let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A)
-            .unwrap()
-            .set_leader(Some(c6_rules::Leader::GenghisKhan));
+        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::GenghisKhan);
         setup(w, 8)
     });
     let visibility = |sim: &Simulator| {
@@ -412,9 +406,7 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
 fn cree_claims_only_unowned_tiles_in_range_and_counts_destination_improvements_for_each_endpoint() {
     let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         for owner in [A, B] {
-            w.player_mut(owner)
-                .unwrap()
-                .set_leader(Some(c6_rules::Leader::Poundmaker));
+            w.player_mut(owner).unwrap().leader = Some(c6_rules::Leader::Poundmaker);
         }
         let t = setup(w, 12);
         w.set_improvement(plot(11), ImprovementKind::Camp);
@@ -440,9 +432,7 @@ fn pottery_and_capital_grant_one_cree_trader_in_either_order() {
     let rules = stock_rules();
     for capital_first in [true, false] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
-            w.player_mut(A)
-                .unwrap()
-                .set_leader(Some(c6_rules::Leader::Poundmaker));
+            w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Poundmaker);
             let first = capital_first.then(|| found(w, A, 2));
             w.player_mut(A)
                 .unwrap()
@@ -489,7 +479,7 @@ fn eurekas_and_inspirations_use_active_count_across_war_and_restart() {
         w.edit_city(targets[1], |c| {
             c.trading_posts.insert(A.index());
         });
-        w.player_mut(A).unwrap().set_trade_capacity(4);
+        w.player_mut(A).unwrap().trade_capacity = 4;
         let traders: [_; 5] = std::array::from_fn(|i| {
             if i == 0 {
                 first
@@ -749,7 +739,7 @@ mod recall;
 fn trade_capacity_notice_is_private_and_remembers_silent_changes_after_reload() {
     let (mut sim, (_, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let setup = setup(w, 8);
-        w.player_mut(A).unwrap().set_trade_capacity(1);
+        w.player_mut(A).unwrap().trade_capacity = 1;
         setup
     });
     send(&mut sim, trader, dest);
@@ -773,7 +763,7 @@ fn trade_capacity_notice_is_private_and_remembers_silent_changes_after_reload() 
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .player_mut(A)
         .unwrap()
-        .set_trade_capacity(0);
+        .trade_capacity = 0;
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     advance(&mut sim, A);
     advance(&mut sim, B);

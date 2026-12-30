@@ -131,7 +131,7 @@ fn replay(mut s: GameState, case: Case) {
         .upgrade_resource
         .map(|k| r.resources.iter().find(|d| d.key == name(&k)).unwrap().kind);
     if let Some(rk) = resource {
-        p.strategic_stock_mut()[rk.index()] = src.upgrade_resource_cost;
+        p.strategic_stock[rk.index()] = src.upgrade_resource_cost;
     }
     let unit = spawn_unit(&mut w, CHINA, def.kind, plot, None);
     if def.domain == Domain::Air {

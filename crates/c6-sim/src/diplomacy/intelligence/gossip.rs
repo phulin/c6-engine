@@ -127,7 +127,7 @@ pub(crate) fn concert(w: &mut WorldMut<'_>, show: ConcertRecord) {
         other: Some(show.performer),
         concert: Some(intel.concerts.len()),
     };
-    w.edit_intelligence(|i| i.concerts.push(show));
+    w.intelligence_mut().concerts.push(show);
     publish(w, item);
 }
 
@@ -142,14 +142,13 @@ pub(crate) fn era_changed(
 ) {
     if w.state().intelligence().has_contacts() {
         let turn = w.state().turn();
-        w.edit_intelligence(|intel| {
-            intel.append_occurrence(Occurrence::EraChanged {
+        w.intelligence_mut()
+            .append_occurrence(Occurrence::EraChanged {
                 turn,
                 subject,
                 old,
                 new,
-            })
-        });
+            });
     }
 }
 
@@ -157,17 +156,18 @@ fn publish(w: &mut WorldMut<'_>, item: Incident) {
     if !w.state().intelligence().has_contacts() {
         return;
     }
-    w.edit_intelligence(|intel| intel.append_occurrence(Occurrence::Incident(item)));
+    w.intelligence_mut()
+        .append_occurrence(Occurrence::Incident(item));
     for i in 0..w.state().players().slot_count() {
         let id = PlayerId::from_index(i);
         let Some(news) = report(w.state(), id, item) else {
             continue;
         };
         if item.kind.filtered() {
-            w.edit_intelligence(|intel| intel.pending.push(item));
+            w.intelligence_mut().pending.push(item);
             return;
         }
-        w.edit_intelligence(|intel| intel.deliver(id, news));
+        w.intelligence_mut().deliver(id, news);
     }
 }
 
@@ -196,10 +196,11 @@ pub(crate) fn flush(w: &mut WorldMut<'_>) {
                 (std::cmp::Reverse(item.kind.level()), prior)
             });
         if let Some((item, news)) = best {
-            w.edit_intelligence(|intel| intel.deliver_filtered(id, news, item.concert));
+            w.intelligence_mut()
+                .deliver_filtered(id, news, item.concert);
         }
     }
-    w.edit_intelligence(|intel| intel.pending.clear());
+    w.intelligence_mut().pending.clear();
 }
 
 /// Construction and policy checks compare zero-based era IDs. A definition

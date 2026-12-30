@@ -25,7 +25,7 @@ fn gotm_228_alerts_and_first_aircraft() {
     p.insert_tech(c6_core::TechKind::Flight);
     // Supply one construction payment and two subsequent activations.
     // Seat 6 already holds the world first for Oil on turn 193.
-    p.strategic_stock_mut()[ResourceKind::Oil.index()] = 3;
+    p.strategic_stock[ResourceKind::Oil.index()] = 3;
     let rows = d["alerts"].as_array().unwrap();
     let mut roster = Vec::new();
     for row in &rows[..3] {
@@ -299,7 +299,7 @@ fn gotm_228_heal_on_an_allied_aqueduct() {
     });
     let mut p = w.player_mut(A).unwrap();
     p.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
-    p.strategic_stock_mut()[ResourceKind::Niter.index()] = num(&h["niter"]) as i32;
+    p.strategic_stock[ResourceKind::Niter.index()] = num(&h["niter"]) as i32;
     let kind = r
         .units
         .iter()
@@ -472,7 +472,7 @@ fn gotm_228_unit_moments() {
             .find(|item| item["turn"] == row["turn"] && item["personal"].is_number())
             .and_then(|item| item["personal"].as_u64())
         {
-            w.player_mut(A).unwrap().set_era(eras[era as usize]);
+            w.player_mut(A).unwrap().era = eras[era as usize];
         }
         // The history identifies the type, not the source of the unit.
         // Exercise the rank signal directly at a supplied location. The

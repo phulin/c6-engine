@@ -152,7 +152,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
         let mut p = w.player_mut(actor).unwrap();
         let score = p.ages.era_score;
         p.insert_civic(gov.prereq_civic.unwrap());
-        p.set_policy_unlocked_this_turn(true);
+        p.policy_unlocked_this_turn = true;
         government::can_adopt_government(r, w.state(), actor, gov.kind).unwrap();
         government::adopt(w, actor, gov.kind);
         let p = w.state().players().get(actor).unwrap();
@@ -282,7 +282,7 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
         u.hp -= 22;
         u.formation = c6_rules::MilitaryFormation::Army;
     });
-    w.player_mut(actor).unwrap().set_highest_melee_strength(85);
+    w.player_mut(actor).unwrap().highest_melee_strength = 85;
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let p = s.players().get(actor).unwrap();
     assert_eq!(p.policies_enacted(), 38);
@@ -604,7 +604,7 @@ pub(super) fn caguana(w: &mut crate::WorldMut<'_>, actor: PlayerId, league: bool
             r.resources.len(),
             GovernmentKind::Chiefdom,
         ));
-        w.player_mut(id).unwrap().set_city_state(Some(key));
+        w.player_mut(id).unwrap().city_state = Some(key);
         id
     });
     assert_eq!(minor, PlayerId::new(11));
@@ -652,18 +652,16 @@ fn caguana_first_envoy_reports_only_the_two_token_tie() {
     });
     w.set_turn(51);
     w.set_met(actor, observer);
-    w.edit_intelligence(|intel| {
-        intel.record(
-            observer,
-            actor,
-            Contact {
-                since: 1,
-                level: 0,
-                source: None,
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        observer,
+        actor,
+        Contact {
+            since: 1,
+            level: 0,
+            source: None,
+            citizen: None,
+        },
+    );
     discoveries(&mut w, actor, 51);
     let league = r
         .policies

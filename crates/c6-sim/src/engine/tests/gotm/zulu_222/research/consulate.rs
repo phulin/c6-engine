@@ -10,7 +10,7 @@ use c6_rules::{CityState, great_people::actions::Legacy};
 
 fn minor(w: &mut WorldMut<'_>, kind: CityState) -> PlayerId {
     let id = add(w, PlayerKind::CityState);
-    w.player_mut(id).unwrap().set_city_state(Some(kind));
+    w.player_mut(id).unwrap().city_state = Some(kind);
     w.set_met(PlayerId::new(0), id);
     id
 }

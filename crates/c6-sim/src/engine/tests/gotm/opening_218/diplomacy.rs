@@ -30,9 +30,7 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
     let mut w = s.world_mut(&mut context);
     let [a, b, c, m, n, bol] = [0, 1, 3, 11, 12, 14].map(PlayerId::new);
     add_minors(&mut w, 14);
-    w.player_mut(bol)
-        .unwrap()
-        .set_city_state(Some(c6_rules::CityState::Bologna));
+    w.player_mut(bol).unwrap().city_state = Some(c6_rules::CityState::Bologna);
     crate::lifecycle::apply_found_city(&mut w, bol, UnitId::NONE, PlotId::new(3408), String::new());
     for (x, y) in [(a, b), (a, c), (a, bol), (b, bol), (b, m), (b, n), (a, m)] {
         w.set_met(x, y);
@@ -56,18 +54,16 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
         w.set_active_player(a);
         assert_eq!(deals::after_tax(&mut w), end == 93);
     }
-    w.edit_intelligence(|intel| {
-        intel.record(
-            a,
-            b,
-            Contact {
-                since: 40,
-                level: 0,
-                source: None,
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        a,
+        b,
+        Contact {
+            since: 40,
+            level: 0,
+            source: None,
+            citizen: None,
+        },
+    );
     assert!(w.state().diplomacy().has_open_borders(b, a));
     let mut events = vec![];
     war::declare_with_cause(&mut w, a, b, WarCause::Surprise);
@@ -162,9 +158,7 @@ fn gotm_218_opening_preslav_peace_without_contact() {
     let mut w = s.world_mut(&mut context);
     add_minors(&mut w, 15);
     let [a, preslav] = [0, 15].map(PlayerId::new);
-    w.player_mut(preslav)
-        .unwrap()
-        .set_city_state(Some(c6_rules::CityState::Preslav));
+    w.player_mut(preslav).unwrap().city_state = Some(c6_rules::CityState::Preslav);
     let city = crate::lifecycle::apply_found_city(
         &mut w,
         preslav,
@@ -285,18 +279,16 @@ fn gotm_218_opening_seat_nine_breaks_the_tie_and_declares_last() {
     // Enable the incident ledger with Indonesia's recorded contact.
     w.set_turn(71);
     w.set_met(a, patron);
-    w.edit_intelligence(|intel| {
-        intel.record(
-            a,
-            patron,
-            Contact {
-                since: 71,
-                level: 0,
-                source: None,
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        a,
+        patron,
+        Contact {
+            since: 71,
+            level: 0,
+            source: None,
+            citizen: None,
+        },
+    );
     w.set_turn(143);
     w.set_war(patron, a, true);
     for id in followers {

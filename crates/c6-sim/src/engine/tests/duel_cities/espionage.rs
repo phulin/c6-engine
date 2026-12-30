@@ -546,12 +546,12 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
             spies::mission_briefing(rules, s, ROME, 0, Mission::FabricateScandal).unwrap()
         };
         let base = preview(w.state());
-        w.edit_congress(|c| {
-            c.resolutions.push(crate::state::congress::Resolution {
+        w.congress_mut()
+            .resolutions
+            .push(crate::state::congress::Resolution {
                 target: crate::state::congress::Target::Operation(Mission::FabricateScandal),
                 support: true,
-            })
-        });
+            });
         let pact = preview(w.state());
         assert_eq!(pact.turns, 16);
         assert!(pact.chances.unwrap().success > base.chances.unwrap().success);

@@ -33,18 +33,16 @@ fn gotm_222_undetected_operations() {
     }
     // Supply a fully informed third party, including contact with each spy owner.
     w.set_met(observer, host);
-    w.edit_intelligence(|intel| {
-        intel.record(
-            observer,
-            host,
-            Contact {
-                since: 1,
-                level: 4,
-                source: None,
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        observer,
+        host,
+        Contact {
+            since: 1,
+            level: 4,
+            source: None,
+            citizen: None,
+        },
+    );
     for row in ratings["actions"]["spies"].as_array().unwrap() {
         let turn = num(&row["turn"]);
         let actor = PlayerId::new(num(&row["owner"]));

@@ -29,7 +29,7 @@ fn plant(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind, x: u32) {
 
 fn reactor(w: &mut WorldMut<'_>, city: CityId, age: u32) {
     plant(w, city, BuildingKind::NuclearPowerPlant, 3);
-    w.edit_climate(|c| c.disasters.reactors[0].age = age);
+    w.climate_mut().disasters.reactors[0].age = age;
 }
 
 fn project(create: Option<BuildingKind>) -> ProductionItem {
@@ -213,7 +213,7 @@ fn ordinary_repairs_preserve_risk_but_city_transfer_registers_a_fresh_plant() {
     let r = stock_rules();
     let (mut sim, city) = prepared(|w, city| {
         reactor(w, city, 27);
-        w.edit_climate(|c| c.disasters.reactors[0].last_accident_turn = Some(1));
+        w.climate_mut().disasters.reactors[0].last_accident_turn = Some(1);
         w.pillage_building(city, BuildingKind::NuclearPowerPlant);
         city
     });
@@ -256,11 +256,12 @@ fn accident_candidates_group_by_severity_then_registration_not_city_order() {
             let other = w.state().players().get(B).unwrap().cities[0];
             plant(w, other, BuildingKind::NuclearPowerPlant, 16);
             plant(w, city, BuildingKind::NuclearPowerPlant, 3);
-            w.edit_climate(|c| {
+            {
+                let c = w.climate_mut();
                 for site in &mut c.disasters.reactors {
                     site.age = 21;
                 }
-            });
+            };
         });
         let d = roll_round(&mut sim, |rng| rng.below(2000) == ticket).unwrap();
         assert_eq!(
@@ -300,24 +301,20 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
             plant(w, city, k, 3);
             w.pillage_building(city, k);
             assert!(economy::can_produce(r, w.state(), city, item).is_err());
-            w.edit_congress(|c| {
-                c.competitions.push(Competition {
-                    kind: ClimateAccords,
-                    stage: Stage::Active,
-                    start: 1,
-                    end: 31,
-                    entrants: vec![Entrant {
-                        player: B,
-                        score: 0,
-                    }],
-                })
+            w.congress_mut().competitions.push(Competition {
+                kind: ClimateAccords,
+                stage: Stage::Active,
+                start: 1,
+                end: 31,
+                entrants: vec![Entrant {
+                    player: B,
+                    score: 0,
+                }],
             });
             assert!(economy::can_produce(r, w.state(), city, item).is_err());
-            w.edit_congress(|c| {
-                c.competitions[0].entrants.push(Entrant {
-                    player: A,
-                    score: 0,
-                })
+            w.congress_mut().competitions[0].entrants.push(Entrant {
+                player: A,
+                score: 0,
             });
             city
         });
@@ -347,7 +344,9 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
         let mut state = sim.snapshot();
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .edit_congress(|c| c.competitions[0].stage = Stage::Completed);
+            .congress_mut()
+            .competitions[0]
+            .stage = Stage::Completed;
         let mut expired = Simulator::from_snapshot(state);
         assert_ne!(credit(&mut expired, city, 100), Some(item));
         assert!(expired.state().cities().get(city).unwrap().has_building(k));

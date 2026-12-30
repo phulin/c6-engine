@@ -82,8 +82,7 @@ pub(super) fn check(d: &Value, state: &GameState) {
     // without any fresh construction or trades.
     let fuel = [("coal", ResourceKind::Coal), ("oil", ResourceKind::Oil)];
     for (name, k) in fuel {
-        w.player_mut(actor).unwrap().strategic_stock_mut()[k.index()] =
-            num(&saved[name]["stock"]) as i32;
+        w.player_mut(actor).unwrap().strategic_stock[k.index()] = num(&saved[name]["stock"]) as i32;
     }
     climate::sample(d, &mut w);
     let extraction = economy::stockpile::collect(&mut w, actor);
@@ -194,7 +193,7 @@ fn gotm_228_opening_gold() {
             r.resources.len(),
             GovernmentKind::Chiefdom,
         ));
-        w.player_mut(minor).unwrap().set_city_state(Some(kind));
+        w.player_mut(minor).unwrap().city_state = Some(kind);
         w.set_met(actor, minor);
         diplomacy::give_free_envoy(w, actor, minor);
         minor
@@ -231,7 +230,7 @@ fn gotm_228_opening_gold() {
         if turn == 24 {
             let mut p = w.player_mut(actor).unwrap();
             p.insert_civic(CivicKind::ForeignTrade);
-            p.set_trade_capacity(1);
+            p.trade_capacity = 1;
         }
         if turn == 10 {
             assert_eq!(d["turns"][turn - 1]["stats"]["CivicsAcquired"], 1);
@@ -270,7 +269,7 @@ fn gotm_228_opening_gold() {
             // matching diplomatic action can be established.
             13 | 24 => {
                 let amount = if turn == 13 { -25 } else { 25 };
-                *w.player_mut(actor).unwrap().gold_mut() += amount * 100;
+                w.player_mut(actor).unwrap().gold += amount * 100;
             }
             22 => {
                 let row = &d["first_camp"];
@@ -315,7 +314,7 @@ fn gotm_228_opening_gold() {
                 let cost =
                     economy::gold_purchase_cost_hundredths(r, w.state(), city, item).unwrap();
                 assert_eq!(cost, 20000);
-                *w.player_mut(actor).unwrap().gold_mut() -= cost;
+                w.player_mut(actor).unwrap().gold -= cost;
                 economy::purchase(&mut w, city, item);
             }
             _ => {}
@@ -508,10 +507,7 @@ pub(super) fn restore_amenities(d: &Value, w: &mut crate::WorldMut<'_>) {
             }
         }
         if key == "toys" {
-            w.player_mut(actor)
-                .unwrap()
-                .free_luxuries_mut()
-                .push((k, 1));
+            w.player_mut(actor).unwrap().free_luxuries.push((k, 1));
         }
         for (i, basket) in [(1, &mut terms.request), (2, &mut terms.give)] {
             let n = num(&amounts[i]) as u16;

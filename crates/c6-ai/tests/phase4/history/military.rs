@@ -17,10 +17,10 @@ fn first_domain_and_strategic_cost_stack_and_dedupe_independently() {
             w.set_terrain(plot(x + 1), Terrain::Coast, false);
             let mut p = w.player_mut(owner).unwrap();
             if owner == A {
-                p.set_leader(Some(Leader::Trajan));
-                p.unique_units_mut().insert(legion.index());
+                p.leader = Some(Leader::Trajan);
+                p.unique_units.insert(legion.index());
             }
-            p.strategic_stock_mut().fill(100);
+            p.strategic_stock.fill(100);
             let melee = if owner == A {
                 legion
             } else {
@@ -198,14 +198,14 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
                     },
                     x,
                 );
-                w.edit_great_people(|g| {
-                    g.past.push(c6_sim::state::great_people::Past {
+                w.great_people_mut()
+                    .past
+                    .push(c6_sim::state::great_people::Past {
                         cost: 0,
                         person,
                         turn: 1,
                         recipient: Some((A, gp)),
-                    })
-                });
+                    });
             }
             let victim = spawn(
                 w,

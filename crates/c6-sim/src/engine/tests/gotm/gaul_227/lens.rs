@@ -208,7 +208,7 @@ fn history(pair: &Value, closing: &GameState, cities: &[(CityId, &Value)]) {
         }
         culture::settle_tourism(&mut w, A);
         if let Some(&(_, era)) = transitions.iter().find(|(turn, _)| *turn == t) {
-            w.player_mut(A).unwrap().set_era(era);
+            w.player_mut(A).unwrap().era = era;
         }
         if t == government {
             w.player_mut(A)

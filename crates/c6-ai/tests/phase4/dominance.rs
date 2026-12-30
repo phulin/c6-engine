@@ -17,9 +17,9 @@ fn visitors_are_limited_by_source_and_prorated_across_met_destinations() {
         w.player_mut(B).unwrap().set_lifetime_culture(50_000);
         w.player_mut(C).unwrap().set_lifetime_culture(30_000);
         // At three starting majors, A attracts 4 and C attracts 3 from B.
-        w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 2400;
-        w.player_mut(C).unwrap().cumulative_tourism_mut()[B.index()] = 1800;
-        w.player_mut(C).unwrap().cumulative_tourism_mut()[A.index()] = 9000;
+        w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 2400;
+        w.player_mut(C).unwrap().cumulative_tourism[B.index()] = 1800;
+        w.player_mut(C).unwrap().cumulative_tourism[A.index()] = 9000;
         w.player_mut(A).unwrap().set_lifetime_culture(100_000);
     });
     let mut s = sim.snapshot();
@@ -72,7 +72,7 @@ fn ties_preserve_dominance_but_do_not_win_and_zero_output_can_lose_it() {
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_met(A, B);
         w.player_mut(B).unwrap().set_lifetime_culture(20_000);
-        w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 400;
+        w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 400;
     });
     let mut s = sim.snapshot();
     for (citizens, dominant, victory) in [
@@ -171,7 +171,7 @@ fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
         w.add_city_building(a, BuildingKind::MedievalWalls);
         w.set_met(A, B);
         w.player_mut(B).unwrap().set_lifetime_culture(10_000);
-        w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 400;
+        w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 400;
         b
     });
     let mut state = sim.snapshot();
@@ -254,7 +254,7 @@ fn tourist_and_culture_victory_thresholds_are_constant_across_speeds() {
         let (sim, ()) = scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
             w.set_met(A, B);
             w.player_mut(B).unwrap().set_lifetime_culture(19_999);
-            w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 399;
+            w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 399;
         });
         let mut s = sim.snapshot();
         settle(&mut s, A);
@@ -264,7 +264,7 @@ fn tourist_and_culture_victory_thresholds_are_constant_across_speeds() {
         s.world_mut(&mut c6_sim::SimRuntime::setup())
             .player_mut(A)
             .unwrap()
-            .cumulative_tourism_mut()[B.index()] += 1;
+            .cumulative_tourism[B.index()] += 1;
         settle(&mut s, A);
         assert_eq!(visiting_tourists(&s, A), 1);
         assert_eq!(domestic_tourists(&s, B), 0);
@@ -278,7 +278,7 @@ fn dominance_estimates_sample_both_rates_and_wait_for_contact() {
         w.set_met(A, B);
         w.player_mut(B).unwrap().set_lifetime_culture(120_000);
         w.player_mut(C).unwrap().set_lifetime_culture(90_000);
-        w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 600;
+        w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 600;
     });
     let mut s = sim.snapshot();
     let check = |s: &GameState, b, c, victory| {
@@ -294,9 +294,9 @@ fn dominance_estimates_sample_both_rates_and_wait_for_contact() {
     {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        w.player_mut(B).unwrap().tourism_mut().last_domestic = 11;
-        w.player_mut(C).unwrap().tourism_mut().last_domestic = 9;
-        w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] += 600;
+        w.player_mut(B).unwrap().tourism.last_domestic = 11;
+        w.player_mut(C).unwrap().tourism.last_domestic = 9;
+        w.player_mut(A).unwrap().cumulative_tourism[B.index()] += 600;
     }
     settle(&mut s, A);
     // Two visitors vs ten residents. One new visitor and one new
@@ -306,8 +306,8 @@ fn dominance_estimates_sample_both_rates_and_wait_for_contact() {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_met(A, C);
-        w.player_mut(B).unwrap().tourism_mut().last_domestic = 10;
-        w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] += 600;
+        w.player_mut(B).unwrap().tourism.last_domestic = 10;
+        w.player_mut(A).unwrap().cumulative_tourism[B.index()] += 600;
     }
     settle(&mut s, A);
     check(&s, Some(4), Some(8), Some(8));

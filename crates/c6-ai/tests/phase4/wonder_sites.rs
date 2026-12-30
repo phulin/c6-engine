@@ -468,9 +468,7 @@ fn temple_requires_a_founded_religion_and_keeps_required_woods() {
         w.set_feature(plot(3), Feature::Woods);
         w.player_mut(A).unwrap().insert_tech(TechKind::Mining);
         assert!(!legal(w.state(), city, k, 3));
-        w.player_mut(A)
-            .unwrap()
-            .set_religion(Some(ReligionId::new(0)));
+        w.player_mut(A).unwrap().religion = Some(ReligionId::new(0));
         assert!(legal(w.state(), city, k, 3));
         w.set_feature(plot(3), Feature::Rainforest);
         assert!(!legal(w.state(), city, k, 3));

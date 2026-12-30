@@ -132,16 +132,11 @@ fn gotm_222_empire_amenities_after_potala() {
             .unwrap()
             .kind;
         let n = num(&balance[0]) + num(&balance[1]) - u32::from(name == "marble");
-        w.player_mut(a)
-            .unwrap()
-            .free_luxuries_mut()
-            .push((k, n as _));
+        w.player_mut(a).unwrap().free_luxuries.push((k, n as _));
         if balance[3] == 1 {
-            w.edit_congress(|c| {
-                c.resolutions.push(Resolution {
-                    target: Target::Luxury(k),
-                    support: false,
-                })
+            w.congress_mut().resolutions.push(Resolution {
+                target: Target::Luxury(k),
+                support: false,
             });
         }
     }
@@ -275,12 +270,12 @@ fn muscat_imports_rank_before_the_token_signal() {
     w.edit_city(hub, |c| c.population = 5);
     w.player_mut(a)
         .unwrap()
-        .free_luxuries_mut()
+        .free_luxuries
         .push((ResourceKind::Toys, 1));
     // The minor's second copy changes supply without increasing the cap.
     w.player_mut(m)
         .unwrap()
-        .free_luxuries_mut()
+        .free_luxuries
         .push((ResourceKind::Toys, 1));
     let grants = |s: &GameState| cities.map(|id| s.cities().get(id).unwrap().luxury_amenities);
     influence::grant(&mut w, a, m, 3);
@@ -292,7 +287,7 @@ fn muscat_imports_rank_before_the_token_signal() {
     assert_eq!(economy::city_amenities(r, w.state(), hub).city_states, 0);
     assert_eq!(grants(w.state()), [0, 1, 1, 1, 1]);
     // No import event on the next lead change.
-    w.player_mut(m).unwrap().free_luxuries_mut().clear();
+    w.player_mut(m).unwrap().free_luxuries.clear();
     w.edit_city(hub, |c| c.population = 9);
     influence::grant(&mut w, a, m, 1);
     assert_eq!(grants(w.state()), [0, 1, 1, 1, 1]);

@@ -457,9 +457,9 @@ impl Layout {
             let mut p = w.player_mut(actor).unwrap();
             p.set_additional_policy_slots(grants);
             p.restore_policy_slots(&cards);
-            p.set_last_policy_change(None);
+            p.last_policy_change = None;
             if !lost_slot {
-                p.set_policy_unlocked_this_turn(true);
+                p.policy_unlocked_this_turn = true;
             } else if gov.is_some() {
                 w.report_government(actor, GovernmentEvent::GovernmentChanged(gov));
             }
@@ -498,8 +498,8 @@ pub(crate) fn unlock_legacy(
             .any(|d| d.restriction == c6_rules::PolicyRestriction::Legacy(gov))
         && p.insert_government_legacy(gov)
     {
-        p.set_last_policy_change(None);
-        p.set_policy_unlocked_this_turn(true);
+        p.last_policy_change = None;
+        p.policy_unlocked_this_turn = true;
     }
 }
 
@@ -519,7 +519,7 @@ pub(crate) fn lose_legacy(w: &mut WorldMut<'_>, owner: PlayerId, tier: u8) {
             .position(|&k| r.policy(k).restriction == c6_rules::PolicyRestriction::Legacy(gov.kind))
         {
             p.remove_policy(i);
-            p.set_last_policy_change(None);
+            p.last_policy_change = None;
             changed = true;
         }
     }

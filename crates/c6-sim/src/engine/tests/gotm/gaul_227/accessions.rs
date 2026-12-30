@@ -400,8 +400,8 @@ fn gotm_227_independent_treasury_and_defenders() {
     founder.insert_tech(r.urban_defenses.unwrap().0);
     founder.insert_tech(r.unit(UnitKind::Infantry).prereq_tech.unwrap());
     // Distinguish the original owner's militia from the current battery.
-    founder.set_highest_melee_strength(75);
-    founder.set_highest_ranged_strength(85);
+    founder.highest_melee_strength = 75;
+    founder.highest_ranged_strength = 85;
     let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     w.set_active_player(free);
     // Two supplied land jobs produce the saved zero gross Gold.

@@ -159,12 +159,10 @@ pub(super) fn assign(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
         q @ (Quest::ConvertCapital(_) | Quest::SendTradeRoute | Quest::ClearCamp) => q,
         _ => group[w.gameplay_rng().draw_index(group.len())],
     };
-    w.edit_quests(|quests| {
-        quests.assign(Assignment {
-            actor,
-            minor,
-            objective,
-        })
+    w.quests_mut().assign(Assignment {
+        actor,
+        minor,
+        objective,
     });
 }
 

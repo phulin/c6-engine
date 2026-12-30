@@ -190,7 +190,7 @@ fn containment_switch_returns_survivors_before_new_patron_war_expulsion() {
 }
 
 fn sovereignty(w: &mut WorldMut<'_>, category: CityStateCategory, support: bool) {
-    w.edit_congress(|session| session.agenda.push(Issue::Sovereignty));
+    w.congress_mut().agenda.push(Issue::Sovereignty);
     for actor in [ROME, CHINA] {
         let vote = Vote {
             choice: Resolution {

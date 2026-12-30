@@ -600,7 +600,7 @@ pub(super) mod tests {
                 for p in w.state().board().geometry().neighbors_raw(center) {
                     w.set_terrain(p, Terrain::Grassland, false);
                 }
-                w.player_mut(actor).unwrap().strategic_stock_mut()
+                w.player_mut(actor).unwrap().strategic_stock
                     [c6_core::ResourceKind::Aluminum.index()] = 20;
             },
             |eval| {

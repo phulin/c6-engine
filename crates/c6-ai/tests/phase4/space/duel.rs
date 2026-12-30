@@ -46,7 +46,7 @@ fn setup() -> (Simulator, CityId, PlotId) {
     for id in [A, B] {
         w.player_mut(id).unwrap().set_lifetime_culture(3_000_000);
     }
-    w.edit_congress(|c| c.next_session = 370);
+    w.congress_mut().next_session = 370;
     let mut p = w.player_mut(A).unwrap();
     for t in &r.techs {
         if !t.repeatable {
@@ -60,7 +60,7 @@ fn setup() -> (Simulator, CityId, PlotId) {
     }
     p.set_current_civic(None);
     p.set_gold(3_000_000);
-    p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 30;
+    p.strategic_stock[ResourceKind::Aluminum.index()] = 30;
     let title = GovernorPromotion::Contractor;
     let g = title.governor();
     w.edit_governors(A, |gov, posts| {
@@ -86,7 +86,10 @@ fn setup() -> (Simulator, CityId, PlotId) {
     great_people::initialize(&mut w);
     for key in ["sergei_korolev", "carl_sagan"] {
         let (person, d) = individuals().find(|(_, d)| d.key == key).unwrap();
-        w.edit_great_people(|gp| gp.current[d.class as usize].as_mut().unwrap().person = person);
+        w.great_people_mut().current[d.class as usize]
+            .as_mut()
+            .unwrap()
+            .person = person;
         let cost = w.state().great_people().offer(d.class).unwrap().cost;
         w.change_person_points(A, d.class, cost * 100);
     }

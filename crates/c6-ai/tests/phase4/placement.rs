@@ -156,7 +156,7 @@ fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind) {
         p.insert_civic(c);
     }
     if d.unique {
-        p.unique_districts_mut().insert(kind.index());
+        p.unique_districts.insert(kind.index());
     }
 }
 
@@ -442,7 +442,7 @@ fn maori_harvest_restriction_applies_to_districts_and_builders() {
         let builder = spawn(w, A, UnitKind::Builder, 3);
         assert!(legal(w, city, DistrictKind::Campus, 3));
         assert!(prepare_builder_action(rules, w.state(), A, builder, HarvestResource).is_ok());
-        w.player_mut(A).unwrap().set_leader(Some(Leader::Kupe));
+        w.player_mut(A).unwrap().leader = Some(Leader::Kupe);
         assert!(!legal(w, city, DistrictKind::Campus, 3));
         assert!(prepare_builder_action(rules, w.state(), A, builder, HarvestResource).is_err());
     });
@@ -454,7 +454,7 @@ fn forest_required_for_mbanza_survives_placement_and_more_can_be_built() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
-        w.player_mut(A).unwrap().set_leader(Some(Leader::Mvemba));
+        w.player_mut(A).unwrap().leader = Some(Leader::Mvemba);
         unlock(w, A, kind);
         assert!(!legal(w, city, kind, 3));
         w.set_feature(plot(3), Feature::Rainforest);

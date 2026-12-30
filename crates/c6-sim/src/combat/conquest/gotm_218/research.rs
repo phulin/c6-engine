@@ -19,18 +19,16 @@ fn gotm_218_research_in_personal_era_order() {
     let mut w = state.world_mut(&mut context);
     let [observer, subject] = [0, 1].map(PlayerId::new);
     w.set_met(observer, subject);
-    w.edit_intelligence(|i| {
-        i.record(
-            observer,
-            subject,
-            Contact {
-                since: 1,
-                level: 3,
-                source: Some(Source::Alliance),
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        observer,
+        subject,
+        Contact {
+            since: 1,
+            level: 3,
+            source: Some(Source::Alliance),
+            citizen: None,
+        },
+    );
     let mut eras = [Era::Ancient; 8];
     let mut earlier = [0; 2];
     let mut count = 0;
@@ -72,7 +70,7 @@ fn gotm_218_research_in_personal_era_order() {
             _ => panic!("{name}"),
         };
         w.set_turn(turn);
-        w.player_mut(subject).unwrap().set_era(personal);
+        w.player_mut(subject).unwrap().era = personal;
         gossip::research(&mut w, subject, era, kind);
         count += 1;
         let pending = &w.state().intelligence().pending;
@@ -92,14 +90,14 @@ fn gotm_218_vietnam_research_during_secret_access() {
     let mut w = state.world_mut(&mut context);
     let [observer, host] = [0, 1].map(PlayerId::new);
     w.set_met(observer, host);
-    w.player_mut(host).unwrap().set_era(Era::Renaissance);
+    w.player_mut(host).unwrap().era = Era::Renaissance;
     let contact = Contact {
         since: 118,
         level: 3,
         source: Some(Source::Alliance),
         citizen: Some(CitizenId(27)),
     };
-    w.edit_intelligence(|i| i.record(observer, host, contact));
+    w.intelligence_mut().record(observer, host, contact);
     let education = r.techs.iter().find(|t| t.key == "education").unwrap().kind;
     let humanism = r.civics.iter().find(|c| c.key == "humanism").unwrap().kind;
     // Supply only research occurrences. At equal priority the first

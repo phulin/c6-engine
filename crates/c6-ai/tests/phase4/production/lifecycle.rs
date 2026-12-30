@@ -93,9 +93,7 @@ fn invalidated_last_building_banks_only_the_untyped_city_rate() {
     let (sim, city) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
-        w.player_mut(B)
-            .unwrap()
-            .set_city_state(Some(CityState::Brussels));
+        w.player_mut(B).unwrap().city_state = Some(CityState::Brussels);
         w.set_met(A, B);
         w.add_envoys(A, B, 1);
         w.edit_city(city, |c| {
@@ -135,9 +133,7 @@ fn projects_preview_the_current_kind_then_use_untyped_production_and_repeat_once
             let city = found(w, A, 2);
             found(w, B, 17);
             found(w, C, 10);
-            w.player_mut(B)
-                .unwrap()
-                .set_city_state(Some(CityState::Kabul));
+            w.player_mut(B).unwrap().city_state = Some(CityState::Kabul);
             w.set_met(A, B);
             w.add_envoys(A, B, 1);
             economy::complete_item(
@@ -183,7 +179,7 @@ fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() 
         for (owner, leader, x) in [(A, Leader::Trajan, 3), (B, Leader::QinShiHuang, 18)] {
             w.set_terrain(plot(x), Terrain::Grassland, true);
             let mut p = w.player_mut(owner).unwrap();
-            p.set_leader(Some(leader));
+            p.leader = Some(leader);
             p.insert_civic(oracle.prereq_civic.unwrap());
         }
         w.player_mut(A)

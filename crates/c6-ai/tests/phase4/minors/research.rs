@@ -35,8 +35,8 @@ fn tech_goal_survives_selecting_a_prerequisite_then_choosing_a_civic() {
                 break;
             }
         }
-        p.tech_progress_mut()[TechKind::Pottery.index()] = 2400;
-        p.tech_progress_mut()[TechKind::Writing.index()] = 4900;
+        p.tech_progress[TechKind::Pottery.index()] = 2400;
+        p.tech_progress[TechKind::Writing.index()] = 4900;
     });
     let mut driver = NpcDriver::new();
     let policy = sim.state().rng().policy;

@@ -108,7 +108,7 @@ fn reverse_forecasts_use_arrival_defense_and_retaliation_in_both_directions() {
                 c.outer_hp = 100;
                 c.outer_max_hp = 100;
             });
-            w.player_mut(B).unwrap().set_highest_ranged_strength(35);
+            w.player_mut(B).unwrap().highest_ranged_strength = 35;
             let warrior = spawn_at(
                 w,
                 A,

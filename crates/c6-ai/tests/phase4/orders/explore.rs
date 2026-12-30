@@ -225,7 +225,8 @@ fn explorer_sees_overlapping_storm_edges_on_discovered_ground_only() {
         w.update_player_sight(A, |p, _, _| {
             p.discovered.insert(3 * 24 + 12);
         });
-        w.edit_climate(|c| {
+        {
+            let c = w.climate_mut();
             let d = &mut c.disasters;
             for (source, x) in [(Source::Hurricane, 11), (Source::Blizzard, 13)] {
                 let mut e = Occurrence::new(1, source, Severity::Major, plot(x));
@@ -239,7 +240,7 @@ fn explorer_sees_overlapping_storm_edges_on_discovered_ground_only() {
                 });
                 d.history.push(e);
             }
-        });
+        };
     });
     for s in [&sim, &restore(&sim)] {
         let v = view(s);

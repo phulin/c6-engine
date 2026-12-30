@@ -111,7 +111,7 @@ fn completing_or_boosting_early_empire_relocates_visitors_without_charging_moves
             let mut p = w.player_mut(B).unwrap();
             let c = CivicKind::EarlyEmpire;
             p.set_current_civic(Some(c));
-            p.civic_progress_mut()[c.index()] = progression::scaled_research_cost(
+            p.civic_progress[c.index()] = progression::scaled_research_cost(
                 r.civic(c).cost,
                 r.civic(c).era,
                 c6_rules::Era::Ancient,

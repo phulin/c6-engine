@@ -57,9 +57,9 @@ fn boost_completions_count_eliminated_and_minor_rivals_and_stack_quest_points() 
                 age.dedications
                     .insert(Dedication::PenBrushAndVoice as usize);
             });
-            w.player_mut(A).unwrap().tech_progress_mut()[t.kind.index()] =
+            w.player_mut(A).unwrap().tech_progress[t.kind.index()] =
                 progression::scaled_research_cost(t.cost, t.era, Ancient) - 1;
-            w.player_mut(A).unwrap().civic_progress_mut()[c.kind.index()] =
+            w.player_mut(A).unwrap().civic_progress[c.kind.index()] =
                 progression::scaled_research_cost(c.cost, c.era, Ancient) - 1;
             assert!(progression::boost_tech(w, A, t.kind));
             assert_eq!(score(w.state(), A), 2);
@@ -111,9 +111,7 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
                 let turn = state.turn() + 1;
                 let mut w = state.world_mut(&mut context);
                 w.set_turn(turn);
-                w.player_mut(id)
-                    .unwrap()
-                    .set_policy_unlocked_this_turn(true);
+                w.player_mut(id).unwrap().policy_unlocked_this_turn = true;
                 sim = Simulator::from_snapshot(state).with_runtime_verification(true);
                 sim.execute(
                     id,

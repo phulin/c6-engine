@@ -178,7 +178,7 @@ fn promise_refusal_and_breach_use_grievances_while_each_incursion_ages_separatel
     let mut w = s.world_mut(&mut context);
     let mut events = vec![];
     w.set_turn(2);
-    w.player_mut(CHINA).unwrap().set_diplomatic_favor(60);
+    w.player_mut(CHINA).unwrap().diplomatic_favor = 60;
     for (kind, accepted) in [
         (PromiseKind::Settlement, false),
         (PromiseKind::Excavation, true),

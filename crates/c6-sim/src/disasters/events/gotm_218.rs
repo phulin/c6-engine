@@ -96,9 +96,7 @@ fn gotm_218_crabs_lost_under_fog() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let [actor, dead] = [(); 2].map(|_| add_player(&mut w));
-    w.player_mut(actor)
-        .unwrap()
-        .set_leader(Some(Leader::Gitarja));
+    w.player_mut(actor).unwrap().leader = Some(Leader::Gitarja);
     w.player_mut(actor)
         .unwrap()
         .insert_tech(c6_core::TechKind::Shipbuilding);
@@ -128,7 +126,8 @@ fn gotm_218_crabs_lost_under_fog() {
     w.set_improvement(site, ImprovementKind::FishingBoats);
     improvement_site(r, w.state(), actor, shore, ImprovementKind::Kampung).unwrap();
     let gold = district_adjacency_yields(r, w.state(), DistrictKind::Harbor, shore).gold;
-    w.edit_climate(|c| {
+    {
+        let c = w.climate_mut();
         c.disasters
             .volcanoes
             .push(crate::state::disasters::Volcano {
@@ -137,7 +136,7 @@ fn gotm_218_crabs_lost_under_fog() {
                 active_since: Some(1),
                 eruptions: [0; 3],
             })
-    });
+    };
     let event = EVENTS
         .into_iter()
         .find(|e| e.source == Source::Volcano && e.severity == Severity::Minor)
@@ -218,7 +217,8 @@ fn gotm_218_opening_hurricane_exploration() {
         event.current = *path.last().unwrap();
         event.direction =
             Some(c6_core::Direction::ALL[row["direction"].as_u64().unwrap() as usize]);
-        w.edit_climate(|c| {
+        {
+            let c = w.climate_mut();
             let ds = &mut c.disasters;
             ds.storms.push(Storm {
                 active: path.len() < 3,
@@ -228,7 +228,7 @@ fn gotm_218_opening_hurricane_exploration() {
                 name: None,
             });
             ds.history.push(event);
-        });
+        };
     }
     let live = &w.state().climate().disasters.storms[1];
     let covered = (0..4536)
@@ -260,7 +260,7 @@ fn gotm_218_opening_hurricane_exploration() {
         )
     };
     assert_eq!(next(w.state()), None);
-    w.edit_climate(|c| c.disasters.storms[1].active = false);
+    w.climate_mut().disasters.storms[1].active = false;
     assert_eq!(next(w.state()), Some(edge));
 }
 
@@ -280,7 +280,8 @@ fn active_storm_membership_agrees_with_damage_footprints() {
         for row in c6_rules::weather::STORMS {
             for center in [0, 15, 26, 47].map(PlotId::new) {
                 let event = Occurrence::new(1, row.source, row.severity, center);
-                w.edit_climate(|c| {
+                {
+                    let c = w.climate_mut();
                     c.disasters.history = vec![event];
                     c.disasters.storms = vec![Storm {
                         active: true,
@@ -289,7 +290,7 @@ fn active_storm_membership_agrees_with_damage_footprints() {
                         turn_end_plots: vec![center],
                         affected: vec![],
                     }];
-                });
+                };
                 let footprint = crate::disasters::footprint(w.state().board(), center, row.hexes);
                 for p in (0..48).map(PlotId::new) {
                     assert_eq!(

@@ -9,18 +9,16 @@ use c6_rules::{DistrictRole, GreatPersonClass, great_people::individuals};
 
 fn contact(w: &mut WorldMut<'_>, actor: PlayerId) {
     // The private archive begins with the first visibility history.
-    w.edit_intelligence(|intel| {
-        intel.record(
-            PlayerId::new(1),
-            actor,
-            Contact {
-                since: 1,
-                level: 0,
-                source: None,
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        PlayerId::new(1),
+        actor,
+        Contact {
+            since: 1,
+            level: 0,
+            source: None,
+            citizen: None,
+        },
+    );
 }
 
 #[test]
@@ -164,11 +162,12 @@ fn gotm_228_boston_industry_and_imhotep() {
     contact(&mut w, A);
     gp::initialize(&mut w);
     let cost = num(&entry["cost"]) as i32;
-    w.edit_great_people(|g| {
+    {
+        let g = w.great_people_mut();
         let offer = g.current[def.class as usize].as_mut().unwrap();
         offer.person = person;
         offer.cost = cost;
-    });
+    };
     w.change_person_points(A, def.class, cost * 100);
     let order = gp::Order::Recruit(person);
     gp::validate(r, w.state(), A, order).unwrap();

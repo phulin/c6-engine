@@ -95,7 +95,7 @@ fn gotm_226_varangian_unique_moments() {
     w.set_turn(138);
     let mut p = w.player_mut(owner).unwrap();
     p.insert_tech(r.unit(guard).prereq_tech.unwrap());
-    p.strategic_stock_mut()[ResourceKind::Iron.index()] = 10;
+    p.strategic_stock[ResourceKind::Iron.index()] = 10;
     economy::can_produce(r, w.state(), city, ProductionItem::Unit(guard)).unwrap();
     let before = score(w.state());
     let id = spawn_unit(&mut w, owner, guard, PlotId::new(815), None);
@@ -115,9 +115,7 @@ fn gotm_226_varangian_levy_and_kill_rewards() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(0);
-    w.player_mut(a)
-        .unwrap()
-        .set_leader(Some(Leader::HaraldVarangian));
+    w.player_mut(a).unwrap().leader = Some(Leader::HaraldVarangian);
     let mut add = |kind| {
         w.add_player(Player::new(
             PlayerId::NONE,
@@ -202,7 +200,7 @@ fn gotm_226_knarr_and_berserker() {
         .leader(Some(Leader::HaraldVarangian))
         .unwrap()
         .unit(r.unit(UnitKind::Swordsman).upgrade_to.unwrap());
-    w.player_mut(b).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 1;
+    w.player_mut(b).unwrap().strategic_stock[ResourceKind::Iron.index()] = 1;
     let unit = spawn_unit(&mut w, b, kind, tile, None);
     let moves = |s: &GameState| movement::max_movement(r, s, unit);
     assert_eq!(moves(w.state()), c6_core::MovementPoints::from_whole(2));
@@ -225,7 +223,7 @@ fn gotm_226_knarr_and_berserker() {
     assert_eq!(strength(false, AttackMode::Ranged), 48);
     let builder = spawn_unit(&mut w, a, UnitKind::Builder, PlotId::new(54), None);
     for leader in [Leader::Harald, Leader::HaraldVarangian] {
-        w.player_mut(a).unwrap().set_leader(Some(leader));
+        w.player_mut(a).unwrap().leader = Some(leader);
         assert!(ability(w.state(), builder, RuleFlag::IgnoreShores));
         assert_eq!(
             ability(w.state(), ship, RuleFlag::ConductCoastalRaid),
@@ -452,9 +450,7 @@ fn gotm_226_norway_religion() {
         r.resources.len(),
         GovernmentKind::Chiefdom,
     ));
-    w.player_mut(minor)
-        .unwrap()
-        .set_city_state(Some(CityState::Jerusalem));
+    w.player_mut(minor).unwrap().city_state = Some(CityState::Jerusalem);
     w.set_met(owner, minor);
     w.add_envoys(owner, minor, 3);
     assert_eq!(pressure(w.state()), Some((id, 1024)));

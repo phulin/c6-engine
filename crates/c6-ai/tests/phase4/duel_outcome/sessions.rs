@@ -68,14 +68,14 @@ fn opening() -> GameState {
     w.set_world_era(Era::Medieval);
     w.set_met(A, B);
     for actor in [A, B] {
-        w.player_mut(actor).unwrap().set_diplomatic_favor(100);
+        w.player_mut(actor).unwrap().diplomatic_favor = 100;
         for minor in [C, D] {
             if !w.state().diplomacy().has_met(actor, minor) {
                 w.set_met(actor, minor);
             }
         }
     }
-    w.edit_congress(|c| c.next_session = 121);
+    w.congress_mut().next_session = 121;
     state
 }
 
@@ -334,15 +334,16 @@ fn eight_damaged_farms_do_not_count_the_beneficiary_as_a_donor() {
         w.set_feature(plot, c6_rules::Feature::Floodplains);
         w.set_improvement(plot, ImprovementKind::Farm);
     }
-    w.edit_congress(|c| c.next_session = 151);
-    w.edit_climate(|c| {
+    w.congress_mut().next_session = 151;
+    {
+        let c = w.climate_mut();
         for river in &mut c.disasters.rivers {
             river.named = river.id == 10000;
         }
         for v in &mut c.disasters.volcanoes {
             v.named = false;
         }
-    });
+    };
     *w.gameplay_rng() = StockRng::from_seed(0);
     let sim = boundary(s, 121);
     let event = sim.state().climate().disasters.history.last().unwrap();

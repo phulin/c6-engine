@@ -165,10 +165,7 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
             // Cocoa alone leaves the capital Content. Supply access to
             // another luxury. Neither type nor source is known.
             let coffee = r.resources.iter().find(|k| k.key == "coffee").unwrap().kind;
-            w.player_mut(actor)
-                .unwrap()
-                .free_luxuries_mut()
-                .push((coffee, 1));
+            w.player_mut(actor).unwrap().free_luxuries.push((coffee, 1));
             economy::allocate_luxuries(&mut w, actor);
             assert_eq!(economy::city_net_amenities(r, w.state(), capital), 3);
         }
@@ -390,7 +387,7 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
             let before = income(w.state());
             w.player_mut(actor)
                 .unwrap()
-                .free_luxuries_mut()
+                .free_luxuries
                 .push((ResourceKind::Silk, 1));
             economy::allocate_luxuries(&mut w, actor);
             let after = income(w.state());
@@ -476,11 +473,12 @@ fn crassus(d: &Value, w: &mut WorldMut<'_>) -> UnitId {
         .unwrap()
         .0;
     gp::initialize(w);
-    w.edit_great_people(|g| {
+    {
+        let g = w.great_people_mut();
         let offer = g.current[Merchant as usize].as_mut().unwrap();
         offer.person = person;
         offer.cost = 60;
-    });
+    };
     w.change_person_points(actor, Merchant, 6000);
     let order = gp::Order::Recruit(person);
     gp::validate(r, w.state(), actor, order).unwrap();
@@ -720,7 +718,7 @@ fn center_resources_distribute_luxuries_before_the_first_citizen() {
     };
     w.player_mut(actor)
         .unwrap()
-        .free_luxuries_mut()
+        .free_luxuries
         .push((ResourceKind::Silk, 1));
     economy::allocate_luxuries(&mut w, actor);
     for resource in [
@@ -769,7 +767,7 @@ fn founding_on_a_working_quarry_reconnects_the_same_stone() {
     w.set_improvement(site, ImprovementKind::Quarry);
     w.player_mut(actor)
         .unwrap()
-        .free_luxuries_mut()
+        .free_luxuries
         .push((ResourceKind::Silk, 1));
     economy::allocate_luxuries(&mut w, actor);
     let before = w

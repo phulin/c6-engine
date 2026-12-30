@@ -2385,7 +2385,7 @@ fn only_identical_training_pairs_bind_in_report_order() {
     assert!(bind(w.state()).unit(&request(1), key).is_err());
     w.player_mut(actor)
         .unwrap()
-        .training_reports_mut()
+        .training_reports
         .extend([b, a].map(|id| (CityId::new(0), horse.kind, id)));
     let mut game = bind(w.state());
     assert_eq!(game.unit(&request(1), key), Ok(b));
@@ -3429,14 +3429,16 @@ fn recruitment_confirms_the_automatic_claim_once_on_the_correct_turn() {
     let person = individual(&json!("GREAT_PERSON_INDIVIDUAL_SIMON_PETER")).unwrap();
     let turn = state.turn();
     let mut context = c6_sim::SimRuntime::setup();
-    state.world_mut(&mut context).edit_great_people(|people| {
-        people.past.push(c6_sim::state::great_people::Past {
+    state
+        .world_mut(&mut context)
+        .great_people_mut()
+        .past
+        .push(c6_sim::state::great_people::Past {
             cost: 60,
             person,
             turn,
             recipient: Some((seat(0), UnitId::new(1))),
         });
-    });
     let mut game = Game::new(Simulator::from_snapshot(state));
     let request = |owner, turn, name| {
         json!({

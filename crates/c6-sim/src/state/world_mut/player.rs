@@ -1,16 +1,14 @@
-//! Explicit player writes. Read access can borrow the whole player, but
-//! identity, rosters and sight never escape as mutable references.
+//! Mutations that coordinate multiple player fields or affect other stores.
 use super::{Output, Player, PlayerId, WorldMut};
 use crate::state::governors::GovernorEvent;
 use crate::state::reports::ResearchCompletion;
 use c6_core::Precise;
 use c6_core::{
-    BeliefId, BitMask64, BitMask128, BitMask192, CityId, CivicKind, GovernmentKind, PlotId,
-    PolicyKind, ReligionId, ResourceKind, TechKind,
+    BitMask128, CityId, CivicKind, GovernmentKind, PlotId, PolicyKind, ResourceKind, TechKind,
 };
 use std::ops::Deref;
 
-/// Player membership, identity and fog are read-only through this handle.
+/// Edit ordinary fields directly. Use WorldMut for membership and visibility changes.
 pub struct PlayerEdit<'a> {
     player: &'a mut Player,
     output: &'a mut Output,
@@ -113,11 +111,8 @@ impl WorldMut<'_> {
         }
     }
 
-    pub fn edit_great_people(
-        &mut self,
-        change: impl FnOnce(&mut crate::state::great_people::GreatPeople),
-    ) {
-        change(&mut self.state.great_people);
+    pub fn great_people_mut(&mut self) -> &mut crate::state::great_people::GreatPeople {
+        &mut self.state.great_people
     }
 
     pub fn change_person_points(
@@ -627,9 +622,6 @@ impl PlayerEdit<'_> {
             *last = gov;
         }
     }
-    pub fn set_government_review(&mut self, value: crate::state::GovernmentReview) {
-        self.player.government_review = value;
-    }
     pub fn remove_policy(&mut self, i: usize) {
         let removed = self.player.active_policies.remove(i);
         self.player.restored_policies.retain(|&k| k != removed);
@@ -709,20 +701,13 @@ impl PlayerEdit<'_> {
             *count = count.saturating_add(1);
         }
     }
-
-    pub fn ages_mut(&mut self) -> &mut crate::state::AgeProgress {
-        &mut self.player.ages
-    }
-    pub fn arsenal_mut(&mut self) -> &mut crate::state::Arsenal {
-        &mut self.player.arsenal
-    }
 }
 
 impl PlayerEdit<'_> {
     /// XP2 applies each whole-point award or penalty to the same tracked
     /// value. Only team progress reporting uses a minimum of zero.
     pub fn change_diplomatic_victory_points(&mut self, amount: i32) {
-        self.set_diplomatic_victory_points(self.diplomatic_victory_points + amount);
+        self.diplomatic_victory_points += amount;
     }
 
     /// Apply one Congress transaction. Even when spending exceeds the
@@ -752,106 +737,14 @@ impl PlayerEdit<'_> {
     }
 }
 
-// Player edits invalidate navigation at entry. Only expose
-// operations needed by callers, leaving identity and memberships read-only.
-macro_rules! player_fields {
-    (set { $( $setter:ident: $field:ident: $ty:ty, )* }
-     edit { $( $editor:ident: $part:ident: $kind:ty, )* }) => {
-        impl PlayerEdit<'_> {
-            $(
-                pub fn $setter(&mut self, value: $ty) {
-                    self.player.$field = value;
-                }
-            )*
-            $(
-                pub fn $editor(&mut self) -> &mut $kind {
-                    &mut self.player.$part
-                }
-            )*
-        }
-    };
-}
-player_fields! {
-    set {
-        set_surprise_war_turn: surprise_war_turn: Option<u32>,
-        set_war_received_turn: war_received_turn: Option<u32>,
-        set_barbarians_killed: barbarians_killed: u16,
-        set_center_arrival: center_arrival: c6_core::UnitId,
-        set_city_liberated_turn: city_liberated_turn: Option<u32>,
-        set_city_captured_turn: city_captured_turn: Option<u32>,
-        set_emergencies_joined: emergencies_joined: u32,
-        set_city_state: city_state: Option<c6_rules::CityState>,
-        set_diplomatic_favor: diplomatic_favor: i32,
-        set_diplomatic_victory_points: diplomatic_victory_points: i32,
-        set_district_discounts: district_discounts: Option<BitMask64>,
-        set_envoys_considered: envoys_considered: bool,
-        set_era: era: c6_rules::Era,
-        set_gp_fractions: gp_fractions: crate::state::great_people::Fractions,
-        set_gp_earned: gp_earned: [i32; c6_rules::GreatPersonClass::COUNT],
-        set_military_strength: military_strength: i32,
-        set_air_military_strength: air_military_strength: i32,
-        set_naval_military_strength: naval_military_strength: i32,
-        set_gold_spent_levying: gold_spent_levying: i32,
-        set_highest_bombard_strength: highest_bombard_strength: i16,
-        set_land_military_strength: land_military_strength: i32,
-        set_military_strength_without_gold: military_strength_without_gold: i32,
-        set_highest_melee_strength: highest_melee_strength: i16,
-        set_highest_ranged_strength: highest_ranged_strength: i16,
-        set_founding_grants: founding_grants: c6_rules::FoundingGrants,
-        set_improvements_built: improvements_built: u16,
-        set_influence_points: influence_points: i32,
-        set_launched_inquisition: launched_inquisition: bool,
-        set_agenda_yields_q8: agenda_yields_q8: [i64; 2],
-        set_pending_civic_agenda: pending_civic_agenda: Option<c6_rules::RandomAgenda>,
-        set_civic_agenda: civic_agenda: Option<c6_rules::RandomAgenda>,
-        set_opening_agenda: opening_agenda: Option<c6_rules::OpeningAgenda>,
-        set_leader: leader: Option<c6_rules::Leader>,
-        set_liberation_war_turn: liberation_war_turn: Option<u32>,
-        set_pantheon: pantheon: Option<BeliefId>,
-        set_last_policy_change: last_policy_change: Option<u32>,
-        set_policy_unlocked_this_turn: policy_unlocked_this_turn: bool,
-        set_religion_progress: religion_progress: crate::state::ReligionProgress,
-        set_religion: religion: Option<ReligionId>,
-        set_shortages: shortages: BitMask64,
-        set_start_plot: start_plot: Option<PlotId>,
-        set_territorial_war_turn: territorial_war_turn: Option<u32>,
-        set_trade_capacity: trade_capacity: u8,
-        set_last_trade_capacity: last_trade_capacity: u32,
-    }
-    edit {
-        civic_boosts_mut: civic_boosts: BitMask128,
-        civic_progress_mut: civic_progress: Vec<i32>,
-        competition_rewards_mut: competition_rewards: crate::state::congress::CompetitionRewards,
-        cumulative_tourism_mut: cumulative_tourism: Vec<i64>,
-        faith_mut: faith: i64,
-        luxury_allocations_mut: luxury_allocations: Vec<(c6_core::CityId, ResourceKind)>,
-        allocation_resources_mut: allocation_resources: Vec<crate::state::entities::AllocationResource>,
-        free_luxuries_mut: free_luxuries: Vec<(c6_core::ResourceKind, u8)>,
-        gold_mut: gold: i64,
-        gp_earned_mut: gp_earned: [i32; c6_rules::GreatPersonClass::COUNT],
-        influence_points_mut: influence_points: i32,
-        extracted_resources_mut: extracted_resources: Vec<(ResourceKind, i32)>,
-        unit_demand_mut: unit_demand: Vec<(ResourceKind, i32)>,
-        power_fuel_mut: power_fuel: Vec<(ResourceKind, i32)>,
-        primary_regions_mut: primary_regions: Vec<u16>,
-        promotion_history_mut: promotion_history: Vec<(c6_core::PromotionKind, u32)>,
-        revived_players_mut: revived_players: BitMask64,
-        space_mut: space: crate::state::entities::SpaceProgress,
-        strategic_stock_mut: strategic_stock: Vec<i32>,
-        tech_boosts_mut: tech_boosts: BitMask128,
-        tech_progress_mut: tech_progress: Vec<i32>,
-        wonders_lost_plots_mut: wonders_lost_plots: Vec<PlotId>,
-        training_reports_mut: training_reports: Vec<(CityId, c6_core::UnitKind, c6_core::UnitId)>,
-        trading_post_reports_mut: trading_post_reports: Vec<(CityId, PlotId)>,
-        tourism_mut: tourism: crate::state::entities::TourismProgress,
-        unique_buildings_mut: unique_buildings: BitMask128,
-        unique_districts_mut: unique_districts: BitMask64,
-        unique_units_mut: unique_units: BitMask192,
-        village_history_mut: village_history: crate::state::entities::VillageHistory,
+impl std::ops::DerefMut for PlayerEdit<'_> {
+    fn deref_mut(&mut self) -> &mut Player {
+        self.player
     }
 }
+
 // Absolute replacements clear the fractional part. Changes through
-// gold_mut/faith_mut are in whole hundredths and keep the carry.
+// gold and faith are in whole hundredths and keep the carry.
 impl PlayerEdit<'_> {
     pub fn set_tech_progress_precise(&mut self, i: usize, n: i64) {
         (

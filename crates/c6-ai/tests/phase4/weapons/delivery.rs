@@ -163,7 +163,7 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
             arm(w);
             let mut p = w.player_mut(A).unwrap();
             p.set_gold(200_000);
-            p.strategic_stock_mut()[c6_core::ResourceKind::Aluminum.index()] = 40;
+            p.strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 40;
             w.set_met(A, B);
             w.add_deal(Deal {
                 from: A,

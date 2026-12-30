@@ -56,7 +56,7 @@ fn restored() -> (Value, GameState) {
     let mut p = w.player_mut(actor).unwrap();
     p.insert_tech(TechKind::Flight);
     p.insert_tech(TechKind::Computers);
-    p.set_era(Era::Information);
+    p.era = Era::Information;
     p.insert_tech(TechKind::Printing);
     for key in ["satellite_broadcasts", "heritage_tourism"] {
         p.active_policies_mut()
@@ -191,7 +191,7 @@ fn gotm_228_works_counterfactual_tange_theater() {
     let district = w.state().board().district(theater).unwrap();
     // Supply only the Theater Square component of Tange's effect. The
     // Eiffel Tower on 3746 contributes +2 adjacency. No activation is inferred.
-    w.edit_great_people(|gp| gp.adjacency_tourism.push(district));
+    w.great_people_mut().adjacency_tourism.push(district);
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(61));
     let actor = PlayerId::new(0);
     culture::settle_tourism(&mut w, actor);
@@ -223,7 +223,7 @@ fn tange_adjacency_alone_does_not_create_a_tourist_location() {
     w.set_terrain(wonder, Terrain::Desert, false);
     w.complete_wonder(c6_core::WonderKind::Pyramids, city, wonder);
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(2));
-    w.edit_great_people(|gp| gp.adjacency_tourism.push(district));
+    w.great_people_mut().adjacency_tourism.push(district);
     assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(4));
     culture::settle_tourism(&mut w, actor);
     let rows = &w.state().players().get(actor).unwrap().tourism.locations;
@@ -254,11 +254,11 @@ fn gotm_228_tourists_and_concert_history() {
         }
         let mut p = w.player_mut(actor).unwrap();
         p.set_lifetime_culture_precise(i64::from(num(&row["lifetime_q8"])) * 25);
-        p.tourism_mut().from.resize(8, Default::default());
+        p.tourism.from.resize(8, Default::default());
         for j in 0..8 {
             let ticks = num(&row["tourism_q8"][j]);
-            p.cumulative_tourism_mut()[j] = i64::from(ticks / 256);
-            p.tourism_mut().from[j].fraction_q8 = ticks as u8;
+            p.cumulative_tourism[j] = i64::from(ticks / 256);
+            p.tourism.from[j].fraction_q8 = ticks as u8;
         }
     }
     for i in 0..8 {
@@ -409,7 +409,7 @@ fn gotm_228_tourists_and_concert_history() {
             u.movement = c6_core::MovementPoints::ZERO;
         });
         let mut p = w.player_mut(actor).unwrap();
-        p.tourism_mut().bands.push(crate::state::works::Band {
+        p.tourism.bands.push(crate::state::works::Band {
             unit,
             name: row["name"].as_str().unwrap().to_owned(),
             level: num(&row["level"]) as i32,
@@ -526,7 +526,7 @@ fn replay_shows(mut state: GameState, d: &Value, kind: c6_core::UnitKind) {
             });
             w.player_mut(actor)
                 .unwrap()
-                .tourism_mut()
+                .tourism
                 .bands
                 .push(crate::state::works::Band {
                     unit,
@@ -669,12 +669,10 @@ fn gotm_228_excavation_targets_and_classical_museum() {
             "LOC_CITIZEN_AMERICA_MODERN_FEMALE_4" => CitizenId(33),
             _ => panic!("unexpected creator"),
         };
-        w.edit_archaeology(|a| {
-            a.excavations.push(Excavation {
-                artifact,
-                citizen,
-                excavator: actor,
-            })
+        w.archaeology_mut().excavations.push(Excavation {
+            artifact,
+            citizen,
+            excavator: actor,
         });
     }
     assert_eq!(
@@ -687,7 +685,7 @@ fn gotm_228_excavation_targets_and_classical_museum() {
         assert_eq!(site.plot, plot);
         assert_eq!(row["citizen"], "LOC_CITIZEN_AMERICA_MODERN_FEMALE_1");
         w.set_resource(plot, d.antiquity);
-        w.edit_archaeology(|a| a.sites.push(site));
+        w.archaeology_mut().sites.push(site);
         w.update_player_sight(actor, |p, _, _| {
             p.discovered.insert(plot.index());
         });
@@ -696,7 +694,7 @@ fn gotm_228_excavation_targets_and_classical_museum() {
     // The save does not record travel, attribution dates or intermediate swaps.
     let unit = spawn_unit(&mut w, actor, d.archaeologist, plots[0], None);
     archaeology::assign(&mut w, city, d.archaeologist, unit);
-    w.edit_archaeology(|a| a.assignments[0].citizen = CitizenId(30));
+    w.archaeology_mut().assignments[0].citizen = CitizenId(30);
     let targets = |s: &GameState, range| {
         archaeology::activation_plots(r, s, actor, unit, range).collect::<Vec<_>>()
     };

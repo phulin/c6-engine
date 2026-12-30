@@ -56,7 +56,7 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     let mut w = s.world_mut(&mut context);
     w.set_met(A, B);
     w.set_world_era(Era::Modern);
-    w.edit_congress(|c| c.next_session = 331);
+    w.congress_mut().next_session = 331;
     w.set_turn(330);
     let mut events = vec![];
     congress::advance(&mut w);
@@ -69,7 +69,7 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     let c = w.state().congress();
     assert_eq!(c.next_session, 361);
     assert_eq!(c.agenda[2], Issue::DiplomaticVictory);
-    w.player_mut(B).unwrap().set_diplomatic_victory_points(15);
+    w.player_mut(B).unwrap().diplomatic_victory_points = 15;
     let mut sim = restore(&s);
     for actor in [A, B] {
         let agenda = sim.state().congress().agenda.clone();
@@ -134,7 +134,7 @@ fn negative_resolution_precedes_agreement_and_survives_recovery() {
         w.set_met(A, B);
         w.set_world_era(Era::Modern);
         w.set_turn(turn);
-        w.edit_congress(|c| c.agenda = vec![Issue::DiplomaticVictory]);
+        w.congress_mut().agenda = vec![Issue::DiplomaticVictory];
         let mut sim = restore(&s);
         let baseline = sim.state().players().get(B).unwrap().ages.era_score;
         for actor in [A, B] {
@@ -158,9 +158,9 @@ fn crossing_twenty_during_tally_does_not_beat_the_later_penalty() {
     w.set_met(A, B);
     w.set_world_era(Era::Modern);
     w.set_turn(331);
-    w.player_mut(A).unwrap().set_diplomatic_victory_points(18);
+    w.player_mut(A).unwrap().diplomatic_victory_points = 18;
     let targets = [Target::Trade(A), Target::Borders(B), Target::Player(A)];
-    w.edit_congress(|c| c.agenda = targets.map(Target::issue).to_vec());
+    w.congress_mut().agenda = targets.map(Target::issue).to_vec();
     let mut sim = restore(&s);
     for actor in [A, B] {
         for target in targets {
@@ -194,17 +194,17 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
         w.set_active_player(last);
         for id in [A, B] {
             let mut p = w.player_mut(id).unwrap();
-            p.ages_mut().era_score = 10;
+            p.ages.era_score = 10;
             p.save_score(500, if id == A { 0 } else { 99 });
         }
-        w.player_mut(C).unwrap().ages_mut().era_score = 1000;
+        w.player_mut(C).unwrap().ages.era_score = 1000;
         if ahead {
             w.player_mut(B)
                 .unwrap()
                 .insert_tech(c6_core::TechKind::Archery);
         }
         if diplomacy {
-            w.player_mut(A).unwrap().set_diplomatic_victory_points(20);
+            w.player_mut(A).unwrap().diplomatic_victory_points = 20;
         }
         let mut sim = restore(&s);
         assert!(!sim.state().reached_turn_limit());

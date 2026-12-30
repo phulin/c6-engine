@@ -84,7 +84,7 @@ fn considering_a_title_or_envoy_spends_nothing_and_new_opportunities_reopen_revi
             let mut p = w.player_mut(A).unwrap();
             p.set_governor_titles(1);
             p.set_envoys_available(1);
-            *p.faith_mut() = 2500;
+            p.faith = 2500;
             w.set_pantheon_founder(Some(A));
             w.set_met(C, A);
             city
@@ -207,9 +207,7 @@ fn prophet_checks_escort_stack_before_founding_and_can_detach() {
         human(w);
         let city = found(w, A, 3);
         found(w, B, 20);
-        w.player_mut(A)
-            .unwrap()
-            .set_pantheon(Some(BeliefId::ReligiousSettlements));
+        w.player_mut(A).unwrap().pantheon = Some(BeliefId::ReligiousSettlements);
         economy::complete_item(
             w,
             city,

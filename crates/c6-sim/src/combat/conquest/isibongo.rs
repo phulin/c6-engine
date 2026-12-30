@@ -320,7 +320,7 @@ fn captured_capital_pressure_and_surviving_buildings() {
     assert_eq!(preview(w.state()), 2640);
     w.player_mut(owner)
         .unwrap()
-        .tourism_mut()
+        .tourism
         .dominant_over
         .insert(defender.index());
     assert_eq!(preview(w.state()), 2760);
@@ -344,19 +344,17 @@ fn captured_capital_pressure_and_surviving_buildings() {
 
     // Defeat in a nuclear emergency leaves both nearby Dark Age Zulu
     // cities with negative strength. The distant capital is out of range.
-    w.player_mut(owner).unwrap().ages_mut().age = c6_rules::Age::Dark;
-    w.edit_congress(|g| {
-        g.emergency_rewards.push(EmergencyReward {
-            key: EmergencyKey {
-                kind: EmergencyKind::Nuclear,
-                target: defender,
-            },
-            members: vec![Entrant {
-                player: owner,
-                score: 1,
-            }],
-            success: false,
-        })
+    w.player_mut(owner).unwrap().ages.age = c6_rules::Age::Dark;
+    w.congress_mut().emergency_rewards.push(EmergencyReward {
+        key: EmergencyKey {
+            kind: EmergencyKind::Nuclear,
+            target: defender,
+        },
+        members: vec![Entrant {
+            player: owner,
+            score: 1,
+        }],
+        success: false,
     });
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(identity_pressure_q8(r, w.state(), c), -20 * 256);

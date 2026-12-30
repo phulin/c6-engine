@@ -50,9 +50,7 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     s = install_opening(s);
     let mut w = s.world_mut(&mut context);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
-    w.player_mut(ROME)
-        .unwrap()
-        .set_policy_unlocked_this_turn(false);
+    w.player_mut(ROME).unwrap().policy_unlocked_this_turn = false;
     w.set_turn(18);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 10500);
     w.set_turn(23);
@@ -68,9 +66,7 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     w.set_turn(42);
     grant_civic(&mut w, ROME, CivicKind::ForeignTrade);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
-    w.player_mut(ROME)
-        .unwrap()
-        .set_policy_unlocked_this_turn(false);
+    w.player_mut(ROME).unwrap().policy_unlocked_this_turn = false;
     w.set_turn(43);
     assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2500);
 }
@@ -92,9 +88,7 @@ fn recorded() {
             let mut w = s.world_mut(&mut context);
             w.set_turn(poll.turn);
             if poll.turn != previous.0 {
-                w.player_mut(ROME)
-                    .unwrap()
-                    .set_policy_unlocked_this_turn(false);
+                w.player_mut(ROME).unwrap().policy_unlocked_this_turn = false;
             }
             previous = key;
             w.set_world_era(match poll.world_era {
@@ -138,7 +132,7 @@ fn recorded() {
                         })
                         .collect();
                     if key == (67, 1) {
-                        p.set_last_policy_change(Some(67));
+                        p.last_policy_change = Some(67);
                     }
                 }
                 _ => {}

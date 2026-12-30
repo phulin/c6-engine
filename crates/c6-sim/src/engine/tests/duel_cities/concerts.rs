@@ -545,10 +545,7 @@ fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
             plot,
         },
     );
-    w.player_mut(ROME)
-        .unwrap()
-        .competition_rewards_mut()
-        .band_sales = 125;
+    w.player_mut(ROME).unwrap().competition_rewards.band_sales = 125;
     w.edit_unit(unit, |u| {
         u.level = 2;
         u.xp = 45;
@@ -645,7 +642,7 @@ fn concert_caps_are_independent_of_locked_promotion_experience() {
     replay(&mut sim, name(unit));
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ROME).unwrap().tourism_mut().bands[0].level = 4;
+    w.player_mut(ROME).unwrap().tourism.bands[0].level = 4;
     w.edit_unit(unit, |u| {
         u.level = 2;
         u.xp = 90;

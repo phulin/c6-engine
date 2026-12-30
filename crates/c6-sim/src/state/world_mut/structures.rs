@@ -552,7 +552,8 @@ impl WorldMut<'_> {
             || gp.extra_air_slot == Some(id)
             || gp.adjacency_tourism.contains(&id)
         {
-            self.edit_great_people(|gp| {
+            {
+                let gp = self.great_people_mut();
                 gp.adjacency_tourism.retain(|&site| site != id);
                 if gp.holy_science == Some(id) {
                     gp.holy_science = None;
@@ -560,7 +561,7 @@ impl WorldMut<'_> {
                 if gp.extra_air_slot == Some(id) {
                     gp.extra_air_slot = None;
                 }
-            });
+            };
         }
     }
 

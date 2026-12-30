@@ -269,18 +269,16 @@ fn priority_target_and_melee_do_not_forfeit_concealment() {
 }
 
 fn intelligence(w: &mut WorldMut<'_>) {
-    w.edit_intelligence(|intel| {
-        intel.record(
-            B,
-            A,
-            Contact {
-                since: 0,
-                level: 3,
-                source: None,
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        B,
+        A,
+        Contact {
+            since: 0,
+            level: 3,
+            source: None,
+            citizen: None,
+        },
+    );
 }
 
 #[test]

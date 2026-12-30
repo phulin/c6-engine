@@ -211,10 +211,10 @@ impl PolicyChange {
         w.report_government(actor, PoliciesChanged);
         let mut p = w.player_mut(actor).unwrap();
         if self.price > 0 {
-            *p.gold_mut() -= self.price;
-            p.set_policy_unlocked_this_turn(true);
+            p.gold -= self.price;
+            p.policy_unlocked_this_turn = true;
         }
-        p.set_last_policy_change(Some(turn));
+        p.last_policy_change = Some(turn);
         p.set_policy_slots(&self.slots);
         crate::movement::borders::policies(w, actor);
         crate::economy::power::government_changed(w, actor, &prior);

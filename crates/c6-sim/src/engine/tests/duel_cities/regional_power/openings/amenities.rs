@@ -65,7 +65,7 @@ fn recycled_slots_break_ties_and_only_resource_changes_redistribute() {
         Some(replacement)
     );
     w.edit_city(home, |c| c.population = 5);
-    *w.player_mut(CHINA).unwrap().free_luxuries_mut() =
+    w.player_mut(CHINA).unwrap().free_luxuries =
         vec![(ResourceKind::Jeans, 3), (ResourceKind::Toys, 1)];
     economy::reconcile_resource_changes(&mut w);
     assert_eq!(grants(w.state()), [2, 2, 1, 1, 1, 1]);
@@ -90,7 +90,7 @@ fn recycled_slots_break_ties_and_only_resource_changes_redistribute() {
     assert_eq!(grants(w.state()), [2, 0, 2, 2, 1, 1]);
     w.player_mut(CHINA)
         .unwrap()
-        .free_luxuries_mut()
+        .free_luxuries
         .push((ResourceKind::Perfume, 2));
     economy::reconcile_resource_changes(&mut w);
     assert_eq!(grants(w.state()), [3, 1, 3, 3, 2, 2]);
@@ -125,12 +125,10 @@ fn signed_export_shortfall_counts_only_under_uncapped_luxury_policy() {
     economy::reconcile_resource_changes(&mut w);
     assert_eq!(grants(w.state()), [1, 1]);
     let policy = |w: &mut WorldMut<'_>, support| {
-        w.edit_congress(|c| {
-            c.resolutions = vec![Resolution {
-                target: Target::Luxury(ResourceKind::Silk),
-                support,
-            }]
-        });
+        w.congress_mut().resolutions = vec![Resolution {
+            target: Target::Luxury(ResourceKind::Silk),
+            support,
+        }];
         economy::allocate_luxuries(w, CHINA);
     };
     policy(&mut w, true);
@@ -228,10 +226,10 @@ fn fuel_debit_sees_previous_deliveries_and_resets_yesterdays_stadium_power() {
     }
     w.player_mut(CHINA)
         .unwrap()
-        .free_luxuries_mut()
+        .free_luxuries
         .push((ResourceKind::Toys, 1));
     for _ in 0..3 {
-        w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
+        w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = 1;
         power::settle(&mut w, CHINA);
         assert_eq!(grants(w.state()), [1, 1, 1, 1, 0]);
         assert_eq!(economy::city_net_amenities(r, w.state(), home), 2);
@@ -350,12 +348,12 @@ fn later_conversion_includes_the_first_stadium_even_when_remaining_stock_is_zero
     }
     w.player_mut(CHINA)
         .unwrap()
-        .free_luxuries_mut()
+        .free_luxuries
         .push((ResourceKind::Toys, 1));
     economy::allocate_luxuries(&mut w, CHINA);
     assert_eq!(grants(w.state()), [1, 1, 1, 1, 0]);
     for fuel in [1, 2] {
-        w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = fuel;
+        w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = fuel;
         power::settle(&mut w, CHINA);
         assert_eq!(
             w.state().cities().get(near).unwrap().temporary_power(),
@@ -384,7 +382,7 @@ fn fuel_upkeep_even_with_no_stock_reallocates_after_new_park_grants() {
     });
     w.player_mut(CHINA)
         .unwrap()
-        .free_luxuries_mut()
+        .free_luxuries
         .push((ResourceKind::Toys, 1));
     economy::allocate_luxuries(&mut w, CHINA);
     parks::settle(&mut w, CHINA);
@@ -412,14 +410,12 @@ fn city_repair_reallocates_before_the_next_order_and_expiry_waits_for_a_resource
     w.set_resource(plot, ResourceKind::Silk);
     w.player_mut(CHINA)
         .unwrap()
-        .free_luxuries_mut()
+        .free_luxuries
         .push((ResourceKind::Silk, 1));
-    w.edit_congress(|c| {
-        c.resolutions = vec![Resolution {
-            target: Target::Luxury(ResourceKind::Silk),
-            support: true,
-        }]
-    });
+    w.congress_mut().resolutions = vec![Resolution {
+        target: Target::Luxury(ResourceKind::Silk),
+        support: true,
+    }];
     economy::allocate_luxuries(&mut w, CHINA);
     assert_eq!(grants(w.state()), [4, 4]);
     crate::disasters::pillage_district(&mut w, campus);
@@ -456,7 +452,7 @@ fn city_repair_reallocates_before_the_next_order_and_expiry_waits_for_a_resource
     assert_eq!(grants(w.state()), [1, 1]);
     economy::complete_item(&mut w, host, repair);
     assert_eq!(grants(w.state()), [1, 1]);
-    w.player_mut(CHINA).unwrap().free_luxuries_mut().clear();
+    w.player_mut(CHINA).unwrap().free_luxuries.clear();
     economy::reconcile_resource_changes(&mut w);
     lifecycle::ownership::transfer(&mut w, host, ROME, 100);
     assert_eq!(grants(w.state()), [0]);
@@ -493,7 +489,7 @@ fn strategic_upgrade_reallocates_luxuries_even_when_the_resource_cost_is_zero() 
     }
     w.player_mut(CHINA)
         .unwrap()
-        .free_luxuries_mut()
+        .free_luxuries
         .push((ResourceKind::Silk, 1));
     economy::allocate_luxuries(&mut w, CHINA);
     let early = [0, 1, 1, 1, 0, 1];
@@ -527,7 +523,7 @@ fn strategic_upgrade_reallocates_luxuries_even_when_the_resource_cost_is_zero() 
         owner.insert_tech(next.prereq_tech.unwrap());
         owner.set_gold(100000);
         if let Some(k) = next.prereq_resource {
-            owner.strategic_stock_mut()[k.index()] = cost;
+            owner.strategic_stock[k.index()] = cost;
         }
         let unit = spawn_unit(&mut w, CHINA, def(source).kind, plot, None);
         let plan = economy::actions::prepare_upgrade(r, &state, CHINA, unit).unwrap();

@@ -58,16 +58,14 @@ fn independent(
         .insert_civic(museum.prereq_civic.unwrap());
     w.player_mut(actor).unwrap().insert_tech(TechKind::Writing);
     w.add_city_building(second, BuildingKind::AncientWalls);
-    w.player_mut(major).unwrap().set_highest_melee_strength(75);
-    w.player_mut(actor).unwrap().set_era(Era::Modern);
+    w.player_mut(major).unwrap().highest_melee_strength = 75;
+    w.player_mut(actor).unwrap().era = Era::Modern;
     w.player_mut(actor).unwrap().insert_tech(TechKind::Castles);
     if let Some(saved) = saved {
         use c6_sim::state::congress::{Resolution, Target};
-        w.edit_congress(|c| {
-            c.resolutions.push(Resolution {
-                target: Target::District(DistrictKind::CityCenter),
-                support: true,
-            })
+        w.congress_mut().resolutions.push(Resolution {
+            target: Target::District(DistrictKind::CityCenter),
+            support: true,
         });
         for (index, (id, kind)) in [(first, museum.kind), (second, BuildingKind::MedievalWalls)]
             .into_iter()
@@ -228,7 +226,7 @@ fn completed_host_and_research_control_era_credit_independently_of_build_orders(
                     });
                 }
                 let mut player = w.player_mut(p).unwrap();
-                player.set_era(Era::Modern);
+                player.era = Era::Modern;
                 if known {
                     player.insert_civic(museum.prereq_civic.unwrap());
                     player.insert_tech(TechKind::Writing);

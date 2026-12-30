@@ -32,12 +32,8 @@ fn restored(turn: u32) -> GameState {
             c6_core::GovernmentKind::Chiefdom,
         ));
     }
-    w.player_mut(SAMARKAND)
-        .unwrap()
-        .set_city_state(Some(CityState::Samarkand));
-    w.player_mut(ZANZIBAR)
-        .unwrap()
-        .set_city_state(Some(CityState::Zanzibar));
+    w.player_mut(SAMARKAND).unwrap().city_state = Some(CityState::Samarkand);
+    w.player_mut(ZANZIBAR).unwrap().city_state = Some(CityState::Zanzibar);
     w.set_active_player(A);
     let found = |w: &mut crate::WorldMut<'_>, p, plot| {
         lifecycle::apply_found_city(w, p, UnitId::NONE, PlotId::new(plot), String::new())

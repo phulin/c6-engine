@@ -10,8 +10,8 @@ fn mali(w: &mut WorldMut<'_>) -> CityId {
         .unwrap()
         .district(DistrictKind::CommercialHub);
     let mut p = w.player_mut(A).unwrap();
-    p.set_leader(leader);
-    p.unique_districts_mut().insert(kind.index());
+    p.leader = leader;
+    p.unique_districts.insert(kind.index());
     p.insert_tech(TechKind::Currency);
     p.set_faith(19_000);
     let city = found(w, A, 2);

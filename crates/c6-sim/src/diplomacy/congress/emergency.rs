@@ -47,19 +47,17 @@ fn qualify(
         return;
     }
     let start = s.turn();
-    w.edit_congress(|c| {
-        c.emergencies.push(Emergency {
-            key,
-            entrants,
-            objective,
-            victim,
-            progress: 0,
-            forced_failure: false,
-            success: false,
-            start,
-            end: 0,
-            stage: Stage::Proposed,
-        })
+    w.congress_mut().emergencies.push(Emergency {
+        key,
+        entrants,
+        objective,
+        victim,
+        progress: 0,
+        forced_failure: false,
+        success: false,
+        start,
+        end: 0,
+        stage: Stage::Proposed,
     });
 }
 
@@ -194,7 +192,8 @@ pub(crate) fn review(w: &mut WorldMut<'_>, actor: PlayerId) {
         })
         .collect();
     if !invalid.is_empty() {
-        w.edit_congress(|c| {
+        {
+            let c = w.congress_mut();
             for i in invalid {
                 let event = &mut c.emergencies[i];
                 event.stage = Stage::Rejected;
@@ -207,20 +206,20 @@ pub(crate) fn review(w: &mut WorldMut<'_>, actor: PlayerId) {
                     true
                 });
             }
-        });
+        };
     }
     // Only the strategic activation on a special-session turn issues
     // ConsiderCongress. New incidents and cooldown expiry are informational.
     let s = w.state();
     let turn = s.turn();
     if s.congress().last_special_session == Some(turn) && proposals(s, actor).next().is_some() {
-        w.edit_congress(|c| c.delegate_mut(actor).review_notice = Some(turn));
+        w.congress_mut().delegate_mut(actor).review_notice = Some(turn);
     }
 }
 
 pub(crate) fn submit(w: &mut WorldMut<'_>, actor: PlayerId, key: EmergencyKey) {
     w.player_mut(actor).unwrap().change_diplomatic_favor(-30);
-    w.edit_congress(|c| c.proposals.push((actor, key)));
+    w.congress_mut().proposals.push((actor, key));
     w.notify(GameEvent::EmergencyProposed {
         proposer: actor,
         key,
@@ -234,7 +233,8 @@ pub(super) fn open(w: &mut WorldMut<'_>) -> bool {
     let turn = w.state().turn();
     // Stage two retains the first sender for each target/discussion pair.
     if w.state().congress().proposals.len() > 1 {
-        w.edit_congress(|c| {
+        {
+            let c = w.congress_mut();
             let mut seen = Vec::new();
             c.proposals.retain(|&(_, key)| {
                 if seen.contains(&key) {
@@ -243,7 +243,7 @@ pub(super) fn open(w: &mut WorldMut<'_>) -> bool {
                 seen.push(key);
                 true
             });
-        });
+        };
     }
     for index in 0..w.state().congress().proposals.len() {
         let s = w.state();
@@ -259,7 +259,8 @@ pub(super) fn open(w: &mut WorldMut<'_>) -> bool {
         }
         let e = s.congress().emergency(key).unwrap();
         let entrants = invitees(s, key, e.objective);
-        w.edit_congress(|c| {
+        {
+            let c = w.congress_mut();
             c.emergencies
                 .iter_mut()
                 .find(|e| e.key == key)
@@ -267,7 +268,7 @@ pub(super) fn open(w: &mut WorldMut<'_>) -> bool {
                 .entrants = entrants;
             c.agenda.push(Issue::Emergency(key));
             c.last_special_session = Some(turn);
-        });
+        };
     }
     if w.state().congress().agenda.is_empty() {
         return false;
@@ -290,7 +291,8 @@ pub(super) fn decide(w: &mut WorldMut<'_>, key: EmergencyKey, ballots: &[(Player
     let entrants = super::ballots::discussion(issue, ballots, &e.entrants);
     let passed = entrants.is_some();
     let duration = w.state().game_speed().half(key.kind.duration() as i32) as u32;
-    w.edit_congress(|c| {
+    {
+        let c = w.congress_mut();
         if let Some(i) = c.proposals.iter().position(|&(_, k)| k == key) {
             c.decided_proposals.push(c.proposals.remove(i));
         }
@@ -304,17 +306,15 @@ pub(super) fn decide(w: &mut WorldMut<'_>, key: EmergencyKey, ballots: &[(Player
             e.stage = Stage::Rejected;
             e.end = e.start;
         }
-    });
-    w.edit_congress(|c| {
-        c.record_decision(
-            turn,
-            crate::state::congress::Resolution {
-                target: crate::state::congress::Target::Emergency(key),
-                support: passed,
-            },
-            ballots,
-        )
-    });
+    };
+    w.congress_mut().record_decision(
+        turn,
+        crate::state::congress::Resolution {
+            target: crate::state::congress::Target::Emergency(key),
+            support: passed,
+        },
+        ballots,
+    );
     super::ballots::refund_discussion(w, issue, ballots, passed);
     w.notify(GameEvent::EmergencyVote { key, passed });
 }
@@ -323,8 +323,8 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
     if w.state().congress().emergencies.is_empty() {
         return;
     }
-    w.edit_congress(|c| {
-        // A submitted discussion survives the sender's defeat. The
+    {
+        let c = w.congress_mut(); // A submitted discussion survives the sender's defeat. The
         // remaining electorate is rebuilt when Congress opens the vote.
         c.proposals.retain(|&(_, key)| key.target != player);
         for e in &mut c.emergencies {
@@ -334,7 +334,7 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
                 e.end = e.start;
             }
         }
-    });
+    };
     if w.state()
         .players()
         .iter()
@@ -361,9 +361,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
             continue;
         }
         if turn >= e.end + e.key.kind.lockout() {
-            w.edit_congress(|c| {
-                c.emergencies.remove(index);
-            });
+            w.congress_mut().emergencies.remove(index);
             expired += 1;
             continue;
         }
@@ -373,11 +371,12 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
         let key = e.key;
         if e.stage == Stage::Approved && turn == e.start + 1 {
             if !hostile::valid(s, e) || e.entrants.is_empty() {
-                w.edit_congress(|c| {
+                {
+                    let c = w.congress_mut();
                     let e = &mut c.emergencies[index];
                     e.stage = Stage::Rejected;
                     e.end = e.start;
-                });
+                };
                 continue;
             }
             let plot = e
@@ -396,12 +395,13 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
                         None
                     }
                 });
-            w.edit_congress(|c| {
+            {
+                let c = w.congress_mut();
                 let e = &mut c.emergencies[index];
                 e.stage = Stage::Active;
                 e.objective = plot;
                 e.success = false;
-            });
+            };
             if key.kind.armed() {
                 hostile::activate(w, index);
                 hostile::access(w);
@@ -418,13 +418,14 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
         // Scored aid reaching its deadline is successful even when no
         // positive score earns an award. Losing the last donor is a failure.
         let success = success || (key.kind.aid() && !forced && turn >= e.end);
-        w.edit_congress(|c| {
+        {
+            let c = w.congress_mut();
             let e = &mut c.emergencies[index];
             e.stage = Stage::Completed;
             e.end = turn.saturating_sub(1);
 
             e.success = success;
-        });
+        };
         let entrants = w.state().congress().emergencies[index].entrants.clone();
         if key.kind.aid() {
             for member in &entrants {
@@ -486,7 +487,8 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
         }
     }
     if !updates.is_empty() || !religious.is_empty() {
-        w.edit_congress(|c| {
+        {
+            let c = w.congress_mut();
             for (i, converted) in religious {
                 let e = &mut c.emergencies[i];
                 if converted {
@@ -499,7 +501,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
                 let p = &mut c.emergencies[i].entrants[j];
                 p.score = p.score.saturating_add(n);
             }
-        });
+        };
     }
 }
 
@@ -518,7 +520,7 @@ pub(super) fn signal(
         roster.insert(m.player.index());
         if start {
             let mut player = w.player_mut(m.player).unwrap();
-            player.set_emergencies_joined(player.emergencies_joined + 1);
+            player.emergencies_joined = player.emergencies_joined + 1;
         }
     }
     let hostile = key.is_some_and(|k| !k.kind.aid());
@@ -552,7 +554,8 @@ fn credit(
         return;
     }
     let turn = w.state().turn();
-    w.edit_congress(|c| {
+    {
+        let c = w.congress_mut();
         for e in &mut c.emergencies {
             if e.key.kind.aid()
                 && e.accepting_scores()
@@ -569,7 +572,7 @@ fn credit(
                     .saturating_add(per_turn * duration as i32);
             }
         }
-    });
+    };
 }
 
 pub(crate) fn project(w: &mut WorldMut<'_>, actor: PlayerId, points: i32) {
@@ -583,7 +586,7 @@ pub(crate) fn project(w: &mut WorldMut<'_>, actor: PlayerId, points: i32) {
         {
             let target = e.key.target;
             let mut p = w.player_mut(target).unwrap();
-            *p.gold_mut() = p.gold.saturating_add(i64::from(points) * 100);
+            p.gold = p.gold.saturating_add(i64::from(points) * 100);
         }
     }
     credit(w, actor, None, points, 0);

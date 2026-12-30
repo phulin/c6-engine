@@ -34,7 +34,7 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
         for (rival, era) in [(B, Era::Modern), (C, Era::Industrial)] {
             w.set_met(A, rival);
             let mut p = w.player_mut(rival).unwrap();
-            p.set_era(era);
+            p.era = era;
             p.insert_civic(civic("the_enlightenment"));
         }
         let studio = building("film_studio");

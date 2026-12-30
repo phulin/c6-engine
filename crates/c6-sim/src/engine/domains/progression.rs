@@ -217,8 +217,8 @@ impl Dispatch<'_> {
                 }
                 return self.edit(|w| {
                     let mut player = w.player_mut(actor).unwrap();
-                    *player.gold_mut() -= price;
-                    player.set_policy_unlocked_this_turn(true);
+                    player.gold -= price;
+                    player.policy_unlocked_this_turn = true;
                 });
             }
             ProgressionOrder::ConsiderGovernment => {
@@ -226,9 +226,8 @@ impl Dispatch<'_> {
                     return Err("no pending government review".into());
                 }
                 return self.edit(|w| {
-                    w.player_mut(actor)
-                        .unwrap()
-                        .set_government_review(crate::state::GovernmentReview::Considered);
+                    w.player_mut(actor).unwrap().government_review =
+                        crate::state::GovernmentReview::Considered;
                 });
             }
             ProgressionOrder::SetPolicies { ref policies } => Loadout::Auto(policies),

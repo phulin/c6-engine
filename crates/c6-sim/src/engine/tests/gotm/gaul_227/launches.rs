@@ -78,7 +78,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
     let civic = |key| r.civics.iter().find(|d| d.key == key).unwrap().kind;
     w.set_turn(186);
     actions::contact(&mut w, 0);
-    w.player_mut(A).unwrap().set_era(Era::Information);
+    w.player_mut(A).unwrap().era = Era::Information;
     for (turn, key, kind, award) in [
         (
             192,
@@ -221,7 +221,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
             .prereq_tech
             .unwrap(),
     );
-    w.player_mut(A).unwrap().strategic_stock_mut()[c6_core::ResourceKind::Aluminum.index()] = 30;
+    w.player_mut(A).unwrap().strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 30;
     for turn in 213..=221usize {
         w.set_turn(turn as u32);
         let distance = w
@@ -570,17 +570,15 @@ fn fair(
     // Restore the implied earlier score. Separate four compatible
     // Campus completions from the supplied remainder of this activation.
     let score = num(&pair["fair"][0]) as i32;
-    w.edit_congress(|c| {
-        c.competitions.push(Competition {
-            kind: WorldsFair,
-            stage: Stage::Active,
-            start: 210,
-            end: 240,
-            entrants: vec![Entrant {
-                player: A,
-                score: score - last,
-            }],
-        })
+    w.congress_mut().competitions.push(Competition {
+        kind: WorldsFair,
+        stage: Stage::Active,
+        start: 210,
+        end: 240,
+        entrants: vec![Entrant {
+            player: A,
+            score: score - last,
+        }],
     });
     let passive = 70;
     for (j, class) in G::TIMELINE.into_iter().enumerate() {

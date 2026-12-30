@@ -103,7 +103,7 @@ fn corps_inherit_unique_abilities_upgrade_keeps_them_and_owner_change_reinitiali
                 .kind,
         );
         p.insert_tech(c6_core::TechKind::IronWorking);
-        p.strategic_stock_mut()[c6_core::ResourceKind::Iron.index()] = 40;
+        p.strategic_stock[c6_core::ResourceKind::Iron.index()] = 40;
         p.set_gold(100_000);
         (primary, reinforcement)
     });

@@ -121,8 +121,8 @@ fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
         route(w, a, b);
         assert_eq!(points(w), 5);
         route(w, b, a);
-        w.player_mut(A).unwrap().set_leader(Some(Leader::Cleopatra));
-        w.player_mut(B).unwrap().set_leader(Some(Leader::Gilgamesh));
+        w.player_mut(A).unwrap().leader = Some(Leader::Cleopatra);
+        w.player_mut(B).unwrap().leader = Some(Leader::Gilgamesh);
         assert_eq!(points(w), 8);
         w.set_war(A, C, true);
         assert_eq!(points(w), 8);
@@ -260,9 +260,7 @@ fn alliance_economic_influence_uses_ally_suzerainties_and_favor_uses_level() {
 fn alliance_cultural_points_require_an_outgoing_route_and_poundmaker_shares_sight() {
     let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
         let (a, b) = pair(w, Alliance::Cultural, 320);
-        w.player_mut(B)
-            .unwrap()
-            .set_leader(Some(Leader::Poundmaker));
+        w.player_mut(B).unwrap().leader = Some(Leader::Poundmaker);
         route(w, a, b);
         let bonus = |actor, city| {
             modifiers::sum_i32(

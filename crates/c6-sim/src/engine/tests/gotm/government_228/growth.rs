@@ -398,10 +398,10 @@ fn training_population_obeys_original_owner_minimum_and_purchase_path() {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         let mut p = w.player_mut(actor).unwrap();
-        p.set_leader(Some(Leader::Suleiman));
-        p.unique_units_mut().insert(unit.kind.index());
+        p.leader = Some(Leader::Suleiman);
+        p.unique_units.insert(unit.kind.index());
         p.insert_tech(unit.prereq_tech.unwrap());
-        p.strategic_stock_mut()[ResourceKind::Niter.index()] = 20;
+        p.strategic_stock[ResourceKind::Niter.index()] = 20;
         w.edit_city(city, |c| {
             c.population = size;
             if foreign {
@@ -847,7 +847,7 @@ fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let mut p = w.player_mut(actor).unwrap();
-    p.set_leader(Some(Leader::JohnCurtin));
+    p.leader = Some(Leader::JohnCurtin);
     p.insert_tech(TechKind::AnimalHusbandry);
     let site = PlotId::new(41);
     let claim = PlotId::new(42);

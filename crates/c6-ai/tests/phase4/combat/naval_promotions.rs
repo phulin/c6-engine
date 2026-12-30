@@ -213,7 +213,7 @@ fn naval_healing_uses_territory_and_crew_promotions_restore_active_units() {
             let u = spawn(w, A, kind, x);
             if kind == UnitKind::Fighter {
                 w.base_aircraft(u, Base::Center(home));
-                w.player_mut(A).unwrap().strategic_stock_mut()
+                w.player_mut(A).unwrap().strategic_stock
                     [r.unit(kind).prereq_resource.unwrap().index()] = 20;
             }
             learn(w, u, key);

@@ -68,13 +68,11 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     w.edit_city(joplin, |c| c.population = 13);
     let id = person("scott_joplin");
     let class = id.definition().unwrap().class;
-    w.edit_great_people(|g| {
-        g.current[class as usize] = Some(Offer {
-            person: id,
-            cost: 660,
-            claimant: None,
-            passed: Default::default(),
-        })
+    w.great_people_mut().current[class as usize] = Some(Offer {
+        person: id,
+        cost: 660,
+        claimant: None,
+        passed: Default::default(),
     });
     w.player_mut(actor).unwrap().set_gold(2_000_000);
     let patronize = great_people::Order::Patronize(id, great_people::Currency::Gold);
@@ -150,7 +148,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
             person: person(key),
             ordinal: 0,
         };
-        w.edit_great_people(|g| g.created.push(id));
+        w.great_people_mut().created.push(id);
         w.edit_works(city, |v| {
             v.push(Work {
                 slot: Slot {
@@ -184,15 +182,13 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
             .kind,
     );
     w.set_turn(239);
-    w.edit_congress(|c| {
-        c.resolutions.push(Resolution {
-            target: Target::Heritage(WorkObject::Writing),
-            support: true,
-        })
+    w.congress_mut().resolutions.push(Resolution {
+        target: Target::Heritage(WorkObject::Writing),
+        support: true,
     });
     let rate = |s: &GameState| culture::city_tourism_per_turn(r, s, city).unwrap();
     let before = rate(w.state());
-    w.edit_congress(|c| c.resolutions.clear());
+    w.congress_mut().resolutions.clear();
     let after = rate(w.state());
     assert_eq!((before, after), (18, 12));
     for center in [3476, 2708, 3649, 2896, 2288, 3885] {
@@ -216,13 +212,11 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     let writer = person("hg_wells");
     let kind = r.great_people_units[writer.definition().unwrap().class as usize].unwrap();
     let author = spawn_unit(&mut w, actor, kind, writing, None);
-    w.edit_great_people(|g| {
-        g.past.push(Past {
-            cost: 1245,
-            person: writer,
-            turn: 231,
-            recipient: Some((actor, author)),
-        })
+    w.great_people_mut().past.push(Past {
+        cost: 1245,
+        person: writer,
+        turn: 231,
+        recipient: Some((actor, author)),
     });
     for (person, destination, creator, ordinal) in
         [(id, joplin, composer, 1), (writer, wells, author, 0)]
@@ -296,7 +290,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         person: person("el_greco"),
         ordinal: 0,
     };
-    w.edit_great_people(|g| g.created.push(greco));
+    w.great_people_mut().created.push(greco);
     w.edit_works(first_display, |v| {
         for (key, kind, authorship, relic, movable_on) in [
             ("temple", c6_rules::WorkKind::Relic, None, Some(12), 220),
@@ -343,13 +337,11 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         site,
         None,
     );
-    w.edit_great_people(|g| {
-        g.past.push(Past {
-            cost: 1245,
-            person,
-            turn: 232,
-            recipient: Some((actor, unit)),
-        })
+    w.great_people_mut().past.push(Past {
+        cost: 1245,
+        person,
+        turn: 232,
+        recipient: Some((actor, unit)),
     });
     let ledger = |s: &GameState| {
         s.players()
@@ -415,7 +407,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     let bank = PlotId::new(2303);
     w.player_mut(actor)
         .unwrap()
-        .unique_districts_mut()
+        .unique_districts
         .insert(republic::hub().index());
     let person = |key: &str| individuals().find(|(_, p)| p.key == key).unwrap().0;
     let building = |key: &str| r.buildings.iter().find(|b| b.key == key).unwrap().kind;
@@ -440,13 +432,11 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         None,
     );
     w.edit_unit(unit, |u| u.charges = def.action_charges);
-    w.edit_great_people(|g| {
-        g.past.push(Past {
-            cost: 310,
-            person: merchant,
-            turn: 140,
-            recipient: Some((actor, unit)),
-        })
+    w.great_people_mut().past.push(Past {
+        cost: 310,
+        person: merchant,
+        turn: 140,
+        recipient: Some((actor, unit)),
     });
     let rt = SimRuntime::rebuild(w.state());
     actions::prepare(crate::World::from_parts(r, w.state(), &rt), actor, unit)
@@ -456,13 +446,11 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
     let id = person("dimitrie_cantemir");
     let class = id.definition().unwrap().class;
     w.change_person_points(actor, class, 42_000);
-    w.edit_great_people(|g| {
-        g.current[class as usize] = Some(Offer {
-            person: id,
-            cost: 420,
-            claimant: Some(actor),
-            passed: Default::default(),
-        })
+    w.great_people_mut().current[class as usize] = Some(Offer {
+        person: id,
+        cost: 420,
+        claimant: Some(actor),
+        passed: Default::default(),
     });
     let recruit = great_people::Order::Recruit(id);
     great_people::validate(r, w.state(), actor, recruit).unwrap();
@@ -621,7 +609,7 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
             ordinal,
         };
         let kind = id.object().unwrap().kind();
-        w.edit_great_people(|g| g.created.push(id));
+        w.great_people_mut().created.push(id);
         w.edit_works(city, |v| {
             v.push(Work {
                 slot: Slot {
@@ -742,13 +730,11 @@ fn gotm_226_joan_grants_a_relic_from_the_capital() {
         None,
     );
     w.edit_unit(unit, |u| u.charges = 1);
-    w.edit_great_people(|g| {
-        g.past.push(Past {
-            cost: 240,
-            person,
-            turn: 132,
-            recipient: Some((actor, unit)),
-        })
+    w.great_people_mut().past.push(Past {
+        cost: 240,
+        person,
+        turn: 132,
+        recipient: Some((actor, unit)),
     });
     assert_eq!(
         works::relic_slot(r, w.state(), actor, plot).unwrap().city,

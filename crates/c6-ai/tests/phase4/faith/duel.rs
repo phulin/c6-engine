@@ -91,7 +91,7 @@ fn prophet_patronage_spends_live_faith_without_passing_the_reservation() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
-        w.edit_climate(|c| c.map_size = Some(MapSize::Duel));
+        w.climate_mut().map_size = Some(MapSize::Duel);
         w.player_mut(A).unwrap().set_faith(77499);
         w.player_mut(B).unwrap().set_faith(77498);
     });
@@ -301,9 +301,7 @@ fn city_patron_goddess_counts_completed_specialty_districts_even_if_pillaged() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        w.player_mut(A)
-            .unwrap()
-            .set_pantheon(Some(belief("city_patron_goddess")));
+        w.player_mut(A).unwrap().pantheon = Some(belief("city_patron_goddess"));
         let ctx = EvalContext::for_city(A, city);
         let bonus = |w: &WorldMut<'_>| {
             modifiers::sum_i32(

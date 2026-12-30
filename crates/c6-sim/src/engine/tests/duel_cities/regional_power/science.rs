@@ -25,8 +25,8 @@ fn station_completion_changes_dispatch_after_this_turns_travel_and_replays() {
     let mut p = w.player_mut(CHINA).unwrap();
     p.set_gold(100000);
     p.set_current_tech(Some(c6_core::TechKind::Rocketry));
-    p.space_mut().space_stage = 3;
-    p.strategic_stock_mut()[ResourceKind::Aluminum.index()] = 30;
+    p.space.space_stage = 3;
+    p.strategic_stock[ResourceKind::Aluminum.index()] = 30;
     for k in [ProjectKind::Exoplanet, ProjectKind::TerrestrialLaser] {
         p.insert_tech(r.project(k).prereq_tech.unwrap());
     }
@@ -43,7 +43,7 @@ fn station_completion_changes_dispatch_after_this_turns_travel_and_replays() {
         if k != ProjectKind::Exoplanet {
             economy::complete_item(&mut w, home, Project(ProjectKind::Exoplanet));
         }
-        w.player_mut(CHINA).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = fuel;
+        w.player_mut(CHINA).unwrap().strategic_stock[ResourceKind::Coal.index()] = fuel;
         let item = Project(k);
         let cost = economy::city_production_cost_hundredths(
             r,

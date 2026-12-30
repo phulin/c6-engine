@@ -9,8 +9,8 @@ fn archer(w: &mut WorldMut<'_>, owner: PlayerId, leader: Leader) -> c6_core::Uni
     let r = stock_rules();
     let kind = r.leader(Some(leader)).unwrap().unit(UnitKind::Archer);
     let mut p = w.player_mut(owner).unwrap();
-    p.set_leader(Some(leader));
-    p.unique_units_mut().insert(kind.index());
+    p.leader = Some(leader);
+    p.unique_units.insert(kind.index());
     kind
 }
 

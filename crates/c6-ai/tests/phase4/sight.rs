@@ -420,12 +420,10 @@ fn contact_eureka_publishes_quest_suzerainty_in_the_same_move() {
             spawn(w, B, UnitKind::Warrior, 9);
             w.set_met(A, C);
             w.add_envoys(A, C, 2);
-            w.edit_quests(|q| {
-                q.assign(Assignment {
-                    actor: A,
-                    minor: C,
-                    objective: Quest::Eureka(TechKind::Writing),
-                })
+            w.quests_mut().assign(Assignment {
+                actor: A,
+                minor: C,
+                objective: Quest::Eureka(TechKind::Writing),
             });
             spawn(w, A, UnitKind::Warrior, 6)
         },

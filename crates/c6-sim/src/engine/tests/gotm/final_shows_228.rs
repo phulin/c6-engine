@@ -55,7 +55,7 @@ fn venue_modifiers(mut state: GameState, band: &Value, kind: UnitKind) {
         }
     });
     let level = num(&band["level"]) as i32;
-    w.player_mut(USA).unwrap().tourism_mut().bands.push(Band {
+    w.player_mut(USA).unwrap().tourism.bands.push(Band {
         unit,
         name: band["name"].as_str().unwrap().into(),
         level,
@@ -110,7 +110,7 @@ fn closing(mut state: GameState, d: &Value, kind: UnitKind, wonder: u32, site: u
     for (i, row) in rows.iter().enumerate() {
         let mut p = w.player_mut(PlayerId::new(i as u32)).unwrap();
         p.set_lifetime_culture_precise(i64::from(num(&row["lifetime_q8"])) * 25);
-        p.tourism_mut().departed = rows
+        p.tourism.departed = rows
             .iter()
             .map(|other| num(&other["visitors"][i]) as i32)
             .sum();
@@ -119,16 +119,13 @@ fn closing(mut state: GameState, d: &Value, kind: UnitKind, wonder: u32, site: u
     // no shortage of domestic tourists. Preserve all sub-point residues.
     let mut p = w.player_mut(USA).unwrap();
     for (i, amount) in [(4, 5437), (6, if lower { 1750 } else { 3500 }), (7, 2062)] {
-        p.cumulative_tourism_mut()[i] -= amount;
+        p.cumulative_tourism[i] -= amount;
         let visitors = p.cumulative_tourism[i] / 1600;
-        p.tourism_mut().from[i].visitors = visitors as i32;
+        p.tourism.from[i].visitors = visitors as i32;
     }
-    p.tourism_mut().last_visitors = num(&end["last_visitors"]) as i32;
+    p.tourism.last_visitors = num(&end["last_visitors"]) as i32;
     for (i, n) in [(4, 4), (6, if lower { 1 } else { 2 }), (7, 1)] {
-        w.player_mut(PlayerId::new(i))
-            .unwrap()
-            .tourism_mut()
-            .departed -= n;
+        w.player_mut(PlayerId::new(i)).unwrap().tourism.departed -= n;
     }
     let before = culture::visiting_tourists(w.state(), USA);
     assert_eq!(
@@ -167,7 +164,7 @@ fn closing(mut state: GameState, d: &Value, kind: UnitKind, wonder: u32, site: u
                 b.played.push(PlotId::new(id as _));
             }
         }
-        w.player_mut(USA).unwrap().tourism_mut().bands.push(b);
+        w.player_mut(USA).unwrap().tourism.bands.push(b);
         // Conditional assignment. Only Indie is needed to check the
         // host's loyalty. Neither of the other two changes the award.
         if name == "Gold Bucket" {

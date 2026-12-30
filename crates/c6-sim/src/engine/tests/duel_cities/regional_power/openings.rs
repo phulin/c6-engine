@@ -262,7 +262,7 @@ fn first_unit_investments_charge_iron_once_per_city_with_the_established_discoun
     let other = found(&mut w, site, 5);
     let mut p = w.player_mut(CHINA).unwrap();
     p.insert_tech(TechKind::IronWorking);
-    p.strategic_stock_mut()[ResourceKind::Iron.index()] = 40;
+    p.strategic_stock[ResourceKind::Iron.index()] = 40;
     drop(p);
     promote(&mut w, home, Promotion::BlackMarketeer);
     let item = Unit(UnitKind::Swordsman);

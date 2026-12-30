@@ -415,7 +415,7 @@ fn activation_refreshes_luxuries_before_production_and_growth() {
         },
         false,
     );
-    *w.player_mut(CHINA).unwrap().free_luxuries_mut() =
+    w.player_mut(CHINA).unwrap().free_luxuries =
         vec![(ResourceKind::Jeans, 1), (ResourceKind::Toys, 1)];
     let before = economy::city_yields(r, w.state(), id);
     let mut sim = Simulator::from_snapshot(s);
@@ -649,9 +649,7 @@ fn religious_settlements_applies_after_city_rate_but_not_to_the_meter() {
     let id = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(CHINA)
-        .unwrap()
-        .set_pantheon(Some(c6_core::BeliefId::ReligiousSettlements));
+    w.player_mut(CHINA).unwrap().pantheon = Some(c6_core::BeliefId::ReligiousSettlements);
     // 384 ticks short, 358 base, 411 with the 15% bonus.
     w.edit_city(id, |c| c.culture_stored = 850);
     assert_eq!(economy::border_turns(r, w.state(), id), Some(2));

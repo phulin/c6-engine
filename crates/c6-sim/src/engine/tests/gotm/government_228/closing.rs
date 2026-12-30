@@ -65,7 +65,7 @@ fn gotm_228_government_moments_and_closing_score() {
         });
         let mut p = w.player_mut(US).unwrap();
         p.insert_civic(g.prereq_civic.unwrap());
-        p.set_policy_unlocked_this_turn(true);
+        p.policy_unlocked_this_turn = true;
         government::can_adopt_government(r, w.state(), US, g.kind).unwrap();
         government::adopt(&mut w, US, g.kind);
     }
@@ -81,7 +81,7 @@ fn gotm_228_government_moments_and_closing_score() {
         .unwrap()
         .kind;
     let mut p = w.player_mut(US).unwrap();
-    p.set_era(Era::Information);
+    p.era = Era::Information;
     for k in d["techs"].as_array().unwrap() {
         p.insert_tech(r.techs.iter().find(|t| k == &t.key).unwrap().kind);
     }
@@ -128,7 +128,7 @@ fn gotm_228_government_moments_and_closing_score() {
         recipient: Some((US, UnitId::NONE)),
     };
     let (ada, prior) = recruits.split_last().unwrap();
-    w.edit_great_people(|g| g.past.extend(prior.iter().map(past)));
+    w.great_people_mut().past.extend(prior.iter().map(past));
     w.edit_age(US, |a| a.era_score = expected.era_score);
     assert_eq!(live_score(r, w.state(), US), expected);
     let score = victory_score(r, w.state(), US);
@@ -140,13 +140,13 @@ fn gotm_228_government_moments_and_closing_score() {
     p.set_culture_overflow_precise(
         i64::from(num(&d["culture_overflow"])) * crate::state::income::TICK,
     );
-    p.set_policy_unlocked_this_turn(true);
+    p.policy_unlocked_this_turn = true;
     for (id, kind) in late {
         w.add_city_building(id, kind);
     }
     assert_eq!(ada["turn"], 203);
     assert_eq!(num(&ada["moment"]["serial"]) + 1, num(&rows[3]["serial"]));
-    w.edit_great_people(|g| g.past.push(past(ada)));
+    w.great_people_mut().past.push(past(ada));
     w.award_era_score(US, num(&ada["moment"]["score"]), None);
     assert_eq!(live_score(r, w.state(), US).total(), 1210);
     // Isolate the Inspiration with final travel flows held fixed. The last
@@ -156,14 +156,14 @@ fn gotm_228_government_moments_and_closing_score() {
     for (i, row) in majors.iter().enumerate().skip(1) {
         let other = PlayerId::new(i as _);
         w.set_met(US, other);
-        w.player_mut(other).unwrap().cumulative_tourism_mut()[0] =
+        w.player_mut(other).unwrap().cumulative_tourism[0] =
             i64::from(num(&row["tourism_q8"][0]) / 256);
         departed += num(&row["visitors"][0]);
     }
     let end = &majors[0];
     let mut p = w.player_mut(US).unwrap();
-    p.tourism_mut().departed = departed as i32;
-    p.tourism_mut().last_domestic = num(&end["last_domestic"]) as i32;
+    p.tourism.departed = departed as i32;
+    p.tourism.last_domestic = num(&end["last_domestic"]) as i32;
     p.set_lifetime_culture_precise(
         i64::from(num(&end["lifetime_q8"]) - num(&d["future_progress"]))
             * crate::state::income::TICK,

@@ -84,12 +84,12 @@ fn zanzibar_imports_two_six_city_luxuries_without_exportable_stock_or_map_deposi
         assert_eq!(amenities(w, B), 0);
         w.set_met(B, C);
         assert_eq!(amenities(w, B), 2);
-        w.edit_congress(|c| {
-            c.resolutions.push(c6_sim::state::congress::Resolution {
+        w.congress_mut()
+            .resolutions
+            .push(c6_sim::state::congress::Resolution {
                 target: c6_sim::state::congress::Target::CityStates(CityState::Zanzibar.category()),
                 support: false,
-            })
-        });
+            });
         assert_eq!(amenities(w, A), 0);
         assert_eq!(amenities(w, B), 0);
     });
@@ -204,7 +204,7 @@ fn minor_borrows_only_current_patrons_reveals_and_forwards_only_new_strategics()
         w.player_mut(A)
             .unwrap()
             .insert_revealed_resource(ResourceKind::Iron);
-        w.player_mut(C).unwrap().strategic_stock_mut()[ResourceKind::Iron.index()] = 7;
+        w.player_mut(C).unwrap().strategic_stock[ResourceKind::Iron.index()] = 7;
         w.set_resource(plot(12), ResourceKind::Iron);
     });
     let remembered =

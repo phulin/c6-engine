@@ -11,7 +11,7 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
     let def = stock_rules().unit(kind);
     if let Some(resource) = def.prereq_resource {
         let owner = w.state().cities().get(city).unwrap().owner;
-        w.player_mut(owner).unwrap().strategic_stock_mut()[resource.index()] +=
+        w.player_mut(owner).unwrap().strategic_stock[resource.index()] +=
             i32::from(def.resource_cost);
     }
     economy::complete_item(w, city, ProductionItem::Unit(kind));
@@ -212,7 +212,7 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
             let mut p = w.player_mut(A).unwrap();
             p.insert_tech(rules.unit(plane).prereq_tech.unwrap());
             p.set_gold(1_000_000);
-            p.strategic_stock_mut()[c6_core::ResourceKind::Aluminum.index()] = 10;
+            p.strategic_stock[c6_core::ResourceKind::Aluminum.index()] = 10;
             city
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();

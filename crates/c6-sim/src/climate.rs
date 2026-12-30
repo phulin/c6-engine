@@ -62,7 +62,8 @@ pub(crate) fn consume(
         .game_speed()
         .inverse_q8(weighted.saturating_mul(rate))
         / 256;
-    world.edit_climate(|climate| {
+    {
+        let climate = world.climate_mut();
         let emissions = match usage {
             Usage::Power => &mut climate.power_emissions,
             Usage::Project => &mut climate.project_emissions,
@@ -86,7 +87,7 @@ pub(crate) fn consume(
             counter.weighted_q8 += weighted;
             counter.raw_q8 += raw;
         }
-    });
+    };
     world.report_resource_consumption(owner, resource, amount);
 }
 
@@ -97,11 +98,12 @@ pub(crate) fn reset_consumption(world: &mut WorldMut<'_>, owner: PlayerId) {
         .account(owner)
         .is_some_and(|a| !a.fuels.is_empty())
     {
-        world.edit_climate(|c| {
+        {
+            let c = world.climate_mut();
             for f in &mut c.account_mut(owner).fuels {
                 f.turn = Consumption::default();
             }
-        });
+        };
     }
 }
 
@@ -114,7 +116,7 @@ pub(crate) fn recapture(world: &mut WorldMut<'_>, owner: PlayerId, amount: i32, 
     {
         return;
     }
-    world.edit_climate(|c| c.account_mut(owner).captured += amount);
+    world.climate_mut().account_mut(owner).captured += amount;
     if let Some(mut player) = world.player_mut(owner) {
         player.change_diplomatic_favor(favor);
     }
@@ -194,7 +196,8 @@ pub(crate) fn advance_events(world: &mut WorldMut<'_>) {
     if forced {
         let phase = phase + 1;
         coast::apply_with_events(world, phase);
-        world.edit_climate(|c| {
+        {
+            let c = world.climate_mut();
             c.phase = phase;
             c.disasters
                 .history
@@ -204,7 +207,7 @@ pub(crate) fn advance_events(world: &mut WorldMut<'_>) {
                     c6_rules::disasters::Severity::Phase(phase),
                     PlotId::NONE,
                 ));
-        });
+        };
         world.notify(GameEvent::ClimatePhaseChanged { phase });
     }
     // Plot damage, fertility and fallout change the yield of existing jobs.
@@ -213,11 +216,12 @@ pub(crate) fn advance_events(world: &mut WorldMut<'_>) {
     world.decay_fallout();
     // XP2 updates reactor age after event selection, even for pillaged plants.
     if !world.state().climate().disasters.reactors.is_empty() {
-        world.edit_climate(|c| {
+        {
+            let c = world.climate_mut();
             for reactor in &mut c.disasters.reactors {
                 reactor.age += 1;
             }
-        });
+        };
     }
 }
 
@@ -235,7 +239,7 @@ pub(crate) fn warming(world: &mut WorldMut<'_>) {
                 )
             })
             .count();
-        world.edit_climate(|c| c.initial_removable = Some(count as i32));
+        world.climate_mut().initial_removable = Some(count as i32);
     }
     let state = world.state();
     if state.climate().accounts.is_empty() {
@@ -252,7 +256,8 @@ pub(crate) fn warming(world: &mut WorldMut<'_>) {
             _ => {}
         }
     }
-    world.edit_climate(|c| {
+    {
+        let c = world.climate_mut();
         let mut change = 0;
         c.worst_change = 0;
         for player in &majors {
@@ -271,7 +276,7 @@ pub(crate) fn warming(world: &mut WorldMut<'_>) {
             deforestation(c, turn - first, observed);
             forecast(c, rules, speed, change);
         }
-    });
+    };
 }
 
 #[cfg(test)]

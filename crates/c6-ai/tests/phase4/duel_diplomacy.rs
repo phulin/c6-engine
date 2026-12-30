@@ -226,7 +226,7 @@ fn reciprocal_requests_keep_private_incursions_and_a_single_signed_balance() {
         w.set_met(A, B);
         w.set_turn(12);
         for (a, b, turn) in [(A, B, 10), (B, A, 11)] {
-            w.player_mut(a).unwrap().set_diplomatic_favor(30);
+            w.player_mut(a).unwrap().diplomatic_favor = 30;
             w.set_promise(
                 a,
                 b,

@@ -431,7 +431,7 @@ fn strategic_discovery_credits_completed_sources_before_stockpile_trim() {
         w.set_improvement(plot, ImprovementKind::Mine);
     }
     w.set_improvement_pillaged(damaged, true);
-    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Aluminum.index()] = 50;
+    w.player_mut(A).unwrap().strategic_stock[ResourceKind::Aluminum.index()] = 50;
     for (complete, pillaged, credit, rate) in [
         (false, false, 2, 6),
         (true, true, 2, 4),

@@ -39,7 +39,7 @@ fn jenne(with_grants: bool) {
     honey(&pair, &mut w, site);
     w.player_mut(ACTOR)
         .unwrap()
-        .unique_districts_mut()
+        .unique_districts
         .insert(hub().index());
     let grants = ProductionItem::Project(
         r.projects

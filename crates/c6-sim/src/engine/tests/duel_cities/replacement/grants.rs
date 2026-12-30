@@ -93,13 +93,11 @@ fn retire(s: GameState, plot: PlotId, grant: Effect) -> GameState {
     // Stage the last retirement charge.
     w.edit_unit(unit, |u| u.charges = 1);
     let turn = w.state().turn();
-    w.edit_great_people(|g| {
-        g.past.push(Past {
-            cost: 0,
-            turn,
-            person,
-            recipient: Some((actor, unit)),
-        })
+    w.great_people_mut().past.push(Past {
+        cost: 0,
+        turn,
+        person,
+        recipient: Some((actor, unit)),
     });
     let mut sim = ready(state);
     replay(
@@ -332,18 +330,16 @@ fn first_power_is_local_to_each_rebuilt_city_and_never_copies_dispatched_fuel() 
     economy::create_building(&mut w, city, BuildingKind::Factory);
     assert!(w.state().cities().get(city).unwrap().ever_generated_power);
     w.edit_city(city, |c| c.power_supplied = 2);
-    w.edit_intelligence(|intel| {
-        intel.record(
-            CHINA,
-            ROME,
-            Contact {
-                since: 1,
-                level: 3,
-                source: None,
-                citizen: None,
-            },
-        )
-    });
+    w.intelligence_mut().record(
+        CHINA,
+        ROME,
+        Contact {
+            since: 1,
+            level: 3,
+            source: None,
+            citizen: None,
+        },
+    );
     for damaged in [false, true] {
         let mut s = state.clone();
         let mut w = s.world_mut(&mut context);

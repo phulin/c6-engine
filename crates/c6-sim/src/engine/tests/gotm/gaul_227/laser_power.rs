@@ -70,7 +70,7 @@ fn gotm_227_harvest_lasers_and_power() {
             .unwrap()
             .kind,
     );
-    p.space_mut().space_stage = 4;
+    p.space.space_stage = 4;
     p.set_governor_titles(2);
     let techs = num(&pair["turns"][217]["techs"]) as usize;
     assert_eq!(techs, 73);
@@ -281,7 +281,7 @@ fn gotm_227_factory_shortage_at_824() {
         if turn == 206 {
             w.add_city_building(city, BuildingKind::CoalPowerPlant);
         }
-        w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Coal.index()] = 1;
+        w.player_mut(A).unwrap().strategic_stock[ResourceKind::Coal.index()] = 1;
         power::dispatch_with_notices(&mut w, A, None);
         events.extend(
             w.runtime_mut()

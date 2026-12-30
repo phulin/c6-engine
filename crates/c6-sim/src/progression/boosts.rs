@@ -126,7 +126,7 @@ pub(crate) fn met(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
             if bonus > 0
                 && let Some(mut p) = w.player_mut(owner)
             {
-                p.set_trade_capacity(p.trade_capacity.saturating_add(bonus as u8));
+                p.trade_capacity = p.trade_capacity.saturating_add(bonus as u8);
             }
             if let Some(def) = &r.boosts {
                 boost_tech(w, owner, def.writing);

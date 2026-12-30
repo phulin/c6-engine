@@ -15,9 +15,7 @@ fn gotm_227_simultaneous_aid_awards() {
     let mut w = s.world_mut(&mut context);
     let canada = PlayerId::new(6);
     let other = PlayerId::new(7);
-    w.player_mut(canada)
-        .unwrap()
-        .set_leader(Some(Leader::Laurier));
+    w.player_mut(canada).unwrap().leader = Some(Leader::Laurier);
     w.set_turn(216);
     let accounts = &pair["favor_accounts"];
     for (j, row) in pair["aid"].as_array().unwrap().iter().enumerate() {
@@ -38,22 +36,20 @@ fn gotm_227_simultaneous_aid_awards() {
             .collect();
         let start = num(&row[1]);
         let kind = EmergencyKind::DisasterAid;
-        w.edit_congress(|c| {
-            c.emergencies.push(Emergency {
-                key: EmergencyKey {
-                    kind,
-                    target: PlayerId::new(num(&row[0])),
-                },
-                stage: Stage::Active,
-                objective: None,
-                victim: None,
-                progress: 0,
-                forced_failure: false,
-                success: false,
-                start,
-                end: start + 1 + kind.duration(),
-                entrants,
-            })
+        w.congress_mut().emergencies.push(Emergency {
+            key: EmergencyKey {
+                kind,
+                target: PlayerId::new(num(&row[0])),
+            },
+            stage: Stage::Active,
+            objective: None,
+            victim: None,
+            progress: 0,
+            forced_failure: false,
+            success: false,
+            start,
+            end: start + 1 + kind.duration(),
+            entrants,
         });
     }
     for (seat, id) in [(6, canada), (7, other)] {
@@ -61,7 +57,7 @@ fn gotm_227_simultaneous_aid_awards() {
             congress::emergency::project(&mut w, id, 200);
         }
         let mut p = w.player_mut(id).unwrap();
-        p.set_diplomatic_favor(num(&accounts[seat]["balances"][216]) as i32);
+        p.diplomatic_favor = num(&accounts[seat]["balances"][216]) as i32;
         p.record_favor_at_activation();
     }
     for (j, event) in w.state().congress().emergencies.iter().enumerate() {
@@ -114,7 +110,7 @@ fn faces_of_peace_uses_emergency_owner_and_live_tourism() {
         r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
     ));
-    w.player_mut(id).unwrap().set_leader(Some(Leader::Laurier));
+    w.player_mut(id).unwrap().leader = Some(Leader::Laurier);
     let city = crate::lifecycle::apply_found_city(
         &mut w,
         id,
@@ -131,17 +127,15 @@ fn faces_of_peace_uses_emergency_owner_and_live_tourism() {
         },
     );
     w.set_turn(60);
-    w.edit_congress(|c| {
-        c.competitions.push(Competition {
-            kind: c6_rules::CompetitionKind::WorldGames,
-            stage: Stage::Active,
-            start: 30,
-            end: 60,
-            entrants: vec![Entrant {
-                player: id,
-                score: 1,
-            }],
-        })
+    w.congress_mut().competitions.push(Competition {
+        kind: c6_rules::CompetitionKind::WorldGames,
+        stage: Stage::Active,
+        start: 30,
+        end: 60,
+        entrants: vec![Entrant {
+            player: id,
+            score: 1,
+        }],
     });
     let balance = |s: &GameState| s.players().get(id).unwrap().diplomatic_favor;
     let initial = balance(w.state());
@@ -149,10 +143,7 @@ fn faces_of_peace_uses_emergency_owner_and_live_tourism() {
     assert_eq!(balance(w.state()) - initial, 100);
     // Vary the live Campus output around the conversion boundary.
     for (amount, delta) in [(99, 0), (100, 1), (201, 2)] {
-        w.player_mut(id)
-            .unwrap()
-            .competition_rewards_mut()
-            .campus_tourism = amount;
+        w.player_mut(id).unwrap().competition_rewards.campus_tourism = amount;
         assert_eq!(
             culture::player_tourism_per_turn(r, w.state(), id),
             i32::from(amount)
@@ -175,7 +166,8 @@ fn gotm_227_congress_receipts_and_activation_totals() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_turn(210);
-    w.edit_congress(|c| {
+    {
+        let c = w.congress_mut();
         c.agenda = vec![
             Issue::MilitaryAdvisory,
             Issue::TradeTreaty,
@@ -194,7 +186,7 @@ fn gotm_227_congress_receipts_and_activation_totals() {
                 })
                 .collect(),
         });
-    });
+    };
     let target = |i: usize, k: u32| match i {
         0 => Target::Units(
             [
@@ -216,7 +208,7 @@ fn gotm_227_congress_receipts_and_activation_totals() {
         let mut p = w.player_mut(id).unwrap();
         // Only activation samples are known before the session.
         for turn in 1..=210 {
-            p.set_diplomatic_favor(signed(&account["balances"][turn]));
+            p.diplomatic_favor = signed(&account["balances"][turn]);
             p.record_favor_at_activation();
         }
         assert_eq!(p.diplomatic_favor, signed(&account["entering"]));
@@ -268,7 +260,7 @@ fn gotm_227_congress_receipts_and_activation_totals() {
             [22, 2, 3, 4, 4, 7, 5, 2][j]
         );
         for turn in 211..=num(&account["turn"]) as usize {
-            p.set_diplomatic_favor(signed(&account["balances"][turn]));
+            p.diplomatic_favor = signed(&account["balances"][turn]);
             p.record_favor_at_activation();
         }
         assert_eq!(p.lifetime_favor_gained, signed(&account["gains"]));

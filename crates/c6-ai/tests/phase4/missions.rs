@@ -150,7 +150,7 @@ fn diplomatic_service_clears_only_the_senders_delegations_on_either_completion_p
         let mut player = w.player_mut(A).unwrap();
         player.set_current_civic(Some(civic));
         if boost {
-            player.civic_progress_mut()[civic.index()] = cost - 1;
+            player.civic_progress[civic.index()] = cost - 1;
             assert!(progression::boost_civic(&mut w, A, civic));
         } else {
             assert_eq!(progression::credit_culture(&mut w, A, cost), Some(civic));

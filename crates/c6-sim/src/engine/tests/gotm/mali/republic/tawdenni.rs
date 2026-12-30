@@ -245,7 +245,7 @@ fn gotm_226_trader_checks_endpoint_revelation_before_cached_itinerary() {
     let destination =
         crate::lifecycle::apply_found_city(&mut w, ACTOR, settler, path[4], String::new());
     w.remember_itinerary(origin, destination, path.to_vec());
-    w.player_mut(ACTOR).unwrap().set_trade_capacity(1);
+    w.player_mut(ACTOR).unwrap().trade_capacity = 1;
     let trader = spawn_unit(&mut w, ACTOR, UnitKind::Trader, path[0], None);
     w.update_player_sight(ACTOR, |s, _, _| {
         s.discovered.insert(path[0].index());
@@ -363,7 +363,7 @@ fn gotm_226_fresh_trade_path_requires_survey_even_on_owned_land() {
     let settler = spawn_unit(&mut w, ACTOR, UnitKind::Settler, path[4], None);
     let dest = crate::lifecycle::apply_found_city(&mut w, ACTOR, settler, path[4], String::new());
     w.claim_plot_for_city(origin, path[2]);
-    w.player_mut(ACTOR).unwrap().set_trade_capacity(1);
+    w.player_mut(ACTOR).unwrap().trade_capacity = 1;
     let trader = spawn_unit(&mut w, ACTOR, UnitKind::Trader, path[0], None);
     w.update_player_sight(ACTOR, |s, _, _| {
         for p in path {

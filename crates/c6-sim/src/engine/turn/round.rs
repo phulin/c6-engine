@@ -22,7 +22,7 @@ impl Simulator {
         // Completions through recruitment enter the exclusion list now.
         // Later awards, including alliance eurekas, wait until next round.
         if w.state().quests().needs_cleanup() {
-            w.edit_quests(|log| log.cleanup());
+            w.quests_mut().cleanup();
         }
 
         crate::climate::advance_events(&mut w);

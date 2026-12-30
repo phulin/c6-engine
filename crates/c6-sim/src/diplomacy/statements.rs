@@ -200,7 +200,7 @@ pub(crate) fn founded(w: &mut WorldMut<'_>, actor: PlayerId, plot: c6_core::Plot
     if n != 0 {
         w.player_mut(actor)
             .unwrap()
-            .primary_regions_mut()
+            .primary_regions
             .extend_from_slice(&additions[..n]);
     }
     if capital {

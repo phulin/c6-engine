@@ -320,9 +320,7 @@ fn delayed_strength_preserves_wounds_rank_and_embarkation_until_sweep() {
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    w.player_mut(ROME)
-        .unwrap()
-        .set_leader(Some(c6_rules::Leader::Shaka));
+    w.player_mut(ROME).unwrap().leader = Some(c6_rules::Leader::Shaka);
     let plots = ring(w.state(), capital(w.state(), ROME));
     history::snapshot(&mut w, ROME);
     let baseline = w

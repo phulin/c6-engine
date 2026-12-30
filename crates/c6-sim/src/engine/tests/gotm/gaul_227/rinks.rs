@@ -26,9 +26,7 @@ fn gotm_227_canadian_rinks() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let canada = PlayerId::new(6);
-    w.player_mut(canada)
-        .unwrap()
-        .set_leader(Some(Leader::Laurier));
+    w.player_mut(canada).unwrap().leader = Some(Leader::Laurier);
     w.player_mut(canada)
         .unwrap()
         .insert_civic(r.improvement(rink()).prereq_civic.unwrap());
@@ -123,7 +121,7 @@ fn rink_limits_damage_and_stadium_adjacency() {
     let k = rink();
     let legal = |s: &GameState, p| economy::improvement_site(r, s, id, p, k).is_ok();
     assert!(!legal(w.state(), p));
-    w.player_mut(id).unwrap().set_leader(Some(Leader::Laurier));
+    w.player_mut(id).unwrap().leader = Some(Leader::Laurier);
     assert!(!legal(w.state(), p));
     w.player_mut(id).unwrap().insert_civic(
         r.civics

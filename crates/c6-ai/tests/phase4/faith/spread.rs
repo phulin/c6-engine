@@ -142,14 +142,12 @@ fn long_distance_trade_counts_each_direction_once_using_route_owner() {
         route(w, far, home);
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 128);
-        w.player_mut(B).unwrap().set_leader(Some(Leader::Gandhi));
+        w.player_mut(B).unwrap().leader = Some(Leader::Gandhi);
         route(w, home, far);
         route(w, home, far);
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 128 + 256 + 256);
-        w.player_mut(A)
-            .unwrap()
-            .set_leader(Some(Leader::Chandragupta));
+        w.player_mut(A).unwrap().leader = Some(Leader::Chandragupta);
         spread(w, A);
         assert_eq!(pressure(w, far, faith), 128 + 512 + 768);
     });

@@ -421,10 +421,10 @@ pub(crate) fn allocate_with_bonus(
         }
     }
     if allocations != player.luxury_allocations {
-        *world.player_mut(pid).unwrap().luxury_allocations_mut() = allocations;
+        world.player_mut(pid).unwrap().luxury_allocations = allocations;
     }
     if changed {
-        *world.player_mut(pid).unwrap().allocation_resources_mut() = balances;
+        world.player_mut(pid).unwrap().allocation_resources = balances;
     }
     for (cid, _, received, previous) in recipients {
         if received != previous {
@@ -565,7 +565,7 @@ pub(super) fn apply_production(
                 world
                     .player_mut(city.owner)
                     .unwrap()
-                    .training_reports_mut()
+                    .training_reports
                     .push((city_id, kind, id));
             }
         };

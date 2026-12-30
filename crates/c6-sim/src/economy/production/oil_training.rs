@@ -146,7 +146,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
         for def in [trebuchet, unit("bombard")] {
             p.insert_tech(def.prereq_tech.unwrap());
         }
-        p.strategic_stock_mut()[ResourceKind::Oil.index()] = oil;
+        p.strategic_stock[ResourceKind::Oil.index()] = oil;
         let initial = ProductionItem::Formation {
             kind: trebuchet.kind,
             rank,

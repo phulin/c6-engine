@@ -96,7 +96,7 @@ fn gotm_227_meteor_tank_and_knight_upgrades() {
 
     // With both Knights upgraded in one turn, the first can already
     // have reinforced the gift when the second creation fires.
-    w.player_mut(A).unwrap().strategic_stock_mut()[ResourceKind::Oil.index()] = 2;
+    w.player_mut(A).unwrap().strategic_stock[ResourceKind::Oil.index()] = 2;
     let upgrade = |w: &mut WorldMut<'_>, id| {
         let plan = economy::actions::prepare_upgrade(r, w.state(), A, id).unwrap();
         assert_eq!(

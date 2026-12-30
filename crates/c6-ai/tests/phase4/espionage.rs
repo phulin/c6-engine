@@ -186,7 +186,7 @@ fn dominance_halves_operations_in_the_target_civilization() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.player_mut(B).unwrap().set_lifetime_culture(10_000);
-    w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 400;
+    w.player_mut(A).unwrap().cumulative_tourism[B.index()] = 400;
     c6_sim::progression::culture::settle_tourism(&mut w, A);
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, operate(Mission::GainSources)).unwrap();
@@ -639,7 +639,7 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         let mut w = s.world_mut(&mut context);
         let unit = spawn(&mut w, A, UnitKind::Warrior, 7);
         let enemy = spawn(&mut w, B, UnitKind::Warrior, 8);
-        w.player_mut(A).unwrap().set_leader(leader);
+        w.player_mut(A).unwrap().leader = leader;
         if printing {
             w.player_mut(A).unwrap().insert_tech(TechKind::Printing);
         }
@@ -691,9 +691,7 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
 fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_sources() {
     let rules = stock_rules();
     let (sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
-        w.player_mut(A)
-            .unwrap()
-            .set_leader(Some(c6_rules::Leader::Catherine));
+        w.player_mut(A).unwrap().leader = Some(c6_rules::Leader::Catherine);
         let home = found(w, A, 2);
         found(w, B, 16);
         home
@@ -885,7 +883,7 @@ fn peacetime_interception_enables_a_warning_and_redeployment_can_break_the_promi
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         *w.gameplay_rng() = roll_seed(roll);
-        w.player_mut(B).unwrap().set_diplomatic_favor(30);
+        w.player_mut(B).unwrap().diplomatic_favor = 30;
         if war {
             w.set_war(A, B, true);
         }

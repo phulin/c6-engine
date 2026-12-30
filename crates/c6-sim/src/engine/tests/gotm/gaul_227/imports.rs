@@ -51,14 +51,8 @@ fn gotm_227_imported_resources() {
         ));
         assert_eq!(owner.index(), n + 8);
         match owner.index() {
-            9 => w
-                .player_mut(owner)
-                .unwrap()
-                .set_city_state(Some(CityState::Cardiff)),
-            12 => w
-                .player_mut(owner)
-                .unwrap()
-                .set_city_state(Some(CityState::MexicoCity)),
+            9 => w.player_mut(owner).unwrap().city_state = Some(CityState::Cardiff),
+            12 => w.player_mut(owner).unwrap().city_state = Some(CityState::MexicoCity),
             _ => {}
         }
         let city = crate::lifecycle::apply_found_city(
@@ -763,7 +757,7 @@ fn strategic_accounts(
         let row = &records[seat.to_string()];
         for (k, key) in &kinds {
             let mut player = w.player_mut(minor).unwrap();
-            player.strategic_stock_mut()[k.index()] = num(&row[key][0]) as i32;
+            player.strategic_stock[k.index()] = num(&row[key][0]) as i32;
             player.change_reserved_resource(*k, num(&row[key][2]) as i32);
         }
         economy::collect_strategic_resources(&mut w, minor);

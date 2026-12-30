@@ -235,7 +235,7 @@ fn gotm_226_project_uses_unlocked_suguba_and_rechecks_damage() {
     assert!(economy::can_produce(r, w.state(), city, item).is_err());
     w.player_mut(ACTOR)
         .unwrap()
-        .unique_districts_mut()
+        .unique_districts
         .insert(hub().index());
     order(&mut w, city, item);
     let id = w.state().board().district(plot).unwrap();
@@ -272,7 +272,7 @@ fn gotm_226_tadmekka_prayers() {
     );
     gp::initialize(&mut w);
     // The five recorded Prophet awards fill the Standard map limit at T47.
-    w.edit_great_people(|g| g.current[Prophet as usize] = None);
+    w.great_people_mut().current[Prophet as usize] = None;
     let history = series(&pair, 3);
     let prayers = project("holy_site_prayers");
     let sample = |t| recorded(&pair, "FAITHPERTURN", t);

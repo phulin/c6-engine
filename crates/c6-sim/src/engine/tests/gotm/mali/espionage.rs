@@ -68,7 +68,7 @@ fn gotm_226_pact_and_niani_operation_clocks() {
     ] {
         w.set_turn(turn);
         if turn == 239 {
-            w.edit_congress(|c| c.agenda = vec![Issue::EspionagePact]);
+            w.congress_mut().agenda = vec![Issue::EspionagePact];
             for (seat, target) in [
                 NeutralizeGovernor,
                 GreatWorkHeist,

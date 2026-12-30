@@ -153,9 +153,9 @@ pub(super) fn ship(
     amount: i32,
 ) {
     let mut payer = w.player_mut(from).unwrap();
-    let stock = &mut payer.strategic_stock_mut()[kind.index()];
+    let stock = &mut payer.strategic_stock[kind.index()];
     *stock = (*stock - amount).max(0);
-    w.player_mut(to).unwrap().strategic_stock_mut()[kind.index()] += amount;
+    w.player_mut(to).unwrap().strategic_stock[kind.index()] += amount;
     for owner in [from, to] {
         crate::economy::allocate_luxuries(w, owner);
     }
