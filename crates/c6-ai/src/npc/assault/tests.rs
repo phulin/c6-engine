@@ -2,7 +2,7 @@ use super::*;
 use c6_core::{BuildingKind, UnitKind};
 use c6_rules::{Leader, WorkKind};
 use c6_sim::WorldMut;
-use c6_sim::{MatchConfig, lifecycle};
+use c6_sim::{Command, MatchConfig, lifecycle};
 
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);

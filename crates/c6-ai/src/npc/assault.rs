@@ -1,9 +1,9 @@
 //! Private city-state observations and off-turn evaluation. No foreign city
 //! reference or path through unexplored terrain is given to a player policy.
 use super::{NpcDriver, Sighting, homeland};
-use c6_core::{BitMask64, CityId, DistrictId, PlayerId, PlotId, ResourceKind, Rng};
+use c6_core::{BitMask64, CityId, DistrictId, PlayerId, PlotId, ResourceKind};
 use c6_sim::state::{GameState, PlayerKind, works::Work};
-use c6_sim::{Command, Simulator, combat, economy};
+use c6_sim::{Simulator, combat, economy};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 
@@ -84,11 +84,6 @@ pub struct CityTargets {
 }
 
 impl NpcDriver {
-    /// Inspect just the command. Use decide for replay and execution.
-    pub fn choose_from_simulator(&mut self, sim: &Simulator, _policy: &mut Rng) -> Command {
-        self.decide(sim).command().clone()
-    }
-
     /// Drive the active NPC, including its private off-turn observations.
     /// Pass the result to Simulator::execute_decision.
     pub fn decide(&mut self, sim: &Simulator) -> c6_sim::Decision {

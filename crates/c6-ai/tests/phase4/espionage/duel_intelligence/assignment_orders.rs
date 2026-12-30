@@ -3,19 +3,15 @@ use super::*;
 use c6_core::{BuildingKind, DistrictKind, UnitKind};
 
 fn check(sim: &Simulator, actor: PlayerId, order: Order, legal: bool) {
-    let detached = PlayerView::new(sim.world(), actor).unwrap();
     assert_eq!(
         sim.validate(actor, &Command::Espionage(order)).is_ok(),
         legal,
         "{order:?}"
     );
-    for v in [view(sim, actor), detached] {
-        assert_eq!(v.can_order_spy(order), legal);
-        let offered = match order {
-            Order::Escape { spy, route } => v.spy_escape_routes(spy).any(|r| r == route),
-            _ => continue,
-        };
-        assert_eq!(offered, legal, "{order:?}");
+    let v = view(sim, actor);
+    assert_eq!(v.can_order_spy(order), legal);
+    if let Order::Escape { spy, route } = order {
+        assert_eq!(v.spy_escape_routes(spy).any(|r| r == route), legal);
     }
 }
 

@@ -1,7 +1,7 @@
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{Terrain, stock_rules};
 use c6_sim::state::{Board, GameState, Player, PlayerKind};
-use c6_sim::{SimRuntime, visibility};
+use c6_sim::visibility;
 use c6_view::PlayerView;
 
 #[test]
@@ -30,8 +30,8 @@ fn camp_memory_is_separate_from_live_sight() {
     ));
     w.place_camp(plot, 1);
     let check = |s: &GameState, known, visible| {
-        let rt = SimRuntime::rebuild(s);
-        let view = PlayerView::new(c6_sim::World::from_parts(r, s, &rt), major).unwrap();
+        let sim = c6_sim::Simulator::from_snapshot(s.clone());
+        let view = PlayerView::from_simulator(&sim, major).unwrap();
         assert_eq!(
             if view.is_visible(plot) {
                 view.is_visible_camp(plot)

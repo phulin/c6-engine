@@ -4,8 +4,11 @@ use c6_sim::progression;
 
 impl<'a> PlayerView<'a> {
     pub fn pending_religions(&self) -> impl Iterator<Item = c6_rules::ReligionKind> + '_ {
-        let selecting = progression::religion::can_define_religion(self.world.state(), self.actor);
-        self.world.available_religions().filter(move |_| selecting)
+        let selecting = progression::religion::can_define_religion(self.sim.state(), self.actor);
+        self.sim
+            .state()
+            .available_religions()
+            .filter(move |_| selecting)
     }
 
     pub fn pending_beliefs(&self) -> impl Iterator<Item = BeliefId> + '_ {
@@ -16,7 +19,7 @@ impl<'a> PlayerView<'a> {
             .filter(move |&id| {
                 progression::religion::can_add_belief(
                     self.rules(),
-                    self.world.state(),
+                    self.sim.state(),
                     self.actor,
                     id,
                 )
@@ -26,7 +29,7 @@ impl<'a> PlayerView<'a> {
 
     /// Minimum Faith in hundredths for founding a pantheon on this game speed.
     pub fn pantheon_cost(&self) -> i64 {
-        progression::religion::pantheon_cost(self.world.state())
+        progression::religion::pantheon_cost(self.sim.state())
     }
 
     pub fn available_pantheons(&self) -> Vec<BeliefId> {
@@ -39,7 +42,7 @@ impl<'a> PlayerView<'a> {
             .filter(|b| {
                 progression::religion::can_found_pantheon(
                     self.rules(),
-                    self.world.state(),
+                    self.sim.state(),
                     self.actor,
                     b.id,
                 )

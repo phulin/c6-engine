@@ -7,21 +7,21 @@ use c6_sim::economy::trade;
 impl<'a> PlayerView<'a> {
     /// Shared by every quote of this player until the state changes.
     pub fn trade_search(&self) -> trade::Search<'a> {
-        trade::Search::new(self.rules(), self.world.state(), self.actor)
+        trade::Search::new(self.rules(), self.sim.state(), self.actor)
     }
 
     pub fn trade_capacity(&self) -> usize {
-        trade::trade_capacity(self.rules(), self.world.state(), self.actor)
+        trade::trade_capacity(self.rules(), self.sim.state(), self.actor)
     }
 
     /// Targets::Update observes districts and wonders in plot order.
     /// Do not infer a foreign city's center from an outlying district.
     pub fn first_visible_city_site(&self, city: CityId) -> Option<PlotId> {
-        let c = self.world.cities().get(city)?;
+        let c = self.sim.state().cities().get(city)?;
         if c.owner != self.actor && !self.is_visible(c.plot) {
             return None;
         }
-        let b = self.world.board();
+        let b = self.sim.state().board();
         Some(
             c.territory
                 .iter()
@@ -45,11 +45,11 @@ impl<'a> PlayerView<'a> {
         if !self.player.cities.contains(&origin) {
             return None;
         }
-        trade::ForeignMarket::observe(self.rules(), self.world.state(), origin, destination)
+        trade::ForeignMarket::observe(self.rules(), self.sim.state(), origin, destination)
     }
 
     pub fn observed_trading_post(&self, city: CityId) -> bool {
-        self.world.cities().get(city).is_some_and(|c| {
+        self.sim.state().cities().get(city).is_some_and(|c| {
             self.is_visible(c.plot) && c.trading_posts.contains(self.actor.index())
         }) || self.player.trading_post_reports.iter().any(|&(id, plot)| {
             city == id
@@ -64,7 +64,7 @@ impl<'a> PlayerView<'a> {
     pub fn idle_trader(&self, trader: UnitId) -> bool {
         self.own_unit(trader)
             .is_some_and(|u| self.rules().unit(u.kind).flags.is_trader)
-            && !trade::is_active_trader(self.world.state(), trader)
+            && !trade::is_active_trader(self.sim.state(), trader)
     }
 
     pub fn idle_trader_origin(&self, trader: UnitId) -> Option<CityId> {
@@ -85,14 +85,15 @@ impl PlayerView<'_> {
         origin: CityId,
         class: c6_rules::ResourceClass,
     ) -> impl Iterator<Item = i32> + '_ {
-        self.world
+        self.sim
+            .state()
             .trade_routes()
             .iter()
             .filter_map(move |(_, route)| {
                 if route.owner != self.actor || route.origin != origin {
                     return None;
                 }
-                let city = self.world.cities().get(route.destination)?;
+                let city = self.sim.state().cities().get(route.destination)?;
                 let mut deposits = 0;
                 for &plot in &city.territory {
                     if !self.is_visible(plot)
@@ -101,7 +102,7 @@ impl PlayerView<'_> {
                         continue;
                     }
                     if let Some(m) = self.remembered_plot(plot)
-                        && self.world.board().city_owner(plot) == Some(route.destination)
+                        && self.sim.state().board().city_owner(plot) == Some(route.destination)
                         && m.resource.is_some()
                         && self.rules().resource(m.resource).class == class
                     {
@@ -114,6 +115,6 @@ impl PlayerView<'_> {
 
     /// The player's own current tourism gains from major trading partners.
     pub fn trade_tourism_q8(&self) -> Vec<i64> {
-        progression::culture::trade_tourism_q8(self.rules(), self.world.state(), self.actor)
+        progression::culture::trade_tourism_q8(self.rules(), self.sim.state(), self.actor)
     }
 }

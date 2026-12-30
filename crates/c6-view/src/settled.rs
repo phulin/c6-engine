@@ -14,7 +14,7 @@ impl PlayerView<'_> {
         {
             return None;
         }
-        let b = self.world.board();
+        let b = self.sim.state().board();
         let mut seen = BitSet::new(b.plot_count());
         let mut pending = Vec::new();
         // An area twice as large as all explored plots cannot qualify.
@@ -67,7 +67,8 @@ impl PlayerView<'_> {
         plot.index() < self.plot_count()
             && self.is_discovered(plot)
             && self
-                .world
+                .sim
+                .state()
                 .board()
                 .camp_regions()
                 .get(plot.index())
@@ -125,7 +126,7 @@ impl PlayerView<'_> {
 
     fn recon_area_revealed(&self, location: c6_core::PlotId) -> Option<f32> {
         use c6_core::{EntityId, PlotId};
-        let b = self.world.board();
+        let b = self.sim.state().board();
         let regions = b.camp_regions();
         let mut seen = BitSet::new(b.plot_count());
         let mut component = Vec::new();

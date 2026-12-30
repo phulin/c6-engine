@@ -96,5 +96,8 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
     }
     assert_eq!(points(&sim, A), 19);
     assert_eq!(sim.state().victory().unwrap().kind, VictoryKind::Score);
-    let sim = restore(sim.state());
+    assert_eq!(
+        restore(sim.state()).state().victory(),
+        sim.state().victory()
+    );
 }

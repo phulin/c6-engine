@@ -47,7 +47,7 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
                 .get(city)
                 .filter(|c| c.owner == A)
                 .map(|c| c.identity.trend),
-            Some(LoyaltyTrend::Losing { turns: 1 })
+            Some(c6_sim::diplomacy::loyalty::LoyaltyTrend::Losing { turns: 1 })
         );
         assert_eq!(
             sim.world()
@@ -657,13 +657,10 @@ fn loyalty_warning_is_private_to_the_current_owner_until_activation_or_transfer(
     );
     let saved: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     let visible = |s: &GameState, actor| {
-        PlayerView::new(
-            c6_sim::World::from_parts(sim.rules(), s, sim.runtime()),
-            actor,
-        )
-        .unwrap()
-        .own_city(city)
-        .map(|c| c.identity.loyalty_warning)
+        PlayerView::from_simulator(&Simulator::from_snapshot(s.clone()), actor)
+            .unwrap()
+            .own_city(city)
+            .map(|c| c.identity.loyalty_warning)
     };
     assert_eq!(visible(&saved, A), Some(true));
     assert_eq!(visible(&saved, B), None);

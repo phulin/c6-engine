@@ -7,14 +7,16 @@ use c6_sim::modifiers::Evaluation;
 impl PlayerView<'_> {
     pub fn worker_plots(&self, city: CityId) -> Vec<PlotId> {
         let Some(c) = self
-            .world
+            .sim
+            .state()
             .cities()
             .get(city)
             .filter(|c| c.owner == self.actor)
         else {
             return vec![];
         };
-        self.world
+        self.sim
+            .state()
             .board()
             .geometry()
             .city_plots(c.plot)
@@ -25,7 +27,7 @@ impl PlayerView<'_> {
     fn visible_site(&self, p: PlotId) -> bool {
         p.index() < self.plot_count()
             && self.is_visible(p)
-            && self.world.board().owner(p) == Some(self.actor)
+            && self.sim.state().board().owner(p) == Some(self.actor)
     }
 
     /// Future builder actions use the same territory and placement checks as execution.
@@ -48,10 +50,10 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return None;
         }
-        let b = self.world.board();
+        let b = self.sim.state().board();
         let action = if let Some(k) = b.improvement(p) {
             if !self.rules().improvement(k).removable
-                || self.world.fallout(p) > 0
+                || self.sim.state().fallout(p) > 0
                 || b.is_flooded(p)
             {
                 return None;
@@ -65,7 +67,8 @@ impl PlayerView<'_> {
             );
             if !feature
                 && !b.resource(p).is_some_and(|k| {
-                    self.world
+                    self.sim
+                        .state()
                         .sees_resource(self.player, self.rules().resource(k))
                 })
             {
@@ -79,14 +82,8 @@ impl PlayerView<'_> {
             if forecast {
                 self.harvest_credit(p, action)?;
             } else {
-                economy::actions::harvest_at(
-                    self.rules(),
-                    self.world.state(),
-                    self.actor,
-                    p,
-                    action,
-                )
-                .ok()?;
+                economy::actions::harvest_at(self.rules(), self.sim.state(), self.actor, p, action)
+                    .ok()?;
             }
             action
         };
@@ -99,7 +96,7 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return None;
         }
-        let b = self.world.board();
+        let b = self.sim.state().board();
         let feature = action == BuilderAction::RemoveFeature;
         let harvest = if feature {
             self.rules()
@@ -109,7 +106,7 @@ impl PlayerView<'_> {
                 .1
         } else if action == BuilderAction::HarvestResource {
             let def = self.rules().resource(b.resource(p)?);
-            if !self.world.sees_resource(self.player, def) {
+            if !self.sim.state().sees_resource(self.player, def) {
                 return None;
             }
             def.harvest?
@@ -121,11 +118,8 @@ impl PlayerView<'_> {
         let mut credit = harvest.yields;
         if feature {
             let factor = 100
-                + 9 * economy::actions::progress_percent(
-                    self.rules(),
-                    self.world.state(),
-                    self.actor,
-                ) as i32;
+                + 9 * economy::actions::progress_percent(self.rules(), self.sim.state(), self.actor)
+                    as i32;
             let scale = |n| self.game_speed().adjust(n * factor / 10000) * 100;
             credit.food = scale(credit.food);
             credit.production = scale(credit.production);
@@ -154,7 +148,7 @@ impl PlayerView<'_> {
                 }
                 economy::projected_improvement_site(
                     self.rules(),
-                    self.world.state(),
+                    self.sim.state(),
                     self.actor,
                     p,
                     d.kind,
@@ -171,12 +165,12 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return None;
         }
-        let b = self.world.board();
+        let b = self.sim.state().board();
         let k = b.improvement(p)?;
         (b.is_improvement_pillaged(p)
             && !b.is_flooded(p)
             && !(self.rules().improvement(k).drought_vulnerable
-                && self.world.climate().disasters.drought_at(p)))
+                && self.sim.state().climate().disasters.drought_at(p)))
         .then_some(k)
     }
 
@@ -184,7 +178,7 @@ impl PlayerView<'_> {
     /// proposed replacement or repair. Only expose the displayed total.
     pub fn worker_appeal(&self, p: PlotId) -> Option<i32> {
         self.visible_site(p)
-            .then(|| progression::parks::appeal(self.rules(), self.world.state(), p))
+            .then(|| progression::parks::appeal(self.rules(), self.sim.state(), p))
     }
 
     /// City-local improvement bonus used for prospective Appeal tourism.
@@ -193,7 +187,7 @@ impl PlayerView<'_> {
             .visible_site(p)
             .then(|| self.visible_owning_city(p))??;
         Some(
-            Evaluation::for_city(self.rules(), self.world.state(), self.actor, city)
+            Evaluation::for_city(self.rules(), self.sim.state(), self.actor, city)
                 .sum_i32(
                     c6_rules::TargetKind::City,
                     c6_rules::Channel::ImprovementTourismPercent,
@@ -221,12 +215,8 @@ impl PlayerView<'_> {
         {
             return Some(0);
         }
-        let source = progression::culture::improvement_tourism_source(
-            self.rules(),
-            self.world.state(),
-            p,
-            k,
-        );
+        let source =
+            progression::culture::improvement_tourism_source(self.rules(), self.sim.state(), p, k);
         Some(source * (100 + self.worker_improvement_tourism_percent(p)?) / 100)
     }
 
@@ -238,18 +228,18 @@ impl PlayerView<'_> {
             return None;
         }
         let d = self.rules().improvement(k);
-        Some(d.yields + economy::improvement_adjacency(self.rules(), self.world.state(), p, d))
+        Some(d.yields + economy::improvement_adjacency(self.rules(), self.sim.state(), p, d))
     }
 
     pub fn builder_charge_cost(&self) -> i32 {
         let extra = economy::trained_builder_bonus(&Evaluation::for_player(
             self.rules(),
-            self.world.state(),
+            self.sim.state(),
             self.actor,
         ));
         economy::production_cost_hundredths(
             self.rules(),
-            self.world.state(),
+            self.sim.state(),
             self.actor,
             ProductionItem::Unit(UnitKind::Builder),
         ) / 100
@@ -260,14 +250,14 @@ impl PlayerView<'_> {
         self.player
             .cities
             .contains(&city)
-            .then(|| economy::city_housing(self.rules(), self.world.state(), city))
+            .then(|| economy::city_housing(self.rules(), self.sim.state(), city))
     }
 
     pub fn city_net_amenities(&self, city: CityId) -> Option<i32> {
         self.player
             .cities
             .contains(&city)
-            .then(|| economy::city_net_amenities(self.rules(), self.world.state(), city))
+            .then(|| economy::city_net_amenities(self.rules(), self.sim.state(), city))
     }
 }
 
@@ -280,9 +270,9 @@ impl PlayerView<'_> {
         if !self.visible_site(p) {
             return None;
         }
-        let board = self.world.board();
-        let intensity = self.world.climate().disasters.intensity;
-        let years = match self.world.turn_limit() {
+        let board = self.sim.state().board();
+        let intensity = self.sim.state().climate().disasters.intensity;
+        let years = match self.sim.state().turn_limit() {
             0 => self.game_speed().turn_limit(),
             n => n,
         };

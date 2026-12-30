@@ -5,7 +5,7 @@ use c6_core::{BuildingKind, DistrictKind, TechKind};
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{Era, Terrain, stock_rules};
 use c6_sim::state::{Board, GameState, Player};
-use c6_sim::{SimRuntime, lifecycle, visibility};
+use c6_sim::{lifecycle, visibility};
 
 fn independent(
     saved: Option<&serde_json::Value>,
@@ -89,9 +89,9 @@ fn independent(
             });
         }
     }
-    let rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(&mut w);
-    let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), actor).unwrap();
+    let sim = c6_sim::Simulator::from_snapshot(s.clone());
+    let v = PlayerView::from_simulator(&sim, actor).unwrap();
     test(&v, &s, first, second, major);
 }
 

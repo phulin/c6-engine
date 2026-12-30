@@ -5,14 +5,14 @@ use c6_sim::{diplomacy, economy};
 
 impl<'a> PlayerView<'a> {
     pub fn victory(&self) -> Option<c6_sim::state::Victory> {
-        self.world.victory()
+        self.sim.state().victory()
     }
 
     pub fn luxury_supply(
         &self,
         resource: c6_core::ResourceKind,
     ) -> Option<economy::luxuries::Supply> {
-        economy::luxuries::supply(self.rules(), self.world.state(), self.player, resource)
+        economy::luxuries::supply(self.rules(), self.sim.state(), self.player, resource)
     }
 
     pub fn can_declare_war(&self, target: PlayerId) -> bool {
@@ -26,7 +26,7 @@ impl<'a> PlayerView<'a> {
     ) -> bool {
         diplomacy::can_declare_war_with_cause(
             self.rules(),
-            self.world.state(),
+            self.sim.state(),
             self.actor,
             target,
             cause,

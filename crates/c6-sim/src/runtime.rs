@@ -51,7 +51,7 @@ impl SearchScratch {
 enum RuntimeMode {
     /// Reusable builder, rebound to the supplied state on each borrow.
     Setup,
-    /// Occupancy for one snapshot or forecast.
+    /// Occupancy for one snapshot.
     #[default]
     Snapshot,
     /// Gameplay, including arrivals, visibility and contacts.

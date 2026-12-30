@@ -4,7 +4,7 @@ use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{Terrain, stock_rules};
 use c6_sim::WorldMut;
 use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
-use c6_sim::{SimRuntime, lifecycle, visibility};
+use c6_sim::{lifecycle, visibility};
 fn plot(x: u32) -> PlotId {
     PlotId::new(3 * 24 + x)
 }
@@ -78,9 +78,9 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
     spawn(&mut w, me, UnitKind::Warrior, 7);
     let enemy = spawn(&mut w, rival, UnitKind::Scout, 8);
     spawn(&mut w, barb, UnitKind::Swordsman, 5);
-    let rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(&mut w);
-    let view = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), me).unwrap();
+    let sim = c6_sim::Simulator::from_snapshot(s.clone());
+    let view = PlayerView::from_simulator(&sim, me).unwrap();
     let mut memory = Vec::new();
     crate::npc::homeland::observe(&view, &mut memory, true);
     assert!(memory.iter().any(|s| s.unit == enemy));
@@ -205,8 +205,8 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
         p.era = era;
         p.techs.insert(tech(unlock).index());
         p.highest_melee_strength = 1;
-        let rt = SimRuntime::rebuild(w.state());
-        let view = PlayerView::new(c6_sim::World::from_parts(r, w.state(), &rt), me).unwrap();
+        let sim = c6_sim::Simulator::from_snapshot(w.state().clone());
+        let view = PlayerView::from_simulator(&sim, me).unwrap();
         let effects = Effects::new(&view, &[], &contracts, &view.income_and_production().1);
         assert_eq!(effects.policy(policy, 50) > 0, positive, "{era:?} {unlock}");
     }

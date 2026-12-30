@@ -3,7 +3,7 @@ use super::{PlayerView, PlotId};
 impl PlayerView<'_> {
     pub fn lowland(&self, plot: PlotId) -> Option<c6_sim::state::climate::Lowland> {
         self.is_discovered(plot)
-            .then(|| self.world.board().lowland(plot))
+            .then(|| self.sim.state().board().lowland(plot))
             .flatten()
     }
     /// Active storms covering this plot. XP2 reveals a storm as soon as
@@ -19,7 +19,8 @@ impl PlayerView<'_> {
             Option<c6_core::Direction>,
         ),
     > + '_ {
-        self.world
+        self.sim
+            .state()
             .active_storms_at(plot)
             .filter(move |_| self.is_discovered(plot))
             .map(|event| (event.source, event.severity, event.direction))
@@ -27,6 +28,6 @@ impl PlayerView<'_> {
 
     pub fn submerged(&self, plot: PlotId) -> Option<bool> {
         self.is_visible(plot)
-            .then(|| self.world.board().is_submerged(plot))
+            .then(|| self.sim.state().board().is_submerged(plot))
     }
 }

@@ -8,7 +8,7 @@ impl PlayerView<'_> {
         opponent: UnitId,
         origin: PlotId,
     ) -> Option<combat::air::DefenseForecast> {
-        combat::air::project_defense(self.world, self.actor, unit, opponent, origin)
+        combat::air::project_defense(self.sim.world(), self.actor, unit, opponent, origin)
     }
 
     /// Hypothetical outgoing exchange, independent of action balance and range.
@@ -25,7 +25,11 @@ impl PlayerView<'_> {
         }
         let mission = if def.domain == c6_rules::Domain::Air {
             Some(combat::air::project_strike(
-                self.world, self.actor, unit, mode, plot,
+                self.sim.world(),
+                self.actor,
+                unit,
+                mode,
+                plot,
             )?)
         } else {
             None
@@ -36,14 +40,14 @@ impl PlayerView<'_> {
             if plot.index() >= self.plot_count() {
                 return None;
             }
-            combat::projected_target(self.world, u, plot)?
+            combat::projected_target(self.sim.world(), u, plot)?
         } else {
             self.visible_target(mode, plot)?
         };
         let target_hp = match target {
-            combat::CombatTarget::Unit(id) => self.world.units().get(id)?.hp,
-            combat::CombatTarget::City(id) => self.world.cities().get(id)?.hp,
-            combat::CombatTarget::District(id) => self.world.districts().get(id)?.hp,
+            combat::CombatTarget::Unit(id) => self.sim.state().units().get(id)?.hp,
+            combat::CombatTarget::City(id) => self.sim.state().cities().get(id)?.hp,
+            combat::CombatTarget::District(id) => self.sim.state().districts().get(id)?.hp,
             combat::CombatTarget::Location(_) => 0,
         };
         let plan = combat::AttackPlan {
@@ -62,9 +66,9 @@ impl PlayerView<'_> {
             forecast: if let Some(f) = mission {
                 f.combat
             } else if mode == AttackMode::Theological {
-                combat::forecast_counter(self.world, plan, self.actor)
+                combat::forecast_counter(self.sim.world(), plan, self.actor)
             } else {
-                combat::forecast_attack(self.world, plan)
+                combat::forecast_attack(self.sim.world(), plan)
             },
         })
     }

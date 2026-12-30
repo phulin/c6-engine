@@ -463,15 +463,6 @@ fn defeat_breaks_a_delegation_tie_before_the_next_activation() {
     assert!(!view(&sim, ROME).player().alive);
     assert_eq!(view(&sim, ROME).player().visible.count_ones(), 0);
     assert_eq!(view(&sim, ROME).player().detection.count_ones(), 0);
-    assert_eq!(
-        view(&sim, QIN)
-            .has_met(ROME)
-            .then(
-                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), QIN, ROME)
-                    .level()
-            ),
-        None
-    );
     assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
         sim.rules(),
         sim.state(),

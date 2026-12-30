@@ -305,7 +305,7 @@ mod appeal_tests {
     use c6_core::{PlayerId, UnitId};
     use c6_rules::{Era, Terrain, stock_rules};
     use c6_sim::state::{Board, GameState, Player, PlayerKind};
-    use c6_sim::{SimRuntime, lifecycle, visibility};
+    use c6_sim::{lifecycle, visibility};
 
     #[test]
     fn minor_resort_values_use_current_appeal_and_distinct_tourism_priorities() {
@@ -368,9 +368,9 @@ mod appeal_tests {
                     w.set_terrain(p, Terrain::Coast, false);
                 }
             }
-            let rt = SimRuntime::rebuild(w.state());
             visibility::refresh_all(&mut w);
-            let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), actor).unwrap();
+            let sim = c6_sim::Simulator::from_snapshot(s.clone());
+            let v = PlayerView::from_simulator(&sim, actor).unwrap();
             // An undiscounted two-turn horizon minus the turn-zero principal.
             let value = |k| improvement(&v, site, k, 0, 0, 2, 0).unwrap();
             let appeal = if bridge { 9 } else { 5 };
@@ -392,8 +392,8 @@ mod appeal_tests {
                 .unwrap();
             let mut w = s.world_mut(&mut context);
             w.set_improvement(site, head.kind);
-            let rt = SimRuntime::rebuild(w.state());
-            let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), actor).unwrap();
+            let sim = c6_sim::Simulator::from_snapshot(s.clone());
+            let v = PlayerView::from_simulator(&sim, actor).unwrap();
             let base = 3 * ONE + normalize(head.yields);
             assert_eq!(
                 improvement(&v, site, head.kind, 0, 0, 2, 0),
@@ -401,13 +401,13 @@ mod appeal_tests {
             );
             let mut w = s.world_mut(&mut context);
             w.set_improvement_pillaged(site, true);
-            let rt = SimRuntime::rebuild(w.state());
-            let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), actor).unwrap();
+            let sim = c6_sim::Simulator::from_snapshot(s.clone());
+            let v = PlayerView::from_simulator(&sim, actor).unwrap();
             assert_eq!(improvement(&v, site, head.kind, 0, 0, 2, 0), Some(base));
             let mut w = s.world_mut(&mut context);
             w.set_improvement(site, science.kind);
-            let rt = SimRuntime::rebuild(w.state());
-            let v = PlayerView::new(c6_sim::World::from_parts(r, &s, &rt), actor).unwrap();
+            let sim = c6_sim::Simulator::from_snapshot(s.clone());
+            let v = PlayerView::from_simulator(&sim, actor).unwrap();
             assert_eq!(
                 v.worker_improvement_tourism(site, c6_core::ImprovementKind::Plantation),
                 Some(2 * factor)

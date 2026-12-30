@@ -161,7 +161,7 @@ mod tests {
     use c6_core::{PlayerId, PlotId, UnitId};
     use c6_rules::{Terrain, stock_rules};
     use c6_sim::state::{Board, GameState, Player, PlayerKind};
-    use c6_sim::{SimRuntime, lifecycle, visibility};
+    use c6_sim::{lifecycle, visibility};
 
     fn fixture(island: bool, test: impl FnOnce(&PlayerView<'_>)) {
         npc_fixture(PlayerKind::CityState, island, test);
@@ -200,9 +200,9 @@ mod tests {
             }
         }
         lifecycle::apply_found_city(&mut w, me, UnitId::NONE, center, "Minor".into());
-        let runtime = SimRuntime::rebuild(w.state());
         visibility::refresh_all(&mut w);
-        let view = PlayerView::new(c6_sim::World::from_parts(r, &s, &runtime), me).unwrap();
+        let sim = c6_sim::Simulator::from_snapshot(s.clone());
+        let view = PlayerView::from_simulator(&sim, me).unwrap();
         test(&view);
     }
     #[test]

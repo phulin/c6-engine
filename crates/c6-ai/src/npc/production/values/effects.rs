@@ -280,7 +280,7 @@ pub(super) mod tests {
     use c6_core::{PlayerId, UnitId};
     use c6_rules::{Terrain, stock_rules};
     use c6_sim::state::{Board, GameState, Player};
-    use c6_sim::{SimRuntime, lifecycle, visibility};
+    use c6_sim::{lifecycle, visibility};
 
     fn fixture(test: impl FnOnce(&Evaluation<'_>)) {
         with_city(|_, _, _| {}, test);
@@ -326,9 +326,9 @@ pub(super) mod tests {
         w.set_resource(PlotId::new(57), c6_core::ResourceKind::Wheat);
         w.edit_city(city, |c| c.worked_plots.clear());
         setup(&mut w, actor, city);
-        let rt = SimRuntime::rebuild(w.state());
         visibility::refresh_all(&mut w);
-        let v = PlayerView::new(c6_sim::World::from_parts(r, &state, &rt), actor).unwrap();
+        let sim = c6_sim::Simulator::from_snapshot(state.clone());
+        let v = PlayerView::from_simulator(&sim, actor).unwrap();
         let c = v.own_city(city).unwrap();
         let mut prior = c6_core::BitMask128::default();
         for k in [c6_core::UnitKind::Archer, c6_core::UnitKind::Horseman] {
