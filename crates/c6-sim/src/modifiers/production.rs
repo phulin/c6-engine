@@ -59,7 +59,7 @@ pub(crate) fn production_bonus_q8(
             .matching(TargetKind::City, channel)
             .map(|m| match m.def.op {
                 ModifierOp::PerTechCompletion(k, pct) => {
-                    tech_completions(state, ctx, k) * (pct * 256).div_euclid(100)
+                    eval.tech_completions(k) * (pct * 256).div_euclid(100)
                 }
                 ModifierOp::AddPercent(pct) => (pct * 256).div_euclid(100),
                 _ => 0,

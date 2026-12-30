@@ -27,6 +27,10 @@ impl<'a, 'r> Evaluation<'a, 'r> {
     }
 
     #[inline]
+    pub(super) fn tech_completions(self,tech:c6_core::TechKind)->i32 {
+        self.player.filter(|p|p.has_tech(tech)).map_or(0,|p|1+p.repeated_techs as i32)
+    }
+    #[inline]
     pub(super) fn source(self, m: &CompiledModifier, plot_city: Option<CityId>) -> bool {
         let Self { state, ctx, .. } = self;
         let source = m.source;

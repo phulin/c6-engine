@@ -339,11 +339,7 @@ pub(crate) fn scalar_contributions(
                 total += pct * i32::from(strongest);
             }
             ModifierOp::PerTechCompletion(k, pct) => {
-                total += eval
-                    .player
-                    .filter(|p| p.has_tech(k))
-                    .map_or(0, |p| 1 + p.repeated_techs as i32)
-                    * pct
+                total+=eval.tech_completions(k)*pct
             }
             ModifierOp::ParkAmenities => {
                 if let Some(city) = eval.city {
