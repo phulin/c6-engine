@@ -87,12 +87,12 @@ fn fire_blocks_computer_and_automated_crossings_except_on_either_destination_axi
 }
 
 #[test]
-fn fire_trade_uses_observed_features_for_quotes_and_actual_features_for_dispatch() {
-    for (last, live, visible, offer, dispatch) in [
-        (BurntRainforest, BurningRainforest, false, true, false),
-        (BurningRainforest, BurntRainforest, false, false, true),
-        (BurntRainforest, BurningRainforest, true, false, false),
-        (BurningRainforest, BurntRainforest, true, true, true),
+fn fire_trade_uses_live_features_for_quotes_and_dispatch() {
+    for (last, live, visible, open, influence) in [
+        (BurntRainforest, BurningRainforest, false, false, 0),
+        (BurningRainforest, BurntRainforest, false, true, 80),
+        (BurntRainforest, BurningRainforest, true, false, 80),
+        (BurningRainforest, BurntRainforest, true, true, 0),
     ] {
         let (sim, (origin, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
             let result = setup(w, 6);
@@ -101,16 +101,16 @@ fn fire_trade_uses_observed_features_for_quotes_and_actual_features_for_dispatch
         });
         let sim = observe(&sim, live, visible);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.trade_offer(origin, dest, &[]).is_some(), offer);
+        assert_eq!(view.trade_offer(origin, dest).is_some(), open);
         assert_eq!(
             view.spatial_queries().observed_influence()[CROSSING.index()],
-            if offer { 0 } else { 80 }
+            influence
         );
         let command = Command::Unit(UnitOrder::EstablishTradeRoute {
             trader,
             destination: dest,
         });
-        assert_eq!(sim.validate(A, &command).is_ok(), dispatch);
+        assert_eq!(sim.validate(A, &command).is_ok(), open);
     }
 }
 

@@ -78,7 +78,7 @@ fn send(sim: &mut Simulator, trader: UnitId, destination: CityId) {
 fn surveyed_destination_harbor_supplies_the_last_three_steps_after_reload() {
     let r = stock_rules();
     let (mut s, origin, port, inland, trader) = crossing();
-    assert!(!trade::observed_path(r, &s, origin, port, &[]));
+    assert!(!trade::offer(r, &s, origin, port).is_some());
     assert!(trade::prepare_route(r, &s, ROME, trader, port).is_err());
     unlock(&mut s.world_mut(&mut crate::SimRuntime::setup()));
     let mut sim = checkpoint(&s);
@@ -86,8 +86,8 @@ fn surveyed_destination_harbor_supplies_the_last_three_steps_after_reload() {
     let p = s.players().get(ROME).unwrap();
     assert!(!p.visible.contains(row(7).index()));
     assert_eq!(p.remembered[row(7).index()].district_city, Some(port));
-    assert!(trade::observed_path(r, s, origin, port, &[]));
-    assert!(!trade::observed_path(r, s, origin, inland, &[]));
+    assert!(trade::offer(r, s, origin, port).is_some());
+    assert!(!trade::offer(r, s, origin, inland).is_some());
     assert!(trade::prepare_route(r, s, ROME, trader, inland).is_err());
     send(&mut sim, trader, port);
     let path: Vec<_> = (37..44).chain(0..=10).map(row).collect();
@@ -140,52 +140,32 @@ fn surveyed_destination_harbor_supplies_the_last_three_steps_after_reload() {
 }
 
 #[test]
-fn harbor_uses_center_reports_even_with_different_sight_and_a_hidden_transfer() {
+fn harbor_refuels_from_the_live_post_whatever_is_in_sight() {
     let (mut s, origin, port, inland, trader) = crossing();
     let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     unlock(&mut w);
+    let reachable = |w: &WorldMut<'_>| {
+        let offer = trade::offer(r, w.state(), origin, inland).is_some();
+        let sent = trade::prepare_route(r, w.state(), ROME, trader, inland).is_ok();
+        assert_eq!(offer, sent);
+        sent
+    };
+    assert!(!reachable(&w));
     w.edit_city(port, |c| {
         c.trading_posts.insert(ROME.index());
     });
-    let reported = [row(10)];
     for visible in [false, true] {
-        if visible {
-            w.update_player_sight(ROME, |p, _, _| {
+        w.update_player_sight(ROME, |p, _, _| {
+            if visible {
                 p.visible.insert(row(7).index());
-            });
-        }
-        assert!(!trade::observed_path(r, w.state(), origin, inland, &[]));
-        assert!(trade::observed_path(
-            r,
-            w.state(),
-            origin,
-            inland,
-            &reported
-        ));
-        assert!(trade::prepare_route(r, w.state(), ROME, trader, inland).is_ok());
+            }
+        });
+        assert!(reachable(&w));
     }
-    w.update_player_sight(ROME, |p, _, _| {
-        p.visible.remove(row(7).index());
-    });
-    w.transfer_city(port, PlayerId::new(2));
-    assert!(trade::observed_path(
-        r,
-        w.state(),
-        origin,
-        inland,
-        &reported
-    ));
-    assert!(trade::prepare_route(r, w.state(), ROME, trader, inland).is_err());
     w.set_war(ROME, CHINA, true);
-    assert!(!trade::observed_path(
-        r,
-        w.state(),
-        origin,
-        inland,
-        &reported
-    ));
+    assert!(!reachable(&w));
 }
 
 #[test]
@@ -212,7 +192,7 @@ fn alliance_market_remembers_both_endpoints_and_war_recalls_embarked_trader() {
     w.update_player_sight(ROME, |p, _, _| {
         p.visible.remove(row(10).index());
     });
-    let offer = market.offer(r, w.state(), ROME, &[]).unwrap();
+    let offer = market.offer(r, w.state(), ROME).unwrap();
     // Center and Harbor each supply three. The sea ratio caps at one.
     assert_eq!(offer.forecast.gold, 600);
     assert_eq!(offer.dispatched_gold_q8, 16 * 256);
@@ -474,7 +454,7 @@ fn minor_route_replays_real_activations_then_reports_the_post_at_home() {
     let s = restored.state();
     assert!(s.trade_routes().is_empty());
     assert_eq!(trade::city_trade_route_yields(r, s, origin), Yields::ZERO);
-    let offer = trade::offer(r, s, origin, dest, &[]).unwrap();
+    let offer = trade::offer(r, s, origin, dest).unwrap();
     assert_eq!(offer.dispatched.gold, 400);
     assert_eq!(offer.dispatched, trade::route_yields(r, s, origin, dest));
 }
@@ -494,7 +474,7 @@ fn roman_post_and_half_domestic_yields_survive_growth_and_training() {
     policy(&mut w, ROME, "collectivization");
     visibility::refresh_all(&mut w);
     let mut sim = checkpoint(w.state());
-    let offer = trade::offer(r, sim.state(), origin, dest, &[]).unwrap();
+    let offer = trade::offer(r, sim.state(), origin, dest).unwrap();
     assert_eq!(offer.dispatched_q8.food, 640);
     assert_eq!(offer.dispatched_q8.production, 384);
     assert_eq!(offer.dispatched_q8.gold, 128);
@@ -558,7 +538,7 @@ fn hidden_port_reprices_sender_cards_and_alliance_without_refreshing_the_receive
         active: true,
         expires: 30,
     });
-    let offer = market.offer(r, w.state(), ROME, &[]).unwrap();
+    let offer = market.offer(r, w.state(), ROME).unwrap();
     assert_eq!(offer.forecast.science, 50);
     assert_eq!(offer.dispatched_q8.science, 384);
     assert_eq!(offer.dispatched_q8.culture, 128);
@@ -577,7 +557,7 @@ fn hidden_port_reprices_sender_cards_and_alliance_without_refreshing_the_receive
     let mut w = s.world_mut(&mut context);
     w.player_mut(CHINA).unwrap().active_policies_mut().clear();
     assert_eq!(
-        market.offer(r, w.state(), ROME, &[]).unwrap().received,
+        market.offer(r, w.state(), ROME).unwrap().received,
         offer.received
     );
     assert_eq!(
@@ -585,7 +565,7 @@ fn hidden_port_reprices_sender_cards_and_alliance_without_refreshing_the_receive
         offer.received + offer.received
     );
     w.remove_deal(0);
-    let revised = market.offer(r, w.state(), ROME, &[]).unwrap();
+    let revised = market.offer(r, w.state(), ROME).unwrap();
     assert_eq!(revised.received, Yields::ZERO);
     assert_eq!(revised.dispatched_q8.science, 128);
     assert_eq!(

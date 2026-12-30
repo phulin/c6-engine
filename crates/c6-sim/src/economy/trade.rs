@@ -16,24 +16,6 @@ pub(crate) use travel::{
     refresh_itineraries,
 };
 
-/// Fresh movement test, independent of active itineraries, capacity,
-/// contact and Congress. Enemy centers still block physical movement.
-pub fn movement_connected(
-    rules: &CompiledRules,
-    state: &GameState,
-    origin: CityId,
-    destination: CityId,
-) -> bool {
-    let (Some(from), Some(to)) = (state.cities().get(origin), state.cities().get(destination))
-    else {
-        return false;
-    };
-    origin != destination
-        && path::Search::new(rules, state, from.owner, origin)
-            .fresh(destination, from.plot, to.plot)
-            .is_ok()
-}
-
 pub const LAND_TRADE_RANGE: u32 = 15;
 pub const SEA_TRADE_RANGE: u32 = 30;
 
@@ -161,23 +143,6 @@ fn active_post(state: &GameState, city: &crate::state::City, actor: PlayerId) ->
     city.trading_posts.contains(actor.index()) && !state.is_at_war(actor, city.owner)
 }
 
-/// A remembered post belongs to its surveyed center. Hostilities suspend
-/// its use even when the center has left sight since the last report.
-fn remembered_post(
-    rules: &CompiledRules,
-    state: &GameState,
-    player: &crate::state::Player,
-    plot: PlotId,
-) -> Option<CityId> {
-    let m = *player.remembered.get(plot.index())?;
-    (player.discovered.contains(plot.index())
-        && !player.visible.contains(plot.index())
-        && m.district_kind.is_some()
-        && rules.district(m.district_kind).role == c6_rules::DistrictRole::Center
-        && !state.is_at_war(player.id, m.owner()?))
-    .then_some(m.district_city?)
-}
-
 /// Tourism uses the existence of a connection in either direction.
 pub(crate) fn connected(state: &GameState, a: PlayerId, b: PlayerId) -> bool {
     state.trade_routes().iter().any(|(_, r)| {
@@ -234,7 +199,7 @@ pub fn legal_destinations(
     let Ok(origin) = origin(rules, state, actor, trader) else {
         return Vec::new();
     };
-    let mut search = path::Search::new(rules, state, actor, origin);
+    let mut search = Search::new(rules, state, actor);
     // FindPotentialRouteDestinations walks the alive player list, then
     // each player's own city roster. Global city creation order differs.
     state
@@ -242,7 +207,7 @@ pub fn legal_destinations(
         .iter()
         .filter(|(_, p)| p.alive && p.kind != crate::state::PlayerKind::Barbarian)
         .flat_map(|(_, p)| p.cities_in_slot_order())
-        .filter(|&dest| search.find(dest).is_ok())
+        .filter(|&dest| search.find(origin, dest).is_ok())
         .collect()
 }
 
@@ -264,9 +229,9 @@ pub fn prepare_route(
     destination: CityId,
 ) -> Result<TradeRoute, &'static str> {
     let origin = origin(rules, state, actor, trader)?;
-    let mut search = path::Search::new(rules, state, actor, origin);
-    search.find(destination)?;
-    let path = search.path();
+    let mut search = Search::new(rules, state, actor);
+    search.find(origin, destination)?;
+    let path = search.take_path();
     let turns = travel::duration(state.game_speed(), state.world_era(), path.len() as u32 - 1);
     Ok(TradeRoute {
         owner: actor,
@@ -389,17 +354,5 @@ pub(super) fn can_train(
 }
 
 mod planning;
-pub use planning::{
-    ForeignMarket, ObservedItinerary, Offer, observed_path, offer, offer_with_history,
-};
-
-/// Dual-domain improvements in the player's last survey of this tile.
-fn crossing(rules: &CompiledRules, m: crate::state::RememberedPlot) -> bool {
-    (m.district_kind.is_some()
-        && (m.navigation & crate::state::RememberedPlot::DISTRICT_ACTIVE) != 0
-        && rules.district(m.district_kind).role == c6_rules::DistrictRole::Canal)
-        || (m.wonder.is_some() && {
-            let w = rules.wonder(m.wonder);
-            (w.bridge && !m.wonder_pillaged) || w.canal
-        })
-}
+pub use path::Search;
+pub use planning::{ForeignMarket, Offer, offer, quote};

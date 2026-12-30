@@ -106,7 +106,7 @@ fn founding_uses_trade_range_and_refuels_at_intermediate_posts() {
             for x in 2..=last {
                 assert_eq!(s.board().route(plot(x)), RouteTier::Ancient);
             }
-            let offer = view.trade_offer(capital, target, &[]).unwrap();
+            let offer = view.trade_offer(capital, target).unwrap();
             assert_eq!(offer.dispatched.gold, if via { 200 } else { 100 });
             assert_eq!(
                 offer.dispatched,

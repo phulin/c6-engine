@@ -113,16 +113,14 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
         let mut sim = reload(w.state());
         let v = PlayerView::from_simulator(&sim, b).unwrap();
         let market = v.foreign_market(home, dest).unwrap();
-        let offer = v.foreign_offer(&market, &[]).unwrap();
-        let prior = offer.corridor.as_ref().unwrap();
-        assert!(!prior.matches(sim.state(), b, home, dest, center));
+        let offer = v.foreign_offer(&market).unwrap();
         assert_eq!(
             offer.dispatched,
             trade::route_yields(r, sim.state(), home, dest)
         );
         assert_eq!(offer.dispatched.gold, 300);
-        assert!(v.can_send_trader_via(second, dest, a, center, &[], Some(prior)));
-        let saved = bincode::serialize(&(market, prior)).unwrap();
+        assert!(v.can_send_trader_to(second, dest, a, center));
+        let saved = bincode::serialize(&market).unwrap();
         send(&mut sim, b, second, dest);
         let sim = reload(sim.state());
         let s = sim.state();
@@ -139,21 +137,18 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
                 1
             );
         }
-        let (market, prior): (trade::ForeignMarket, trade::ObservedItinerary) =
-            bincode::deserialize(&saved).unwrap();
+        let market: trade::ForeignMarket = bincode::deserialize(&saved).unwrap();
         let mut s = sim.snapshot();
         let mut w = s.world_mut(&mut context);
         w.update_player_sight(b, |p, _, _| {
             p.visible.remove(center.index());
         });
         let sim = reload(w.state());
-        let bid = PlayerView::from_simulator(&sim, b)
-            .unwrap()
-            .trade_bid(home, dest, Some(&market), &[], Some(&prior))
+        let v = PlayerView::from_simulator(&sim, b).unwrap();
+        let bid = v
+            .trade_bid(&mut v.trade_search(), home, dest, Some(&market))
             .unwrap();
         assert_eq!(bid.dispatched, offer.dispatched);
-        let confirmed = bid.corridor.unwrap();
-        assert!(confirmed.matches(sim.state(), b, home, dest, center));
         w.remove_unit(first);
         assert_eq!(
             trade::city_trade_route_yields(r, w.state(), dest),
@@ -168,12 +163,13 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
         assert!(sim.state().trade_routes().is_empty());
         assert!(sim.state().trade_itinerary(home, dest).is_none());
         assert!(sim.state().trade_itinerary(dest, home).is_none());
-        assert!(!confirmed.matches(sim.state(), b, home, dest, center));
     }
 }
 
+// CalculateOriginYieldsFromPath reads the live path and graph. Sight of
+// the tiles along the way changes nothing.
 #[test]
-fn hidden_reverse_edge_does_not_change_any_observed_terms() {
+fn quotes_follow_the_live_path_and_reverse_edge_through_fog() {
     let r = stock_rules();
     let (mut s, [(home, trader, _), (dest, _, _)]) = pair(ROME, AYUTTHAYA);
     let mut context = c6_sim::SimRuntime::setup();
@@ -190,32 +186,29 @@ fn hidden_reverse_edge_does_not_change_any_observed_terms() {
     let quote = |s: &GameState| {
         let sim = reload(s);
         let v = PlayerView::from_simulator(&sim, ROME).unwrap();
-        let o = v.trade_offer(home, dest, &[]).unwrap();
-        (o.forecast_q8, o.dispatched_q8, o.received_q8, o.corridor)
+        v.trade_offer(home, dest).unwrap().dispatched_q8
     };
-    let fresh = quote(w.state());
-    assert!(fresh.1.gold > 3 * 256);
+    assert!(quote(w.state()).gold > 3 * 256);
     path.reverse();
     w.remember_itinerary(dest, home, path);
-    assert_eq!(quote(w.state()), fresh);
-    assert_eq!(trade::route_yields(r, w.state(), home, dest).gold, 300);
+    assert_eq!(quote(w.state()).gold, 3 * 256);
     w.set_route(hidden, RouteTier::Railroad);
-    assert_eq!(quote(w.state()), fresh);
-    reveal(&mut w, ROME);
-    let price = quote(w.state()).1;
+    let price = quote(w.state());
+    assert!(price.gold > 3 * 256);
     assert_eq!(
         price.hundredths(),
         trade::route_yields(r, w.state(), home, dest)
     );
-    assert!(price.gold > 3 * 256);
+    reveal(&mut w, ROME);
+    assert_eq!(quote(w.state()), price);
     w.set_route_pillaged(hidden, true);
-    assert_eq!(quote(w.state()).1.gold, 3 * 256);
+    assert_eq!(quote(w.state()).gold, 3 * 256);
 }
 
 #[test]
 fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     let r = stock_rules();
-    let (mut s, [(home, trader, _), (dest, _, center)]) = pair(ROME, AYUTTHAYA);
+    let (mut s, [(home, trader, _), (dest, _, _)]) = pair(ROME, AYUTTHAYA);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.transfer_city(dest, ROME);
@@ -230,7 +223,7 @@ fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     }
     w.remember_itinerary(dest, home, path.iter().rev().copied().collect());
     reveal(&mut w, ROME);
-    let offer = trade::offer(r, w.state(), home, dest, &[]).unwrap();
+    let offer = trade::offer(r, w.state(), home, dest).unwrap();
     assert!(!offer.connected_by_road);
     assert_eq!(offer.dispatched.gold, 100);
     let mut sim = reload(w.state());
@@ -239,21 +232,15 @@ fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     let mut w = s.world_mut(&mut context);
     w.set_route_pillaged(path[1], true);
     reveal(&mut w, ROME);
-    let current = trade::offer(r, w.state(), home, dest, &[]).unwrap();
+    let current = trade::offer(r, w.state(), home, dest).unwrap();
     assert!(current.connected_by_road);
-    assert!(
-        current
-            .corridor
-            .unwrap()
-            .matches(w.state(), ROME, home, dest, center)
-    );
     assert_eq!(
         trade::city_trade_route_yields(r, w.state(), home),
         offer.dispatched
     );
     w.set_route(path[1], RouteTier::None);
     assert!(
-        !trade::offer(r, w.state(), home, dest, &[])
+        !trade::offer(r, w.state(), home, dest)
             .unwrap()
             .connected_by_road
     );

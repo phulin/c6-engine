@@ -23,9 +23,9 @@ pub fn route_yields(
     let path = if let Some(path) = state.trade_itinerary(origin, destination) {
         path
     } else {
-        let mut search = Search::new(rules, state, orig.owner, origin);
-        if origin != destination && search.trace(destination, orig.plot, dest.plot).is_ok() {
-            return origin_yields(rules, state, orig, dest, &search.path()).hundredths();
+        let mut search = Search::new(rules, state, orig.owner);
+        if origin != destination && search.trace(origin, destination, dest.plot).is_ok() {
+            return origin_yields(rules, state, orig, dest, &search.take_path()).hundredths();
         }
         &[]
     };
@@ -70,7 +70,7 @@ pub(super) fn origin_yields(
     path: &[PlotId],
 ) -> RouteYieldsQ8 {
     let terms = potential(rules, state, orig, dest);
-    terms.origin(rules, state, orig, orig.owner != dest.owner, path, None)
+    terms.origin(rules, state, orig, orig.owner != dest.owner, path)
 }
 
 /// Non-path parts of the public potential-route quote. Destination
@@ -116,9 +116,8 @@ impl Potential {
         orig: &City,
         international: bool,
         path: &[PlotId],
-        posts: Option<&[PlotId]>,
     ) -> RouteYieldsQ8 {
-        let (bonus, q8) = transport(rules, state, orig, path, self.district_gold, posts);
+        let (bonus, q8) = transport(rules, state, orig, path, self.district_gold);
         Rates::new(rules, state, orig, international, false)
             .apply(self.base(state) + self.route_bonus + bonus, q8)
     }
@@ -416,7 +415,6 @@ fn transport(
     origin: &City,
     path: &[PlotId],
     base_gold: i32,
-    posts: Option<&[PlotId]>,
 ) -> (Yields, i32) {
     if path.len() < 2 {
         return (Yields::ZERO, 0);
@@ -429,28 +427,9 @@ fn transport(
         bonus.gold += ((path.len() as i32 * 51 + 51 / 2) / 256) * 100;
     }
     let mut score = 0;
-    let view = posts.and_then(|_| state.players().get(origin.owner));
     for pair in path.windows(2) {
         let p = pair[1];
-        let memory = view
-            .filter(|pl| !pl.visible.contains(p.index()))
-            .map(|pl| pl.remembered[p.index()]);
-        if let Some(m) = memory {
-            if let Some(pl) = view
-                && let Some(id) = super::remembered_post(rules, state, pl, p)
-                && (posts.is_some_and(|list| list.contains(&p))
-                    || pl.trading_post_reports.contains(&(id, p)))
-                && let Some(owner) = m.owner()
-            {
-                if owner != origin.owner {
-                    bonus.gold += 100;
-                }
-                bonus += by_partner(rules, state, origin, owner, Channel::TradePost);
-            }
-            if super::crossing(rules, m) {
-                score += 15;
-            }
-        } else if let Some((_, city)) = state.city_at_plot(p) {
+        if let Some((_, city)) = state.city_at_plot(p) {
             if active_post(state, city, origin.owner) {
                 if city.owner != origin.owner {
                     bonus.gold += 100;
@@ -463,13 +442,10 @@ fn transport(
         if b.geometry().distance(pair[0], p) >= 2 {
             score += 15;
         }
-        if memory.map_or_else(|| b.route(p), |m| m.route) == RouteTier::Railroad {
+        if b.route(p) == RouteTier::Railroad {
             score += 2;
         }
-        if memory
-            .map_or_else(|| b.terrain(p), |m| m.terrain)
-            .is_water()
-        {
+        if b.terrain(p).is_water() {
             score += 2;
         }
     }

@@ -4,24 +4,24 @@
 use super::*;
 use c6_sim::economy::trade;
 
-impl PlayerView<'_> {
+impl<'a> PlayerView<'a> {
+    /// Shared by every quote of this player until the state changes.
+    pub fn trade_search(&self) -> trade::Search<'a> {
+        trade::Search::new(self.rules(), self.world.state(), self.actor)
+    }
+
     pub fn trade_capacity(&self) -> usize {
         trade::trade_capacity(self.rules(), self.world.state(), self.actor)
     }
 
-    pub fn trade_offer(
-        &self,
-        origin: CityId,
-        destination: CityId,
-        posts: &[PlotId],
-    ) -> Option<trade::Offer> {
+    pub fn trade_offer(&self, origin: CityId, destination: CityId) -> Option<trade::Offer> {
         let c = self.world.cities().get(destination)?;
         if !self.player.cities.contains(&origin)
             || c.owner != self.actor && !self.is_visible(c.plot)
         {
             return None;
         }
-        trade::offer(self.rules(), self.world.state(), origin, destination, posts)
+        trade::offer(self.rules(), self.world.state(), origin, destination)
     }
 
     /// Targets::Update observes districts and wonders in plot order.
@@ -58,39 +58,26 @@ impl PlayerView<'_> {
         trade::ForeignMarket::observe(self.rules(), self.world.state(), origin, destination)
     }
 
-    pub fn foreign_offer(
-        &self,
-        market: &trade::ForeignMarket,
-        posts: &[PlotId],
-    ) -> Option<trade::Offer> {
-        market.offer(self.rules(), self.world.state(), self.actor, posts)
+    pub fn foreign_offer(&self, market: &trade::ForeignMarket) -> Option<trade::Offer> {
+        market.offer(self.rules(), self.world.state(), self.actor)
     }
 
-    /// Apply a remembered forward path to a known market. Only domestic
-    /// partners can be priced directly without a prior visible market.
+    /// Only domestic partners can be priced without a prior visible market.
     pub fn trade_bid(
         &self,
+        search: &mut trade::Search<'_>,
         origin: CityId,
         destination: CityId,
         market: Option<&trade::ForeignMarket>,
-        posts: &[PlotId],
-        prior: Option<&trade::ObservedItinerary>,
     ) -> Option<trade::Offer> {
         if let Some(market) = market {
             if !market.matches(origin, destination) {
                 return None;
             }
-            market.offer_with_history(self.rules(), self.world.state(), self.actor, posts, prior)
+            market.quote(search)
         } else if self.player.cities.contains(&origin) && self.player.cities.contains(&destination)
         {
-            trade::offer_with_history(
-                self.rules(),
-                self.world.state(),
-                origin,
-                destination,
-                posts,
-                prior,
-            )
+            trade::quote(search, origin, destination)
         } else {
             None
         }
@@ -124,28 +111,14 @@ impl PlayerView<'_> {
             .find_map(|(id, c)| (c.plot == u.plot).then_some(id))
     }
 
-    /// Final dispatch eligibility. An observed route must also satisfy
-    /// MakeTradeRoute's live CanStartRoute check. This returns only the
-    /// public operation verdict. Planning and prices use trade_offer.
+    /// Final dispatch eligibility. The planner's record of the destination
+    /// must be current, and MakeTradeRoute's live CanStartRoute must pass.
     pub fn can_send_trader_to(
         &self,
         trader: UnitId,
         destination: CityId,
         owner: PlayerId,
         plot: PlotId,
-        posts: &[PlotId],
-    ) -> bool {
-        self.can_send_trader_via(trader, destination, owner, plot, posts, None)
-    }
-
-    pub fn can_send_trader_via(
-        &self,
-        trader: UnitId,
-        destination: CityId,
-        owner: PlayerId,
-        plot: PlotId,
-        posts: &[PlotId],
-        prior: Option<&trade::ObservedItinerary>,
     ) -> bool {
         self.world.cities().get(destination).is_some_and(|c| {
             c.owner == owner
@@ -153,10 +126,6 @@ impl PlayerView<'_> {
                 && self.remembered_plot(plot).is_some_and(|m| {
                     m.owner() == Some(owner) && m.district_city == Some(destination)
                 })
-        }) && self.idle_trader_origin(trader).is_some_and(|origin| {
-            prior.is_some_and(|path| {
-                path.matches(self.world.state(), self.actor, origin, destination, plot)
-            }) || trade::observed_path(self.rules(), self.world.state(), origin, destination, posts)
         }) && trade::can_establish_route(
             self.rules(),
             self.world.state(),

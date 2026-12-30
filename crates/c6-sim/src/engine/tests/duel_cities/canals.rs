@@ -109,12 +109,6 @@ fn check_access(sim: &Simulator, city: CityId, yes: bool) {
     );
     let q = SpatialQueries::from_simulator(sim, ROME, Default::default());
     assert_eq!(q.observed_naval_terrain(c.plot), yes);
-    assert_eq!(
-        s.players().get(ROME).unwrap().remembered[c.plot.index()].navigation
-            & crate::state::RememberedPlot::NAVIGABLE_CENTER
-            != 0,
-        yes
-    );
 }
 
 #[test]
@@ -229,7 +223,7 @@ fn pillage_closes_the_crossing_but_the_center_keeps_its_domain_and_repair_restor
     let r = stock_rules();
     let route = |sim: &Simulator, yes| {
         let s = sim.state();
-        assert_eq!(trade::observed_path(r, s, city, port, &[]), yes);
+        assert_eq!(trade::offer(r, s, city, port).is_some(), yes);
         assert_eq!(trade::prepare_route(r, s, ROME, trader, port).is_ok(), yes);
     };
     check_access(&sim, city, false);

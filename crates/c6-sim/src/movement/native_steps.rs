@@ -1232,8 +1232,9 @@ fn barbarian_exploration_checks_an_encampment_completed_in_fog() {
         // and a ranged escort cannot enter the intact enemy encampment.
         let known = q.ordered(scout, goal, Policy::KNOWN).unwrap();
         assert_eq!(known[0].remaining.is_zero(), !pillaged);
-        assert_eq!(q.ordered(captive, post, Policy::KNOWN).is_some(), pillaged);
-        assert!(q.ordered(captive, post, Policy::PROJECTED).is_some());
+        for policy in [Policy::KNOWN, Policy::PROJECTED] {
+            assert_eq!(q.ordered(captive, post, policy).is_some(), pillaged);
+        }
     }
 }
 
@@ -2055,7 +2056,11 @@ fn ordinary_move_prices_crossings_through_a_hostile_city_in_fog() {
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     let path = q.ordered(scout, goal, Policy::MOVE).unwrap();
     assert_eq!((path[0].plot, path[0].remaining), (city, Mp::from_whole(2)));
-    assert_eq!((path[1].plot, path[1].remaining), (goal, Mp::from_whole(1)));
+    // The city's control ends the move past it, still on the first turn.
+    assert_eq!(
+        (path[1].plot, path[1].turn, path[1].remaining),
+        (goal, 0, Mp::ZERO)
+    );
 }
 
 // Standard 42, 144661. A trader has connected two previously surveyed

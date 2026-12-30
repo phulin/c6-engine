@@ -74,15 +74,14 @@ pub(crate) fn connect_capital(world: &mut WorldMut<'_>, actor: PlayerId, city: C
     if p.capital == city {
         return;
     }
-    let (Some(origin), Some(capital)) = (state.cities().get(city), state.cities().get(p.capital))
-    else {
+    let Some(capital) = state.cities().get(p.capital) else {
         return;
     };
-    let mut search = Search::new(rules, state, actor, city);
-    if search.trace(p.capital, origin.plot, capital.plot).is_ok() {
+    let mut search = Search::new(rules, state, actor);
+    if search.trace(city, p.capital, capital.plot).is_ok() {
         // PlaceRouteForPlayer registers the directed connection even if
         // every road along it is already at the best available tier.
-        let path = search.path();
+        let path = search.take_path();
         let capital = p.capital;
         for &plot in &path {
             crate::economy::routes::automatic(world, actor, plot);
@@ -143,12 +142,11 @@ fn resume(world: &mut WorldMut<'_>, id: TradeRouteId) -> Option<()> {
     let rules = world.rules();
     let s = world.state();
     let r = s.trade_routes().get(id)?;
-    let start = s.cities().get(r.origin)?.plot;
     let end = s.cities().get(r.destination)?.plot;
     s.players().get(r.owner)?;
-    let mut search = Search::new(rules, s, r.owner, r.origin);
-    search.trace(r.destination, start, end).ok()?;
-    let path = search.path();
+    let mut search = Search::new(rules, s, r.owner);
+    search.trace(r.origin, r.destination, end).ok()?;
+    let path = search.take_path();
     let turn = s.turn();
     world.edit_trade_route(id, |r| {
         r.turns_remaining = 0;
@@ -174,14 +172,14 @@ pub(crate) fn refresh_itineraries(world: &mut WorldMut<'_>, actor: PlayerId) {
             && !super::is_active_trader(s, id)
             && let Some((city, c)) = s.city_at_plot(u.plot)
             && c.owner == actor
-            && !origins.contains(&(city, u.plot))
+            && !origins.contains(&city)
         {
-            origins.push((city, u.plot));
+            origins.push(city);
         }
     }
-    for (origin, start) in origins {
+    for origin in origins {
         let s = world.state();
-        let mut search = Search::new(rules, s, actor, origin);
+        let mut search = Search::new(rules, s, actor);
         let mut replacements = Vec::new();
         for (_, p) in s.players().iter().filter(|(_, p)| p.alive) {
             for dest in p.cities_in_slot_order() {
@@ -194,7 +192,7 @@ pub(crate) fn refresh_itineraries(world: &mut WorldMut<'_>, actor: PlayerId) {
                 }
                 if let Some(c) = s.cities().get(dest) {
                     let path = search
-                        .fresh(dest, start, c.plot)
+                        .fresh(origin, dest, c.plot)
                         .ok()
                         .map(|_| search.take_path());
                     replacements.push((dest, path));

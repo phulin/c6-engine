@@ -710,7 +710,7 @@ fn units(
                 .into_iter()
                 .filter(|&id| v.own_city(id).is_some())
                 .max_by_key(|&id| {
-                    v.trade_offer(origin, id, &[]).map(|offer| {
+                    v.trade_offer(origin, id).map(|offer| {
                         let y = offer.dispatched;
                         (y.production, y.food)
                     })

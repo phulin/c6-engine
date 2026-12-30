@@ -77,18 +77,16 @@ fn observed_search_uses_live_terrain_but_does_not_see_hidden_units() {
         p.visible.clear();
         p.visible.insert(plot(3).index());
     });
-    w.set_terrain(plot(6), Terrain::Mountain, false);
+    w.set_terrain(plot(7), Terrain::Mountain, false);
     spawn(&mut w, B, UnitKind::Warrior, 5);
     let s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     let mut rt = SimRuntime::rebuild(&s);
     for _ in 0..2 {
-        let path = route(r, &s, &mut rt, u, plot(7), NavView::Observed(A), 100).unwrap();
-        assert_eq!(
-            path.iter().map(|a| a.turn).collect::<Vec<_>>(),
-            [0, 1, 2, 2]
-        );
-        assert!(route(r, &s, &mut rt, u, plot(8), NavView::Observed(A), 100).is_none());
-        assert!(route(r, &s, &mut rt, u, plot(7), NavView::Actual, 100).is_none());
+        // The warrior at 5 is out of sight, but the new mountain at 7
+        // closes the corridor to everyone.
+        assert!(route(r, &s, &mut rt, u, plot(6), NavView::Observed(A), 100).is_some());
+        assert!(route(r, &s, &mut rt, u, plot(6), NavView::Actual, 100).is_none());
+        assert!(route(r, &s, &mut rt, u, plot(7), NavView::Observed(A), 100).is_none());
     }
 }
 

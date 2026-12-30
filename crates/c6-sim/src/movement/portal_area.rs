@@ -53,7 +53,7 @@ pub(super) fn exits(
 }
 
 /// The same ordered links serve movement and trade. The caller supplies
-/// terrain from the appropriate observation and its own exit eligibility.
+/// live terrain and its own exit eligibility.
 /// Trade can traverse a link in one leg, just as a formation crosses it in
 /// a single step. Neither search moves onto the mountain improvement.
 #[derive(Default, Clone, Debug)]
@@ -74,7 +74,6 @@ impl Links {
         r: &c6_rules::CompiledRules,
         b: &crate::state::Board,
         sources: impl Iterator<Item = PlotId>,
-        visible: Option<&BitSet>,
         inspect: impl Fn(PlotId) -> Terrain,
         allowed: impl Fn(PlotId) -> bool,
     ) -> u32 {
@@ -94,9 +93,8 @@ impl Links {
             row.clear();
         }
         let changes = || {
-            b.mountain_changes().filter(|&(p, k, _)| {
-                visible.is_none_or(|bits| bits.contains(p.index())) && r.improvement(k).tunnel
-            })
+            b.mountain_changes()
+                .filter(|&(_, k, _)| r.improvement(k).tunnel)
         };
         let mut max_span = 0;
         let mut areas = Vec::new();
@@ -130,10 +128,7 @@ impl Links {
             g,
             changes().map(|(p, _, on)| (p, on)),
             &areas,
-            |p| {
-                visible.is_none_or(|bits| bits.contains(p.index()))
-                    && matches!(inspect(p), Terrain::Entrance)
-            },
+            |p| matches!(inspect(p), Terrain::Entrance),
             &mut self.rows,
         );
         max_span
@@ -156,9 +151,7 @@ impl Entrance {
 
 /// Portal rows use dense iteration and swap removal. Adding the first
 /// link between two entrances appends a destination to both rows.
-/// Replay only observed sources and entrances. Absent a visible link,
-/// remembered destinations keep their geometry order, independent of
-/// construction, removal and repair outside this observer's sight.
+/// Replay every construction, removal and repair to recover that order.
 pub(super) fn order(
     g: &HexGeometry,
     changes: impl Iterator<Item = (PlotId, bool)>,

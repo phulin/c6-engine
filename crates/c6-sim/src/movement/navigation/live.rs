@@ -109,7 +109,6 @@ impl LiveMap {
                 .iter()
                 .copied()
                 .filter(|p| sites[p.index()].tunnel),
-            None,
             |p| {
                 let tile = tiles[p.index()];
                 if tile.water() {

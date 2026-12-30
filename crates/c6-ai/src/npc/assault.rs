@@ -322,6 +322,7 @@ impl CityTargets {
 
     fn connect(&mut self, sim: &Simulator, v: &PlayerView<'_>) {
         let s = sim.state();
+        let mut search = v.trade_search();
         for (origin, city) in v.cities_in_slot_order() {
             let i = self
                 .paths
@@ -365,7 +366,7 @@ impl CityTargets {
                         break;
                     }
                 }
-                if economy::trade::movement_connected(sim.rules(), s, origin, key.city) {
+                if search.connected(origin, key.city) {
                     paths.connected.push(key);
                 } else {
                     paths.failed.push(key);

@@ -110,11 +110,11 @@ fn qin_trains_dispatches_and_gets_zanzibars_post_from_the_returning_trader() {
                 assert_eq!(elapsed, duration + 1);
                 let market = market.as_ref().expect("Zanzibar observed en route");
                 assert!(
-                    v.trade_bid(origin, origin, Some(market), &[], None)
+                    v.trade_bid(&mut v.trade_search(), origin, origin, Some(market))
                         .is_none()
                 );
                 let bid = v
-                    .trade_bid(origin, destination, Some(market), &[], None)
+                    .trade_bid(&mut v.trade_search(), origin, destination, Some(market))
                     .unwrap();
                 assert_eq!(bid.dispatched.gold, bid.forecast.gold + 100);
                 let trader = v

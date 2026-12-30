@@ -86,7 +86,6 @@ impl RememberedPlot {
     pub const DISTRICT_ACTIVE: u16 = 1 << 12;
     pub const NO_GARRISON: u16 = 1 << 13;
 
-    pub const NAVIGABLE_CENTER: u16 = 1 << 15;
     pub const BARBARIAN_CAMP: u16 = 1 << 14;
 
     pub fn has_camp(self) -> bool {

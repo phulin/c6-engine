@@ -973,18 +973,11 @@ impl<'a> PlayerView<'a> {
             .into_iter()
             .filter(|&id| {
                 self.player.kind == PlayerKind::Major
-                    || self.world.cities().get(id).is_some_and(|c| {
-                        (c.owner == self.actor || self.is_visible(c.plot))
-                            && self.idle_trader_origin(trader).is_some_and(|origin| {
-                                economy::trade::observed_path(
-                                    self.rules(),
-                                    self.world.state(),
-                                    origin,
-                                    id,
-                                    &[],
-                                )
-                            })
-                    })
+                    || self
+                        .world
+                        .cities()
+                        .get(id)
+                        .is_some_and(|c| c.owner == self.actor || self.is_visible(c.plot))
             })
             .collect()
     }

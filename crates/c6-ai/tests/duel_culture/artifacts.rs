@@ -116,7 +116,7 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
                 .legal_trade_destinations(unit)
                 .into_iter()
                 .max_by_key(|&id| {
-                    v.trade_offer(origin, id, &[])
+                    v.trade_offer(origin, id)
                         .map(|offer| offer.dispatched_gold_q8)
                 })?;
             Some((unit, destination))

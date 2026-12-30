@@ -18,8 +18,6 @@ struct Quote {
     destination: Center,
     base: i32,
     rank: i32,
-    #[serde(default)]
-    corridor: Option<c6_sim::economy::trade::ObservedItinerary>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -40,7 +38,12 @@ struct Connections {
 }
 
 impl Connections {
-    fn update(&mut self, v: &PlayerView<'_>, known: &[Center], posts: &[PlotId]) {
+    fn update(
+        &mut self,
+        v: &PlayerView<'_>,
+        search: &mut c6_sim::economy::trade::Search<'_>,
+        known: &[Center],
+    ) {
         self.paths
             .retain(|offer| known.contains(&offer.destination));
         self.failed.retain(|center| known.contains(center));
@@ -79,8 +82,7 @@ impl Connections {
                     continue;
                 }
             }
-            let prior = existing.as_ref().and_then(|q| q.corridor.as_ref());
-            let offer = v.trade_bid(self.city, dest.city, market, posts, prior);
+            let offer = v.trade_bid(search, self.city, dest.city, market);
             let Some(offer) = offer else {
                 if existing.is_none() {
                     self.failed.push(dest)
@@ -105,7 +107,6 @@ impl Connections {
                 destination: dest,
                 base: normalized(offer.forecast_q8) + incoming,
                 rank: (normalized(offer.dispatched_q8) + incoming) * factor,
-                corridor: offer.corridor,
             };
             if let Some(old) = existing {
                 *old = q
@@ -158,12 +159,7 @@ impl Trade {
                 self.posts.push(*center);
             }
         }
-        let posts: Vec<_> = self
-            .posts
-            .iter()
-            .filter(|p| !v.is_at_war(p.owner))
-            .map(|p| p.plot)
-            .collect();
+        let mut search = v.trade_search();
         for &city in &v.player().cities {
             let row = if let Some(i) = self.origins.iter().position(|o| o.city == city) {
                 i
@@ -177,7 +173,7 @@ impl Trade {
                 self.origins.len() - 1
             };
             let origin = &mut self.origins[row];
-            origin.update(v, &self.known, &posts);
+            origin.update(v, &mut search, &self.known);
         }
     }
 
@@ -225,12 +221,6 @@ impl Trade {
             let Some(city) = self.origins.iter().find(|o| o.city == origin) else {
                 continue;
             };
-            let posts: Vec<_> = self
-                .posts
-                .iter()
-                .filter(|p| !v.is_at_war(p.owner))
-                .map(|p| p.plot)
-                .collect();
             let mut offers: Vec<_> = self
                 .known
                 .iter()
@@ -245,14 +235,7 @@ impl Trade {
                     owner,
                     plot,
                 } = q.destination;
-                if v.can_send_trader_via(
-                    trader,
-                    destination,
-                    owner,
-                    plot,
-                    &posts,
-                    q.corridor.as_ref(),
-                ) {
+                if v.can_send_trader_to(trader, destination, owner, plot) {
                     return Some(UnitOrder::EstablishTradeRoute {
                         trader,
                         destination,

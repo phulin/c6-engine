@@ -63,7 +63,7 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
     );
     sovereignty(&mut w, true);
     policy(&mut w, ROME, "letters_of_marque");
-    let quote = |s: &GameState| market.offer(r, s, ROME, &[]).unwrap();
+    let quote = |s: &GameState| market.offer(r, s, ROME).unwrap();
     let offer = quote(w.state());
     assert_eq!(
         offer.forecast,
@@ -119,7 +119,7 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
     w.player_mut(ROME).unwrap().trade_capacity = 1;
     policy(&mut w, ROME, "letters_of_marque");
     visibility::refresh_all(&mut w);
-    let offer = trade::offer(r, w.state(), origin, destination, &[]).unwrap();
+    let offer = trade::offer(r, w.state(), origin, destination).unwrap();
     assert_eq!(
         offer.dispatched,
         Yields {

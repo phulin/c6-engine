@@ -175,8 +175,8 @@ fn last_seen_city_can_be_targeted_but_its_hidden_successor_cannot() {
         let v = PlayerView::from_simulator(&changed, C).unwrap();
         assert!(!v.is_visible(plot(2)));
         assert!(!v.legal_trade_destinations(trader).contains(&city));
-        assert!(!v.can_send_trader_to(trader, city, A, plot(2), &[]));
-        assert!(!v.can_send_trader_to(trader, city, B, plot(2), &[]));
+        assert!(!v.can_send_trader_to(trader, city, A, plot(2)));
+        assert!(!v.can_send_trader_to(trader, city, B, plot(2)));
         assert!(!matches!(
             choose(&changed, &mut ai.clone()),
             Command::Unit(UnitOrder::EstablishTradeRoute { .. })
@@ -224,7 +224,7 @@ fn initial_sweep_checks_all_then_adds_two_and_clears_failed_paths_on_an_idle_pas
 }
 
 #[test]
-fn unrevealed_corridor_blocks_planning_and_hidden_improvements_do_not_change_its_quote() {
+fn minors_trade_through_unrevealed_plots_and_quotes_follow_live_roads() {
     let (sim, (origin, destination, trader)) = scenario(MINOR, |w| {
         let destination = found(w, A, 2);
         found(w, B, 21);
@@ -238,9 +238,9 @@ fn unrevealed_corridor_blocks_planning_and_hidden_improvements_do_not_change_its
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(v.is_visible(plot(2)));
     assert!(!v.is_discovered(plot(8)));
-    assert!(v.trade_offer(origin, destination, &[]).is_none());
-    assert!(!v.legal_trade_destinations(trader).contains(&destination));
-    // The native minor command itself does not require a revealed path.
+    // PathValid only asks a major to have revealed each plot.
+    assert!(v.trade_offer(origin, destination).is_some());
+    assert!(v.legal_trade_destinations(trader).contains(&destination));
     sim.validate(
         C,
         &Command::Unit(UnitOrder::EstablishTradeRoute {
@@ -253,20 +253,20 @@ fn unrevealed_corridor_blocks_planning_and_hidden_improvements_do_not_change_its
     let quote = |sim: &Simulator| {
         PlayerView::from_simulator(sim, C)
             .unwrap()
-            .trade_offer(origin, destination, &[])
+            .trade_offer(origin, destination)
             .unwrap()
             .dispatched
     };
     let changed = edit(&known, 0, |w| {
         w.set_route(plot(8), c6_core::RouteTier::Railroad)
     });
-    assert_eq!(quote(&known), quote(&changed));
+    assert!(quote(&changed).gold > quote(&known).gold);
     let observed = edit(&changed, 0, |w| {
         spawn(w, C, UnitKind::Warrior, 7);
     });
     let view = PlayerView::from_simulator(&observed, C).unwrap();
     assert!(view.is_visible(plot(8)));
-    assert!(quote(&observed).gold > quote(&known).gold);
+    assert_eq!(quote(&observed), quote(&changed));
 }
 
 #[test]
@@ -296,7 +296,7 @@ fn sanction_blocks_a_new_minor_route_to_a_major() {
 }
 
 #[test]
-fn stale_portal_keeps_the_observed_quote_but_dispatch_rechecks_the_live_leg() {
+fn a_tunnel_pillaged_in_fog_withdraws_the_quote_and_the_dispatch() {
     let (mut sim, (origin, dest, t)) = scenario(MINOR, |w| {
         for i in 0..192 {
             w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
@@ -316,13 +316,11 @@ fn stale_portal_keeps_the_observed_quote_but_dispatch_rechecks_the_live_leg() {
         (origin, dest, t)
     });
     let mut stale = edit(&sim, 0, |w| w.set_improvement_pillaged(plot(11), true));
-    let quote = |s: &Simulator| {
+    for (s, open) in [(&sim, true), (&stale, false)] {
         let v = PlayerView::from_simulator(s, C).unwrap();
         assert!(!v.is_visible(plot(11)));
-        let o = v.trade_offer(origin, dest, &[]).unwrap();
-        (o.forecast, o.dispatched, o.received, o.connected_by_road)
-    };
-    assert_eq!(quote(&sim), quote(&stale));
+        assert_eq!(v.trade_offer(origin, dest).is_some(), open);
+    }
     let cmd = Command::Unit(UnitOrder::EstablishTradeRoute {
         trader: t,
         destination: dest,
@@ -348,7 +346,7 @@ fn stale_portal_keeps_the_observed_quote_but_dispatch_rechecks_the_live_leg() {
 }
 
 #[test]
-fn fog_retains_the_installed_rail_tier_for_path_cost_only() {
+fn pillaged_rail_keeps_its_path_cost_and_repair_in_fog_restores_its_gold() {
     let (sim, (origin, dest)) = scenario(MINOR, |w| {
         let dest = found(w, A, 8);
         found(w, B, 22);
@@ -367,15 +365,15 @@ fn fog_retains_the_installed_rail_tier_for_path_cost_only() {
     let bytes = serde_json::to_vec(&sim.snapshot()).unwrap();
     let reload = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap());
     let repaired = edit(&reload, 0, |w| w.set_route_pillaged(plot(29), false));
-    for s in [&sim, &reload, &repaired] {
+    for (s, gold) in [(&sim, 75), (&reload, 75), (&repaired, 150)] {
         let v = PlayerView::from_simulator(s, C).unwrap();
         assert!(!v.is_visible(plot(29)));
         let m = v.remembered_plot(plot(29)).unwrap();
         assert_eq!(m.route, c6_core::RouteTier::None);
         assert_eq!(m.route_tier(), c6_core::RouteTier::Railroad);
-        // The eight-plot detour has one usable rail for 2/8 more gold.
-        let offer = v.trade_offer(origin, dest, &[]).unwrap();
-        assert_eq!(offer.dispatched.gold - offer.forecast.gold, 75);
+        // Each usable rail on the eight-plot detour adds 2/8 more gold.
+        let offer = v.trade_offer(origin, dest).unwrap();
+        assert_eq!(offer.dispatched.gold - offer.forecast.gold, gold);
     }
 }
 
@@ -436,7 +434,7 @@ fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
     });
     let v = PlayerView::from_simulator(&hidden, C).unwrap();
     assert!(v.foreign_market(origin, target).is_none());
-    assert!(v.trade_offer(origin, target, &[]).is_none());
+    assert!(v.trade_offer(origin, target).is_none());
     let expected = Command::Unit(UnitOrder::EstablishTradeRoute {
         trader,
         destination: target,
@@ -454,7 +452,7 @@ fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
 }
 
 #[test]
-fn saved_forward_road_changes_domestic_priority_after_a_failed_observed_refresh() {
+fn existing_forward_road_changes_domestic_priority_after_a_failed_refresh() {
     use c6_core::RouteTier;
     let (sim, (origin, home, foreign, trader)) = scenario(MINOR, |w| {
         let foreign = found(w, A, 2);
@@ -484,9 +482,10 @@ fn saved_forward_road_changes_domestic_priority_after_a_failed_observed_refresh(
             activate(w, 1);
         });
         let v = PlayerView::from_simulator(&blocked, C).unwrap();
-        // A fresh route cannot cross, but the prior observed path is
-        // still available. CheckRoadAlongPath uses the installed tier.
-        assert!(v.trade_offer(origin, home, &[]).is_none());
+        // A fresh route cannot cross, but the graph keeps its forward
+        // edge. CheckRoadAlongPath uses the installed tier.
+        let offer = v.trade_offer(origin, home).unwrap();
+        assert_eq!(offer.connected_by_road, !gap);
         let mut restored = NpcDriver::from_state(serde_json::from_slice(&saved).unwrap());
         let command = choose(&blocked, &mut restored);
         assert_eq!(

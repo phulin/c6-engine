@@ -7,7 +7,7 @@ use crate::movement::{
     queue,
 };
 use crate::state::{GameState, Player, PlayerKind};
-use c6_core::{CityId, EntityId, PlayerId, PlotId, RouteTier};
+use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, RouteTier};
 use c6_rules::{CompiledRules, Terrain};
 
 // IsRouteAllowed checks these before consulting either directed edge.
@@ -55,28 +55,329 @@ const UNSEEN: Label = Label {
     parent: PlotId::NONE,
 };
 
-pub(super) struct Search<'a> {
+/// Live terrain as one player's traders cross it. PathValid treats every
+/// plot as visible, and only asks whether a major has revealed it.
+struct Map<'a> {
     state: &'a GameState,
     rules: &'a CompiledRules,
     player: &'a Player,
-    origin: CityId,
     water: bool,
     sea_range: u32,
-    restrict_land: bool,
-    posts: Option<&'a [PlotId]>,
+    /// Each tile is resolved on first use. None within is impassable.
+    tiles: Vec<Option<Option<Tile>>>,
+    portals: Option<Links>,
+}
+
+impl Map<'_> {
+    // PathValid reads combined revelation on every step into a tile.
+    // Territory ownership cannot replace a survey for a major.
+    fn revealed(&self, p: PlotId) -> bool {
+        self.player.kind != PlayerKind::Major || self.player.discovered.contains(p.index())
+    }
+
+    fn tile(&mut self, p: PlotId) -> Option<Tile> {
+        if let Some(known) = self.tiles[p.index()] {
+            return known;
+        }
+        let tile = if self.revealed(p) {
+            self.resolve(p)
+        } else {
+            None
+        };
+        self.tiles[p.index()] = Some(tile);
+        tile
+    }
+
+    fn resolve(&self, p: PlotId) -> Option<Tile> {
+        let b = self.state.board();
+        let t = b.terrain(p);
+        if t == Terrain::Mountain || b.blocked_feature(p) {
+            return None;
+        }
+        let center = self.state.city_at_plot(p);
+        if center.is_some_and(|(_, c)| self.state.is_at_war(self.player.id, c.owner)) {
+            return None;
+        }
+        let station = center.map(|(id, _)| id).or_else(|| {
+            let district = self.state.districts().get(b.district(p)?)?;
+            self.rules
+                .district(district.kind)
+                .free_embark
+                .then_some(district.city)
+        });
+        let domain = if dual_domain(self.rules, self.state, p) {
+            Domain::Both
+        } else if t.is_water() {
+            if !self.water {
+                return None;
+            }
+            Domain::Water
+        } else {
+            Domain::Land
+        };
+        // Trade::Movement checks the stored route even when pillaged.
+        // Transportation efficiency separately excludes disabled tracks.
+        let route = b.route_tier(p);
+        let feature = b.feature(p);
+        let surcharge = if center.is_some() || domain == Domain::Both {
+            0
+        } else if route == RouteTier::Railroad {
+            10
+        } else if route != RouteTier::None || t.is_water() {
+            50
+        } else {
+            100 * (1
+                + u32::from(b.is_hills(p))
+                + b.landmark(p)
+                    .map_or_else(|| feature.movement_surcharge(), |s| u32::from(s.surcharge)))
+        };
+        Some(Tile {
+            domain,
+            station,
+            hazardous: b.feature_danger(p, feature) > 0,
+            cost: 100 + surcharge,
+        })
+    }
+
+    fn refuels(&self, origin: CityId, id: CityId) -> bool {
+        id == origin
+            || self
+                .state
+                .cities()
+                .get(id)
+                .is_some_and(|c| super::active_post(self.state, c, self.player.id))
+    }
+
+    fn entrance(&self, p: PlotId) -> bool {
+        let b = self.state.board();
+        b.improvement(p)
+            .is_some_and(|k| self.rules.improvement(k).tunnel)
+            && !b.is_improvement_pillaged(p)
+    }
+
+    // A route may bridge an undiscovered range to a known exit.
+    fn portal_links(&self) -> Links {
+        let b = self.state.board();
+        let mut links = Links::default();
+        let terrain = |p: PlotId| {
+            let t = b.terrain(p);
+            if t.is_water() {
+                Part::Other
+            } else if b.is_impassable(p) {
+                Part::Barrier {
+                    mountain: t == Terrain::Mountain,
+                    tunnel: self.entrance(p),
+                }
+            } else {
+                Part::Entrance
+            }
+        };
+        let sources = b.mountain_changes().filter_map(|(p, kind, active)| {
+            (active && self.rules.improvement(kind).tunnel && self.entrance(p)).then_some(p)
+        });
+        links.build(self.rules, b, sources, terrain, |p| self.revealed(p));
+        links
+    }
+}
+
+/// Trade::Movement installs a null heuristic, so searches from one city
+/// expand the same plots in the same order whatever their destination.
+/// Later destinations resume where the previous one stopped. Two rules do
+/// name the destination, and any plot where they could apply is noted.
+#[derive(Default)]
+struct Flood {
+    key: Option<(CityId, bool)>,
+    start: PlotId,
+    land: u32,
     labels: Vec<Label>,
     open: Vec<(u32, PlotId)>,
-    portals: Option<Links>,
+    closed: BitSet,
+    /// Rejected plots that a destination on either axis would allow.
+    hazards: Vec<PlotId>,
+    /// Districts left without refueling, except on the way to their city.
+    stations: Vec<CityId>,
+}
+
+impl Flood {
+    fn begin(&mut self, map: &Map<'_>, origin: CityId, start: PlotId, restricted: bool) {
+        let count = map.state.board().plot_count();
+        self.key = Some((origin, restricted));
+        self.start = start;
+        self.land = if restricted { 3 } else { LAND_TRADE_RANGE };
+        self.labels.clear();
+        self.labels.resize(count, UNSEEN);
+        self.labels[start.index()] = Label {
+            cost: 0,
+            remaining: self.land,
+            parent: PlotId::NONE,
+        };
+        self.open.clear();
+        self.open.push((0, start));
+        if self.closed.len() == count {
+            self.closed.clear();
+        } else {
+            self.closed = BitSet::new(count);
+        }
+        self.hazards.clear();
+        self.stations.clear();
+    }
+
+    /// Whether the plots expanded so far differ from a search for this city.
+    fn depends_on(&self, map: &Map<'_>, destination: CityId, goal: PlotId) -> bool {
+        let g = map.state.board().geometry();
+        let to = g.coord(goal);
+        self.stations.contains(&destination)
+            || self.hazards.iter().any(|&p| {
+                let at = g.coord(p);
+                at.x == to.x || at.y == to.y
+            })
+    }
+
+    /// Expand until the goal is final. With a destination its own rules
+    /// apply, and the search serves nothing else.
+    fn reach(&mut self, map: &mut Map<'_>, goal: PlotId, destination: Option<CityId>) -> bool {
+        while !self.closed.contains(goal.index()) {
+            let Some((_, p)) = self.open.pop() else {
+                return false;
+            };
+            self.closed.insert(p.index());
+            if p == goal && destination.is_some() {
+                break;
+            }
+            self.expand(map, p, goal, destination);
+        }
+        true
+    }
+
+    fn expand(&mut self, map: &mut Map<'_>, p: PlotId, goal: PlotId, destination: Option<CityId>) {
+        let (origin, restricted) = self.key.unwrap();
+        // A trader can leave a city its owner has never revealed.
+        let src = if p == self.start {
+            map.resolve(p)
+        } else {
+            map.tile(p)
+        };
+        let Some(src) = src else { return };
+        let state = map.state;
+        let g = state.board().geometry();
+        let prev = self.labels[p.index()];
+        let refill = src.station.is_some_and(|id| map.refuels(origin, id));
+        // A portal can make a geographically longer approach much
+        // cheaper than the direct path.
+        let portals = map.portals.take().unwrap_or_else(|| map.portal_links());
+        for n in g
+            .neighbors_raw(p)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .chain(portals.exits(p).iter().copied())
+        {
+            let old = self.labels[n.index()].cost;
+            if prev.cost + 100 >= old {
+                continue;
+            }
+            // XP2 Trade::Movement checks danger on entry, and only when
+            // neither axis coincides with the target city.
+            let Some(dst) = map.tile(n) else { continue };
+            if dst.hazardous {
+                if destination.is_none() {
+                    self.hazards.push(n);
+                    continue;
+                }
+                let (to, target) = (g.coord(n), g.coord(goal));
+                if to.x != target.x && to.y != target.y {
+                    continue;
+                }
+            }
+            let hard = matches!(
+                (src.domain, dst.domain),
+                (Domain::Land, Domain::Water) | (Domain::Water, Domain::Land)
+            );
+            if hard && src.station.is_none() && dst.station.is_none() {
+                continue;
+            }
+            // XP2 keeps a short land refuel at embark districts, then caps
+            // remaining range on entry to each strictly land tile.
+            let amount = if refill {
+                match dst.domain {
+                    Domain::Land => self.land,
+                    Domain::Water => map.sea_range,
+                    Domain::Both => self.land.max(map.sea_range),
+                }
+            } else if let Some(id) = src.station {
+                if destination == Some(id) {
+                    3
+                } else {
+                    if destination.is_none() && !self.stations.contains(&id) {
+                        self.stations.push(id);
+                    }
+                    0
+                }
+            } else {
+                0
+            };
+            let range = if amount > 0 {
+                amount
+            } else if hard || (restricted && dst.domain == Domain::Land) {
+                prev.remaining.min(1)
+            } else {
+                prev.remaining
+            };
+            let Some(remaining) = range.checked_sub(1) else {
+                continue;
+            };
+            let cost = prev.cost + dst.cost + if hard && amount == 0 { 10000 } else { 0 };
+            if cost >= old {
+                continue;
+            }
+            self.labels[n.index()] = Label {
+                cost,
+                remaining,
+                parent: p,
+            };
+            enqueue(&mut self.open, n, cost, old);
+        }
+        map.portals = Some(portals);
+    }
+
+    fn path(&self, goal: PlotId, path: &mut Vec<PlotId>) {
+        let mut cursor = goal;
+        while cursor != PlotId::NONE {
+            path.push(cursor);
+            cursor = self.labels[cursor.index()].parent;
+        }
+        path.reverse();
+    }
+}
+
+fn enqueue(open: &mut Vec<(u32, PlotId)>, plot: PlotId, cost: u32, old: u32) {
+    if old != u32::MAX {
+        // Non-negative edge costs and a null heuristic guarantee the
+        // cheaper predecessor was visited before this node closed.
+        let index = open
+            .iter()
+            .position(|&(_, p)| p == plot)
+            .expect("improved open plot");
+        open[index].0 = cost;
+        queue::decrease(open, index, cost, |e| e.0);
+    } else {
+        let index = queue::insertion(open, (cost, cost), |&(c, _)| (c, c));
+        open.insert(index, (cost, plot));
+    }
+}
+
+/// All trade paths of one player in one state. Reuse it across cities:
+/// the terrain is shared, and so are searches from the same origin.
+pub struct Search<'a> {
+    map: Map<'a>,
+    restrict_land: bool,
+    /// Domestic and other destinations, which may differ in land range.
+    floods: [Flood; 2],
+    single: Flood,
     result: Vec<PlotId>,
 }
 
 impl<'a> Search<'a> {
-    pub fn new(
-        rules: &'a CompiledRules,
-        state: &'a GameState,
-        actor: PlayerId,
-        origin: CityId,
-    ) -> Self {
+    pub fn new(rules: &'a CompiledRules, state: &'a GameState, actor: PlayerId) -> Self {
         let player = state
             .players()
             .get(actor)
@@ -91,65 +392,68 @@ impl<'a> Search<'a> {
             c6_rules::Channel::TradeWaterRange,
             &ctx,
         ));
-        let water = water_allowed(rules, state, player);
         Self {
-            state,
-            rules,
-            player,
-            origin,
-            water,
-            sea_range,
+            map: Map {
+                state,
+                rules,
+                player,
+                water: water_allowed(rules, state, player),
+                sea_range,
+                tiles: vec![None; state.board().plot_count()],
+                portals: None,
+            },
             restrict_land,
-            posts: None,
-            labels: Vec::new(),
-            open: Vec::new(),
-            portals: None,
+            floods: Default::default(),
+            single: Flood::default(),
             result: Vec::new(),
         }
     }
-    /// The economic planner can only use explored corridors. Real movement
-    /// follows the owner's native visibility rules instead.
-    pub(super) fn observed(mut self, posts: &'a [PlotId]) -> Self {
-        self.posts = Some(posts);
-        self
-    }
-    fn memory(&self, p: PlotId) -> Option<crate::state::RememberedPlot> {
-        (self.posts.is_some() && !self.player.visible.contains(p.index()))
-            .then(|| self.player.remembered[p.index()])
-    }
-    pub fn path(self) -> Vec<PlotId> {
-        self.result
-    }
 
+    pub(super) fn rules(&self) -> &'a CompiledRules {
+        self.map.rules
+    }
+    pub(super) fn state(&self) -> &'a GameState {
+        self.map.state
+    }
+    pub(super) fn player(&self) -> &'a Player {
+        self.map.player
+    }
     pub(super) fn take_path(&mut self) -> Vec<PlotId> {
         std::mem::take(&mut self.result)
     }
 
-    pub fn find(&mut self, destination: CityId) -> Result<(), &'static str> {
-        if self.origin == destination {
+    /// Fresh movement test, independent of active itineraries, capacity,
+    /// contact and Congress. Enemy centers still block physical movement.
+    pub fn connected(&mut self, origin: CityId, destination: CityId) -> bool {
+        origin != destination
+            && self
+                .map
+                .state
+                .cities()
+                .get(destination)
+                .is_some_and(|c| self.fresh(origin, destination, c.plot).is_ok())
+    }
+
+    /// CanStartRoute, apart from the trader and capacity.
+    pub(super) fn find(&mut self, origin: CityId, destination: CityId) -> Result<(), &'static str> {
+        if origin == destination {
             return Err("cannot trade with the same city");
         }
-        let actor = self.player.id;
-        let start = self
-            .state
-            .cities()
-            .get(self.origin)
-            .ok_or("unknown origin")?
-            .plot;
-        let dest = self
-            .state
+        let state = self.map.state;
+        let actor = self.map.player.id;
+        let start = state.cities().get(origin).ok_or("unknown origin")?.plot;
+        let dest = state
             .cities()
             .get(destination)
             .ok_or("unknown destination city")?;
         if actor != dest.owner
-            && (self.player.kind == PlayerKind::Major
-                || self
-                    .state
+            && (self.map.player.kind == PlayerKind::Major
+                || state
                     .players()
                     .get(dest.owner)
                     .is_some_and(|p| p.kind == PlayerKind::Major))
             && [actor, dest.owner].into_iter().any(|id| {
-                self.state
+                state
                     .congress()
                     .outcome(crate::state::congress::Target::Trade(id))
                     == Some(false)
@@ -158,375 +462,106 @@ impl<'a> Search<'a> {
             return Err("international trade prohibited by Congress");
         }
         if actor != dest.owner
-            && (!self.state.diplomacy().has_met(actor, dest.owner)
-                || self.state.is_at_war(actor, dest.owner))
+            && (!state.diplomacy().has_met(actor, dest.owner) || state.is_at_war(actor, dest.owner))
         {
             return Err("trade requires contact and peace");
         }
-        if !endpoints_revealed(self.player, start, dest.plot) {
+        if !endpoints_revealed(self.map.player, start, dest.plot) {
             return Err("city is undiscovered");
         }
-        if self
-            .state
+        if state
             .trade_routes()
             .iter()
-            .any(|(_, r)| r.origin == self.origin && r.destination == destination)
+            .any(|(_, r)| r.origin == origin && r.destination == destination)
         {
             return Err("trade route already active");
         }
-        // IsRouteAllowed is followed by HasAnyPath, which checks a
-        // *forward* edge or a new TestPath. Only after that succeeds can
-        // StartRoute reverse the opposite edge instead of the fresh path.
-        if let Some(path) = self.state.trade_itinerary(self.origin, destination) {
+        self.route(origin, destination, dest.plot).map(|_| ())
+    }
+
+    /// IsRouteAllowed is followed by HasAnyPath, which checks a *forward*
+    /// edge or a new TestPath. Only after that succeeds can StartRoute
+    /// reverse the opposite edge instead of the fresh path. Returns
+    /// whether the graph already held the forward edge.
+    pub(super) fn route(
+        &mut self,
+        origin: CityId,
+        destination: CityId,
+        goal: PlotId,
+    ) -> Result<bool, &'static str> {
+        let state = self.map.state;
+        if let Some(path) = state.trade_itinerary(origin, destination) {
             self.result.clear();
             self.result.extend_from_slice(path);
-        } else {
-            self.new_route(destination, start, dest.plot)?;
+            return Ok(true);
         }
-        Ok(())
-    }
-
-    // PathValid reads combined revelation on every step into a tile.
-    // Territory ownership cannot replace a survey for a major.
-    fn revealed(&self, p: PlotId) -> bool {
-        (self.posts.is_none() && self.player.kind != PlayerKind::Major)
-            || self.player.discovered.contains(p.index())
-    }
-
-    fn tile(&self, p: PlotId) -> Option<Tile> {
-        if !self.revealed(p) && self.state.cities().get(self.origin)?.plot != p {
-            return None;
-        }
-        let b = self.state.board();
-        let memory = self.memory(p);
-        let t = memory.map_or_else(|| b.terrain(p), |m| m.terrain);
-        if t == Terrain::Mountain || self.impassable(p, memory) {
-            return None;
-        }
-        let (station, center, dual) = if let Some(m) = memory {
-            let d = m
-                .district_kind
-                .is_some()
-                .then(|| self.rules.district(m.district_kind));
-            let center = d.is_some_and(|d| d.role == c6_rules::DistrictRole::Center);
-            if center
-                && m.owner()
-                    .is_some_and(|id| self.state.is_at_war(self.player.id, id))
-            {
-                return None;
-            }
-            let station = m.district_city.filter(|_| d.is_some_and(|d| d.free_embark));
-            (
-                station,
-                center,
-                m.navigation & crate::state::RememberedPlot::NAVIGABLE_CENTER != 0
-                    || super::crossing(self.rules, m),
-            )
-        } else {
-            let center = self.state.city_at_plot(p);
-            if center.is_some_and(|(_, c)| self.state.is_at_war(self.player.id, c.owner)) {
-                return None;
-            }
-            let station = center.map(|(id, _)| id).or_else(|| {
-                let district = self.state.districts().get(b.district(p)?)?;
-                self.rules
-                    .district(district.kind)
-                    .free_embark
-                    .then_some(district.city)
-            });
-            (
-                station,
-                center.is_some(),
-                dual_domain(self.rules, self.state, p),
-            )
-        };
-        let domain = if dual {
-            Domain::Both
-        } else if t.is_water() {
-            if !self.water {
-                return None;
-            }
-            Domain::Water
-        } else {
-            Domain::Land
-        };
-        // Trade::Movement checks the stored route even when pillaged.
-        // Transportation efficiency separately excludes disabled tracks.
-        let route = memory.map_or_else(|| b.route_tier(p), |m| m.route_tier());
-        let feature = memory.map_or_else(|| b.feature(p), |m| m.feature);
-        let surcharge = if center || domain == Domain::Both {
-            0
-        } else if route == RouteTier::Railroad {
-            10
-        } else if route != RouteTier::None || t.is_water() {
-            50
-        } else {
-            100 * (1
-                + u32::from(memory.map_or_else(|| b.is_hills(p), |m| m.hills))
-                + b.landmark(p)
-                    .map_or_else(|| feature.movement_surcharge(), |s| u32::from(s.surcharge)))
-        };
-        Some(Tile {
-            domain,
-            station,
-            hazardous: b.feature_danger(p, feature) > 0,
-            cost: 100 + surcharge,
-        })
-    }
-
-    // The district identifies its city, but sight of an outlying Harbor
-    // does not reveal changes to a post at the center. Match old reports
-    // even if the unseen city no longer exists on the physical board.
-    fn refuels(&self, id: CityId) -> bool {
-        if id == self.origin {
-            return true;
-        }
-        let city = self.state.cities().get(id);
-        if let Some(posts) = self.posts
-            && !city.is_some_and(|c| self.player.visible.contains(c.plot.index()))
-        {
-            return self
-                .player
-                .trading_post_reports
-                .iter()
-                .any(|&(city, plot)| {
-                    city == id
-                        && super::remembered_post(self.rules, self.state, self.player, plot)
-                            == Some(id)
-                })
-                || posts.iter().any(|&plot| {
-                    super::remembered_post(self.rules, self.state, self.player, plot) == Some(id)
-                });
-        }
-        city.is_some_and(|c| super::active_post(self.state, c, self.player.id))
-    }
-
-    fn impassable(&self, p: PlotId, memory: Option<crate::state::RememberedPlot>) -> bool {
-        let b = self.state.board();
-        memory.map_or_else(
-            || b.blocked_feature(p),
-            |m| m.feature == c6_rules::Feature::Ice || b.landmark(p).is_some_and(|s| s.impassable),
-        )
-    }
-
-    fn entrance(&self, p: PlotId) -> bool {
-        let b = self.state.board();
-        if let Some(m) = self.memory(p) {
-            return m.improvement.is_some()
-                && self.rules.improvement(m.improvement).tunnel
-                && !m.improvement_pillaged;
-        }
-        b.improvement(p)
-            .is_some_and(|k| self.rules.improvement(k).tunnel)
-            && !b.is_improvement_pillaged(p)
-    }
-
-    fn portal_links(&self) -> Links {
-        let b = self.state.board();
-        let visible = self.posts.map(|_| &self.player.visible);
-        let mut links = Links::default();
-        // A live route may bridge an undiscovered range to a known exit.
-        // A forecast instead needs evidence for the whole connection.
-        let terrain = |p: PlotId| {
-            if visible.is_some() && !self.revealed(p) {
-                return Part::Other;
-            }
-            let memory = self.memory(p);
-            let t = memory.map_or_else(|| b.terrain(p), |m| m.terrain);
-            if t.is_water() {
-                Part::Other
-            } else if t == Terrain::Mountain || self.impassable(p, memory) {
-                Part::Barrier {
-                    mountain: t == Terrain::Mountain,
-                    tunnel: self.entrance(p),
-                }
-            } else {
-                Part::Entrance
-            }
-        };
-        if visible.is_some() {
-            let sources = self
-                .player
-                .discovered
-                .iter_ones()
-                .map(PlotId::from_index)
-                .filter(|&p| self.entrance(p));
-            links.build(self.rules, b, sources, visible, terrain, |p| {
-                self.revealed(p)
-            });
-        } else {
-            let sources = b.mountain_changes().filter_map(|(p, kind, active)| {
-                (active && self.rules.improvement(kind).tunnel && self.entrance(p)).then_some(p)
-            });
-            links.build(self.rules, b, sources, None, terrain, |p| self.revealed(p));
-        }
-        links
-    }
-
-    /// HasNewPath is a fresh movement test in the sender's direction.
-    /// Only after passing that test does FindNewPath prefer the reverse
-    /// edge. A planner may use that edge only when it can inspect it all.
-    pub(super) fn new_route(
-        &mut self,
-        destination: CityId,
-        start: PlotId,
-        goal: PlotId,
-    ) -> Result<(), &'static str> {
-        self.fresh(destination, start, goal)?;
-        if let Some(reverse) = self.state.trade_itinerary(destination, self.origin)
-            && (self.posts.is_none()
-                || reverse
-                    .iter()
-                    .all(|p| self.player.visible.contains(p.index())))
-        {
+        self.fresh(origin, destination, goal)?;
+        if let Some(reverse) = state.trade_itinerary(destination, origin) {
             self.result.clear();
             self.result.extend(reverse.iter().rev().copied());
         }
-        Ok(())
+        Ok(false)
     }
 
+    /// Prefer a known edge in either direction, without testing it.
     pub(super) fn trace(
         &mut self,
+        origin: CityId,
         destination: CityId,
-        start: PlotId,
         goal: PlotId,
     ) -> Result<(), &'static str> {
-        // A physical itinerary may span hidden terrain. Observed offers
-        // and AI path checks always work from the player's own survey.
-        if self.posts.is_none() {
-            if let Some(path) = self.state.trade_itinerary(self.origin, destination) {
-                self.result.clear();
-                self.result.extend_from_slice(path);
-                return Ok(());
-            }
-            if let Some(reverse) = self.state.trade_itinerary(destination, self.origin) {
-                self.result.clear();
-                self.result.extend(reverse.iter().rev().copied());
-                return Ok(());
-            }
+        let state = self.map.state;
+        if let Some(path) = state.trade_itinerary(origin, destination) {
+            self.result.clear();
+            self.result.extend_from_slice(path);
+            return Ok(());
         }
-        self.fresh(destination, start, goal)
+        if let Some(reverse) = state.trade_itinerary(destination, origin) {
+            self.result.clear();
+            self.result.extend(reverse.iter().rev().copied());
+            return Ok(());
+        }
+        self.fresh(origin, destination, goal)
     }
 
     pub(super) fn fresh(
         &mut self,
+        origin: CityId,
         destination: CityId,
-        start: PlotId,
         goal: PlotId,
     ) -> Result<(), &'static str> {
         self.result.clear();
-        if !self.revealed(goal) {
+        if !self.map.revealed(goal) {
             return Err("city is undiscovered");
         }
-        let g = self.state.board().geometry();
-        // XP2 keeps a short land refuel at embark districts, then caps
-        // remaining range on entry to each strictly land tile.
-        let restricted = self.restrict_land && !self.player.cities.contains(&destination);
-        let land = if restricted { 3 } else { LAND_TRADE_RANGE };
-        self.labels.clear();
-        self.labels.resize(g.plot_count(), UNSEEN);
-        self.open.clear();
-        self.labels[start.index()] = Label {
-            cost: 0,
-            remaining: land,
-            parent: PlotId::NONE,
-        };
-        if self.portals.is_none() {
-            self.portals = Some(self.portal_links());
+        let start = self
+            .map
+            .state
+            .cities()
+            .get(origin)
+            .ok_or("unknown origin")?
+            .plot;
+        let restricted = self.restrict_land && !self.map.player.cities.contains(&destination);
+        let flood = &mut self.floods[usize::from(restricted)];
+        if flood.key != Some((origin, restricted)) {
+            flood.begin(&self.map, origin, start, restricted);
         }
-        let portals = self.portals.as_ref().unwrap();
-        // Trade::Movement installs a null heuristic. A portal can make a
-        // geographically longer approach much cheaper than the direct path.
-        self.open.push((0, start));
-        while let Some((_, p)) = self.open.pop() {
-            if p == goal {
-                let mut cursor = goal;
-                while cursor != PlotId::NONE {
-                    self.result.push(cursor);
-                    cursor = self.labels[cursor.index()].parent;
-                }
-                self.result.reverse();
-                return Ok(());
-            }
-            let Some(src) = self.tile(p) else { continue };
-            let prev = self.labels[p.index()];
-            let refill = src.station.is_some_and(|id| self.refuels(id));
-            for n in g
-                .neighbors_raw(p)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-                .chain(portals.exits(p).iter().copied())
-            {
-                let old = self.labels[n.index()].cost;
-                if prev.cost + 100 >= old {
-                    continue;
-                }
-                // XP2 Trade::Movement checks danger on entry, and only when
-                // neither axis coincides with the target city.
-                let Some(dst) = self.tile(n) else { continue };
-                if dst.hazardous {
-                    let to = g.coord(n);
-                    let target = g.coord(goal);
-                    if to.x != target.x && to.y != target.y {
-                        continue;
-                    }
-                }
-                let hard = matches!(
-                    (src.domain, dst.domain),
-                    (Domain::Land, Domain::Water) | (Domain::Water, Domain::Land)
-                );
-                if hard && src.station.is_none() && dst.station.is_none() {
-                    continue;
-                }
-                let amount = if refill {
-                    match dst.domain {
-                        Domain::Land => land,
-                        Domain::Water => self.sea_range,
-                        Domain::Both => land.max(self.sea_range),
-                    }
-                } else if src.station == Some(destination) {
-                    3
-                } else {
-                    0
-                };
-                let range = if amount > 0 {
-                    amount
-                } else if hard || (restricted && dst.domain == Domain::Land) {
-                    prev.remaining.min(1)
-                } else {
-                    prev.remaining
-                };
-                let Some(remaining) = range.checked_sub(1) else {
-                    continue;
-                };
-                let cost = prev.cost + dst.cost + if hard && amount == 0 { 10000 } else { 0 };
-                if cost >= old {
-                    continue;
-                }
-                self.labels[n.index()] = Label {
-                    cost,
-                    remaining,
-                    parent: p,
-                };
-                Self::enqueue(&mut self.open, n, cost, old);
-            }
+        let mut found = flood.reach(&mut self.map, goal, None);
+        let mut source = &*flood;
+        if flood.depends_on(&self.map, destination, goal) {
+            let single = &mut self.single;
+            single.begin(&self.map, origin, start, restricted);
+            found = single.reach(&mut self.map, goal, Some(destination));
+            source = single;
         }
-        Err("no trade path within range")
-    }
-
-    fn enqueue(open: &mut Vec<(u32, PlotId)>, plot: PlotId, cost: u32, old: u32) {
-        if old != u32::MAX {
-            // Non-negative edge costs and a null heuristic guarantee the
-            // cheaper predecessor was visited before this node closed.
-            let index = open
-                .iter()
-                .position(|&(_, p)| p == plot)
-                .expect("improved open plot");
-            open[index].0 = cost;
-            queue::decrease(open, index, cost, |e| e.0);
-        } else {
-            let index = queue::insertion(open, (cost, cost), |&(c, _)| (c, c));
-            open.insert(index, (cost, plot));
+        if !found {
+            return Err("no trade path within range");
         }
+        source.path(goal, &mut self.result);
+        Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "path_tests.rs"]
+mod tests;
