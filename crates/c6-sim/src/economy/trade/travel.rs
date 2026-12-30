@@ -78,10 +78,9 @@ pub(crate) fn connect_capital(world: &mut WorldMut<'_>, actor: PlayerId, city: C
         return;
     };
     let mut search = Search::new(rules, state, actor);
-    if search.trace(city, p.capital, capital.plot).is_ok() {
+    if let Ok(path) = search.trace(city, p.capital, capital.plot) {
         // PlaceRouteForPlayer registers the directed connection even if
         // every road along it is already at the best available tier.
-        let path = search.take_path();
         let capital = p.capital;
         for &plot in &path {
             crate::economy::routes::automatic(world, actor, plot);
@@ -145,8 +144,7 @@ fn resume(world: &mut WorldMut<'_>, id: TradeRouteId) -> Option<()> {
     let end = s.cities().get(r.destination)?.plot;
     s.players().get(r.owner)?;
     let mut search = Search::new(rules, s, r.owner);
-    search.trace(r.origin, r.destination, end).ok()?;
-    let path = search.take_path();
+    let path = search.trace(r.origin, r.destination, end).ok()?;
     let turn = s.turn();
     world.edit_trade_route(id, |r| {
         r.turns_remaining = 0;
@@ -194,7 +192,7 @@ pub(crate) fn refresh_itineraries(world: &mut WorldMut<'_>, actor: PlayerId) {
                     let path = search
                         .fresh(origin, dest, c.plot)
                         .ok()
-                        .map(|_| search.take_path());
+                        .map(|route| route.plots());
                     replacements.push((dest, path));
                 }
             }

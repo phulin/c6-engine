@@ -127,7 +127,7 @@ fn accession(previous: i64) -> (Simulator, CityId) {
             let p = w.player_mut(B).unwrap();
             p.set_current_tech(Some(c6_core::TechKind::Mining));
             p.set_current_civic(Some(CivicKind::CodeOfLaws));
-            drop(p);
+
             for (owner, x) in [(C, 6), (D, 14)] {
                 let other = found(w, owner, x);
                 w.edit_city(other, |c| c.population = 10);

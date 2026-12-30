@@ -211,6 +211,7 @@ impl Trade {
         units: &mut Vec<UnitId>,
         done: &mut Vec<UnitId>,
     ) -> Option<UnitOrder> {
+        let mut search = None;
         while let Some(trader) = units.pop() {
             let Some(origin) = v.idle_trader_origin(trader) else {
                 continue;
@@ -235,7 +236,13 @@ impl Trade {
                     owner,
                     plot,
                 } = q.destination;
-                if v.can_send_trader_to(trader, destination, owner, plot) {
+                if v.can_send_trader_to(
+                    search.get_or_insert_with(|| v.trade_search()),
+                    trader,
+                    destination,
+                    owner,
+                    plot,
+                ) {
                     return Some(UnitOrder::EstablishTradeRoute {
                         trader,
                         destination,

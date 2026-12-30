@@ -55,7 +55,7 @@ fn typed_player_writes_emit_once_per_research_or_policy_batch_and_skip_repeated_
     let mut context = c6_sim::SimRuntime::setup();
     {
         let mut w = s.world_mut(&mut context);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         p.techs.insert(TechKind::Mining.index());
         p.civics.insert(CivicKind::Craftsmanship.index());
         p.revealed_resources.insert(ResourceKind::Oil.index());
@@ -68,7 +68,7 @@ fn typed_player_writes_emit_once_per_research_or_policy_batch_and_skip_repeated_
     }
     {
         let mut w = s.world_mut(&mut context);
-        let mut p = w.player_mut(A).unwrap();
+        let p = w.player_mut(A).unwrap();
         assert!(!p.techs.insert(TechKind::Mining.index()));
         assert!(!p.civics.insert(CivicKind::Craftsmanship.index()));
         assert!(!p.revealed_resources.insert(ResourceKind::Oil.index()));

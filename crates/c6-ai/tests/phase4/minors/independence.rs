@@ -572,7 +572,7 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
         player.era = c6_rules::Era::Modern;
         player.highest_melee_strength = 30;
         player.highest_ranged_strength = 40;
-        drop(player);
+
         w.congress_mut()
             .resolutions
             .push(c6_sim::state::congress::Resolution {

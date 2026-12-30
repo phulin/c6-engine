@@ -211,16 +211,6 @@ pub fn legal_destinations(
         .collect()
 }
 
-pub fn can_establish_route(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    trader: UnitId,
-    destination: CityId,
-) -> Result<CityId, &'static str> {
-    prepare_route(rules, state, actor, trader, destination).map(|r| r.origin)
-}
-
 pub fn prepare_route(
     rules: &CompiledRules,
     state: &GameState,
@@ -230,8 +220,7 @@ pub fn prepare_route(
 ) -> Result<TradeRoute, &'static str> {
     let origin = origin(rules, state, actor, trader)?;
     let mut search = Search::new(rules, state, actor);
-    search.find(origin, destination)?;
-    let path = search.take_path();
+    let path = search.find(origin, destination)?.plots();
     let turns = travel::duration(state.game_speed(), state.world_era(), path.len() as u32 - 1);
     Ok(TradeRoute {
         owner: actor,

@@ -110,8 +110,8 @@ fn resumed_searches_match_independent_ones_in_any_order() {
                 let (origin, dest) = (cities[from], cities[to]);
                 let start = s.cities().get(origin).unwrap().plot;
                 let goal = s.cities().get(dest).unwrap().plot;
-                let result = all.fresh(origin, dest, goal);
-                let path = all.take_path();
+                let result = all.fresh(origin, dest, goal).map(|route| route.plots());
+                let path = result.as_deref().unwrap_or_default();
                 if !all.map.revealed(goal) {
                     assert!(result.is_err());
                     continue;
@@ -123,7 +123,7 @@ fn resumed_searches_match_independent_ones_in_any_order() {
                 let reached = alone.reach(&mut map, goal, Some(dest));
                 let mut expected = Vec::new();
                 if reached {
-                    alone.path(goal, &mut expected);
+                    expected = alone.path(goal);
                     found += 1;
                 } else {
                     lost += 1;

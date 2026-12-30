@@ -119,7 +119,7 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
             trade::route_yields(r, sim.state(), home, dest)
         );
         assert_eq!(offer.dispatched.gold, 300);
-        assert!(v.can_send_trader_to(second, dest, a, center));
+        assert!(v.can_send_trader_to(&mut v.trade_search(), second, dest, a, center));
         let saved = bincode::serialize(&market).unwrap();
         send(&mut sim, b, second, dest);
         let sim = reload(sim.state());

@@ -263,7 +263,7 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
         // Leave the upgrade account funded after Economic handles
         // the opening city building request.
         p.set_gold(100_000);
-        drop(p);
+
         s.npc_ai.seat_mut(actor).operations = vec![
             Garrison {
                 home_plot: home,

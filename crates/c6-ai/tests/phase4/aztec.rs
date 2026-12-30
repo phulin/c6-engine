@@ -307,7 +307,7 @@ fn luxury_copies_count_once_for_attacks_and_reach_two_additional_cities() {
         }
         let p = w.player_mut(A).unwrap();
         p.free_luxuries = vec![(ResourceKind::Silk, 2), (ResourceKind::Wine, 1)];
-        drop(p);
+
         economy::reconcile_luxury_amenities(w);
         w.set_war(A, B, true);
         (spawn(w, A, eagle(), 7), spawn(w, B, UnitKind::Warrior, 8))

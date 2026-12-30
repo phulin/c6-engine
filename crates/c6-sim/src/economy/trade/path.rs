@@ -185,7 +185,7 @@ impl Map<'_> {
 /// Later destinations resume where the previous one stopped. Two rules do
 /// name the destination, and any plot where they could apply is noted.
 #[derive(Default)]
-struct Flood {
+pub(super) struct Flood {
     key: Option<(CityId, bool)>,
     start: PlotId,
     land: u32,
@@ -339,13 +339,15 @@ impl Flood {
         map.portals = Some(portals);
     }
 
-    fn path(&self, goal: PlotId, path: &mut Vec<PlotId>) {
+    fn path(&self, goal: PlotId) -> Vec<PlotId> {
+        let mut path = Vec::new();
         let mut cursor = goal;
         while cursor != PlotId::NONE {
             path.push(cursor);
             cursor = self.labels[cursor.index()].parent;
         }
         path.reverse();
+        path
     }
 }
 
@@ -365,6 +367,24 @@ fn enqueue(open: &mut Vec<(u32, PlotId)>, plot: PlotId, cost: u32, old: u32) {
     }
 }
 
+/// Eligibility only needs existence. Defer walking the flood or copying an
+/// itinerary until someone needs the actual plots.
+pub(super) enum Itinerary<'a> {
+    Forward(&'a [PlotId]),
+    Reverse(&'a [PlotId]),
+    Fresh(&'a Flood, PlotId),
+}
+
+impl Itinerary<'_> {
+    pub(super) fn plots(self) -> Vec<PlotId> {
+        match self {
+            Self::Forward(path) => path.to_vec(),
+            Self::Reverse(path) => path.iter().rev().copied().collect(),
+            Self::Fresh(flood, goal) => flood.path(goal),
+        }
+    }
+}
+
 /// All trade paths of one player in one state. Reuse it across cities:
 /// the terrain is shared, and so are searches from the same origin.
 pub struct Search<'a> {
@@ -373,7 +393,6 @@ pub struct Search<'a> {
     /// Domestic and other destinations, which may differ in land range.
     floods: [Flood; 2],
     single: Flood,
-    result: Vec<PlotId>,
 }
 
 impl<'a> Search<'a> {
@@ -405,7 +424,6 @@ impl<'a> Search<'a> {
             restrict_land,
             floods: Default::default(),
             single: Flood::default(),
-            result: Vec::new(),
         }
     }
 
@@ -418,10 +436,6 @@ impl<'a> Search<'a> {
     pub(super) fn player(&self) -> &'a Player {
         self.map.player
     }
-    pub(super) fn take_path(&mut self) -> Vec<PlotId> {
-        std::mem::take(&mut self.result)
-    }
-
     /// Fresh movement test, independent of active itineraries, capacity,
     /// contact and Congress. Enemy centers still block physical movement.
     pub fn connected(&mut self, origin: CityId, destination: CityId) -> bool {
@@ -434,8 +448,17 @@ impl<'a> Search<'a> {
                 .is_some_and(|c| self.fresh(origin, destination, c.plot).is_ok())
     }
 
+    pub fn can_establish(&mut self, trader: c6_core::UnitId, destination: CityId) -> bool {
+        super::origin(self.map.rules, self.map.state, self.map.player.id, trader)
+            .is_ok_and(|origin| self.find(origin, destination).is_ok())
+    }
+
     /// CanStartRoute, apart from the trader and capacity.
-    pub(super) fn find(&mut self, origin: CityId, destination: CityId) -> Result<(), &'static str> {
+    pub(super) fn find(
+        &mut self,
+        origin: CityId,
+        destination: CityId,
+    ) -> Result<Itinerary<'_>, &'static str> {
         if origin == destination {
             return Err("cannot trade with the same city");
         }
@@ -476,7 +499,7 @@ impl<'a> Search<'a> {
         {
             return Err("trade route already active");
         }
-        self.route(origin, destination, dest.plot).map(|_| ())
+        self.route(origin, destination, dest.plot)
     }
 
     /// IsRouteAllowed is followed by HasAnyPath, which checks a *forward*
@@ -488,40 +511,32 @@ impl<'a> Search<'a> {
         origin: CityId,
         destination: CityId,
         goal: PlotId,
-    ) -> Result<bool, &'static str> {
+    ) -> Result<Itinerary<'_>, &'static str> {
         let state = self.map.state;
         if let Some(path) = state.trade_itinerary(origin, destination) {
-            self.result.clear();
-            self.result.extend_from_slice(path);
-            return Ok(true);
+            return Ok(Itinerary::Forward(path));
         }
-        self.fresh(origin, destination, goal)?;
-        if let Some(reverse) = state.trade_itinerary(destination, origin) {
-            self.result.clear();
-            self.result.extend(reverse.iter().rev().copied());
-        }
-        Ok(false)
+        let fresh = self.fresh(origin, destination, goal)?;
+        Ok(state
+            .trade_itinerary(destination, origin)
+            .map_or(fresh, Itinerary::Reverse))
     }
 
-    /// Prefer a known edge in either direction, without testing it.
+    /// Refresh and settlement accept either stored direction without retesting.
     pub(super) fn trace(
         &mut self,
         origin: CityId,
         destination: CityId,
         goal: PlotId,
-    ) -> Result<(), &'static str> {
+    ) -> Result<Vec<PlotId>, &'static str> {
         let state = self.map.state;
         if let Some(path) = state.trade_itinerary(origin, destination) {
-            self.result.clear();
-            self.result.extend_from_slice(path);
-            return Ok(());
+            return Ok(path.to_vec());
         }
-        if let Some(reverse) = state.trade_itinerary(destination, origin) {
-            self.result.clear();
-            self.result.extend(reverse.iter().rev().copied());
-            return Ok(());
+        if let Some(path) = state.trade_itinerary(destination, origin) {
+            return Ok(Itinerary::Reverse(path).plots());
         }
-        self.fresh(origin, destination, goal)
+        self.fresh(origin, destination, goal).map(Itinerary::plots)
     }
 
     pub(super) fn fresh(
@@ -529,8 +544,7 @@ impl<'a> Search<'a> {
         origin: CityId,
         destination: CityId,
         goal: PlotId,
-    ) -> Result<(), &'static str> {
-        self.result.clear();
+    ) -> Result<Itinerary<'_>, &'static str> {
         if !self.map.revealed(goal) {
             return Err("city is undiscovered");
         }
@@ -557,8 +571,7 @@ impl<'a> Search<'a> {
         if !found {
             return Err("no trade path within range");
         }
-        source.path(goal, &mut self.result);
-        Ok(())
+        Ok(Itinerary::Fresh(source, goal))
     }
 }
 

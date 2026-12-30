@@ -24,8 +24,10 @@ pub fn route_yields(
         path
     } else {
         let mut search = Search::new(rules, state, orig.owner);
-        if origin != destination && search.trace(origin, destination, dest.plot).is_ok() {
-            return origin_yields(rules, state, orig, dest, &search.take_path()).hundredths();
+        if origin != destination
+            && let Ok(path) = search.trace(origin, destination, dest.plot)
+        {
+            return origin_yields(rules, state, orig, dest, &path).hundredths();
         }
         &[]
     };

@@ -292,7 +292,7 @@ fn future_repeats_and_history_add_to_prior_era_points_once() {
     let p = w.player_mut(B).unwrap();
     p.set_techs(techs);
     p.set_civics(civics);
-    drop(p);
+
     let base = lifecycle::live_score(r, w.state(), B);
     let first = ages::Moment::First(MomentKey::FirstShip);
     ages::record(&mut w, B, first);

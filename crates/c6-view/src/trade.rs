@@ -115,6 +115,7 @@ impl<'a> PlayerView<'a> {
     /// must be current, and MakeTradeRoute's live CanStartRoute must pass.
     pub fn can_send_trader_to(
         &self,
+        search: &mut trade::Search<'_>,
         trader: UnitId,
         destination: CityId,
         owner: PlayerId,
@@ -126,14 +127,7 @@ impl<'a> PlayerView<'a> {
                 && self.remembered_plot(plot).is_some_and(|m| {
                     m.owner() == Some(owner) && m.district_city == Some(destination)
                 })
-        }) && trade::can_establish_route(
-            self.rules(),
-            self.world.state(),
-            self.actor,
-            trader,
-            destination,
-        )
-        .is_ok()
+        }) && search.can_establish(trader, destination)
     }
 }
 

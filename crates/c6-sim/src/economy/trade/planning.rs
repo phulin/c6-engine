@@ -118,10 +118,11 @@ impl ForeignMarket {
         {
             return None;
         }
-        let established = search
+        let route = search
             .route(self.origin, self.destination, self.plot)
             .ok()?;
-        let path = search.take_path();
+        let established = matches!(route, path::Itinerary::Forward(_));
+        let path = route.plots();
         let connected_by_road = !international
             && established
             && path

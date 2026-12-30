@@ -799,7 +799,7 @@ fn new_research_triggers_upgrade_tree_after_normal_military_opportunity() {
         let p = w.player_mut(C).unwrap();
         p.techs.insert(TechKind::Archery.index());
         p.set_gold(gold);
-        drop(p);
+
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         let order = next(&sim, &mut driver);
         assert!(matches!(
