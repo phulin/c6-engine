@@ -174,9 +174,9 @@ Use `sim.world()` for a read-only view of state, rules and indexes from the same
 
 Each simulator owns its `SimRuntime`, including occupancy and sight indexes, navigation caches and reusable search buffers. Simulators borrow the immutable rules compiled once per content selection. Forks also share the terrain cache until a terrain edit. The saved `GameState` includes the content selection and the current turn phase. Restoring a snapshot rebuilds indexes without repeating initialization or arrivals.
 
-Use `sim.execute(...)` for a complete command. After the individual mutations, the simulator settles command-wide effects such as resource distribution, diplomacy and victory. Read the resulting state directly. Normal execution skips notices. Use `sim.execute_with_notices(actor, command)` to collect the issuer’s notices. Replay tools can use `sim.trace_decision(actor, decision)` to execute a command and inspect unfiltered outcomes. Keep that diagnostic output private.
+Use `sim.execute(...)` for a complete command. After the individual mutations, the simulator settles command-wide effects such as resource distribution, diplomacy and victory. Read the resulting state directly. Use `PlayerView::knowledge()` for facts learned through diplomatic access, wonder completion or discovery of a disaster site. Unknown identities and locations stay redacted when the player later gains sight or meets another leader. Replay tools can use `sim.trace_decision(actor, decision)` to execute a command and inspect unfiltered outcomes. Keep that diagnostic output private.
 
-`WorldMut::player_mut` returns `Option<&mut Player>`. Put local changes on `Player` and use `WorldMut` when an edit also changes another store, invalidates derived data or generates a notice.
+`WorldMut::player_mut` returns `Option<&mut Player>`. Put local changes on `Player` and use `WorldMut` when an edit also changes another store, invalidates derived data or changes another player’s knowledge.
 
 A barbarian turn can pause at a research grant before unit refresh and camp recruitment. Resolve it with `ChooseTech` or `QueueTech` before issuing unit orders. An empty exclusive technology path skips selection. Ending the turn also completes the pending activation.
 
