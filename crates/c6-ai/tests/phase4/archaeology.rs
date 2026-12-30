@@ -9,7 +9,8 @@ use c6_sim::state::{
 use c6_sim::{CityOrder, CultureOrder, DiplomacyOrder, MovementOrder};
 
 fn purchase(city: CityId) -> Command {
-    Command::City(CityOrder::PurchaseGold {
+    Command::City(CityOrder::Purchase {
+        currency: c6_sim::economy::Currency::Gold,
         city,
         item: ProductionItem::Unit(stock_rules().archaeology.unwrap().archaeologist),
     })

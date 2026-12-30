@@ -6,13 +6,24 @@ use c6_rules::{GovernorKind, GovernorPromotion, UnitClass};
 use c6_sim::combat::occupation::Action as Occupation;
 
 fn purchase(city: CityId, unit: UnitKind) -> Command {
-    Command::City(CityOrder::PurchaseFaith { city, unit })
+    Command::City(CityOrder::Purchase {
+        currency: c6_sim::economy::Currency::Faith,
+        city,
+        item: c6_sim::state::ProductionItem::Unit(unit),
+    })
 }
 
 fn quote(sim: &Simulator, city: CityId, kind: UnitKind) -> Option<economy::ReligiousPurchase> {
     let v = PlayerView::from_simulator(sim, A).unwrap();
     let q = v.religious_purchase(city, kind);
-    assert_eq!(q.map(|q| q.faith_hundredths), v.faith_unit_cost(city, kind));
+    assert_eq!(
+        q.map(|q| q.faith_hundredths),
+        v.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Unit(kind),
+            c6_sim::economy::Currency::Faith
+        )
+    );
     let valid = sim.validate(A, &purchase(city, kind));
     assert_eq!(
         valid.is_ok(),

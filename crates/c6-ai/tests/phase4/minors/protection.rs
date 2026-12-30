@@ -350,7 +350,7 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
     let (mut next, cmds) = replay(save, C);
     assert!(matches!(
         cmds[0],
-        Command::City(CityOrder::SetProduction { .. })
+        Command::City(CityOrder::Produce { append: false, .. })
     ));
     assert_eq!(
         cmds[1],

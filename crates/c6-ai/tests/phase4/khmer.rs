@@ -269,9 +269,10 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
     .unwrap();
     sim.execute(
         A,
-        Command::City(CityOrder::PurchaseFaith {
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Faith,
             city,
-            unit: UnitKind::Apostle,
+            item: c6_sim::state::ProductionItem::Unit(UnitKind::Apostle),
         }),
     )
     .unwrap();
@@ -322,7 +323,11 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
     });
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction { city: home, item }),
+        Command::City(CityOrder::Produce {
+            append: false,
+            city: home,
+            item,
+        }),
     )
     .unwrap();
     let housing = |s: &GameState, id| economy::city_housing(r, s, id);

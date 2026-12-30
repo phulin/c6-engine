@@ -283,8 +283,15 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
             p.set_culture_overflow_precise(3 * TICK);
         });
     let item = ProductionItem::Project(ProjectKind::MoonLanding);
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let rate =
         economy::treasury::income_with_production(r, sim.state(), A, |_, _, _, _| {}).science;
     let report = sim

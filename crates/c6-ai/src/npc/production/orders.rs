@@ -180,7 +180,7 @@ impl Contracts {
         }
         let emergency = match goal.item {
             ProductionItem::Building(k) => {
-                let price = v.gold_purchase_cost(city, goal.item)?;
+                let price = v.purchase_cost(city, goal.item, c6_sim::economy::Currency::Gold)?;
                 if i64::from(buildings.score(k)?) < price * 256 / 800 {
                     return None;
                 }

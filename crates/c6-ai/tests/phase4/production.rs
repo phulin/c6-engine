@@ -12,8 +12,15 @@ fn setup(configure: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityI
     })
 }
 fn set(sim: &mut Simulator, city: CityId, item: ProductionItem) {
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
 }
 fn credit(sim: &mut Simulator, city: CityId, amount: i32) -> Option<ProductionItem> {
     let mut state = sim.snapshot();
@@ -85,8 +92,15 @@ fn repeated_units_share_one_progress_account_across_reorder_cancel_and_finish() 
     set(&mut sim, city, item);
     credit(&mut sim, city, 1500);
     for _ in 0..2 {
-        sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::Produce {
+                append: true,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
     }
     sim.execute(
         A,
@@ -116,8 +130,15 @@ fn repeated_builders_use_the_live_price_when_the_first_copy_finishes() {
     let (mut sim, city) = setup(|_, _| {});
     let item = Train(UnitKind::Builder);
     set(&mut sim, city, item);
-    sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: true,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let first = r.unit(UnitKind::Builder).cost * 100;
     let extra = r.unit(UnitKind::Builder).cost_progression * 100;
     assert!(extra > 0);

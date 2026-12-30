@@ -97,8 +97,15 @@ fn eiffel_finishing_mausoleum_receives_a_bonus_only_if_not_already_expended() {
             kind: mausoleum(),
             plot: plot(3),
         };
-        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
         sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
             .unwrap();
         assert_eq!(sim.state().wonder_city(mausoleum()), Some(city));
@@ -173,8 +180,15 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
         let mut sim = Simulator::from_snapshot(s);
         actions::activate(&mut sim, unit);
         let item = ProductionItem::Project(c6_core::ProjectKind::EarthSatellite);
-        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
         let mut s = sim.snapshot();
         economy::credit_production(
             &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),

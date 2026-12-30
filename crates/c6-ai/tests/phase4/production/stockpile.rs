@@ -47,8 +47,16 @@ fn holding_iron_blocks_training_purchase_upgrade_and_trade_until_cancelled() {
     assert_eq!(balance(&sim, ResourceKind::Iron), (20, 0));
     let before = sim.snapshot();
     for cmd in [
-        Command::City(CityOrder::SetProduction { city: other, item }),
-        Command::City(CityOrder::PurchaseGold { city, item }),
+        Command::City(CityOrder::Produce {
+            append: false,
+            city: other,
+            item,
+        }),
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Gold,
+            city,
+            item,
+        }),
         offer.clone(),
     ] {
         assert!(sim.execute(A, cmd).is_err());
@@ -65,7 +73,11 @@ fn holding_iron_blocks_training_purchase_upgrade_and_trade_until_cancelled() {
     sim.execute(A, offer).unwrap();
     sim.execute(
         A,
-        Command::City(CityOrder::PurchaseGold { city: other, item }),
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Gold,
+            city: other,
+            item,
+        }),
     )
     .unwrap();
     assert_eq!(balance(&sim, ResourceKind::Iron), (0, 0));
@@ -76,11 +88,19 @@ fn pending_training_neither_holds_iron_nor_steals_it_on_promotion() {
     let (mut sim, (city, other, _)) = iron(20);
     let item = Train(UnitKind::Swordsman);
     set(&mut sim, city, Building(BuildingKind::Monument));
-    sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
-        .unwrap();
     sim.execute(
         A,
-        Command::City(CityOrder::QueueProduction {
+        Command::City(CityOrder::Produce {
+            append: true,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: true,
             city,
             item: Train(UnitKind::Builder),
         }),
@@ -121,8 +141,15 @@ fn zero_credit_charges_again_until_invested_then_resumption_is_free() {
         assert_eq!(work(&sim, city), (1, 0));
         if remaining == 0 {
             assert!(
-                sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
-                    .is_err()
+                sim.execute(
+                    A,
+                    Command::City(CityOrder::Purchase {
+                        currency: c6_sim::economy::Currency::Gold,
+                        city,
+                        item
+                    })
+                )
+                .is_err()
             );
         }
         assert_eq!(
@@ -230,8 +257,15 @@ fn only_one_city_can_launch_the_satellite_but_ground_stations_can_run_in_paralle
     let item = Project(ProjectKind::EarthSatellite);
     set(&mut sim, a, item);
     assert!(
-        sim.execute(A, Command::City(CityOrder::SetProduction { city: b, item }))
-            .is_err()
+        sim.execute(
+            A,
+            Command::City(CityOrder::Produce {
+                append: false,
+                city: b,
+                item
+            })
+        )
+        .is_err()
     );
     set(&mut sim, a, Building(BuildingKind::Monument));
     set(&mut sim, b, item);
@@ -258,12 +292,20 @@ fn laser_uses_aluminum_on_start_and_rechecks_only_after_interruption() {
     );
     assert!(
         interrupted
-            .execute(A, Command::City(CityOrder::SetProduction { city, item }))
+            .execute(
+                A,
+                Command::City(CityOrder::Produce {
+                    append: false,
+                    city,
+                    item
+                })
+            )
             .is_err()
     );
     sim.execute(
         A,
-        Command::City(CityOrder::QueueProduction {
+        Command::City(CityOrder::Produce {
+            append: true,
             city,
             item: Train(UnitKind::Builder),
         }),
@@ -455,8 +497,16 @@ fn keshig_requires_mongolian_unlock_stirrups_and_ten_horses_then_reserves_at_the
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(v.producible_items(city).contains(&item), legal);
-        assert_eq!(v.gold_purchase_cost(city, item).is_some(), legal);
-        let cmd = Command::City(CityOrder::SetProduction { city, item });
+        assert_eq!(
+            v.purchase_cost(city, item, c6_sim::economy::Currency::Gold)
+                .is_some(),
+            legal
+        );
+        let cmd = Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        });
         assert_eq!(sim.execute(A, cmd).is_ok(), legal);
         if legal {
             assert_eq!(balance(&sim, ResourceKind::Horses), (10, 0));

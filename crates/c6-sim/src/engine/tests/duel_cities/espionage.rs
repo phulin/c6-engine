@@ -128,7 +128,8 @@ fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
         .civics
         .insert(c6_core::CivicKind::DiplomaticService.index());
     let train = |city| {
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: ProductionItem::Unit(UnitKind::Spy),
         })
@@ -410,7 +411,8 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
     let project = ProductionItem::Project(c6_core::ProjectKind::EarthSatellite);
     sim.execute(
         CHINA,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: project,
         }),
@@ -707,7 +709,8 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
     .unwrap();
     sim.execute(
         ROME,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: ProductionItem::Unit(UnitKind::Warrior),
         }),

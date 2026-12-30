@@ -178,8 +178,10 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
             assert_eq!(npc.state(), replay.npc_driver.state());
             if let Command::Unit(UnitOrder::UpgradeUnit { unit }) = cmd {
                 assert!(
-                    log.iter()
-                        .any(|c| matches!(c, Command::City(CityOrder::SetProduction { .. }))),
+                    log.iter().any(|c| matches!(
+                        c,
+                        Command::City(CityOrder::Produce { append: false, .. })
+                    )),
                     "{log:?}"
                 );
                 let assault = force(&npc, actor).unwrap();

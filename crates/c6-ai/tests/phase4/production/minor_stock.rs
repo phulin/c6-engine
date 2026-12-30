@@ -34,10 +34,20 @@ fn initial_settler_can_found_but_civilization_level_blocks_production_and_purcha
     let item = Train(UnitKind::Settler);
     assert!(!v.trainable_unit_type(UnitKind::Settler));
     assert!(!v.iter_city_construction(city).any(|x| x == item));
-    assert_eq!(v.gold_purchase_cost(city, item), None);
+    assert_eq!(
+        v.purchase_cost(city, item, c6_sim::economy::Currency::Gold),
+        None
+    );
     assert!(
-        sim.validate(A, &Command::City(CityOrder::PurchaseGold { city, item }))
-            .is_err()
+        sim.validate(
+            A,
+            &Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Gold,
+                city,
+                item
+            })
+        )
+        .is_err()
     );
     let mut p = v.player().clone();
     for kind in [
@@ -67,8 +77,15 @@ fn short_front_drops_and_tries_next_even_though_training_is_offered() {
     assert!(sim.state().cities().get(city).unwrap().queue.is_empty());
     set(&mut sim, city, Train(UnitKind::Warrior));
     for item in [sword, Train(UnitKind::Slinger)] {
-        sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::Produce {
+                append: true,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
     }
     sim.execute(
         A,
@@ -88,7 +105,11 @@ fn short_front_drops_and_tries_next_even_though_training_is_offered() {
     check(sim.state(), 19, 19);
     sim.execute(
         A,
-        Command::City(CityOrder::PurchaseGold { city, item: sword }),
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Gold,
+            city,
+            item: sword,
+        }),
     )
     .unwrap();
     check(sim.state(), 0, 0);
@@ -102,7 +123,8 @@ fn minor_holds_survive_cancellation_restore_first_credit_completion_and_transfer
     check(sim.state(), 40, 20);
     sim.execute(
         A,
-        Command::City(CityOrder::QueueProduction {
+        Command::City(CityOrder::Produce {
+            append: true,
             city,
             item: Train(UnitKind::Slinger),
         }),
@@ -149,13 +171,19 @@ fn purchase_charges_owned_stock_and_cannot_use_an_alternate_spawn_plot() {
     let (mut sim, city) = minor(20);
     let item = Train(UnitKind::Swordsman);
     set(&mut sim, city, item);
-    let cmd = Command::City(CityOrder::PurchaseGold { city, item });
+    let cmd = Command::City(CityOrder::Purchase {
+        currency: c6_sim::economy::Currency::Gold,
+        city,
+        item,
+    });
     sim.execute(A, cmd.clone()).unwrap();
     check(sim.state(), 0, -20);
     assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .gold_purchase_cost(city, item),
+        PlayerView::from_simulator(&sim, A).unwrap().purchase_cost(
+            city,
+            item,
+            c6_sim::economy::Currency::Gold
+        ),
         None
     );
     assert!(sim.execute(A, cmd).is_err());

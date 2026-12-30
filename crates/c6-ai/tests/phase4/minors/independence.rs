@@ -259,7 +259,8 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
         match step {
             0 => assert_eq!(
                 cmd,
-                Command::City(CityOrder::SetProduction {
+                Command::City(CityOrder::Produce {
+                    append: false,
                     city: home,
                     item: c6_sim::state::ProductionItem::Building(BuildingKind::AncientWalls)
                 })
@@ -284,7 +285,7 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
         ) {
             mobilized = true;
         }
-        if matches!(cmd,Command::City(CityOrder::SetProduction{item:c6_sim::state::ProductionItem::Building(k),..}) if k==BuildingKind::AncientWalls)
+        if matches!(cmd,Command::City(CityOrder::Produce {append:false,item:c6_sim::state::ProductionItem::Building(k),..}) if k==BuildingKind::AncientWalls)
         {
             walls = true;
         }
@@ -614,7 +615,11 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
     for _ in 0..18 {
         let decision = ai.decide(&sim);
         match *decision.command() {
-            Command::City(CityOrder::SetProduction { city, item }) => {
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }) => {
                 builds.push((city, item, research));
             }
             Command::Progression(_) => research = true,

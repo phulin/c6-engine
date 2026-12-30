@@ -8,8 +8,15 @@ fn qin(w: &mut WorldMut<'_>) {
     w.player_mut(A).unwrap().leader = Some(Leader::QinShiHuang);
 }
 fn start(sim: &mut Simulator, city: CityId, item: Item) {
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
 }
 fn edit(sim: &Simulator, change: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut state = sim.snapshot();

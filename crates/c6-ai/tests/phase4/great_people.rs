@@ -454,7 +454,8 @@ fn unresolved_off_turn_claim_lapses_to_recruitment_at_the_next_round() {
         Command::Progression(ProgressionOrder::ChooseCivic {
             civic: c6_core::CivicKind::CodeOfLaws,
         }),
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: ProductionItem::Unit(UnitKind::Warrior),
         }),

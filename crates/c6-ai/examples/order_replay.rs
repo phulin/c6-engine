@@ -236,7 +236,11 @@ fn command(sim: &Simulator, units: &Roster, o: &Order) -> Result<Command, String
                     &o.name,
                 )?))
             };
-            Ok(Command::City(CityOrder::SetProduction { city, item }))
+            Ok(Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }))
         }
         "research" => Ok(Command::Progression(ProgressionOrder::ChooseTech {
             tech: TechKind::new(named(r.techs.iter().map(|d| &d.key), "TECH_", &o.name)?),
@@ -524,7 +528,8 @@ mod tests {
             let city = p.cities[0];
             sim.execute(
                 actor,
-                Command::City(CityOrder::SetProduction {
+                Command::City(CityOrder::Produce {
+                    append: false,
                     city,
                     item: ProductionItem::Unit(production),
                 }),

@@ -136,7 +136,11 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
     let item = ProductionItem::Project(unlock.kind);
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction { city: home, item }),
+        Command::City(CityOrder::Produce {
+            append: false,
+            city: home,
+            item,
+        }),
     )
     .unwrap();
     let mut state = sim.snapshot();

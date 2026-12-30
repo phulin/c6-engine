@@ -43,7 +43,8 @@ fn opening_orders(sim: &mut Simulator) {
     {
         issue(
             sim,
-            Command::City(CityOrder::SetProduction {
+            Command::City(CityOrder::Produce {
+                append: false,
                 city,
                 item: ProductionItem::Unit(UnitKind::Scout),
             }),

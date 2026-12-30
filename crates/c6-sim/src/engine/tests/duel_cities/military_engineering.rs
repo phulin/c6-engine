@@ -89,7 +89,11 @@ fn stage_in(outpost: bool) -> Fixture {
     )
 }
 fn order(city: CityId, item: ProductionItem) -> Command {
-    Command::City(CityOrder::SetProduction { city, item })
+    Command::City(CityOrder::Produce {
+        append: false,
+        city,
+        item,
+    })
 }
 fn charge(unit: UnitId) -> Command {
     Command::Unit(UnitOrder::DistrictProduction { unit })
@@ -123,7 +127,11 @@ fn charges_follow_the_shared_dam_account_across_reorder_cancel_and_completion() 
     );
     sim.execute(
         ROME,
-        Command::City(CityOrder::QueueProduction { city, item: b }),
+        Command::City(CityOrder::Produce {
+            append: true,
+            city,
+            item: b,
+        }),
     )
     .unwrap();
     assert!(sim.validate(ROME, &charge(two)).is_err());
@@ -357,7 +365,11 @@ fn submerging_a_paused_site_clears_the_next_unfinished_site_and_its_orders() {
     let backup = ProductionItem::Unit(UnitKind::Scout);
     sim.execute(
         ROME,
-        Command::City(CityOrder::QueueProduction { city, item: backup }),
+        Command::City(CityOrder::Produce {
+            append: true,
+            city,
+            item: backup,
+        }),
     )
     .unwrap();
     let mut w = sim.world_mut();

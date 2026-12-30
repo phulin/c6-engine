@@ -67,7 +67,13 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
     assert!(sim.state().cities().get(city).unwrap().queue.is_empty());
     pass_to(&mut sim, B);
     assert_eq!(sim.state().flight(patrol).unwrap().base, deck);
-    let repair = |item| Command::City(CityOrder::SetProduction { city, item });
+    let repair = |item| {
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        })
+    };
     let runway = ProductionItem::RepairDistrict(field);
     assert!(sim.validate(B, &repair(runway)).is_err());
     let mut s = sim.snapshot();

@@ -285,7 +285,8 @@ fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
     let mut s = enact(&s, &[(District(DistrictKind::CityCenter), true)]);
     s.execute(
         A,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: monument,
         }),
@@ -613,7 +614,8 @@ fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
         let mut s = enact(&sim, &[(Project(chosen), side)]);
         s.execute(
             A,
-            Command::City(CityOrder::SetProduction {
+            Command::City(CityOrder::Produce {
+                append: false,
                 city,
                 item: ProductionItem::Project(ProjectKind::EarthSatellite),
             }),

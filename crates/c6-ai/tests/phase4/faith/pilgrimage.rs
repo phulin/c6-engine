@@ -98,7 +98,14 @@ fn step(sim: &mut Simulator, unit: UnitId, to: u32) {
 }
 fn buy(sim: &mut Simulator, city: CityId, unit: UnitKind) -> UnitId {
     let actor = sim.state().active_player();
-    issue(sim, Command::City(CityOrder::PurchaseFaith { city, unit }));
+    issue(
+        sim,
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Faith,
+            city,
+            item: c6_sim::state::ProductionItem::Unit(unit),
+        }),
+    );
     let id = *sim
         .state()
         .players()
@@ -250,9 +257,10 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
     assert!(
         sim.validate(
             B,
-            &Command::City(CityOrder::PurchaseFaith {
+            &Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Faith,
                 city: china,
-                unit: inquisitor_kind
+                item: c6_sim::state::ProductionItem::Unit(inquisitor_kind)
             })
         )
         .is_err()

@@ -297,7 +297,11 @@ fn gotm_228_castle_with_inherited_urban_defenses() {
     assert!(c.identity.independent.as_ref().unwrap().walls.is_empty());
     assert_eq!(i32::from(c.outer_max_hp), num(&row["defenses"]) as i32);
     let item = ProductionItem::Building(BuildingKind::MedievalWalls);
-    let order = Command::City(crate::CityOrder::SetProduction { city, item });
+    let order = Command::City(crate::CityOrder::Produce {
+        append: false,
+        city,
+        item,
+    });
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(free, order).unwrap();
     let mut state = sim.snapshot();

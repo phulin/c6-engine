@@ -55,8 +55,15 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
         city
     });
     let before = appeal(r, sim.state(), plot(4));
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     assert_eq!(appeal(r, sim.state(), plot(4)), before);
     assert!(
         !sim.state()

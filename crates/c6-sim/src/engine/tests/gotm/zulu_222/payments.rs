@@ -145,8 +145,15 @@ fn gotm_222_formation_payments() {
             Some(price)
         );
         let mut sim = Simulator::from_snapshot(s);
-        sim.execute(actor, Command::City(CityOrder::PurchaseGold { city, item }))
-            .unwrap();
+        sim.execute(
+            actor,
+            Command::City(CityOrder::Purchase {
+                currency: crate::economy::Currency::Gold,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
         let saved: GameState =
             serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
         let p = saved.players().get(actor).unwrap();

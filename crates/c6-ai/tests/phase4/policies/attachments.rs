@@ -63,7 +63,13 @@ fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal()
             plot: plot(3),
         };
         for item in [site, ProductionItem::Unit(UnitKind::Warrior), site] {
-            let command = || Command::City(CityOrder::SetProduction { city, item });
+            let command = || {
+                Command::City(CityOrder::Produce {
+                    append: false,
+                    city,
+                    item,
+                })
+            };
             sim.execute(A, command()).unwrap();
             replay.execute(A, command()).unwrap();
             assert_eq!(sim.state(), replay.state());

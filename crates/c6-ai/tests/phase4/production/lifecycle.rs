@@ -4,8 +4,15 @@ use c6_rules::{CityState, Leader, ProjectYield};
 use c6_sim::state::ProductionOrder;
 
 fn queue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
-    sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: true,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
 }
 
 fn settle(sim: &Simulator, city: CityId) -> GameState {
@@ -72,8 +79,15 @@ fn buying_a_builder_reprices_training_without_spending_the_investment() {
         set(&mut sim, id, item);
         credit(&mut sim, id, 350);
     }
-    sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Gold,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let def = r.unit(UnitKind::Builder);
     let price = (def.cost + def.cost_progression) * 100;
     for id in [city, other] {
@@ -281,9 +295,10 @@ fn faith_purchase_reprices_waiting_and_suspended_builders_across_cities() {
     queue(&mut sim, city, item);
     sim.execute(
         A,
-        Command::City(CityOrder::PurchaseFaith {
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Faith,
             city,
-            unit: UnitKind::Builder,
+            item: c6_sim::state::ProductionItem::Unit(UnitKind::Builder),
         }),
     )
     .unwrap();

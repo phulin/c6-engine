@@ -22,8 +22,15 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
         kind: DistrictKind::Campus,
         plot: plot(3),
     };
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let district = sim.state().board().district(plot(3)).unwrap();
     assert!(!sim.state().districts().get(district).unwrap().completed);
     assert!(
@@ -36,7 +43,8 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     );
     sim.execute(
         A,
-        Command::City(CityOrder::QueueProduction {
+        Command::City(CityOrder::Produce {
+            append: true,
             city,
             item: Unit(UnitKind::Scout),
         }),
@@ -97,8 +105,15 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     w.move_unit(raider, plot(4));
     w.set_active_player(A);
     let mut sim = Simulator::from_snapshot(state);
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     assert_eq!(economy::credit_production(&mut w, city, 0), Some(item));
@@ -122,7 +137,8 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: RepairDistrict(district),
         }),
@@ -303,7 +319,8 @@ fn funded_dam_ends_the_river_race_while_immediate_creation_leaves_rivals_reserve
     });
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city: one,
             item: site(kind, 3),
         }),
@@ -312,7 +329,8 @@ fn funded_dam_ends_the_river_race_while_immediate_creation_leaves_rivals_reserve
     let backup = ProductionItem::Unit(UnitKind::Warrior);
     sim.execute(
         A,
-        Command::City(CityOrder::QueueProduction {
+        Command::City(CityOrder::Produce {
+            append: true,
             city: one,
             item: backup,
         }),
@@ -337,7 +355,8 @@ fn funded_dam_ends_the_river_race_while_immediate_creation_leaves_rivals_reserve
     let rival_item = site(kind, 18);
     sim.execute(
         B,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city: rival,
             item: rival_item,
         }),
@@ -385,7 +404,8 @@ fn reservation_clears_only_harvestable_resources_and_removable_features() {
     });
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: site(DistrictKind::Campus, 3),
         }),
@@ -414,7 +434,8 @@ fn strategic_reveal_blocks_new_sites_but_preserves_an_existing_one() {
     });
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city: one,
             item: site(DistrictKind::Campus, 3),
         }),

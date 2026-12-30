@@ -74,7 +74,10 @@ fn city_penalty_and_candidate_multipliers_apply_once_without_discounting_gold_pu
     let builder = Train(UnitKind::Builder);
     {
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(v.gold_purchase_cost(city, builder), Some(20000));
+        assert_eq!(
+            v.purchase_cost(city, builder, c6_sim::economy::Currency::Gold),
+            Some(20000)
+        );
         assert_eq!(v.production_cost(city, builder), Some(5000));
         let (_, outputs) = v.research_and_production();
         let forecast = outputs[0];

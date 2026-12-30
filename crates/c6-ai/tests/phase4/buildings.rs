@@ -19,8 +19,15 @@ fn eligible(sim: &Simulator, city: CityId, item: ProductionItem, expected: bool)
         "{item:?}"
     );
     assert_eq!(
-        sim.validate(A, &Command::City(CityOrder::SetProduction { city, item }))
-            .is_ok(),
+        sim.validate(
+            A,
+            &Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item
+            })
+        )
+        .is_ok(),
         expected,
         "{item:?}"
     );
@@ -949,7 +956,8 @@ fn navigation_school_boosts_only_local_naval_production_when_operating() {
         });
         sim.execute(
             A,
-            Command::City(CityOrder::SetProduction {
+            Command::City(CityOrder::Produce {
+                append: false,
                 city,
                 item: Unit(kind),
             }),

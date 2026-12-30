@@ -70,9 +70,20 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
         .find(|u| u.city_state_unlock == Some(CityState::Lahore))
         .unwrap()
         .kind;
-    assert_eq!(view.faith_unit_cost(city, nihang), Some(8000));
     assert_eq!(
-        view.gold_purchase_cost(city, Train(UnitKind::BatteringRam)),
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Unit(nihang),
+            c6_sim::economy::Currency::Faith
+        ),
+        Some(8000)
+    );
+    assert_eq!(
+        view.purchase_cost(
+            city,
+            Train(UnitKind::BatteringRam),
+            c6_sim::economy::Currency::Gold
+        ),
         None
     );
     // Record the progression-scaled faith price before unlocking the gold purchases.
@@ -89,7 +100,14 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
     }
     sim = Simulator::from_snapshot(state);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.faith_unit_cost(city, nihang), Some(8500));
+    assert_eq!(
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Unit(nihang),
+            c6_sim::economy::Currency::Faith
+        ),
+        Some(8500)
+    );
     for (k, percent) in [
         (UnitKind::Warrior, 40),
         (UnitKind::BatteringRam, 40),
@@ -100,7 +118,7 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
         let full = i64::from(r.unit(k).cost) * 4;
         let price = full * percent / 100;
         assert_eq!(
-            view.gold_purchase_cost(city, Train(k)),
+            view.purchase_cost(city, Train(k), c6_sim::economy::Currency::Gold),
             Some((price - price % 5) * 100),
             "price for {}",
             r.unit(k).key
@@ -108,7 +126,8 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
     }
     sim.execute(
         A,
-        Command::City(CityOrder::PurchaseGold {
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Gold,
             city,
             item: Train(UnitKind::Warrior),
         }),
@@ -176,13 +195,24 @@ fn valletta_makes_walls_faith_only_and_uses_replacement_costs() {
             city
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(view.faith_building_cost(city, kind), Some(cost));
+        assert_eq!(
+            view.purchase_cost(
+                city,
+                c6_sim::state::ProductionItem::Building(kind),
+                c6_sim::economy::Currency::Faith
+            ),
+            Some(cost)
+        );
         if key != "granary" {
-            assert_eq!(view.gold_purchase_cost(city, Building(kind)), None);
+            assert_eq!(
+                view.purchase_cost(city, Building(kind), c6_sim::economy::Currency::Gold),
+                None
+            );
         }
-        let cmd = Command::City(CityOrder::PurchaseBuildingFaith {
+        let cmd = Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Faith,
             city,
-            building: kind,
+            item: c6_sim::state::ProductionItem::Building(kind),
         });
         sim.execute(A, cmd.clone()).unwrap();
         assert_eq!(sim.state().players().get(A).unwrap().faith, 0);
@@ -225,10 +255,21 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
     for (b, price) in [(BuildingKind::Barracks, 18_000), (barrier, 16_000)] {
         let mut game = Simulator::from_snapshot(sim.snapshot());
         let view = PlayerView::from_simulator(&game, A).unwrap();
-        assert_eq!(view.faith_building_cost(city, b), Some(price));
+        assert_eq!(
+            view.purchase_cost(
+                city,
+                c6_sim::state::ProductionItem::Building(b),
+                c6_sim::economy::Currency::Faith
+            ),
+            Some(price)
+        );
         game.execute(
             A,
-            Command::City(CityOrder::PurchaseBuildingFaith { city, building: b }),
+            Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Faith,
+                city,
+                item: c6_sim::state::ProductionItem::Building(b),
+            }),
         )
         .unwrap();
         assert_eq!(game.state().players().get(A).unwrap().faith, 20_000 - price);
@@ -245,6 +286,20 @@ fn valletta_unlocks_encampment_buildings_and_uses_base_cost_for_flood_barriers()
     let game = Simulator::from_snapshot(state);
     assert_eq!(game.state().suzerain(C), Some(A));
     let view = PlayerView::from_simulator(&game, A).unwrap();
-    assert_eq!(view.faith_building_cost(city, BuildingKind::Barracks), None);
-    assert_eq!(view.faith_building_cost(city, barrier), None);
+    assert_eq!(
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Building(BuildingKind::Barracks),
+            c6_sim::economy::Currency::Faith
+        ),
+        None
+    );
+    assert_eq!(
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Building(barrier),
+            c6_sim::economy::Currency::Faith
+        ),
+        None
+    );
 }

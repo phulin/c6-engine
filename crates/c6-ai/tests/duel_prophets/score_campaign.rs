@@ -54,7 +54,11 @@ impl Policy for Capital {
                             .find(|x| matches!(x, Unit(k) if v.rules().unit(*k).is_combat()))
                     })
                     .expect("capital needs a legal investment or a defender");
-                Command::City(CityOrder::SetProduction { city, item })
+                Command::City(CityOrder::Produce {
+                    append: false,
+                    city,
+                    item,
+                })
             }
             Some(_) => HeuristicPolicy::new().choose_command(v, rng),
         }

@@ -52,7 +52,8 @@ fn settle(sim: &mut Simulator, actor: PlayerId) {
     .unwrap();
     sim.execute(
         actor,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: ProductionItem::Unit(UnitKind::Warrior),
         }),

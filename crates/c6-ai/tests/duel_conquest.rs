@@ -131,7 +131,11 @@ fn prepare(sim: &mut Simulator, rng: &mut Rng, fortified: bool) {
                             })
                             .unwrap()
                     };
-                    Command::City(CityOrder::SetProduction { city, item })
+                    Command::City(CityOrder::Produce {
+                        append: false,
+                        city,
+                        item,
+                    })
                 }
                 _ => policy.choose_command(&v, rng),
             }
@@ -346,10 +350,17 @@ fn invade(sim: &mut Simulator, target: PlotId, hold_fire: bool) {
     let v = view(sim);
     let city = v.player().capital;
     let item = ProductionItem::Unit(UnitKind::Warrior);
-    if v.gold_purchase_cost(city, item)
+    if v.purchase_cost(city, item, c6_sim::economy::Currency::Gold)
         .is_some_and(|g| v.player().gold >= g)
     {
-        issue(sim, Command::City(CityOrder::PurchaseGold { city, item }));
+        issue(
+            sim,
+            Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Gold,
+                city,
+                item,
+            }),
+        );
     }
     let v = view(sim);
     let mut army = v
@@ -404,7 +415,14 @@ impl Siege {
             if let Some(item) = repair {
                 self.ordered = true;
                 if c.active_order().is_none_or(|o| o.item != item) {
-                    issue(sim, Command::City(CityOrder::SetProduction { city, item }));
+                    issue(
+                        sim,
+                        Command::City(CityOrder::Produce {
+                            append: false,
+                            city,
+                            item,
+                        }),
+                    );
                 }
             }
         }

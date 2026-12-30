@@ -165,7 +165,11 @@ impl Policy for HeuristicPolicy {
                     let unit_count = view.player().units.len();
                     let pick = pick_production(&options, city_count, unit_count, rng);
                     if let Some(item) = pick {
-                        return Command::City(CityOrder::SetProduction { city, item });
+                        return Command::City(CityOrder::Produce {
+                            append: false,
+                            city,
+                            item,
+                        });
                     }
                 }
             }
@@ -233,10 +237,14 @@ impl Policy for HeuristicPolicy {
                 let item = ProductionItem::Unit(warrior);
                 if view.iter_city_construction(cid).any(|i| i == item)
                     && view
-                        .gold_purchase_cost(cid, item)
+                        .purchase_cost(cid, item, c6_sim::economy::Currency::Gold)
                         .is_some_and(|c| view.player().gold >= c)
                 {
-                    return Command::City(CityOrder::PurchaseGold { city: cid, item });
+                    return Command::City(CityOrder::Purchase {
+                        currency: c6_sim::economy::Currency::Gold,
+                        city: cid,
+                        item,
+                    });
                 }
             }
         }

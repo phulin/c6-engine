@@ -7,8 +7,15 @@ use c6_rules::GameSpeed::{Online, Standard};
 use c6_sim::state::ProductionOrder;
 
 fn select(sim: &mut Simulator, city: CityId, item: ProductionItem) {
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
 }
 
 fn credit(sim: &mut Simulator, city: CityId, production: i32) -> Option<ProductionItem> {

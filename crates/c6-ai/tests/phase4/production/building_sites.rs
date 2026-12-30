@@ -135,9 +135,11 @@ fn dutch_harbor_claims_neighboring_land_and_the_barrier_is_faster_but_never_buya
     });
     let item = Building(barrier);
     assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .gold_purchase_cost(city, item),
+        PlayerView::from_simulator(&sim, A).unwrap().purchase_cost(
+            city,
+            item,
+            c6_sim::economy::Currency::Gold
+        ),
         None
     );
     set(&mut sim, city, item);
@@ -187,10 +189,20 @@ fn government_plaza_buildings_are_production_only() {
     let item = Building(hall);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.production_cost(city, item).is_some());
-    assert_eq!(v.gold_purchase_cost(city, item), None);
+    assert_eq!(
+        v.purchase_cost(city, item, c6_sim::economy::Currency::Gold),
+        None
+    );
     assert!(
-        sim.validate(A, &Command::City(CityOrder::PurchaseGold { city, item }))
-            .is_err()
+        sim.validate(
+            A,
+            &Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Gold,
+                city,
+                item
+            })
+        )
+        .is_err()
     );
 }
 
@@ -207,14 +219,25 @@ fn exclusive_building_replaces_placed_work_but_unplaced_tail_waits_for_validatio
         credit(&mut sim, city, 100);
         let item = Building(stable);
         if purchase {
-            sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
-                .unwrap();
+            sim.execute(
+                A,
+                Command::City(CityOrder::Purchase {
+                    currency: c6_sim::economy::Currency::Gold,
+                    city,
+                    item,
+                }),
+            )
+            .unwrap();
         } else {
             set(&mut sim, city, item);
             for next in [Building(BuildingKind::Barracks), Train(UnitKind::Scout)] {
                 sim.execute(
                     A,
-                    Command::City(CityOrder::QueueProduction { city, item: next }),
+                    Command::City(CityOrder::Produce {
+                        append: true,
+                        city,
+                        item: next,
+                    }),
                 )
                 .unwrap();
             }
@@ -386,7 +409,8 @@ fn explicit_neighborhood_host_survives_reordering_but_purchases_use_first_distri
         if buy {
             sim.execute(
                 A,
-                Command::City(CityOrder::PurchaseGold {
+                Command::City(CityOrder::Purchase {
+                    currency: c6_sim::economy::Currency::Gold,
                     city,
                     item: Building(k),
                 }),

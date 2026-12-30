@@ -242,21 +242,54 @@ fn faith_buys_jong_at_inland_harbor_without_niter_but_cannot_buy_the_replaced_fr
         (home, foreign)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.faith_unit_cost(home, jong), Some(60000));
-    assert!(view.faith_unit_cost(home, UnitKind::Galley).is_some());
-    assert!(view.faith_unit_cost(home, UnitKind::Warrior).is_none());
-    assert!(view.faith_unit_cost(home, unit("frigate")).is_none());
+    assert_eq!(
+        view.purchase_cost(
+            home,
+            c6_sim::state::ProductionItem::Unit(jong),
+            c6_sim::economy::Currency::Faith
+        ),
+        Some(60000)
+    );
+    assert!(
+        view.purchase_cost(
+            home,
+            c6_sim::state::ProductionItem::Unit(UnitKind::Galley),
+            c6_sim::economy::Currency::Faith
+        )
+        .is_some()
+    );
+    assert!(
+        view.purchase_cost(
+            home,
+            c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
+            c6_sim::economy::Currency::Faith
+        )
+        .is_none()
+    );
+    assert!(
+        view.purchase_cost(
+            home,
+            c6_sim::state::ProductionItem::Unit(unit("frigate")),
+            c6_sim::economy::Currency::Faith
+        )
+        .is_none()
+    );
     assert!(
         PlayerView::from_simulator(&sim, B)
             .unwrap()
-            .faith_unit_cost(foreign, UnitKind::Galley)
+            .purchase_cost(
+                foreign,
+                c6_sim::state::ProductionItem::Unit(UnitKind::Galley),
+                c6_sim::economy::Currency::Faith
+            )
             .is_none()
     );
     sim.execute(
         A,
-        Command::City(CityOrder::PurchaseFaith {
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Faith,
             city: home,
-            unit: jong,
+            item: c6_sim::state::ProductionItem::Unit(jong),
         }),
     )
     .unwrap();

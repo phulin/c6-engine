@@ -48,9 +48,12 @@ fn buy(
     item: ProductionItem,
     emergency: bool,
 ) -> Option<CityOrder> {
-    let price = v.gold_purchase_cost(city, item)?;
-    (price <= v.player().gold && budget.spend(price, emergency))
-        .then_some(CityOrder::PurchaseGold { city, item })
+    let price = v.purchase_cost(city, item, c6_sim::economy::Currency::Gold)?;
+    (price <= v.player().gold && budget.spend(price, emergency)).then_some(CityOrder::Purchase {
+        currency: c6_sim::economy::Currency::Gold,
+        city,
+        item,
+    })
 }
 
 fn city_order(
@@ -187,7 +190,11 @@ fn city_order(
             }
         }
     }
-    Some(CityOrder::SetProduction { city, item })
+    Some(CityOrder::Produce {
+        append: false,
+        city,
+        item,
+    })
 }
 
 fn contract_wins(score: i32, unit: i32, project: i32) -> bool {

@@ -414,7 +414,8 @@ fn minor_route_replays_real_activations_then_reports_the_post_at_home() {
         let city = capital(sim.state(), owner);
         sim.execute(
             owner,
-            Command::City(CityOrder::SetProduction {
+            Command::City(CityOrder::Produce {
+                append: false,
                 city,
                 item: ProductionItem::Unit(UnitKind::Scout),
             }),

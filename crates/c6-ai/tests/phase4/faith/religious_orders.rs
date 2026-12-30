@@ -292,9 +292,10 @@ fn mont_st_michel_grant_and_proposal_share_history_and_never_refill_a_duplicate(
     let before = sim.state().rng().gameplay.call_count();
     replay(
         &mut sim,
-        Command::City(CityOrder::PurchaseFaith {
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Faith,
             city,
-            unit: UnitKind::Apostle,
+            item: c6_sim::state::ProductionItem::Unit(UnitKind::Apostle),
         }),
     );
     let p = sim.state().players().get(A).unwrap();

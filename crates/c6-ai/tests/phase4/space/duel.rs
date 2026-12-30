@@ -165,7 +165,8 @@ impl Flight {
         panic!("round did not finish");
     }
     fn start(&mut self, k: c6_core::ProjectKind) {
-        self.send(Command::City(CityOrder::SetProduction {
+        self.send(Command::City(CityOrder::Produce {
+            append: false,
             city: self.city,
             item: Project(k),
         }));
@@ -204,7 +205,8 @@ impl Flight {
         self.start(k);
         let builder = UnitKind::Builder;
         for _ in 0..7 {
-            self.send(Command::City(CityOrder::PurchaseGold {
+            self.send(Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Gold,
                 city: self.city,
                 item: ProductionItem::Unit(builder),
             }));
@@ -258,7 +260,8 @@ fn seeded_duel_launches_from_scratch_then_replays_to_science_victory() {
     let can = |s: &Simulator, k| {
         s.validate(
             A,
-            &Command::City(CityOrder::SetProduction {
+            &Command::City(CityOrder::Produce {
+                append: false,
                 city,
                 item: Project(k),
             }),
@@ -267,7 +270,11 @@ fn seeded_duel_launches_from_scratch_then_replays_to_science_victory() {
     };
     assert!(!can(&f.sim, ProjectKind::EarthSatellite));
     let gold = f.sim.state().players().get(A).unwrap().gold;
-    f.send(Command::City(CityOrder::PurchaseGold { city, item: port }));
+    f.send(Command::City(CityOrder::Purchase {
+        currency: c6_sim::economy::Currency::Gold,
+        city,
+        item: port,
+    }));
     assert_eq!(gold - f.sim.state().players().get(A).unwrap().gold, 720000);
     assert!(!can(&f.sim, ProjectKind::MoonLanding));
     f.start(ProjectKind::EarthSatellite);

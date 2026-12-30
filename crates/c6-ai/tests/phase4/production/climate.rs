@@ -270,7 +270,8 @@ fn duel_rail_crosses_the_threshold_before_rome_finishes_its_barrier() {
         let actor = sim.state().active_player();
         if actor == B {
             let city = sim.state().players().get(B).unwrap().capital;
-            let cmd = Command::City(CityOrder::SetProduction {
+            let cmd = Command::City(CityOrder::Produce {
+                append: false,
                 city,
                 item: Train(UnitKind::Scout),
             });

@@ -325,7 +325,8 @@ fn end(sim: &mut Simulator, actor: PlayerId) {
             Obligation::ChooseCivic => Command::Progression(ProgressionOrder::ChooseCivic {
                 civic: view.available_civics()[0],
             }),
-            Obligation::ChooseProduction(city) => Command::City(CityOrder::SetProduction {
+            Obligation::ChooseProduction(city) => Command::City(CityOrder::Produce {
+                append: false,
                 city,
                 item: ProductionItem::Unit(UnitKind::Warrior),
             }),

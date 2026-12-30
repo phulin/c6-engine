@@ -26,19 +26,37 @@ fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purc
         assert!(
             sim.execute(
                 A,
-                Command::City(CityOrder::SetProduction { city: other, item })
+                Command::City(CityOrder::Produce {
+                    append: false,
+                    city: other,
+                    item
+                })
             )
             .is_err()
         );
         assert!(economy::actions::prepare_upgrade(r, sim.state(), A, warrior).is_err());
         if !established {
             assert!(
-                sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-                    .is_err()
+                sim.execute(
+                    A,
+                    Command::City(CityOrder::Produce {
+                        append: false,
+                        city,
+                        item
+                    })
+                )
+                .is_err()
             );
             assert!(
-                sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
-                    .is_err()
+                sim.execute(
+                    A,
+                    Command::City(CityOrder::Purchase {
+                        currency: c6_sim::economy::Currency::Gold,
+                        city,
+                        item
+                    })
+                )
+                .is_err()
             );
             continue;
         }
@@ -53,8 +71,15 @@ fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purc
         )
         .unwrap();
         assert_eq!(balance(&sim, ResourceKind::Iron), (4, 4));
-        sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Gold,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
         assert_eq!(balance(&sim, ResourceKind::Iron), (0, 0));
     }
 }

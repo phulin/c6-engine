@@ -472,9 +472,10 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     // 3. Purchase Missionary with Faith (150 Faith = 15000), walk to Paris, Spread Religion -> Religious Victory!
     sim.execute(
         p0,
-        Command::City(CityOrder::PurchaseFaith {
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Faith,
             city: c0,
-            unit: UnitKind::Missionary,
+            item: c6_sim::state::ProductionItem::Unit(UnitKind::Missionary),
         }),
     )
     .unwrap();

@@ -96,8 +96,15 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
         for &p in plots[..2].iter().rev() {
             sim.execute(A, manage(city, p)).unwrap();
         }
-        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
         let mut s = sim.snapshot();
         s.world_mut(&mut context).edit_city(city, |c| {
             c.food_stored = 500;
@@ -158,13 +165,19 @@ fn settler_purchase_retries_idle_workers_before_payment_and_provision_keeps_mini
         let mut sim = restore(&s);
         let item = Unit(UnitKind::Settler);
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let cmd = Command::City(CityOrder::PurchaseGold { city, item });
+        let cmd = Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Gold,
+            city,
+            item,
+        });
         if pop == 1 {
             assert!(v.production_cost(city, item).is_none());
             assert!(sim.execute(A, cmd).is_err());
             assert_eq!(sim.state(), &s);
         } else {
-            let price = v.gold_purchase_cost(city, item).unwrap();
+            let price = v
+                .purchase_cost(city, item, c6_sim::economy::Currency::Gold)
+                .unwrap();
             let events = replay(&mut sim, A, cmd);
             let sizes: Vec<_> = events
                 .iter()
@@ -385,7 +398,11 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
                 !(trained && x == Unit(UnitKind::Settler)) && v.production_cost(city, x).is_some()
             })
             .unwrap();
-            Command::City(CityOrder::SetProduction { city, item })
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            })
         }
         Some(_) => HeuristicPolicy::new().choose_command(v, rng),
         None => Command::EndTurn,
@@ -548,7 +565,11 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
         focus(city, Focus::Food),
         manage(city, last),
         manage(city, first),
-        Command::City(CityOrder::SetProduction { city, item }),
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
     ] {
         sim.execute(B, cmd).unwrap();
     }
@@ -609,7 +630,13 @@ fn resuming_a_campus_rescores_the_open_jobs_without_disturbing_a_lock() {
         kind: DistrictKind::Campus,
         plot: site,
     };
-    let build = |item| Command::City(CityOrder::SetProduction { city, item });
+    let build = |item| {
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        })
+    };
     for cmd in [
         focus(city, Focus::Food),
         manage(city, locked),

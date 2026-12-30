@@ -40,13 +40,15 @@ fn stage(kind: DistrictKind) -> (GameState, CityId, PlotId, PlotId, DistrictId) 
 }
 
 fn buy(city: CityId, kind: UnitKind) -> Command {
-    Command::City(CityOrder::PurchaseGold {
+    Command::City(CityOrder::Purchase {
+        currency: crate::economy::Currency::Gold,
         city,
         item: Unit(kind),
     })
 }
 fn train(city: CityId, kind: UnitKind) -> Command {
-    Command::City(CityOrder::SetProduction {
+    Command::City(CityOrder::Produce {
+        append: false,
         city,
         item: Unit(kind),
     })
@@ -281,9 +283,10 @@ fn center_fallout_gates_faith_only_civilians_and_build_charges_bypass_contaminat
     w.player_mut(ROME).unwrap().set_faith(200000);
     w.set_fallout(center, 2);
     let mut sim = checkpoint(s);
-    let buy_band = Command::City(CityOrder::PurchaseFaith {
+    let buy_band = Command::City(CityOrder::Purchase {
+        currency: crate::economy::Currency::Faith,
         city,
-        unit: band.kind,
+        item: crate::state::ProductionItem::Unit(band.kind),
     });
     assert!(sim.validate(ROME, &buy_band).is_err());
     sim.execute(ROME, buy(city, UnitKind::Builder)).unwrap();
@@ -529,8 +532,15 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     assert_eq!(sim.state().unit_grants(partial).training.xp_bonus(), 25);
     assert!(sim.validate(ROME, &buy(city, UnitKind::Fighter)).is_err());
     let item = ProductionItem::RepairBuilding(airport.kind);
-    sim.execute(ROME, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        ROME,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     assert_eq!(credit(&mut sim, city, 100000), Some(item));
     assert_eq!(capacity(sim.state()), (5, 6));
     assert_eq!(sim.state().unit_grants(trained).training.xp_bonus(), 75);
@@ -608,7 +618,8 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
     let mut sim = checkpoint(state);
     sim.execute(
         ROME,
-        Command::City(CityOrder::PurchaseGold {
+        Command::City(CityOrder::Purchase {
+            currency: crate::economy::Currency::Gold,
             city,
             item: ProductionItem::Building(hangar.kind),
         }),
@@ -631,8 +642,15 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
         sim = checkpoint(state);
         assert_eq!(slots(sim.state()), (0, slots_before));
         let item = ProductionItem::RepairBuilding(hangar.kind);
-        sim.execute(ROME, Command::City(CityOrder::SetProduction { city, item }))
-            .unwrap();
+        sim.execute(
+            ROME,
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
         assert_eq!(credit(&mut sim, city, 100000), Some(item));
         assert_eq!(slots(sim.state()), (0, slots_before + 1));
     }

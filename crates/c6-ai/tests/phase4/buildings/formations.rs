@@ -42,7 +42,11 @@ fn deployed(s: &GameState, kind: UnitKind, rank: MilitaryFormation) -> PlotId {
     u.plot
 }
 fn produce(city: CityId, item: ProductionItem) -> Command {
-    Command::City(CityOrder::SetProduction { city, item })
+    Command::City(CityOrder::Produce {
+        append: false,
+        city,
+        item,
+    })
 }
 
 #[test]
@@ -95,12 +99,18 @@ fn gold_buys_a_corps_after_truncating_discount_and_prefers_a_free_encampment() {
     };
     // 70 - floor(70 / 4) gives 53, or 212 gold rounded down to 210.
     assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .gold_purchase_cost(city, item),
+        PlayerView::from_simulator(&sim, A).unwrap().purchase_cost(
+            city,
+            item,
+            c6_sim::economy::Currency::Gold
+        ),
         Some(21000)
     );
-    let purchase = Command::City(CityOrder::PurchaseGold { city, item });
+    let purchase = Command::City(CityOrder::Purchase {
+        currency: c6_sim::economy::Currency::Gold,
+        city,
+        item,
+    });
     sim.execute(A, purchase.clone()).unwrap();
     assert_eq!(deployed(sim.state(), UnitKind::Slinger, Corps), plot(4));
     let corps = sim
@@ -115,9 +125,11 @@ fn gold_buys_a_corps_after_truncating_discount_and_prefers_a_free_encampment() {
     sim.execute(A, purchase.clone()).unwrap();
     assert!(sim.execute(A, purchase).is_err());
     assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .gold_purchase_cost(city, item),
+        PlayerView::from_simulator(&sim, A).unwrap().purchase_cost(
+            city,
+            item,
+            c6_sim::economy::Currency::Gold
+        ),
         None
     );
     assert_eq!(sim.state().players().get(A).unwrap().gold, 58000);
@@ -218,8 +230,15 @@ fn seaport_deploys_spanish_armadas_at_mercantilism_without_unlocking_land_corps(
         },
         false,
     );
-    sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Gold,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     assert_eq!(deployed(sim.state(), UnitKind::Galley, Army), plot(2));
 }
 
@@ -239,14 +258,24 @@ fn grand_masters_chapel_in_another_city_enables_land_formation_faith_purchases()
             w.player_mut(A).unwrap().set_faith(20000);
             city
         });
-        let cmd = Command::City(CityOrder::PurchaseFormationFaith {
+        let cmd = Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Faith,
             city,
-            unit: UnitKind::Warrior,
-            rank: Army,
+            item: c6_sim::state::ProductionItem::Formation {
+                kind: UnitKind::Warrior,
+                rank: Army,
+            },
         });
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            view.faith_formation_cost(city, UnitKind::Warrior, Army),
+            view.purchase_cost(
+                city,
+                c6_sim::state::ProductionItem::Formation {
+                    kind: UnitKind::Warrior,
+                    rank: Army
+                },
+                c6_sim::economy::Currency::Faith
+            ),
             (!damaged).then_some(18000)
         );
         assert_eq!(sim.execute(A, cmd).is_ok(), !damaged);

@@ -54,7 +54,11 @@ fn request(city: CityId, plot: Option<PlotId>, append: bool) -> Command {
     })
 }
 fn set(city: CityId, item: ProductionItem) -> Command {
-    Command::City(CityOrder::SetProduction { city, item })
+    Command::City(CityOrder::Produce {
+        append: false,
+        city,
+        item,
+    })
 }
 fn builder(w: &mut WorldMut<'_>, plot: PlotId) -> UnitId {
     spawn_unit(w, CHINA, UnitKind::Builder, plot, None)
@@ -107,7 +111,8 @@ fn invalidated_explicit_tail_drops_without_consuming_overflow_or_moving_the_site
     sim.execute(ROME, request(city, Some(b), true)).unwrap();
     sim.execute(
         ROME,
-        Command::City(CityOrder::QueueProduction {
+        Command::City(CityOrder::Produce {
+            append: true,
             city,
             item: Unit(UnitKind::Builder),
         }),
@@ -239,7 +244,8 @@ fn neighborhood_loss_clears_type_progress_but_leaves_a_commissioned_market_elsew
         .unwrap();
         sim.execute(
             ROME,
-            Command::City(CityOrder::QueueProduction {
+            Command::City(CityOrder::Produce {
+                append: true,
                 city,
                 item: Unit(UnitKind::Scout),
             }),
@@ -294,7 +300,8 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
     .unwrap();
     sim.execute(
         ROME,
-        Command::City(CityOrder::QueueProduction {
+        Command::City(CityOrder::Produce {
+            append: true,
             city,
             item: Unit(UnitKind::Scout),
         }),
@@ -305,7 +312,8 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
     let mut sim = checkpoint(w.state());
     sim.execute(
         ROME,
-        Command::City(CityOrder::PurchaseGold {
+        Command::City(CityOrder::Purchase {
+            currency: crate::economy::Currency::Gold,
             city,
             item: Building(other.kind),
         }),

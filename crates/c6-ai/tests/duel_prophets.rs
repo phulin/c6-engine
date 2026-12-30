@@ -81,7 +81,11 @@ fn china(v: &PlayerView<'_>) -> Option<Command> {
                 plot,
             };
             assert_eq!(v.production_cost(city, item), Some(18_000));
-            return Some(Command::City(CityOrder::SetProduction { city, item }));
+            return Some(Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }));
         }
         if let Some(plot) = v.city_radius(city).find(|&plot| {
             v.remembered_plot(plot)
@@ -204,7 +208,8 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
             .is_some_and(|o| o.item == RepairDistrict(d.id))
         && v.production_cost(city, RepairDistrict(d.id)).is_some()
     {
-        return Command::City(CityOrder::SetProduction {
+        return Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: RepairDistrict(d.id),
         });
@@ -222,7 +227,11 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
                 _ => unreachable!(),
             })
     {
-        return Command::City(CityOrder::SetProduction { city, item });
+        return Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        });
     }
     if let Some(ob) = v.iter_obligations().next() {
         match ob {
@@ -274,7 +283,11 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
                 } else {
                     Unit(UnitKind::Warrior)
                 };
-                return Command::City(CityOrder::SetProduction { city, item });
+                return Command::City(CityOrder::Produce {
+                    append: false,
+                    city,
+                    item,
+                });
             }
             _ => {}
         }
@@ -650,10 +663,11 @@ fn mission(
     }
     let item = Unit(warrior);
     if guards < 2
-        && v.gold_purchase_cost(p.capital, item)
+        && v.purchase_cost(p.capital, item, c6_sim::economy::Currency::Gold)
             .is_some_and(|price| price <= p.gold)
     {
-        return Some(Command::City(CityOrder::PurchaseGold {
+        return Some(Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Gold,
             city: p.capital,
             item,
         }));
@@ -684,19 +698,25 @@ fn mission(
             .active_order()
             .is_some_and(|o| o.item == shrine)
     {
-        return Some(Command::City(CityOrder::SetProduction {
+        return Some(Command::City(CityOrder::Produce {
+            append: false,
             city: p.capital,
             item: shrine,
         }));
     }
-    let price = v.faith_unit_cost(p.capital, kind)?;
+    let price = v.purchase_cost(
+        p.capital,
+        c6_sim::state::ProductionItem::Unit(kind),
+        c6_sim::economy::Currency::Faith,
+    )?;
     assert_eq!(
         price,
         (150 + 12 * i64::from(p.unit_built_count(kind))) / 5 * 500
     );
-    (p.faith >= price).then_some(Command::City(CityOrder::PurchaseFaith {
+    (p.faith >= price).then_some(Command::City(CityOrder::Purchase {
+        currency: c6_sim::economy::Currency::Faith,
         city: p.capital,
-        unit: kind,
+        item: c6_sim::state::ProductionItem::Unit(kind),
     }))
 }
 
@@ -817,9 +837,19 @@ fn qin_converts_rome() {
             npc.finish_major(&v);
         }
         match cmd {
-            Command::City(CityOrder::PurchaseFaith { city, unit }) => {
+            Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Faith,
+                city,
+                item: c6_sim::state::ProductionItem::Unit(unit),
+            }) => {
                 let balance = p.faith_precise();
-                let cost = v.faith_unit_cost(city, unit).unwrap();
+                let cost = v
+                    .purchase_cost(
+                        city,
+                        c6_sim::state::ProductionItem::Unit(unit),
+                        c6_sim::economy::Currency::Faith,
+                    )
+                    .unwrap();
                 let site = v
                     .own_city(city)
                     .unwrap()

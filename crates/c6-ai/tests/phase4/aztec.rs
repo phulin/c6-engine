@@ -112,7 +112,8 @@ fn district_setup(leader: bool, kind: UnitKind) -> (Simulator, (CityId, UnitId))
     });
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city: pair.0,
             item: District {
                 kind: DistrictKind::Campus,
@@ -205,7 +206,8 @@ fn only_active_sites_allow_production_and_trait_precedes_engineer_restrictions()
         assert_eq!(sim.validate(A, &charge(unit)).is_ok(), allowed);
         sim.execute(
             A,
-            Command::City(CityOrder::SetProduction {
+            Command::City(CityOrder::Produce {
+                append: false,
                 city,
                 item: Building(BuildingKind::Monument),
             }),
@@ -352,8 +354,15 @@ fn military_engineer_contributes_to_an_aqueduct_without_the_trait() {
         kind: DistrictKind::Aqueduct,
         plot: plot(4),
     };
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     sim.execute(A, charge(unit)).unwrap();
     let order = sim
         .state()
@@ -450,10 +459,17 @@ fn self_play_purchase_uses_the_legal_starting_replacement() {
     for _ in 0..12 {
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let command = policy.choose_command(&v, &mut rng);
-        if matches!(command, Command::City(CityOrder::PurchaseGold { .. })) {
+        if matches!(
+            command,
+            Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Gold,
+                ..
+            })
+        ) {
             assert_eq!(
                 command,
-                Command::City(CityOrder::PurchaseGold {
+                Command::City(CityOrder::Purchase {
+                    currency: c6_sim::economy::Currency::Gold,
                     city,
                     item: ProductionItem::Unit(eagle())
                 })

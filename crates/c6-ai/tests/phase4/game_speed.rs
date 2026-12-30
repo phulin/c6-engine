@@ -287,28 +287,42 @@ fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units(
         );
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            view.gold_purchase_cost(city, Building(BuildingKind::Granary)),
+            view.purchase_cost(
+                city,
+                Building(BuildingKind::Granary),
+                c6_sim::economy::Currency::Gold
+            ),
             Some(gold * 100)
         );
         assert_eq!(
-            view.gold_purchase_cost(city, Train(UnitKind::Warrior)),
+            view.purchase_cost(
+                city,
+                Train(UnitKind::Warrior),
+                c6_sim::economy::Currency::Gold
+            ),
             Some(unit_gold * 100)
         );
         assert_eq!(
-            view.faith_building_cost(city, BuildingKind::Granary),
+            view.purchase_cost(
+                city,
+                c6_sim::state::ProductionItem::Building(BuildingKind::Granary),
+                c6_sim::economy::Currency::Faith
+            ),
             Some(faith * 100)
         );
         sim.execute(
             A,
-            Command::City(CityOrder::PurchaseBuildingFaith {
+            Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Faith,
                 city,
-                building: BuildingKind::Granary,
+                item: c6_sim::state::ProductionItem::Building(BuildingKind::Granary),
             }),
         )
         .unwrap();
         sim.execute(
             A,
-            Command::City(CityOrder::PurchaseGold {
+            Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Gold,
                 city,
                 item: Train(UnitKind::Warrior),
             }),
@@ -337,8 +351,15 @@ fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separ
             (city, unit)
         });
     let item = c6_sim::state::ProductionItem::Unit(UnitKind::Swordsman);
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.available_strategic_resource(ResourceKind::Iron), 13);
     assert_eq!(v.stockpile_capacity(), 33 + 6 + 6);

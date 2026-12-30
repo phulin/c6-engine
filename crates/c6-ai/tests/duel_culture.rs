@@ -106,7 +106,11 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
                         _ => 10,
                     })
                     .unwrap();
-                return Command::City(CityOrder::SetProduction { city, item });
+                return Command::City(CityOrder::Produce {
+                    append: false,
+                    city,
+                    item,
+                });
             }
             _ => return HeuristicPolicy::new().choose_command(v, rng),
         }
@@ -120,10 +124,14 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
             Building(BuildingKind::Amphitheater),
             Building(BuildingKind::Shrine),
         ] {
-            if v.gold_purchase_cost(city, item)
+            if v.purchase_cost(city, item, c6_sim::economy::Currency::Gold)
                 .is_some_and(|cost| cost <= v.player().gold)
             {
-                return Command::City(CityOrder::PurchaseGold { city, item });
+                return Command::City(CityOrder::Purchase {
+                    currency: c6_sim::economy::Currency::Gold,
+                    city,
+                    item,
+                });
             }
         }
     }

@@ -875,8 +875,13 @@ impl<'a> PlayerView<'a> {
         diplomacy::can_send_envoy(self.world.state(), self.actor, city_state).is_ok()
     }
 
-    pub fn gold_purchase_cost(&self, city: CityId, item: ProductionItem) -> Option<i64> {
-        economy::Currency::Gold
+    pub fn purchase_cost(
+        &self,
+        city: CityId,
+        item: ProductionItem,
+        currency: economy::Currency,
+    ) -> Option<i64> {
+        currency
             .quote(self.rules(), self.world.state(), self.actor, city, item)
             .ok()
     }

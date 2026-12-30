@@ -128,9 +128,10 @@ fn evangelization_controls_worship_and_faith_purchases() {
     for key in ["mosque", "holy_order"] {
         sim.execute(
             A,
-            Command::City(CityOrder::PurchaseFaith {
+            Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Faith,
                 city: home,
-                unit: UnitKind::Apostle,
+                item: c6_sim::state::ProductionItem::Unit(UnitKind::Apostle),
             }),
         )
         .unwrap();
@@ -289,27 +290,45 @@ fn faith_building_purchase_checks_majority_and_prerequisites_and_charges_once() 
         city
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.faith_building_cost(city, BuildingKind::Monument), None);
     assert_eq!(
-        view.faith_building_cost(city, BuildingKind::University),
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Building(BuildingKind::Monument),
+            c6_sim::economy::Currency::Faith
+        ),
+        None
+    );
+    assert_eq!(
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Building(BuildingKind::University),
+            c6_sim::economy::Currency::Faith
+        ),
         None
     );
     let cost = view
-        .faith_building_cost(city, BuildingKind::Library)
+        .purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Building(BuildingKind::Library),
+            c6_sim::economy::Currency::Faith,
+        )
         .unwrap();
     assert_eq!(
         cost,
         200 * i64::from(r.building(BuildingKind::Library).cost)
     );
     assert_eq!(
-        PlayerView::from_simulator(&sim, B)
-            .unwrap()
-            .faith_building_cost(city, BuildingKind::Library),
+        PlayerView::from_simulator(&sim, B).unwrap().purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Building(BuildingKind::Library),
+            c6_sim::economy::Currency::Faith
+        ),
         None
     );
-    let order = Command::City(CityOrder::PurchaseBuildingFaith {
+    let order = Command::City(CityOrder::Purchase {
+        currency: c6_sim::economy::Currency::Faith,
         city,
-        building: BuildingKind::Library,
+        item: c6_sim::state::ProductionItem::Building(BuildingKind::Library),
     });
     sim.execute(A, order.clone()).unwrap();
     assert!(sim.execute(A, order).is_err());

@@ -209,8 +209,15 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
         assert!(valid(w));
         city
     });
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let mut s = sim.snapshot();
     let amenities = |s: &GameState| economy::city_net_amenities(r, s, city);
     let old = amenities(&s);

@@ -228,8 +228,15 @@ fn send_aid_projects_require_activation_and_accepted_gifts_credit_remaining_turn
     assert!(economy::can_produce(sim.rules(), sim.state(), city, item).is_err());
     let sim = step(&sim, 32);
     let mut sim = branch(&sim, C, |_| {});
-    sim.execute(C, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        C,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let previous = sim.state().players().get(B).unwrap().gold;
     let sim = branch(&sim, C, |w| {
         assert_eq!(economy::credit_production(w, city, 20000), Some(item))
@@ -441,8 +448,15 @@ fn the_same_project_supplies_each_beneficiary_and_tied_top_donors_both_gain_poin
         .unwrap()
         .kind;
     let item = ProductionItem::Project(kind);
-    sim.execute(C, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        C,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let sim = branch(&sim, C, |w| {
         assert_eq!(economy::credit_production(w, city, 20000), Some(item));
         for key in [KEY, other] {
@@ -530,8 +544,15 @@ fn overlapping_grants_preserve_aid_progress_until_the_final_request_ends() {
         other.end = 63;
         c.emergencies.push(other);
     });
-    sim.execute(C, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        C,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let sim = branch(&sim, C, |w| {
         assert_eq!(economy::credit_production(w, city, 1000), None);
     });

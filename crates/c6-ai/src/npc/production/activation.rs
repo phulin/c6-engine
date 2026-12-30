@@ -340,7 +340,7 @@ impl MinorSeat {
                                         *stage == Stage::Clear,
                                     );
                                 }
-                                if matches!(order, CityOrder::SetProduction { .. }) {
+                                if matches!(order, CityOrder::Produce { append: false, .. }) {
                                     pending.pop();
                                     *stage = Stage::Focus;
                                 }

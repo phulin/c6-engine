@@ -72,7 +72,12 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
         let cmd = decision.command().clone();
         let before = s.players().get(ROME).unwrap().space;
         let turn = s.turn();
-        if let Command::City(CityOrder::SetProduction { city, item }) = cmd {
+        if let Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }) = cmd
+        {
             let cost = match item {
                 District { kind, .. } if kind == DistrictKind::Spaceport => {
                     assert!(v.player().has_tech(TechKind::Rocketry));
@@ -323,7 +328,8 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
                 .into_iter()
                 .find(|item| matches!(item, Project(k) if r.project(*k).space.is_some()))
         {
-            return Some(Command::City(CityOrder::SetProduction {
+            return Some(Command::City(CityOrder::Produce {
+                append: false,
                 city: capital,
                 item,
             }));
@@ -447,7 +453,11 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
                         continue;
                     }
                 }
-                let cmd = Command::City(CityOrder::PurchaseGold { city, item });
+                let cmd = Command::City(CityOrder::Purchase {
+                    currency: c6_sim::economy::Currency::Gold,
+                    city,
+                    item,
+                });
                 if valid(&cmd) {
                     return Some(cmd);
                 }
@@ -691,7 +701,11 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         _ => 0,
     };
     let item = opts.into_iter().max_by_key(score)?;
-    Some(Command::City(CityOrder::SetProduction { city, item }))
+    Some(Command::City(CityOrder::Produce {
+        append: false,
+        city,
+        item,
+    }))
 }
 
 fn units(

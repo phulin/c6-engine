@@ -87,9 +87,10 @@ fn cold_war_purchase_creates_a_choice_and_roadies_tour_the_closed_border() {
     let mut s = duel();
     let home = capital(&s, ROME);
     let host = capital(&s, CHINA);
-    let buy = Command::City(CityOrder::PurchaseFaith {
+    let buy = Command::City(CityOrder::Purchase {
+        currency: crate::economy::Currency::Faith,
         city: home,
-        unit: band(),
+        item: crate::state::ProductionItem::Unit(band()),
     });
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

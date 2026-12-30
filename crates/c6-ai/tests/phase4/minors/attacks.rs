@@ -12,8 +12,9 @@ fn ready(s: &mut Simulator, ai: &mut NpcDriver) -> Command {
         let cmd = decision.command().clone();
         match cmd {
             Command::Progression(_)
-            | Command::City(CityOrder::SetProduction { .. } | CityOrder::CancelProduction { .. }) =>
-            {
+            | Command::City(
+                CityOrder::Produce { append: false, .. } | CityOrder::CancelProduction { .. },
+            ) => {
                 s.execute_decision(C, decision).unwrap();
             }
             _ => return cmd,

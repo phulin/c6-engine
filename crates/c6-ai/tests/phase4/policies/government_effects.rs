@@ -400,8 +400,15 @@ fn government_production_is_an_investment_factor_absent_from_turn_previews() {
                 p.active_policies_mut().push(c6_core::PolicyKind::Agoge);
                 city
             });
-            sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-                .unwrap();
+            sim.execute(
+                A,
+                Command::City(CityOrder::Produce {
+                    append: false,
+                    city,
+                    item,
+                }),
+            )
+            .unwrap();
             let mut state = sim.snapshot();
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = state.world_mut(&mut context);

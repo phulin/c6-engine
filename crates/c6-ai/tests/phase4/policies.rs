@@ -390,7 +390,11 @@ fn inquisition_spends_an_apostle_or_one_charge_and_unlocks_heresy_removal() {
             });
             (city, apostle, rel, other)
         });
-        let buy = Command::City(CityOrder::PurchaseFaith { city, unit: kind });
+        let buy = Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Faith,
+            city,
+            item: c6_sim::state::ProductionItem::Unit(kind),
+        });
         assert!(sim.validate(A, &buy).is_err());
         let start = sim.state().players().get(A).unwrap().ages.era_score;
         sim.execute(

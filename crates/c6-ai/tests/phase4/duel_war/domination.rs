@@ -100,7 +100,8 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
                 Command::Progression(ProgressionOrder::ChooseCivic {
                     civic: c6_core::CivicKind::CodeOfLaws,
                 }),
-                Command::City(CityOrder::SetProduction {
+                Command::City(CityOrder::Produce {
+                    append: false,
                     city,
                     item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
                 }),

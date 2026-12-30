@@ -154,7 +154,8 @@ fn plants_and_market_counts_are_checked_at_completion_including_purchases() {
     assert!(!inspiration(sim.state(), "guilds"));
     sim.execute(
         A,
-        Command::City(CityOrder::PurchaseGold {
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Gold,
             city,
             item: Building(BuildingKind::Market),
         }),

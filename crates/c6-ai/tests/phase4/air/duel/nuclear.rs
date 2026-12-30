@@ -47,7 +47,13 @@ fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints(
                 .kind,
         )
     };
-    let order = |item| Command::City(CityOrder::SetProduction { city, item });
+    let order = |item| {
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        })
+    };
     use Device::{Nuclear, Thermonuclear};
     use WeaponProject::{Produce, Unlock};
     assert!(
@@ -180,8 +186,15 @@ fn pillaged_center_evacuates_a_surviving_patrol_and_needs_cleanup_then_repair() 
         .is_err()
     );
     let item = ProductionItem::RepairDistrict(center);
-    game.execute(B, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    game.execute(
+        B,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let game = fund(&game, city, item);
     assert_eq!(
         available_base(r, game.state(), B, Base::Center(city)),

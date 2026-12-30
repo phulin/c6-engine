@@ -47,7 +47,8 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
         let cmd = decision.command().clone();
         assert_eq!(
             cmd,
-            Command::City(CityOrder::SetProduction {
+            Command::City(CityOrder::Produce {
+                append: false,
                 city,
                 item: ProductionItem::Unit(kind)
             })
@@ -273,7 +274,8 @@ fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_u
         let cmd = decision.command().clone();
         assert_eq!(
             cmd,
-            Command::City(CityOrder::PurchaseGold {
+            Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Gold,
                 city,
                 item: ProductionItem::Unit(kind)
             })
@@ -383,7 +385,8 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
             if n == 1 {
                 assert_eq!(
                     cmd,
-                    Command::City(CityOrder::SetProduction {
+                    Command::City(CityOrder::Produce {
+                        append: false,
                         city,
                         item: ProductionItem::Unit(UnitKind::Warrior)
                     })
@@ -458,7 +461,7 @@ fn lost_training_window_releases_the_request_before_the_defense_pass() {
     for _ in 0..3 {
         let decision = npc.decide(&sim);
         let cmd = decision.command().clone();
-        queued = matches!(cmd, Command::City(CityOrder::SetProduction { .. }));
+        queued = matches!(cmd, Command::City(CityOrder::Produce { append: false, .. }));
         sim.execute_decision(actor, decision).unwrap();
         if queued {
             break;

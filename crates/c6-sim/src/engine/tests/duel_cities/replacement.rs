@@ -54,7 +54,8 @@ fn end(sim: &mut Simulator) {
             ),
             ChooseProduction(city) => replay(
                 sim,
-                Command::City(CityOrder::SetProduction {
+                Command::City(CityOrder::Produce {
+                    append: false,
                     city,
                     item: ProductionItem::Unit(UnitKind::Scout),
                 }),

@@ -99,41 +99,6 @@ impl<'a> PlayerView<'a> {
         economy::religious_purchase(self.rules(), self.world.state(), self.actor, city, unit)
     }
 
-    pub fn faith_unit_cost(&self, city: CityId, unit: c6_core::UnitKind) -> Option<i64> {
-        self.faith_price(city, ProductionItem::Unit(unit))
-    }
-    fn faith_price(&self, city: CityId, item: ProductionItem) -> Option<i64> {
-        economy::Currency::Faith
-            .quote(self.rules(), self.world.state(), self.actor, city, item)
-            .ok()
-    }
-
-    pub fn faith_formation_cost(
-        &self,
-        city: CityId,
-        kind: c6_core::UnitKind,
-        rank: c6_rules::MilitaryFormation,
-    ) -> Option<i64> {
-        self.faith_price(city, ProductionItem::Formation { kind, rank })
-    }
-
-    pub fn faith_district_cost(
-        &self,
-        city: CityId,
-        kind: c6_core::DistrictKind,
-        plot: PlotId,
-    ) -> Option<i64> {
-        self.faith_price(city, ProductionItem::District { kind, plot })
-    }
-
-    pub fn faith_building_cost(
-        &self,
-        city: CityId,
-        building: c6_core::BuildingKind,
-    ) -> Option<i64> {
-        self.faith_price(city, ProductionItem::Building(building))
-    }
-
     pub fn producible_items(&self, city: CityId) -> Vec<ProductionItem> {
         self.iter_producible_items(city).collect()
     }

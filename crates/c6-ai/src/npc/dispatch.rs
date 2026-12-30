@@ -353,7 +353,11 @@ impl MinorSeat {
                             && c.queue.is_empty()
                             && let Some(item) = homeland::production(v, c)
                         {
-                            return Command::City(CityOrder::SetProduction { city, item });
+                            return Command::City(CityOrder::Produce {
+                                append: false,
+                                city,
+                                item,
+                            });
                         }
                     }
                     Research(Default::default())

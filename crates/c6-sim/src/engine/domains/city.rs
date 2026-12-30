@@ -6,7 +6,7 @@ use crate::{
     economy::{self, Currency},
     lifecycle,
 };
-use c6_core::{CityId, PlayerId, PlotId, UnitKind};
+use c6_core::{CityId, PlotId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,7 +20,8 @@ pub enum CityOrder {
         request: ConstructionRequest,
         append: bool,
     },
-    QueueProduction {
+    Produce {
+        append: bool,
         city: CityId,
         item: ProductionItem,
     },
@@ -37,23 +38,12 @@ pub enum CityOrder {
         city: CityId,
         disposition: CaptureDisposition,
     },
-    PurchaseBuildingFaith {
-        city: CityId,
-        building: c6_core::BuildingKind,
-    },
-    PurchaseFaith {
-        city: CityId,
-        unit: UnitKind,
-    },
-    SetProduction {
-        city: CityId,
-        item: ProductionItem,
-    },
     PurchasePlot {
         city: CityId,
         plot: PlotId,
     },
-    PurchaseGold {
+    Purchase {
+        currency: Currency,
         city: CityId,
         item: ProductionItem,
     },
@@ -67,16 +57,6 @@ pub enum CityOrder {
     },
     SwapTileOwner {
         city: CityId,
-        plot: PlotId,
-    },
-    PurchaseFormationFaith {
-        city: CityId,
-        unit: UnitKind,
-        rank: c6_rules::MilitaryFormation,
-    },
-    PurchaseDistrictFaith {
-        city: CityId,
-        kind: c6_core::DistrictKind,
         plot: PlotId,
     },
 }
@@ -124,35 +104,30 @@ impl Dispatch<'_> {
                     lifecycle::ownership::resolve(w, city, disposition);
                 });
             }
-            CityOrder::PurchaseGold { city, item } => {
-                return self.purchase(actor, city, item, Currency::Gold);
-            }
-            CityOrder::PurchaseDistrictFaith { city, kind, plot } => {
-                return self.purchase(
-                    actor,
-                    city,
-                    ProductionItem::District { kind, plot },
-                    Currency::Faith,
-                );
-            }
-            CityOrder::PurchaseBuildingFaith { city, building } => {
-                return self.purchase(
-                    actor,
-                    city,
-                    ProductionItem::Building(building),
-                    Currency::Faith,
-                );
-            }
-            CityOrder::PurchaseFaith { city, unit } => {
-                return self.purchase(actor, city, ProductionItem::Unit(unit), Currency::Faith);
-            }
-            CityOrder::PurchaseFormationFaith { city, unit, rank } => {
-                return self.purchase(
-                    actor,
-                    city,
-                    ProductionItem::Formation { kind: unit, rank },
-                    Currency::Faith,
-                );
+            CityOrder::Purchase {
+                city,
+                item,
+                currency,
+            } => {
+                let cost = currency.quote(r, s, actor, city, item)?;
+
+                match currency {
+                    Currency::Gold if player.gold < cost => return Err("insufficient gold".into()),
+                    Currency::Faith if player.faith < cost => {
+                        return Err("insufficient faith".into());
+                    }
+                    _ => {}
+                }
+                return self.edit(|w| {
+                    economy::purchases::purchase_with_payment(w, city, item, |w| {
+                        let player = w.player_mut(actor).unwrap();
+                        match currency {
+                            Currency::Faith => player.change_faith(-cost),
+                            Currency::Gold => player.change_gold(-cost),
+                        }
+                    });
+                    w.observe(crate::Observation::ProductionCompleted { city, item });
+                });
             }
             CityOrder::MoveProduction { city, from, .. }
             | CityOrder::CancelProduction { city, index: from } => {
@@ -205,15 +180,10 @@ impl Dispatch<'_> {
                 let item = economy::construction_target(r, s, city, request)?;
                 (c, item, append, Some(request))
             }
-            CityOrder::SetProduction { city, item } | CityOrder::QueueProduction { city, item } => {
+            CityOrder::Produce { city, item, append } => {
                 let c = owned(city)?;
                 economy::can_produce(r, s, city, item)?;
-                (
-                    c,
-                    item,
-                    matches!(command, CityOrder::QueueProduction { .. }),
-                    None,
-                )
+                (c, item, append, None)
             }
             CityOrder::PurchasePlot { city, plot } => {
                 let cost = economy::plot_purchase_cost(r, s, actor, city, plot)
@@ -281,37 +251,6 @@ impl Dispatch<'_> {
             };
 
             economy::queue::place_request(w, city, order, append, request);
-        })
-    }
-    fn purchase(
-        self,
-        actor: PlayerId,
-        city: CityId,
-        item: ProductionItem,
-        currency: Currency,
-    ) -> Result<(), CommandError> {
-        let sim = self.sim();
-        let player = sim
-            .state
-            .players()
-            .get(actor)
-            .ok_or(CommandError::PlayerEliminated)?;
-        let cost = currency.quote(sim.rules, &sim.state, actor, city, item)?;
-
-        match currency {
-            Currency::Gold if player.gold < cost => return Err("insufficient gold".into()),
-            Currency::Faith if player.faith < cost => return Err("insufficient faith".into()),
-            _ => {}
-        }
-        self.edit(|w| {
-            economy::purchases::purchase_with_payment(w, city, item, |w| {
-                let player = w.player_mut(actor).unwrap();
-                match currency {
-                    Currency::Faith => player.change_faith(-cost),
-                    Currency::Gold => player.change_gold(-cost),
-                }
-            });
-            w.observe(crate::Observation::ProductionCompleted { city, item });
         })
     }
 }

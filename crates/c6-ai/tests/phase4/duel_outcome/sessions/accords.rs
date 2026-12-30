@@ -159,7 +159,11 @@ impl Policy for Industry {
         if c.active_order().is_none_or(|o| o.item != item)
             && v.iter_city_projects(city).any(|k| k == item)
         {
-            return Command::City(CityOrder::SetProduction { city, item });
+            return Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            });
         }
         if v.iter_obligations().next().is_some() {
             HeuristicPolicy::new().choose_command(v, rng)

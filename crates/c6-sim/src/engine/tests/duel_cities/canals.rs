@@ -38,7 +38,11 @@ fn panama() -> ProductionItem {
     }
 }
 fn build(city: CityId, item: ProductionItem) -> Command {
-    Command::City(CityOrder::SetProduction { city, item })
+    Command::City(CityOrder::Produce {
+        append: false,
+        city,
+        item,
+    })
 }
 fn credit(sim: &mut Simulator, city: CityId, amount: i32) -> Option<ProductionItem> {
     let mut w = sim.world_mut();
@@ -119,7 +123,8 @@ fn queued_panama_claims_the_swapped_tile_only_at_activation_and_finishes_both_di
     assert_eq!(credit(&mut sim, city, 1234), None);
     sim.execute(
         ROME,
-        Command::City(CityOrder::QueueProduction {
+        Command::City(CityOrder::Produce {
+            append: true,
             city,
             item: panama(),
         }),
@@ -307,7 +312,8 @@ fn panama_chooses_the_first_complete_axis_again_at_activation() {
         .unwrap();
     sim.execute(
         ROME,
-        Command::City(CityOrder::QueueProduction {
+        Command::City(CityOrder::Produce {
+            append: true,
             city,
             item: panama(),
         }),

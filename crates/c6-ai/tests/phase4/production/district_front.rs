@@ -3,8 +3,15 @@ use c6_core::{BuildingKind, DistrictKind, ImprovementKind, ResourceKind, TechKin
 use c6_rules::{DistrictRole, Feature};
 
 fn enqueue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
-    sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: true,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
 }
 fn cancel(sim: &mut Simulator, city: CityId, index: usize) {
     sim.execute(
@@ -304,7 +311,8 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
     });
     sim.execute(
         B,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: District {
                 kind: DistrictKind::Campus,
@@ -315,7 +323,8 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
     .unwrap();
     sim.execute(
         B,
-        Command::City(CityOrder::QueueProduction {
+        Command::City(CityOrder::Produce {
+            append: true,
             city,
             item: District {
                 kind: DistrictKind::HolySite,

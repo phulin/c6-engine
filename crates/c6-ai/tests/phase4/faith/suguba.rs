@@ -34,24 +34,51 @@ fn market_needs_no_religion_and_discounts_both_currencies() {
     let (mut sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| (mali(w), found(w, A, 9)));
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
-        v.gold_purchase_cost(city, Building(BuildingKind::Market)),
+        v.purchase_cost(
+            city,
+            Building(BuildingKind::Market),
+            c6_sim::economy::Currency::Gold
+        ),
         Some(38_000)
     );
     assert_eq!(
-        v.faith_building_cost(city, BuildingKind::Market),
+        v.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Building(BuildingKind::Market),
+            c6_sim::economy::Currency::Faith
+        ),
         Some(19_000)
     );
-    assert_eq!(v.faith_building_cost(city, BuildingKind::Monument), None);
     assert_eq!(
-        v.gold_purchase_cost(city, Train(UnitKind::Warrior)),
+        v.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Building(BuildingKind::Monument),
+            c6_sim::economy::Currency::Faith
+        ),
+        None
+    );
+    assert_eq!(
+        v.purchase_cost(
+            city,
+            Train(UnitKind::Warrior),
+            c6_sim::economy::Currency::Gold
+        ),
         Some(12_500)
     );
     assert_eq!(
-        v.gold_purchase_cost(city, Train(UnitKind::Builder)),
+        v.purchase_cost(
+            city,
+            Train(UnitKind::Builder),
+            c6_sim::economy::Currency::Gold
+        ),
         Some(16_000)
     );
     assert_eq!(
-        v.gold_purchase_cost(other, Train(UnitKind::Builder)),
+        v.purchase_cost(
+            other,
+            Train(UnitKind::Builder),
+            c6_sim::economy::Currency::Gold
+        ),
         Some(20_000)
     );
     let mut snapshot = sim.snapshot();
@@ -62,14 +89,19 @@ fn market_needs_no_religion_and_discounts_both_currencies() {
     let damaged = Simulator::from_snapshot(snapshot);
     let v = PlayerView::from_simulator(&damaged, A).unwrap();
     assert_eq!(
-        v.gold_purchase_cost(city, Train(UnitKind::Builder)),
+        v.purchase_cost(
+            city,
+            Train(UnitKind::Builder),
+            c6_sim::economy::Currency::Gold
+        ),
         Some(20_000)
     );
     sim.execute(
         A,
-        Command::City(CityOrder::PurchaseBuildingFaith {
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Faith,
             city,
-            building: BuildingKind::Market,
+            item: c6_sim::state::ProductionItem::Building(BuildingKind::Market),
         }),
     )
     .unwrap();
@@ -109,9 +141,16 @@ fn district_discount_adds_to_government_before_rounding() {
         let expected = i64::from(base) * multiplier * 65 / 100 / 5 * 500;
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let cost = if promotion == Title::DivineArchitect {
-            v.faith_district_cost(city, DistrictKind::Campus, plot(1))
+            v.purchase_cost(
+                city,
+                c6_sim::state::ProductionItem::District {
+                    kind: DistrictKind::Campus,
+                    plot: plot(1),
+                },
+                c6_sim::economy::Currency::Faith,
+            )
         } else {
-            v.gold_purchase_cost(city, item)
+            v.purchase_cost(city, item, c6_sim::economy::Currency::Gold)
         };
         assert_eq!(cost, Some(expected));
     }

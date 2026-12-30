@@ -118,7 +118,8 @@ fn finish_recovery_round(sim: &mut Simulator) {
                 Obligation::ChooseCivic => Command::Progression(ProgressionOrder::ChooseCivic {
                     civic: CivicKind::CodeOfLaws,
                 }),
-                Obligation::ChooseProduction(city) => Command::City(CityOrder::SetProduction {
+                Obligation::ChooseProduction(city) => Command::City(CityOrder::Produce {
+                    append: false,
                     city,
                     item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
                 }),
@@ -379,8 +380,15 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
         )
     });
     let item = ProductionItem::Unit(UnitKind::Scout);
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let command = |builder, action| Command::Unit(UnitOrder::BuilderAction { builder, action });
     let saved = sim.snapshot();
     assert!(
@@ -651,8 +659,15 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
         city
     });
     let can = |item| {
-        sim.validate(A, &Command::City(CityOrder::SetProduction { city, item }))
-            .is_ok()
+        sim.validate(
+            A,
+            &Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
+        )
+        .is_ok()
     };
     assert!(!can(Building(BuildingKind::Barracks)));
     assert!(can(Building(building("armory"))));
@@ -971,8 +986,15 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
                 kind: DistrictKind::Campus,
                 plot: plot(4),
             };
-            sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-                .unwrap();
+            sim.execute(
+                A,
+                Command::City(CityOrder::Produce {
+                    append: false,
+                    city,
+                    item,
+                }),
+            )
+            .unwrap();
         }
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let c = sim.state().cities().get(city).unwrap();

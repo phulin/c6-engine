@@ -187,7 +187,11 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
         (city, fort)
     });
     let item = repair();
-    let set = Command::City(CityOrder::SetProduction { city, item });
+    let set = Command::City(CityOrder::Produce {
+        append: false,
+        city,
+        item,
+    });
     assert!(sim.validate(A, &set).is_err());
     let mut state = sim.snapshot();
     state

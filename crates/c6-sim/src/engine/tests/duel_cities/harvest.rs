@@ -79,12 +79,17 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
         };
         sim.execute(
             CHINA,
-            Command::City(CityOrder::SetProduction { city, item }),
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
         )
         .unwrap();
         sim.execute(
             CHINA,
-            Command::City(CityOrder::QueueProduction {
+            Command::City(CityOrder::Produce {
+                append: true,
                 city,
                 item: ProductionItem::Unit(UnitKind::Scout),
             }),
@@ -176,11 +181,19 @@ fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
     p.set_current_tech(Some(TechKind::Pottery));
     let mut sim = load(&state);
     let item = ProductionItem::Unit(UnitKind::Warrior);
-    sim.execute(ROME, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
     sim.execute(
         ROME,
-        Command::City(CityOrder::QueueProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
+    sim.execute(
+        ROME,
+        Command::City(CityOrder::Produce {
+            append: true,
             city,
             item: ProductionItem::Unit(UnitKind::Scout),
         }),
@@ -440,7 +453,8 @@ fn planting_waits_for_roman_activation_to_move_workers_and_second_growth_pays_no
         let city = capital(sim.state(), owner);
         sim.execute(
             owner,
-            Command::City(CityOrder::SetProduction {
+            Command::City(CityOrder::Produce {
+                append: false,
                 city,
                 item: ProductionItem::Unit(UnitKind::Scout),
             }),

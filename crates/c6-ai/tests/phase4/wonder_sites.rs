@@ -48,7 +48,11 @@ fn set(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     let actor = sim.state().active_player();
     sim.execute(
         actor,
-        Command::City(CityOrder::SetProduction { city, item }),
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
     )
     .unwrap();
 }
@@ -91,15 +95,23 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
     });
     let item = site(k, 3);
     set(&mut sim, city, ProductionItem::Unit(UnitKind::Scout));
-    sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: true,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     assert!(sim.state().board().district(plot(3)).is_none());
     assert_eq!(sim.state().board().feature(plot(3)), Feature::Woods);
     assert_eq!(sim.state().board().route(plot(3)), RouteTier::None);
     assert!(
         sim.validate(
             A,
-            &Command::City(CityOrder::QueueProduction {
+            &Command::City(CityOrder::Produce {
+                append: true,
                 city,
                 item: site(k, 1)
             })
@@ -202,7 +214,11 @@ fn losing_an_active_or_suspended_wonder_salvages_half_of_whole_progress_once() {
         } else {
             sim.execute(
                 A,
-                Command::City(CityOrder::QueueProduction { city, item: scout }),
+                Command::City(CityOrder::Produce {
+                    append: true,
+                    city,
+                    item: scout,
+                }),
             )
             .unwrap();
         }
@@ -526,7 +542,8 @@ fn an_unstarted_losing_order_is_removed_without_claiming_the_plot_or_salvage() {
     set(&mut sim, home, ProductionItem::Unit(UnitKind::Scout));
     sim.execute(
         A,
-        Command::City(CityOrder::QueueProduction {
+        Command::City(CityOrder::Produce {
+            append: true,
             city: home,
             item: site(k, 3),
         }),

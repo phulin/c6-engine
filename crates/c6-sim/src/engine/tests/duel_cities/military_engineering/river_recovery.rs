@@ -15,7 +15,11 @@ fn a_shared_bank_blocks_a_second_dam_on_either_floodplain() {
     w.add_floodplain_edge(plot, 2, Direction::West.bit());
     assert_eq!(w.state().board().floodplain(plot).unwrap().river, 1);
     let mut sim = checkpoint(w.state());
-    let queue = Command::City(CityOrder::QueueProduction { city, item: b });
+    let queue = Command::City(CityOrder::Produce {
+        append: true,
+        city,
+        item: b,
+    });
     assert!(sim.validate(ROME, &queue).is_err());
     let cost = front(&sim, city).cost;
     assert_eq!(credit(&mut sim, city, cost), Some(a));

@@ -68,7 +68,11 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
             .into_iter()
             .find(|&item| v.production_cost(city, item).is_some())
             .unwrap();
-            Command::City(CityOrder::SetProduction { city, item })
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            })
         }
         Some(_) => HeuristicPolicy::new().choose_command(v, rng),
         None => Command::EndTurn,

@@ -1453,7 +1453,7 @@ impl Game {
                                 && n["city"] == a["city"]
                                 && n["parameters"]["item"] != p["item"]
                         })
-                        && matches!(self.sim.validate(actor, &Command::City(CityOrder::SetProduction { city, item })), Err(c6_sim::CommandError::Rule(reason)) if reason == "missing prerequisite technology")
+                        && matches!(self.sim.validate(actor, &Command::City(CityOrder::Produce {append:false, city, item })), Err(c6_sim::CommandError::Rule(reason)) if reason == "missing prerequisite technology")
                     {
                         return Ok(());
                     }
@@ -1471,20 +1471,32 @@ impl Game {
                                 append: false,
                             })
                         }
-                        _ => Command::City(CityOrder::SetProduction { city, item }),
+                        _ => Command::City(CityOrder::Produce {
+                            append: false,
+                            city,
+                            item,
+                        }),
                     }
                 } else {
                     if p["formation"].as_i64().unwrap_or(0) != 0 {
                         return Err(format!("unhandled formation {p}"));
                     }
                     Command::City(match (p["yield_index"].as_i64(), item) {
-                        (Some(2), item) => CityOrder::PurchaseGold { city, item },
-                        (Some(5), ProductionItem::Unit(unit)) => {
-                            CityOrder::PurchaseFaith { city, unit }
-                        }
-                        (Some(5), ProductionItem::Building(building)) => {
-                            CityOrder::PurchaseBuildingFaith { city, building }
-                        }
+                        (Some(2), item) => CityOrder::Purchase {
+                            currency: c6_sim::economy::Currency::Gold,
+                            city,
+                            item,
+                        },
+                        (Some(5), ProductionItem::Unit(unit)) => CityOrder::Purchase {
+                            currency: c6_sim::economy::Currency::Faith,
+                            city,
+                            item: c6_sim::state::ProductionItem::Unit(unit),
+                        },
+                        (Some(5), ProductionItem::Building(building)) => CityOrder::Purchase {
+                            currency: c6_sim::economy::Currency::Faith,
+                            city,
+                            item: c6_sim::state::ProductionItem::Building(building),
+                        },
                         _ => return Err(format!("unknown purchase {p}")),
                     })
                 }

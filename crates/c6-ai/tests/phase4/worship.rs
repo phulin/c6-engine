@@ -60,13 +60,18 @@ fn set_gov(w: &mut WorldMut<'_>, key: &str) {
     w.player_mut(A).unwrap().set_government(kind);
 }
 fn buy(city: CityId, key: &str) -> Command {
-    Command::City(CityOrder::PurchaseBuildingFaith {
+    Command::City(CityOrder::Purchase {
+        currency: c6_sim::economy::Currency::Faith,
         city,
-        building: worship(key),
+        item: c6_sim::state::ProductionItem::Building(worship(key)),
     })
 }
 fn train(city: CityId, unit: UnitKind) -> Command {
-    Command::City(CityOrder::PurchaseFaith { city, unit })
+    Command::City(CityOrder::Purchase {
+        currency: c6_sim::economy::Currency::Faith,
+        city,
+        item: c6_sim::state::ProductionItem::Unit(unit),
+    })
 }
 
 #[test]
@@ -74,11 +79,28 @@ fn worship_is_selected_by_majority_and_credit_does_not_survive_purchase() {
     let mosque = worship("mosque");
     let (mut sim, (city, _)) = scenario(&[PlayerKind::Major; 2], |w| establish(w, "mosque"));
     let item = Building(mosque);
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.faith_building_cost(city, mosque), Some(38_000));
-    assert_eq!(view.gold_purchase_cost(city, item), None);
+    assert_eq!(
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Building(mosque),
+            c6_sim::economy::Currency::Faith
+        ),
+        Some(38_000)
+    );
+    assert_eq!(
+        view.purchase_cost(city, item, c6_sim::economy::Currency::Gold),
+        None
+    );
     assert!(sim.validate(A, &buy(city, "pagoda")).is_err());
     sim.execute(A, buy(city, "mosque")).unwrap();
     assert_eq!(sim.state().players().get(A).unwrap().faith, 162_000);
@@ -107,11 +129,36 @@ fn mosque_charges_stack_with_founder_discount_and_religious_placement_is_atomic(
         result
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.faith_unit_cost(city, UnitKind::Missionary), Some(8000));
-    assert_eq!(view.faith_unit_cost(city, UnitKind::Apostle), Some(22000));
-    assert_eq!(view.faith_unit_cost(city, guru), Some(20000));
     assert_eq!(
-        view.faith_building_cost(city, worship("mosque")),
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Unit(UnitKind::Missionary),
+            c6_sim::economy::Currency::Faith
+        ),
+        Some(8000)
+    );
+    assert_eq!(
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Unit(UnitKind::Apostle),
+            c6_sim::economy::Currency::Faith
+        ),
+        Some(22000)
+    );
+    assert_eq!(
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Unit(guru),
+            c6_sim::economy::Currency::Faith
+        ),
+        Some(20000)
+    );
+    assert_eq!(
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Building(worship("mosque")),
+            c6_sim::economy::Currency::Faith
+        ),
         Some(32000)
     );
     sim.execute(A, buy(city, "mosque")).unwrap();
@@ -129,9 +176,11 @@ fn mosque_charges_stack_with_founder_discount_and_religious_placement_is_atomic(
     let mut sim = crate::pacts::reload(&sim, A, 3);
     let before = sim.snapshot();
     assert_eq!(
-        PlayerView::from_simulator(&sim, A)
-            .unwrap()
-            .faith_unit_cost(city, guru),
+        PlayerView::from_simulator(&sim, A).unwrap().purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Unit(guru),
+            c6_sim::economy::Currency::Faith
+        ),
         None
     );
     assert!(sim.execute(A, train(city, guru)).is_err());
@@ -155,9 +204,20 @@ fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() 
     let kind = worship("pagoda");
     for (actor, city) in [(A, home), (B, foreign)] {
         let view = PlayerView::from_simulator(&sim, actor).unwrap();
-        assert_eq!(view.faith_building_cost(city, kind), Some(3500));
         assert_eq!(
-            view.faith_unit_cost(city, UnitKind::Missionary),
+            view.purchase_cost(
+                city,
+                c6_sim::state::ProductionItem::Building(kind),
+                c6_sim::economy::Currency::Faith
+            ),
+            Some(3500)
+        );
+        assert_eq!(
+            view.purchase_cost(
+                city,
+                c6_sim::state::ProductionItem::Unit(UnitKind::Missionary),
+                c6_sim::economy::Currency::Faith
+            ),
             Some(if actor == A { 10500 } else { 15000 })
         );
     }
@@ -315,15 +375,29 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
             title(w, city, title_kind, 4);
             city
         });
-        let faith = Command::City(CityOrder::PurchaseDistrictFaith {
+        let faith = Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Faith,
             city,
-            kind: DistrictKind::Campus,
-            plot: plot(3),
+            item: c6_sim::state::ProductionItem::District {
+                kind: DistrictKind::Campus,
+                plot: plot(3),
+            },
         });
-        let cash = Command::City(CityOrder::PurchaseGold { city, item });
+        let cash = Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Gold,
+            city,
+            item,
+        });
         assert!(sim.validate(A, &faith).is_err() && sim.validate(A, &cash).is_err());
-        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -371,12 +445,29 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         let mut sim = Simulator::from_snapshot(s);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            view.faith_district_cost(city, DistrictKind::Campus, plot(3)),
+            view.purchase_cost(
+                city,
+                c6_sim::state::ProductionItem::District {
+                    kind: DistrictKind::Campus,
+                    plot: plot(3)
+                },
+                c6_sim::economy::Currency::Faith
+            ),
             (!gold).then_some(price)
         );
-        assert_eq!(view.gold_purchase_cost(city, item), gold.then_some(price));
         assert_eq!(
-            view.faith_district_cost(city, DistrictKind::Campus, PlotId::NONE),
+            view.purchase_cost(city, item, c6_sim::economy::Currency::Gold),
+            gold.then_some(price)
+        );
+        assert_eq!(
+            view.purchase_cost(
+                city,
+                c6_sim::state::ProductionItem::District {
+                    kind: DistrictKind::Campus,
+                    plot: PlotId::NONE
+                },
+                c6_sim::economy::Currency::Faith
+            ),
             None
         );
         let cmd = if gold { cash } else { faith };
@@ -464,7 +555,8 @@ fn citadel_of_god_uses_scaled_whole_building_production_even_on_purchase() {
         });
     sim.execute(
         A,
-        Command::City(CityOrder::PurchaseGold {
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Gold,
             city,
             item: c6_sim::state::ProductionItem::Building(BuildingKind::Granary),
         }),
@@ -496,8 +588,15 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
         kind: DistrictKind::Campus,
         plot: plot(3),
     };
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -509,12 +608,23 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
     };
     sim.execute(
         A,
-        Command::City(CityOrder::PurchaseGold { city, item: other }),
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Gold,
+            city,
+            item: other,
+        }),
     )
     .unwrap();
     assert!(sim.state().cities().get(city).unwrap().queue.is_empty());
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let active = sim
         .state()
         .cities()

@@ -137,20 +137,35 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
         };
         let command = Command::Unit(UnitOrder::ActivateGreatPerson { unit });
         assert!(sim.validate(A, &command).is_err());
-        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
         assert!(sim.validate(A, &command).is_ok());
         sim.execute(
             A,
-            Command::City(CityOrder::SetProduction {
+            Command::City(CityOrder::Produce {
+                append: false,
                 city,
                 item: ProductionItem::Unit(c6_core::UnitKind::Warrior),
             }),
         )
         .unwrap();
         assert!(sim.validate(A, &command).is_err());
-        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
         sim.execute(A, command).unwrap();
         assert_eq!(sim.state().units().get(unit).unwrap().charges, 1);
         let c = sim.state().cities().get(city).unwrap();
@@ -200,7 +215,8 @@ fn space_engineers_grant_bonuses_and_require_active_projects_for_direct_producti
     );
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: ProductionItem::Project(ProjectKind::EarthSatellite),
         }),
@@ -455,7 +471,8 @@ fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
     });
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: ProductionItem::Project(ProjectKind::Exoplanet),
         }),

@@ -89,7 +89,11 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
                     _ => 8,
                 })
                 .unwrap();
-            return Command::City(CityOrder::SetProduction { city, item });
+            return Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            });
         }
         Some(_) => return direct(v, rng, center, marched),
         None => {}
@@ -156,10 +160,14 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
         Building(a.museum),
         Unit(a.archaeologist),
     ] {
-        if v.gold_purchase_cost(city, item)
+        if v.purchase_cost(city, item, c6_sim::economy::Currency::Gold)
             .is_some_and(|cost| cost <= v.player().gold)
         {
-            return Command::City(CityOrder::PurchaseGold { city, item });
+            return Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Gold,
+                city,
+                item,
+            });
         }
     }
     direct(v, rng, center, marched)
@@ -231,7 +239,12 @@ fn natural_history_excavation_and_attribution_survive_reload() {
             if matches!(cmd, Command::Movement(_)) {
                 marched[actor.index()] = t;
             }
-            if let Command::City(CityOrder::PurchaseGold { item, .. }) = cmd {
+            if let Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Gold,
+                item,
+                ..
+            }) = cmd
+            {
                 eprintln!("T{t} {actor:?} purchases {item:?}");
             }
             if let Command::Progression(ProgressionOrder::ChooseCivic { civic }) = cmd {

@@ -210,9 +210,30 @@ fn golden_monumentality_prices_civilian_purchases_and_preserves_population_requi
         city
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    assert_eq!(view.faith_unit_cost(city, UnitKind::Settler), Some(11000));
-    assert_eq!(view.faith_unit_cost(city, UnitKind::Builder), Some(7000));
-    assert_eq!(view.faith_unit_cost(city, UnitKind::Warrior), None);
+    assert_eq!(
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Unit(UnitKind::Settler),
+            c6_sim::economy::Currency::Faith
+        ),
+        Some(11000)
+    );
+    assert_eq!(
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Unit(UnitKind::Builder),
+            c6_sim::economy::Currency::Faith
+        ),
+        Some(7000)
+    );
+    assert_eq!(
+        view.purchase_cost(
+            city,
+            c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
+            c6_sim::economy::Currency::Faith
+        ),
+        None
+    );
     assert_eq!(
         economy::gold_purchase_cost_hundredths(
             r,
@@ -224,9 +245,10 @@ fn golden_monumentality_prices_civilian_purchases_and_preserves_population_requi
     );
     sim.execute(
         A,
-        Command::City(CityOrder::PurchaseFaith {
+        Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Faith,
             city,
-            unit: UnitKind::Builder,
+            item: c6_sim::state::ProductionItem::Unit(UnitKind::Builder),
         }),
     )
     .unwrap();

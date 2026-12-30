@@ -47,7 +47,8 @@ fn opening() -> GameState {
                 Command::Progression(ProgressionOrder::ChooseCivic {
                     civic: c6_core::CivicKind::CodeOfLaws,
                 }),
-                Command::City(CityOrder::SetProduction {
+                Command::City(CityOrder::Produce {
+                    append: false,
                     city,
                     item: ProductionItem::Unit(UnitKind::Warrior),
                 }),
@@ -470,7 +471,11 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
         let city = capital(sim.state(), actor);
         sim.execute(
             actor,
-            Command::City(CityOrder::SetProduction { city, item }),
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
         )
         .unwrap();
         let mut s = sim.snapshot();
@@ -480,7 +485,11 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
             sim = restore(&s);
             sim.execute(
                 actor,
-                Command::City(CityOrder::SetProduction { city, item }),
+                Command::City(CityOrder::Produce {
+                    append: false,
+                    city,
+                    item,
+                }),
             )
             .unwrap();
             s = sim.snapshot();
@@ -493,13 +502,21 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
         if actor == A {
             sim.execute(
                 actor,
-                Command::City(CityOrder::QueueProduction { city, item: next }),
+                Command::City(CityOrder::Produce {
+                    append: true,
+                    city,
+                    item: next,
+                }),
             )
             .unwrap();
         } else {
             sim.execute(
                 actor,
-                Command::City(CityOrder::SetProduction { city, item: next }),
+                Command::City(CityOrder::Produce {
+                    append: false,
+                    city,
+                    item: next,
+                }),
             )
             .unwrap();
             assert!(
@@ -513,7 +530,11 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
             );
             sim.execute(
                 actor,
-                Command::City(CityOrder::QueueProduction { city, item }),
+                Command::City(CityOrder::Produce {
+                    append: true,
+                    city,
+                    item,
+                }),
             )
             .unwrap();
         }

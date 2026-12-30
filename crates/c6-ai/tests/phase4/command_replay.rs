@@ -63,7 +63,8 @@ fn recorded_orders_replay_from_checkpoint_with_identical_events_and_state() {
         Command::Progression(ProgressionOrder::ChooseCivic {
             civic: c6_core::CivicKind::CodeOfLaws,
         }),
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
         }),

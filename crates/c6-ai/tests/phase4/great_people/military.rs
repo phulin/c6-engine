@@ -668,7 +668,8 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
             Command::Progression(ProgressionOrder::ChooseCivic {
                 civic: c6_core::CivicKind::CodeOfLaws,
             }),
-            Command::City(CityOrder::SetProduction {
+            Command::City(CityOrder::Produce {
+                append: false,
                 city,
                 item: ProductionItem::Unit(UnitKind::Warrior),
             }),

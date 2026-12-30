@@ -75,8 +75,15 @@ fn shah_spends_whole_pairs_of_gold_on_current_wonder() {
         kind: def.kind,
         plot: plot(3),
     };
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     activate(&mut sim, gp);
     assert_eq!(
         sim.state().cities().get(city).unwrap().queue[0].progress,

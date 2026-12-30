@@ -108,7 +108,11 @@ fn prepare(sim: &mut Simulator, city: CityId, plot: PlotId, k: WonderKind) -> Pr
 fn queue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     sim.execute(
         sim.state().active_player(),
-        Command::City(CityOrder::QueueProduction { city, item }),
+        Command::City(CityOrder::Produce {
+            append: true,
+            city,
+            item,
+        }),
     )
     .unwrap();
 }
@@ -317,8 +321,15 @@ fn reopening_an_invested_artemis_site_checks_the_camp_but_continuous_work_does_n
     assert_eq!(view.production_cost(city, item), None);
     assert_eq!(view.iter_wonder_plots(city, k).count(), 0);
     assert!(
-        sim.validate(QIN, &Command::City(CityOrder::SetProduction { city, item }))
-            .is_err()
+        sim.validate(
+            QIN,
+            &Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item
+            })
+        )
+        .is_err()
     );
     stage(&mut sim, QIN, |w| w.set_improvement_pillaged(camp, false));
     set(&mut sim, city, item);
@@ -586,7 +597,11 @@ fn one_tick_of_investment_changes_which_libraries_can_resume() {
             view.iter_wonder_plots(city, k).count(),
             usize::from(fraction != 0)
         );
-        let cmd = Command::City(CityOrder::SetProduction { city, item });
+        let cmd = Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        });
         assert_eq!(attempt.validate(QIN, &cmd).is_ok(), fraction != 0);
         if fraction != 0 {
             replay(&mut attempt, cmd);

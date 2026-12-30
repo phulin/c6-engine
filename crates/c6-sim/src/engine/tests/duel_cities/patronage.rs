@@ -28,15 +28,6 @@ fn activate(state: &GameState) -> (Simulator, Vec<Observation>) {
     live
 }
 
-fn observe(w: &mut WorldMut<'_>, owner: PlayerId) {
-    w.update_player_sight(owner, |p, b, _| {
-        for i in 0..b.plot_count() {
-            p.discovered.insert(i);
-            p.visible.insert(i);
-        }
-    });
-}
-
 fn stage(w: &mut WorldMut<'_>, minor: PlayerId) -> CityId {
     let city = capital(w.state(), minor);
     w.set_met(CHINA, minor);

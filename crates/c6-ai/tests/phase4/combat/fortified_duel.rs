@@ -274,7 +274,13 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_active_player(B);
-    let order = |item| Command::City(CityOrder::SetProduction { city: f.city, item });
+    let order = |item| {
+        Command::City(CityOrder::Produce {
+            append: false,
+            city: f.city,
+            item,
+        })
+    };
     let mut sim = checkpoint(s);
     let repair = RepairDistrict(f.fort);
     assert!(sim.validate(B, &order(repair)).is_err());

@@ -71,7 +71,8 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
     );
     sim.execute(
         p0,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: ProductionItem::Unit(UnitKind::Warrior),
         }),

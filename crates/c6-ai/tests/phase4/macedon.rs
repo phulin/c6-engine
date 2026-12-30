@@ -199,9 +199,17 @@ fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promot
         sim.execute(
             A,
             Command::City(if purchase {
-                CityOrder::PurchaseGold { city, item }
+                CityOrder::Purchase {
+                    currency: c6_sim::economy::Currency::Gold,
+                    city,
+                    item,
+                }
             } else {
-                CityOrder::SetProduction { city, item }
+                CityOrder::Produce {
+                    append: false,
+                    city,
+                    item,
+                }
             }),
         )
         .unwrap();

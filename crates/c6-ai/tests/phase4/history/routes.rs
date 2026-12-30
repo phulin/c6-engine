@@ -78,7 +78,8 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
             branch
                 .execute(
                     A,
-                    Command::City(CityOrder::SetProduction {
+                    Command::City(CityOrder::Produce {
+                        append: false,
                         city: home,
                         item: ProductionItem::Unit(UnitKind::Swordsman),
                     }),

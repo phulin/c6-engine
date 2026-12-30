@@ -429,7 +429,8 @@ fn abu_switches_from_nearby_healing_to_permanent_land_healing() {
             Command::Progression(ProgressionOrder::ChooseCivic {
                 civic: c6_core::CivicKind::CodeOfLaws,
             }),
-            Command::City(CityOrder::SetProduction {
+            Command::City(CityOrder::Produce {
+                append: false,
                 city,
                 item: ProductionItem::Unit(UnitKind::Warrior),
             }),

@@ -95,7 +95,8 @@ fn a_pillaged_campus_counts_but_other_types_reprice_only_on_refresh() {
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city: third,
             item: holy,
         }),
@@ -128,7 +129,8 @@ fn government_plaza_uses_twenty_five_percent_and_ignores_unfinished_campuses() {
     let campus = site(DistrictKind::Campus, 8);
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city: two,
             item: campus,
         }),
@@ -160,8 +162,15 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
         city
     });
     let item = site(DistrictKind::Campus, 3);
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -170,14 +179,22 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: ProductionItem::Unit(UnitKind::Scout),
         }),
     )
     .unwrap();
-    sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: true,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     assert_eq!(
         sim.state().cities().get(city).unwrap().queue[1].progress,
         1267
@@ -191,8 +208,15 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     research(&mut s.world_mut(&mut context), TechKind::Mining);
     let mut sim = Simulator::from_snapshot(s);
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let active = sim
         .state()
         .cities()
@@ -276,8 +300,15 @@ fn resuming_a_site_requotes_its_type_for_other_cities_only() {
     });
     let holy = site(DistrictKind::HolySite, 3);
     for item in [holy, ProductionItem::Unit(UnitKind::Scout)] {
-        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
     }
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -291,7 +322,11 @@ fn resuming_a_site_requotes_its_type_for_other_cities_only() {
     let mut sim = Simulator::from_snapshot(s);
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction { city, item: holy }),
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item: holy,
+        }),
     )
     .unwrap();
     assert_eq!(cost(sim.state(), holy), 6300);

@@ -222,10 +222,21 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
             (district && !pillaged).then_some((used, 2))
         );
         assert_eq!(v.production_cost(city, item).is_some(), allowed);
-        assert_eq!(v.gold_purchase_cost(city, item).is_some(), allowed);
         assert_eq!(
-            sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
-                .is_ok(),
+            v.purchase_cost(city, item, c6_sim::economy::Currency::Gold)
+                .is_some(),
+            allowed
+        );
+        assert_eq!(
+            sim.execute(
+                A,
+                Command::City(CityOrder::Purchase {
+                    currency: c6_sim::economy::Currency::Gold,
+                    city,
+                    item
+                })
+            )
+            .is_ok(),
             allowed
         );
         if allowed {

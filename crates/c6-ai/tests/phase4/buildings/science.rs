@@ -200,7 +200,11 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
     });
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction { city, item: grants }),
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item: grants,
+        }),
     )
     .unwrap();
     let mut state = sim.snapshot();

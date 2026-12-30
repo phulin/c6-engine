@@ -139,13 +139,18 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
         checkpoint(
             &mut sim,
             B,
-            Command::City(CityOrder::SetProduction { city, item }),
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
         );
         let monument = ProductionItem::Building(BuildingKind::Monument);
         checkpoint(
             &mut sim,
             B,
-            Command::City(CityOrder::QueueProduction {
+            Command::City(CityOrder::Produce {
+                append: true,
                 city,
                 item: monument,
             }),
@@ -201,7 +206,11 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
         checkpoint(
             &mut sim,
             B,
-            Command::City(CityOrder::SetProduction { city, item }),
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
         );
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(

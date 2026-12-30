@@ -130,8 +130,15 @@ fn games_split_ballots_refund_the_loser_and_only_unlock_the_supporters_project()
                 winner == Some(id)
             );
             assert_eq!(
-                sim.execute(id, Command::City(CityOrder::SetProduction { city, item }))
-                    .is_ok(),
+                sim.execute(
+                    id,
+                    Command::City(CityOrder::Produce {
+                        append: false,
+                        city,
+                        item
+                    })
+                )
+                .is_ok(),
                 winner == Some(id)
             );
         }
@@ -151,7 +158,11 @@ fn equal_projects_award_both_first_places_then_leave_the_current_list_during_loc
         let city = capital(sim.state(), actor);
         sim.execute(
             actor,
-            Command::City(CityOrder::SetProduction { city, item }),
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
         )
         .unwrap();
         let mut state = sim.snapshot();
@@ -357,8 +368,15 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
             .unwrap();
         }
         let item = ProductionItem::Project(ProjectKind::EarthSatellite);
-        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
         w.edit_city(city, |c| {

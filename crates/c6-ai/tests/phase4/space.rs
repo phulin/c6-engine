@@ -307,7 +307,8 @@ fn fixed_spaceport_price_flat_terrain_and_operating_district_gate() {
     });
     sim.execute(
         A,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: item(4),
         }),

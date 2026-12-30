@@ -194,8 +194,15 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
             );
             city
         });
-        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-            .unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }),
+        )
+        .unwrap();
         assert!(sim.state().has_city_state_bonus(A, CityState::Brussels));
         assert!(sim.state().has_city_state_bonus(A, CityState::HongKong));
         let mut s = sim.snapshot();

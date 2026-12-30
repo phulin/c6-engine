@@ -116,9 +116,10 @@ fn copied_pressure_and_patron_saint_stack_through_recapture_but_citadel_is_a_swi
         );
         replay(
             &mut purchase,
-            Command::City(CityOrder::PurchaseFaith {
+            Command::City(CityOrder::Purchase {
+                currency: crate::economy::Currency::Faith,
                 city,
-                unit: UnitKind::Apostle,
+                item: crate::state::ProductionItem::Unit(UnitKind::Apostle),
             }),
         );
         let (id, unit) = purchase
@@ -250,7 +251,11 @@ fn invested_worship_site_can_be_purchased_after_losing_its_majority() {
     let price = benefits::building_cost(r, sim.state(), ROME, city, building).unwrap();
     replay(
         &mut sim,
-        Command::City(CityOrder::SetProduction { city, item }),
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
     );
     for invested in [false, true] {
         let mut s = sim.snapshot();
@@ -274,7 +279,11 @@ fn invested_worship_site_can_be_purchased_after_losing_its_majority() {
             benefits::building_cost(r, s, ROME, city, building).ok(),
             invested.then_some(price)
         );
-        let cmd = Command::City(CityOrder::PurchaseBuildingFaith { city, building });
+        let cmd = Command::City(CityOrder::Purchase {
+            currency: crate::economy::Currency::Faith,
+            city,
+            item: crate::state::ProductionItem::Building(building),
+        });
         assert_eq!(sim.validate(ROME, &cmd).is_ok(), invested);
         if invested {
             let before = s.players().get(ROME).unwrap().faith;

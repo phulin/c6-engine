@@ -81,13 +81,18 @@ fn faith_only_cost_scales_by_research_and_ties_remove_the_unlock() {
         assert!(
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
-                .gold_purchase_cost(home, ProductionItem::Unit(unit))
+                .purchase_cost(
+                    home,
+                    ProductionItem::Unit(unit),
+                    c6_sim::economy::Currency::Gold
+                )
                 .is_none()
         );
         assert!(
             sim.validate(
                 A,
-                &Command::City(CityOrder::PurchaseGold {
+                &Command::City(CityOrder::Purchase {
+                    currency: c6_sim::economy::Currency::Gold,
                     city: home,
                     item: ProductionItem::Unit(unit)
                 })
@@ -96,21 +101,29 @@ fn faith_only_cost_scales_by_research_and_ties_remove_the_unlock() {
         );
         assert!(economy::can_produce(r, sim.state(), home, ProductionItem::Unit(unit)).is_err());
         assert_eq!(
-            PlayerView::from_simulator(&sim, A)
-                .unwrap()
-                .faith_unit_cost(home, unit),
+            PlayerView::from_simulator(&sim, A).unwrap().purchase_cost(
+                home,
+                c6_sim::state::ProductionItem::Unit(unit),
+                c6_sim::economy::Currency::Faith
+            ),
             Some(expected)
         );
-        let cmd = Command::City(CityOrder::PurchaseFaith { city: home, unit });
+        let cmd = Command::City(CityOrder::Purchase {
+            currency: c6_sim::economy::Currency::Faith,
+            city: home,
+            item: c6_sim::state::ProductionItem::Unit(unit),
+        });
         let mut tied = sim.snapshot();
         tied.world_mut(&mut c6_sim::SimRuntime::setup())
             .add_envoys(B, C, 3);
         let tied = Simulator::from_snapshot(tied);
         assert!(tied.validate(A, &cmd).is_err());
         assert_eq!(
-            PlayerView::from_simulator(&tied, A)
-                .unwrap()
-                .faith_unit_cost(home, unit),
+            PlayerView::from_simulator(&tied, A).unwrap().purchase_cost(
+                home,
+                c6_sim::state::ProductionItem::Unit(unit),
+                c6_sim::economy::Currency::Faith
+            ),
             None
         );
         let before = sim

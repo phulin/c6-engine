@@ -42,8 +42,15 @@ fn check(sim: &Simulator, total: i32, free: i32) {
     );
 }
 fn queue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
-    sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: true,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
 }
 fn cancel(sim: &mut Simulator, city: CityId) {
     sim.execute(
@@ -263,7 +270,8 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
     });
     sim.execute(
         B,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             city,
             item: laser(),
         }),

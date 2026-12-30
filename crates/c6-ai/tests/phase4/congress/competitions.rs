@@ -170,8 +170,15 @@ fn world_games_unlocks_and_scores_projects_then_expires_before_the_next_ballot()
     let item = ProductionItem::Project(project.kind);
     assert!(economy::can_produce(sim.rules(), sim.state(), city, item).is_err());
     let (mut sim, _) = step(&sim, 31);
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -425,8 +432,15 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
         .find(|p| p.competition == Some((Kind::SpaceStation, 30)))
         .unwrap();
     let item = ProductionItem::Project(project.kind);
-    sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
-        .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::Produce {
+            append: false,
+            city,
+            item,
+        }),
+    )
+    .unwrap();
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

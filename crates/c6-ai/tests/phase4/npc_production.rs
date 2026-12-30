@@ -39,10 +39,15 @@ fn submitted(sim: &Simulator, actor: PlayerId) -> (Simulator, NpcDriver) {
     for _ in 0..16 {
         let decision = ai.decide_from_view(&PlayerView::from_simulator(&prior, actor).unwrap());
         match decision.command() {
-            Command::City(CityOrder::SetProduction { .. } | CityOrder::SetCitizenFocus { .. }) => {
+            Command::City(
+                CityOrder::Produce { append: false, .. } | CityOrder::SetCitizenFocus { .. },
+            ) => {
                 prior.execute_decision(actor, decision).unwrap();
             }
-            Command::City(CityOrder::PurchaseGold { .. }) => {
+            Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Gold,
+                ..
+            }) => {
                 panic!("new contracts are not available to Economic")
             }
             _ => break,
@@ -66,16 +71,24 @@ fn worker_contract_uses_an_open_task_or_existing_builder_and_survives_checkpoint
         let (mut sim, mut driver) = submitted(&sim, C);
         let item = ProductionItem::Unit(UnitKind::Builder);
         let expected = if rich {
-            CityOrder::PurchaseGold { city, item }
+            CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Gold,
+                city,
+                item,
+            }
         } else {
-            CityOrder::SetProduction { city, item }
+            CityOrder::Produce {
+                append: false,
+                city,
+                item,
+            }
         };
         // Equal priorities preserve submission order. The Build City
         // Building request precedes the improvement's builder request.
         if rich {
             let first = next(&sim, &mut driver);
             assert!(
-                matches!(first, Command::City(CityOrder::PurchaseGold {city:id, item:ProductionItem::Unit(k)}) if id==city && sim.rules().unit(k).is_combat())
+                matches!(first, Command::City(CityOrder::Purchase {currency:c6_sim::economy::Currency::Gold,city:id, item:ProductionItem::Unit(k)}) if id==city && sim.rules().unit(k).is_combat())
             );
             sim.execute(C, first).unwrap();
             driver = NpcDriver::from_state(
@@ -91,7 +104,7 @@ fn worker_contract_uses_an_open_task_or_existing_builder_and_survives_checkpoint
         assert_eq!(after, next(&sim, &mut restored));
         assert_eq!(driver.state(), restored.state());
         assert!(
-            !matches!(after, Command::City(CityOrder::SetProduction{item:k,..}|CityOrder::PurchaseGold{item:k,..}) if k==item)
+            !matches!(after, Command::City(CityOrder::Produce {append:false,item:k,..}|CityOrder::Purchase {currency:c6_sim::economy::Currency::Gold,item:k,..}) if k==item)
         );
         sim.execute(C, after).unwrap();
     }
@@ -111,7 +124,7 @@ fn scientific_minor_builds_its_own_specialty_and_skips_other_categories() {
     let (mut sim, mut driver) = submitted(&sim, C);
     let cmd = next(&sim, &mut driver);
     assert!(
-        matches!(&cmd,Command::City(CityOrder::SetProduction{city:id,item:ProductionItem::District{kind,..}}) if *id==city && *kind==DistrictKind::Campus),
+        matches!(&cmd,Command::City(CityOrder::Produce {append:false,city:id,item:ProductionItem::District{kind,..}}) if *id==city && *kind==DistrictKind::Campus),
         "{cmd:?}"
     );
     sim.execute(C, cmd).unwrap();
@@ -141,11 +154,13 @@ fn visible_attack_spends_from_full_balance_without_an_empty_queue() {
     );
     sim.execute(C, clear).unwrap();
     let fill = next(&sim, &mut ai);
-    assert!(matches!(fill, Command::City(CityOrder::SetProduction {city:id,..}) if id==city));
+    assert!(
+        matches!(fill, Command::City(CityOrder::Produce {append:false,city:id,..}) if id==city)
+    );
     sim.execute(C, fill).unwrap();
     let cmd = next(&sim, &mut ai);
     assert!(
-        matches!(&cmd,Command::City(CityOrder::PurchaseGold{city:id,item:ProductionItem::Unit(k)}) if *id==city && stock_rules().unit(*k).is_combat()),
+        matches!(&cmd,Command::City(CityOrder::Purchase {currency:c6_sim::economy::Currency::Gold,city:id,item:ProductionItem::Unit(k)}) if *id==city && stock_rules().unit(*k).is_combat()),
         "{cmd:?}"
     );
     sim.execute(C, cmd).unwrap();
@@ -177,7 +192,7 @@ fn upgrade_uses_first_positive_tie_and_cannot_repeat_after_restoring() {
     let queue = next(&sim, &mut driver);
     assert!(matches!(
         queue,
-        Command::City(CityOrder::SetProduction { .. })
+        Command::City(CityOrder::Produce { append: false, .. })
     ));
     sim.execute(C, queue).unwrap();
     let cmd = next(&sim, &mut driver);
@@ -245,7 +260,7 @@ fn specialty_preserves_the_farm_when_an_open_site_is_available() {
     let (mut sim, mut driver) = submitted(&sim, C);
     let cmd = next(&sim, &mut driver);
     assert!(
-        matches!(&cmd,Command::City(CityOrder::SetProduction{item:ProductionItem::District{kind,plot:p},..}) if *kind==DistrictKind::Campus&&*p!=plot(12)),
+        matches!(&cmd,Command::City(CityOrder::Produce {append:false,item:ProductionItem::District{kind,plot:p},..}) if *kind==DistrictKind::Campus&&*p!=plot(12)),
         "{cmd:?}"
     );
     sim.execute(C, cmd).unwrap();
@@ -280,7 +295,7 @@ fn minor_threat_cancels_development_from_tail_preserving_military_builds() {
     }
     let order = next(&sim, &mut ai);
     assert!(
-        matches!(order,Command::City(CityOrder::SetProduction{item:ProductionItem::Unit(k),..})if stock_rules().unit(k).is_combat()),
+        matches!(order,Command::City(CityOrder::Produce {append:false,item:ProductionItem::Unit(k),..})if stock_rules().unit(k).is_combat()),
         "{order:?}"
     );
     sim.execute(C, order).unwrap();
@@ -336,7 +351,8 @@ fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
     let command = next(&sim, &mut ai);
     assert!(!matches!(
         command,
-        Command::City(CityOrder::SetProduction {
+        Command::City(CityOrder::Produce {
+            append: false,
             item: ProductionItem::District { .. },
             ..
         })
@@ -442,7 +458,7 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
     let decision = choose(&sim, D);
     let command = decision.command().clone();
     assert!(
-        matches!(command, Command::City(CityOrder::SetProduction {city,..}) if city==worker_city)
+        matches!(command, Command::City(CityOrder::Produce {append:false,city,..}) if city==worker_city)
     );
     sim.execute_decision(D, decision).unwrap();
     let mut bought = false;
@@ -466,14 +482,22 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
                     }
                     cancelled.push((*city, *index));
                 }
-                Command::City(CityOrder::SetProduction { city, item }) => {
+                Command::City(CityOrder::Produce {
+                    append: false,
+                    city,
+                    item,
+                }) => {
                     assert!(actor != C || !shot);
                     if actor == D {
                         assert_ne!(*item, ProductionItem::Unit(UnitKind::Builder));
                     }
                     refilled.push(*city);
                 }
-                Command::City(CityOrder::PurchaseGold { city, item }) => {
+                Command::City(CityOrder::Purchase {
+                    currency: c6_sim::economy::Currency::Gold,
+                    city,
+                    item,
+                }) => {
                     assert_eq!((actor, *city), (C, capital));
                     assert_eq!(refilled, [capital, next_city]);
                     assert!(!bought);
@@ -541,7 +565,7 @@ fn blocked_campus_first_requests_research_for_the_site_without_issuing_a_chop() 
         let (_, mut ai) = submitted(&sim, C);
         let cmd = next(&sim, &mut ai);
         assert!(
-            !matches!(cmd,Command::City(CityOrder::SetProduction{item:order,..}) if order==item)
+            !matches!(cmd,Command::City(CityOrder::Produce {append:false,item:order,..}) if order==item)
         );
         let c = &ai.state().seats[C.index()].development;
         let goals = c.district_goals(&v);
@@ -568,7 +592,7 @@ fn discarded_idle_order_tries_once_per_city_in_each_visit_after_restore() {
     });
     let mut driver = NpcDriver::new();
     assert!(
-        matches!(next(&sim,&mut driver),Command::City(CityOrder::SetProduction {city,..}) if city==first)
+        matches!(next(&sim,&mut driver),Command::City(CityOrder::Produce {append:false,city,..}) if city==first)
     );
     // An immediate front rejection leaves the queue empty.
     let mut restored = NpcDriver::from_state(
@@ -576,17 +600,21 @@ fn discarded_idle_order_tries_once_per_city_in_each_visit_after_restore() {
     );
     let second = next(&sim, &mut restored);
     assert_eq!(second, next(&sim, &mut driver));
-    assert!(matches!(second,Command::City(CityOrder::SetProduction {city,..}) if city!=first));
+    assert!(
+        matches!(second,Command::City(CityOrder::Produce {append:false,city,..}) if city!=first)
+    );
     // CityBuild::DoTurn retries empty fronts once, in the same order.
     let last = sim.state().players().get(C).unwrap().cities[1];
     for city in [first, last] {
         let cmd = next(&sim, &mut restored);
         assert_eq!(cmd, next(&sim, &mut driver));
-        assert!(matches!(cmd,Command::City(CityOrder::SetProduction {city:id,..}) if id==city));
+        assert!(
+            matches!(cmd,Command::City(CityOrder::Produce {append:false,city:id,..}) if id==city)
+        );
     }
     assert!(!matches!(
         next(&sim, &mut restored),
-        Command::City(CityOrder::SetProduction { .. })
+        Command::City(CityOrder::Produce { append: false, .. })
     ));
 }
 
@@ -680,7 +708,12 @@ fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() 
             should_repair
         );
         assert_eq!(
-            command == Command::City(CityOrder::SetProduction { city, item: repair }),
+            command
+                == Command::City(CityOrder::Produce {
+                    append: false,
+                    city,
+                    item: repair
+                }),
             should_repair,
             "{command:?}"
         );
@@ -802,7 +835,7 @@ fn new_research_triggers_upgrade_tree_after_normal_military_opportunity() {
         let order = next(&sim, &mut driver);
         assert!(matches!(
             order,
-            Command::City(CityOrder::SetProduction { .. })
+            Command::City(CityOrder::Produce { append: false, .. })
         ));
         sim.execute(C, order).unwrap();
         for unit in ids {
@@ -863,7 +896,7 @@ fn losing_the_reviewed_capital_does_not_skip_or_cancel_the_successor() {
     let cmd = next(&sim, &mut cold);
     assert_eq!(cmd, next(&sim, &mut ai));
     assert!(
-        matches!(cmd,Command::City(CityOrder::SetProduction{city:id,..}) if id==second),
+        matches!(cmd,Command::City(CityOrder::Produce {append:false,city:id,..}) if id==second),
         "{cmd:?}"
     );
     sim.execute(C, cmd).unwrap();
@@ -884,7 +917,7 @@ fn military_upgrade_selects_before_the_command_checks_remaining_movement() {
     let order = next(&sim, &mut driver);
     assert!(matches!(
         order,
-        Command::City(CityOrder::SetProduction { .. })
+        Command::City(CityOrder::Produce { append: false, .. })
     ));
     sim.execute(C, order).unwrap();
     let mut copy = NpcDriver::from_state(
@@ -913,12 +946,17 @@ fn accepted_purchase_crosses_the_maintenance_threshold_by_one_tick() {
         w.player_mut(C).unwrap().set_gold(32_000);
     });
     let (prior, ai) = submitted(&sim, C);
-    let Command::City(CityOrder::PurchaseGold { item, .. }) = next(&prior, &mut ai.clone()) else {
+    let Command::City(CityOrder::Purchase {
+        currency: c6_sim::economy::Currency::Gold,
+        item,
+        ..
+    }) = next(&prior, &mut ai.clone())
+    else {
         panic!("expected the accepted combat unit request")
     };
     let price = PlayerView::from_simulator(&prior, C)
         .unwrap()
-        .gold_purchase_cost(city, item)
+        .purchase_cost(city, item, c6_sim::economy::Currency::Gold)
         .unwrap();
     // B - price = 3 * (320 - B). The purchase leaves too little
     // for the later worker request, even with the reserve.
@@ -932,7 +970,14 @@ fn accepted_purchase_crosses_the_maintenance_threshold_by_one_tick() {
         let mut sim = Simulator::from_snapshot(s);
         let mut driver = ai.clone();
         let first = next(&sim, &mut driver);
-        assert_eq!(first, Command::City(CityOrder::PurchaseGold { city, item }));
+        assert_eq!(
+            first,
+            Command::City(CityOrder::Purchase {
+                currency: c6_sim::economy::Currency::Gold,
+                city,
+                item
+            })
+        );
         sim.execute(C, first).unwrap();
         let mut restored = NpcDriver::from_state(
             bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
