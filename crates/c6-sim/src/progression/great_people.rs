@@ -500,15 +500,12 @@ fn quote(
     ))
 }
 
-pub enum Decision {
-    Recruit(Offer),
-    Pass(Offer, i32),
-    Patronize {
-        offer: Offer,
-        currency: Currency,
-        payment: i64,
-        points: i32,
-    },
+pub struct PricedOrder {
+    order: Order,
+    offer: Offer,
+    /// Whole points for recruitment or passing, whole currency for patronage.
+    cost: i32,
+    points: i32,
 }
 
 pub fn prepare(
@@ -516,7 +513,7 @@ pub fn prepare(
     s: &GameState,
     actor: PlayerId,
     order: Order,
-) -> Result<Decision, &'static str> {
+) -> Result<PricedOrder, &'static str> {
     let person = match order {
         Order::Recruit(id) | Order::Pass(id) | Order::Patronize(id, _) => id,
     };
@@ -526,28 +523,24 @@ pub fn prepare(
         .filter(|(_, offer, _)| offer.person == person)
         .ok_or(unavailable)?;
     let denied = "Great Person unavailable or insufficient balance";
-    match order {
-        Order::Recruit(_) if choice.can_recruit => Ok(Decision::Recruit(offer)),
-        Order::Pass(_) => Ok(Decision::Pass(offer, choice.pass_cost.ok_or(denied)?)),
-        Order::Patronize(_, currency) => {
-            let p = s.players().get(actor).unwrap();
-            let (cost, balance) = match currency {
-                Currency::Gold => (choice.gold_cost, p.gold),
-                Currency::Faith => (choice.faith_cost, p.faith),
-            };
-            let payment = i64::from(cost.ok_or(denied)?) * 100;
-            if balance < payment {
-                return Err(denied);
-            }
-            Ok(Decision::Patronize {
-                offer,
-                currency,
-                payment,
-                points,
-            })
-        }
-        _ => Err(denied),
+    let player = s.players().get(actor).unwrap();
+    let cost = match order {
+        Order::Recruit(_) => choice.can_recruit.then_some(offer.cost),
+        Order::Pass(_) => choice.pass_cost,
+        Order::Patronize(_, Currency::Gold) => choice
+            .gold_cost
+            .filter(|&n| i64::from(n) * 100 <= player.gold),
+        Order::Patronize(_, Currency::Faith) => choice
+            .faith_cost
+            .filter(|&n| i64::from(n) * 100 <= player.faith),
     }
+    .ok_or(denied)?;
+    Ok(PricedOrder {
+        order,
+        offer,
+        cost,
+        points,
+    })
 }
 
 fn highest(rules: &CompiledRules, s: &GameState, class: Class, offer: Offer) -> Option<PlayerId> {
@@ -579,7 +572,7 @@ fn claim(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, offer: Offer) {
         .human_difficulty
         .is_none()
     {
-        apply(w, actor, Decision::Recruit(offer));
+        recruit(w, actor, offer, Recruitment::Points, offer.cost);
     }
 }
 
@@ -664,24 +657,25 @@ pub(crate) fn free_person(w: &mut WorldMut<'_>, actor: PlayerId, class: Class) -
     grant(w, actor, offer, Recruitment::Free)
 }
 
-pub(crate) fn apply(w: &mut WorldMut<'_>, actor: PlayerId, decision: Decision) {
-    let (offer, method, spent, charge) = match decision {
-        Decision::Pass(offer, fee) => {
-            return pass(
-                w,
-                actor,
-                offer.person.definition().unwrap().class,
-                offer,
-                fee,
-            );
-        }
-        Decision::Recruit(offer) => (offer, Recruitment::Points, offer.cost, None),
-        Decision::Patronize {
+pub(crate) fn apply(w: &mut WorldMut<'_>, actor: PlayerId, priced: PricedOrder) {
+    let PricedOrder {
+        order,
+        offer,
+        points,
+        cost,
+    } = priced;
+    match order {
+        Order::Pass(_) => pass(
+            w,
+            actor,
+            offer.person.definition().unwrap().class,
             offer,
-            currency,
-            payment,
-            points,
-        } => {
+            cost,
+        ),
+        Order::Recruit(_) => {
+            recruit(w, actor, offer, Recruitment::Points, cost);
+        }
+        Order::Patronize(_, currency) => {
             let missing = (offer.cost - points).max(0);
             let percent = if offer.cost > 0 {
                 (missing * 256 / offer.cost * 100 / 256) as u8
@@ -693,14 +687,26 @@ pub(crate) fn apply(w: &mut WorldMut<'_>, actor: PlayerId, decision: Decision) {
                 Currency::Faith => Recruitment::Faith { percent },
             };
             let p = w.state().players().get(actor).unwrap();
-            (
-                offer,
-                method,
-                points - p.free_person_points_at_speed(w.state().game_speed()),
-                Some((currency, payment)),
-            )
+            let spent = points - p.free_person_points_at_speed(w.state().game_speed());
+            if recruit(w, actor, offer, method, spent) {
+                let payment = i64::from(cost) * 100;
+                let p = w.player_mut(actor).unwrap();
+                match currency {
+                    Currency::Gold => p.change_gold(-payment),
+                    Currency::Faith => p.change_faith(-payment),
+                }
+            }
         }
-    };
+    }
+}
+
+fn recruit(
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    offer: Offer,
+    method: Recruitment,
+    spent: i32,
+) -> bool {
     let rules = w.rules();
     // RecruitPerson and PatronizePerson convert the refund on the
     // final offer price to Q8 before adding it to the point debit.
@@ -713,17 +719,12 @@ pub(crate) fn apply(w: &mut WorldMut<'_>, actor: PlayerId, decision: Decision) {
     )
     .clamp(0, 100);
     let refund_q8 = i64::from(refund_percent) * i64::from(offer.cost) * 256 / 100;
-    if grant(w, actor, offer, method) {
-        let class = offer.person.definition().unwrap().class;
-        change_precise(w, actor, class, (refund_q8 - i64::from(spent) * 256) * TICK);
-        if let Some((currency, payment)) = charge {
-            let p = w.player_mut(actor).unwrap();
-            match currency {
-                Currency::Gold => p.change_gold(-payment),
-                Currency::Faith => p.change_faith(-payment),
-            }
-        }
+    if !grant(w, actor, offer, method) {
+        return false;
     }
+    let class = offer.person.definition().unwrap().class;
+    change_precise(w, actor, class, (refund_q8 - i64::from(spent) * 256) * TICK);
+    true
 }
 
 /// XP2 changes the live charge counter when a qualifying wonder changes
