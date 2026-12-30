@@ -242,7 +242,7 @@ pub(crate) fn advance(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
         return false;
     }
     let posting = Influence::ambassador(w.state(), actor);
-    if crate::economy::power::posting_change(w, actor, |w| w.advance_governors(actor))
+    if w.advance_governors(actor)
         && let Some(before) = posting
     {
         before.arrive(w, actor);

@@ -71,7 +71,7 @@ pub(crate) fn assign_governor(
         before.resolve(world, actor);
     }
     let posting = Influence::posting(world.state(), city, actor);
-    economy::power::posting_change(world, actor, |w| w.assign_governor(actor, governor, city));
+    world.assign_governor(actor,governor,city);
     if let Some(before) = posting {
         before.arrive(world, actor);
     }

@@ -193,16 +193,12 @@ pub fn free_power(
 /// CityHasSpecificGovernorPromotion retests the host on establishment
 /// and removal, including immediate re-establishment at a retained post.
 /// A change without an attached improvement or dam leaves demand pending.
-pub(crate) fn posting_change<T>(
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    change: impl FnOnce(&mut WorldMut<'_>) -> T,
-) -> T {
-    let r = w.rules();
+pub(crate) fn renewable_host(w:&WorldMut<'_>, actor:PlayerId)->Option<CityId> {
+    let r=w.rules();
+    let s=w.state();
     use c6_rules::{
         Channel, GovernorPromotion::RenewableEnergy, ModifierSource, Predicate, TargetKind,
     };
-    let host = |s: &crate::state::GameState| {
         let p = s.players().get(actor)?;
         let city = p.governor_assignments[RenewableEnergy.governor() as usize];
         if !p.has_established_promotion(city, RenewableEnergy) {
@@ -227,16 +223,7 @@ pub(crate) fn posting_change<T>(
                 })
         };
         (improvement || building()).then_some(city)
-    };
-    let before = host(w.state());
-    let result = change(w);
-    let after = host(w.state());
-    if before != after {
-        for id in [before, after].into_iter().flatten() {
-            free_source_changed(w, id);
-        }
-    }
-    result
+
 }
 
 fn eligible_sources(
