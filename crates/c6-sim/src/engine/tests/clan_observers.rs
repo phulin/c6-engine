@@ -148,7 +148,7 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
     for split in [false, true] {
         let mut sim = Simulator::from_snapshot(s.clone()).with_runtime_verification(true);
         placement::relocate(
-            &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+            &mut sim.world_mut(),
             scout,
             at,
         );

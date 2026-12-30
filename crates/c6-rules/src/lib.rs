@@ -11,7 +11,7 @@ mod beliefs;
 pub mod boosts;
 mod calendar;
 pub use calendar::Calendar;
-pub mod catalog;
+mod catalog;
 mod city_states;
 pub mod resources;
 pub use city_states::{CityState, CityStateCategory, EnvoyBuilding};

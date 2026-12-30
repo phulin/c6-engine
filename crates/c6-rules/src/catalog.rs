@@ -13,17 +13,13 @@ use c6_core::{
     BuildingKind, CivicKind, DistrictKind, ImprovementKind, ProjectKind, ResourceKind, TechKind,
     UnitKind, Yields,
 };
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 fn terrain_mask(terrains: &[Terrain]) -> u8 {
     terrains.iter().fold(0u8, |m, &t| m | (1u8 << (t as u8)))
 }
 
-pub fn build_stock_rules() -> Arc<CompiledRules> {
-    build_stock_rules_with_content(Content::INSTALLED)
-}
-
-pub fn build_stock_rules_with_content(content: Content) -> Arc<CompiledRules> {
+fn compile(content: Content) -> CompiledRules {
     let mut r = Ruleset {
         content,
         name: "Gathering Storm Core".into(),
@@ -284,7 +280,7 @@ pub fn build_stock_rules_with_content(content: Content) -> Arc<CompiledRules> {
     crate::great_people::actions::install(&mut r);
     crate::opening::install(&mut r);
     industries::install(&mut r);
-    Arc::new(CompiledRules::new(r))
+    CompiledRules::new(r)
 }
 
 impl Content {
@@ -314,18 +310,18 @@ impl Content {
     }
 
     /// Compile only selections actually used by generated or restored matches.
-    pub fn compiled(self) -> &'static Arc<CompiledRules> {
+    pub fn compiled(self) -> &'static CompiledRules {
         const COUNT: usize = 1 << Content::INSTALLED.flags().len();
-        static RULES: [OnceLock<Arc<CompiledRules>>; COUNT] = [const { OnceLock::new() }; COUNT];
+        static RULES: [OnceLock<Box<CompiledRules>>; COUNT] = [const { OnceLock::new() }; COUNT];
         let index = self
             .flags()
             .into_iter()
             .fold(0usize, |mask, flag| (mask << 1) | flag as usize);
-        RULES[index].get_or_init(|| build_stock_rules_with_content(self))
+        RULES[index].get_or_init(|| Box::new(compile(self)))
     }
 }
 
-pub fn stock_rules() -> &'static Arc<CompiledRules> {
+pub fn stock_rules() -> &'static CompiledRules {
     Content::INSTALLED.compiled()
 }
 
@@ -345,7 +341,7 @@ mod tests {
                 vietnam_kublai_khan: mask & 16 != 0,
                 ..Default::default()
             };
-            let rules = build_stock_rules_with_content(content);
+            let rules = compile(content);
             macro_rules! check {
                 ($kind:ident, $table:ident, $id:ident) => {
                     assert_eq!(rules.$table.len(), $kind::ALL.len());

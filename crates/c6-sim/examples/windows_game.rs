@@ -2436,7 +2436,7 @@ fn destroy_command_distinguishes_keeping_and_razing_a_capture() {
 
 #[test]
 fn city_wall_requests_resolve_to_their_construction_tiers() {
-    let rules = c6_rules::catalog::build_stock_rules_with_content(Default::default());
+    let rules = c6_rules::Content::default().compiled();
     for (key, expected) in [
         ("WALLS", BuildingKind::AncientWalls),
         ("CASTLE", BuildingKind::MedievalWalls),

@@ -84,7 +84,7 @@ fn swap_reacquires_the_vacated_outer_ring_after_a_source_free_survey() {
     let second = spawn_unit(&mut w, ROME, UnitKind::Settler, shift(at, 1), None);
     assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
     visibility::reveal_capital(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         CHINA,
         at,
     );
@@ -335,8 +335,7 @@ fn city_state_contact_precedes_naming_the_revealed_tile() {
     assert!(!sim.state.diplomacy().has_met(ROME, BOLOGNA));
     // The first draw selects SendTradeRoute. The second would select
     // a quest requiring another draw to choose a target.
-    *sim.state
-        .world_with_rules(&sim.rules, &mut sim.runtime)
+    *sim.world_mut()
         .gameplay_rng() = c6_core::StockRng::from_seed(0);
     execute(
         &mut sim,

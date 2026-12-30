@@ -295,7 +295,7 @@ impl Dispatch<'_> {
             .players()
             .get(actor)
             .ok_or(CommandError::PlayerEliminated)?;
-        let cost = currency.quote(&sim.rules, &sim.state, actor, city, item)?;
+        let cost = currency.quote(sim.rules, &sim.state, actor, city, item)?;
 
         match currency {
             Currency::Gold if player.gold < cost => return Err("insufficient gold".into()),

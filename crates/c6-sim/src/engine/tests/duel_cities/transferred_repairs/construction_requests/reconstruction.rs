@@ -5,7 +5,7 @@ use crate::state::climate::Lowland;
 use c6_core::{ResourceKind, UnitKind, WonderKind};
 
 fn flood(sim: &mut Simulator, plot: PlotId) {
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.set_lowland(plot, Lowland::OneMeter);
     climate::coast::apply(&mut w, Lowland::OneMeter.submerge_phase());
     assert!(w.state().board().is_submerged(plot));
@@ -33,12 +33,12 @@ fn two_repairs_have_distinct_markers_and_only_the_current_one_owns_work() {
     let base = appeal(sim.state());
     sim.execute(ROME, request(city, Some(b), false)).unwrap();
     assert_eq!(appeal(sim.state()), base + 1);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     assert_eq!(invest(&mut w, city, 22000), Some(item));
     economy::wonders::set_damage(&mut w, a, true);
     let mut sim = checkpoint(w.state());
     sim.execute(ROME, request(city, Some(c), false)).unwrap();
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     assert_eq!(invest(&mut w, city, 3456), None);
     queue(&mut w, city, Unit(UnitKind::Scout), true);
     let mut sim = checkpoint(w.state());
@@ -156,7 +156,7 @@ fn neighborhood_repair_keeps_its_first_site_and_loses_all_credit_when_that_distr
     sim.execute(ROME, construct(b)).unwrap();
     let repair = RepairBuilding(k.kind);
     assert_eq!(front(&sim, city).cost, 9500);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     invest(&mut w, city, 700);
     let mut sim = checkpoint(w.state());
     sim.execute(ROME, set(city, Unit(UnitKind::Scout))).unwrap();
@@ -172,7 +172,7 @@ fn neighborhood_repair_keeps_its_first_site_and_loses_all_credit_when_that_distr
     assert_eq!(host.building_plot(k.kind), Some(a));
     sim.execute(ROME, construct(c)).unwrap();
     assert_eq!(front(&sim, city).cost, 38000);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     assert_eq!(invest(&mut w, city, 38000), Some(repair));
     let host = w.state().cities().get(city).unwrap();
     assert!(host.has_operating_building(k.kind));
@@ -209,7 +209,7 @@ fn neighborhood_repair_keeps_its_first_site_and_loses_all_credit_when_that_distr
 #[test]
 fn another_blast_erases_the_active_marker_but_does_not_debit_live_charges_again() {
     let (mut sim, city, [a, b, _]) = fixture(ROME);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let far = w
         .state()
         .board()

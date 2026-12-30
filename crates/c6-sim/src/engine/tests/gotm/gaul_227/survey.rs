@@ -825,7 +825,7 @@ fn gotm_227_donor_reports_after_patron_research() {
     for &(donor, _, _) in &sites {
         crate::diplomacy::influence::grant(&mut w, A, donor, 3);
     }
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let mexico = PlayerId::new(12);
     let stock = |s: &GameState| {
         [A, mexico].map(|id| {

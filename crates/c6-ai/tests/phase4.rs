@@ -102,7 +102,7 @@ fn scenario_at_speed<T>(
     let out = setup(&mut w);
     c6_sim::visibility::refresh_all(&mut w);
     (
-        Simulator::from_parts(rules.clone(), state).with_runtime_verification(true),
+        Simulator::from_scenario(state).with_runtime_verification(true),
         out,
     )
 }

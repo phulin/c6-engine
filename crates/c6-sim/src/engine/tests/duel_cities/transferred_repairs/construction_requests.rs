@@ -68,7 +68,7 @@ fn automatic_location_rechecks_the_ring_and_skips_tiles_requiring_clearing() {
     let (mut sim, city, [a, b, c]) = fixture(ROME);
     sim.execute(ROME, set(city, Unit(UnitKind::Scout))).unwrap();
     sim.execute(ROME, request(city, None, true)).unwrap();
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     assert!(w.state().board().wonder_sites().is_empty());
     w.set_terrain(a, Terrain::Grassland, false);
     w.set_resource(b, ResourceKind::Wheat);
@@ -100,7 +100,7 @@ fn invalidated_explicit_tail_drops_without_consuming_overflow_or_moving_the_site
         plot: a,
     };
     sim.execute(ROME, set(city, item)).unwrap();
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     invest(&mut w, city, 1234);
     let mut sim = checkpoint(w.state());
     sim.execute(ROME, set(city, Unit(UnitKind::Scout))).unwrap();
@@ -113,7 +113,7 @@ fn invalidated_explicit_tail_drops_without_consuming_overflow_or_moving_the_site
         }),
     )
     .unwrap();
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.set_terrain(b, Terrain::Grassland, false);
     let cost = price(w.state(), city, Unit(UnitKind::Scout));
     assert_eq!(
@@ -139,7 +139,7 @@ fn qin_builder_follows_invested_marker_even_when_the_order_names_another_tile() 
         plot: a,
     };
     sim.execute(CHINA, set(city, item)).unwrap();
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     invest(&mut w, city, 101);
     let [u, v] = [a, b].map(|q| builder(&mut w, q));
     w.set_resource(a, ResourceKind::Wheat);
@@ -164,7 +164,7 @@ fn qin_builder_follows_invested_marker_even_when_the_order_names_another_tile() 
 #[test]
 fn blast_cleared_repair_reserves_a_second_marker_but_only_restores_original_building() {
     let (mut sim, city, [a, b, _]) = fixture(CHINA);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let item = Wonder {
         kind: WonderKind::Pyramids,
         plot: a,
@@ -245,7 +245,7 @@ fn neighborhood_loss_clears_type_progress_but_leaves_a_commissioned_market_elsew
             }),
         )
         .unwrap();
-        let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+        let mut w = sim.world_mut();
         invest(&mut w, city, if complete { k.cost * 100 } else { 300 });
         let lost = w.state().board().district(a).unwrap();
         economy::district_loss::submerged(&mut w, lost);
@@ -300,7 +300,7 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
         }),
     )
     .unwrap();
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     invest(&mut w, city, 4321);
     let mut sim = checkpoint(w.state());
     sim.execute(
@@ -321,7 +321,7 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
 #[test]
 fn invested_wonder_repair_uses_no_new_marker_after_interruption() {
     let (mut sim, city, [a, b, _]) = fixture(CHINA);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let item = Wonder {
         kind: WonderKind::Pyramids,
         plot: a,
@@ -394,7 +394,7 @@ fn occupied_district_repair_keeps_its_last_credit_before_promoting_the_successor
 fn transferred_wonder_repair_keeps_the_credit_and_never_starts_the_proposed_marker() {
     let r = stock_rules();
     let (mut sim, city, [a, b, _]) = fixture(ROME);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let item = Wonder {
         kind: WonderKind::Pyramids,
         plot: a,

@@ -22,7 +22,7 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
             game.world_mut().move_unit(donor, at);
 
             diplomacy::influence::grant(
-                &mut game.state.world_with_rules(&game.rules, &mut game.runtime),
+                &mut game.world_mut(),
                 ROME,
                 BOLOGNA,
                 3,
@@ -258,7 +258,7 @@ fn construction_after_departure_refreshes_only_the_improvement_report() {
 
     for game in [&mut sim, &mut cold] {
         let scout = spawn_unit(
-            &mut game.state.world_with_rules(&game.rules, &mut game.runtime),
+            &mut game.world_mut(),
             ROME,
             UnitKind::Scout,
             at,

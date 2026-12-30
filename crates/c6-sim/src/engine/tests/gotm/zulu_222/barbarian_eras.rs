@@ -594,7 +594,7 @@ fn gotm_222_clan_replacement_sight() {
     visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let guard = crate::world::spawn_unit(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         barb,
         UnitKind::Warrior,
         camp,
@@ -615,7 +615,7 @@ fn gotm_222_clan_replacement_sight() {
     // Another unit entering that visible plot is not a ViewUnit from
     // this camp. Entering an adjacent plot credits only the old record.
     let trader = crate::world::spawn_unit(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         other,
         UnitKind::Trader,
         target,

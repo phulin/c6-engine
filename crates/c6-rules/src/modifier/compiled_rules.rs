@@ -1,7 +1,6 @@
 //! Immutable ruleset and indexes shared by simulation and read-only views.
 use super::*;
 
-/// Immutable compiled ruleset shared via `Arc<CompiledRules>` across simulation instances.
 #[derive(Clone, Debug)]
 pub struct CompiledRules {
     pub unlocks: crate::UnlockIndex,

@@ -197,7 +197,7 @@ mod tests {
 
     fn spawn(sim: &mut Simulator, p: PlotId) -> UnitId {
         crate::world::spawn_unit(
-            &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+            &mut sim.world_mut(),
             A,
             c6_core::UnitKind::Galley,
             p,

@@ -4,11 +4,11 @@ use c6_core::{ImprovementKind, TechKind, UnitKind};
 use c6_core::{ResourceKind, Yields};
 use c6_rules::{Channel, CompiledRules, Content, Feature, GreatPersonClass, TargetKind};
 
-pub(super) fn enabled() -> std::sync::Arc<CompiledRules> {
-    c6_rules::catalog::build_stock_rules_with_content(Content {
+pub(super) fn enabled() -> &'static CompiledRules {
+    Content {
         monopolies: true,
         ..Content::INSTALLED
-    })
+    }.compiled()
 }
 
 fn resource(r: &CompiledRules, key: &str) -> ResourceKind {
@@ -268,10 +268,10 @@ fn gotm_218_industry_construction_and_transfer() {
 
 #[test]
 fn industry_mode_and_water_site() {
-    let base = c6_rules::catalog::build_stock_rules_with_content(Content {
+    let base = Content {
         monopolies: true,
         ..Default::default()
-    });
+    }.compiled();
     assert!(base.industry.as_ref().unwrap().effects[resource(&base, "honey").index()].is_none());
     let r = enabled();
     let industry = r.industry.as_ref().unwrap().kind;
@@ -372,7 +372,7 @@ fn gotm_218_industry_foreign_sites() {
 fn gotm_218_merchant_repairs_use_build_charges_independently_of_activations() {
     use crate::BuilderAction::{CleanFallout, RemoveImprovement, RepairImprovement};
     use crate::economy::actions::{apply_builder_action, prepare_builder_action};
-    for r in [enabled(), stock_rules().clone()] {
+    for r in [enabled(), stock_rules()] {
         let mut s = world_for_pair();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_with_rules(&r, &mut context);

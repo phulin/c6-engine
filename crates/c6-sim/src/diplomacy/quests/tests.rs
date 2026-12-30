@@ -170,10 +170,10 @@ fn quest_draws_and_retention_follow_collection_order_and_survive_reload() {
 fn ancient_district_quests_use_the_installed_district_pool() {
     let s = setup(46);
     for vietnam_kublai_khan in [false, true] {
-        let r = c6_rules::catalog::build_stock_rules_with_content(c6_rules::Content {
+        let r = c6_rules::Content {
             vietnam_kublai_khan,
             ..Default::default()
-        });
+        }.compiled();
         let mut choices = selection::candidates(&r, &s, s.players().get(A).unwrap(), M);
         selection::order_targets(&r, &mut choices[4]);
         let mut expected = vec![

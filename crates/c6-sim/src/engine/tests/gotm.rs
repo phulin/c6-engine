@@ -117,7 +117,6 @@ fn load_map(pair: &Value, snapshot: &str, leader: Leader) -> GameState {
 }
 
 fn replay(pair: &Value, mut state: GameState, exploration: bool) -> Vec<(u32, u32, u16, u32)> {
-    let r = stock_rules();
     let actor = PlayerId::new(0);
     let mut last = 0;
     let mut count = 0;
@@ -160,7 +159,7 @@ fn replay(pair: &Value, mut state: GameState, exploration: bool) -> Vec<(u32, u3
             });
         }
         let settler = crate::world::spawn_unit(&mut w, actor, UnitKind::Settler, plot, None);
-        let mut sim = Simulator::from_parts(Arc::clone(r), state).with_runtime_verification(true);
+        let mut sim = Simulator::from_scenario(state).with_runtime_verification(true);
         sim.execute(
             actor,
             Command::Unit(UnitOrder::FoundCity {
@@ -287,7 +286,6 @@ fn gotm_227_acquired_campus_and_mine_border() {
 
     // Supply the previous owner's completed Campus and a single vacant
     // tile. The two snapshots do not date the Mine or any tile acquisition.
-    let r = stock_rules();
     let gaul = PlayerId::new(0);
     let other = PlayerId::new(3);
     let mut context = crate::SimRuntime::setup();
@@ -352,7 +350,7 @@ fn gotm_227_acquired_campus_and_mine_border() {
         .techs
         .insert(c6_core::TechKind::Mining.index());
     let builder = crate::world::spawn_unit(&mut w, gaul, UnitKind::Builder, site, None);
-    let mut sim = Simulator::from_parts(Arc::clone(r), state).with_runtime_verification(true);
+    let mut sim = Simulator::from_scenario(state).with_runtime_verification(true);
     sim.execute(
         gaul,
         Command::Unit(UnitOrder::ImproveTile {

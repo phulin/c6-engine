@@ -302,10 +302,10 @@ fn unique_district_and_building_keep_slots_without_a_free_base_worker() {
 #[test]
 fn specialist_rows_follow_unique_buildings_across_ethiopia_indices() {
     for ethiopia in [false, true] {
-        let r = c6_rules::catalog::build_stock_rules_with_content(c6_rules::Content {
+        let r = c6_rules::Content {
             ethiopia,
             ..Default::default()
-        });
+        }.compiled();
         assert!(r.districts.iter().all(|d| d.citizen_slots == 0));
         assert_eq!(
             r.buildings

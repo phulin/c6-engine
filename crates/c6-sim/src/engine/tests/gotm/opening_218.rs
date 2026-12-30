@@ -20,10 +20,10 @@ fn gotm_218_opening_through_foreign_trade() {
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
     )
     .unwrap();
-    let rules = c6_rules::catalog::build_stock_rules_with_content(c6_rules::Content {
+    let rules = c6_rules::Content {
         monopolies: true,
         ..c6_rules::Content::INSTALLED
-    });
+    }.compiled();
     let r = &rules;
     let mut state = opening(&pair, Leader::Gitarja);
     let mut context = crate::SimRuntime::setup();

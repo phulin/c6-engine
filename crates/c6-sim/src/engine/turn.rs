@@ -66,7 +66,7 @@ impl Simulator {
 
     /// Settle command-level consequences and collect player-facing reports.
     pub(super) fn finish_action(&mut self) {
-        let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
+        let mut w = self.state.world_with_rules(self.rules, &mut self.runtime);
         // City and Settler losses run callbacks during destruction.
         // Reconcile raw state changes and report each elimination once.
         let defeated = lifecycle::reconcile_defeats(&mut w);
@@ -127,7 +127,7 @@ impl Simulator {
             visibility::verify_sight(self.world(), BitMask64(!self.runtime.cold.0));
             self.runtime
                 .verify_matches_rebuild(&self.state)
-                .and_then(|()| self.runtime.verify_navigation(&self.rules, &self.state))
+                .and_then(|()| self.runtime.verify_navigation(self.rules, &self.state))
                 .expect("SimRuntime spatial index drifted from authoritative GameState");
         }
         self.runtime.output.reset_changes();
@@ -244,7 +244,7 @@ impl Simulator {
         }
         let Some(plot) = spy
             .station
-            .and_then(|post| crate::espionage::post_plot(&self.rules, s, post))
+            .and_then(|post| crate::espionage::post_plot(self.rules, s, post))
         else {
             return;
         };
@@ -252,7 +252,7 @@ impl Simulator {
             spy.damage + crate::combat::weapons::fallout_damage(self.rules.unit(UnitKind::Spy))
         } else if spy.damage > 0 {
             let mut unit =
-                crate::world::fresh_unit(&self.rules, s, actor, UnitKind::Spy, plot, None);
+                crate::world::fresh_unit(self.rules, s, actor, UnitKind::Spy, plot, None);
             unit.hp -= spy.damage;
             unit.promotions = spy.promotions;
             spy.damage - super::healing::rate(self.world(), &unit).clamp(0, spy.damage)
@@ -461,7 +461,7 @@ impl Simulator {
         // Unit readiness precedes the AI controller activation. Restoring
         // new outpost recruits here would give them a second movement budget.
         self.activate_units(actor);
-        let mut w = self.state.world_with_rules(&self.rules, &mut self.runtime);
+        let mut w = self.world_mut();
         // Free Cities' priority-four controller recruits after RestoreMovement.
         // Only defenders present at the start receive healing eligibility.
         if player_kind == PlayerKind::FreeCities {
@@ -495,7 +495,7 @@ impl Simulator {
             self.initial_danger = matches!(player_kind, PlayerKind::Major | PlayerKind::CityState)
                 .then(|| {
                     let mut q = crate::movement::SpatialQueries::new(
-                        &self.rules,
+                        self.rules,
                         &self.state,
                         &self.runtime,
                         actor,

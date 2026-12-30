@@ -167,10 +167,10 @@ mod tests {
     #[test]
     fn babylon_changes_the_general_pool_without_changing_the_draw_count() {
         for (babylon, first, classical) in [(false, "sun_tzu", 3), (true, "trung_trac", 4)] {
-            let rules = c6_rules::catalog::build_stock_rules_with_content(c6_rules::Content {
+            let rules = c6_rules::Content {
                 babylon,
                 ..Default::default()
-            });
+            }.compiled();
             let board = crate::state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
             let mut state = GameState::new(3, 1, 500, board, rules.wonders.len());
             let mut context = crate::SimRuntime::setup();

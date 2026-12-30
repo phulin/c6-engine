@@ -10,7 +10,7 @@ fn a_shared_bank_blocks_a_second_dam_on_either_floodplain() {
         unreachable!()
     };
     sim.execute(ROME, order(city, a)).unwrap();
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.set_river(plot, Direction::West);
     w.add_floodplain_edge(plot, 2, Direction::West.bit());
     assert_eq!(w.state().board().floodplain(plot).unwrap().river, 1);
@@ -33,7 +33,7 @@ fn breach_follows_a_tributary_to_another_owners_shared_bank_then_repairs_restore
     let cost = front(&sim, city).cost;
     assert_eq!(credit(&mut sim, city, cost), Some(a));
     let dam = site(sim.state(), a);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let other = capital(w.state(), CHINA);
     let c = w.state().cities().get(other).unwrap();
     let bank = *c
@@ -65,7 +65,7 @@ fn breach_follows_a_tributary_to_another_owners_shared_bank_then_repairs_restore
         before - 1
     );
     let mut sim = checkpoint(w.state());
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let repair = |s: &GameState| {
         economy::actions::prepare_builder_action(
             r,
@@ -111,7 +111,7 @@ fn submerging_the_far_bank_removes_crossings_but_preserves_the_inland_dam_site()
     let District { plot, .. } = a else {
         unreachable!()
     };
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let b = w.state().board();
     let center = w.state().cities().get(city).unwrap().plot;
     let (dir, far) = [Direction::East, Direction::NorthEast]

@@ -24,7 +24,7 @@ fn issue(sim: &mut Simulator, cmd: Command) -> Vec<Observation> {
     let actor = s.active_player();
     let t = s.turn();
 
-    sim.execute(actor, cmd.clone())
+    sim.trace_decision(actor, cmd.clone())
         .unwrap_or_else(|e| panic!("{t} {actor:?} {cmd:?} {e:?}"))
 }
 

@@ -83,7 +83,7 @@ fn rejected_replacement_never_surveys_or_introduces_a_bystander() {
         assert!(!seen(game, ROME, at));
         assert!(!game.state.diplomacy().has_met(ROME, BOLOGNA));
         let next = spawn_unit(
-            &mut game.state.world_with_rules(&game.rules, &mut game.runtime),
+            &mut game.world_mut(),
             ROME,
             UnitKind::Warrior,
             shift(at, 2),
@@ -181,7 +181,7 @@ fn a_first_ring_from_a_new_donor_is_shared_without_unit_detection() {
                 .contains(target.index())
         );
         let id = spawn_unit(
-            &mut game.state.world_with_rules(&game.rules, &mut game.runtime),
+            &mut game.world_mut(),
             BOLOGNA,
             UnitKind::Warrior,
             at,

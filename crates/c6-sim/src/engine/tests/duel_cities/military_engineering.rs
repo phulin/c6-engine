@@ -98,7 +98,7 @@ fn front(sim: &Simulator, city: CityId) -> ProductionOrder {
     sim.state().cities().get(city).unwrap().queue[0]
 }
 fn credit(sim: &mut Simulator, city: CityId, amount: i32) -> Option<ProductionItem> {
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let result = economy::credit_production(&mut w, city, amount);
     *sim = checkpoint(w.state());
     result
@@ -182,7 +182,7 @@ fn pillage_during_construction_does_not_seed_repair_and_engineers_use_the_full_p
     )
     .unwrap();
     disasters::pillage_district(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         id,
     );
     sim = checkpoint(sim.state());
@@ -200,7 +200,7 @@ fn pillage_during_construction_does_not_seed_repair_and_engineers_use_the_full_p
         Some(RepairDistrict(id))
     );
     disasters::pillage_district(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         id,
     );
     sim = checkpoint(sim.state());
@@ -268,7 +268,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     let price = front(&sim, city).cost;
     assert_eq!(credit(&mut sim, city, price), Some(a));
     let id = site(sim.state(), a);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     disasters::pillage_district(&mut w, id);
     let center = w.state().cities().get(city).unwrap().plot;
     w.player_mut(CHINA).unwrap().era = c6_rules::Era::Industrial;
@@ -290,7 +290,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
         }),
     )
     .unwrap();
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let player = w.player_mut(ROME).unwrap();
     player.techs.insert(c6_core::TechKind::SteamPower.index());
     player.strategic_stock[ResourceKind::Iron.index()] = 1;
@@ -319,7 +319,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
             .strategic_amount(ResourceKind::Coal),
         0
     );
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.set_route_pillaged(p, true);
     w.set_improvement_pillaged(p, true);
     w.remove_unit(other);
@@ -335,7 +335,7 @@ fn acquisition_locks_repairs_to_the_new_owners_tech_and_restores_the_center_rout
     assert_eq!(board.route(center), RouteTier::Industrial);
     let repair = order(city, RepairDistrict(id));
     assert!(sim.validate(CHINA, &repair).is_err());
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     let District { kind, .. } = b else {
         unreachable!()
     };
@@ -402,7 +402,7 @@ fn a_lost_dam_order_preserves_another_rivers_repair_and_its_charge_fraction() {
     let dam = site(sim.state(), a);
     // A new construction order can spend existing repair progress.
     disasters::pillage_district(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         dam,
     );
     sim = checkpoint(sim.state());
@@ -420,7 +420,7 @@ fn a_lost_dam_order_preserves_another_rivers_repair_and_its_charge_fraction() {
     // Submerging the unfinished sibling removes all orders of the type.
     // The first surviving instance is complete and keeps its repair work.
     economy::district_loss::submerged(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         unfinished,
     );
     let mut sim = checkpoint(sim.state());
@@ -445,7 +445,7 @@ fn neighborhood_repair_requires_the_civic_and_rejects_an_unavailable_replacement
         let District { plot, .. } = a else {
             unreachable!()
         };
-        let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+        let mut w = sim.world_mut();
         let item = District { plot, kind: d.kind };
         economy::complete_item(&mut w, city, item);
         let id = site(w.state(), item);

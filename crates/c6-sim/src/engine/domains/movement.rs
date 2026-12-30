@@ -462,7 +462,7 @@ impl Simulator {
             }
             let from = u.plot;
             let Some(to) = movement::placement::alternate_for_member(
-                &self.rules,
+                self.rules,
                 s,
                 u,
                 from,

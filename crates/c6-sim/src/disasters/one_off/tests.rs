@@ -16,7 +16,7 @@ fn board() -> GameState {
 #[test]
 fn one_off_weights_and_empty_fire_site_do_not_draw_a_location() {
     let mut s = board();
-    let base = c6_rules::catalog::build_stock_rules_with_content(Default::default());
+    let base = c6_rules::Content::default().compiled();
     assert!(candidates(&base, &s).iter().all(|x| x.1 == 0));
     assert_eq!(
         ONE_OFFS.map(|k| k.one_off_weight(Intensity::Moderate, 84 * 54, 1.0)),

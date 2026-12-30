@@ -36,7 +36,7 @@ fn field() -> (Simulator, PlotId) {
         w.set_feature(p, Feature::None);
     }
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-    visibility::refresh_all(&mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime));
+    visibility::refresh_all(&mut sim.world_mut());
     sim.runtime.output.clear();
     (sim, center)
 }
@@ -73,7 +73,7 @@ fn writing(s: &GameState) {
 fn continuous_sight_of_a_border_change_waits_for_a_fresh_view() {
     let (mut sim, at) = field();
     let observer = spawn_unit(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         ROME,
         UnitKind::Warrior,
         shift(at, 2),
@@ -118,7 +118,7 @@ fn hidden_source_needs_a_new_transition_even_after_the_human_surveys_it() {
     human(&mut w, ROME);
     spawn_unit(&mut w, ROME, UnitKind::Warrior, at, None);
     let observer = spawn_unit(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         CHINA,
         UnitKind::Settler,
         source,
@@ -134,13 +134,13 @@ fn hidden_source_needs_a_new_transition_even_after_the_human_surveys_it() {
     );
     assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
     visibility::reveal_capital(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         ROME,
         source,
     );
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
-        visibility::refresh_all(&mut game.state.world_with_rules(&game.rules, &mut game.runtime));
+        visibility::refresh_all(&mut game.world_mut());
         assert!(!game.state.diplomacy().has_met(ROME, CHINA));
         for to in [shift(at, 4), source] {
             game.world_mut().move_unit(observer, to);
@@ -184,7 +184,7 @@ fn clockwise_sight_issues_quests_before_the_reciprocal_arrival_check() {
     let mut cold = replay(&sim);
     for game in [&mut sim, &mut cold] {
         spawn_unit(
-            &mut game.state.world_with_rules(&game.rules, &mut game.runtime),
+            &mut game.world_mut(),
             ROME,
             UnitKind::Warrior,
             at,
@@ -219,7 +219,7 @@ fn clockwise_sight_issues_quests_before_the_reciprocal_arrival_check() {
 fn two_arrivals_award_first_envoy_in_placement_order_across_reload() {
     let (mut sim, at) = field();
     spawn_unit(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         BOLOGNA,
         UnitKind::Warrior,
         at,
@@ -247,7 +247,7 @@ fn concealed_arrival_introduces_without_becoming_a_target() {
     w.set_terrain(to, Terrain::Coast, false);
     spawn_unit(&mut w, ROME, UnitKind::Warrior, at, None);
     let unit = spawn_unit(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         CHINA,
         raider,
         to,
@@ -270,7 +270,7 @@ fn source_free_grant_sees_a_human_whose_observer_is_unknown() {
     spawn_unit(&mut w, ROME, UnitKind::Warrior, at, None);
     let source = shift(at, 3);
     spawn_unit(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         BOLOGNA,
         UnitKind::Settler,
         source,
@@ -313,7 +313,7 @@ fn direct_donor_precedes_the_lower_numbered_ally() {
     for game in [&mut sim, &mut cold] {
         game.runtime.output.clear();
         spawn_unit(
-            &mut game.state.world_with_rules(&game.rules, &mut game.runtime),
+            &mut game.world_mut(),
             CHINA,
             UnitKind::Warrior,
             at,
@@ -470,7 +470,7 @@ fn recorded_government_review_requires_an_immediate_civic_completion() {
     let mut sim = Simulator::from_snapshot(duel());
     sim.world_mut().set_turn(2);
     progression::grant_civic(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         CHINA,
         CivicKind::PoliticalPhilosophy,
     );

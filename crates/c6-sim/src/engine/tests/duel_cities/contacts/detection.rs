@@ -317,7 +317,7 @@ fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight()
     for game in [&mut sim, &mut cold] {
         for (viewer, amount, active) in [(CHINA, 3, false), (ROME, 1, true)] {
             diplomacy::influence::grant(
-                &mut game.state.world_with_rules(&game.rules, &mut game.runtime),
+                &mut game.world_mut(),
                 viewer,
                 BOLOGNA,
                 amount,
@@ -452,7 +452,7 @@ fn defeated_donor_cannot_leave_a_deficit_against_future_placements() {
             .is_empty()
     );
     spawn_unit(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         ROME,
         UnitKind::Warrior,
         at,

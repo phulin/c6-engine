@@ -8,7 +8,6 @@ use crate::{combat, visibility};
 use c6_core::{GovernmentKind, UnitKind};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{AttackMode, stock_rules};
-use std::sync::Arc;
 
 #[test]
 fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
@@ -168,7 +167,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
         let u1 = w.spawn_unit(mk(p1, p_def));
         (p0, p1, u0, u1, p_atk, p_def)
     };
-    let mut sim = Simulator::from_parts(Arc::clone(rules), state).with_runtime_verification(true);
+    let mut sim = Simulator::from_scenario(state).with_runtime_verification(true);
     {
         let mut d = crate::SimRuntime::setup();
         let mut w = sim.state.world_mut(&mut d);
@@ -296,7 +295,7 @@ fn roads_during_shared_movement_update_both_memories() {
         .find(|p| p.is_some())
         .unwrap();
     sim.world_mut().add_envoys(major, minor, 3);
-    visibility::refresh_all(&mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime));
+    visibility::refresh_all(&mut sim.world_mut());
     sim.runtime.output.clear();
     let mut w = sim.world_mut();
     w.move_unit(id, next);

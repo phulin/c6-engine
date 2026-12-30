@@ -101,7 +101,7 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
 }
 
 fn phase(sim: &mut Simulator, phase: u8) {
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.set_turn(300 + u32::from(phase));
     w.runtime_mut().take_notices();
     climate::advance(&mut w);
@@ -668,7 +668,7 @@ fn submerged_canal_moves_the_ship_before_changing_terrain_but_leaves_a_valid_lan
     let mut replay = checkpoint(w.state());
     for game in [&mut sim, &mut replay] {
         climate::coast::apply(
-            &mut game.state.world_with_rules(&game.rules, &mut game.runtime),
+            &mut game.world_mut(),
             zone.submerge_phase(),
         );
 

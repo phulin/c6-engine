@@ -147,7 +147,6 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     use c6_core::{MovementPoints, UnitId};
     use c6_rules::{GovernorKind, Terrain, stock_rules};
     use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
-    use std::sync::Arc;
 
     let rules = stock_rules();
     let mut state = GameState::new(
@@ -241,7 +240,7 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     };
     let _ = p1;
 
-    let mut sim = Simulator::from_parts(Arc::clone(rules), state).with_runtime_verification(true);
+    let mut sim = Simulator::from_scenario(state).with_runtime_verification(true);
     let cap0 = sim.state().players().get(p0).unwrap().capital;
 
     // 1. Pantheon deducts 25 faith (3000 -> 500) and claims belief.
@@ -324,7 +323,6 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     use c6_sim::state::{
         Board, District, GameState, Player, PlayerKind, StandingOrder, Unit, VictoryKind,
     };
-    use std::sync::Arc;
 
     let rules = stock_rules();
     let mut state = GameState::new(
@@ -441,7 +439,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     };
     let _ = p1;
 
-    let mut sim = Simulator::from_parts(Arc::clone(rules), state).with_runtime_verification(true);
+    let mut sim = Simulator::from_scenario(state).with_runtime_verification(true);
     let c0 = sim.state().players().get(p0).unwrap().capital;
 
     // 1. Establish international trade route Madrid -> Paris. The Trader takes its first step immediately.

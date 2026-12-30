@@ -39,7 +39,7 @@ impl Simulator {
         segment: &mut Vec<StepPlan>,
     ) -> Option<SegmentEnd> {
         segment.clear();
-        let Ok(mut cursor) = movement::Cursor::new(&self.rules, &self.state, unit) else {
+        let Ok(mut cursor) = movement::Cursor::new(self.rules, &self.state, unit) else {
             return None;
         };
         let observer = self.state.players().get(unit.owner).unwrap();
@@ -82,7 +82,7 @@ impl Simulator {
                             self.state.is_at_war(unit.owner, other.owner)
                                 && self.rules.unit(other.kind).on_primary_layer()
                                 && crate::visibility::sees_unit(
-                                    &self.rules,
+                                    self.rules,
                                     &self.state,
                                     observer,
                                     other,
@@ -93,7 +93,7 @@ impl Simulator {
                     return None;
                 }
             }
-            if !waypoint.tunnel && cursor.select(&self.rules, &self.state, to).is_err() {
+            if !waypoint.tunnel && cursor.select(self.rules, &self.state, to).is_err() {
                 return None;
             }
             let prepare =
@@ -110,7 +110,7 @@ impl Simulator {
                     if plan.triggers_zoc || plan.cost >= cursor.current.movement {
                         return None;
                     }
-                    cursor.transit(&self.rules, &self.state, plan);
+                    cursor.transit(self.rules, &self.state, plan);
                     segment.push(plan);
                 }
                 Err(_) => return None,
@@ -126,7 +126,7 @@ impl Simulator {
             .filter(move |&id| {
                 self.state.units().get(id).is_some_and(|u| {
                     self.state.is_at_war(actor, u.owner)
-                        && crate::visibility::sees_unit(&self.rules, &self.state, observer, u)
+                        && crate::visibility::sees_unit(self.rules, &self.state, observer, u)
                 })
             })
     }
@@ -187,11 +187,11 @@ impl Simulator {
                     actor != v.owner
                         && self.rules.unit(v.kind).on_primary_layer()
                         && (self.state.is_at_war(actor, v.owner)
-                            || movement::orders::friendly_slot(&self.rules, &self.state, &u, v))
+                            || movement::orders::friendly_slot(self.rules, &self.state, &u, v))
                         && (projection.is_some_and(|p| p.route.known_only())
                             || ordinary
                             || in_fog
-                            || crate::visibility::sees_unit(&self.rules, &self.state, player, v))
+                            || crate::visibility::sees_unit(self.rules, &self.state, player, v))
                 })
             })
         {
@@ -207,7 +207,7 @@ impl Simulator {
                 // In Standard 169890 another scout invalidates the cached
                 // path, so check the first step with the remaining moves.
                 let mut query =
-                    movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor);
+                    movement::SpatialQueries::new(self.rules, &self.state, &self.runtime, actor);
                 if query
                     .ordered(unit, destination, MovementPolicy::ATTACK)
                     .and_then(|path| path.first())
@@ -239,7 +239,7 @@ impl Simulator {
 
     fn move_attack_target(&self, u: &Unit, goal: PlotId) -> bool {
         let mode = self.attack_mode(u);
-        crate::combat::check_attack_readiness(&self.rules, &self.state, u, mode).is_ok()
+        crate::combat::check_attack_readiness(self.rules, &self.state, u, mode).is_ok()
             && crate::combat::resolve_target_on_plot(self.world(), u.owner, mode, goal).is_some()
     }
 
@@ -266,7 +266,7 @@ impl Simulator {
                 let paused = u.can_promote()
                     || u.escort.is_some()
                     || movement::SpatialQueries::new(
-                        &self.rules,
+                        self.rules,
                         &self.state,
                         &self.runtime,
                         actor,
@@ -305,9 +305,9 @@ impl Simulator {
         let visible = &self.state.players().get(actor).unwrap().visible;
         let mut query;
         let path = if order.route.ordinary() && order.danger == Danger::Ignore {
-            movement::search::move_to(&self.rules, &self.state, &mut self.runtime, cursor, goal)
+            movement::search::move_to(self.rules, &self.state, &mut self.runtime, cursor, goal)
         } else {
-            query = movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor);
+            query = movement::SpatialQueries::new(self.rules, &self.state, &self.runtime, actor);
             #[cfg(feature = "native-replay")]
             let initial = self
                 .initial_danger
@@ -433,7 +433,7 @@ impl Simulator {
                     return false;
                 };
                 other != unit
-                    && movement::orders::friendly_slot(&self.rules, &self.state, u, v)
+                    && movement::orders::friendly_slot(self.rules, &self.state, u, v)
                     && if actor == v.owner {
                         // Standard 45, 265315. A missionary blocked by another
                         // missionary detours on closing even if the new path
@@ -441,7 +441,7 @@ impl Simulator {
                         !order.avoids_capture()
                             || self.rules.unit(u.kind).class == c6_rules::UnitClass::Religious
                     } else {
-                        crate::visibility::sees_unit(&self.rules, &self.state, player, v)
+                        crate::visibility::sees_unit(self.rules, &self.state, player, v)
                     }
             })
         {
@@ -527,7 +527,7 @@ impl Simulator {
         }
         // ContinueMission restarts only while the formation can
         // move. A control lock is separate from a spent escort.
-        let locked = movement::formation_cursor(&self.rules, &self.state, cursor)
+        let locked = movement::formation_cursor(self.rules, &self.state, cursor)
             .map_or(true, |v| v.movement.is_zero());
         if locked
             && !(attacking
@@ -654,7 +654,7 @@ impl Simulator {
                     && fallback.is_none()
                 {
                     let mut query = movement::SpatialQueries::new(
-                        &self.rules,
+                        self.rules,
                         &self.state,
                         &self.runtime,
                         actor,

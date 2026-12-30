@@ -46,22 +46,22 @@ impl Simulator {
         let Some(u) = self.state.units().get(id) else {
             return;
         };
-        let max_mp = movement::individual_movement(&self.rules, &self.state, u);
-        let attacks = crate::combat::attacks_per_turn(&self.rules, &self.state, u);
+        let max_mp = movement::individual_movement(self.rules, &self.state, u);
+        let attacks = crate::combat::attacks_per_turn(self.rules, &self.state, u);
         let eligible = self
             .state
             .players()
             .get(u.owner)
             .is_some_and(|p| p.kind != crate::state::PlayerKind::Barbarian)
             && (self.state.flight(id).is_none_or(|f| f.patrol.is_none())
-                || super::super::healing::after_action(&self.rules, &self.state, u));
+                || super::super::healing::after_action(self.rules, &self.state, u));
         let wake = match u.standing_order {
             StandingOrder::HeldHeal
             | StandingOrder::FortifyUntilHealed
             | StandingOrder::HeldRestRepair
             | StandingOrder::RestRepair => {
                 u.hp >= Unit::MAX_HP
-                    || movement::orders::healing_blocked(&self.rules, &self.state, u)
+                    || movement::orders::healing_blocked(self.rules, &self.state, u)
             }
             _ if u.is_on_alert() => movement::orders::enemy_in_sight(self.world(), u),
             _ => false,
@@ -258,7 +258,7 @@ impl Simulator {
                         && *owner == actor
                     {
                         let mut q = movement::SpatialQueries::new(
-                            &self.rules,
+                            self.rules,
                             &self.state,
                             &self.runtime,
                             actor,
@@ -312,7 +312,7 @@ impl Simulator {
                 // Continue runs before CheckComplete in closing automation.
                 let healing = u.standing_order == StandingOrder::FortifyUntilHealed;
                 let blocked =
-                    healing && movement::orders::healing_blocked(&self.rules, &self.state, u);
+                    healing && movement::orders::healing_blocked(self.rules, &self.state, u);
                 movement::orders::fortify(&mut self.world_mut(), id, healing);
                 if blocked {
                     self.finish_front_operation(id);
@@ -331,12 +331,12 @@ impl Simulator {
         } else {
             !movement::orders::can_alert(self.world(), u.owner, id)
         };
-        self.state
-            .world_with_rules(&self.rules, &mut self.runtime)
+        let rules = self.rules;
+        self.world_mut()
             .edit_unit(id, |u| {
                 // Update adds defense before CheckComplete sees a new enemy.
                 if !wake || u.standing_order == StandingOrder::Alert {
-                    movement::orders::alert(&self.rules, u);
+                    movement::orders::alert(rules, u);
                 }
                 if wake {
                     u.standing_order = StandingOrder::None;
@@ -710,7 +710,7 @@ fn fortified_builder_holds_its_move_until_the_controller_replaces_it() {
     let mut sim = Simulator::new_stock(crate::world::MatchConfig::default());
     let actor = sim.state.active_player();
     let [origin, destination] = [0, 1].map(c6_core::PlotId::new);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     for plot in [origin, destination] {
         w.set_terrain(plot, c6_rules::Terrain::Grassland, false);
         w.set_feature(plot, c6_rules::Feature::None);
@@ -763,7 +763,7 @@ fn barbarian_held_move_waits_for_closing_automation() {
         .unwrap()
         .0;
     let [start, destination] = [0, 1].map(PlotId::new);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.set_active_player(actor);
     for plot in [start, destination] {
         w.set_terrain(plot, Terrain::Grassland, false);
@@ -807,7 +807,7 @@ fn closing_automation_preserves_a_future_capture_but_cannot_initiate_it() {
         .unwrap()
         .0;
     let [start, destination] = [0, 1].map(PlotId::new);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.set_active_player(actor);
     for p in [start, destination] {
         w.set_terrain(p, c6_rules::Terrain::Grassland, false);
@@ -857,7 +857,7 @@ fn barbarian_held_shot_can_be_replaced_before_closing_automation() {
         .unwrap()
         .0;
     let [start, plot] = [0, 1].map(PlotId::new);
-    let mut w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let mut w = sim.world_mut();
     w.set_active_player(actor);
     for p in [start, plot] {
         w.set_terrain(p, c6_rules::Terrain::Grassland, false);

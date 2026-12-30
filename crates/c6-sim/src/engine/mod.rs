@@ -23,7 +23,6 @@ use crate::state::{GameState, PlayerKind};
 use crate::world::MatchConfig;
 use c6_core::PlayerId;
 use c6_rules::CompiledRules;
-use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TeamMatchError {
@@ -75,7 +74,7 @@ impl OpeningPolicy {
 /// High-throughput simulation host owning immutable `CompiledRules`, pure serializable
 /// `GameState`, and non-serializable derived `SimRuntime`.
 pub struct Simulator {
-    rules: Arc<CompiledRules>,
+    rules: &'static CompiledRules,
     state: GameState,
     runtime: SimRuntime,
     pub(crate) verify_runtime: bool,
@@ -111,7 +110,7 @@ impl Simulator {
         setup: crate::StockSetup<'_>,
     ) -> Result<Self, TeamMatchError> {
         let state = crate::world::generate(cfg, setup)?;
-        let mut sim = Self::from_parts(cfg.content.compiled().clone(), state);
+        let mut sim = Self::from_scenario(state);
         sim.initialize_match();
         Ok(sim)
     }
@@ -126,7 +125,6 @@ impl Simulator {
         starts: &[c6_core::PlotId],
         opening_rng: c6_core::StockRng,
     ) -> Result<Self, TeamMatchError> {
-        let rules = cfg.content.compiled().clone();
         state.content = cfg.content;
         let mut context = SimRuntime::setup();
         let mut world = state.world_mut(&mut context);
@@ -135,7 +133,7 @@ impl Simulator {
             progression::religion::select_pantheon_founder(&mut world);
         }
         *world.gameplay_rng() = opening_rng;
-        let mut sim = Self::from_parts(rules, state);
+        let mut sim = Self::from_scenario(state);
         sim.external_ai = true;
         sim.initialize_match();
         Ok(sim)
@@ -222,24 +220,21 @@ impl Simulator {
     }
 
     /// Initialize a new scenario. Resuming a snapshot must never repeat setup draws.
-    pub fn from_parts(rules: Arc<CompiledRules>, mut state: GameState) -> Self {
-        state.content = rules.content;
+    pub fn from_scenario(mut state: GameState) -> Self {
         let mut context = SimRuntime::setup();
-        let mut w = state.world_with_rules(&rules, &mut context);
+        let mut w = state.world_mut(&mut context);
         if w.state().pantheon_founder().is_none() {
             progression::religion::select_pantheon_founder(&mut w);
         }
         progression::research::initialize(&mut w);
         progression::great_people::initialize(&mut w);
-        Self::attach(rules, state)
+        Self::from_snapshot(state)
     }
 
+    /// Rebuild runtime indexes without changing any saved state.
     pub fn from_snapshot(state: GameState) -> Self {
-        Self::attach(state.content.compiled().clone(), state)
-    }
-
-    fn attach(rules: Arc<CompiledRules>, state: GameState) -> Self {
-        let runtime = SimRuntime::live(&state, &rules);
+        let rules = state.content.compiled();
+        let runtime = SimRuntime::live(&state, rules);
         Self {
             rules,
             state,
@@ -264,7 +259,7 @@ impl Simulator {
 
     #[inline]
     pub fn rules(&self) -> &CompiledRules {
-        &self.rules
+        self.rules
     }
 
     #[inline]
@@ -279,10 +274,10 @@ impl Simulator {
 
     #[inline]
     pub fn world_mut(&mut self) -> crate::WorldMut<'_> {
-        self.state.world_with_rules(&self.rules, &mut self.runtime)
+        self.state.world_with_rules(self.rules, &mut self.runtime)
     }
     pub fn world(&self) -> crate::World<'_> {
-        crate::World::from_parts(&self.rules, &self.state, &self.runtime)
+        crate::World::from_parts(self.rules, &self.state, &self.runtime)
     }
     pub fn runtime_mut(&mut self) -> &mut SimRuntime {
         &mut self.runtime
@@ -294,7 +289,7 @@ impl Simulator {
     }
 
     pub fn iter_obligations(&self, actor: PlayerId) -> impl Iterator<Item = Obligation> + '_ {
-        iter_obligations(&self.rules, &self.state, actor)
+        iter_obligations(self.rules, &self.state, actor)
     }
 
     pub fn obligations(&self, actor: PlayerId) -> Vec<Obligation> {

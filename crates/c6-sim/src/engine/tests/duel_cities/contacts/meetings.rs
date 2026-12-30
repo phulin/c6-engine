@@ -105,7 +105,7 @@ fn moving_into_contact_prompts_only_one_human_and_does_not_stop_movement() {
             assert_eq!(sim.state.active_player(), ROME);
             assert_eq!(pending(&sim.state, actor), None);
             contact(
-                &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+                &mut sim.world_mut(),
                 actor,
                 sender,
                 at,
@@ -295,7 +295,7 @@ fn first_meeting_uses_territory_before_units_and_the_source_for_a_human_unit() {
         }
         spawn_unit(&mut w, ROME, UnitKind::Warrior, at, None);
         spawn_unit(
-            &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+            &mut sim.world_mut(),
             CHINA,
             UnitKind::Warrior,
             source,

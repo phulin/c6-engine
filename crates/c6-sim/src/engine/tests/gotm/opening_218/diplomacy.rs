@@ -612,7 +612,7 @@ fn gotm_218_opening_liberated_donor_waits_for_a_new_placement_to_detect() {
     };
     assert_eq!(report(&sim, old), (false, false));
     crate::diplomacy::influence::take_suzerainty(
-        &mut sim.state.world_with_rules(&sim.rules, &mut sim.runtime),
+        &mut sim.world_mut(),
         a,
         z,
     );

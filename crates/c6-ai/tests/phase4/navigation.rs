@@ -420,12 +420,12 @@ fn river_movement_capability_and_zoc_are_independent() {
         w.set_route(plot(4), RouteTier::Ancient);
         spawn(w, A, UnitKind::Warrior, 3)
     });
-    let mut custom = (**r).clone();
+    let mut custom = r.clone();
     custom.rules.units[UnitKind::Warrior.index()]
         .flags
         .ignores_rivers = true;
     let mut rt = SimRuntime::rebuild(sim.state());
-    for (rules, cost) in [(r.as_ref(), 3), (&custom, 1)] {
+    for (rules, cost) in [(r, 3), (&custom, 1)] {
         let step = movement::prepare_step(
             c6_sim::World::from_parts(rules, sim.state(), &rt),
             A,

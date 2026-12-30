@@ -365,7 +365,7 @@ fn human_held_heal_rechecks_the_stack_at_closing_only() {
     }
     let mut sim = Simulator::from_snapshot(state);
     sim.finish_unit_orders(actor);
-    let w = sim.state.world_with_rules(&sim.rules, &mut sim.runtime);
+    let w = sim.world_mut();
     assert!(w.front_teleport(units[0]).is_some());
     for (id, defense) in units.into_iter().zip([1, 0, 2]) {
         let u = w.state().units().get(id).unwrap();
