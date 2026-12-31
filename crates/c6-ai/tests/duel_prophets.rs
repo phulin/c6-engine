@@ -105,7 +105,7 @@ fn china(sim: &Simulator, v: &PlayerView<'_>) -> Option<Command> {
             };
             assert_eq!(v.production_cost(city, item), Some(18_000));
             return Some(Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }));
@@ -230,7 +230,7 @@ fn direct(sim: &Simulator, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
         && v.production_cost(city, RepairDistrict(d.id)).is_some()
     {
         return Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: RepairDistrict(d.id),
         });
@@ -249,7 +249,7 @@ fn direct(sim: &Simulator, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
             })
     {
         return Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         });
@@ -309,7 +309,7 @@ fn direct(sim: &Simulator, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
                     Unit(UnitKind::Warrior)
                 };
                 return Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item,
                 });
@@ -739,7 +739,7 @@ fn mission(
             .is_some_and(|o| o.item == shrine)
     {
         return Some(Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city: p.capital,
             item: shrine,
         }));

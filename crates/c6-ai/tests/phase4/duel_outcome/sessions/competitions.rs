@@ -124,7 +124,7 @@ fn games_split_ballots_refund_the_loser_and_only_unlock_the_supporters_project()
                 sim.execute(
                     id,
                     Command::City(CityOrder::Produce {
-                        append: false,
+                        placement: c6_sim::state::QueuePlacement::Replace(0),
                         city,
                         item
                     })
@@ -150,7 +150,7 @@ fn equal_projects_award_both_first_places_then_leave_the_current_list_during_loc
         sim.execute(
             actor,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),
@@ -353,7 +353,7 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),

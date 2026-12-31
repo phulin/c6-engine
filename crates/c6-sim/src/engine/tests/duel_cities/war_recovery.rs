@@ -320,7 +320,7 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
             progress: 0,
             fraction: 0,
         },
-        false,
+        crate::state::QueuePlacement::Replace(0),
         None,
     );
     w.change_weariness(CHINA, ROME, 450);

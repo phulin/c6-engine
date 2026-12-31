@@ -131,7 +131,7 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),
@@ -141,7 +141,7 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item: ProductionItem::Unit(c6_core::UnitKind::Warrior),
             }),
@@ -151,7 +151,7 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),
@@ -203,7 +203,7 @@ fn space_engineers_grant_bonuses_and_require_active_projects_for_direct_producti
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: ProductionItem::Project(ProjectKind::EarthSatellite),
         }),
@@ -442,7 +442,7 @@ fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: ProductionItem::Project(ProjectKind::Exoplanet),
         }),

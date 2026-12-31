@@ -110,7 +110,7 @@ fn district_setup(leader: bool, kind: UnitKind) -> (Simulator, (CityId, UnitId))
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city: pair.0,
             item: District {
                 kind: DistrictKind::Campus,
@@ -198,7 +198,7 @@ fn only_active_sites_allow_production_and_trait_precedes_engineer_restrictions()
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item: Building(BuildingKind::Monument),
             }),
@@ -342,7 +342,7 @@ fn military_engineer_contributes_to_an_aqueduct_without_the_trait() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),

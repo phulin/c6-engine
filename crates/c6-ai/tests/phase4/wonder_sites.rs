@@ -50,7 +50,7 @@ fn set(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     sim.execute(
         actor,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -91,7 +91,7 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city,
             item,
         }),
@@ -104,7 +104,7 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
         sim.validate(
             A,
             &Command::City(CityOrder::Produce {
-                append: true,
+                placement: c6_sim::state::QueuePlacement::Append,
                 city,
                 item: site(k, 1)
             })
@@ -207,7 +207,7 @@ fn losing_an_active_or_suspended_wonder_salvages_half_of_whole_progress_once() {
             sim.execute(
                 A,
                 Command::City(CityOrder::Produce {
-                    append: true,
+                    placement: c6_sim::state::QueuePlacement::Append,
                     city,
                     item: scout,
                 }),
@@ -530,7 +530,7 @@ fn an_unstarted_losing_order_is_removed_without_claiming_the_plot_or_salvage() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city: home,
             item: site(k, 3),
         }),

@@ -184,7 +184,7 @@ fn repair_checks_every_completed_district_and_converts_each_credit_in_parallel()
     });
     let item = repair();
     let set = Command::City(CityOrder::Produce {
-        append: false,
+        placement: c6_sim::state::QueuePlacement::Replace(0),
         city,
         item,
     });

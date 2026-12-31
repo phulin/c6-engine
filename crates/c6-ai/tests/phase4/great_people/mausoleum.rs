@@ -96,7 +96,7 @@ fn eiffel_finishing_mausoleum_receives_a_bonus_only_if_not_already_expended() {
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),
@@ -175,7 +175,7 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),

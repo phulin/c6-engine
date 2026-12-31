@@ -99,7 +99,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
                     civic: c6_core::CivicKind::CodeOfLaws,
                 }),
                 Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
                 }),

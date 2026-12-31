@@ -77,7 +77,7 @@ fn short_front_drops_and_tries_next_even_though_training_is_offered() {
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: true,
+                placement: c6_sim::state::QueuePlacement::Append,
                 city,
                 item,
             }),
@@ -121,7 +121,7 @@ fn minor_holds_survive_cancellation_restore_first_credit_completion_and_transfer
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city,
             item: Train(UnitKind::Slinger),
         }),

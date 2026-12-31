@@ -134,7 +134,7 @@ fn ancestral_hall_grants_builders_empire_wide_but_accelerates_only_local_settler
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item: Unit(UnitKind::Settler),
             }),
@@ -378,7 +378,7 @@ fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, 
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: research(),
         }),

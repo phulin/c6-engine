@@ -43,7 +43,7 @@ fn deployed(s: &GameState, kind: UnitKind, rank: MilitaryFormation) -> PlotId {
 }
 fn produce(city: CityId, item: ProductionItem) -> Command {
     Command::City(CityOrder::Produce {
-        append: false,
+        placement: c6_sim::state::QueuePlacement::Replace(0),
         city,
         item,
     })

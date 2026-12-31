@@ -92,7 +92,7 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),
@@ -364,7 +364,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
             })
             .unwrap();
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             })
@@ -537,7 +537,7 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
         manage(city, last),
         manage(city, first),
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -599,7 +599,7 @@ fn resuming_a_campus_rescores_the_open_jobs_without_disturbing_a_lock() {
     };
     let build = |item| {
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         })

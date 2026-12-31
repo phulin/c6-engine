@@ -523,7 +523,7 @@ fn siege_discards_secondary_sites_then_recapture_reseeds_only_the_original_repai
             kind,
             plot: Some(b),
         },
-        append: false,
+        placement: crate::state::QueuePlacement::Replace(0),
     });
     replay(&mut sim, order.clone());
     let mut s = sim.snapshot();

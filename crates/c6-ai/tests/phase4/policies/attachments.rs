@@ -62,7 +62,7 @@ fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal()
         for item in [site, ProductionItem::Unit(UnitKind::Warrior), site] {
             let command = || {
                 Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item,
                 })

@@ -6,7 +6,7 @@ fn enqueue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city,
             item,
         }),
@@ -276,7 +276,7 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
     sim.execute(
         B,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: District {
                 kind: DistrictKind::Campus,
@@ -288,7 +288,7 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
     sim.execute(
         B,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city,
             item: District {
                 kind: DistrictKind::HolySite,

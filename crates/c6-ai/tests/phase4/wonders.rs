@@ -202,7 +202,7 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),

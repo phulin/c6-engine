@@ -71,7 +71,13 @@ fn replay(steps: &[Frame]) {
                 progress: if step.action == Action::Seed { paid } else { 0 },
                 fraction: 0,
             };
-            economy::queue::place_request(&mut w, city, order, false, None);
+            economy::queue::place_request(
+                &mut w,
+                city,
+                order,
+                crate::state::QueuePlacement::Replace(0),
+                None,
+            );
         }
         if matches!(step.action, Action::Yield | Action::SwitchYield) {
             assert_eq!(

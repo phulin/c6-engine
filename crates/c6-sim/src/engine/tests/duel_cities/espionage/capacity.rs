@@ -10,7 +10,7 @@ fn slots(s: &GameState, actor: PlayerId) -> (usize, usize) {
 
 fn train(city: CityId) -> Command {
     Command::City(CityOrder::Produce {
-        append: false,
+        placement: crate::state::QueuePlacement::Replace(0),
         city,
         item: Unit(UnitKind::Spy),
     })
@@ -120,7 +120,7 @@ fn competing_orders() -> (Simulator, CityId, CityId, c6_core::BuildingKind) {
     sim.execute(
         ROME,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: crate::state::QueuePlacement::Replace(0),
             city: other,
             item: Unit(UnitKind::Warrior),
         }),
@@ -129,7 +129,7 @@ fn competing_orders() -> (Simulator, CityId, CityId, c6_core::BuildingKind) {
     sim.execute(
         ROME,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: crate::state::QueuePlacement::Append,
             city: other,
             item: Unit(UnitKind::Spy),
         }),

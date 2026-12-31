@@ -64,7 +64,7 @@ fn recorded_orders_replay_from_checkpoint_with_identical_events_and_state() {
             civic: c6_core::CivicKind::CodeOfLaws,
         }),
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
         }),

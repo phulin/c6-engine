@@ -202,7 +202,7 @@ fn basilikoi_separates_training_from_completion_science_and_grants_a_free_promot
                 }
             } else {
                 CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item,
                 }

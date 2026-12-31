@@ -75,7 +75,7 @@ fn shah_spends_whole_pairs_of_gold_on_current_wonder() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),

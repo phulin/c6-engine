@@ -52,7 +52,7 @@ impl Policy for Capital {
                     })
                     .expect("capital needs a legal investment or a defender");
                 Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item,
                 })

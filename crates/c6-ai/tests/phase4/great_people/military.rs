@@ -662,7 +662,7 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
                 civic: c6_core::CivicKind::CodeOfLaws,
             }),
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item: ProductionItem::Unit(UnitKind::Warrior),
             }),

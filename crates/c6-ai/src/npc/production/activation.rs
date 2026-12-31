@@ -340,7 +340,13 @@ impl MinorSeat {
                                         *stage == Stage::Clear,
                                     );
                                 }
-                                if matches!(order, CityOrder::Produce { append: false, .. }) {
+                                if matches!(
+                                    order,
+                                    CityOrder::Produce {
+                                        placement: c6_sim::state::QueuePlacement::Replace(0),
+                                        ..
+                                    }
+                                ) {
                                     pending.pop();
                                     *stage = Stage::Focus;
                                 }

@@ -28,7 +28,11 @@ fn queue(w: &mut WorldMut<'_>, id: CityId, item: ProductionItem, append: bool) {
             progress: 0,
             fraction: 0,
         },
-        append,
+        if append {
+            crate::state::QueuePlacement::Append
+        } else {
+            crate::state::QueuePlacement::Replace(0)
+        },
         None,
     );
 }

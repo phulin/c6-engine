@@ -18,14 +18,19 @@ pub enum CityOrder {
     Construct {
         city: CityId,
         request: ConstructionRequest,
-        append: bool,
+        placement: crate::state::QueuePlacement,
     },
     Produce {
-        append: bool,
+        placement: crate::state::QueuePlacement,
         city: CityId,
         item: ProductionItem,
     },
     MoveProduction {
+        city: CityId,
+        from: usize,
+        to: usize,
+    },
+    SwapProduction {
         city: CityId,
         from: usize,
         to: usize,
@@ -79,7 +84,7 @@ impl Dispatch<'_> {
             }
             Ok(c)
         };
-        let (c, item, append, request) = match *command {
+        let (c, item, placement, request) = match *command {
             CityOrder::NameCity { city, ref name } => {
                 if !player.cities.contains(&city) {
                     return Err("cannot name this city".into());
@@ -133,38 +138,38 @@ impl Dispatch<'_> {
                 }
                 return Ok(());
             }
-            CityOrder::MoveProduction { city, from, .. }
-            | CityOrder::CancelProduction { city, index: from } => {
-                let to = if let CityOrder::MoveProduction { to, .. } = command {
-                    Some(*to)
-                } else {
-                    None
+            CityOrder::CancelProduction { city, index } => {
+                let queue = &owned(city)?.queue;
+                let Some(last) = queue.len().checked_sub(1) else {
+                    return Ok(());
                 };
-                let c = s.cities().get(city).ok_or("unknown city")?;
-                if c.owner != actor
-                    || from >= c.queue.len()
-                    || to.is_some_and(|i| i >= c.queue.len())
-                {
+                let index = index.min(last);
+                if let Some(w) = &mut self.world() {
+                    if index == 0 {
+                        economy::stockpile::remove_front(w, city);
+                    }
+                    let order = w.state().cities().get(city).unwrap().queue[index];
+                    economy::queue::suspend(w, city, order);
+                    w.remove_city_order(city, index);
+                    if index == 0 {
+                        economy::queue::activate_front(w, city);
+                    }
+                }
+                return Ok(());
+            }
+            CityOrder::MoveProduction { city, from, to }
+            | CityOrder::SwapProduction { city, from, to } => {
+                let c = owned(city)?;
+                if from == to || from.max(to) >= c.queue.len() {
                     return Err("invalid production queue edit".into());
                 }
-                if let Some(0) = to
-                    && !c
-                        .construction_requests
-                        .iter()
-                        .any(|req| req.matches(c.queue[from].item))
-                {
-                    economy::can_produce(s, city, c.queue[from].item)?;
-                }
+                let swap = matches!(command, CityOrder::SwapProduction { .. });
+                let changes_front = from == 0 || to == 0;
                 if let Some(w) = &mut self.world() {
-                    let changes_front = (from == 0 || to == Some(0)) && to != Some(from);
                     if changes_front {
                         economy::stockpile::remove_front(w, city);
                     }
-                    if to.is_none() {
-                        let order = w.state().cities().get(city).unwrap().queue[from];
-                        economy::queue::suspend(w, city, order);
-                    }
-                    w.move_or_remove_city_order(city, from, to);
+                    w.reorder_city_queue(city, from, to, swap);
                     if changes_front {
                         economy::queue::activate_front(w, city);
                     }
@@ -174,16 +179,20 @@ impl Dispatch<'_> {
             CityOrder::Construct {
                 city,
                 request,
-                append,
+                placement,
             } => {
                 let c = owned(city)?;
                 let item = economy::construction_target(s, city, request)?;
-                (c, item, append, Some(request))
+                (c, item, placement, Some(request))
             }
-            CityOrder::Produce { city, item, append } => {
+            CityOrder::Produce {
+                city,
+                item,
+                placement,
+            } => {
                 let c = owned(city)?;
                 economy::can_produce(s, city, item)?;
-                (c, item, append, None)
+                (c, item, placement, None)
             }
             CityOrder::PurchasePlot { city, plot } => {
                 let cost = economy::plot_purchase_cost(s, actor, city, plot)
@@ -240,7 +249,9 @@ impl Dispatch<'_> {
         ) && c
             .queue
             .iter()
-            .skip(usize::from(!append))
+            .enumerate()
+            .filter(|(i, _)| placement != crate::state::QueuePlacement::Replace(*i))
+            .map(|(_, o)| o)
             .any(|o| match (o.item, item) {
                 (
                     ProductionItem::Wonder { kind: a, .. },
@@ -259,7 +270,7 @@ impl Dispatch<'_> {
                 cost,
             };
 
-            economy::queue::place_request(w, city, order, append, request);
+            economy::queue::place_request(w, city, order, placement, request);
         }
         Ok(())
     }

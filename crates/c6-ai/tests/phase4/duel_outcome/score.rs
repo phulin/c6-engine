@@ -52,7 +52,7 @@ fn settle(sim: &mut Simulator, actor: PlayerId) {
     sim.execute(
         actor,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: ProductionItem::Unit(UnitKind::Warrior),
         }),

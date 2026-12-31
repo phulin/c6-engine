@@ -395,7 +395,7 @@ fn minor_route_replays_real_activations_then_reports_the_post_at_home() {
         sim.execute(
             owner,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: crate::state::QueuePlacement::Replace(0),
                 city,
                 item: ProductionItem::Unit(UnitKind::Scout),
             }),
@@ -485,7 +485,7 @@ fn roman_post_and_half_domestic_yields_survive_growth_and_training() {
             progress: 0,
             fraction: 0,
         },
-        false,
+        crate::state::QueuePlacement::Replace(0),
         None,
     );
     let growth = economy::city_food_change_q8(w.state(), origin).unwrap();

@@ -258,7 +258,7 @@ fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
     s.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: monument,
         }),
@@ -572,7 +572,7 @@ fn public_works_investment_uses_the_selected_project_and_applies_to_overflow() {
         s.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item: ProductionItem::Project(ProjectKind::EarthSatellite),
             }),

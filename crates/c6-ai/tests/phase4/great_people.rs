@@ -444,7 +444,7 @@ fn unresolved_off_turn_claim_lapses_to_recruitment_at_the_next_round() {
             civic: c6_core::CivicKind::CodeOfLaws,
         }),
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: ProductionItem::Unit(UnitKind::Warrior),
         }),

@@ -79,7 +79,7 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
                 .execute(
                     A,
                     Command::City(CityOrder::Produce {
-                        append: false,
+                        placement: c6_sim::state::QueuePlacement::Replace(0),
                         city: home,
                         item: ProductionItem::Unit(UnitKind::Swordsman),
                     }),

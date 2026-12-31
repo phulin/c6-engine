@@ -47,12 +47,16 @@ fn request(city: CityId, plot: Option<PlotId>, append: bool) -> Command {
             kind: WonderKind::Pyramids,
             plot,
         },
-        append,
+        placement: if append {
+            crate::state::QueuePlacement::Append
+        } else {
+            crate::state::QueuePlacement::Replace(0)
+        },
     })
 }
 fn set(city: CityId, item: ProductionItem) -> Command {
     Command::City(CityOrder::Produce {
-        append: false,
+        placement: crate::state::QueuePlacement::Replace(0),
         city,
         item,
     })
@@ -106,7 +110,7 @@ fn invalidated_explicit_tail_drops_without_consuming_overflow_or_moving_the_site
     sim.execute(
         ROME,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: crate::state::QueuePlacement::Append,
             city,
             item: Unit(UnitKind::Builder),
         }),
@@ -229,14 +233,14 @@ fn neighborhood_loss_clears_type_progress_but_leaves_a_commissioned_market_elsew
                     kind: k.kind,
                     plot: b,
                 },
-                append: false,
+                placement: crate::state::QueuePlacement::Replace(0),
             }),
         )
         .unwrap();
         sim.execute(
             ROME,
             Command::City(CityOrder::Produce {
-                append: true,
+                placement: crate::state::QueuePlacement::Append,
                 city,
                 item: Unit(UnitKind::Scout),
             }),
@@ -284,14 +288,14 @@ fn buying_the_other_neighborhood_exclusion_stops_an_invested_front_immediately()
                 kind: k.kind,
                 plot: b,
             },
-            append: false,
+            placement: crate::state::QueuePlacement::Replace(0),
         }),
     )
     .unwrap();
     sim.execute(
         ROME,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: crate::state::QueuePlacement::Append,
             city,
             item: Unit(UnitKind::Scout),
         }),
@@ -414,7 +418,7 @@ fn transferred_wonder_repair_keeps_the_credit_and_never_starts_the_proposed_mark
             progress: 0,
             fraction: 0,
         },
-        false,
+        crate::state::QueuePlacement::Replace(0),
         Some(request),
     );
     assert_eq!(cost, 5500);

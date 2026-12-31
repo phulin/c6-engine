@@ -131,7 +131,7 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
         }),

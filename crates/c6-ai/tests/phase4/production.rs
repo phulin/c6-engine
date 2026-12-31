@@ -15,7 +15,7 @@ fn set(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -95,7 +95,7 @@ fn repeated_units_share_one_progress_account_across_reorder_cancel_and_finish() 
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: true,
+                placement: c6_sim::state::QueuePlacement::Append,
                 city,
                 item,
             }),
@@ -133,7 +133,7 @@ fn repeated_builders_use_the_live_price_when_the_first_copy_finishes() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city,
             item,
         }),
@@ -363,3 +363,71 @@ mod city_states;
 
 #[path = "production/lifecycle.rs"]
 mod queue_lifecycle;
+
+#[test]
+fn indexed_queue_edits_keep_progress_and_activate_only_the_final_front() {
+    use c6_sim::state::QueuePlacement::*;
+    let (mut sim, city) = setup(|_, _| {});
+    let produce = |kind, placement| {
+        Command::City(CityOrder::Produce {
+            city,
+            item: Train(kind),
+            placement,
+        })
+    };
+    let queue = |sim: &Simulator| {
+        sim.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .queue
+            .iter()
+            .map(|o| o.item)
+            .collect::<Vec<_>>()
+    };
+    use UnitKind::{Builder, Scout, Warrior};
+    sim.execute(A, produce(Warrior, Append)).unwrap();
+    credit(&mut sim, city, 600);
+    sim.execute(A, produce(Scout, Insert(0))).unwrap();
+    sim.execute(A, produce(Builder, Insert(1))).unwrap();
+    assert_eq!(queue(&sim), [Train(Scout), Train(Builder), Train(Warrior)]);
+    sim.execute(
+        A,
+        Command::City(CityOrder::SwapProduction {
+            city,
+            from: 0,
+            to: 2,
+        }),
+    )
+    .unwrap();
+    assert_eq!(queue(&sim), [Train(Warrior), Train(Builder), Train(Scout)]);
+    assert_eq!(work(&sim, city), (600, 0));
+    sim.execute(A, produce(Scout, Replace(1))).unwrap();
+    assert_eq!(queue(&sim), [Train(Warrior), Train(Scout), Train(Scout)]);
+    assert!(
+        sim.execute(
+            A,
+            Command::City(CityOrder::MoveProduction {
+                city,
+                from: 1,
+                to: 1
+            })
+        )
+        .is_err()
+    );
+    for _ in 0..2 {
+        sim.execute(
+            A,
+            Command::City(CityOrder::CancelProduction { city, index: 99 }),
+        )
+        .unwrap();
+    }
+    assert_eq!(queue(&sim), [Train(Warrior)]);
+    assert_eq!(work(&sim, city), (600, 0));
+    sim.execute(
+        A,
+        Command::City(CityOrder::CancelProduction { city, index: 99 }),
+    )
+    .unwrap();
+    assert!(queue(&sim).is_empty());
+}

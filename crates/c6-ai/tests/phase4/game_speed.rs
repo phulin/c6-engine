@@ -347,7 +347,7 @@ fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separ
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),

@@ -89,7 +89,7 @@ fn first_builds_feed_growth_and_expansion_immediately() {
                 progress: 0,
                 fraction: 0,
             },
-            false,
+            crate::state::QueuePlacement::Replace(0),
             None,
         );
         w.set_city_order_progress_only(id, 0, cost - 100);
@@ -370,7 +370,7 @@ fn activation_refreshes_luxuries_before_production_and_growth() {
             progress: 0,
             fraction: 0,
         },
-        false,
+        crate::state::QueuePlacement::Replace(0),
         None,
     );
     w.set_free_luxuries(

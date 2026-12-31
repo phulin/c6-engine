@@ -242,7 +242,13 @@ fn train(s: &mut GameState, kind: UnitKind, purchase: bool) {
             fraction: 0,
             cost,
         };
-        crate::economy::queue::place_request(&mut w, city, order, false, None);
+        crate::economy::queue::place_request(
+            &mut w,
+            city,
+            order,
+            crate::state::QueuePlacement::Replace(0),
+            None,
+        );
         assert_eq!(
             crate::economy::credit_production(&mut w, city, cost + 500),
             Some(item)

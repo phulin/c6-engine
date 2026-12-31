@@ -13,7 +13,11 @@ fn ready(s: &mut Simulator, ai: &mut NpcDriver) -> Command {
         match cmd {
             Command::Progression(_)
             | Command::City(
-                CityOrder::Produce { append: false, .. } | CityOrder::CancelProduction { .. },
+                CityOrder::Produce {
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
+                    ..
+                }
+                | CityOrder::CancelProduction { .. },
             ) => {
                 s.execute_decision(C, decision).unwrap();
             }

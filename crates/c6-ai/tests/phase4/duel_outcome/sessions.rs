@@ -48,7 +48,7 @@ fn opening() -> GameState {
                     civic: c6_core::CivicKind::CodeOfLaws,
                 }),
                 Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item: ProductionItem::Unit(UnitKind::Warrior),
                 }),
@@ -479,7 +479,7 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
         sim.execute(
             actor,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),
@@ -493,7 +493,7 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
             sim.execute(
                 actor,
                 Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item,
                 }),
@@ -510,7 +510,7 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
             sim.execute(
                 actor,
                 Command::City(CityOrder::Produce {
-                    append: true,
+                    placement: c6_sim::state::QueuePlacement::Append,
                     city,
                     item: next,
                 }),
@@ -520,7 +520,7 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
             sim.execute(
                 actor,
                 Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item: next,
                 }),
@@ -538,7 +538,7 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
             sim.execute(
                 actor,
                 Command::City(CityOrder::Produce {
-                    append: true,
+                    placement: c6_sim::state::QueuePlacement::Append,
                     city,
                     item,
                 }),

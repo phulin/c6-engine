@@ -131,7 +131,7 @@ fn prepare(sim: &mut Simulator, rng: &mut Rng, fortified: bool) {
                             .unwrap()
                     };
                     Command::City(CityOrder::Produce {
-                        append: false,
+                        placement: c6_sim::state::QueuePlacement::Replace(0),
                         city,
                         item,
                     })
@@ -415,7 +415,7 @@ impl Siege {
                     issue(
                         sim,
                         Command::City(CityOrder::Produce {
-                            append: false,
+                            placement: c6_sim::state::QueuePlacement::Replace(0),
                             city,
                             item,
                         }),

@@ -42,7 +42,7 @@ fn opening_orders(sim: &mut Simulator) {
         issue(
             sim,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: crate::state::QueuePlacement::Replace(0),
                 city,
                 item: ProductionItem::Unit(UnitKind::Scout),
             }),
@@ -263,7 +263,7 @@ fn completed_and_intact_structures_charge_separately_from_the_production_queue()
             progress: 0,
             fraction: 0,
         },
-        false,
+        crate::state::QueuePlacement::Replace(0),
         None,
     );
     assert_eq!(bill(w.state()), 100);

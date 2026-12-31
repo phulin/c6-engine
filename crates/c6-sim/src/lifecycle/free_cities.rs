@@ -234,7 +234,13 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
         }
         w.set_city_identity_independent(id, Some(f));
         if let Some(order) = next_order(w.state(), id) {
-            economy::queue::place_request(w, id, order, false, None);
+            economy::queue::place_request(
+                w,
+                id,
+                order,
+                crate::state::QueuePlacement::Replace(0),
+                None,
+            );
         }
     }
 }

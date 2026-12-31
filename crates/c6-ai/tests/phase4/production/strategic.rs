@@ -23,7 +23,7 @@ fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purc
             sim.execute(
                 A,
                 Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city: other,
                     item
                 })
@@ -36,7 +36,7 @@ fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purc
                 sim.execute(
                     A,
                     Command::City(CityOrder::Produce {
-                        append: false,
+                        placement: c6_sim::state::QueuePlacement::Replace(0),
                         city,
                         item
                     })

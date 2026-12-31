@@ -237,7 +237,7 @@ fn command(sim: &Simulator, units: &Roster, o: &Order) -> Result<Command, String
                 )?))
             };
             Ok(Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }))
@@ -523,7 +523,7 @@ mod tests {
             sim.execute(
                 actor,
                 Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item: ProductionItem::Unit(production),
                 }),

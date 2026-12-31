@@ -44,7 +44,7 @@ fn queue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city,
             item,
         }),
@@ -266,7 +266,7 @@ fn capture_clears_the_defenders_uninvested_front_before_ownership_changes() {
     sim.execute(
         B,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: laser(),
         }),

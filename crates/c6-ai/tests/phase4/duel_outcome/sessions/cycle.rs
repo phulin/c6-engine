@@ -135,7 +135,7 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
             &mut sim,
             B,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),
@@ -145,7 +145,7 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
             &mut sim,
             B,
             Command::City(CityOrder::Produce {
-                append: true,
+                placement: c6_sim::state::QueuePlacement::Append,
                 city,
                 item: monument,
             }),
@@ -200,7 +200,7 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
             &mut sim,
             B,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),

@@ -87,7 +87,7 @@ fn stage_in(outpost: bool) -> Fixture {
 }
 fn order(city: CityId, item: ProductionItem) -> Command {
     Command::City(CityOrder::Produce {
-        append: false,
+        placement: crate::state::QueuePlacement::Replace(0),
         city,
         item,
     })
@@ -125,7 +125,7 @@ fn charges_follow_the_shared_dam_account_across_reorder_cancel_and_completion() 
     sim.execute(
         ROME,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: crate::state::QueuePlacement::Append,
             city,
             item: b,
         }),
@@ -356,7 +356,7 @@ fn submerging_a_paused_site_clears_the_next_unfinished_site_and_its_orders() {
     sim.execute(
         ROME,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: crate::state::QueuePlacement::Append,
             city,
             item: backup,
         }),

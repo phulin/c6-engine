@@ -166,7 +166,7 @@ impl Policy for HeuristicPolicy {
                     let pick = pick_production(&options, city_count, unit_count, rng);
                     if let Some(item) = pick {
                         return Command::City(CityOrder::Produce {
-                            append: false,
+                            placement: c6_sim::state::QueuePlacement::Replace(0),
                             city,
                             item,
                         });

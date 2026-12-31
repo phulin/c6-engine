@@ -114,7 +114,7 @@ fn direct(
                     })
                     .unwrap();
                 return Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item,
                 });

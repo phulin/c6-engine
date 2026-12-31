@@ -169,7 +169,7 @@ fn world_games_unlocks_and_scores_projects_then_expires_before_the_next_ballot()
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -415,7 +415,7 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),

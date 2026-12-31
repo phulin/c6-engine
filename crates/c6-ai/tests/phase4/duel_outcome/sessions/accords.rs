@@ -153,7 +153,7 @@ impl Policy for Industry {
             && v.iter_city_projects(city).any(|k| k == item)
         {
             return Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             });

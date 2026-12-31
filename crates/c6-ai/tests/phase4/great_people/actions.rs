@@ -414,7 +414,7 @@ fn abu_switches_from_nearby_healing_to_permanent_land_healing() {
                 civic: c6_core::CivicKind::CodeOfLaws,
             }),
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item: ProductionItem::Unit(UnitKind::Warrior),
             }),

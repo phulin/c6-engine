@@ -104,7 +104,13 @@ fn capture(breached_camp: bool) {
         progress: 0,
         fraction: 0,
     };
-    economy::queue::place_request(&mut w, city, order, false, None);
+    economy::queue::place_request(
+        &mut w,
+        city,
+        order,
+        crate::state::QueuePlacement::Replace(0),
+        None,
+    );
     assert_eq!(economy::credit_production(&mut w, city, 100), None);
     assert_eq!(w.state().cities().get(city).unwrap().outer_hp, 10);
     assert!(ready(w.state(), Site::City(city)));

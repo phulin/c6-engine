@@ -178,7 +178,10 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
                 assert!(
                     log.iter().any(|c| matches!(
                         c,
-                        Command::City(CityOrder::Produce { append: false, .. })
+                        Command::City(CityOrder::Produce {
+                            placement: c6_sim::state::QueuePlacement::Replace(0),
+                            ..
+                        })
                     )),
                     "{log:?}"
                 );

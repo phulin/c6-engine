@@ -128,7 +128,7 @@ fn finish_recovery_round(sim: &mut Simulator) {
                     civic: CivicKind::CodeOfLaws,
                 }),
                 Obligation::ChooseProduction(city) => Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item: c6_sim::state::ProductionItem::Unit(UnitKind::Warrior),
                 }),
@@ -381,7 +381,7 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -651,7 +651,7 @@ fn stock_buildings_enforce_alternative_prerequisites_and_wonders_check_terrain()
         sim.validate(
             A,
             &Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),
@@ -975,7 +975,7 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
             sim.execute(
                 A,
                 Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item,
                 }),

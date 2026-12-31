@@ -246,7 +246,7 @@ fn invested_worship_site_can_be_purchased_after_losing_its_majority() {
     replay(
         &mut sim,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: crate::state::QueuePlacement::Replace(0),
             city,
             item,
         }),

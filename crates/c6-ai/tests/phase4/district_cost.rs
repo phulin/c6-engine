@@ -91,7 +91,7 @@ fn a_pillaged_campus_counts_but_other_types_reprice_only_on_refresh() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city: third,
             item: holy,
         }),
@@ -119,7 +119,7 @@ fn government_plaza_uses_twenty_five_percent_and_ignores_unfinished_campuses() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city: two,
             item: campus,
         }),
@@ -152,7 +152,7 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -167,7 +167,7 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: ProductionItem::Unit(UnitKind::Scout),
         }),
@@ -176,7 +176,7 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city,
             item,
         }),
@@ -198,7 +198,7 @@ fn locked_cost_and_work_survive_replacement_cancellation_research_and_resume() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -285,7 +285,7 @@ fn resuming_a_site_requotes_its_type_for_other_cities_only() {
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),
@@ -305,7 +305,7 @@ fn resuming_a_site_requotes_its_type_for_other_cities_only() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: holy,
         }),

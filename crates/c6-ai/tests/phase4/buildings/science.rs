@@ -200,7 +200,7 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: grants,
         }),

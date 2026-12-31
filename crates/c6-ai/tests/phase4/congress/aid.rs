@@ -224,7 +224,7 @@ fn send_aid_projects_require_activation_and_accepted_gifts_credit_remaining_turn
     sim.execute(
         C,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -442,7 +442,7 @@ fn the_same_project_supplies_each_beneficiary_and_tied_top_donors_both_gain_poin
     sim.execute(
         C,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -527,7 +527,7 @@ fn overlapping_grants_preserve_aid_progress_until_the_final_request_ends() {
     sim.execute(
         C,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),

@@ -142,7 +142,7 @@ fn neighborhood_repair_keeps_its_first_site_and_loses_all_credit_when_that_distr
         Command::City(CityOrder::Construct {
             city,
             request: Request::Building { kind: k.kind, plot },
-            append: false,
+            placement: crate::state::QueuePlacement::Replace(0),
         })
     };
     sim.execute(ROME, construct(b)).unwrap();

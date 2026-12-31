@@ -188,7 +188,7 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),

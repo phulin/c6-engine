@@ -39,7 +39,11 @@ fn submitted(sim: &Simulator, actor: PlayerId) -> (Simulator, NpcDriver) {
         let decision = ai.decide_from_view(&PlayerView::from_simulator(&prior, actor).unwrap());
         match decision.command() {
             Command::City(
-                CityOrder::Produce { append: false, .. } | CityOrder::SetCitizenFocus { .. },
+                CityOrder::Produce {
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
+                    ..
+                }
+                | CityOrder::SetCitizenFocus { .. },
             ) => {
                 prior.execute_decision(actor, decision).unwrap();
             }
@@ -77,7 +81,7 @@ fn worker_contract_uses_an_open_task_or_existing_builder_and_survives_checkpoint
             }
         } else {
             CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }
@@ -103,7 +107,7 @@ fn worker_contract_uses_an_open_task_or_existing_builder_and_survives_checkpoint
         assert_eq!(after, next(&sim, &mut restored));
         assert_eq!(driver.state(), restored.state());
         assert!(
-            !matches!(after, Command::City(CityOrder::Produce {append:false,item:k,..}|CityOrder::Purchase {currency:c6_sim::economy::Currency::Gold,item:k,..}) if k==item)
+            !matches!(after, Command::City(CityOrder::Produce {placement: c6_sim::state::QueuePlacement::Replace(0),item:k,..}|CityOrder::Purchase {currency:c6_sim::economy::Currency::Gold,item:k,..}) if k==item)
         );
         sim.execute(C, after).unwrap();
     }
@@ -131,7 +135,7 @@ fn scientific_minor_builds_its_own_specialty_and_skips_other_categories() {
     let (mut sim, mut driver) = submitted(&sim, C);
     let cmd = next(&sim, &mut driver);
     assert!(
-        matches!(&cmd,Command::City(CityOrder::Produce {append:false,city:id,item:ProductionItem::District{kind,..}}) if *id==city && *kind==DistrictKind::Campus),
+        matches!(&cmd,Command::City(CityOrder::Produce {placement: c6_sim::state::QueuePlacement::Replace(0),city:id,item:ProductionItem::District{kind,..}}) if *id==city && *kind==DistrictKind::Campus),
         "{cmd:?}"
     );
     sim.execute(C, cmd).unwrap();
@@ -163,7 +167,7 @@ fn visible_attack_spends_from_full_balance_without_an_empty_queue() {
     sim.execute(C, clear).unwrap();
     let fill = next(&sim, &mut ai);
     assert!(
-        matches!(fill, Command::City(CityOrder::Produce {append:false,city:id,..}) if id==city)
+        matches!(fill, Command::City(CityOrder::Produce {placement: c6_sim::state::QueuePlacement::Replace(0),city:id,..}) if id==city)
     );
     sim.execute(C, fill).unwrap();
     let cmd = next(&sim, &mut ai);
@@ -199,7 +203,10 @@ fn upgrade_uses_first_positive_tie_and_cannot_repeat_after_restoring() {
     let queue = next(&sim, &mut driver);
     assert!(matches!(
         queue,
-        Command::City(CityOrder::Produce { append: false, .. })
+        Command::City(CityOrder::Produce {
+            placement: c6_sim::state::QueuePlacement::Replace(0),
+            ..
+        })
     ));
     sim.execute(C, queue).unwrap();
     let cmd = next(&sim, &mut driver);
@@ -274,7 +281,7 @@ fn specialty_preserves_the_farm_when_an_open_site_is_available() {
     let (mut sim, mut driver) = submitted(&sim, C);
     let cmd = next(&sim, &mut driver);
     assert!(
-        matches!(&cmd,Command::City(CityOrder::Produce {append:false,item:ProductionItem::District{kind,plot:p},..}) if *kind==DistrictKind::Campus&&*p!=plot(12)),
+        matches!(&cmd,Command::City(CityOrder::Produce {placement: c6_sim::state::QueuePlacement::Replace(0),item:ProductionItem::District{kind,plot:p},..}) if *kind==DistrictKind::Campus&&*p!=plot(12)),
         "{cmd:?}"
     );
     sim.execute(C, cmd).unwrap();
@@ -310,7 +317,7 @@ fn minor_threat_cancels_development_from_tail_preserving_military_builds() {
     }
     let order = next(&sim, &mut ai);
     assert!(
-        matches!(order,Command::City(CityOrder::Produce {append:false,item:ProductionItem::Unit(k),..})if stock_rules().unit(k).is_combat()),
+        matches!(order,Command::City(CityOrder::Produce {placement: c6_sim::state::QueuePlacement::Replace(0),item:ProductionItem::Unit(k),..})if stock_rules().unit(k).is_combat()),
         "{order:?}"
     );
     sim.execute(C, order).unwrap();
@@ -374,7 +381,7 @@ fn minor_deferred_campus_reserves_a_site_separate_from_worker_goal() {
     assert!(!matches!(
         command,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             item: ProductionItem::District { .. },
             ..
         })
@@ -479,7 +486,7 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
     let decision = choose(&sim, D);
     let command = decision.command().clone();
     assert!(
-        matches!(command, Command::City(CityOrder::Produce {append:false,city,..}) if city==worker_city)
+        matches!(command, Command::City(CityOrder::Produce {placement: c6_sim::state::QueuePlacement::Replace(0),city,..}) if city==worker_city)
     );
     sim.execute_decision(D, decision).unwrap();
     let mut bought = false;
@@ -504,7 +511,7 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
                     cancelled.push((*city, *index));
                 }
                 Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item,
                 }) => {
@@ -588,7 +595,7 @@ fn blocked_campus_first_requests_research_for_the_site_without_issuing_a_chop() 
         let (_, mut ai) = submitted(&sim, C);
         let cmd = next(&sim, &mut ai);
         assert!(
-            !matches!(cmd,Command::City(CityOrder::Produce {append:false,item:order,..}) if order==item)
+            !matches!(cmd,Command::City(CityOrder::Produce {placement: c6_sim::state::QueuePlacement::Replace(0),item:order,..}) if order==item)
         );
         let c = &ai.state().seats[C.index()].development;
         let goals = c.district_goals(&v);
@@ -615,7 +622,7 @@ fn discarded_idle_order_tries_once_per_city_in_each_visit_after_restore() {
     });
     let mut driver = NpcDriver::new();
     assert!(
-        matches!(next(&sim,&mut driver),Command::City(CityOrder::Produce {append:false,city,..}) if city==first)
+        matches!(next(&sim,&mut driver),Command::City(CityOrder::Produce {placement: c6_sim::state::QueuePlacement::Replace(0),city,..}) if city==first)
     );
     // An immediate front rejection leaves the queue empty.
     let mut restored = NpcDriver::from_state(
@@ -624,7 +631,7 @@ fn discarded_idle_order_tries_once_per_city_in_each_visit_after_restore() {
     let second = next(&sim, &mut restored);
     assert_eq!(second, next(&sim, &mut driver));
     assert!(
-        matches!(second,Command::City(CityOrder::Produce {append:false,city,..}) if city!=first)
+        matches!(second,Command::City(CityOrder::Produce {placement: c6_sim::state::QueuePlacement::Replace(0),city,..}) if city!=first)
     );
     // CityBuild::DoTurn retries empty fronts once, in the same order.
     let last = sim.state().players().get(C).unwrap().cities[1];
@@ -632,12 +639,15 @@ fn discarded_idle_order_tries_once_per_city_in_each_visit_after_restore() {
         let cmd = next(&sim, &mut restored);
         assert_eq!(cmd, next(&sim, &mut driver));
         assert!(
-            matches!(cmd,Command::City(CityOrder::Produce {append:false,city:id,..}) if id==city)
+            matches!(cmd,Command::City(CityOrder::Produce {placement: c6_sim::state::QueuePlacement::Replace(0),city:id,..}) if id==city)
         );
     }
     assert!(!matches!(
         next(&sim, &mut restored),
-        Command::City(CityOrder::Produce { append: false, .. })
+        Command::City(CityOrder::Produce {
+            placement: c6_sim::state::QueuePlacement::Replace(0),
+            ..
+        })
     ));
 }
 
@@ -738,7 +748,7 @@ fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() 
         assert_eq!(
             command
                 == Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item: repair
                 }),
@@ -862,7 +872,10 @@ fn new_research_triggers_upgrade_tree_after_normal_military_opportunity() {
         let order = next(&sim, &mut driver);
         assert!(matches!(
             order,
-            Command::City(CityOrder::Produce { append: false, .. })
+            Command::City(CityOrder::Produce {
+                placement: c6_sim::state::QueuePlacement::Replace(0),
+                ..
+            })
         ));
         sim.execute(C, order).unwrap();
         for unit in ids {
@@ -924,7 +937,7 @@ fn losing_the_reviewed_capital_does_not_skip_or_cancel_the_successor() {
     let cmd = next(&sim, &mut cold);
     assert_eq!(cmd, next(&sim, &mut ai));
     assert!(
-        matches!(cmd,Command::City(CityOrder::Produce {append:false,city:id,..}) if id==second),
+        matches!(cmd,Command::City(CityOrder::Produce {placement: c6_sim::state::QueuePlacement::Replace(0),city:id,..}) if id==second),
         "{cmd:?}"
     );
     sim.execute(C, cmd).unwrap();
@@ -944,7 +957,10 @@ fn military_upgrade_selects_before_the_command_checks_remaining_movement() {
     let order = next(&sim, &mut driver);
     assert!(matches!(
         order,
-        Command::City(CityOrder::Produce { append: false, .. })
+        Command::City(CityOrder::Produce {
+            placement: c6_sim::state::QueuePlacement::Replace(0),
+            ..
+        })
     ));
     sim.execute(C, order).unwrap();
     let mut copy = NpcDriver::from_state(

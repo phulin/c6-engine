@@ -109,7 +109,7 @@ fn returning_a_walled_occupation_restores_each_outer_pool_only_after_damage_is_c
             replay(
                 &mut sim,
                 Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: crate::state::QueuePlacement::Replace(0),
                     city,
                     item: repair(),
                 }),

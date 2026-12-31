@@ -199,24 +199,21 @@ pub(crate) fn place_request(
     world: &mut WorldMut<'_>,
     city: CityId,
     mut order: ProductionOrder,
-    append: bool,
+    placement: crate::state::QueuePlacement,
     request: Option<ConstructionRequest>,
 ) {
-    if !append
-        && let Some(previous) = world
-            .state()
-            .cities()
-            .get(city)
-            .and_then(|c| c.active_order())
-            .copied()
-    {
+    use crate::state::QueuePlacement::*;
+    let c = world.state().cities().get(city).unwrap();
+    let len = c.queue.len();
+    let (index, replace) = match placement {
+        Append => (len, false),
+        Insert(i) => (i.min(len), false),
+        Replace(i) => (i.min(len), i < len),
+    };
+    if replace {
+        let previous = c.queue[index];
         if previous.item == order.item
-            && world
-                .state()
-                .cities()
-                .get(city)
-                .unwrap()
-                .construction_requests
+            && c.construction_requests
                 .iter()
                 .copied()
                 .find(|req| req.matches(order.item))
@@ -224,7 +221,9 @@ pub(crate) fn place_request(
         {
             return;
         }
-        super::stockpile::remove_front(world, city);
+        if index == 0 {
+            super::stockpile::remove_front(world, city);
+        }
         suspend(world, city, previous);
     }
     if let Some(id) = site(world, city, order.item)
@@ -245,14 +244,8 @@ pub(crate) fn place_request(
         }
         world.set_district_suspended(id, 0, 0);
     }
-    world.prepare_city_order(city, order, request, append);
-    if !append
-        || world
-            .state()
-            .cities()
-            .get(city)
-            .is_some_and(|c| c.queue.len() == 1)
-    {
+    world.prepare_city_order(city, order, request, index, replace);
+    if index == 0 {
         activate_front(world, city);
     }
 }

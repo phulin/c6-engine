@@ -7,7 +7,7 @@ fn queue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city,
             item,
         }),

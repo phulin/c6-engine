@@ -22,7 +22,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -41,7 +41,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city,
             item: Unit(UnitKind::Scout),
         }),
@@ -66,7 +66,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
             A,
             &Command::City(CityOrder::CancelProduction { city, index: 1 })
         )
-        .is_err()
+        .is_ok()
     );
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -105,7 +105,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -135,7 +135,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: RepairDistrict(district),
         }),
@@ -316,7 +316,7 @@ fn funded_dam_ends_the_river_race_while_immediate_creation_leaves_rivals_reserve
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city: one,
             item: site(kind, 3),
         }),
@@ -326,7 +326,7 @@ fn funded_dam_ends_the_river_race_while_immediate_creation_leaves_rivals_reserve
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city: one,
             item: backup,
         }),
@@ -352,7 +352,7 @@ fn funded_dam_ends_the_river_race_while_immediate_creation_leaves_rivals_reserve
     sim.execute(
         B,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city: rival,
             item: rival_item,
         }),
@@ -398,7 +398,7 @@ fn reservation_clears_only_harvestable_resources_and_removable_features() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item: site(DistrictKind::Campus, 3),
         }),
@@ -428,7 +428,7 @@ fn strategic_reveal_blocks_new_sites_but_preserves_an_existing_one() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city: one,
             item: site(DistrictKind::Campus, 3),
         }),

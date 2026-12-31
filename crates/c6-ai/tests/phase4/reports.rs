@@ -139,7 +139,7 @@ fn project_start_is_first_investment_and_weapon_report_is_the_grant() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city: home,
             item,
         }),

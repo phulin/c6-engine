@@ -46,7 +46,7 @@ fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints(
     };
     let order = |item| {
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         })
@@ -175,7 +175,7 @@ fn pillaged_center_evacuates_a_surviving_patrol_and_needs_cleanup_then_repair() 
     game.execute(
         B,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),

@@ -69,7 +69,7 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
     assert_eq!(sim.state().flight(patrol).unwrap().base, deck);
     let repair = |item| {
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         })

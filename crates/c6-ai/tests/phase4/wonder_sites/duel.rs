@@ -113,7 +113,7 @@ fn queue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     sim.execute(
         sim.state().active_player(),
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city,
             item,
         }),
@@ -334,7 +334,7 @@ fn reopening_an_invested_artemis_site_checks_the_camp_but_continuous_work_does_n
         sim.validate(
             QIN,
             &Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item
             })
@@ -600,7 +600,7 @@ fn one_tick_of_investment_changes_which_libraries_can_resume() {
             usize::from(fraction != 0)
         );
         let cmd = Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         });

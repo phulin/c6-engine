@@ -46,7 +46,7 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
         assert_eq!(
             cmd,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item: ProductionItem::Unit(kind)
             })
@@ -385,7 +385,7 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
                 assert_eq!(
                     cmd,
                     Command::City(CityOrder::Produce {
-                        append: false,
+                        placement: c6_sim::state::QueuePlacement::Replace(0),
                         city,
                         item: ProductionItem::Unit(UnitKind::Warrior)
                     })
@@ -458,7 +458,13 @@ fn lost_training_window_releases_the_request_before_the_defense_pass() {
     for _ in 0..3 {
         let decision = npc.decide(&sim);
         let cmd = decision.command().clone();
-        queued = matches!(cmd, Command::City(CityOrder::Produce { append: false, .. }));
+        queued = matches!(
+            cmd,
+            Command::City(CityOrder::Produce {
+                placement: c6_sim::state::QueuePlacement::Replace(0),
+                ..
+            })
+        );
         sim.execute_decision(actor, decision).unwrap();
         if queued {
             break;

@@ -1378,16 +1378,14 @@ impl WorldMut<'_> {
         self.state.touch_city(id);
     }
 
-    pub fn move_or_remove_city_order(&mut self, id: CityId, from: usize, to: Option<usize>) {
-        if let Some(city) = self.state.cities.get_mut(id)
-            && from < city.queue.len()
-        {
-            let order = city.queue.remove(from);
-            if let Some(index) = to {
-                city.queue.insert(index, order);
-            }
+    pub(crate) fn reorder_city_queue(&mut self, id: CityId, from: usize, to: usize, swap: bool) {
+        let queue = &mut self.state.cities.get_mut(id).unwrap().queue;
+        if swap {
+            queue.swap(from, to);
+        } else {
+            let order = queue.remove(from);
+            queue.insert(to, order);
         }
-        self.prune_construction_requests(id);
         self.state.queue_changed(id);
     }
 
@@ -1480,7 +1478,8 @@ impl WorldMut<'_> {
         id: CityId,
         mut order: ProductionOrder,
         request: Option<crate::state::ConstructionRequest>,
-        append: bool,
+        index: usize,
+        replace: bool,
     ) {
         if let Some(c) = self.state.cities.get_mut(id) {
             if let Some(i) = c
@@ -1500,11 +1499,12 @@ impl WorldMut<'_> {
             if c.queue.is_empty() {
                 c.previous_production = None;
             }
-            if append || c.queue.is_empty() {
-                c.queue.push(order);
+            if replace {
+                c.queue[index] = order;
             } else {
-                c.queue[0] = order;
+                c.queue.insert(index, order);
             }
+            self.prune_construction_requests(id);
         }
         self.state.queue_changed(id);
     }

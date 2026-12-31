@@ -306,7 +306,7 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city: home,
             item,
         }),

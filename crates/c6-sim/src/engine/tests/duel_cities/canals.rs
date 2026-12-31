@@ -37,7 +37,7 @@ fn panama() -> ProductionItem {
 }
 fn build(city: CityId, item: ProductionItem) -> Command {
     Command::City(CityOrder::Produce {
-        append: false,
+        placement: crate::state::QueuePlacement::Replace(0),
         city,
         item,
     })
@@ -120,7 +120,7 @@ fn queued_panama_claims_the_swapped_tile_only_at_activation_and_finishes_both_di
     sim.execute(
         ROME,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: crate::state::QueuePlacement::Append,
             city,
             item: panama(),
         }),
@@ -308,7 +308,7 @@ fn panama_chooses_the_first_complete_axis_again_at_activation() {
     sim.execute(
         ROME,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: crate::state::QueuePlacement::Append,
             city,
             item: panama(),
         }),

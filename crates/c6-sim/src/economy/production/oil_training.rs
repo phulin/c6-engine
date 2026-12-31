@@ -56,7 +56,7 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
                 progress: 0,
                 fraction: 0,
             },
-            false,
+            crate::state::QueuePlacement::Replace(0),
             None,
         );
         assert_eq!(
@@ -170,7 +170,11 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
                     progress: 0,
                     fraction: 0,
                 },
-                append,
+                if append {
+                    crate::state::QueuePlacement::Append
+                } else {
+                    crate::state::QueuePlacement::Replace(0)
+                },
                 None,
             );
         };

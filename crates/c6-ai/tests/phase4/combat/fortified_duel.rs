@@ -255,7 +255,7 @@ fn breach_pillages_the_fort_then_repairs_restore_the_district_before_its_buildin
     w.set_active_player(B);
     let order = |item| {
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city: f.city,
             item,
         })

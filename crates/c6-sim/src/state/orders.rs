@@ -2,6 +2,15 @@
 use crate::state::{ProductionItem, Unit};
 use c6_core::{PlotId, UnitKind};
 use serde::{Deserialize, Serialize};
+
+/// Inserting at zero prepends. Both indexed operations append past the end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum QueuePlacement {
+    Append,
+    Insert(usize),
+    Replace(usize),
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StandingOrder {
     #[default]

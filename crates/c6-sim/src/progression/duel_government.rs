@@ -545,7 +545,7 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
             progress: 0,
             fraction: 0,
         },
-        false,
+        crate::state::QueuePlacement::Replace(0),
         None,
     );
     assert_eq!(economy::credit_production(&mut w, city, 25600), None);

@@ -71,7 +71,7 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
             .find(|&item| v.production_cost(city, item).is_some())
             .unwrap();
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             })

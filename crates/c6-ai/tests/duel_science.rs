@@ -71,7 +71,7 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
         let before = s.players().get(ROME).unwrap().space;
         let turn = s.turn();
         if let Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }) = cmd
@@ -307,7 +307,7 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
                 .find(|item| matches!(item, Project(k) if r.project(*k).space.is_some()))
         {
             return Some(Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city: capital,
                 item,
             }));
@@ -699,7 +699,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
     };
     let item = opts.into_iter().max_by_key(score)?;
     Some(Command::City(CityOrder::Produce {
-        append: false,
+        placement: c6_sim::state::QueuePlacement::Replace(0),
         city,
         item,
     }))

@@ -84,7 +84,7 @@ fn completed_warrior_interrupts_a_held_human_fortification_only() {
                 progress: 3999,
                 fraction: 0,
             },
-            false,
+            crate::state::QueuePlacement::Replace(0),
             None,
         );
         let mut sim = resume(&state);

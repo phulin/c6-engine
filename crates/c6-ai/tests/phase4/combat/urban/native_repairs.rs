@@ -10,7 +10,7 @@ fn select(sim: &mut Simulator, city: CityId, item: ProductionItem) {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),

@@ -159,7 +159,7 @@ impl Flight {
     }
     fn start(&mut self, k: c6_core::ProjectKind) {
         self.send(Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city: self.city,
             item: Project(k),
         }));
@@ -254,7 +254,7 @@ fn seeded_duel_launches_from_scratch_then_replays_to_science_victory() {
         s.validate(
             A,
             &Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item: Project(k),
             }),

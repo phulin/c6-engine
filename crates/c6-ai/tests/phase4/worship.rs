@@ -82,7 +82,7 @@ fn worship_is_selected_by_majority_and_credit_does_not_survive_purchase() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -387,7 +387,7 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),
@@ -576,7 +576,7 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -604,7 +604,7 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         }),

@@ -315,7 +315,7 @@ fn end(sim: &mut Simulator, actor: PlayerId) {
                 civic: view.iter_available_civics().collect::<Vec<_>>()[0],
             }),
             Obligation::ChooseProduction(city) => Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city,
                 item: ProductionItem::Unit(UnitKind::Warrior),
             }),

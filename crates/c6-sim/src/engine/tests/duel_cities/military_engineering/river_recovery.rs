@@ -16,7 +16,7 @@ fn a_shared_bank_blocks_a_second_dam_on_either_floodplain() {
     assert_eq!(w.state().board().floodplain(plot).unwrap().river, 1);
     let mut sim = checkpoint(w.state());
     let queue = Command::City(CityOrder::Produce {
-        append: true,
+        placement: crate::state::QueuePlacement::Append,
         city,
         item: b,
     });

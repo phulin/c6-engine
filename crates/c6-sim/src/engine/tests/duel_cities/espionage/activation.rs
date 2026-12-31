@@ -34,7 +34,7 @@ fn activate(mut state: GameState, actor: PlayerId) -> Simulator {
         sim.execute(
             ROME,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: crate::state::QueuePlacement::Replace(0),
                 city: capital(&state, ROME),
                 item: ProductionItem::Unit(UnitKind::Warrior),
             }),
@@ -125,7 +125,7 @@ fn amani_establishes_after_research_and_before_luxury_sensitive_production() {
         sim.execute(
             actor,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: crate::state::QueuePlacement::Replace(0),
                 city: home,
                 item: ProductionItem::Unit(UnitKind::Warrior),
             }),
@@ -239,7 +239,7 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
     sim.execute(
         CHINA,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: crate::state::QueuePlacement::Replace(0),
             city: home,
             item,
         }),

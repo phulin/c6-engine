@@ -46,7 +46,7 @@ fn buy(city: CityId, kind: UnitKind) -> Command {
 }
 fn train(city: CityId, kind: UnitKind) -> Command {
     Command::City(CityOrder::Produce {
-        append: false,
+        placement: crate::state::QueuePlacement::Replace(0),
         city,
         item: Unit(kind),
     })
@@ -517,7 +517,7 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     sim.execute(
         ROME,
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: crate::state::QueuePlacement::Replace(0),
             city,
             item,
         }),
@@ -621,7 +621,7 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
         sim.execute(
             ROME,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: crate::state::QueuePlacement::Replace(0),
                 city,
                 item,
             }),

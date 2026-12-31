@@ -224,7 +224,7 @@ fn exclusive_building_replaces_placed_work_but_unplaced_tail_waits_for_validatio
                 sim.execute(
                     A,
                     Command::City(CityOrder::Produce {
-                        append: true,
+                        placement: c6_sim::state::QueuePlacement::Append,
                         city,
                         item: next,
                     }),
@@ -361,7 +361,11 @@ fn explicit_neighborhood_host_survives_reordering_but_purchases_use_first_distri
             Command::City(CityOrder::Construct {
                 city,
                 request: request(x),
-                append,
+                placement: if append {
+                    c6_sim::state::QueuePlacement::Append
+                } else {
+                    c6_sim::state::QueuePlacement::Replace(0)
+                },
             })
         };
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -450,7 +454,7 @@ fn competing_neighborhood_builds_at_different_plots_use_separate_accounts() {
                 kind,
                 plot: plot(x),
             },
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
         })
     };
     sim.execute(A, command(market, 3)).unwrap();
@@ -505,7 +509,7 @@ fn alternate_wonder_repair_is_one_owner_option_and_never_allows_a_qin_charge() {
         Command::City(CityOrder::Construct {
             city,
             request,
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
         }),
     )
     .unwrap();

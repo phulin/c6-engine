@@ -46,7 +46,7 @@ fn holding_iron_blocks_training_purchase_upgrade_and_trade_until_cancelled() {
     let before = sim.snapshot();
     for cmd in [
         Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city: other,
             item,
         }),
@@ -89,7 +89,7 @@ fn pending_training_neither_holds_iron_nor_steals_it_on_promotion() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city,
             item,
         }),
@@ -98,7 +98,7 @@ fn pending_training_neither_holds_iron_nor_steals_it_on_promotion() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city,
             item: Train(UnitKind::Builder),
         }),
@@ -256,7 +256,7 @@ fn only_one_city_can_launch_the_satellite_but_ground_stations_can_run_in_paralle
         sim.execute(
             A,
             Command::City(CityOrder::Produce {
-                append: false,
+                placement: c6_sim::state::QueuePlacement::Replace(0),
                 city: b,
                 item
             })
@@ -291,7 +291,7 @@ fn laser_uses_aluminum_on_start_and_rechecks_only_after_interruption() {
             .execute(
                 A,
                 Command::City(CityOrder::Produce {
-                    append: false,
+                    placement: c6_sim::state::QueuePlacement::Replace(0),
                     city,
                     item
                 })
@@ -301,7 +301,7 @@ fn laser_uses_aluminum_on_start_and_rechecks_only_after_interruption() {
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
-            append: true,
+            placement: c6_sim::state::QueuePlacement::Append,
             city,
             item: Train(UnitKind::Builder),
         }),
@@ -496,7 +496,7 @@ fn keshig_requires_mongolian_unlock_stirrups_and_ten_horses_then_reserves_at_the
             legal
         );
         let cmd = Command::City(CityOrder::Produce {
-            append: false,
+            placement: c6_sim::state::QueuePlacement::Replace(0),
             city,
             item,
         });

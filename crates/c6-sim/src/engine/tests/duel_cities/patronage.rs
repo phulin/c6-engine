@@ -163,7 +163,7 @@ fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
             progress: 3999,
             fraction: 0,
         },
-        false,
+        crate::state::QueuePlacement::Replace(0),
         None,
     );
     let food = |s: &GameState| {
