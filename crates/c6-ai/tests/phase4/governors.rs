@@ -318,6 +318,11 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
             )
             .is_err()
         );
+        sim.execute(
+            A,
+            Command::Progression(ProgressionOrder::AppointGovernor { governor: G::Amani }),
+        )
+        .unwrap();
         let assigned = sim.execute(
             A,
             Command::Progression(ProgressionOrder::AssignGovernor {

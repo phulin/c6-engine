@@ -140,6 +140,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
     w.set_city_hp(target, 20);
     w.set_city_siphoned_gold(target, 72);
     palace(&mut w, target);
+    w.appoint_governor(B, GovernorKind::Victor);
     w.assign_governor(B, GovernorKind::Victor, target);
     w.add_spy_sources(A, B, target, 20);
     w.recruit_spy(A, agent(B, target));

@@ -200,21 +200,22 @@ impl Policy for HeuristicPolicy {
             return Command::Religion(ReligionOrder::FoundPantheon { belief });
         }
 
-        // 3b. Assign available Governor title to capital/frontier city.
-        if view.player().governor_titles > 0
-            && let Some((cid, _)) = view
-                .owned_cities()
-                .find(|(city, _)| view.player().governor_at(*city).is_none())
+        // Fill a vacancy with a waiting governor before spending a title.
+        if let Some((city, _)) = view
+            .owned_cities()
+            .find(|(city, _)| view.player().governor_at(*city).is_none())
         {
-            for gov in c6_rules::GovernorKind::ALL {
-                if view.player().governor_assignments[gov as usize].is_none()
-                    && view.can_assign_governor(gov, cid)
-                {
-                    return Command::Progression(ProgressionOrder::AssignGovernor {
-                        governor: gov,
-                        city: cid,
-                    });
-                }
+            if let Some(governor) = c6_rules::GovernorKind::ALL.into_iter().find(|&g| {
+                view.player().governor_assignments[g as usize].is_none()
+                    && view.can_assign_governor(g, city)
+            }) {
+                return Command::Progression(ProgressionOrder::AssignGovernor { governor, city });
+            }
+            if let Some(governor) = c6_rules::GovernorKind::ALL
+                .into_iter()
+                .find(|&g| view.player().can_appoint_governor(g))
+            {
+                return Command::Progression(ProgressionOrder::AppointGovernor { governor });
             }
         }
 

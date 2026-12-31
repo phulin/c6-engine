@@ -220,7 +220,6 @@ impl WorldMut<'_> {
             return;
         };
         let p = self.state.players.get_mut(player).unwrap();
-        p.appoint_governor(governor);
         p.unassign_governor(city);
         let previous = p.facts.governor_assignments[governor as usize];
         if previous.is_some() {

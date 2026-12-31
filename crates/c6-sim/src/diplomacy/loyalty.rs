@@ -26,7 +26,7 @@ pub fn can_assign_governor(
             GovernorKind::Ibrahim => state
                 .players()
                 .get(c.owner)
-                .is_some_and(|p| p.kind == crate::state::PlayerKind::Major),
+                .is_some_and(|p| p.kind != PlayerKind::CityState),
             _ => false,
         };
         if !foreign || state.is_at_war(actor, c.owner) {
@@ -36,9 +36,8 @@ pub fn can_assign_governor(
     if p.governors.neutralized[governor as usize] != 0 {
         return Err("governor neutralized");
     }
-    let already_hired = p.has_governor(governor);
-    if !already_hired && !p.can_appoint_governor(governor) {
-        return Err("governor appointment unavailable");
+    if !p.has_governor(governor) {
+        return Err("governor not appointed");
     }
     if p.governor_assignments[governor as usize] == city {
         return Err("governor already assigned to this city");
@@ -47,15 +46,6 @@ pub fn can_assign_governor(
 }
 
 pub fn apply_assign_governor(
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    governor: GovernorKind,
-    city: CityId,
-) {
-    assign_governor(world, actor, governor, city);
-}
-
-pub(crate) fn assign_governor(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
     governor: GovernorKind,

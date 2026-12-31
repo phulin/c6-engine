@@ -445,6 +445,10 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
             .flatten()
             .is_some()
     );
+    issue(
+        &mut sim,
+        Command::Progression(ProgressionOrder::AppointGovernor { governor: Amani }),
+    );
     let v = view(&sim, QIN);
     let (plot, city) = remembered_center(&v, ZANZIBAR).unwrap();
     assert!(!v.is_visible(plot));

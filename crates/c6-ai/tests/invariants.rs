@@ -256,7 +256,14 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
         Some(BeliefId::FertilityRites)
     );
 
-    // 2. Governor assignment consumes title and boosts loyalty.
+    // 2. Appointment consumes the title. Assignment boosts loyalty.
+    sim.execute(
+        p0,
+        Command::Progression(ProgressionOrder::AppointGovernor {
+            governor: GovernorKind::Magnus,
+        }),
+    )
+    .unwrap();
     sim.execute(
         p0,
         Command::Progression(ProgressionOrder::AssignGovernor {

@@ -302,7 +302,9 @@ fn casa_requires_established_governors_and_uses_the_home_continent() {
             let y = local_percent(s, id);
             (y.production, y.gold, y.faith)
         };
+        w.appoint_governor(A, G::Victor);
         w.assign_governor(A, G::Victor, away);
+        w.appoint_governor(A, G::Magnus);
         w.assign_governor(A, G::Magnus, capital);
         assert_eq!(bonuses(w.state(), away), (0, 0, 0));
         for _ in 0..5 {

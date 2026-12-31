@@ -92,6 +92,7 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
         .kind;
     w.add_active_policy(CHINA, policy);
     w.set_governor_titles(CHINA, 1);
+    w.appoint_governor(CHINA, Victor);
     w.assign_governor(CHINA, Victor, city);
     let rate = |s: &GameState| {
         loyalty::loyalty_per_turn_q8(crate::World::from_parts(s, &SimRuntime::rebuild(s)), city)

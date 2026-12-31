@@ -41,6 +41,7 @@ fn papal_primacy_follows_real_grants_and_losses_but_ignores_amani() {
     });
     w.set_met(ROME, BOLOGNA);
     w.add_active_policy(ROME, policy("diplomatic_league"));
+    w.appoint_governor(ROME, GovernorKind::Amani);
     w.assign_governor(ROME, GovernorKind::Amani, city);
     let before = diplomacy::influence::Influence::ambassador(w.state(), ROME).unwrap();
     for _ in 0..5 {
@@ -279,6 +280,7 @@ fn simultaneous_puppeteer_withdrawals_realign_both_fronts_in_seat_order() {
         w.set_met(rival, minor);
         send(&mut w, patron, minor, 1);
         send(&mut w, rival, minor, 3);
+        w.appoint_governor(patron, GovernorKind::Amani);
         w.assign_governor(patron, GovernorKind::Amani, capital(&w, minor));
         for _ in 0..5 {
             w.advance_governors(patron);

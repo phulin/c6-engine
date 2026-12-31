@@ -166,6 +166,11 @@ fn appointment_and_promotion_moments_are_personal_and_only_the_first_full_tree_s
             assert_eq!(score(sim.state(), A), 0);
             sim.execute(
                 A,
+                Command::Progression(ProgressionOrder::AppointGovernor { governor: governor }),
+            )
+            .unwrap();
+            sim.execute(
+                A,
                 Command::Progression(ProgressionOrder::AssignGovernor { governor, city }),
             )
             .unwrap();

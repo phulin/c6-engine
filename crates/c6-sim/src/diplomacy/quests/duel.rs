@@ -172,6 +172,7 @@ fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence
         )
     };
     let before = defense(&w);
+    w.appoint_governor(ROME, GovernorKind::Amani);
     w.assign_governor(ROME, GovernorKind::Amani, city);
     for _ in 0..5 {
         w.advance_governors(ROME);

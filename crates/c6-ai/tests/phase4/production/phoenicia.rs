@@ -78,8 +78,11 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
                 },
                 movable_on: 11,
             });
+            w.appoint_governor(A, G::Pingala);
             w.assign_governor(A, G::Pingala, old);
+            w.appoint_governor(B, G::Amani);
             w.assign_governor(B, G::Amani, old);
+            w.appoint_governor(A, G::Victor);
             w.assign_governor(A, G::Victor, new);
             (old, new, third, minor)
         },

@@ -469,6 +469,7 @@ fn wonder_tourism_requires_governor_park_tourism_does_not() {
         dedicate(w, Age::Golden, &[WishYouWereHere]);
         assert_eq!(tourism(w), base + 2 * park);
         let governor = c6_rules::GovernorKind::Victor;
+        w.appoint_governor(A, governor);
         w.assign_governor(A, governor, city);
         for _ in 0..governor.turns_to_establish() {
             assert_eq!(tourism(w), base + 2 * park);

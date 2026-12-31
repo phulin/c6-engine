@@ -89,6 +89,7 @@ fn audience_chamber_tracks_established_governors_in_other_cities() {
         let chamber = building("gov_tall");
         w.add_city_building(home, chamber);
         assert_eq!(values(w), (h, a, l - 2));
+        w.appoint_governor(A, GovernorKind::Pingala);
         w.assign_governor(A, GovernorKind::Pingala, city);
         for _ in 0..GovernorKind::Pingala.turns_to_establish() {
             assert_eq!(values(w), (h, a, l - 2));

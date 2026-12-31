@@ -68,6 +68,7 @@ fn full_encampment_and_center_block_payment_but_completion_stacks_at_the_camp() 
     let mut w = s.world_mut(&mut context);
     w.add_city_building(city, BuildingKind::Barracks);
     w.set_governor_titles(ROME, 3);
+    w.appoint_governor(ROME, GovernorKind::Victor);
     w.assign_governor(ROME, GovernorKind::Victor, city);
     w.promote_governor(ROME, GovernorPromotion::GarrisonCommander);
     w.promote_governor(ROME, GovernorPromotion::Embrasure);

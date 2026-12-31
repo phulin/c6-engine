@@ -58,6 +58,7 @@ fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
         let mut w = state.world_mut(&mut context);
         w.set_active_player(actor);
         w.set_governor_titles(actor, 2);
+        w.appoint_governor(actor, Pingala);
         w.assign_governor(actor, Pingala, city);
         for _ in 0..Pingala.turns_to_establish() {
             w.advance_governors(actor);
@@ -657,6 +658,7 @@ fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
     w.set_improvement(mine, c6_core::ImprovementKind::Mine);
     w.reveal_resource(CHINA, ResourceKind::Iron);
     w.set_governor_titles(CHINA, 3);
+    w.appoint_governor(CHINA, Victor);
     w.assign_governor(CHINA, Victor, city);
     w.promote_governor(CHINA, DefenseLogistics);
     for _ in 1..Victor.turns_to_establish() {
@@ -678,6 +680,11 @@ fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
         4
     );
     assert_eq!(amount(sim.state()), 6);
+    sim.execute(
+        CHINA,
+        Command::Progression(ProgressionOrder::AppointGovernor { governor: Pingala }),
+    )
+    .unwrap();
     sim.execute(CHINA, assign(Pingala, city)).unwrap();
 
     assert_eq!(amount(sim.state()), 4);

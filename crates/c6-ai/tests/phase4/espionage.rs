@@ -335,6 +335,7 @@ fn governor_mission_aborts_on_departure_and_blocks_reassignment_until_recovery()
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    w.appoint_governor(B, Victor);
     apply_assign_governor(&mut w, B, Victor, city);
     w.set_spy_rank(A, 0, 1);
     w.add_spy_promotion_choice_index(A, 0, promotion("spy_license_to_kill"));

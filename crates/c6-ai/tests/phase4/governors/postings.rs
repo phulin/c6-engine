@@ -105,6 +105,8 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
     };
     let (base_h, base_a) = totals(&s);
     let governor = G::Liang;
+    assert!(!view(&s).can_assign_governor(governor, city));
+    issue(&mut s, ProgressionOrder::AppointGovernor { governor });
     let assign = |city| ProgressionOrder::AssignGovernor { governor, city };
     assert_eq!(
         (view(&s).player().governor_at(foreign) == Some(governor)
@@ -151,6 +153,10 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
     );
     issue(&mut s, assign(city));
     assert_eq!(totals(&s), (base_h + 6, base_a + 2));
+    issue(
+        &mut s,
+        ProgressionOrder::AppointGovernor { governor: G::Reyna },
+    );
     issue(
         &mut s,
         ProgressionOrder::AssignGovernor {

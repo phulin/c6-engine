@@ -153,19 +153,8 @@ impl Dispatch<'_> {
             ProgressionOrder::AssignGovernor { governor, city } => {
                 diplomacy::loyalty::can_assign_governor(s, actor, governor, city)?;
                 if let Some(sim) = self.commit() {
-                    // The combined order completes the appointment and its moment
-                    // before removing a previous occupant or assigning the new one.
-                    if !sim
-                        .state
-                        .players()
-                        .get(actor)
-                        .unwrap()
-                        .has_governor(governor)
-                    {
-                        sim.appoint_governor(actor, governor);
-                    }
                     let mut world = sim.world_mut();
-                    diplomacy::loyalty::assign_governor(&mut world, actor, governor, city);
+                    diplomacy::loyalty::apply_assign_governor(&mut world, actor, governor, city);
                 }
                 return Ok(());
             }

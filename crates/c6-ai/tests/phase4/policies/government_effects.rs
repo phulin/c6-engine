@@ -182,6 +182,7 @@ fn governor_effects_begin_on_establishment_and_keep_only_the_inherent_bonuses() 
         let empty = found(w, A, 10);
         found(w, B, 18);
         let g = c6_rules::GovernorKind::Victor;
+        w.appoint_governor(A, g);
         w.assign_governor(A, g, city);
         w.set_city_population(city, 7);
         let base = flat(w, city, Channel::YieldFlat);

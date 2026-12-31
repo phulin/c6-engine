@@ -360,12 +360,15 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
             }
         }
     }
-    if p.governor_titles > 0 && !p.cities.is_empty() {
+    if !p.cities.is_empty() {
         use c6_rules::{
             GovernorKind::{Magnus, Pingala},
             GovernorPromotion::*,
         };
         if p.governor_assignments[Pingala as usize].is_none() {
+            if p.can_appoint_governor(Pingala) {
+                return Some(Command::Progression(AppointGovernor { governor: Pingala }));
+            }
             let c = Command::Progression(AssignGovernor {
                 governor: Pingala,
                 city: capital,
@@ -386,8 +389,11 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
         if rome
             && let Some(&city) = p.cities.get(1)
             && p.governor_assignments[Magnus as usize].is_none()
-            && v.can_assign_governor(Magnus, city)
+            && (p.can_appoint_governor(Magnus) || v.can_assign_governor(Magnus, city))
         {
+            if !p.has_governor(Magnus) {
+                return Some(Command::Progression(AppointGovernor { governor: Magnus }));
+            }
             return Some(Command::Progression(AssignGovernor {
                 governor: Magnus,
                 city,

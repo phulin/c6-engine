@@ -470,6 +470,7 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
     recruit(&mut w, ROME);
     w.set_met(CHINA, minor);
     w.set_governor_titles(CHINA, 1);
+    w.appoint_governor(CHINA, Amani);
     w.assign_governor(CHINA, Amani, city);
     for _ in 0..Amani.turns_to_establish() {
         w.advance_governors(CHINA);
@@ -571,6 +572,11 @@ fn governor_departure_aborts_but_new_fallout_does_not_cancel_neutralization() {
     w.set_governor_titles(CHINA, 1);
     w.set_active_player(CHINA);
     let mut sim = loaded(w.state());
+    sim.execute(
+        CHINA,
+        Command::Progression(ProgressionOrder::AppointGovernor { governor: Victor }),
+    )
+    .unwrap();
     sim.execute(
         CHINA,
         Command::Progression(ProgressionOrder::AssignGovernor {

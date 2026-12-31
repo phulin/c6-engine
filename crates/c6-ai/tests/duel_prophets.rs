@@ -68,8 +68,13 @@ fn china(sim: &Simulator, v: &PlayerView<'_>) -> Option<Command> {
                     .then_some(tile.district_city)
                     .flatten()
             })
-            && v.can_assign_governor(Amani, city)
+            && (v.player().can_appoint_governor(Amani) || v.can_assign_governor(Amani, city))
         {
+            if !v.player().has_governor(Amani) {
+                return Some(Command::Progression(PolicyOrder::AppointGovernor {
+                    governor: Amani,
+                }));
+            }
             return Some(Command::Progression(PolicyOrder::AssignGovernor {
                 governor: Amani,
                 city,

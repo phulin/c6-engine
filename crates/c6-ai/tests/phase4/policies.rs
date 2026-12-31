@@ -297,6 +297,11 @@ fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
     assert!(sim.validate(A, &promote(GarrisonCommander)).is_err());
     sim.execute(
         A,
+        Command::Progression(ProgressionOrder::AppointGovernor { governor: Victor }),
+    )
+    .unwrap();
+    sim.execute(
+        A,
         Command::Progression(ProgressionOrder::AssignGovernor {
             governor: Victor,
             city,

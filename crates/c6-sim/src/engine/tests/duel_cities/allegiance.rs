@@ -61,6 +61,7 @@ fn civic_titles_can_be_spent_while_idle_and_displaced_governors_remember_their_p
     }
     assert_eq!(rate(w.state(), city), baseline + 14 * 256);
     w.set_governor_titles(ROME, 1);
+    w.appoint_governor(ROME, Pingala);
     w.assign_governor(ROME, Pingala, city);
     assert_eq!(rate(w.state(), city), baseline + 10 * 256);
     w.advance_governors(ROME);
@@ -86,6 +87,7 @@ fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary
         visibility::reveal_capital(&mut w, actor, plot);
         w.set_governor_titles(actor, 2);
         loyalty::can_assign_governor(w.state(), actor, Amani, city).unwrap();
+        w.appoint_governor(actor, Amani);
         w.assign_governor(actor, Amani, city);
         w.promote_governor(actor, Emissary);
         for _ in 0..5 {
@@ -102,6 +104,7 @@ fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary
         assert_eq!(w.state().effective_envoys(actor, BOLOGNA), 0);
     }
     assert!(!w.state().players().get(BOLOGNA).unwrap().alive);
+    w.appoint_governor(CHINA, Amani);
     w.assign_governor(CHINA, Amani, city);
     ownership::transfer(&mut w, city, ROME, 50);
     w.set_pending_capture(Some(crate::state::PendingCapture {
@@ -128,6 +131,7 @@ fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary
     let before = rate(w.state(), city);
     let tokens = w.state().effective_envoys(ROME, BOLOGNA);
     loyalty::can_assign_governor(w.state(), ROME, Amani, city).unwrap();
+    w.appoint_governor(ROME, Amani);
     w.assign_governor(ROME, Amani, city);
     for _ in 0..4 {
         w.advance_governors(ROME);
@@ -211,6 +215,7 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
             plot: available[0],
         },
     );
+    w.appoint_governor(CHINA, Victor);
     w.assign_governor(CHINA, Victor, city);
     for _ in 0..3 {
         w.advance_governors(CHINA);

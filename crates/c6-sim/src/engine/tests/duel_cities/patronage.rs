@@ -29,6 +29,7 @@ fn stage(w: &mut WorldMut<'_>, minor: PlayerId) -> CityId {
     w.set_met(CHINA, minor);
     w.set_met(ROME, minor);
     w.set_governor_titles(CHINA, 4);
+    w.appoint_governor(CHINA, Amani);
     w.assign_governor(CHINA, Amani, city);
     for _ in 1..Amani.turns_to_establish() {
         w.advance_governors(CHINA);
@@ -48,6 +49,7 @@ fn visiting_informants_protect_the_host_once_and_only_after_establishment() {
     };
     let base = defense(w.state());
     w.set_governor_titles(ROME, 3);
+    w.appoint_governor(ROME, Amani);
     w.assign_governor(ROME, Amani, city);
     for actor in [CHINA, ROME] {
         for promotion in [Emissary, LocalInformants] {
@@ -248,8 +250,10 @@ fn inherited_war_retracts_affluence_without_erasing_the_defenders_real_envoy() {
     diplomacy::influence::advance(&mut w, CHINA);
     assert_eq!(w.state().suzerain(MOHENJO), None);
     assert_eq!(w.state().cities().get(home).unwrap().luxury_amenities, 2);
+    w.appoint_governor(CHINA, Amani);
     diplomacy::loyalty::apply_assign_governor(&mut w, CHINA, Amani, home);
     assert_eq!(w.state().cities().get(home).unwrap().luxury_amenities, 0);
+    w.appoint_governor(CHINA, Amani);
     diplomacy::loyalty::apply_assign_governor(&mut w, CHINA, Amani, city);
     assert_eq!(w.state().cities().get(home).unwrap().luxury_amenities, 2);
     w.set_met(ROME, CHINA);
