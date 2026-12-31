@@ -50,7 +50,7 @@ fn occupied_ram_meeting_swaps_the_blocker_then_rechecks_both_orders() {
 }
 
 #[test]
-fn independent_advance_uses_the_furthest_member_and_abandons_a_transferred_target() {
+fn independent_advance_uses_the_furthest_member_and_retains_a_transferred_target() {
     let (mut sim, (home, target)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::FreeCities],
         |w| {
@@ -99,7 +99,7 @@ fn independent_advance_uses_the_furthest_member_and_abandons_a_transferred_targe
     let sim = Simulator::from_snapshot(state);
     let next = interrupted.decide(&sim);
     sim.validate_decision(C, &next).unwrap();
-    assert_eq!(rally(&interrupted), None);
+    assert_eq!(rally(&interrupted), Some(plot(8)));
 }
 
 fn checkpoint_order(sim: &Simulator, ai: &mut NpcDriver) -> Command {

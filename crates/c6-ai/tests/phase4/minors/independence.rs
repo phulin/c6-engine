@@ -269,7 +269,8 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
             sim.execute(B, Command::ForceEndTurn).unwrap();
             continue;
         }
-        if matches!(cmd,Command::Combat(CombatOrder::Attack{plot:p,..}) if p==plot(3)) {
+        if matches!(cmd,Command::Combat(CombatOrder::Attack{plot:p,..}) | Command::Movement(c6_sim::MovementOrder::AttackMove{destination:p,..}) if p==plot(3))
+        {
             assert!(mobilized);
             sim.execute(C, cmd).unwrap();
             let c = sim.state().cities().get(target).unwrap();
@@ -488,15 +489,30 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
         });
         sim.execute(A, Command::EndTurn).unwrap();
         let s = sim.state();
-        assert_eq!(s.active_player(), B);
         let p = s.players().get(B).unwrap();
         assert!(p.cities.is_empty() && p.units.is_empty());
-        assert_eq!(p.research_reports.len(), if transfer { 2 } else { 0 });
-        assert!(p.current_civic.is_none() && p.current_tech.is_none());
+        assert!(p.research_reports.is_empty());
         if let Some(city) = home {
+            // Both completions choose successors at the grant. With no
+            // units or cities left, this seat needs no controller action.
+            assert_eq!(s.active_player(), C);
             assert_eq!(s.cities().get(city).unwrap().owner, C);
             assert!(p.has_tech(TechKind::Mining) && p.has_civic(CivicKind::CodeOfLaws));
+            assert!(p.current_civic.is_some() && p.current_tech.is_some());
+            assert!(s.pending_capture().is_none());
+            assert!(
+                s.cities()
+                    .get(city)
+                    .unwrap()
+                    .identity
+                    .rebelled_from
+                    .is_none()
+            );
+            assert_eq!(restore(&sim).state(), s);
+            continue;
         }
+        assert_eq!(s.active_player(), B);
+        assert!(p.current_civic.is_none() && p.current_tech.is_none());
         let banks = (p.science_overflow_precise(), p.culture_overflow_precise());
         let mut npc = NpcDriver::new();
         for science in [true, false] {
@@ -530,17 +546,6 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
         assert!(p.research_reports.is_empty());
         assert!(p.tech_queue().eq([queues.0]) && p.civic_queue().eq([queues.1]));
         assert!(sim.state().pending_capture().is_none());
-        if let Some(id) = home {
-            assert!(
-                sim.state()
-                    .cities()
-                    .get(id)
-                    .unwrap()
-                    .identity
-                    .rebelled_from
-                    .is_none()
-            );
-        }
     }
 }
 

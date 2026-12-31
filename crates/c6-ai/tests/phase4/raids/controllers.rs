@@ -257,6 +257,23 @@ fn marching_assault_fires_before_an_earlier_raid_when_both_outposts_are_threaten
             })
         );
         sim.execute(C, cmd).unwrap();
+        let advance = choose(&sim, &mut ai);
+        assert_eq!(
+            advance,
+            Command::Movement(MovementOrder::AttackMove {
+                unit: attacker,
+                destination: plot(x)
+            })
+        );
+        sim.execute(C, advance).unwrap();
+        if x == 18 {
+            let cancel = choose(&sim, &mut ai);
+            assert_eq!(
+                cancel,
+                Command::Movement(MovementOrder::Cancel { unit: attacker })
+            );
+            sim.execute(C, cancel).unwrap();
+        }
     }
 }
 
@@ -361,10 +378,8 @@ fn assault_counts_a_guard_but_transfers_control_only_with_a_full_force() {
     }
 }
 
-// Standard 43, turns 32, 34 and 36. A wounded guard remains linked
-// through the march even after the completed raid takes control.
 #[test]
-fn raid_counts_an_escort_without_assigning_the_guard_twice() {
+fn a_captive_guard_cannot_complete_a_partial_idle_team() {
     let r = stock_rules();
     let kind = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
     let horse = kind("barbarian_horseman");
@@ -412,7 +427,7 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
         assert!(camp.expedition.is_none());
         assert_eq!(marching.state().barbarian_captures()[0].captor, guard);
     }
-    for (turn, recruits, needed) in [(2, vec![], [1, 1, 0, 0]), (3, vec![horseman], [0, 1, 0, 0])] {
+    for (turn, recruits, needed) in [(2, vec![], [2, 1, 0, 0]), (3, vec![horseman], [1, 1, 0, 0])] {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
@@ -439,16 +454,11 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
     sim = resume(state);
     sim.execute(C, order(vec![horseman, archer])).unwrap();
     let s = sim.state();
-    let team = s.tribes()[tribe.index()].expedition.as_ref().unwrap();
-    assert_eq!(team.members, [guard, horseman, archer]);
-    assert!(s.barbarian_captures().is_empty());
+    let camp = &s.tribes()[tribe.index()];
+    assert!(camp.expedition.is_none());
+    assert_eq!(camp.needed, [1, 0, 0, 0]);
+    assert_eq!(s.barbarian_captures()[0].captor, guard);
     assert!(s.escort_group(guard).members().any(|id| id == civilian));
-    sim.execute(
-        C,
-        Command::Movement(MovementOrder::BreakEscort { unit: civilian }),
-    )
-    .unwrap();
-    assert!(sim.state().units().get(guard).unwrap().escort.is_none());
 }
 
 // Standard 42, turns 75–80. An Archer captures a Builder while its

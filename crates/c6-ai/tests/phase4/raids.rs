@@ -230,7 +230,7 @@ fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
 }
 
 #[test]
-fn target_transfer_cancels_sightings_deliveries_and_musters_but_keeps_other_targets() {
+fn target_transfer_cancels_sightings_and_deliveries_but_keeps_musters() {
     let (sim, (first, second)) = scenario(PLAYERS, |w| {
         let first = found(w, A, 3);
         let second = found(w, B, 21);
@@ -258,7 +258,8 @@ fn target_transfer_cancels_sightings_deliveries_and_musters_but_keeps_other_targ
     let mut context = c6_sim::SimRuntime::setup();
     s.world_mut(&mut context).transfer_city(first, B);
     let t = &s.tribes()[0];
-    assert!(t.report.is_none() && t.muster.is_none());
+    assert!(t.report.is_none());
+    assert_eq!(t.muster.unwrap().target.city, first);
     // Cancelled records keep their LIFO position until OnTurnActivate.
     assert_eq!(
         t.delivered.iter().map(|r| r.city).collect::<Vec<_>>(),
@@ -401,7 +402,7 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
 }
 
 #[test]
-fn losing_the_last_member_cancels_the_force_and_preserves_waiting_reports() {
+fn an_empty_outbound_raid_retains_the_operation_and_blocks_waiting_reports() {
     let (mut sim, (id, u)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
@@ -432,7 +433,16 @@ fn losing_the_last_member_cancels_the_force_and_preserves_waiting_reports() {
     assert!(s.tribes()[0].raid_target(2).is_none());
     let mut context = c6_sim::SimRuntime::setup();
     s.world_mut(&mut context).remove_unit(u);
-    assert!(s.tribes()[0].expedition.is_none());
+    assert!(
+        s.tribes()[0]
+            .expedition
+            .as_ref()
+            .unwrap()
+            .members
+            .is_empty()
+    );
+    assert!(s.tribes()[0].raid_target(2).is_none());
+    s.world_mut(&mut context).cancel_tribe_expedition(id);
     assert!(s.tribes()[0].raid_target(2).is_some());
 }
 
@@ -629,12 +639,19 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
         matches!(first.command(),Command::Movement(MovementOrder::MoveUnit{unit,..}) if *unit==scout),
         "{first:?}"
     );
-    // Only discovered stops for the current turn are published. The
-    // next activation must independently choose the same exploration line.
+    // The reservation includes the unrevealed goal, but only traverse
+    // the first movement budget before restoring the next activation.
     let mut q = view.spatial_queries(Default::default());
-    let next = q.barbarian_scout_regional_stop(scout).unwrap();
-    assert_eq!(next, plot(7));
-    assert!(q.take_path_to(scout, plot(18)).is_none());
+    let goal = q.barbarian_scout_regional_stop(scout).unwrap();
+    assert_eq!(goal, PlotId::new(66));
+    let next = q
+        .take_path_to(scout, goal)
+        .unwrap()
+        .iter()
+        .take_while(|a| a.turn == 0)
+        .last()
+        .unwrap()
+        .plot;
     let mut restored = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
     );

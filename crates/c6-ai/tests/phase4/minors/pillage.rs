@@ -328,9 +328,16 @@ fn unified_capture_keeps_civilian_then_loot_then_support_priority() {
             spawn(w, C, UnitKind::Warrior, 10)
         });
         let cmd = replay(&sim, &mut NpcDriver::new());
-        let expected = Command::Movement(MovementOrder::MoveUnit {
-            unit,
-            to: plot(destination),
+        let expected = Command::Movement(if !civilian && !loot {
+            MovementOrder::AttackMove {
+                unit,
+                destination: plot(destination),
+            }
+        } else {
+            MovementOrder::MoveUnit {
+                unit,
+                to: plot(destination),
+            }
         });
         assert_eq!(
             bincode::serialize(&cmd).unwrap(),

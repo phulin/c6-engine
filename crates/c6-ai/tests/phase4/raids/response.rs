@@ -182,7 +182,7 @@ fn only_a_declaration_involving_the_minor_recollects_targets_before_its_city_tre
 }
 
 #[test]
-fn transfer_before_the_first_muster_closes_only_the_already_selected_order() {
+fn transfer_preserves_a_started_muster_but_invalidates_queued_reports() {
     for assault in [false, true] {
         let (mut sim, (tribe, old, later, scout)) = scenario(PLAYERS, |w| {
             w.set_active_player(C);
@@ -211,7 +211,8 @@ fn transfer_before_the_first_muster_closes_only_the_already_selected_order() {
         w.transfer_city(old, B);
         let t = &w.state().tribes()[tribe.index()];
         assert!(t.raid_target(1).is_none());
-        assert_eq!(t.raid_target(2).unwrap().city, later);
+        let target = if assault { later } else { old };
+        assert_eq!(t.raid_target(2).unwrap().city, target);
         w.set_turn(2);
         let mut sim = resume(s);
         let cmd = replay(&sim, &mut driver);
@@ -229,7 +230,7 @@ fn transfer_before_the_first_muster_closes_only_the_already_selected_order() {
                 .unwrap()
                 .target
                 .city,
-            later
+            target
         );
     }
 }

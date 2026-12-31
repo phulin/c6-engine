@@ -564,7 +564,13 @@ fn minor_settler_fallback_replaces_short_moves_and_consumes_one_gameplay_draw() 
     let mut restored = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
     );
-    assert_eq!(npc_order(&sim, &mut restored), Command::EndTurn);
+    let retry = ai.decide(&sim);
+    assert_eq!(retry, restored.decide(&sim));
+    assert!(matches!(
+        retry.command(),
+        Command::Progression(ProgressionOrder::ChooseTech { .. })
+    ));
+    sim.execute_decision(C, retry).unwrap();
     assert_eq!(npc_order(&sim, &mut ai), Command::EndTurn);
 }
 
@@ -581,7 +587,9 @@ fn minor_uses_home_instead_of_founding_another_city() {
     for _ in 0..15 {
         let cmd = npc_order(&sim, &mut ai);
         assert!(!matches!(cmd, Command::Unit(UnitOrder::FoundCity { .. })));
-        if let Command::Movement(MovementOrder::MoveTo {
+        if let Command::Movement(MovementOrder::ProjectedMove {
+            known_only: false,
+            avoid_land_danger: false,
             unit: id,
             destination,
         }) = cmd
@@ -652,8 +660,14 @@ fn trapped_minor_consumes_the_zero_weight_draw_only_once() {
     });
     let mut ai = NpcDriver::new();
     let decision = ai.decide(&sim);
-    assert_eq!(*decision.command(), Command::EndTurn);
-    assert_eq!(decision.draw_count(), 1);
+    // The zero-weight settler roll is followed by the off-turn research fallback.
+    assert!(matches!(
+        decision.command(),
+        Command::Progression(ProgressionOrder::ChooseTech { .. })
+    ));
+    assert_eq!(decision.draw_count(), 2);
+    let mut sim = sim;
+    sim.execute_decision(C, decision).unwrap();
     let cached = ai.decide(&sim);
     assert_eq!(*cached.command(), Command::EndTurn);
     assert!(!cached.has_draws());
@@ -779,7 +793,7 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
 }
 
 #[test]
-fn competing_free_cities_share_available_fighters_and_end_a_transferred_objective() {
+fn competing_free_cities_share_available_fighters_and_keep_a_transferred_objective() {
     use c6_sim::state::entities::FreeCity;
     let (mut sim, (a, first, second, units)) = scenario(&[Major, Major, FreeCities], |w| {
         let a = found(w, A, 1);
@@ -838,7 +852,7 @@ fn competing_free_cities_share_available_fighters_and_end_a_transferred_objectiv
         assert_eq!(cmd, npc_order(&sim, &mut copy));
         assert_eq!(ai.state(), copy.state());
         assert!(
-            !ai.state().seats[C.index()]
+            ai.state().seats[C.index()]
                 .operations
                 .iter()
                 .any(|op| matches!(op,FreeCityAssault{home_city,..} if *home_city==first))

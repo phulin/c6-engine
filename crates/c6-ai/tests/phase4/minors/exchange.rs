@@ -123,11 +123,18 @@ fn dual_weapon_unit_prefers_legal_close_combat_then_uses_range_at_distance() {
         let cmd = npc_order(&sim, &mut NpcDriver::new());
         assert_eq!(
             cmd,
-            Command::Combat(CombatOrder::Attack {
-                attacker: unit,
-                mode,
-                plot: plot(x)
-            })
+            if mode == AttackMode::Melee {
+                Command::Movement(MovementOrder::AttackMove {
+                    unit,
+                    destination: plot(x),
+                })
+            } else {
+                Command::Combat(CombatOrder::Attack {
+                    attacker: unit,
+                    mode,
+                    plot: plot(x),
+                })
+            }
         );
         sim.execute(C, cmd).unwrap();
     }
@@ -325,7 +332,7 @@ fn religious_parent_requires_a_live_swap_or_an_alternative_approach() {
             assert_eq!(
                 cmd,
                 Command::Movement(MovementOrder::SwapUnits {
-                    unit: unit,
+                    unit,
                     to: sim.state().units().get(friend).unwrap().plot
                 })
             );
@@ -394,7 +401,14 @@ fn low_clusters_take_the_first_plot_but_never_mix_religion_and_support() {
         let cmd = npc_order(&sim, &mut ai);
         assert_eq!(
             cmd,
-            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) })
+            Command::Movement(if religious_first {
+                MovementOrder::MoveUnit { unit, to: plot(9) }
+            } else {
+                MovementOrder::AttackMove {
+                    unit,
+                    destination: plot(9),
+                }
+            })
         );
         sim.execute(C, cmd).unwrap();
         assert_eq!(sim.state().units().get(ram).is_some(), religious_first);
@@ -424,7 +438,10 @@ fn a_lone_support_unit_threatening_a_camp_preempts_civilian_entry() {
     let cmd = npc_order(&sim, &mut NpcDriver::new());
     assert_eq!(
         cmd,
-        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(11) })
+        Command::Movement(MovementOrder::AttackMove {
+            unit,
+            destination: plot(11)
+        })
     );
     sim.execute(C, cmd).unwrap();
     assert!(sim.state().units().get(ram).is_none());
@@ -449,10 +466,9 @@ fn secondary_support_cannot_recruit_a_source_outside_the_first_enemys_reach() {
     let cmd = npc_order(&sim, &mut ai);
     assert_eq!(
         cmd,
-        Command::Combat(CombatOrder::Attack {
-            attacker: unit,
-            mode: AttackMode::Melee,
-            plot: plot(7)
+        Command::Movement(MovementOrder::AttackMove {
+            unit,
+            destination: plot(7)
         })
     );
     sim.execute(C, cmd).unwrap();
@@ -468,9 +484,9 @@ fn secondary_support_cannot_recruit_a_source_outside_the_first_enemys_reach() {
     let mut gone = sim.snapshot();
     gone.world_mut(&mut c6_sim::SimRuntime::setup())
         .move_unit(ram, plot(19));
-    let finish = Command::Movement(MovementOrder::MoveUnit {
+    let finish = Command::Movement(MovementOrder::AttackMove {
         unit: other,
-        to: plot(12),
+        destination: plot(12),
     });
     // The second volley moves to its assigned plot even after the ram leaves.
     let mut gone = Simulator::from_snapshot(gone);
@@ -503,9 +519,9 @@ fn support_uses_ordinary_assignment_and_rejects_stacked_primary_targets() {
         let cmd = npc_order(&sim, &mut NpcDriver::new());
         assert_eq!(
             cmd,
-            Command::Movement(MovementOrder::MoveUnit {
+            Command::Movement(MovementOrder::AttackMove {
                 unit,
-                to: plot(if second { 11 } else { 9 })
+                destination: plot(if second { 11 } else { 9 })
             })
         );
         sim.execute(C, cmd).unwrap();
@@ -666,9 +682,16 @@ fn occupation_and_support_bids_belong_to_the_original_pair_across_capture_and_re
                 }
             }
             let mut live = Simulator::from_snapshot(state);
-            let entry = Command::Movement(MovementOrder::MoveUnit {
-                unit: actor,
-                to: plot(13),
+            let entry = Command::Movement(if kind == UnitKind::BatteringRam {
+                MovementOrder::AttackMove {
+                    unit: actor,
+                    destination: plot(13),
+                }
+            } else {
+                MovementOrder::MoveUnit {
+                    unit: actor,
+                    to: plot(13),
+                }
             });
             live.validate(C, &entry).unwrap();
             let mut cold = resume(&ai);
@@ -682,7 +705,14 @@ fn occupation_and_support_bids_belong_to_the_original_pair_across_capture_and_re
         }
         assert_eq!(
             npc_order(&sim, &mut ai),
-            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(13) })
+            Command::Movement(if kind == UnitKind::BatteringRam {
+                MovementOrder::AttackMove {
+                    unit,
+                    destination: plot(13),
+                }
+            } else {
+                MovementOrder::MoveUnit { unit, to: plot(13) }
+            })
         );
     }
 }

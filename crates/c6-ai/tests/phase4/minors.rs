@@ -236,7 +236,16 @@ fn ranged_fire_precedes_melee_even_if_the_warrior_spawned_first() {
     for expected in [archer, warrior] {
         let cmd = npc_order(&sim, &mut ai);
         assert!(
-            matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,..}) if attacker==expected),
+            match cmd {
+                Command::Combat(CombatOrder::Attack {
+                    attacker,
+                    mode: AttackMode::Ranged,
+                    ..
+                }) => attacker == archer && expected == archer,
+                Command::Movement(MovementOrder::AttackMove { unit, destination }) =>
+                    unit == warrior && expected == warrior && destination == plot(8),
+                _ => false,
+            },
             "{cmd:?}"
         );
         sim.execute(C, cmd).unwrap();

@@ -232,7 +232,10 @@ fn retaliation_recruits_across_domains_and_captures_nearby_civilian() {
             assert!(mobilized);
             assert_eq!(
                 cmd,
-                Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) })
+                Command::Movement(MovementOrder::AttackMove {
+                    unit,
+                    destination: plot(9)
+                })
             );
             sim.execute(C, cmd).unwrap();
             assert!(sim.state().units().get(victim).is_none());
@@ -374,6 +377,9 @@ fn ten_unstaffed_incidents_fill_capacity_and_an_eleventh_can_retry_after_release
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.transfer_city(enemy, B);
+    w.record_aggressor(plot(22), B);
+    assert!(!active(w.state(), homes[10]));
+    w.remove_city(enemy);
     w.record_aggressor(plot(22), B);
     assert!(active(&state, homes[10]));
 }
@@ -535,7 +541,7 @@ fn partial_retaliation_holds_the_first_fighter_and_recruits_from_its_advanced_ra
 }
 
 #[test]
-fn an_empty_marching_team_keeps_its_operation_slot_until_the_target_changes_owner() {
+fn an_empty_marching_team_keeps_its_operation_slot_when_the_target_changes_owner() {
     let (sim, (home, target)) = scenario(&[Major, Major, FreeCities], |w| {
         w.set_active_player(C);
         let target = found(w, A, 1);
@@ -571,6 +577,9 @@ fn an_empty_marching_team_keeps_its_operation_slot_until_the_target_changes_owne
     };
     assert!(!incident(w.state()));
     w.transfer_city(target, B);
+    w.record_aggressor(plot(23), B);
+    assert!(!incident(w.state()));
+    w.remove_city(target);
     w.record_aggressor(plot(23), B);
     assert!(incident(w.state()));
 }

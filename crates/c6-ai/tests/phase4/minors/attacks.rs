@@ -99,7 +99,7 @@ fn siege_preference_is_locked_only_by_an_improving_strike() {
 
 #[test]
 fn bombard_before_ranged_then_healthiest_unit_and_live_retarget_after_reload() {
-    let (mut s, (siege, healthy)) = scenario(BARBS, |w| {
+    let (mut s, (siege, healthy, hurt)) = scenario(BARBS, |w| {
         found(w, A, 2);
         found(w, B, 21);
         w.set_active_player(C);
@@ -121,13 +121,34 @@ fn bombard_before_ranged_then_healthiest_unit_and_live_retarget_after_reload() {
             let id = spawn(w, A, UnitKind::Warrior, x);
             w.set_unit_hp(id, 1);
         }
-        (siege, healthy)
+        (siege, healthy, hurt)
     });
     let mut ai = NpcDriver::new();
     for (attacker, mode, x) in [
         (siege, AttackMode::Bombard, 8),
         (healthy, AttackMode::Ranged, 12),
     ] {
+        if mode == AttackMode::Ranged {
+            let finish = npc_order(&s, &mut ai);
+            assert_eq!(
+                finish,
+                Command::Movement(MovementOrder::FinishMoves { unit: hurt })
+            );
+            s.execute(C, finish).unwrap();
+            // Both assigned sources submit a final attack-enabled move even
+            // though the bombardment has already removed their victim.
+            for unit in [siege, hurt] {
+                let advance = npc_order(&s, &mut ai);
+                assert_eq!(
+                    advance,
+                    Command::Movement(MovementOrder::AttackMove {
+                        unit,
+                        destination: plot(8)
+                    })
+                );
+                s.execute(C, advance).unwrap();
+            }
+        }
         let mut copy = NpcDriver::from_state(
             serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
         );
@@ -167,10 +188,9 @@ fn high_threat_precedes_capture_and_hidden_opponents_have_no_reverse_forecast() 
     let cmd = npc_order(&s, &mut NpcDriver::new());
     assert_eq!(
         cmd,
-        Command::Combat(CombatOrder::Attack {
-            attacker: unit,
-            mode: AttackMode::Melee,
-            plot: plot(11)
+        Command::Movement(MovementOrder::AttackMove {
+            unit,
+            destination: plot(11)
         })
     );
     s.execute(C, cmd).unwrap();

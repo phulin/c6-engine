@@ -383,7 +383,7 @@ fn first_melee_guard_is_not_replaced_by_a_later_stronger_candidate() {
 }
 
 #[test]
-fn safe_damaged_ship_with_usable_home_port_is_processed_in_place() {
+fn naval_patrol_recruits_a_damaged_galley_inside_and_outside_territory() {
     for own in [false, true] {
         let (mut sim, ship) = scenario(&[Major, Major, CityState], |w| {
             found(w, A, 1);
@@ -401,16 +401,15 @@ fn safe_damaged_ship_with_usable_home_port_is_processed_in_place() {
             ship
         });
         let order = tactical(&mut sim, &mut NpcDriver::new());
-        if own {
-            assert_eq!(
-                order,
-                Command::Movement(MovementOrder::SkipUnit { unit: ship })
-            );
-            sim.execute(C, order).unwrap();
-        } else {
-            assert_eq!(order, Command::EndTurn);
-        }
-        assert_eq!(sim.state().units().get(ship).unwrap().plot, plot(13));
+        assert_eq!(
+            order,
+            Command::Movement(MovementOrder::AttackMove {
+                unit: ship,
+                destination: plot(14)
+            })
+        );
+        sim.execute(C, order).unwrap();
+        assert_eq!(sim.state().units().get(ship).unwrap().plot, plot(14));
     }
 }
 

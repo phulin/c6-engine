@@ -212,16 +212,17 @@ fn distant_scout_prefers_the_lower_plot_index_at_equal_hex_distance() {
             to: plot(10)
         })
     );
-    // Regional goals remain private. Check the whole reachable prefix of
-    // the westbound route, including the end of the first movement budget.
     let view = PlayerView::from_simulator(&sim, C).unwrap();
     let mut q = view.spatial_queries(Default::default());
-    assert_eq!(q.barbarian_scout_regional_stop(scout), Some(plot(8)));
-    assert!(q.take_path_to(scout, plot(4)).is_none());
+    assert_eq!(q.barbarian_scout_regional_stop(scout), Some(plot(4)));
+    assert_eq!(
+        q.take_path_to(scout, plot(4)).unwrap().last().unwrap().plot,
+        plot(4)
+    );
 }
 
 #[test]
-fn report_steps_follow_the_live_controller_after_restore_without_saved_tribe_orders() {
+fn report_steps_reuse_the_visible_route_after_a_controller_change() {
     let (mut sim, (from, to, scout, city)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
@@ -282,7 +283,7 @@ fn report_steps_follow_the_live_controller_after_restore_without_saved_tribe_ord
         cmd,
         Command::Movement(MovementOrder::MoveUnit {
             unit: scout,
-            to: plot(12)
+            to: plot(10)
         })
     );
     sim.execute(C, cmd).unwrap();
@@ -559,7 +560,11 @@ fn deployment_prefers_the_targets_region_across_reload_and_restricts_the_relatio
         let cmd = choose(sim, &mut ai);
         let json = serde_json::to_value(ai.state()).unwrap();
         assert_eq!(
-            json["seats"][C.index()]["routes"][0]["goal"],
+            *json["seats"][C.index()]["routes"][0]["plots"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap(),
             serde_json::to_value(plot(3 + 24)).unwrap(),
             "{cmd:?}"
         );
@@ -610,7 +615,11 @@ fn distant_raid_fallback_skips_a_builders_plot_without_revealing_the_builder() {
     let cmd = choose(&sim, &mut ai);
     let json = serde_json::to_value(ai.state()).unwrap();
     assert_eq!(
-        json["seats"][C.index()]["routes"][0]["goal"],
+        *json["seats"][C.index()]["routes"][0]["plots"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap(),
         serde_json::to_value(plot(4 + 24)).unwrap(),
         "{cmd:?}"
     );

@@ -116,8 +116,8 @@ fn an_older_raid_keeps_its_slot_from_muster_through_pillage_before_a_new_muster(
 }
 
 #[test]
-fn assault_volley_beats_a_waiting_report_and_cancellation_releases_the_next_slot() {
-    let (mut sim, (scout, city, archer)) = scenario(PLAYERS, |w| {
+fn assault_volley_continues_after_transfer_before_the_waiting_report() {
+    let (mut sim, (scout, city, archers)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         let b = found(w, B, 22);
@@ -147,12 +147,12 @@ fn assault_volley_beats_a_waiting_report_and_cancellation_releases_the_next_slot
             archers.to_vec(),
             ExpeditionProgress::Assembled,
         );
-        (scout, city, archers[0])
+        (scout, city, archers)
     });
     let mut driver = NpcDriver::new();
     let next = choose(&sim, &mut driver);
     assert!(
-        matches!(next,Command::Combat(CombatOrder::Attack{attacker,..}) if attacker==archer),
+        matches!(next,Command::Combat(CombatOrder::Attack{attacker,..}) if attacker==archers[0]),
         "{next:?}"
     );
     sim.execute(C, next).unwrap();
@@ -163,8 +163,21 @@ fn assault_volley_beats_a_waiting_report_and_cancellation_releases_the_next_slot
     let sim = resume(state);
     let mut cold = restore(&driver);
     let next = choose(&sim, &mut driver);
-    assert_eq!(next, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
+    assert_eq!(
+        next,
+        Command::Combat(CombatOrder::Attack {
+            attacker: archers[1],
+            mode: AttackMode::Ranged,
+            plot: plot(16)
+        })
+    );
     assert_eq!(choose(&sim, &mut cold), next);
+    assert!(
+        sim.state()
+            .tribes()
+            .iter()
+            .any(|t| t.scout == scout && t.report.is_some())
+    );
 }
 
 #[test]

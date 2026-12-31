@@ -129,6 +129,14 @@ fn chase_uses_last_reachable_map_target_and_fortifies_in_weapon_range() {
         };
         assert_eq!(command, Command::Movement(expected));
         sim.execute(C, command).unwrap();
+        if !sim.state().units().get(unit).unwrap().movement.is_zero() {
+            let finish = npc_order(&sim, &mut ai);
+            assert_eq!(
+                finish,
+                Command::Movement(MovementOrder::FinishMoves { unit })
+            );
+            sim.execute(C, finish).unwrap();
+        }
         assert_eq!(npc_order(&sim, &mut ai), Command::EndTurn);
     }
 }

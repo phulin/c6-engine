@@ -159,7 +159,10 @@ fn exposed(hp: i16, support: bool, battery: bool) -> (Simulator, (UnitId, Option
     scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
-        let south = found(w, B, 9);
+        // Keep the battery in range without putting an attack-only city
+        // endpoint between the warrior and the operation target.
+        let south = found(w, B, 10 + 24);
+        w.claim_plot_for_city(south, plot(8));
         w.set_improvement(plot(10), ImprovementKind::Farm);
         if battery {
             w.set_city_outer_hp(south, 100);
@@ -171,9 +174,28 @@ fn exposed(hp: i16, support: bool, battery: bool) -> (Simulator, (UnitId, Option
         w.set_unit_hp(unit, hp);
         operation(w, unit, city, true);
         spawn(w, A, UnitKind::Warrior, 11);
-        let ally = support.then(|| spawn(w, C, UnitKind::Builder, 10 + 24));
+        let ally = support.then(|| spawn(w, C, UnitKind::Builder, 11 + 24));
         (unit, ally)
     })
+}
+
+#[test]
+fn failed_retreat_into_an_enemy_center_still_allows_recovery_pillage() {
+    let (sim, unit) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 9);
+        w.set_improvement(plot(10), ImprovementKind::Farm);
+        let unit = spawn(w, C, UnitKind::Warrior, 10);
+        w.set_unit_hp(unit, 29);
+        operation(w, unit, city, true);
+        spawn(w, A, UnitKind::Warrior, 11);
+        unit
+    });
+    assert_eq!(
+        choose(&sim, &mut NpcDriver::new()),
+        Command::Combat(CombatOrder::Pillage { unit })
+    );
 }
 
 #[test]

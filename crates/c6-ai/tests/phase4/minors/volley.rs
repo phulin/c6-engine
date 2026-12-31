@@ -185,7 +185,7 @@ fn queued_melee_does_not_rebid_after_a_change_to_the_attackers_health() {
     );
     sim.execute(C, cmd).unwrap();
     assert!(
-        matches!(npc_order(&sim,&mut resume(&ai)),Command::Combat(CombatOrder::Attack{attacker,..}) if attacker==unit)
+        matches!(npc_order(&sim,&mut resume(&ai)),Command::Movement(MovementOrder::AttackMove{unit:attacker,destination}) if attacker==unit && destination==plot(9))
     );
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
@@ -196,7 +196,9 @@ fn queued_melee_does_not_rebid_after_a_change_to_the_attackers_health() {
     let mut copy = resume(&ai);
     let cmd = npc_order(&sim, &mut ai);
     assert_eq!(cmd, npc_order(&sim, &mut copy));
-    assert!(matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,..}) if attacker==unit));
+    assert!(
+        matches!(cmd,Command::Movement(MovementOrder::AttackMove{unit:attacker,destination}) if attacker==unit && destination==plot(9))
+    );
     sim.validate(C, &cmd).unwrap();
 }
 
@@ -342,13 +344,22 @@ fn field_volley_can_risk_a_lethal_exchange_and_solo_guard_fires_in_defend_camps(
                 })
             );
             sim.execute(C, cmd).unwrap();
-            let cmd = npc_order(&sim, &mut resume(&ai));
+            let mut resumed = resume(&ai);
+            let advance = npc_order(&sim, &mut resumed);
+            assert_eq!(
+                advance,
+                Command::Movement(MovementOrder::AttackMove {
+                    unit: guard,
+                    destination: plot(8)
+                })
+            );
+            sim.execute(C, advance).unwrap();
+            let cmd = npc_order(&sim, &mut resumed);
             assert_eq!(
                 cmd,
-                Command::Combat(CombatOrder::Attack {
-                    attacker: field,
-                    mode: AttackMode::Melee,
-                    plot: plot(8)
+                Command::Movement(MovementOrder::AttackMove {
+                    unit: field,
+                    destination: plot(8)
                 })
             );
             sim.execute(C, cmd).unwrap();

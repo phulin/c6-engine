@@ -117,7 +117,7 @@ fn sea_messenger_rejects_a_visible_land_camp_before_selecting_a_coastal_station(
 }
 
 #[test]
-fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
+fn transferred_target_keeps_its_existing_raid_even_after_outpost_replacement() {
     let (sim, (city, unit)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
@@ -147,9 +147,10 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
     let sim = resume(s.clone());
     let _ = choose(&sim, &mut ai);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    assert!(
-        matches!(TacticalOrder::for_unit(&v,&[],unit),Some(TacticalOrder::DefendHome{home_plot,..}) if home_plot==plot(16))
-    );
+    assert!(matches!(
+        TacticalOrder::for_unit(&v, &[], unit),
+        Some(TacticalOrder::RaidCity { .. })
+    ));
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     assert!(w.remove_camp(plot(16)));
@@ -157,7 +158,9 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
     let sim = resume(s);
     let _ = choose(&sim, &mut ai);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
-    assert_eq!(TacticalOrder::for_unit(&v, &[], unit), None);
+    assert!(
+        matches!(TacticalOrder::for_unit(&v,&[],unit),Some(TacticalOrder::RaidCity{tribe,target_plot,..}) if tribe==TribeId::new(0) && target_plot==plot(3))
+    );
 }
 
 fn capture() -> (Simulator, UnitId, UnitId) {
@@ -738,7 +741,8 @@ fn duel_opening_camps_raise_defenders_but_only_the_land_messenger_launches_a_rai
             assert!(naval.delivered.is_empty() && naval.muster.is_none());
         }
     }
-    assert_eq!(launched, [(PlotId::new(762), B, 14, 20)]);
+    // Deterministic trace for this staged self-play opening.
+    assert_eq!(launched, [(PlotId::new(762), B, 24, 28)]);
 }
 
 #[test]

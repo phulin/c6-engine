@@ -48,19 +48,17 @@ fn nearby_builder_outscores_a_camp_threat_even_when_the_assault_designates_anoth
             let cmd = choose(&sim, &mut ai);
             assert_eq!(
                 cmd,
-                Command::Movement(MovementOrder::MoveUnit {
+                Command::Movement(MovementOrder::AttackMove {
                     unit: u,
-                    to: plot(10)
+                    destination: plot(10)
                 })
             );
             sim.execute(C, cmd).unwrap();
             assert!(sim.state().units().get(builder).is_none());
             assert_eq!(sim.state().barbarian_captures()[0].captor, u);
-            assert!(sim.state().tribes()[0].expedition.is_none());
-            assert_eq!(
-                sim.state().tribes()[0].last_recruit,
-                Some(sim.state().turn())
-            );
+            let t = &sim.state().tribes()[0];
+            assert_eq!(t.expedition.is_none(), assault);
+            assert_eq!(t.last_recruit, assault.then_some(sim.state().turn()));
             let mut copy = restore(&ai);
             let next = choose(&sim, &mut ai);
             assert_eq!(next, choose(&resume(sim.snapshot()), &mut copy));
@@ -84,7 +82,10 @@ fn assigned_entry_uses_the_plot_and_captures_only_present_civilians_after_checkp
         Command::Movement(MovementOrder::MoveUnit { unit, to: plot(10) })
     );
     sim.execute(C, first).unwrap();
-    let entry = Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) });
+    let entry = Command::Movement(MovementOrder::AttackMove {
+        unit,
+        destination: plot(9),
+    });
     for variant in 0..3 {
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
@@ -406,15 +407,16 @@ fn capture_preempts_arrival_and_return_even_when_the_only_member_is_already_in_p
         let cmd = choose(&sim, &mut ai);
         assert_eq!(
             cmd,
-            Command::Movement(MovementOrder::MoveUnit {
+            Command::Movement(MovementOrder::AttackMove {
                 unit,
-                to: plot(x - 1)
+                destination: plot(x - 1)
             })
         );
         sim.execute(C, cmd).unwrap();
         assert!(sim.state().units().get(victim).is_none());
         let t = &sim.state().tribes()[tribe.index()];
-        assert!(t.expedition.is_none() && t.raided.is_empty());
+        assert_eq!(t.expedition.is_none(), returning);
+        assert!(t.raided.is_empty());
         assert!(sim.validate(C, &milestone).is_err());
         let mut cold = restore(&ai);
         let next = choose(&sim, &mut ai);
