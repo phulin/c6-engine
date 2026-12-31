@@ -174,7 +174,7 @@ fn nearby_group<'a>(order: &TacticalOrder<'a>) -> Option<&'a [UnitId]> {
 pub(super) fn assault_fighter(v: &PlayerView<'_>, u: &Unit) -> bool {
     !u.movement.is_zero()
         && u.escort.is_none()
-        && v.rules().unit(u.kind).bombard == 0
+        && (v.rules().unit(u.kind).bombard == 0 || camps::designated(v, u))
         && !u
             .tribe
             .and_then(|id| v.own_tribe(id))
@@ -363,6 +363,28 @@ fn eligible(
     ) && !battle.collected(v, target, plot)
     {
         return false;
+    }
+    // StartCityAttack names the enemy. Ordinary raiding and Free
+    // City retaliation only set a target and rally. A named enemy
+    // restricts military targets but never excludes a civilian.
+    if let CombatTarget::Unit(id) = target {
+        let enemy = match order {
+            Some(CityAssault(f)) => Some(f.proposal.enemy),
+            Some(RaidCity { tribe, .. }) => v
+                .own_tribe(*tribe)
+                .and_then(|t| t.expedition.as_ref())
+                .filter(|e| e.assault)
+                .map(|e| e.target.owner),
+            _ => None,
+        };
+        if let Some(enemy) = enemy
+            && !v.visible_threat(id).is_some_and(|t| {
+                t.unit.owner == enemy
+                    || v.rules().unit(t.unit.kind).formation == c6_rules::FormationClass::Civilian
+            })
+        {
+            return false;
+        }
     }
     match order {
         Some(

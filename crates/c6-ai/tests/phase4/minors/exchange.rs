@@ -235,10 +235,10 @@ fn friendly_or_neutral_trader_suppresses_the_religious_target_on_its_tile() {
 }
 
 #[test]
-fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
+fn only_the_designated_guard_spends_moves_returning_to_an_occupied_camp() {
     use c6_rules::barbarians::{TribeKind, TribeName};
-    for partner in [false, true] {
-        let (mut sim, (guard, field)) = scenario(BARBS, |w| {
+    for designated in [true, false] {
+        let (mut sim, guard) = scenario(BARBS, |w| {
             let home = found(w, A, 2);
             found(w, B, 21);
             let faith = crate::layers::religion(w, A, home);
@@ -252,63 +252,39 @@ fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
                     },
                 )
                 .unwrap();
-            // The camp is occupied, so its designated guard cannot return
-            // during Defend Camps. It remains eligible for this later pass.
+            // FindClosestUnit uses exact planner reach. The same-class
+            // occupancy check only applies when searching a ring.
             let blocker = spawn(w, C, UnitKind::Warrior, 11);
             w.set_unit_movement(blocker, MovementPoints::ZERO);
             let guard = spawn(w, C, UnitKind::Warrior, 10);
             w.set_unit_tribe(guard, Some(tribe));
-            w.set_tribe_defender(tribe, guard);
-            for x in [9, 13] {
-                let missionary = spawn(w, A, UnitKind::Missionary, x);
-                w.set_unit_religion(missionary, Some(faith));
+            if designated {
+                w.set_tribe_defender(tribe, guard);
             }
-            let field = partner.then(|| spawn(w, C, UnitKind::Archer, 12));
+            let missionary = spawn(w, A, UnitKind::Missionary, 9);
+            w.set_unit_religion(missionary, Some(faith));
             w.set_active_player(C);
-            (guard, field)
+            guard
         });
-        let mut ai = NpcDriver::new();
-        let Some(field) = field else {
-            assert_ne!(
-                *ai.decide(&sim).command(),
-                Command::Movement(MovementOrder::MoveUnit {
-                    unit: guard,
-                    to: plot(9)
-                })
-            );
-            continue;
-        };
-        // The planner includes the route through the occupied camp. The
-        // archer can reach the first missionary on turn two with moves
-        // left. Once assigned, the covered target is worth 100 + 150/2,
-        // more than the adjacent missionary's 150. The archer can pass
-        // through the occupied camp but has to stop beyond it.
-        let v = PlayerView::from_simulator(&sim, C).unwrap();
-        assert!(
-            v.spatial_queries(Default::default())
-                .planning_reach(field)
-                .iter()
-                .any(|a| a.plot == plot(9) && a.turn == 1 && !a.remaining.is_zero())
-        );
-        for expected in [
-            Command::Movement(MovementOrder::MoveVia {
-                unit: field,
-                via: vec![plot(11)],
-                destination: PlotId::new(59),
-            }),
-            Command::Movement(MovementOrder::MoveUnit {
+        let expected = if designated {
+            MovementOrder::FinishMoves { unit: guard }
+        } else {
+            MovementOrder::MoveUnit {
                 unit: guard,
                 to: plot(9),
-            }),
-            Command::Combat(CombatOrder::Occupy(guard, Occupation::Condemn)),
-        ] {
-            let mut restored = resume(&ai);
-            let copy = Simulator::from_snapshot(sim.snapshot());
-            let cmd = npc_order(&sim, &mut ai);
-            assert_eq!(cmd, expected);
-            assert_eq!(npc_order(&copy, &mut restored), cmd);
-            assert_eq!(restored.state(), ai.state());
-            sim.execute(C, cmd).unwrap();
+            }
+        };
+        let mut ai = NpcDriver::new();
+        let cmd = npc_order(&sim, &mut ai);
+        assert_eq!(cmd, Command::Movement(expected));
+        sim.execute(C, cmd).unwrap();
+        if designated {
+            assert!(sim.state().units().get(guard).unwrap().movement.is_zero());
+        } else {
+            assert_eq!(
+                npc_order(&sim, &mut ai),
+                Command::Combat(CombatOrder::Occupy(guard, Occupation::Condemn))
+            );
         }
     }
 }

@@ -286,6 +286,7 @@ pub(super) fn nearby(v: &PlayerView<'_>, units: &[UnitId], target: PlotId) -> bo
     units
         .iter()
         .filter_map(|&id| v.own_unit(id))
+        .filter(|member| attacks::assault_fighter(v, member))
         .any(|member| v.distance(member.plot, target) <= (member.movement.q8() / 256).max(2))
 }
 

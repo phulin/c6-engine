@@ -112,6 +112,10 @@ impl Plans {
             .any(|a| a.tracked_hp.is_some() && a.target == target && a.target_plot == plot)
     }
 
+    pub(super) fn has_planner(&self, id: UnitId) -> bool {
+        self.source(id).is_some()
+    }
+
     fn source(&self, id: UnitId) -> Option<&Source> {
         self.sources.iter().find(|s| s.id == id)
     }

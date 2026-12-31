@@ -196,38 +196,41 @@ fn select(
 }
 
 impl MinorSeat {
-    // XP2's FindClosestUnit takes the first eligible planner in player
-    // unit order. Its three-turn request is limited to the two turns
-    // actually populated at activation (Planning::Manager).
-    fn camp_defender<'a>(&self, v: &PlayerView<'a>, camp: PlotId) -> Option<&'a Unit> {
-        let occupied = v.units_in_slot_order().find(|(_, u)| {
-            u.plot == camp
-                && v.rules().unit(u.kind).formation == c6_rules::FormationClass::LandCombat
-        });
+    fn camp_defender<'a>(
+        &self,
+        v: &PlayerView<'a>,
+        q: &mut SpatialQueries<'_>,
+        camp: PlotId,
+    ) -> Option<&'a Unit> {
+        let plans = &self.activation.battle.plans;
+        let mut fallback = None;
+        let mut nearest = u32::MAX;
         for (id, u) in v.units_in_slot_order() {
-            if u.movement.is_zero()
-                || !self.activation.available(id)
-                || !designated(v, u)
-                    && !matches!(
-                        TacticalOrder::for_unit(v, &self.operations, id),
-                        Some(DefendHome { .. })
-                    )
-            {
+            // No stock UnitAiInfos grant UNITAI_DEFENDER. CreateDefender
+            // assigns it to the guard, independently of patrol orders.
+            if u.movement.is_zero() || !self.activation.available(id) || !designated(v, u) {
                 continue;
             }
-            if u.plot == camp {
-                return Some(u);
-            }
-            if occupied.is_some()
-                && v.rules().unit(u.kind).formation == c6_rules::FormationClass::LandCombat
-            {
-                continue;
-            }
-            if self.activation.battle.plans.reaches(id, camp, 3) {
-                return Some(u);
+            if plans.has_planner(id) {
+                if u.plot == camp || plans.reaches(id, camp, 3) {
+                    return Some(u);
+                }
+            } else {
+                // Units added after planning use TestMoveTo. Any reachable
+                // planner wins over these candidates, even a later one.
+                let distance = v.distance(u.plot, camp);
+                if distance > 0
+                    && distance < nearest
+                    && q.ordered(id, camp, MovePolicy::MOVE)
+                        .and_then(|p| p.last())
+                        .is_some_and(|a| a.plot == camp && a.turn < 3)
+                {
+                    nearest = distance;
+                    fallback = Some(u);
+                }
             }
         }
-        None
+        fallback
     }
 
     pub(in crate::npc) fn resume_camps(
@@ -263,7 +266,7 @@ impl MinorSeat {
         {
             pass = CampPass::After(camp);
             self.activation.progress = Progress::Combat(pass);
-            let Some(u) = self.camp_defender(v, camp) else {
+            let Some(u) = self.camp_defender(v, q, camp) else {
                 continue;
             };
             let unit = u.id;

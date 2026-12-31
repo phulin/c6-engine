@@ -11,21 +11,11 @@ pub(super) fn entry(
     order: Option<&TacticalOrder<'_>>,
     e: &VisibleUnit,
 ) -> bool {
-    // All Raid City, Barbarian City Attack and Free Cities Assault
-    // Attack Units nodes enable Nearby, which wins over Along March.
-    let enemy = match order {
-        Some(RaidCity { tribe, .. }) => v
-            .own_tribe(*tribe)
-            .and_then(|t| t.expedition.as_ref())
-            .filter(|e| e.assault)
-            .map(|e| e.target.owner),
-        Some(FreeCityAssault { home_city, .. }) => v
-            .own_city(*home_city)
-            .and_then(|c| c.identity.independent.as_ref()?.retaliation.as_ref())
-            .map(|r| r.attacker),
-        Some(Relief { .. }) if v.player().kind == PlayerKind::CityState => None,
-        _ => return false,
-    };
+    if !matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. }))
+        && !(v.player().kind == PlayerKind::CityState && matches!(order, Some(Relief { .. })))
+    {
+        return false;
+    }
     if u.moved_into_zoc {
         return false;
     }
@@ -36,7 +26,6 @@ pub(super) fn entry(
         && !d.is_combat()
         && (civilian || support::is_support(v, e.kind))
         && e.owner != v.actor()
-        && enemy.map_or_else(|| v.is_at_war(e.owner), |id| e.owner == id || civilian)
         && attacker.can_capture_on_entry()
         && targets.single_primary_target(v, e)
         && eligible(v, battle, u, order, CombatTarget::Unit(e.id), e.plot)
