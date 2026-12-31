@@ -407,6 +407,7 @@ fn patrol_closes_the_last_approach_without_projecting_zone_of_control() {
 #[test]
 fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasing() {
     let (mut sim, (target, site, infantry, patrol, reinforcement, spare)) = duel(|w, _, qin| {
+        w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince));
         let home = w.state().cities().get(qin).unwrap().plot;
         let b = w.state().board();
         let (site, from) = b

@@ -75,11 +75,7 @@ impl Dispatch<'_> {
             return Err(CommandError::PendingObligation(required));
         }
         if let Some(capture) = sim.state.pending_capture()
-            && !(matches!(command, Command::ForceEndTurn)
-                && sim.state.cities().get(capture.city).is_some_and(|c| {
-                    c.owner == actor
-                        && (c.identity.rebelled_from.is_some() || c.identity.gifted_from.is_some())
-                }))
+            && !matches!(command, Command::ForceEndTurn)
             && !matches!(
                 command,
                 Command::City(super::CityOrder::ResolveCapture { .. })

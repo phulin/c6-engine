@@ -315,6 +315,7 @@ fn deploying_in_place_finishes_moves_without_changing_existing_healing_eligibili
 #[test]
 fn capital_breach_needs_a_second_strike_and_a_ground_capture_after_the_siege_check() {
     let (mut game, (city, center, first, second, guard, infantry)) = duel(|w, _, city| {
+        w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince));
         let center = Base::Center(city).plot(w.state()).unwrap();
         let runway = strip_site(w.state(), center, 3, 7);
         let base = strip(w, A, runway);

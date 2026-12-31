@@ -49,7 +49,7 @@ fn temporary_stack_restricts_the_formation_until_a_member_leaves_or_is_deleted()
 }
 
 #[test]
-fn force_cannot_skip_an_active_disposition() {
+fn force_keeps_an_unhandled_conquest_before_handing_off() {
     let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         human(w);
         found(w, A, 2);
@@ -60,12 +60,11 @@ fn force_cannot_skip_an_active_disposition() {
     });
     attack(&mut sim, unit, 8);
     let mut sim = restore(&sim);
-    assert_eq!(
-        sim.execute(A, Command::ForceEndTurn),
-        Err(CommandError::PendingObligation(Obligation::ResolveCapture(
-            city
-        )))
-    );
+    sim.execute(A, Command::ForceEndTurn).unwrap();
+    let s = sim.state();
+    assert!(s.pending_capture().is_none());
+    assert_eq!(s.cities().get(city).unwrap().owner, A);
+    assert_eq!(s.victory().unwrap().winner, A);
 }
 
 #[test]

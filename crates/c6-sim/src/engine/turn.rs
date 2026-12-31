@@ -124,25 +124,21 @@ impl Simulator {
     // Cities::CheckUnhandledCityDecisions runs after diplomacy and before
     // resource trimming. Only a human's unhandled decisions issue Keep.
     // A computer clears the flags without a disposition or its rewards.
-    fn finish_accessions(&mut self, actor: PlayerId) {
+    fn finish_city_decisions(&mut self, actor: PlayerId) {
         while let Some(pending) = self.state.pending_capture() {
             let city = pending.city;
             let Some(c) = self.state.cities().get(city) else {
                 break;
             };
-            if c.owner != actor
-                || (c.identity.rebelled_from.is_none() && c.identity.gifted_from.is_none())
-            {
+            if c.owner != actor {
                 break;
             }
+            let player = self.state.players().get(actor).unwrap();
+            let conquest = c.identity.rebelled_from.is_none() && c.identity.gifted_from.is_none();
+            let keep = player.human_difficulty.is_some()
+                || (conquest && player.computer_difficulty().is_none());
             let mut w = self.world_mut();
-            if w.state()
-                .players()
-                .get(actor)
-                .unwrap()
-                .human_difficulty
-                .is_some()
-            {
+            if keep {
                 let disposition = crate::CaptureDisposition::Keep;
                 lifecycle::ownership::resolve(&mut w, city, disposition);
             } else {
@@ -161,7 +157,7 @@ impl Simulator {
         }
         self.survey_armies(actor, false);
         diplomacy::intelligence::deactivate(&mut self.world_mut(), actor);
-        self.finish_accessions(actor);
+        self.finish_city_decisions(actor);
         let mut w = self.world_mut();
         economy::stockpile::trim(&mut w, actor);
         w.clear_contacts(actor);

@@ -118,6 +118,7 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince));
     let home = w.state().players().get(A).unwrap().capital;
     let target = w.state().players().get(B).unwrap().capital;
     let center = w.state().cities().get(target).unwrap().plot;
