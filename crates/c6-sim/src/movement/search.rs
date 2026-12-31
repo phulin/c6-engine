@@ -1176,6 +1176,21 @@ pub(crate) fn move_to<'a>(
     u: &Unit,
     goal: PlotId,
 ) -> Option<&'a [Arrival]> {
+    // PathDestValid checks the actual destination before searching.
+    // A scout can target an undiscovered enemy city (Windows 52, 60423).
+    // Keep intermediate steps and player previews on the observed map.
+    if state.board().district(goal).is_some()
+        && state.players().get(u.owner)?.human_difficulty.is_none()
+    {
+        let district = super::zoc::Site::live(state, goal)
+            .guarded(u.owner, |host| state.is_at_war(u.owner, host));
+        if UnitMoveProfile::new(state, u)?
+            .moving_members()
+            .any(|m| m.blocked_district(district))
+        {
+            return None;
+        }
+    }
     rt.search(|nav, paths| {
         run::<false>(
             state,

@@ -155,7 +155,9 @@ pub(crate) fn grant_at_origin(
         kind,
         plot: spawn_plot,
         hp: Unit::MAX_HP,
-        movement: max_mp,
+        // Windows finishes moves before city placement. Units produced
+        // during opening regain them in the owner's unit activation.
+        movement: c6_core::MovementPoints::ZERO,
         movement_start: max_mp,
         has_moved: false,
         moved_into_zoc: false,
