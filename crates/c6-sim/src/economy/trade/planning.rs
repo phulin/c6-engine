@@ -115,6 +115,12 @@ impl Search<'_> {
         destination: CityId,
         market: Option<&ForeignMarket>,
     ) -> Option<Offer> {
+        // Only TradeKnowledge's minor_bid can consult the live endpoint
+        // of a known connection through fog. Other callers need a market.
+        if market.is_none() {
+            let state = self.map.state;
+            observed_site(state, self.map.player.id, state.cities().get(destination)?)?;
+        }
         self.price(origin, destination, market, false)
     }
     fn price(
@@ -150,11 +156,7 @@ impl Search<'_> {
             (m.owner, m.plot, income::Destination::Remembered(m))
         } else {
             let dest = state.cities().get(destination)?;
-            if market.is_some_and(|m| dest.owner != m.owner || dest.plot != m.plot)
-                || player.kind != crate::state::PlayerKind::CityState
-                    && dest.owner != player.id
-                    && observed_site(state, player.id, dest).is_none()
-            {
+            if market.is_some_and(|m| dest.owner != m.owner || dest.plot != m.plot) {
                 return None;
             }
             (dest.owner, dest.plot, income::Destination::Live(dest))

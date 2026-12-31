@@ -18,7 +18,8 @@ struct Quote {
     destination: Center,
     base: i32,
     rank: i32,
-    rail_value: i32,
+    // A completed connection is never reconsidered by City::Update.
+    rail_value: Option<i32>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -63,7 +64,7 @@ fn quote(v: &PlayerView<'_>, dest: Center, offer: c6_sim::economy::trade::Offer)
     };
     Quote {
         destination: dest,
-        rail_value: 0,
+        rail_value: Some(0),
         base: normalized(offer.forecast_q8) + incoming,
         rank: (normalized(offer.dispatched_q8) + incoming) * factor,
     }
@@ -115,9 +116,10 @@ impl Connections {
                 if dest.owner == v.actor()
                     && let Some(from) = v.own_city(self.city)
                     && let Some(to) = v.own_city(dest.city)
-                    && !search.rail_connected(self.city, dest.city)
                 {
-                    q.rail_value = 100 * i32::from(from.population.max(to.population));
+                    q.rail_value = (old.rail_value.is_some()
+                        && !search.rail_connected(self.city, dest.city))
+                    .then(|| 100 * i32::from(from.population.max(to.population)));
                 }
                 *old = q
             } else {
@@ -217,10 +219,11 @@ impl Trade {
                 continue;
             };
             for q in &row.paths {
-                if q.rail_value > best
+                if let Some(value) = q.rail_value
+                    && value > best
                     && let Some(to) = v.own_city(q.destination.city)
                 {
-                    best = q.rail_value;
+                    best = value;
                     job = Some(Railroad {
                         from: from.id,
                         to: to.id,
