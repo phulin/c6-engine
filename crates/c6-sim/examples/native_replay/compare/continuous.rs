@@ -709,6 +709,13 @@ impl Run {
                     }
                     return Ok(());
                 }
+                if a["phase"] == "opening" {
+                    let current = s.units().get(unit).ok_or("missing unit after opening")?;
+                    if current.has_pending_operation() {
+                        return Err("expected opening to clear the unit operation".into());
+                    }
+                    return Ok(());
+                }
                 self.issue(actor, Command::Movement(MovementOrder::Cancel { unit }))
             }
             "research" if actor == seat(63) && !self.research.is_empty() => {
@@ -723,6 +730,28 @@ impl Run {
                     .into());
                 }
                 Ok(())
+            }
+            "player_operation" if a["type_key"] == "BRIBE_CLAN" => {
+                let camp = c6_core::PlotId::new(number(&a["fields"], "0d893a64")?);
+                let command = Command::Combat(c6_sim::CombatOrder::ClanDeal {
+                    camp,
+                    deal: c6_rules::barbarians::ClanDeal::Bribe,
+                });
+                let processed = a
+                    .get("processed_at")
+                    .ok_or("missing player operation outcome")?;
+                match self.sim.step(actor, command) {
+                    Ok(()) if processed.is_u64() => Ok(()),
+                    Ok(()) => Err("native declined the clan bribe".into()),
+                    Err(c6_sim::CommandError::Rule(reason))
+                        if processed.is_null() && reason == "unavailable clan deal" =>
+                    {
+                        Ok(())
+                    }
+                    Err(e) => {
+                        Err(format!("bribe at {camp:?}, processed at {processed}: {e:?}").into())
+                    }
+                }
             }
             "found_pantheon" => {
                 let name = key(a["key"].as_str().ok_or("missing belief")?);

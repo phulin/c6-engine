@@ -2,6 +2,7 @@
 
 import json
 import re
+import struct
 from functools import cache
 
 from capture import RE
@@ -84,6 +85,28 @@ def transitions(rows):
                 row["kind"] = "effect"
         row["phase"] = phase
         yield row
+
+
+def player_operations(trace, limit=None):
+    """Manager::Process reports the request hash and owner after Start."""
+    completed = {}
+    request = None
+    for line in trace:
+        if limit and b'"kind":"frame"' in line and json.loads(line)["turn"] > limit:
+            break
+        if b'"name":"player_operation"' in line:
+            request = json.loads(line)
+            completed[request["event_index"]] = None
+        elif b'"hash":"059d6cc2"' in line:
+            event = json.loads(line)
+            payload = bytes.fromhex(event["payload"])
+            operation, owner = struct.unpack_from("<I16xi", payload, 20)
+            if (request is None or request["step"] != event["step"]
+                    or request["owner"] != owner or int(request["hash"], 16) != operation):
+                raise ValueError(f"unmatched player operation at {event['event_index']}")
+            completed[request["event_index"]] = event["event_index"]
+            request = None
+    return completed
 
 
 def policy_trigger(action):

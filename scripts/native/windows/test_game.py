@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from timeline import policy_trigger, records, transitions
+from timeline import player_operations, policy_trigger, records, transitions
 from game import canceled_order, selected_belief, replay
 
 
@@ -54,6 +54,21 @@ class Timeline(unittest.TestCase):
             list(transitions(rows[:5] + [phase("closed", 1)]))
         with self.assertRaises(ValueError):
             list(transitions(rows[:4] + [dict(kind="frame")]))
+
+    def test_player_request_is_distinct_from_execution(self):
+        rejected = dict(name="player_operation", hash="5229c613", event_index=11, owner=5, step=7)
+        accepted = dict(rejected, hash="f97c278b", event_index=14)
+        payload = struct.pack("<20xI16xi", int(accepted["hash"], 16), 5)
+        receipt = dict(hash="059d6cc2", event_index=17, step=7, payload=payload.hex())
+
+        def records(*rows):
+            return [json.dumps(row, separators=(",", ":")).encode() for row in rows]
+
+        self.assertEqual(player_operations(records(rejected, accepted, receipt)), {11: None, 14: 17})
+        with self.assertRaises(ValueError):
+            player_operations(records(rejected, receipt))
+        with self.assertRaises(ValueError):
+            player_operations(records(dict(accepted, owner=4), receipt))
 
     def test_government_and_cards_belong_to_the_same_review(self):
         for name in ("government", "slot_policy"):

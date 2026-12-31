@@ -7,7 +7,7 @@ import re
 import sqlite3
 import struct
 from collections import Counter
-from timeline import records, transitions
+from timeline import player_operations, records, transitions
 from pathlib import Path
 
 from audit import RULES, VICTORIES, digest
@@ -403,6 +403,8 @@ def prepare(run, limit=None, deals_from=None):
         (run / "origins.jsonl").open("rb") as origins,
         (run / "draws.txt").open() as draws,
     ):
+        outcomes = player_operations(f, limit)
+        f.seek(0)
         header = json.loads(next(f))
         if header["schema"] != "windows-xp2-six-v1":
             raise ValueError("wrong schema")
@@ -516,6 +518,8 @@ def prepare(run, limit=None, deals_from=None):
                 a.update(kind="selection", name="civic", key=a.pop("type_key"))
                 yield a
             elif a is not None:
+                if a["name"] == "player_operation":
+                    a["processed_at"] = outcomes.pop(a["event_index"])
                 if a["name"] == "unit_start" and stack and a.get("parent_action")==stack[-1][0]:
                     stack[-1][1].append(a["event_index"])
                 if a["name"] in (
@@ -574,6 +578,8 @@ def prepare(run, limit=None, deals_from=None):
                 footer = json.loads(line)
                 footer["condition"] = VICTORIES[footer["victory"]]
                 yield footer
+    if outcomes:
+        raise ValueError("unconsumed player operations")
     if founding is not None:
         raise ValueError("incomplete religion choice")
     if pending_deal or deals:

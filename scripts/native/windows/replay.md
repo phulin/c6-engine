@@ -37,6 +37,12 @@ occur immediately after seat 1 is selected. Check the save before opening
 seat 1. The first player has already opened when `from_map` returns.
 
 An `action` is a request to a native handler. It can be declined or queued.
+For a `player_operation`, `processed_at` identifies the matching native
+report (059d6cc2) by step, player and operation hash. A null value means
+the operation had no execution report. For instance, Economic::PayOffTribes
+requests a bribe in Standard games with clans disabled. The runner submits
+the order and checks its rejection.
+
 A unit `result` identifies the request, direct Start calls and the state on
 return. `effect` marks automatic movement exhaustion during opening, closing or
 world processing. Compare the return without issuing another command.
