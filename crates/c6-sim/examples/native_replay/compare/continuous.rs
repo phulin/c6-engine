@@ -636,6 +636,16 @@ impl Run {
                 }
                 return Ok(());
             }
+            if a["name"] == "recruit_person" {
+                let id = number(a, "choice")?;
+                if self.sim.state().great_people().past.iter().any(|p| {
+                    u32::from(p.person.0) == id
+                        && p.recipient.is_some_and(|(owner, _)| owner == actor)
+                }) {
+                    return Ok(());
+                }
+                return Err(format!("missing recruitment {id} by {actor:?}").into());
+            }
             // Automatic movement exhaustion already ran in the enclosing phase.
             if a["name"] != "finish_moves" {
                 return Err(format!("unknown effect {}", a["name"]).into());
@@ -799,15 +809,39 @@ impl Run {
                     }
                 }
             }
+            "player_operation" => {
+                let order = orders::player(a).ok_or("unsupported player operation")?;
+                if !a["processed_at"].is_u64() {
+                    return Err("missing player operation execution".into());
+                }
+                self.issue(actor, order)
+            }
+            "found_religion" => {
+                use c6_sim::ReligionOrder::*;
+                let choice = number(a, "choice")? as usize;
+                let kind = c6_rules::ReligionKind::ALL
+                    .into_iter()
+                    .find(|k| k.definition_index() == choice)
+                    .ok_or("unknown religion")?;
+                let [first, second] = a["beliefs"].as_array().ok_or("missing beliefs")?.as_slice()
+                else {
+                    return Err("expected two founding beliefs".into());
+                };
+                self.issue(
+                    actor,
+                    Command::Religion(DefineReligion {
+                        kind,
+                        custom_name: None,
+                    }),
+                )?;
+                for b in [first, second] {
+                    let belief = orders::belief(&self.sim, b).ok_or("unknown founding belief")?;
+                    self.issue(actor, Command::Religion(AddBelief { belief }))?;
+                }
+                Ok(())
+            }
             "found_pantheon" => {
-                let name = key(a["key"].as_str().ok_or("missing belief")?);
-                let belief = s
-                    .rules()
-                    .beliefs
-                    .iter()
-                    .find(|b| b.key.eq_ignore_ascii_case(name))
-                    .ok_or("unknown belief")?
-                    .id;
+                let belief = orders::belief(&self.sim, &a["key"]).ok_or("unknown belief")?;
                 self.issue(
                     actor,
                     Command::Religion(c6_sim::ReligionOrder::FoundPantheon { belief }),
@@ -959,8 +993,7 @@ impl Run {
                     self.unstarted = Some("invalid native handler".into());
                     return Ok(());
                 }
-                let order =
-                    orders::unit(&self.sim, &self.units, id, a).ok_or("unsupported unit order")?;
+                let order = orders::unit(&self.sim, &self.units, id, a);
                 let s = self.sim.state();
                 let u = s.units().get(id).unwrap();
                 let moved = u.movement < c6_sim::movement::individual_movement(s, u);
@@ -972,10 +1005,17 @@ impl Run {
                         a["type_key"].as_str(),
                         Some("UNITOPERATION_FOUND_CITY" | "UNITOPERATION_SWAP_UNITS")
                     );
-                let reason = if blocked {
+                let reason = if a["type_key"] == "UNITOPERATION_TOURISM_BOMB"
+                    && u.plot
+                        != coordinate(
+                            number(&a["parameters"], "x")?,
+                            number(&a["parameters"], "y")?,
+                        )? {
+                    "band away from concert site".to_owned()
+                } else if blocked {
                     "no movement".to_owned()
                 } else {
-                    match self.sim.step(actor, order) {
+                    match self.sim.step(actor, order.ok_or("unsupported unit order")?) {
                         Ok(()) => return Ok(()),
                         Err(
                             e @ (c6_sim::CommandError::Rule(_) | c6_sim::CommandError::Move(_)),

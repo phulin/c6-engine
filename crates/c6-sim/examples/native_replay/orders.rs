@@ -6,6 +6,7 @@ use c6_sim::{
     ProgressionOrder as P, Simulator, UnitOrder as U,
     combat::{self, air, occupation::Action, weapons},
 };
+use c6_sim::{CultureOrder as C, ReligionOrder as R};
 use serde_json::Value;
 
 pub fn research(sim: &Simulator, request: &Value) -> Option<Command> {
@@ -74,6 +75,71 @@ pub fn city(sim: &Simulator, actor: PlayerId, city: CityId, request: &Value) -> 
     })
 }
 
+pub fn belief(sim: &Simulator, value: &Value) -> Option<c6_core::BeliefId> {
+    let name = key(value.as_str()?);
+    Some(
+        sim.rules()
+            .beliefs
+            .iter()
+            .find(|b| b.key.eq_ignore_ascii_case(name))?
+            .id,
+    )
+}
+
+pub fn player(a: &Value) -> Option<Command> {
+    use c6_sim::{
+        progression::great_people::{Currency, Order},
+        state::congress::{EmergencyKey, EmergencyKind},
+    };
+    let f = &a["fields"];
+    let player = |field: &str| match f[field].as_u64()? {
+        n @ (0..=14 | 62 | 63) => Some(crate::seat(n as u32)),
+        _ => None,
+    };
+    Some(match a["type_key"].as_str()? {
+        "CHOOSE_ARTIFACT_PLAYER" => Command::Culture(C::ChooseArtifactPlayer {
+            player: player("0483191c")?,
+        }),
+        "LEVY_MILITARY" => Command::Diplomacy(c6_sim::DiplomacyOrder::Levy {
+            city_state: player("0483191c")?,
+        }),
+        "COMMEMORATE" => Command::Progression(P::ChooseDedication {
+            dedication: *c6_rules::Dedication::ALL
+                .get(usize::try_from(f["6a475e64"].as_u64()?).ok()?)?,
+        }),
+        "PATRONIZE_GREAT_PERSON" | "RECRUIT_GREAT_PERSON" => {
+            let id = c6_rules::great_people::IndividualId(f["385fc342"].as_u64()?.try_into().ok()?);
+            id.definition()?;
+            Command::GreatPerson(if a["type_key"] == "RECRUIT_GREAT_PERSON" {
+                Order::Recruit(id)
+            } else {
+                Order::Patronize(
+                    id,
+                    match f["2b8aba02"].as_u64()? {
+                        5 => Currency::Faith,
+                        2 => Currency::Gold,
+                        _ => return None,
+                    },
+                )
+            })
+        }
+        "WORLD_CONGRESS_DISCUSSION_SELECTION" => {
+            let kind = match f["fb44138c"].as_i64()? {
+                -1752096834 => EmergencyKind::Military,
+                -789239900 => EmergencyKind::DisasterAid,
+                -1606079065 => EmergencyKind::Religious,
+                -1092670517 => EmergencyKind::CityState,
+                _ => return None,
+            };
+            Command::Congress(c6_sim::CongressOrder::SelectDiscussion(EmergencyKey {
+                kind,
+                target: player("ba2f6c9f")?,
+            }))
+        }
+        _ => return None,
+    })
+}
+
 pub fn unit(
     sim: &Simulator,
     units: &super::compare::Units,
@@ -102,6 +168,55 @@ pub fn unit(
         units.get(&(owner, id)).copied()
     };
     Some(Command::Movement(match kind {
+        "UNITCOMMAND_ACTIVATE_GREAT_PERSON" => {
+            return Some(Command::Unit(U::ActivateGreatPerson { unit }));
+        }
+        "UNITOPERATION_SPREAD_RELIGION" => {
+            return Some(Command::Religion(R::SpreadReligion { unit }));
+        }
+        "UNITOPERATION_REMOVE_HERESY" => {
+            return Some(Command::Religion(R::RemoveHeresy { inquisitor: unit }));
+        }
+        "UNITOPERATION_RELIGIOUS_HEAL" => {
+            return Some(Command::Religion(R::ReligiousHeal { unit }));
+        }
+        "UNITOPERATION_LAUNCH_INQUISITION" => {
+            return Some(Command::Religion(R::LaunchInquisition { apostle: unit }));
+        }
+        "UNITOPERATION_FOUND_RELIGION" => {
+            return Some(Command::Religion(R::ActivateProphet { prophet: unit }));
+        }
+        "UNITOPERATION_EVANGELIZE_BELIEF" => {
+            return Some(Command::Religion(match request.get("belief") {
+                Some(value) => R::EvangelizeBelief {
+                    apostle: unit,
+                    belief: belief(sim, value)?,
+                },
+                None => R::Evangelize { apostle: unit },
+            }));
+        }
+        "UNITOPERATION_EXCAVATE" => return Some(Command::Culture(C::ExtractArtifact { unit })),
+        "UNITOPERATION_DESIGNATE_PARK" => {
+            // Windows supplies the naturalist's tile, which may be any
+            // corner. Resolve the non-overlapping ranked park containing it.
+            let tile = target()?;
+            let u = s.units().get(unit)?;
+            let city = s.cities().get(s.board().city_owner(tile)?)?;
+            let north = city
+                .territory
+                .iter()
+                .copied()
+                .find(|&tip| c6_sim::progression::parks::prepare(s, u.owner, unit, tip).is_some())
+                .unwrap_or(tile);
+            return Some(Command::Culture(C::CreatePark {
+                naturalist: unit,
+                north,
+            }));
+        }
+        "UNITOPERATION_TOURISM_BOMB" => {
+            return (s.units().get(unit)?.plot == target()?)
+                .then_some(Command::Culture(C::PerformConcert { unit }));
+        }
         "finish_moves" => M::FinishMoves { unit },
         "UNITOPERATION_MOVE_TO" => {
             let destination = target()?;
