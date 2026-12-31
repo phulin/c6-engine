@@ -135,6 +135,7 @@ pub(super) fn safest_towards(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc) struct Contract {
     pub(in crate::npc) city: CityId,
+    worker: UnitKind,
     builder: Option<UnitId>,
     work_from: Option<PlotId>,
     plot: PlotId,
@@ -159,9 +160,10 @@ impl Contract {
         self.builder = Some(id);
     }
 
-    fn new(city: CityId, job: &Task) -> Self {
+    fn new(city: CityId, job: &Task, worker: UnitKind) -> Self {
         Self {
             city,
+            worker,
             builder: None,
             work_from: None,
             plot: job.plot,
@@ -225,6 +227,13 @@ impl Contract {
         if self.finished.is_none()
             && matches!(self.action, None | Some(BuilderAction::RepairImprovement))
         {
+            // CheckPlot fails when another builder has already completed
+            // the requested improvement. Do not clear it to rebuild it.
+            if v.remembered_plot(self.plot)
+                .is_some_and(|m| m.improvement == self.kind && !m.improvement_pillaged)
+            {
+                return false;
+            }
             self.action = (v.repairable_improvement(self.plot) == Some(self.kind))
                 .then_some(BuilderAction::RepairImprovement)
                 .or_else(|| {
@@ -370,7 +379,7 @@ impl Contracts {
                 || origin
                     .and_then(|id| v.own_city(id))
                     .and_then(|city| city.active_order())
-                    .is_some_and(|o| o.item.unit() == v.worker_type(c.kind))
+                    .is_some_and(|o| o.item.unit() == Some(c.worker))
             {
                 *clock = 0;
             } else if *clock >= 8 {
@@ -383,8 +392,14 @@ impl Contracts {
         if can_start
             && !self.workers.iter().any(|c| c.city == city)
             && let Some(job) = forecast::plan(v, city, district)
+            // CheckPlot resolves BuilderType once per tree. Ownership
+            // alone cannot qualify a type that no city can train.
+            && let Some(worker) = v.worker_type(job.kind)
+            && v.owned_cities().any(|(id, _)| {
+                v.production_cost(id, c6_sim::state::ProductionItem::Unit(worker)).is_some()
+            })
         {
-            self.workers.push(Contract::new(city, &job));
+            self.workers.push(Contract::new(city, &job, worker));
         }
     }
 
@@ -400,7 +415,7 @@ impl Contracts {
             return None;
         }
         let (_, score) = self.reservation(v, city)?;
-        let builder = v.worker_type(task.kind)?;
+        let builder = task.worker;
         if v.units_in_slot_order().any(|(id, u)| {
             u.kind == builder
                 && u.charges > 0
@@ -464,21 +479,11 @@ impl Contracts {
             let Some(destination) = contract.destination(v) else {
                 continue;
             };
-            let Some(kind) = v.worker_type(contract.kind) else {
-                continue;
-            };
+            let kind = contract.worker;
             let bound = contract
                 .builder
                 .and_then(|id| v.own_unit(id))
                 .filter(|u| u.kind == kind && u.charges > 0);
-            if bound.is_none()
-                && !v.owned_cities().any(|(id, _)| {
-                    v.production_cost(id, c6_sim::state::ProductionItem::Unit(kind))
-                        .is_some()
-                })
-            {
-                continue;
-            }
             let Some(u) = bound.or_else(|| {
                 builders
                     .iter()
