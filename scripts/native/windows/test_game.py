@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from timeline import player_operations, records, transitions
+from timeline import draw_source, player_operations, records, transitions
 from game import canceled_order, selected_belief, replay, work_created
 
 
@@ -53,6 +53,13 @@ class CanceledOrders(unittest.TestCase):
 
 
 class Timeline(unittest.TestCase):
+    @patch("timeline.draw_sources", return_value={b"NameManager::GetUnitNamePart": {"gameplay"}})
+    def test_veteran_names_belong_to_the_calling_ai(self, _):
+        purpose = "NameManager::GetUnitNamePart"
+        for caller in ("4ce8d7", "4c2064"):
+            self.assertEqual(draw_source(purpose, ["231f16", "231385", "2312a9", caller]), "controller")
+        self.assertEqual(draw_source(purpose, ["231f16"]), "gameplay")
+
     def test_nested_slot_review_returns_before_outer_policy(self):
         trace = [b'{"event_index":1,"step":8,"turn":4,"kind":"action","name":"government"}',
                  b'{"event_index":2,"step":8,"turn":4,"kind":"action","name":"slot_policy"}',

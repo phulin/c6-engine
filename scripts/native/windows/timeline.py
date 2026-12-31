@@ -35,7 +35,11 @@ def draw_sources():
     return sources
 
 
-def draw_source(purpose):
+def draw_source(purpose, callers):
+    # NameManager is shared. Windows Military and Homeland generate veteran
+    # names using the gameplay stream during their own decision passes.
+    if purpose == "NameManager::GetUnitNamePart" and callers[3:4] in (["4ce8d7"], ["4c2064"]):
+        return "controller"
     # Techs and Culture append a player ID to their format string.
     text = re.sub(r"(?<=, Player: )[0-9]+$", "", purpose)
     owners = draw_sources().get(text.encode(), ())
@@ -156,7 +160,7 @@ def records(trace, origins, draws, civics, limit=None):
                     raise ValueError(f"draw origin mismatch at {i}")
                 purpose = label[0].strip() if label else ""
                 call.update(kind="draw", seed=int(seed), bound=int(bound),
-                            purpose=purpose, source=draw_source(purpose))
+                            purpose=purpose, source=draw_source(purpose, call["callers"]))
             elif name in ("offer_delegation", "offer_embassy"):
                 if mission is not None or call["owner"] == call["target"]:
                     raise ValueError(f"invalid mission offer at {i}")
