@@ -94,6 +94,10 @@ pub(crate) fn nationalism(w: &mut WorldMut<'_>, owner: PlayerId) {
         return;
     };
     w.set_civic_agenda(owner, Some(agenda));
+    if let Some(kind) = strength::random(agenda) {
+        strength::rank(w, owner, kind);
+        return;
+    }
     // Attaching new effects tests their requirements once. Do not
     // invalidate existing traits or resample other observers.
     let ours = (agenda == RandomAgenda::FunLoving).then(|| happiness(w.state(), owner));
@@ -126,7 +130,6 @@ pub(crate) fn nationalism(w: &mut WorldMut<'_>, owner: PlayerId) {
                 comparisons::attach(w, owner, other, agenda);
             }
             RandomAgenda::CityStateAlly => minors::activate(w, owner, other),
-            RandomAgenda::GreatWhiteFleet => strength::fleet(w, owner, other, Fleet),
             RandomAgenda::Turtler => {
                 let s = w.state();
                 if s.turn()

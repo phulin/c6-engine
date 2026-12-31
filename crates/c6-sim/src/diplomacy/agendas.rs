@@ -98,6 +98,7 @@ pub(crate) mod comparisons;
 pub(crate) use comparisons::Comparison;
 
 pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    strength::ambiorix(w, owner, other);
     minors::activate(w, owner, other);
     comparisons::activate(w, owner, other);
     let p = w.state().players().get(owner).unwrap();
@@ -161,6 +162,13 @@ fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: Random
         return;
     }
     match agenda {
+        RandomAgenda::Paranoid => record(
+            w,
+            owner,
+            other,
+            Paranoid,
+            strength::paranoia(s, owner, other),
+        ),
         RandomAgenda::MoneyGrubber => income(w, owner, other, MoneyGrubber, 30),
         RandomAgenda::Airpower if q.has_tech(c6_core::TechKind::Flight) => {
             let result = army(p.air_military_strength, q.air_military_strength);

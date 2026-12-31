@@ -37,103 +37,180 @@ fn black_queen(scores: &[(PlayerId, i32)], value: i32) -> i32 {
     }
 }
 
-pub(super) fn fleet(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kind: Opinion) {
-    let s = w.state();
-    let (turns, bonus) = match kind {
-        Fleet => (30, 4),
-        LastVikingKing => (10, 5),
-        _ => unreachable!(),
-    };
-    if !known(s, owner, other, turns) {
-        return;
-    }
-    let p = s.players().get(other).unwrap();
-    let b = s.board();
-    let coastal = p
+fn territory(s: &GameState, id: PlayerId) -> impl Iterator<Item = c6_core::PlotId> + '_ {
+    s.players()
+        .get(id)
+        .unwrap()
         .cities
         .iter()
-        .filter_map(|&id| s.cities().get(id))
-        .flat_map(|c| &c.territory)
-        .any(|&q| b.owner(q) == Some(other) && b.is_coastal_land(q));
-    if !coastal {
-        record(w, owner, other, kind, 0);
-        return;
+        .filter_map(|&city| s.cities().get(city))
+        .flat_map(|c| c.territory.iter().copied())
+        .filter(move |&plot| s.board().owner(plot) == Some(id))
+}
+
+fn measure(s: &GameState, id: PlayerId, kind: Opinion) -> i32 {
+    let p = s.players().get(id).unwrap();
+    match kind {
+        BlackQueen => spy_strength(s, id),
+        Fleet | LastVikingKing => p.naval_military_strength,
+        OptimusPrinceps | Expansionist => territory(s, id).count() as i32,
+        QueenOfNile => p.military_strength_without_gold,
+        Bushido => {
+            let rate = economy::treasury::income_with_production(s, id, |_, _, _, _| {});
+            ((rate.faith >> 8) + (rate.culture >> 8)).max(1) as i32
+        }
+        _ => unreachable!(),
     }
-    let ours = s.players().get(owner).unwrap().naval_military_strength;
-    // Apply returns before setting the value when the observer has no navy.
-    if ours == 0 {
-        return;
-    }
-    let theirs = p.naval_military_strength;
-    let mut value = if theirs as f32 > 1.2 * ours as f32 {
-        bonus
-    } else if (theirs as f32) < 0.8 * ours as f32 {
-        -bonus
-    } else {
-        0
-    };
-    let mut n = 0;
-    let mut rank = 1;
-    for (_, player) in s
+}
+
+pub(crate) fn ambiorix(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    let s = w.state();
+    if !s
         .players()
-        .iter()
-        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
+        .get(owner)
+        .is_some_and(|p| p.leader == Some(Leader::Ambiorix))
+        || !s
+            .players()
+            .get(other)
+            .is_some_and(|p| p.kind == PlayerKind::Major && p.alive)
     {
-        n += 1;
-        rank += i32::from(player.naval_military_strength > theirs);
+        return;
     }
-    if theirs == 0 {
-        rank = n;
+    let units = |id| {
+        s.players()
+            .get(id)
+            .unwrap()
+            .units
+            .iter()
+            .filter_map(|&u| s.units().get(u))
+            .filter(|u| s.rules().unit(u.kind).is_combat())
+            .count() as i32
+    };
+    let steps = ((units(other) - units(owner)) / 5).clamp(-4, 4);
+    record(
+        w,
+        owner,
+        other,
+        AmbiorixArmy,
+        steps * AmbiorixArmy.def().amount,
+    );
+}
+
+pub(super) fn paranoia(s: &GameState, owner: PlayerId, other: PlayerId) -> i32 {
+    let ours = s.players().get(owner).unwrap().military_strength;
+    let theirs = s.players().get(other).unwrap().military_strength;
+    if theirs as f32 > 1.5 * ours as f32 {
+        return -6;
     }
-    let top = 30.0_f32 * 0.01;
-    if rank as f32 <= top * n as f32 {
-        value += kind.def().amount;
-    } else if rank as f32 >= (1.0 - top) * n as f32 {
-        value -= kind.def().amount;
+    if 1.5 * theirs as f32 > ours as f32 {
+        return 8;
     }
-    record(w, owner, other, kind, value);
+    let near = s.players().get(owner).unwrap().cities.iter().any(|&a| {
+        s.players().get(other).unwrap().cities.iter().any(|&b| {
+            s.board().geometry().distance(
+                s.cities().get(a).unwrap().plot,
+                s.cities().get(b).unwrap().plot,
+            ) <= 6
+        })
+    });
+    if near { -6 } else { 0 }
+}
+
+pub(super) fn random(agenda: RandomAgenda) -> Option<Opinion> {
+    match agenda {
+        RandomAgenda::GreatWhiteFleet => Some(Fleet),
+        RandomAgenda::Expansionist => Some(Expansionist),
+        _ => None,
+    }
 }
 
 pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
+    let p = w.state().players().get(owner).unwrap();
+    let history = p.leader.and_then(Leader::strength_opinion);
+    let agendas = p.random_agendas();
+    for kind in history
+        .into_iter()
+        .chain(agendas.into_iter().flatten().filter_map(random))
+    {
+        rank(w, owner, kind);
+    }
+}
+
+// All living majors set the thresholds, even those the observer hasn't met.
+pub(super) fn rank(w: &mut WorldMut<'_>, owner: PlayerId, kind: Opinion) {
     let s = w.state();
-    let player = s.players().get(owner).unwrap();
-    let history = player.leader.and_then(c6_rules::Leader::strength_opinion);
-    let fleet_kind = if history == Some(LastVikingKing) {
-        Some(LastVikingKing)
-    } else {
-        player
-            .random_agendas()
-            .contains(&Some(RandomAgenda::GreatWhiteFleet))
-            .then_some(Fleet)
+    let turns = match kind {
+        Fleet | Expansionist => 30,
+        _ => 10,
     };
-    if history.is_none() && fleet_kind.is_none() {
+    let majors = || {
+        s.players()
+            .iter()
+            .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
+    };
+    if !majors().any(|(id, _)| id != owner && known(s, owner, id, turns)) {
         return;
     }
-    let scores: Vec<_> = s
-        .players()
-        .iter()
-        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
-        .map(|(id, _)| {
-            (
-                id,
-                if history == Some(BlackQueen) {
-                    spy_strength(s, id)
-                } else {
-                    0
-                },
-            )
-        })
-        .collect();
-    for &(other, value) in &scores {
-        if other == owner {
+    let scores: Vec<_> = majors().map(|(id, _)| (id, measure(s, id, kind))).collect();
+    let ours = scores.iter().find(|(id, _)| *id == owner).unwrap().1;
+    let n = scores.len();
+    for &(other, theirs) in &scores {
+        let s = w.state();
+        if owner == other || !known(s, owner, other, turns) {
             continue;
         }
-        if history == Some(BlackQueen) && known(w.state(), owner, other, 10) {
-            record(w, owner, other, BlackQueen, black_queen(&scores, value));
-        }
-        if let Some(kind) = fleet_kind {
-            fleet(w, owner, other, kind);
-        }
+        let rank = 1 + scores.iter().filter(|(_, value)| *value > theirs).count();
+        let value = match kind {
+            BlackQueen => black_queen(&scores, theirs),
+            Bushido => {
+                let strength = |id| s.players().get(id).unwrap().military_strength;
+                let military = 1 + scores
+                    .iter()
+                    .filter(|(id, _)| strength(*id) > strength(other))
+                    .count();
+                if military > n / 2 {
+                    0
+                } else if rank <= n / 2 {
+                    8
+                } else if n + 1 - rank <= n / 2 {
+                    -6
+                } else {
+                    0
+                }
+            }
+            _ => {
+                let fleet = matches!(kind, Fleet | LastVikingKing);
+                if fleet && !territory(s, other).any(|plot| s.board().is_coastal_land(plot)) {
+                    record(w, owner, other, kind, 0);
+                    continue;
+                }
+                // A landlocked subject clears the score. A lost navy leaves it unchanged.
+                if fleet && ours == 0 {
+                    continue;
+                }
+                let rank = if fleet && theirs == 0 { n } else { rank };
+                let bonus = if matches!(kind, Fleet | Expansionist) {
+                    4
+                } else {
+                    5
+                };
+                let top = if fleet { 30.0_f32 * 0.01 } else { 0.25 };
+                let mut value = if theirs as f32 > 1.2 * ours as f32 {
+                    bonus
+                } else if (theirs as f32) < 0.8 * ours as f32 {
+                    -bonus
+                } else {
+                    0
+                };
+                if rank as f32 <= top * n as f32 {
+                    value += kind.def().amount;
+                } else if rank as f32 >= (1.0 - top) * n as f32 {
+                    value -= kind.def().amount;
+                }
+                value
+            }
+        };
+        record(w, owner, other, kind, value);
     }
 }
 

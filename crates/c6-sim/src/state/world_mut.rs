@@ -1013,6 +1013,7 @@ impl<'a> WorldMut<'a> {
             self.state.diplomacy.set_met(a, b, self.state.turn);
             for (major, minor) in [(a, b), (b, a)] {
                 self.age_opinion(major, minor);
+                crate::diplomacy::agendas::strength::ambiorix(self, major, minor);
                 if self
                     .state
                     .players

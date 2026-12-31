@@ -30,6 +30,7 @@ pub enum Opinion {
     HighScience, LowScience, HighCulture, LowCulture, MoneyGrubber, HighAirpower, LowAirpower,
     PedroLeading, PedroLagging, QinLeading, QinLagging, WondersLeading, WondersLagging,
     ProgressLeading, ProgressLagging,
+    OptimusPrinceps, Expansionist, QueenOfNile, Bushido, AmbiorixArmy, Paranoid,
 }
 }
 
@@ -79,6 +80,9 @@ impl crate::Leader {
         match self {
             Self::Catherine => Some(BlackQueen),
             Self::Harald => Some(LastVikingKing),
+            Self::Trajan => Some(OptimusPrinceps),
+            Self::Cleopatra => Some(QueenOfNile),
+            Self::Hojo => Some(Bushido),
             _ => None,
         }
     }
@@ -230,6 +234,12 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(WondersLagging, 6, 0),
     row(ProgressLeading, 7, 0),
     row(ProgressLagging, -7, 0),
+    row(OptimusPrinceps, 8, 0),
+    row(Expansionist, 6, 0),
+    row(QueenOfNile, 8, 0),
+    row(Bushido, 8, 0),
+    row(AmbiorixArmy, 4, 0),
+    row(Paranoid, -6, 0),
 ];
 
 const _: () = {

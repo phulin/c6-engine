@@ -405,3 +405,33 @@ fn peter_and_wonder_advocate_resample_only_the_completed_comparison() {
     assert_eq!(score(&w, ProgressLeading).value, 0);
     assert_eq!(score(&w, WondersLeading).value, -6);
 }
+
+#[test]
+fn trajan_counts_territory_and_cleopatra_excludes_gold_when_ranking_strength() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::Cleopatra));
+    let city = capital(w.state(), ROME);
+    economy::borders::acquire(&mut w, city, 4);
+    w.set_military_strengths(ROME, 100, 0, 0, 60, 60);
+    w.set_military_strengths(CHINA, 90, 0, 0, 90, 90);
+    let met = w.state().diplomacy().get(CHINA, ROME).met_turn;
+    w.set_turn(met + 10);
+    for actor in [ROME, CHINA] {
+        diplomacy::agendas::strength::start(&mut w, actor);
+    }
+    // In a duel nobody qualifies for the upper quartile. Second place
+    // incurs the bottom-rank penalty in addition to the relative penalty.
+    assert_eq!(
+        w.state()
+            .diplomacy()
+            .opinion(ROME, CHINA, OptimusPrinceps)
+            .value,
+        -13
+    );
+    assert_eq!(score(&w, QueenOfNile).value, -13);
+    w.set_military_strengths(ROME, 150, 0, 0, 120, 120);
+    diplomacy::agendas::strength::start(&mut w, CHINA);
+    assert_eq!(score(&w, QueenOfNile).value, 5);
+}
