@@ -80,6 +80,22 @@ class Timeline(unittest.TestCase):
         policy_trigger(row)
         self.assertNotIn("trigger", row)
 
+    def test_mission_records_both_controllers_even_on_rejection(self):
+        trace = [b'{"event_index":1,"step":12,"turn":2,"kind":"event"}']
+        offer = dict(event_index=1, owner=3, target=4, name="offer_delegation")
+        reply = dict(event_index=1, owner=4, target=3, name="mission_reply", answer=2)
+
+        def inputs(*calls):
+            return [a for _, _, a in records(trace, map(json.dumps, calls), iter([]), []) if a]
+
+        decisions = inputs(offer, reply)
+        self.assertEqual([a["owner"] for a in decisions], [3, 4])
+        self.assertEqual(decisions[1]["answer"], 2)
+        with self.assertRaises(ValueError):
+            inputs(offer, dict(reply, owner=1))
+        with self.assertRaises(ValueError):
+            inputs(offer)
+
     def test_set_mission_is_an_observation(self):
         rows = [dict(kind="action", name=name, flag=1) for name in ("embassy", "delegation")]
         self.assertEqual([r["kind"] for r in transitions(rows)], ["effect", "effect"])

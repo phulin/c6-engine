@@ -50,11 +50,12 @@ world processing. Compare the return without issuing another command.
 a unit request. It records the observed change. It does not identify the
 caller that initiated the cancellation.
 
-`delegation` and `embassy` effects observe the sender's relationship with
-the host. These capture sites run after the diplomatic AI has answered.
-The runner checks the relationship and stops if it differs. Replaying the
-negotiation requires both the sender's proposal and the host's answer.
-The current six-AI capture lacks those calls.
+`offer_delegation` and `offer_embassy` record the sender's proposal.
+The host answers with `mission_reply` before the sender's treasury check.
+The reply belongs to the host even though the sender is still active.
+Both records can share an event index. The runner submits the two orders
+separately. The later `delegation` or `embassy` effect checks the resulting
+relationship. A refusal produces no setter call.
 
 A `review` records the actual policy callback and its civic argument.
 The caller of `government` and `slot_policy` identifies a `civic` or

@@ -127,8 +127,11 @@ def records(trace, origins, draws, civics, limit=None):
     """The host writes side records before the next event, including ties."""
     source = map(json.loads, origins)
     call = next(source, None)
+    mission = None
     for i, line in enumerate(trace, 1):
         if limit and b'"kind":"frame"' in line and json.loads(line)["turn"] > limit:
+            if mission is not None:
+                raise ValueError("outstanding mission at checkpoint")
             return
         if call is not None and call["event_index"] < i:
             raise ValueError(f"out of order origin {call}")
@@ -145,6 +148,16 @@ def records(trace, origins, draws, civics, limit=None):
                 purpose = label[0].strip() if label else ""
                 call.update(kind="draw", seed=int(seed), bound=int(bound),
                             purpose=purpose, source=draw_source(purpose))
+            elif name in ("offer_delegation", "offer_embassy"):
+                if mission is not None or call["owner"] == call["target"]:
+                    raise ValueError(f"invalid mission offer at {i}")
+                mission = call["owner"], call["target"]
+                call["kind"] = "input"
+            elif name == "mission_reply":
+                if mission != (call["target"], call["owner"]) or call["answer"] not in (1, 2):
+                    raise ValueError(f"invalid mission reply at {i}")
+                mission = None
+                call["kind"] = "input"
             elif name == "controller":
                 call["kind"] = "phase"
             elif name in ("next_civic", "policy_review"):
@@ -185,7 +198,7 @@ def records(trace, origins, draws, civics, limit=None):
                 yield i, line, None
         else:
             yield i, line, None
-    if call is not None or next(draws, None) is not None:
+    if mission is not None or call is not None or next(draws, None) is not None:
         raise ValueError("unconsumed native calls")
 
 

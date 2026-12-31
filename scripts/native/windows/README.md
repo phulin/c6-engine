@@ -118,6 +118,8 @@ then compares the turn, winner, victory and shared unit fields.
   entry to AI activation. `policy_review` records the triggering civic
   (−1 for a review without a civic). `next_civic` records CultureAi's
   selection immediately before the queue write, including random fallback.
+  `offer_delegation` and `offer_embassy` precede the host AI's decision.
+  `mission_reply` gives the host, sender and response (1 accepts, 2 declines).
   This file leaves the original event numbering and save stream intact.
 * `actions.jsonl` indexes observed decisions including player, city and
   unit requests, production, policy slots, governors, diplomacy, religion,

@@ -30,7 +30,9 @@ typedef enum {
     DRAW,
     CONTROLLER,
     POLICY_REVIEW,
-    NEXT_CIVIC
+    NEXT_CIVIC,
+    MISSION_OFFER,
+    MISSION_REPLY
 } Family;
 typedef struct {
     unsigned rva;
@@ -48,6 +50,12 @@ static const Site sites[] = {
     {0x4182b0, "policy_review", POLICY_REVIEW},
     {0x41891b, "next_civic", NEXT_CIVIC}, // CultureAi's highest rated choice
     {0x418add, "next_civic", NEXT_CIVIC}, // random fallback
+    // SetDelegation and SetEmbassy call the host AI synchronously.
+    // Sample both sides of ProcessAction, before the treasury check.
+    {0x181efb, "offer_delegation", MISSION_OFFER},
+    {0x181f00, "mission_reply", MISSION_REPLY},
+    {0x1825db, "offer_embassy", MISSION_OFFER},
+    {0x1825e0, "mission_reply", MISSION_REPLY},
     {0x187ee0, "diplomatic_action", SESSION},
     {0x184060, "diplomatic_statement", STATEMENT},
     {0x183f60, "diplomatic_response", STATEMENT},
@@ -168,6 +176,15 @@ static void observe(const Site *s, CONTEXT *r) {
     void *a = (void *)r->Rcx, *b = (void *)r->Rdx, *c = (void *)r->R8, *d = (void *)r->R9;
     int arg = (int)r->Rdx, extra = (int)r->R8, mode = (int)r->R9;
     Family k = s->kind;
+    if (k == MISSION_OFFER || k == MISSION_REPLY) {
+        int sender = I((void *)r->Rdi, 0xd8), host = I((void *)r->Rsi, 0xd8);
+        fprintf(origins, "{\"event_index\":%u,\"name\":\"%s\",\"owner\":%d,\"target\":%d",
+                index_, s->name, k == MISSION_OFFER ? sender : host, k == MISSION_OFFER ? host : sender);
+        if (k == MISSION_REPLY)
+            fprintf(origins, ",\"answer\":%d", (int)r->Rax);
+        fputs("}\n", origins);
+        return;
+    }
     if (k == CONTROLLER || k == POLICY_REVIEW || k == NEXT_CIVIC) {
         // CultureAi pushes directly into the queue. Neither path passes
         // through SetProgressingCivic. Capture the input before PushBack.

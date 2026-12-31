@@ -3,9 +3,12 @@ use super::*;
 use crate::{opening, rows};
 use c6_core::{CityId, CivicKind, GovernmentKind};
 use c6_sim::runtime::{Controller, PolicyChoice};
-use c6_sim::state::{GameState, Phase};
+use c6_sim::state::{
+    GameState, Phase,
+    diplomacy::{DiplomaticMission, Representation},
+};
 use c6_sim::{
-    CityOrder, Command, MovementOrder,
+    CityOrder, Command, DiplomacyOrder, MovementOrder,
     state::{FocusDirective, FocusYield, ProductionItem, QueuePlacement},
 };
 use std::{
@@ -593,7 +596,6 @@ impl Run {
         if a["kind"] == "effect" {
             let actor = seat(number(a, "owner")?);
             if matches!(a["name"].as_str(), Some("delegation" | "embassy")) {
-                use c6_sim::state::diplomacy::{DiplomaticMission, Representation};
                 let host = seat(number(a, "choice")?);
                 let mission = if a["name"] == "delegation" {
                     DiplomaticMission::Delegation
@@ -603,7 +605,11 @@ impl Run {
                 let actual = self.sim.state().diplomacy().get(actor, host).representation;
                 let present = actual == Representation::Present(mission);
                 if a["flag"] != u8::from(present) {
-                    return Err(format!("mission {actor:?} to {host:?} flag {}, got {actual:?}. Capture lacks proposal and host response",a["flag"]).into());
+                    return Err(format!(
+                        "mission {actor:?} to {host:?} flag {}, got {actual:?}",
+                        a["flag"]
+                    )
+                    .into());
                 }
                 return Ok(());
             }
@@ -686,7 +692,7 @@ impl Run {
         let s = self.sim.state();
         let name = a["name"].as_str().ok_or("no name")?;
         let player = s.players().get(actor).ok_or("missing player")?;
-        if actor != s.active_player() || a["turn"] != s.turn() {
+        if (name != "mission_reply" && actor != s.active_player()) || a["turn"] != s.turn() {
             return Err(format!(
                 "expected {:?} on {}, got {:?} on {}",
                 actor,
@@ -818,9 +824,31 @@ impl Run {
                     }),
                 )
             }
+            "offer_delegation" | "offer_embassy" => self.issue(
+                actor,
+                Command::Diplomacy(DiplomacyOrder::OfferMission {
+                    target: seat(number(a, "target")?),
+                    mission: if name == "offer_delegation" {
+                        DiplomaticMission::Delegation
+                    } else {
+                        DiplomaticMission::Embassy
+                    },
+                }),
+            ),
+            "mission_reply" => self.issue(
+                actor,
+                Command::Diplomacy(DiplomacyOrder::AnswerMission {
+                    sender: seat(number(a, "target")?),
+                    accept: match number(a, "answer")? {
+                        1 => true,
+                        2 => false,
+                        _ => return Err("unknown mission response".into()),
+                    },
+                }),
+            ),
             "envoy" => self.issue(
                 actor,
-                Command::Diplomacy(c6_sim::DiplomacyOrder::SendEnvoy {
+                Command::Diplomacy(DiplomacyOrder::SendEnvoy {
                     city_state: seat(number(a, "choice")?),
                 }),
             ),
