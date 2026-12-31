@@ -1,26 +1,8 @@
 //! Opening outposts for scripts/native/camps_replay.py.
-use c6_rules::barbarians::RecruitTag;
+use crate::recruit::native_tag;
 use c6_sim::Simulator;
 use c6_sim::state::PlayerKind;
 use serde_json::json;
-
-fn native_tag(tag: RecruitTag) -> &'static str {
-    use RecruitTag::*;
-    match tag {
-        AntiCavalry => "CLASS_ANTI_CAVALRY",
-        Recon => "CLASS_RECON",
-        Melee => "CLASS_MELEE",
-        Ranged => "CLASS_RANGED",
-        MobileRanged => "CLASS_MOBILE_RANGED",
-        LightCavalry => "CLASS_LIGHT_CAVALRY",
-        HeavyCavalry => "CLASS_HEAVY_CAVALRY",
-        HeavyChariot => "CLASS_HEAVY_CHARIOT",
-        Siege => "CLASS_SIEGE",
-        BatteringRam => "CLASS_BATTERING_RAM",
-        NavalMelee => "CLASS_NAVAL_MELEE",
-        NavalRanged => "CLASS_NAVAL_RANGED",
-    }
-}
 
 pub(super) fn report(sim: &Simulator) {
     let state = sim.state();

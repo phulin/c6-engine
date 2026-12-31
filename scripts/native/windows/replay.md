@@ -1,6 +1,6 @@
 # Comparing native XP2 recordings
 
-The [example](../../../crates/c6-sim/examples/native_replay.rs) runs outside
+The [example](../../../crates/c6-ai/examples/native_replay.rs) runs outside
 the simulation. See [recording and import instructions](README.md#import-saves).
 All inputs and reports are private. No replay mode, event queue or verification
 callbacks run in a normal game.
@@ -15,6 +15,13 @@ boundaries against the running game. Windows can retain dead or spent units
 off the map until roster cleanup. A previously bound departing unit must
 already be absent from the simulation. Spent units also require a prior
 binding. Spies have a separate lifecycle.
+
+Windows records barbarian unit requests but omits AI decisions such as
+notifying an outpost or recruiting a raid. At controller entry the runner
+uses the NPC scheduler and the simulated scouts, armies and camps to issue
+these orders. It checks outstanding recruit classes against each save.
+These decisions are reconstructed. Their timing can differ when a native
+tree issues unit orders between decisions or an escort takes a slot.
 
 Passing a prefix establishes agreement only for the fields checked there.
 

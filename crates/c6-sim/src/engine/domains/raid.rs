@@ -138,15 +138,6 @@ impl Dispatch<'_> {
             }
             RaidOrder::DeliverScoutReport { scout } => {
                 let id = crate::world::barbarians::raids::delivery(s, actor, scout)
-                    .filter(|id| {
-                        let u = s.units().get(scout).expect("validated scout");
-                        let mut queries = movement::SpatialQueries::new(s, actor);
-                        let camp = s.tribes()[id.index()].camp;
-                        let distance = s.board().geometry().distance(u.plot, camp);
-                        queries.blocked_scout_report(scout).is_none()
-                            && (!crate::state::Tribe::protect_reporter(u, distance)
-                                || queries.observed_influence()[u.plot.index()] == 0)
-                    })
                     .ok_or("scout cannot report here")?;
                 if let Some(w) = &mut self.world() {
                     crate::world::barbarians::raids::deliver(w, id);

@@ -51,12 +51,29 @@ pub(crate) fn delivery(s: &GameState, actor: PlayerId, scout: UnitId) -> Option<
     let u = s.units().get(scout)?;
     let id = u.tribe?;
     let t = s.tribes().get(id.index())?;
-    (u.owner == actor
-        && s.players().get(actor)?.kind == PlayerKind::Barbarian
-        && t.scout == scout
-        && t.report.is_some()
-        && t.last_delivery != Some(s.turn())
-        && s.board().geometry().distance(u.plot, t.camp) <= 1)
+    if u.owner != actor
+        || s.players().get(actor)?.kind != PlayerKind::Barbarian
+        || t.scout != scout
+        || t.report.is_none()
+        || t.last_delivery == Some(s.turn())
+    {
+        return None;
+    }
+    // MoveUnitNode checks the plan before executing the swap and move.
+    // A returning scout can notify even if its planned stop is blocked
+    // during execution (Windows 55, request 39084).
+    let mut q = crate::movement::SpatialQueries::new(s, actor);
+    let distance = s.board().geometry().distance(u.plot, t.camp);
+    let ready = distance <= 1
+        || if t.returning {
+            q.planner_can_reach(scout, t.camp, 1, 1, false)
+        } else {
+            q.planner_can_reach(scout, t.camp, 1, 0, true)
+        };
+    (ready
+        && q.blocked_scout_report(scout).is_none()
+        && (!crate::state::Tribe::protect_reporter(u, distance)
+            || q.observed_influence()[u.plot.index()] == 0))
         .then_some(id)
 }
 

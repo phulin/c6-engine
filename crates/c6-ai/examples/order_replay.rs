@@ -1,4 +1,6 @@
 //! Replay the bounded native Duel using recorded major orders and live NPCs.
+#[path = "native/recruit.rs"]
+mod recruit;
 use c6_ai::NpcDriver;
 use c6_core::{
     BuildingKind, CivicKind, GovernmentKind, PlayerId, PlotId, PolicyKind, TechKind, UnitId,

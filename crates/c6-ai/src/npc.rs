@@ -16,7 +16,7 @@ mod orders;
 pub use orders::TacticalOrder;
 mod raids;
 mod research;
-mod schedule;
+pub mod schedule;
 mod staging;
 pub use raids::RaidPhase;
 mod tactics;

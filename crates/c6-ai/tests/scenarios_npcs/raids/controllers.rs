@@ -107,7 +107,12 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.remove_unit(ally);
+    // The empty army still owns its tree at the next camp activation.
+    // Its failure releases the queued report for the following turn.
     w.set_turn(2);
+    assert!(w.take_queued_tribe_assault(tribe, 2).is_none());
+    assert!(w.state().tribes()[tribe.index()].raid_target(2).is_none());
+    w.set_turn(3);
     w.set_unit_acted(guard, false);
     let mut sim = resume(state);
     assert!(
@@ -148,7 +153,7 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
     }
     assert!(sim.state().units().get(guard).unwrap().escort.is_some());
     let mut state = sim.snapshot();
-    state.world_mut(&mut context).set_turn(3);
+    state.world_mut(&mut context).set_turn(4);
     let mut sim = resume(state);
     let detach = choose(&sim, &mut ai);
     assert_eq!(

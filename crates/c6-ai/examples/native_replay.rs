@@ -8,6 +8,8 @@ mod import;
 #[path = "native_replay/opening.rs"]
 mod opening;
 
+#[path = "native/recruit.rs"]
+mod recruit;
 use c6_core::{PlayerId, PlotId};
 use import::{Frame, Template};
 use serde_json::Value;

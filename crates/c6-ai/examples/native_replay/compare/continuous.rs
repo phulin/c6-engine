@@ -14,6 +14,8 @@ use c6_sim::{
 };
 use std::{path::Path, sync::Arc};
 
+#[path = "raids.rs"]
+mod raids;
 #[path = "spies.rs"]
 mod spies;
 
@@ -23,6 +25,7 @@ enum Subject {
 }
 
 struct Run {
+    schedule: c6_ai::npc::schedule::Schedule,
     spies: HashMap<(PlayerId, u32), u16>,
     sim: Simulator,
     units: Units,
@@ -192,6 +195,29 @@ impl Run {
             }
         }
         let s = self.sim.state();
+        let mut expected = BTreeMap::new();
+        for camp in a["camps"].as_array().ok_or("missing camp requests")? {
+            let p = coordinate(number(camp, "x")?, number(camp, "y")?)?;
+            expected.insert(p.index(), camp["requests"].clone());
+        }
+        let mut actual = BTreeMap::new();
+        for t in s.tribes().iter().filter(|t| t.alive && t.needed != [0; 4]) {
+            let (_, tags) = t.recruitment(s.game_speed());
+            let needed: Vec<_> = tags
+                .into_iter()
+                .zip(t.needed)
+                .flat_map(|(tag, n)| std::iter::repeat_n(crate::recruit::native_tag(tag), n.into()))
+                .collect();
+            actual.insert(t.camp.index(), json!(needed));
+        }
+        if actual != expected {
+            return Err(format!(
+                "camp requests expected {} got {}",
+                json!(expected),
+                json!(actual)
+            )
+            .into());
+        }
         for (slot, queue) in a["civic_queues"]
             .as_array()
             .ok_or("missing civic queues")?
@@ -403,8 +429,6 @@ impl Run {
         }
         Ok(())
     }
-    // These NPC decisions have no unit request in the Windows stream.
-    // Use only the living scouts, sightings and troops in this simulation.
     fn draw(&mut self, a: &Value) -> Result<()> {
         let seed = number(a, "seed")?;
         let count = number(a, "draw")?;
@@ -570,6 +594,7 @@ impl Run {
                     .sim
                     .activate_selected()
                     .map_err(|e| format!("{e:?}").into()),
+                "controller" if actor == seat(63) => self.raids(actor),
                 "controller" | "ready" => Ok(()),
                 "deactivate" => self.end(actor),
                 _ => Err(format!("unexpected phase {name}").into()),
@@ -1119,6 +1144,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         cities: HashMap::new(),
         works: HashMap::new(),
         pending: None,
+        schedule: Default::default(),
         spies: HashMap::new(),
         controller: Recorded::new(rows),
     };

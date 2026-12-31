@@ -7,18 +7,18 @@ use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) enum Job {
+pub enum Job {
     Report(TribeId, UnitId, u64),
     Expedition(TribeId, CityId, bool, Option<u64>),
     Escort(BarbarianCapture),
 }
 
 impl Job {
-    pub(super) fn assault(self) -> bool {
+    pub fn assault(self) -> bool {
         matches!(self, Self::Expedition(_, _, true, _))
     }
 
-    pub(super) fn army(self) -> Option<TribeId> {
+    pub fn army(self) -> Option<TribeId> {
         match self {
             Self::Expedition(id, ..) => Some(id),
             _ => None,
@@ -27,13 +27,13 @@ impl Job {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Schedule {
+pub struct Schedule {
     slots: Vec<Option<Job>>,
     free: Vec<usize>,
 }
 
 impl Schedule {
-    pub(super) fn slot(&self, job: Job) -> usize {
+    pub fn slot(&self, job: Job) -> usize {
         self.slots.iter().position(|s| *s == Some(job)).unwrap()
     }
     fn assign(&mut self, job: Job) {
@@ -46,7 +46,7 @@ impl Schedule {
         }
     }
 
-    pub(super) fn sync(
+    pub fn sync(
         &mut self,
         v: &PlayerView<'_>,
         live: &mut Vec<Job>,
@@ -117,7 +117,7 @@ impl Schedule {
     // Manager::DoTurn checks for destruction after visiting every tree
     // at this priority. An earlier completion cannot free its index for
     // a later Notify Owner during the same pass.
-    pub(super) fn finish(&mut self, live: &[Job], assault: bool) {
+    pub fn finish(&mut self, live: &[Job], assault: bool) {
         for (i, slot) in self.slots.iter_mut().enumerate() {
             if slot.is_some_and(|job| job.assault() == assault && !live.contains(&job)) {
                 *slot = None;

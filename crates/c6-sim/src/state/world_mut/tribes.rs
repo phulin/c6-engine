@@ -296,13 +296,10 @@ impl WorldMut<'_> {
             if e.members.is_empty() && (e.assault || e.progress != ExpeditionProgress::Recruited) {
                 t.expedition = None;
                 t.last_recruit = Some(self.state.turn);
-                // Only a loss between activations leaves a tree waiting to
-                // fail after the next OnTurnActivate queue lookup.
-                t.lost_army = self
-                    .state
-                    .players
-                    .get(self.state.active_player)
-                    .is_some_and(|p| p.kind != crate::state::PlayerKind::Barbarian);
+                // The tree fails on its next update. The camp still sees
+                // its handle during the preceding OnTurnActivate, even
+                // when the last unit died attacking (Windows 55, 41480).
+                t.lost_army = true;
             }
         }
     }
