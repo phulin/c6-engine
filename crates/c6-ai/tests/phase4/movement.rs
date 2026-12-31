@@ -214,7 +214,9 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     .unwrap();
     assert!(!bridge[0].embarked && bridge[0].remaining.is_zero());
     let step = prepare_step(sim.state(), A, unit, plot(10)).unwrap();
-    assert_eq!(step.cost, MovementPoints::HALF);
+    // AlongRoute requires a route on both ends. The bridge carries
+    // a road but plot 9 has none.
+    assert_eq!(step.cost, MovementPoints::ONE);
     assert!(step.triggers_zoc && !step.next_embarked);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -224,7 +226,7 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     navigation = c6_sim::SimRuntime::rebuild(&state);
     assert!(route(&state, &mut navigation, ship, plot(6), NavView::Actual, 50).is_none());
     let bridge = route(&state, &mut navigation, unit, plot(10), NavView::Actual, 50).unwrap();
-    assert_eq!(bridge[0].remaining.q8(), 384);
+    assert_eq!(bridge[0].remaining, MovementPoints::ONE);
     assert!(prepare_step(&state, A, ship, plot(5)).is_err());
     assert!(
         !prepare_step(&state, A, unit, plot(10))

@@ -1,7 +1,7 @@
 //! Directed later positions on the seeded Rome–Qin map. Keep the two
 //! default minors, active player and synchronized random streams intact.
 use super::*;
-use c6_core::{BeliefId, BuildingKind, UnitKind};
+use c6_core::{BeliefId, UnitKind};
 use c6_sim::combat::CombatTarget;
 
 const SITE: PlotId = PlotId::new(497);
@@ -390,7 +390,6 @@ fn the_great_wall_grants_fortification_but_no_military_terrain_bonus_in_theology
 
 #[test]
 fn captured_rome_uses_the_first_faith_on_the_site_for_terrain_only() {
-    let r = stock_rules();
     for first_is_rival in [false, true] {
         let (mut sim, (a, d, rome, ours, theirs)) = position(|w, _, _, ours, theirs| {
             let rome = w.state().religions().get(ours).unwrap().holy_city;
@@ -418,18 +417,10 @@ fn captured_rome_uses_the_first_faith_on_the_site_for_terrain_only() {
             .find(|x| x.target_plot == site)
             .unwrap();
         assert_eq!(action.target, CombatTarget::Unit(d));
-        let site_faith = (economy::district_adjacency_yields(
-            sim.state(),
-            c6_core::DistrictKind::HolySite,
-            site,
-        )
-        .faith
-            + r.building(BuildingKind::Shrine).yields.faith
-            + r.building(BuildingKind::Temple).yields.faith)
-            / 100;
+        // Rome's Holy Site is not a Lavra. Only the holy city applies.
         assert_eq!(
             action.forecast.defender_strength,
-            100 + if first_is_rival { 15 + site_faith } else { 0 }
+            100 + if first_is_rival { 15 } else { 0 }
         );
         let c = sim.state().cities().get(rome).unwrap();
         let previous = c.pressure_q8(ours);

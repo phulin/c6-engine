@@ -1,7 +1,7 @@
 //! Forward and reverse comparisons share the live Duel and the same
 //! religious layer. Only the hypothetical comparisons restrict support.
 use super::*;
-use c6_core::{BuildingKind, UnitKind};
+use c6_core::UnitKind;
 use c6_rules::training::Training;
 use c6_sim::combat::occupation::Action as Occupation;
 
@@ -87,7 +87,7 @@ fn projected_defense_uses_destination_terrain_but_live_support_and_fortification
 }
 
 #[test]
-fn exact_preview_counts_a_fogged_site_and_guide_but_planning_uses_observed_support() {
+fn exact_preview_counts_fogged_guru_guidance_and_support_but_no_ordinary_site_yield() {
     let r = stock_rules();
     let (sim, (a, d)) = position(|w, _, _, ours, theirs| {
         let a = religious(w, A, UnitKind::Apostle, PlotId::new(495), theirs, 100);
@@ -112,12 +112,6 @@ fn exact_preview_counts_a_fogged_site_and_guide_but_planning_uses_observed_suppo
             .forecast,
         exact
     );
-    let faith =
-        (economy::district_adjacency_yields(sim.state(), c6_core::DistrictKind::HolySite, SITE)
-            .faith
-            + r.building(BuildingKind::Shrine).yields.faith
-            + r.building(BuildingKind::Temple).yields.faith)
-            / 100;
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .set_plot_visible(A, SITE, false);
@@ -133,7 +127,7 @@ fn exact_preview_counts_a_fogged_site_and_guide_but_planning_uses_observed_suppo
     );
     assert_eq!(
         exact.defender_strength - restricted.defender_strength,
-        faith + 5 + 2
+        5 + 2
     );
     assert!(restricted.defender_damage > exact.defender_damage);
 }

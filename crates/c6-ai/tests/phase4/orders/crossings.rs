@@ -157,7 +157,7 @@ fn a_rough_unbridged_river_keeps_both_terrain_costs_but_a_city_edge_is_exempt() 
 }
 
 #[test]
-fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
+fn embarking_into_a_harbor_and_leaving_it_in_sea_domain_both_cost_one() {
     for landing in [true, false] {
         let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
@@ -180,7 +180,10 @@ fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
             unit
         });
         let to = plot(if landing { 4 } else { 5 });
-        let remaining = if landing { Mp::ZERO } else { Mp::ONE };
+        // Embarking reads the destination's FreeEmbark flag. On the
+        // return trip the Harbor already allows the starting sea domain,
+        // so Disembarking skips the shore surcharge entirely.
+        let remaining = Mp::ONE;
         assert_eq!(
             view(&sim)
                 .spatial_queries(Default::default())

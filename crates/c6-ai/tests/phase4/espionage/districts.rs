@@ -324,7 +324,9 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
     let (sim, city) = siphon_mission();
     let sim = advance(sim.snapshot(), 15);
     let mut s = sim.snapshot();
-    // Mission roll 11 against 13. Police cover the Hub and the escape roll is 12.
+    // Mission roll 11 against 13. HasDistrict matches replacements
+    // both ways. Weights are Center 1, Hub 2, Suguba 2. Cover the Hub
+    // and roll 12 for the escape.
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .set_gameplay_rng(
             (0..10000)
@@ -332,7 +334,7 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
                 .find(|rng| {
                     let mut r = rng.clone();
                     (108..135).contains(&r.below(216))
-                        && r.below(3) > 0
+                        && (1..3).contains(&r.below(5))
                         && (135..160).contains(&r.below(216))
                 })
                 .unwrap(),
@@ -346,7 +348,11 @@ fn escape_routes_use_weighted_police_and_hold_gold_until_the_agent_escapes() {
             .unwrap()
             .spy_escape_routes(0)
             .collect::<Vec<_>>(),
-        vec![DistrictKind::CityCenter, DistrictKind::CommercialHub]
+        vec![
+            DistrictKind::CityCenter,
+            DistrictKind::CommercialHub,
+            DistrictKind::Suguba
+        ]
     );
     assert!(matches!(
         sim.validate(A, &Command::EndTurn),

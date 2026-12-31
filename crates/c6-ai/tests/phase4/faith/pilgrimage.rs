@@ -382,61 +382,70 @@ fn religious_formation_counts_faith_across_owners_and_defends_with_local_site_yi
         .find(|d| d.flags.requires_inquisition)
         .unwrap()
         .kind;
-    let (sim, attacker) = scenario(&[PlayerKind::Major; 2], |w| {
-        let home = found(w, A, 2);
-        let away = found(w, B, 10);
-        let p = spawn(w, A, UnitKind::GreatProphet, 2);
-        let first = c6_sim::progression::religion::apply_found_religion(
-            w,
-            A,
-            p,
-            home,
-            BeliefId::Tithe,
-            BeliefId::WorkEthic,
-        );
-        let p = spawn(w, B, UnitKind::GreatProphet, 10);
-        let second = c6_sim::progression::religion::apply_found_religion(
-            w,
-            B,
-            p,
-            away,
-            belief("pilgrimage"),
-            BeliefId::ChoralMusic,
-        );
-        economy::complete_item(
-            w,
-            away,
-            ProductionItem::District {
-                kind: DistrictKind::HolySite,
-                plot: plot(9),
-            },
-        );
-        w.add_city_building(away, BuildingKind::Shrine);
-        w.add_city_building(away, BuildingKind::Temple);
-        let attacker = spawn(w, A, inq, 8);
-        w.set_unit_religion(attacker, Some(first));
-        let defender = spawn(w, B, inq, 9);
-        w.set_unit_religion(defender, Some(second));
-        w.set_unit_hp(defender, 94);
-        // This third religious unit belongs to B but flanks for A.
-        let flank = spawn(w, B, UnitKind::Missionary, 10);
-        w.set_unit_religion(flank, Some(first));
-        let support = spawn(w, A, UnitKind::Missionary, 11);
-        let n = w.state().board().geometry().neighbors_raw(plot(9))[0];
-        w.move_unit(support, n);
-        w.set_unit_religion(support, Some(second));
-        attacker
-    });
-    let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let forecast = view.iter_legal_attacks(attacker).next().unwrap().forecast;
-    let site = (economy::district_adjacency_yields(sim.state(), DistrictKind::HolySite, plot(9))
-        .faith
-        + r.building(BuildingKind::Shrine).yields.faith
-        + r.building(BuildingKind::Temple).yields.faith)
-        / 100;
-    assert_eq!(forecast.attacker_strength, 75 + 2);
-    // Q8 wound penalty rounds to one, even below ten damage.
-    assert_eq!(forecast.defender_strength, 75 + 35 + 15 + site + 2 - 1);
+    for district in [DistrictKind::HolySite, DistrictKind::Lavra] {
+        let (sim, attacker) = scenario(&[PlayerKind::Major; 2], |w| {
+            let home = found(w, A, 2);
+            let away = found(w, B, 10);
+            let p = spawn(w, A, UnitKind::GreatProphet, 2);
+            let first = c6_sim::progression::religion::apply_found_religion(
+                w,
+                A,
+                p,
+                home,
+                BeliefId::Tithe,
+                BeliefId::WorkEthic,
+            );
+            let p = spawn(w, B, UnitKind::GreatProphet, 10);
+            let second = c6_sim::progression::religion::apply_found_religion(
+                w,
+                B,
+                p,
+                away,
+                belief("pilgrimage"),
+                BeliefId::ChoralMusic,
+            );
+            economy::complete_item(
+                w,
+                away,
+                ProductionItem::District {
+                    kind: district,
+                    plot: plot(9),
+                },
+            );
+            w.add_city_building(away, BuildingKind::Shrine);
+            w.add_city_building(away, BuildingKind::Temple);
+            let attacker = spawn(w, A, inq, 8);
+            w.set_unit_religion(attacker, Some(first));
+            let defender = spawn(w, B, inq, 9);
+            w.set_unit_religion(defender, Some(second));
+            w.set_unit_hp(defender, 94);
+            // This third religious unit belongs to B but flanks for A.
+            let flank = spawn(w, B, UnitKind::Missionary, 10);
+            w.set_unit_religion(flank, Some(first));
+            let support = spawn(w, A, UnitKind::Missionary, 11);
+            let n = w.state().board().geometry().neighbors_raw(plot(9))[0];
+            w.move_unit(support, n);
+            w.set_unit_religion(support, Some(second));
+            attacker
+        });
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        let forecast = view.iter_legal_attacks(attacker).next().unwrap().forecast;
+        let site = (economy::district_adjacency_yields(sim.state(), district, plot(9)).faith
+            + r.building(BuildingKind::Shrine).yields.faith
+            + r.building(BuildingKind::Temple).yields.faith)
+            / 100;
+        // GetReligiousTerrainBonus retains only the last AllowsHolyCity
+        // row (Lavra), even when the ordinary Holy Site produces Faith.
+        assert!(site > 0);
+        let site = if district == DistrictKind::Lavra {
+            site
+        } else {
+            0
+        };
+        assert_eq!(forecast.attacker_strength, 75 + 2);
+        // Q8 wound penalty rounds to one, even below ten damage.
+        assert_eq!(forecast.defender_strength, 75 + 35 + 15 + site + 2 - 1);
+    }
 }
 
 #[test]

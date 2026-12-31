@@ -748,14 +748,18 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
     check(&s, 100, true);
     let mut w = s.world_mut(&mut context);
     w.set_plot_visible(A, sea, false);
-    // A revised coastal report changes the Harbor even without new discovery.
+    // AdjacentSeaResource pairs the surveyed resource with live water.
+    // Editing remembered terrain alone cannot change the bonus.
     w.set_remembered_terrain(A, sea, Terrain::Grassland);
-    check(&s, 0, true);
+    check(&s, 100, true);
     s.world_mut(&mut context)
         .set_remembered_terrain(A, sea, Terrain::Coast);
     check(&s, 100, true);
     s.world_mut(&mut context)
         .set_terrain(sea, Terrain::Grassland, false);
+    check(&s, 0, true);
+    s.world_mut(&mut context)
+        .set_terrain(sea, Terrain::Coast, false);
     check(&s, 100, true);
     // Resource removal updates the surveyed resource layer even in fog.
     s.world_mut(&mut context)
