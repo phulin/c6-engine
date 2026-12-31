@@ -33,6 +33,26 @@ impl SpatialQueries<'_> {
         true
     }
 
+    /// SetupTargets uses the unit's own maximum moves and weapon range.
+    /// Roads and portals can extend the path search beyond this radius.
+    pub fn planning_radius(&self, unit: UnitId, turns: u8) -> u32 {
+        let Some(u) = self.own(unit) else { return 0 };
+        let def = self.state.rules().unit(u.kind);
+        let range = [AttackMode::Ranged, AttackMode::Bombard]
+            .into_iter()
+            .find(|&mode| def.supports_attack_mode(mode))
+            .map_or(0, |mode| {
+                combat::observed_range(
+                    crate::World::from_parts(self.state, self.runtime),
+                    u,
+                    mode,
+                    self.actor,
+                )
+            });
+        let moves = crate::movement::individual_movement(self.state, u).q8() / 256;
+        moves * u32::from(turns) + range
+    }
+
     /// Planning::Instance's available locations include the source and
     /// attackable enemies. They cannot be used as executable move paths.
     pub fn planning_reach(&mut self, unit: UnitId) -> &[Arrival] {
@@ -40,7 +60,7 @@ impl SpatialQueries<'_> {
         if !self.plan(u) {
             return &[];
         }
-        let radius = self.scratch.paths.results[0].remaining.q8() / 256 * 2;
+        let radius = crate::movement::individual_movement(self.state, u).q8() / 256 * 2;
         let capacity = 1 + 3 * u64::from(radius) * u64::from(radius + 1);
         let stops = &self.scratch.paths.results;
         &stops[..stops.len().min(capacity as usize)]
@@ -177,9 +197,7 @@ impl SpatialQueries<'_> {
                 self.actor,
             )
         };
-        let radius = 2 * (self.scratch.paths.results[0].remaining.q8() / 256) + range;
-        if map.distance(self.state.formation_plot(u), target) > radius
-            && map.distance(u.plot, target) > range
+        if map.distance(u.plot, target) > self.planning_radius(unit, 2)
             || !def.is_combat()
             || capture && !def.can_capture_on_entry()
         {

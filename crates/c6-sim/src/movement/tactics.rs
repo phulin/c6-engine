@@ -560,6 +560,8 @@ impl<'a> SpatialQueries<'a> {
             .players()
             .get(self.actor)
             .is_some_and(|p| p.visible.contains(target.index()))
+            || self.state.board().geometry().distance(u.plot, target)
+                > self.planning_radius(unit, turns)
             || !self.search_reach(u, turns.into(), None)
         {
             return;

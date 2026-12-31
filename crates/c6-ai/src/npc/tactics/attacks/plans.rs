@@ -199,12 +199,6 @@ impl Plans {
         if opening {
             self.sources = v
                 .owned_units()
-                .filter(|(_, u)| {
-                    let d = v.rules().unit(u.kind);
-                    // Safety and first-turn settlement use the same planner
-                    // as combat. A later recruit has no activation reach.
-                    d.domain != Domain::Air
-                })
                 .map(|(id, u)| Source {
                     id,
                     kind: u.kind,
@@ -255,6 +249,9 @@ impl Plans {
                 continue;
             };
             let def = v.rules().unit(u.kind);
+            if def.domain == Domain::Air {
+                continue;
+            }
             source
                 .stops
                 .extend(q.planning_reach(u.id).iter().map(|a| Stop {
@@ -266,8 +263,7 @@ impl Plans {
             if !def.is_combat() {
                 continue;
             }
-            let range = occupation::weapon_range(v, u);
-            let radius = 2 * (v.movement_allowance(u.id).unwrap().q8() / 256) + range;
+            let radius = q.planning_radius(u.id, 2);
             for e in &targets.enemies {
                 let d = v.rules().unit(e.kind);
                 if v.distance(u.plot, e.plot) > radius {
