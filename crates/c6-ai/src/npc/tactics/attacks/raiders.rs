@@ -49,6 +49,54 @@ pub(super) fn entries(
         .and_then(|t| v.own_tribe(t))
         .is_some_and(|t| t.defender == u.id);
     for e in &targets.enemies {
+        if !v.rules().unit(e.kind).on_primary_layer()
+            && matches!(order, RaidCity { .. })
+            && !u.moved_into_zoc
+            && battle.plans.targeted(u.id, e)
+            && eligible(v, battle, u, Some(order), CombatTarget::Unit(e.id), e.plot)
+            && let Some(action) = v.visible_occupation_target(e.id)
+            && occupation::exposed(v, targets, e.plot, action)
+        {
+            for pos in battle
+                .plans
+                .entries(u.id)
+                .iter()
+                .filter(|a| a.target == e.id)
+            {
+                let Some(occupant) = volley::occupant(v, targets, u, pos.origin) else {
+                    continue;
+                };
+                if occupant
+                    .is_some_and(|id| !matches!(order,RaidCity{units,..} if units.contains(&id)))
+                    || pos.origin != u.plot
+                        && (guard || !reposition || pos.turn <= 1 && u.has_moved)
+                {
+                    continue;
+                }
+                shots.push(Shot {
+                    attack_turn: pos.turn,
+                    enter: true,
+                    guard,
+                    max_hp: Unit::MAX_HP,
+                    start: u.plot,
+                    origin: pos.origin,
+                    unit: u.id,
+                    hp: u.hp,
+                    target: CombatTarget::Unit(e.id),
+                    target_plot: e.plot,
+                    target_hp: e.hp,
+                    mode: AttackMode::Melee,
+                    damage: pos.damage,
+                    barbarian: false,
+                    priority: if action == c6_sim::combat::occupation::Action::Plunder {
+                        Priority::Plunder
+                    } else {
+                        Priority::Low
+                    },
+                });
+            }
+            continue;
+        }
         if defense.is_some_and(|team| !defense_nearby(v, team, e.plot))
             || !entry(v, battle, targets, u, Some(order), e)
         {

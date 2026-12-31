@@ -8,7 +8,7 @@ mod assault;
 mod camps;
 mod raiders;
 pub(super) use camps::{CampPass, camp_strike};
-mod occupation;
+pub(super) mod occupation;
 mod pillage;
 mod stages;
 mod support;

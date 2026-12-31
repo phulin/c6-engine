@@ -12,18 +12,11 @@ pub(in crate::npc::tactics) struct FieldOrders {
     pub(super) camp_moves: Vec<(PlotId, UnitId)>,
     responders: Vec<(UnitId, Vec<UnitId>)>,
     approaches: Vec<(UnitId, UnitId)>,
-    coastal: Vec<(UnitId, PlotId)>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-enum Site {
-    District,
-    Improvement,
+    coastal: Option<Vec<(UnitId, PlotId, PlotId)>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Objective {
-    Coastal,
+enum Site {
     District,
     Improvement,
 }
@@ -70,7 +63,7 @@ fn eligible_unit(v: &PlayerView<'_>, u: &Unit, ops: &[NpcOperation]) -> bool {
 /// A prospective order stays local to this observation. Only the winner
 /// updates the actor's activation or records an arrival continuation.
 struct Loot {
-    key: (Objective, PlotId),
+    key: (Site, PlotId),
     unit: UnitId,
     command: Command,
     pending: Option<PendingStep>,
@@ -121,20 +114,70 @@ impl MinorSeat {
         if v.turn() < 1 {
             return None;
         }
+        // PlotCoastalRaids queues every target/ship pair before ExecuteCoastalRaids
+        // starts moving ships. A vacated station cannot change the next approach.
+        if self.activation.field_orders.coastal.is_none() {
+            let ships: Vec<_> = v
+                .units_in_slot_order()
+                .filter(|&(id, u)| {
+                    v.rules().unit(u.kind).domain == Domain::Sea
+                        && self.activation.available(id)
+                        && eligible_unit(v, u, &self.operations)
+                        && v.conducts_coastal_raids(id)
+                })
+                .collect();
+            let mut raids = Vec::new();
+            if !ships.is_empty() {
+                for (i, tile) in v.player().remembered.iter().enumerate() {
+                    let p = PlotId::new(i as u32);
+                    if tile.terrain.is_water()
+                        || site(v, targets, p).is_none()
+                        || !v.npc_raid_coast(p)
+                    {
+                        continue;
+                    }
+                    for &(unit, u) in &ships {
+                        if let Some(station) =
+                            self.activation.battle.plans.ring(v, u, p, 1, false, 2)
+                        {
+                            raids.push((unit, p, station));
+                        }
+                    }
+                }
+            }
+            raids.reverse();
+            self.activation.field_orders.coastal = Some(raids);
+        }
+        while let Some((unit, plot, station)) = self.activation.field_orders.coastal.as_mut()?.pop()
+        {
+            let Some(u) = v.own_unit(unit).filter(|u| !u.movement.is_zero()) else {
+                continue;
+            };
+            if station != u.plot
+                && let Some(mut plan) = q.prepare_reach(unit, 2)
+                && plan.reach().can_begin_path(station)
+                && let Some(cmd) = plan
+                    .take_path_to(station)
+                    .and_then(|path| super::super::movement(v, u, path))
+            {
+                self.activation
+                    .queue(PendingStep::CoastalRaid { unit, plot });
+                return Some(cmd);
+            }
+            if v.iter_coastal_raid_targets(unit).any(|t| t == plot) {
+                return Some(Command::Combat(CombatOrder::CoastalRaid { unit, plot }));
+            }
+        }
         let mut best: Option<Loot> = None;
         let mut candidates = Vec::new();
         for (unit, u) in v.units_in_slot_order() {
             if !self.activation.available(unit) || !eligible_unit(v, u, &self.operations) {
                 continue;
             }
-            let naval =
-                v.rules().unit(u.kind).domain == Domain::Sea && v.conducts_coastal_raids(unit);
-            let turns = if naval { 2 } else { 1 };
-            let Some(mut plan) = q.prepare_reach(unit, turns) else {
+            let Some(mut plan) = q.prepare_reach(unit, 1) else {
                 continue;
             };
-            let steps = plan.bound();
-            let radius = steps.saturating_add(u32::from(naval));
+            let radius = plan.bound();
             let start = v.remembered_plot(u.plot);
             candidates.clear();
             let memory = &v.player().remembered;
@@ -145,7 +188,7 @@ impl MinorSeat {
                 v.map_height(),
                 v.wraps_x(),
                 |row| {
-                    for (offset, tile) in memory[row.clone()].iter().enumerate() {
+                    for (offset, _) in memory[row.clone()].iter().enumerate() {
                         let p = PlotId::new((row.start + offset) as u32);
                         // site checks discovery, ownership, district class, combat
                         // occupants and the trade layer against this observation.
@@ -156,27 +199,15 @@ impl MinorSeat {
                         if distance > radius {
                             continue;
                         }
-                        if naval
-                            && !tile.terrain.is_water()
-                            && v.npc_raid_coast(p)
-                            && !self.activation.field_orders.coastal.contains(&(unit, p))
-                        {
-                            candidates.push((Objective::Coastal, p));
-                        }
-                        if distance > steps
-                            || p != u.plot
-                                && start.is_some_and(|m| match kind {
-                                    Site::District => m.district_kind.is_some(),
-                                    Site::Improvement => m.improvement.is_some(),
-                                })
+                        if p != u.plot
+                            && start.is_some_and(|m| match kind {
+                                Site::District => m.district_kind.is_some(),
+                                Site::Improvement => m.improvement.is_some(),
+                            })
                         {
                             continue;
                         }
-                        let order = match kind {
-                            Site::District => Objective::District,
-                            Site::Improvement => Objective::Improvement,
-                        };
-                        candidates.push((order, p));
+                        candidates.push((kind, p));
                     }
                 },
             );
@@ -186,47 +217,30 @@ impl MinorSeat {
             // Objective first, then target plot, then the original unit
             // manager order. A later source never wins an exact tie.
             candidates.sort_unstable();
-            for &key @ (order, p) in &candidates {
+            for &key @ (_, p) in &candidates {
                 if best.as_ref().is_some_and(|old| old.key <= key) {
                     break;
                 }
-                let coastal = order == Objective::Coastal;
                 let plans = &self.activation.battle.plans;
-                let to = if coastal {
-                    let Some(to) = plans.ring(v, u, p, 1, false, 2) else {
-                        continue;
-                    };
-                    to
-                } else {
-                    if u.tribe
-                        .and_then(|t| v.own_tribe(t))
-                        .is_some_and(|t| t.defender == unit)
-                        && !v.units_in_slot_order().any(|(id, a)| {
-                            self.activation.available(id)
-                                && eligible_unit(v, a, &self.operations)
-                                && !a
-                                    .tribe
-                                    .and_then(|t| v.own_tribe(t))
-                                    .is_some_and(|t| t.defender == id)
-                                && plans.reaches(id, p, 1)
-                        })
-                    {
-                        continue;
-                    }
-                    if !plans.reaches(unit, p, 1) {
-                        continue;
-                    }
-                    p
-                };
-                let (command, pending) = if coastal && u.plot == to {
-                    if !v.iter_coastal_raid_targets(unit).any(|t| t == p) {
-                        continue;
-                    }
-                    (
-                        Command::Combat(CombatOrder::CoastalRaid { unit, plot: p }),
-                        None,
-                    )
-                } else if !coastal && p == u.plot {
+                if u.tribe
+                    .and_then(|t| v.own_tribe(t))
+                    .is_some_and(|t| t.defender == unit)
+                    && !v.units_in_slot_order().any(|(id, a)| {
+                        self.activation.available(id)
+                            && eligible_unit(v, a, &self.operations)
+                            && !a
+                                .tribe
+                                .and_then(|t| v.own_tribe(t))
+                                .is_some_and(|t| t.defender == id)
+                            && plans.reaches(id, p, 1)
+                    })
+                {
+                    continue;
+                }
+                if !plans.reaches(unit, p, 1) {
+                    continue;
+                }
+                let (command, pending) = if p == u.plot {
                     if v.can_pillage(unit) {
                         (
                             Command::Combat(CombatOrder::Pillage { unit }),
@@ -239,21 +253,16 @@ impl MinorSeat {
                     }
                 } else {
                     let q = plan.reach();
-                    if !q.can_begin_path(to) {
+                    if !q.can_begin_path(p) {
                         continue;
                     }
                     let Some(cmd) = plan
-                        .take_path_to(to)
+                        .take_path_to(p)
                         .and_then(|path| super::super::movement(v, u, path))
                     else {
                         break;
                     };
-                    let step = if coastal {
-                        PendingStep::CoastalRaid { unit, plot: p }
-                    } else {
-                        PendingStep::Pillage(unit)
-                    };
-                    (cmd, Some(step))
+                    (cmd, Some(PendingStep::Pillage(unit)))
                 };
                 best = Some(Loot {
                     key,
@@ -265,7 +274,7 @@ impl MinorSeat {
             }
         }
         let Loot {
-            key: (order, p),
+            key: _,
             unit,
             command,
             pending,
@@ -273,11 +282,7 @@ impl MinorSeat {
         if let Some(step) = pending {
             self.activation.queue(step)
         }
-        if order == Objective::Coastal {
-            self.activation.field_orders.coastal.push((unit, p));
-        } else {
-            self.activation.done.push(unit);
-        }
+        self.activation.done.push(unit);
         Some(command)
     }
 }

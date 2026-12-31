@@ -12,7 +12,7 @@ struct Aim {
     target: PlotId,
     mode: AttackMode,
     next_turn: bool,
-    enter: bool,
+    entry: Option<UnitId>,
 }
 
 impl From<&Shot> for Aim {
@@ -23,7 +23,10 @@ impl From<&Shot> for Aim {
             target: s.target_plot,
             mode: s.mode,
             next_turn: s.attack_turn > 1,
-            enter: s.enter,
+            entry: match s.target {
+                CombatTarget::Unit(id) if s.enter => Some(id),
+                _ => None,
+            },
         }
     }
 }
@@ -36,6 +39,7 @@ pub(in crate::npc::tactics) struct Volley {
     fire: Vec<Aim>,
     advance: Vec<Aim>,
     finish: Option<UnitId>,
+    occupy: Option<UnitId>,
 }
 
 pub(super) fn same_controller(
@@ -453,7 +457,7 @@ impl Volley {
             let aim = Aim::from(shot);
             self.moves.push(aim);
             self.advance.push(aim);
-            if !aim.next_turn && aim.mode != AttackMode::Melee && !aim.enter {
+            if !aim.next_turn && aim.mode != AttackMode::Melee && aim.entry.is_none() {
                 self.fire.push(aim);
             }
         }
@@ -467,6 +471,12 @@ impl Volley {
         q: &mut SpatialQueries<'_>,
         done: &mut Vec<UnitId>,
     ) -> Option<Command> {
+        if let Some(target) = self.occupy.take()
+            && let Some(unit) = self.finish
+            && let Some(cmd) = occupation::act(v, targets, unit, target)
+        {
+            return Some(cmd);
+        }
         if let Some(unit) = self.finish.take()
             && v.can_finish_moves(unit)
         {
@@ -548,7 +558,15 @@ impl Volley {
             if !done.contains(&unit) {
                 done.push(unit);
             }
+            if !aim.next_turn
+                && let Some(target) = aim.entry
+                && let Some(cmd) = occupation::act(v, targets, unit, target)
+            {
+                self.finish = Some(unit);
+                return Some(cmd);
+            }
             if !aim.next_turn && v.can_queue_move_to(unit, aim.target) {
+                self.occupy = aim.entry;
                 self.finish = Some(unit);
                 return Some(Command::Movement(MovementOrder::AttackMove {
                     unit,

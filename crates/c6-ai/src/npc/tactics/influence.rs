@@ -360,7 +360,10 @@ mod tests {
             w.move_unit(guard, plot(guard_x));
             w.move_unit(worker, plot(worker_x));
             // The movement flood expands only from plots known to the warrior.
-            w.set_plot_discovered(PlayerId::new(0), plot(9), true);
+            for x in 8..=10 {
+                w.set_plot_discovered(PlayerId::new(0), plot(x), true);
+                w.set_plot_visible(PlayerId::new(0), plot(x), true);
+            }
             let sim = restore(s);
             let v = PlayerView::from_simulator(&sim, BARB).unwrap();
             let expected = v.spatial_queries(Default::default()).observed_influence();

@@ -136,12 +136,8 @@ fn support_checks_the_attacked_site_and_both_hits_consume_their_own_roll() {
         for p in [center, f.target] {
             let site = v.assault_site(p).unwrap();
             assert_eq!(site.allows_support, tiers < 3);
-            assert_eq!(site.support.ram, tiers == 1);
-            assert_eq!(site.support.tower, tiers <= 2);
-            assert_eq!(
-                site.support.allows(stock_rules().unit(kind).flags),
-                bypass || pct == 100
-            );
+            // The approach node checks both inhibitors, even for towers.
+            assert_eq!(site.siege_approach, tiers == 1);
         }
         let attack = |p| {
             v.iter_legal_attacks(unit)

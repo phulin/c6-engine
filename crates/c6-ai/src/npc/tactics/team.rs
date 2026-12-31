@@ -101,6 +101,12 @@ impl MinorSeat {
                 return None;
             }
             let d = v.rules().unit(e.kind);
+            if !d.on_primary_layer() {
+                return v
+                    .visible_occupation_target(e.id)
+                    .filter(|&action| attacks::occupation::exposed(v, targets, e.plot, action))
+                    .map(|_| (e.id, e.owner));
+            }
             (d.on_primary_layer()
                 && if d.is_combat() {
                     !v.is_visible(e.plot)
@@ -254,14 +260,18 @@ fn contacts(
             return false;
         }
         let d = v.rules().unit(e.kind);
-        d.on_primary_layer()
-            && (if d.is_combat() {
-                !v.is_visible(e.plot)
-                    || v.visible_target(AttackMode::Melee, e.plot) == Some(CombatTarget::Unit(e.id))
-            } else {
-                targets.single_primary_target(v, e)
-            })
-            && visit(e.plot, Some(e.id))
+        if !d.on_primary_layer() {
+            return v
+                .visible_occupation_target(e.id)
+                .is_some_and(|action| attacks::occupation::exposed(v, targets, e.plot, action))
+                && visit(e.plot, Some(e.id));
+        }
+        (if d.is_combat() {
+            !v.is_visible(e.plot)
+                || v.visible_target(AttackMode::Melee, e.plot) == Some(CombatTarget::Unit(e.id))
+        } else {
+            targets.single_primary_target(v, e)
+        }) && visit(e.plot, Some(e.id))
     }) {
         return true;
     }

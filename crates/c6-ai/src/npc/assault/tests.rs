@@ -221,7 +221,7 @@ fn district_reports_refresh_works_and_owner_in_fog_without_updating_player_view(
 }
 
 #[test]
-fn discovery_wonder_only_waits_for_a_district_and_center_path() {
+fn wonder_site_reveals_the_district_but_only_completion_scores_the_building() {
     let actor = PlayerId::new(3);
     let (base, id) = setup(&duel(), actor);
     let c = base.state().cities().get(id).unwrap();
@@ -270,12 +270,14 @@ fn discovery_wonder_only_waits_for_a_district_and_center_path() {
     };
     let r = first.reports.iter().find(|r| r.key == key).unwrap();
     assert_eq!(r.plot, center);
-    assert!(r.wonders.contains(kind.index()));
-    assert!(r.defenses.is_empty() && r.works.is_empty());
+    assert!(!r.wonders.contains(kind.index()));
+    assert!(r.defenses.is_empty());
+    assert_eq!(r.works.len(), 1);
     assert!(!first.connected(key));
     let sim = edit(&sim, |w| {
         w.set_turn(turn + 1);
         w.set_plot_visible(actor, plot, false);
+        w.complete_wonder(kind, id, plot);
         w.set_plot_discovered(actor, center, true);
     });
     let next = observe(&mut npc, &sim);
@@ -295,7 +297,7 @@ fn discovery_wonder_only_waits_for_a_district_and_center_path() {
     let no = observe(&mut without, &empty).proposal().unwrap();
     assert_eq!(
         with.value_q8 - no.value_q8,
-        crate::npc::value::income(12 * 256, 512, 100)
+        crate::npc::value::income(12 * 256, 512, 100) - 12 * 256
     );
 }
 

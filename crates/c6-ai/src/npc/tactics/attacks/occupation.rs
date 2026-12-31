@@ -4,7 +4,12 @@ use super::*;
 use c6_sim::combat::occupation::Action;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
-pub(super) fn exposed(v: &PlayerView<'_>, targets: &Targets, plot: PlotId, action: Action) -> bool {
+pub(in crate::npc::tactics) fn exposed(
+    v: &PlayerView<'_>,
+    targets: &Targets,
+    plot: PlotId,
+    action: Action,
+) -> bool {
     if v.is_visible_camp(plot) || v.is_visible_goody(plot) {
         return false;
     }

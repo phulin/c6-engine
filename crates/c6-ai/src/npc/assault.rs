@@ -311,9 +311,8 @@ impl CityTargets {
             if let Some(k) = wonder {
                 r.wonders.insert(k.index());
             }
-            let Some(d) = district else { continue };
-            // A wonder teaches the city vector, but only observing a
-            // district reveals its Great Works and improved local resources.
+            // A wonder site already has an internal district. Only completion
+            // supplies the building, and only ordinary districts have ratings.
             if r.district_seen != Some(s.turn()) {
                 r.district_seen = Some(s.turn());
                 r.works.clear();
@@ -333,7 +332,9 @@ impl CityTargets {
                     }
                 }
             }
-            if let Some((garrison_q8, walls, shot)) = combat::district_ratings(s, d.id) {
+            if let Some(d) = district
+                && let Some((garrison_q8, walls, shot)) = combat::district_ratings(s, d.id)
+            {
                 let entry = Defense {
                     id: d.id,
                     plot,
