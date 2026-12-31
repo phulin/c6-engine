@@ -232,7 +232,7 @@ fn assess_with_operations<'a>(
                 }
         {
             home.priority = if can_war {
-                2 + i32::from(city.districts.len() > 2)
+                2 + i32::from(city.districts.len() + city.wonder_districts.len() > 2)
                     + 2 * i32::from(capital)
                     + i32::from(v.owns_wonder_in(city.id))
                     + i32::from(city.population / 5)
@@ -362,7 +362,11 @@ pub(super) fn allocate(
 
     let mut troops: Vec<_> = v
         .units_in_slot_order()
-        .filter_map(|(_, u)| (!u.movement.is_zero() && activation.available(u.id)).then_some(u))
+        .filter_map(|(_, u)| {
+            ((!u.movement.is_zero() || v.player().kind == PlayerKind::FreeCities)
+                && activation.available(u.id))
+            .then_some(u)
+        })
         .collect();
     if v.player().kind == PlayerKind::CityState {
         defense::allocate(
@@ -526,7 +530,6 @@ fn place(
             && to != u.plot
             && guard.escort.is_none()
             && u.escort.is_none()
-            && v.can_step(guard.id, to)
             && v.can_queue_move_to(unit, to)
         {
             activation.approach_garrison(unit, guard.plot);

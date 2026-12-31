@@ -19,6 +19,7 @@ struct CityDefense {
     teams: Vec<(Vec<UnitId>, bool)>,
     fortify: bool,
     stationed: bool,
+    districts: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -238,6 +239,7 @@ impl MinorSeat {
                 teams: Vec::new(),
                 fortify: true,
                 stationed: false,
+                districts: 0,
             };
             for domain in [Domain::Land, Domain::Sea] {
                 let mut local = team::LocalStrength::default();
@@ -264,11 +266,8 @@ impl MinorSeat {
             let mut lethal = Vec::new();
             let mut active = false;
             for (id, u) in members.clone() {
-                // FindBattleLinesAgainst precedes recruitment. New units
-                // participate in recovery but have no endangered entry.
-                let threatened = on_team(previous, home, id)
-                    && team::in_area(v, targets, u)
-                    && protection::endangered(v, targets, u, q);
+                let threatened =
+                    team::in_area(v, targets, u) && protection::endangered(v, targets, u, q);
                 if threatened {
                     lethal.push(id);
                 }
@@ -325,6 +324,11 @@ impl MinorSeat {
                 &self.activation,
                 Some(&self.reviews),
             );
+            for op in &self.operations {
+                if let NpcOperation::Relief { units, .. } = op {
+                    self.standing.release(units);
+                }
+            }
             if self
                 .operations
                 .iter()
@@ -409,6 +413,16 @@ impl MinorSeat {
         targets.observe(v);
         if let Some(cmd) = self.fire(v, targets, q) {
             return Some(cmd);
+        }
+        while let Some(city) = self.activation.defense.cities.last_mut() {
+            if city.districts >= city.teams.len() {
+                break;
+            }
+            city.districts += 1;
+            let team = city.teams[city.teams.len() - city.districts].0.clone();
+            if let Some(cmd) = self.defense_districts(v, targets, q, &team, home) {
+                return Some(cmd);
+            }
         }
         while let Some((team, contact)) = self.activation.defense.cities.last_mut()?.teams.pop() {
             if contact && let Some(cmd) = self.team_volley(v, targets, q, &team, true, None) {

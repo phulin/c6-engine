@@ -657,6 +657,10 @@ impl WorldMut<'_> {
         }
     }
 
+    pub(crate) fn set_free_city_threats(&mut self, id: PlayerId, units: Vec<c6_core::UnitId>) {
+        self.state.players.get_mut(id).unwrap().free_city_threats = units;
+        self.state.touch_player(id);
+    }
     pub fn add_primary_regions(&mut self, id: PlayerId, regions: &[u16]) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.primary_regions.extend_from_slice(regions);

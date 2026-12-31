@@ -444,6 +444,34 @@ fn defense_nearby(v: &PlayerView<'_>, team: &[UnitId], plot: PlotId) -> bool {
 impl MinorSeat {
     // Simple City Defense passes all nearby targets to one team, including
     // bombard units at a friendly city. Allow Unequal Attacks is enabled.
+    pub(super) fn defense_districts(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &Targets,
+        q: &mut SpatialQueries<'_>,
+        members: &[UnitId],
+        home: PlotId,
+    ) -> Option<Command> {
+        let mut shots = Vec::new();
+        for &id in members {
+            let Some(u) = v.own_unit(id) else { continue };
+            if u.movement.is_zero() || u.attacks_remaining == 0 || !self.activation.available(id) {
+                continue;
+            }
+            volley::collect(
+                v,
+                &self.activation.battle,
+                targets,
+                u,
+                &self.operations,
+                &mut shots,
+                &mut Priority::Low,
+                volley::Scope::DefendCity(home),
+            );
+        }
+        self.activation.volley.plan_raid(v, shots);
+        self.fire(v, targets, q)
+    }
     pub(super) fn team_volley(
         &mut self,
         v: &PlayerView<'_>,

@@ -35,22 +35,6 @@ impl WorldMut<'_> {
         }
     }
 
-    // A transfer leaves the location intact. Razing removes it.
-    pub(super) fn cancel_retaliation_targets(&mut self, target: CityId) {
-        let homes = self
-            .state
-            .cities()
-            .iter()
-            .filter_map(|(id, c)| {
-                (c.identity.independent.as_ref()?.retaliation.as_ref()?.city == target)
-                    .then_some(id)
-            })
-            .collect::<Vec<_>>();
-        for home in homes {
-            self.clear_city_independent_retaliation(home);
-        }
-    }
-
     /// Remember the aggressor's first city at the incident, even when it
     /// lies in fog. Recruitment and movement are subsequent NPC commands.
     pub fn record_aggressor(&mut self, plot: PlotId, attacker: PlayerId) {

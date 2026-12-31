@@ -290,9 +290,7 @@ impl MinorSeat {
                     if kind == PlayerKind::CityState {
                         self.activation.defense.remember(&self.operations);
                     }
-                    if kind == PlayerKind::FreeCities {
-                        self.remember_sieges(v);
-                    }
+
                     // The research preview needs the likely defenders.
                     // CityBuild creates real trees later, interleaved with
                     // each city's other requests after Economic.

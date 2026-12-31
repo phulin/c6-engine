@@ -1,15 +1,10 @@
-//! Each Free Cities Assault owns its volley, siege and deployment.
+//! Free Cities approach the incident coordinates without a designated enemy.
 //! A command suspends the current child, including during a checkpoint.
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Node {
-    Clear,
-    Districts,
     Units,
-    Siege,
-    City,
-    Improvements,
     Move,
 }
 
@@ -17,7 +12,7 @@ enum Node {
 pub(in crate::npc::tactics) struct IndependentPass {
     fresh: Option<Vec<u64>>,
     threatened: Vec<u64>,
-    besieging: Vec<Mission>,
+
     pending: Option<Vec<(Mission, Node)>>,
 }
 
@@ -43,21 +38,6 @@ impl MinorSeat {
         }
     }
 
-    pub(in crate::npc) fn remember_sieges(&mut self, v: &PlayerView<'_>) {
-        self.activation.independent.besieging = TacticalOrder::groups(v, &self.operations)
-            .filter(|o| {
-                matches!(
-                    o,
-                    FreeCityAssault {
-                        at_target: true,
-                        ..
-                    }
-                )
-            })
-            .filter_map(|o| o.key())
-            .collect();
-    }
-
     pub(super) fn retaliate(
         &mut self,
         v: &PlayerView<'_>,
@@ -70,7 +50,7 @@ impl MinorSeat {
             for op in TacticalOrder::groups(v, &self.operations).rev() {
                 let FreeCityAssault {
                     home_city,
-                    target_plot,
+
                     units,
                     at_target,
                     ..
@@ -88,32 +68,20 @@ impl MinorSeat {
                     self.activation.done.extend(&raid.members);
                     continue;
                 }
+                // StartMilitaryOperation never sets EnemyPlayer for this tree.
+                // Siege errors during Update, suppressing all of the concurrent
+                // actions before the priority sweep destroys the one-use tree.
+                if at_target {
+                    return Some(Command::Raid(c6_sim::RaidOrder::EndRetaliation {
+                        city: home_city,
+                    }));
+                }
                 if units.is_empty() {
-                    if at_target {
-                        return Some(Command::Raid(c6_sim::RaidOrder::EndRetaliation {
-                            city: home_city,
-                        }));
-                    }
                     continue;
                 }
                 let key = op.key()?;
-                let sequence: &[_] = if at_target {
-                    &[Districts, Units, Siege, City, Improvements, Move]
-                } else {
-                    &[Units, Move]
-                };
-                tasks.extend(sequence.iter().rev().map(|&node| (key, node)));
-                // Sequence resumes at Concurrent 6 or 9, never at the
-                // preceding Priority. Even a successful Move clears orders
-                // before district pillage and the siege's own Nearby pass.
+                tasks.extend([(key, Move), (key, Units)]);
                 let pass = &self.activation.independent;
-                if at_target && !pass.besieging.contains(&key) {
-                    let positioned = units.iter().filter_map(|&id| v.own_unit(id)).any(|u| {
-                        !v.rules().unit(u.kind).flags.paradrop
-                            && v.distance(u.plot, target_plot) <= 2
-                    });
-                    tasks.extend([(key, if positioned { Clear } else { Move }), (key, Units)]);
-                }
                 // Node 5 and node 7 have identical filters but execute
                 // separate plans. A surviving target can receive another
                 // assignment from a previously unassigned fighter.
@@ -136,36 +104,12 @@ impl MinorSeat {
                 TacticalOrder::for_mission(v, &self.operations, key)
             {
                 match node {
-                    Districts | Improvements => {
-                        if let Some(cmd) =
-                            self.operation_pillage(v, targets, q, node == Improvements)
-                        {
-                            return Some(cmd);
-                        }
-                    }
-                    Siege => {
-                        if let Some(cmd) = self.activation.volley.siege.next(
-                            &self.activation.battle.plans,
-                            v,
-                            &self.operations,
-                            q,
-                            None,
-                            &mut self.activation.done,
-                            Some(key),
-                        ) {
-                            return Some(cmd);
-                        }
-                    }
-                    Clear | Move => {
+                    Move => {
                         if let Some(&unit) = units.iter().find(|&&id| {
                             v.own_unit(id).is_some_and(|u| u.has_pending_operation())
                                 && v.can_cancel(id)
                         }) {
                             return Some(Command::Movement(MovementOrder::Cancel { unit }));
-                        }
-                        if node == Clear {
-                            self.activation.independent.pending.as_mut()?.pop();
-                            continue;
                         }
                         if self.activation.movement().orders.is_none() {
                             self.routes.prune(v);
@@ -178,18 +122,18 @@ impl MinorSeat {
                             return Some(cmd);
                         }
                     }
-                    Units | City => {
+                    Units => {
                         let mut shots = Vec::new();
                         for &id in units {
                             let Some(u) = v.own_unit(id) else { continue };
                             if !self.activation.available(id)
                                 || u.attacks_remaining == 0
                                 || u.movement.is_zero()
-                                || node == Units && !assault_fighter(v, u)
+                                || !assault_fighter(v, u)
                             {
                                 continue;
                             }
-                            if node == Units {
+                            {
                                 raiders::entries(
                                     v,
                                     &self.activation.battle,
@@ -209,14 +153,10 @@ impl MinorSeat {
                                 &self.operations,
                                 &mut shots,
                                 &mut Priority::Low,
-                                if node == Units {
-                                    volley::Scope::Nearby
-                                } else {
-                                    volley::Scope::Districts
-                                },
+                                volley::Scope::Nearby,
                             );
                         }
-                        if node == Units {
+                        {
                             self.activation.battle.retain_targets(v, &mut shots);
                         }
                         self.activation.volley.plan_raid(v, shots);

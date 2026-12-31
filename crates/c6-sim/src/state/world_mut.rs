@@ -642,7 +642,7 @@ impl<'a> WorldMut<'a> {
 
     pub fn remove_city(&mut self, city_id: CityId) -> Option<City> {
         self.cancel_tribe_targets(city_id);
-        self.cancel_retaliation_targets(city_id);
+
         self.destroy_city_air_bases(city_id);
         self.end_assignments(city_id, None);
         let city = self.state.cities.remove(city_id)?;

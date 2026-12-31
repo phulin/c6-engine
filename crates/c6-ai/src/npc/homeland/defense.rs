@@ -19,6 +19,8 @@ struct Claim {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc) struct Controllers {
     claims: Vec<Claim>,
+    staffed: Vec<(CityId, Vec<UnitId>)>,
+    pub(in crate::npc) patrol: Vec<UnitId>,
     events: Vec<(usize, crate::npc::production::Event)>,
     // Free Cities run independent one-use trees on this same allocator.
     incidents: Vec<(u64, usize)>,
@@ -44,6 +46,14 @@ impl Controllers {
         city: &City,
         priority: Option<i32>,
     ) {
+        if let Some(index) = self.staffed.iter().position(|(id, units)| {
+            *id == city.id && !units.iter().any(|&u| v.own_unit(u).is_some())
+        }) {
+            self.staffed.swap_remove(index);
+            if let Some(i) = self.claims.iter().position(|c| c.city == city.id) {
+                self.ending_defenses.push(self.claims.remove(i).slot);
+            }
+        }
         if let Some(priority) = priority
             && !self.claims.iter().any(|c| c.city == city.id)
         {
@@ -351,7 +361,8 @@ pub(super) fn allocate(
         .collect::<Vec<_>>();
     let mut assigned = troops
         .extract_if(.., |u| {
-            priorities.refit_owner(u.id).is_some()
+            priorities.patrol.contains(&u.id)
+                || priorities.refit_owner(u.id).is_some()
                 || assaults.iter().any(|f| f.units.contains(&u.id))
         })
         .collect::<Vec<_>>();
@@ -419,6 +430,16 @@ pub(super) fn allocate(
         let (team, after) = tail.split_first_mut().unwrap();
         troops.sort_by_key(|u| v.player().units_in_slot_order().position(|id| id == u.id));
         team.recruit(v, troops);
+        if team.claim.priority > 2 {
+            let mut loans = assigned
+                .iter()
+                .copied()
+                .filter(|u| priorities.patrol.contains(&u.id) && u.escort.is_none())
+                .collect();
+            team.recruit(v, &mut loans);
+            assigned.retain(|u| !team.members.iter().any(|m| u.id == m.id));
+        }
+
         // Control::RecruitUnits requests loans only after exhausting
         // free troops. ReleaseUnits compares with the donor's operation
         // priority (4), not its city's recruitment priority.
@@ -472,10 +493,14 @@ pub(super) fn allocate(
     }
     troops.extend(retiring.into_iter().map(|(_, u)| u));
     ops.extend(assaults.into_iter().map(Assault));
+    priorities.staffed.clear();
     for mut team in defenses {
         if team.members.is_empty() {
             continue;
         }
+        priorities
+            .staffed
+            .push((team.claim.city, team.members.iter().map(|u| u.id).collect()));
         // GetMyUnits visits the owner's unit list, independent of distance.
         team.members
             .sort_by_key(|u| v.player().units_in_slot_order().position(|id| id == u.id));

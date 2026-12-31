@@ -247,15 +247,12 @@ impl CityTargets {
         for index in v.player().discovered.iter_ones() {
             let plot = PlotId::new(index as u32);
             let district = b.district(plot).and_then(|id| s.districts().get(id));
-            let wonder = if district.is_none() && v.is_visible(plot) {
-                b.wonder(plot)
-                    .or_else(|| b.wonder_site(plot).map(|w| w.kind))
-            } else {
-                None
-            };
+            let wonder = b.wonder(plot);
             let id = if let Some(d) = district {
                 d.city
-            } else if let (Some(_), Some(city)) = (wonder, b.city_owner(plot)) {
+            } else if (wonder.is_some() || b.wonder_site(plot).is_some())
+                && let Some(city) = b.city_owner(plot)
+            {
                 city
             } else {
                 continue;
@@ -310,7 +307,6 @@ impl CityTargets {
             }
             if let Some(k) = wonder {
                 r.wonders.insert(k.index());
-                continue;
             }
             // A wonder teaches the city vector, but only observing a
             // district reveals its Great Works and improved local resources.

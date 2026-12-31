@@ -107,8 +107,6 @@ pub(crate) fn disband(w: &mut WorldMut<'_>, city: CityId) {
 }
 
 fn needs_repair(state: &crate::state::GameState, city: CityId) -> bool {
-    let r = state.rules();
-
     let c = state.cities().get(city).unwrap();
     let b = state.board();
     let g = b.geometry();
@@ -118,40 +116,68 @@ fn needs_repair(state: &crate::state::GameState, city: CityId) -> bool {
     {
         return false;
     }
-    // Targets::PrioritizeUnitsNearMyCities. Count combatants and unescorted support units
-    // that threaten one of our cities, within five of the repair site.
-    let player = state.players().get(c.owner).unwrap();
-    !visibility::observed_units(state, player).any(|(u, plot)| {
-        let d = r.unit(u.kind);
-        let support = d.formation == c6_rules::FormationClass::Support
-            && !state.units_at(plot).any(|id| {
-                id != u.id
-                    && r.unit(state.units().get(id).unwrap().kind)
-                        .on_primary_layer()
-            });
-        if g.distance(c.plot, plot) >= 6
-            || !(d.is_combat() || support)
-            || !state.is_at_war(c.owner, u.owner)
-        {
-            return false;
-        }
-        player
-            .cities
-            .iter()
-            .filter_map(|&id| state.cities().get(id))
-            // Targets marks every owned district as TARGET_MY_CITY.
-            .flat_map(|city| &city.districts)
-            .filter_map(|&id| state.districts().get(id))
-            .any(|district| {
-                let distance = g.distance(district.plot, plot);
-                if d.ranged > 0 || d.bombard > 0 {
-                    distance
-                        <= combat::observed_range(state, u, c6_rules::AttackMode::Ranged, c.owner)
-                } else {
-                    distance * 256 < 2 * movement::max_movement(state, u.id).q8()
-                }
-            })
-    })
+    !state
+        .players()
+        .get(c.owner)
+        .unwrap()
+        .free_city_threats
+        .iter()
+        .any(|&id| {
+            state
+                .units()
+                .get(id)
+                .is_some_and(|u| u.hp > 0 && g.distance(c.plot, u.plot) < 6)
+        })
+}
+
+// FreeCities runs at priority four. Targets refreshes afterwards. The next
+// reinforcement checks live locations of these previously classified units.
+fn collect_threats(state: &GameState, actor: PlayerId) -> Vec<UnitId> {
+    let player = state.players().get(actor).unwrap();
+    let b = state.board();
+    let g = b.geometry();
+    let r = state.rules();
+    visibility::observed_units(state, player)
+        .filter_map(|(u, plot)| {
+            let d = r.unit(u.kind);
+            if d.domain == c6_rules::Domain::Air
+                || !state.is_at_war(actor, u.owner)
+                || b.district(plot)
+                    .and_then(|id| state.districts().get(id))
+                    .is_some_and(|site| site.completed && r.district(site.kind).defensible)
+            {
+                return None;
+            }
+            let support = d.formation == c6_rules::FormationClass::Support
+                && !state.units_at(plot).any(|id| {
+                    let def = r.unit(state.units().get(id).unwrap().kind);
+                    id != u.id && (def.on_primary_layer() || def.flags.is_trader)
+                });
+            if !d.is_combat() && !support {
+                return None;
+            }
+            player
+                .cities
+                .iter()
+                .filter_map(|&id| state.cities().get(id))
+                .flat_map(|city| {
+                    city.districts
+                        .iter()
+                        .filter_map(|&id| state.districts().get(id).map(|d| d.plot))
+                        .chain(city.wonder_districts.iter().map(|x| x.1))
+                })
+                .any(|center| {
+                    let distance = g.distance(center, plot);
+                    if d.ranged > 0 || d.bombard > 0 {
+                        distance
+                            <= combat::observed_range(state, u, c6_rules::AttackMode::Ranged, actor)
+                    } else {
+                        distance * 256 < 2 * movement::max_movement(state, u.id).q8()
+                    }
+                })
+                .then_some(u.id)
+        })
+        .collect()
 }
 
 pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
@@ -235,6 +261,7 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
             );
         }
     }
+    w.set_free_city_threats(actor, collect_threats(w.state(), actor));
 }
 
 // FreeCities::OnTurnActivate checks each queue before recruiting at the
@@ -305,9 +332,6 @@ pub(crate) fn can_mobilize(s: &GameState, actor: PlayerId, home: CityId, units: 
     p.kind == PlayerKind::FreeCities
         && !raid.cancelled
         && !raid.deployed
-        && s.cities()
-            .get(raid.city)
-            .is_some_and(|c| c.plot == raid.plot)
         && units.len() > raid.members.len()
         && units.starts_with(&raid.members)
         && units.iter().enumerate().all(|(i, &id)| {

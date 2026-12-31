@@ -86,6 +86,7 @@ pub(super) enum Scope<'a> {
     Defense(&'a [UnitId]),
     Assault(&'a [UnitId]),
     Districts,
+    DefendCity(PlotId),
     Patrol(CombatTarget),
 }
 
@@ -99,7 +100,10 @@ pub(super) fn collect(
     tier: &mut Priority,
     scope: Scope<'_>,
 ) {
-    let defense = matches!(scope, Scope::Defense(_) | Scope::Patrol(_));
+    let defense = matches!(
+        scope,
+        Scope::Defense(_) | Scope::Patrol(_) | Scope::DefendCity(_)
+    );
     let units_only = matches!(
         scope,
         Scope::Nearby | Scope::March(_) | Scope::Defense(_) | Scope::Assault(_)
@@ -109,7 +113,7 @@ pub(super) fn collect(
     let objective = assault::objective(order, u, v).filter(|_| !units_only);
     let raid = matches!(order, Some(RaidCity { .. }));
     let full_team = raid || matches!(order, Some(CityAssault(_) | FreeCityAssault { .. }));
-    let patrol = matches!(scope, Scope::Patrol(_));
+    let patrol = matches!(scope, Scope::Patrol(_) | Scope::DefendCity(_));
     let cities_only = !patrol
         && (matches!(scope, Scope::Districts)
             || !units_only
@@ -123,7 +127,8 @@ pub(super) fn collect(
         let origin = attack.origin;
         let target = attack.target;
         let unit = matches!(target, CombatTarget::Unit(_));
-        if matches!(scope, Scope::Patrol(t) if t!=target)
+        if matches!(scope,Scope::DefendCity(home) if unit || v.distance(home,p)>3)
+            || matches!(scope, Scope::Patrol(t) if t!=target)
             || unit && cities_only
             || !patrol
                 && !unit

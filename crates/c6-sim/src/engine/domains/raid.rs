@@ -130,15 +130,9 @@ impl Dispatch<'_> {
                     .get(city)
                     .filter(|c| c.owner == actor)
                     .and_then(|c| c.identity.independent.as_ref()?.retaliation.as_ref())
-                    .is_some_and(|r| {
-                        r.deployed
-                            && !r.cancelled
-                            && r.members
-                                .iter()
-                                .all(|&id| s.units().get(id).is_none_or(|u| u.owner != actor))
-                    })
+                    .is_some_and(|r| r.deployed && !r.cancelled)
                 {
-                    return Err("retaliation still manned".into());
+                    return Err("no deployed retaliation".into());
                 }
                 if let Some(w) = &mut self.world() {
                     w.clear_city_independent_retaliation(city);

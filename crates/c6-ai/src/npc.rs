@@ -180,6 +180,12 @@ impl MinorSeat {
             self.operations.clear();
         } else {
             if view.player().kind == PlayerKind::CityState {
+                self.controllers.patrol = self
+                    .patrols
+                    .iter()
+                    .flatten()
+                    .flat_map(|t| t.members.iter().copied())
+                    .collect();
                 self.standing
                     .review(view, &self.operations, &self.controllers, &self.patrols);
             }
