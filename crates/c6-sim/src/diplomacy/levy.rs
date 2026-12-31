@@ -121,10 +121,12 @@ pub(crate) fn apply(
     // The provider ticks its own counter at Influence::DoTurn. In the usual
     // seat order it receives the first tick later in this same round.
     let duration = world.state().game_speed().adjust(30) as u32;
+    let ticks_today =
+        commander.index() < city_state.index() && !world.state().revived_this_turn(city_state);
     let expires = world
         .state()
         .turn()
-        .saturating_add(duration - u32::from(commander.index() < city_state.index()));
+        .saturating_add(duration - u32::from(ticks_today));
     world.add_levy(Levy {
         counter_active: true,
         commander,

@@ -505,10 +505,10 @@ fn flood_protection_on_the_era_boundary_counts_before_expiration_and_congress() 
     );
 }
 pub(crate) fn record_stats(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
-    crate::combat::history::snapshot(w, actor);
     // Trade activation precedes city production and unit operations.
     // A trader completed or returned this turn misses this refresh.
     economy::trade::refresh_itineraries(w, actor);
+    crate::combat::history::snapshot(w, actor);
     // Stats samples after trade. Opening civic awards already count
     // for Nobel Peace, while city projects enter the next interval.
     if w.state().players().get(actor).unwrap().kind == PlayerKind::Major

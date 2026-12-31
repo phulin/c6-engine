@@ -69,6 +69,19 @@ fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicativ
 }
 
 #[test]
+fn revived_provider_gets_its_first_levy_tick_next_round() {
+    let (mut sim, ()) = setup(|w, _, _| {
+        w.set_alive(C, false);
+        w.revive(C);
+        spawn(w, C, UnitKind::Warrior, 12);
+    });
+    assert!(sim.state().revived_this_turn(C));
+    sim.execute(A, borrow()).unwrap();
+    let levy = diplomacy::levy::contract(sim.state(), A, C).unwrap();
+    assert_eq!(levy.expires, sim.state().turn() + 30);
+}
+
+#[test]
 fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_after_reload() {
     let r = stock_rules();
     let (mut sim, (old, builder)) = setup(|w, _, _| {

@@ -244,6 +244,10 @@ fn finish(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, treaty: bool) {
         )
     });
     w.end_war(a, b, treaty);
+    crate::lifecycle::ownership::reset_occupation(w, a, Some(b));
+    crate::lifecycle::ownership::reset_occupation(w, b, Some(a));
+    w.change_weariness(a, b, -2000);
+    w.change_weariness(b, a, -2000);
     // Removing the last blocker on an existing grant also surveys
     // discoveries made while sight was suspended.
     for (donor, viewer, before) in links {
@@ -257,10 +261,6 @@ fn finish(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, treaty: bool) {
         }
     }
     crate::movement::borders::war_change(w, a, b);
-    for (owner, other) in [(a, b), (b, a)] {
-        w.change_weariness(owner, other, -2000);
-        crate::lifecycle::ownership::reset_occupation(w, owner, Some(other));
-    }
 }
 
 pub(crate) fn declare_with_cause(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
