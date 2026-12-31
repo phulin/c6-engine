@@ -729,8 +729,7 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
                 plan.mode != AttackMode::Melee
                     && (!matches!(plan.target, CombatTarget::Location(_)) || nums.pillaged)
             });
-            experience::change(world, plan.attacker, atk_xp);
-            experience::share(world, plan.attacker, atk_xp, share_with, plan.target_plot);
+            experience::award(world, plan.attacker, atk_xp, share_with, plan.target_plot);
             let defeated = match plan.target {
                 CombatTarget::City(id) => world.state().cities().get(id).is_some_and(|c| c.hp <= 0),
                 CombatTarget::District(id) => {

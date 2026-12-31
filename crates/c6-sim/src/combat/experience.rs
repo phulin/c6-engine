@@ -141,6 +141,17 @@ pub fn forecast_experience(world: crate::World<'_>, plan: AttackPlan) -> u16 {
     crate::progression::experience::credited(s, attacker, xp)
 }
 
+pub(super) fn award(
+    w: &mut WorldMut<'_>,
+    unit: UnitId,
+    xp: u16,
+    opponent: Option<PlayerId>,
+    location: PlotId,
+) {
+    change(w, unit, xp);
+    share(w, unit, xp, opponent, location);
+}
+
 pub(super) fn share(
     w: &mut WorldMut<'_>,
     unit: UnitId,
