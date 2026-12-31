@@ -552,19 +552,19 @@ pub(crate) fn resolve_step(
     captured_civilians
 }
 
-pub(crate) fn move_and_spend(world: &mut WorldMut<'_>, plan: StepPlan) {
+pub(crate) fn finish_advance(world: &mut WorldMut<'_>, plan: StepPlan) {
     enter_plot(world, plan, false);
-    // Combat advances pay MovementCost directly. They do not run the
-    // formation MoveTo operation or acquire a new movement lock.
-    let exhaust = plan.triggers_zoc;
+    // The approach was paid before processing captives. Placement can
+    // exhaust remaining moves in a ZoC without acquiring a movement lock.
     spend_move(
         world,
         StepPlan {
+            cost: MovementPoints::ZERO,
             triggers_zoc: false,
             ..plan
         },
-        true,
-        exhaust,
+        false,
+        plan.triggers_zoc,
     );
 }
 

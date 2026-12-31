@@ -217,7 +217,9 @@ pub(super) fn approach(w: &mut WorldMut<'_>, attacker: UnitId, defender: UnitId)
     let u = s.units().get(attacker).unwrap();
     let to = s.units().get(defender).unwrap().plot;
     let edge = crate::movement::religious_approach(s, u, to).expect("validated religious approach");
-    if s.units().get(defender).unwrap().hp > 0
+    let group = s.escort_group(attacker);
+    let from = u.plot;
+    let blocked = s.units().get(defender).unwrap().hp > 0
         || super::district::target(s, u.owner, to).is_some()
         || w.state()
             .units_at(to)
@@ -226,25 +228,23 @@ pub(super) fn approach(w: &mut WorldMut<'_>, attacker: UnitId, defender: UnitId)
             .any(|other| {
                 let d = r.unit(other.kind);
                 d.is_combat() || d.religious_strength > 0
-            })
-    {
-        // Even when the formation stays put, ChangeMovesRemaining
-        // precedes FinishMoves and consumes every member's recovery.
-        for id in s.escort_group(attacker).members() {
-            super::advance::charge(w, id, edge.cost);
-        }
+            });
+    for id in group.members() {
+        super::advance::charge(w, id, edge.cost);
+    }
+    if blocked {
         return;
     }
     let step = crate::movement::StepPlan {
         unit: attacker,
-        from: u.plot,
+        from,
         to,
         cost: edge.cost,
         parked: false,
         next_embarked: edge.next_embarked,
         triggers_zoc: false,
     };
-    crate::movement::move_and_spend(w, step);
+    crate::movement::finish_advance(w, step);
 }
 
 pub(super) fn victory(

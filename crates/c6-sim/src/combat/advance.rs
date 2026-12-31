@@ -6,117 +6,76 @@ use crate::movement;
 use c6_core::MovementPoints;
 use c6_rules::{AttackMode, Domain};
 
-#[derive(Clone, Copy)]
-pub(super) struct Advance {
-    order: AttackPlan,
-    cost: MovementPoints,
-    legal: bool,
-}
-impl Advance {
-    pub fn new(world: crate::World<'_>, order: AttackPlan) -> Self {
-        // Unit combat needs the pre-combat occupants. District combat
-        // prices the approach after Capture has replaced the site.
-        let (cost, legal) =
-            if order.mode == AttackMode::Melee && matches!(order.target, CombatTarget::Unit(_)) {
-                movement::combat_edge(world, order.attacker, order.target_plot)
-            } else {
-                (MovementPoints::ZERO, false)
-            };
-        // GenerateMeleeUnitVsUnitCombatResults counts all combat units
-        // before damage, across layers and owners. A second defender
-        // (even a stationed plane) prevents both occupation and capture.
-        let legal = legal
-            && match order.target {
-                CombatTarget::Unit(defender) => !world
-                    .state
-                    .units_at(order.target_plot)
-                    .filter(|&id| id != defender)
-                    .filter_map(|id| world.state.units().get(id))
-                    .any(|u| u.hp > 0 && world.rules().unit(u.kind).is_combat()),
-                _ => true,
-            };
-        Self { order, cost, legal }
+pub(super) fn resolve(w: &mut WorldMut<'_>, order: AttackPlan, victory: bool, combat_prize: bool) {
+    let r = w.rules();
+    let AttackPlan {
+        attacker,
+        target_plot: to,
+        target,
+        mode,
+        ..
+    } = order;
+    if mode != AttackMode::Melee {
+        return;
     }
-    pub fn resolve(self, w: &mut WorldMut<'_>, victory: bool, combat_prize: bool) {
-        let r = w.rules();
-        let AttackPlan {
-            attacker,
-            target_plot: to,
-            target,
-            mode,
-            ..
-        } = self.order;
-        if mode != AttackMode::Melee {
-            return;
+    let Some(u) = w.state().units().get(attacker) else {
+        return;
+    };
+    let owner = u.owner;
+    let (cost, legal) = movement::combat_edge(w.as_world(), attacker, to);
+    let group = w.state().escort_group(attacker);
+    let defending = w
+        .state()
+        .units_at(to)
+        .filter_map(|id| w.state().units().get(id))
+        .any(|v| {
+            let d = r.unit(v.kind);
+            v.plot == to
+                && w.state().is_at_war(owner, v.owner)
+                && d.domain != Domain::Air
+                && d.on_primary_layer()
+                && (if matches!(target, CombatTarget::Unit(_)) {
+                    d.is_combat()
+                } else {
+                    // District capture already removes its owner's garrison.
+                    // A remaining visible enemy, even a foreign support
+                    // unit, prevents the victorious formation entering.
+                    crate::visibility::sees_unit(
+                        w.state(),
+                        w.state().players().get(owner).unwrap(),
+                        v,
+                    )
+                })
+        });
+    let advance = victory
+        && (legal || combat_prize)
+        && !defending
+        && super::district::target(w.state(), owner, to).is_none();
+    for id in group.members() {
+        if id == attacker || advance || !matches!(target, CombatTarget::Unit(_)) {
+            charge(w, id, cost);
         }
-        let Some(u) = w.state().units().get(attacker) else {
-            return;
+    }
+    if advance && matches!(target, CombatTarget::Unit(_)) {
+        movement::capture::clear(w, attacker, to);
+    }
+    // A combat prize occupies the hex after the other occupants
+    // have been resolved. The attempt still charges the approach.
+    if advance && !combat_prize {
+        let u = w.state().units().get(attacker).unwrap();
+        let zoc = movement::is_in_enemy_zoc(w.as_world(), attacker, to, false);
+        let plan = movement::StepPlan {
+            unit: attacker,
+            from: u.plot,
+            to,
+            cost,
+            parked: false,
+            next_embarked: false,
+            triggers_zoc: zoc,
         };
-        let owner = u.owner;
-        // A transferred center can have a better road than the old city.
-        // A non-major's raze can instead expose hills or a river crossing.
-        let (cost, legal) = if matches!(target, CombatTarget::Unit(_)) {
-            (self.cost, self.legal)
-        } else {
-            movement::combat_edge(w.as_world(), attacker, to)
-        };
-        let group = w.state().escort_group(attacker);
-        let defending = w
-            .state()
-            .units_at(to)
-            .filter_map(|id| w.state().units().get(id))
-            .any(|v| {
-                let d = r.unit(v.kind);
-                v.plot == to
-                    && w.state().is_at_war(owner, v.owner)
-                    && d.domain != Domain::Air
-                    && d.on_primary_layer()
-                    && (if matches!(target, CombatTarget::Unit(_)) {
-                        d.is_combat()
-                    } else {
-                        // District capture already removes its owner's garrison.
-                        // A remaining visible enemy, even a foreign support
-                        // unit, prevents the victorious formation entering.
-                        crate::visibility::sees_unit(
-                            w.state(),
-                            w.state().players().get(owner).unwrap(),
-                            v,
-                        )
-                    })
-            });
-        let advance = victory
-            && legal
-            && !defending
-            && super::district::target(w.state(), owner, to).is_none();
-        if advance && matches!(target, CombatTarget::Unit(_)) {
-            movement::capture::clear(w, attacker, to);
-        }
-        // A combat prize occupies the hex after the other occupants
-        // have been resolved. The attempt still charges the approach.
-        if advance && !combat_prize {
-            let u = w.state().units().get(attacker).unwrap();
-            let zoc = movement::is_in_enemy_zoc(w.as_world(), attacker, to, false);
-            let plan = movement::StepPlan {
-                unit: attacker,
-                from: u.plot,
-                to,
-                cost,
-                parked: false,
-                next_embarked: false,
-                triggers_zoc: zoc,
-            };
-            movement::move_and_spend(w, plan);
-            crate::world::barbarians::enter_camp(w, to, attacker);
-            movement::villages::enter(w, to, attacker);
-            return;
-        }
-        for id in group.members() {
-            // A captured combat prize stops placement only after the
-            // formation has paid for its approach.
-            if id == attacker || advance || !matches!(target, CombatTarget::Unit(_)) {
-                charge(w, id, cost);
-            }
-        }
+        movement::finish_advance(w, plan);
+        crate::world::barbarians::enter_camp(w, to, attacker);
+        movement::villages::enter(w, to, attacker);
     }
 }
 

@@ -560,11 +560,7 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
     };
     let mut advance_won = false;
     let mut combat_prize = false;
-    let advance = advance::Advance::new(world.as_world(), plan);
-    // XP and ordinary melee advance use the original strike. A fatal
-    // blocked-retreat reroll is only lethal for post-combat effects.
-    let primary_hit = nums.defender_damage;
-    let retreat = retreat::prepare(world, plan, &mut nums);
+    let mut spent = false;
     let mut defender_killed = false;
     let mut attacker_killed = false;
     let mut city_captured = None;
@@ -582,19 +578,12 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
             if let Some(defender) = world.state().units().get(def_id) {
                 world.observe_armies(defender.owner, &[plan.attacker], false);
             }
-            let s = world.state();
-            let attacker = s.units().get(plan.attacker).unwrap();
-            let defender = s.units().get(def_id).unwrap();
-            let defeated = primary_hit >= i32::from(defender.hp);
-            if !defeated && nums.defender_damage >= i32::from(defender.hp) {
-                // Blocked retreat can turn a surviving hit into a capture.
-                nums.capture = capture::preview(s, attacker, defender);
-            }
             let def_remaining_hp = world.damage_unit(def_id, nums.defender_damage as i16);
             // Clear the source defense before any winning advance applies
             // the destination improvement's fortification.
             world.set_unit_fortified_turns(plan.attacker, 0);
             let atk_remaining_hp = world.damage_unit(plan.attacker, nums.attacker_damage as i16);
+            let defeated = def_remaining_hp <= 0;
             experience::change(world, def_id, def_xp);
             experience::change(world, plan.attacker, atk_xp);
             experience::share(
@@ -606,6 +595,24 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
             );
             experience::share(world, plan.attacker, atk_xp, opponent, plan.target_plot);
 
+            // A forced retreat happens after the primary exchange and
+            // movement charge. Its damage cannot trigger a capture roll.
+            let def_remaining_hp = if !defeated
+                && atk_remaining_hp > 0
+                && plan.mode == AttackMode::Melee
+                && rules
+                    .unit(world.unit(plan.attacker).kind)
+                    .flags
+                    .force_retreat
+            {
+                advance::resolve(world, plan, false, false);
+                spend_attack(world, plan.attacker);
+                spent = true;
+                retreat::resolve(world, plan, def_id, &mut nums);
+                world.unit(def_id).hp
+            } else {
+                def_remaining_hp
+            };
             if atk_remaining_hp <= 0 {
                 history::loss(world, plan.attacker, opponent.unwrap());
             } else if def_remaining_hp <= 0 {
@@ -680,7 +687,15 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
                     plan.attacker,
                 );
             }
-            advance_won = defeated;
+            // Another combatant, even on the air layer, prevents entry.
+            advance_won = defeated
+                && plan.mode == AttackMode::Melee
+                && !world
+                    .state()
+                    .units_at(plan.target_plot)
+                    .filter(|&id| id != def_id)
+                    .filter_map(|id| world.state().units().get(id))
+                    .any(|u| u.hp > 0 && rules.unit(u.kind).is_combat());
             if def_remaining_hp <= 0 {
                 crate::progression::ages::quests::kill(
                     world,
@@ -808,16 +823,13 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
         }
     }
 
-    advance.resolve(world, advance_won, combat_prize);
-    if !attacker_killed {
+    if !attacker_killed && !spent {
+        advance::resolve(world, plan, advance_won, combat_prize);
         spend_attack(world, plan.attacker);
         // ResolveAirUnitVsUnitCombat finishes movement even with a
         // spare attack. District and location missions use normal spending.
         if plan.priority || is_air && matches!(plan.target, CombatTarget::Unit(_)) {
             world.set_unit_movement(plan.attacker, MovementPoints::ZERO);
-        }
-        if let Some((defender, to)) = retreat {
-            retreat::resolve(world, plan, defender, to);
         }
     }
     if let Some(victory) = victory {
