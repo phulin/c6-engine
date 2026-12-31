@@ -3,7 +3,7 @@ use crate::npc::{development::Research, value};
 use c6_core::ResourceKind;
 
 pub(super) struct Task {
-    pub(super) start: i32,
+    unlocked: bool,
     pub(super) plot: PlotId,
     pub(super) kind: ImprovementKind,
     pub(super) action: Option<BuilderAction>,
@@ -15,7 +15,6 @@ struct Budget<'a> {
     cities: Vec<c6_view::ProductionForecast<'a>>,
     discount: i32,
     turns: i32,
-    charge: i32,
     housing: value::Housing,
     full_housing: i32,
 }
@@ -129,7 +128,6 @@ impl<'a> Budget<'a> {
             cities,
             discount,
             turns,
-            charge: v.builder_charge_cost() * 256,
             housing,
             full_housing: housing.value(1, discount, turns),
         })
@@ -170,7 +168,11 @@ impl<'a> Budget<'a> {
         };
         let action = clear.first().copied().or(action);
         if !repair {
-            value -= value::fixed(self.charge, self.discount, start);
+            value -= value::fixed(
+                v.builder_charge_cost(v.worker_type(kind)?) * 256,
+                self.discount,
+                start,
+            );
             for &a in &clear {
                 value += value::harvest(v, plot, a, self.discount, start, self.turns)?;
                 if a == BuilderAction::RemoveImprovement {
@@ -204,7 +206,8 @@ impl<'a> Budget<'a> {
             value += resource(v, m.resource, start, add, self.cities.iter().copied());
         }
         Some(Task {
-            start,
+            unlocked: d.prereq_tech.is_none_or(|t| v.player().has_tech(t))
+                && d.prereq_civic.is_none_or(|c| v.player().has_civic(c)),
             plot,
             kind,
             action,
@@ -231,15 +234,6 @@ impl<'a> Budget<'a> {
     }
 }
 
-pub(super) fn best_outside(
-    v: &PlayerView<'_>,
-    plot: PlotId,
-    legal: &[ImprovementKind],
-) -> Option<ImprovementKind> {
-    let candidates = v.worker_improvements_at(plot);
-    candidates.first().copied().filter(|k| legal.contains(k))
-}
-
 /// AnalyzeTerrain chooses a type before GetBestLocationFor selects the
 /// actual work site. An unlocked winner excludes all later locked types.
 pub(super) fn plan(v: &PlayerView<'_>, city: CityId, exclude: Option<PlotId>) -> Option<Task> {
@@ -255,10 +249,11 @@ pub(super) fn plan(v: &PlayerView<'_>, city: CityId, exclude: Option<PlotId>) ->
             .iter()
             .filter(|j| j.value >= 0)
             .max_by_key(|j| (j.value, std::cmp::Reverse(j.kind.index())))
-            && best
-                .is_none_or(|(_, start, value)| start != 0 || job.start == 0 && job.value > value)
+            && best.is_none_or(|(_, unlocked, value): (_, bool, _)| {
+                !unlocked || job.unlocked && job.value > value
+            })
         {
-            best = Some((job.kind, job.start, job.value));
+            best = Some((job.kind, job.unlocked, job.value));
         }
         jobs.extend(sites)
     }

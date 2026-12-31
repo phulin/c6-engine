@@ -32,9 +32,7 @@ pub(super) fn destination(
     let (best, fallback) = choices.choices();
     if best.is_none()
         && pass.pass == 0
-        && let Some(stop) = q
-            .barbarian_scout_regional_stop(u.id)
-            .filter(|p| !pass.forbidden.contains(p))
+        && let Some(stop) = q.barbarian_scout_regional_stop(u.id, &pass.forbidden)
     {
         return Some(stop);
     }

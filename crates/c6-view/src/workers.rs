@@ -36,6 +36,28 @@ impl PlayerView<'_> {
         self.worker_sites(p, None, false)
     }
 
+    // Homeland's fallback tests placement only, in definition order.
+    pub fn first_improvement_site(&self, plot: PlotId) -> Option<ImprovementKind> {
+        if !self.visible_site(plot) {
+            return None;
+        }
+        self.rules()
+            .improvements
+            .iter()
+            .find(|d| {
+                economy::projected_improvement_site(
+                    self.sim.state(),
+                    self.actor,
+                    plot,
+                    d.kind,
+                    &[],
+                    true,
+                )
+                .is_ok()
+            })
+            .map(|d| d.kind)
+    }
+
     /// Forecasts allow a future unlock, never an unowned or unseen tile.
     pub fn worker_prospects(
         &self,
@@ -316,15 +338,13 @@ impl PlayerView<'_> {
         Some(d.yields + economy::improvement_adjacency(self.sim.state(), p, d))
     }
 
-    pub fn builder_charge_cost(&self) -> i32 {
-        let extra =
-            economy::trained_builder_bonus(&Evaluation::for_player(self.sim.state(), self.actor));
-        economy::production_cost_hundredths(
-            self.sim.state(),
-            self.actor,
-            ProductionItem::Unit(UnitKind::Builder),
-        ) / 100
-            / (i32::from(self.rules().unit(UnitKind::Builder).charges) + extra).max(1)
+    pub fn builder_charge_cost(&self, kind: UnitKind) -> i32 {
+        let extra = if kind == UnitKind::Builder {
+            economy::trained_builder_bonus(&Evaluation::for_player(self.sim.state(), self.actor))
+        } else {
+            0
+        };
+        economy::current_unit_cost(self.sim.state(), self.actor, kind) / (3 + extra).max(1)
     }
 
     pub fn city_housing(&self, city: CityId) -> Option<i32> {

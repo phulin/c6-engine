@@ -132,25 +132,37 @@ impl MinorSeat {
             let region = v.npc_region(goal);
             let different = |p| region != 0 && v.npc_region(p) != 0 && region != v.npc_region(p);
             let station = if linked && q.observed_stop(guard, goal).is_none() {
-                q.reach(guard, 2)
+                q.planning_reach(guard)
                     .iter()
-                    .find(|a| a.can_stop && !different(a.plot) && v.distance(a.plot, goal) == 1)
+                    .find(|a| a.turn < 2 && a.can_stop && v.distance(a.plot, goal) == 1)
+                    .filter(|a| !different(a.plot))
                     .map(|a| a.plot)
                     .or_else(|| {
                         v.ring(goal, 1)
                             .filter(|&p| q.observed_stop(guard, p).is_some())
-                            .min_by_key(|&p| (different(p), v.distance(g.plot, p)))
+                            .min_by_key(|&p| {
+                                (
+                                    region != 0 && v.npc_region(p) != region,
+                                    v.distance(g.plot, p),
+                                )
+                            })
                     })
                     .unwrap_or(goal)
             } else {
                 goal
             };
             let levels = danger.get(q);
-            let guard_strength = [AttackMode::Melee, AttackMode::Ranged]
+            let guard_strength: i32 = [g, c]
                 .into_iter()
-                .filter_map(|mode| v.observed_weapon(guard, mode))
-                .max()
-                .unwrap_or(0);
+                .map(|u| {
+                    let weapon = [AttackMode::Melee, AttackMode::Ranged]
+                        .into_iter()
+                        .filter_map(|mode| v.observed_weapon(u.id, mode))
+                        .max()
+                        .unwrap_or(0);
+                    weapon - (100 - i32::from(u.hp)) / 10
+                })
+                .sum();
             let policy = if !linked && mover.id == charge
                 || linked && guard_strength < resistance(v, goal)
             {

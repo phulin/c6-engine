@@ -104,12 +104,18 @@ impl MinorSeat {
             if !exposed(v, u, power[u.plot.index()]) {
                 continue;
             }
-            if !barbarian {
-                self.development.release_worker(unit);
-            }
-            let to = workers::safest_plot(v, u, self.activation.stops(unit), power, &used);
+            let protected = !barbarian && self.development.protects(unit);
+            let to = workers::safest_plot(
+                v,
+                u,
+                self.activation.stops(unit),
+                power,
+                if protected { &[] } else { &used },
+            );
             if let Some(p) = to {
-                used.push(p);
+                if !protected {
+                    used.push(p);
+                }
             } else if !barbarian {
                 continue;
             }

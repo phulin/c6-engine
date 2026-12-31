@@ -85,13 +85,17 @@ impl<'a> SpatialQueries<'a> {
     }
 
     /// Fixed regional search for a barbarian scout's first exploration pass.
-    pub fn barbarian_scout_regional_stop(&mut self, unit: UnitId) -> Option<PlotId> {
+    pub fn barbarian_scout_regional_stop(
+        &mut self,
+        unit: UnitId,
+        forbidden: &[PlotId],
+    ) -> Option<PlotId> {
         let u = self.own(unit)?;
         if !self.can_explore_with_scout(unit) && !self.can_patrol(unit) {
             return None;
         }
         let member = Member::resolve(self.state, u).ok()?;
-        let goal = exploration::regional_goal(self, self.state, u, &member, None)?;
+        let goal = exploration::regional_goal(self, self.state, u, &member, None, forbidden)?;
         self.ordered(unit, goal, MovementPolicy::explore(false, false))?;
         Some(goal)
     }

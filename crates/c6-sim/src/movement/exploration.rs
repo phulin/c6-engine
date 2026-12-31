@@ -135,7 +135,7 @@ pub(crate) fn destination(
     if best.is_some() || !forbidden.is_empty() {
         return best;
     }
-    regional_goal(&mut q, state, u, &m, current_area).or(fallback)
+    regional_goal(&mut q, state, u, &m, current_area, forbidden).or(fallback)
 }
 
 pub(super) fn regional_goal(
@@ -144,6 +144,7 @@ pub(super) fn regional_goal(
     u: &Unit,
     m: &Member,
     mut current_area: Option<BitSet>,
+    forbidden: &[PlotId],
 ) -> Option<PlotId> {
     let b = state.board();
     let player = state.players().get(u.owner)?;
@@ -189,6 +190,7 @@ pub(super) fn regional_goal(
             distance = dist;
         }
         if let Some(goal) = closest
+            && !forbidden.contains(&goal)
             && q.test_goal(u.id, goal)
         {
             return Some(goal);

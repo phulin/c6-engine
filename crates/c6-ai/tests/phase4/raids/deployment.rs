@@ -214,7 +214,7 @@ fn distant_scout_prefers_the_lower_plot_index_at_equal_hex_distance() {
     );
     let view = PlayerView::from_simulator(&sim, C).unwrap();
     let mut q = view.spatial_queries(Default::default());
-    assert_eq!(q.barbarian_scout_regional_stop(scout), Some(plot(4)));
+    assert_eq!(q.barbarian_scout_regional_stop(scout, &[]), Some(plot(4)));
     assert_eq!(
         q.take_path_to(scout, plot(4)).unwrap().last().unwrap().plot,
         plot(4)

@@ -202,7 +202,11 @@ pub(crate) fn harvest(
     }
     Some(
         fixed(normalize(credit), discount, start)
-            - fixed(v.builder_charge_cost() * ONE, discount, start)
+            - fixed(
+                v.builder_charge_cost(c6_core::UnitKind::Builder) * ONE,
+                discount,
+                start,
+            )
             - (income(lost, discount, end) - income(lost, discount, start)),
     )
 }

@@ -642,7 +642,7 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
     // The reservation includes the unrevealed goal, but only traverse
     // the first movement budget before restoring the next activation.
     let mut q = view.spatial_queries(Default::default());
-    let goal = q.barbarian_scout_regional_stop(scout).unwrap();
+    let goal = q.barbarian_scout_regional_stop(scout, &[]).unwrap();
     assert_eq!(goal, PlotId::new(66));
     let next = q
         .take_path_to(scout, goal)

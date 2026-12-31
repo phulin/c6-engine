@@ -142,7 +142,9 @@ pub(in crate::npc) struct Contract {
     action: Option<BuilderAction>,
     finished: Option<u32>,
     value: i32,
-    since: u32,
+    research_wait: u8,
+    clear_wait: u8,
+    build_wait: u8,
 }
 
 impl Contract {
@@ -157,7 +159,7 @@ impl Contract {
         self.builder = Some(id);
     }
 
-    fn new(v: &PlayerView<'_>, city: CityId, job: &Task) -> Self {
+    fn new(city: CityId, job: &Task) -> Self {
         Self {
             city,
             builder: None,
@@ -167,7 +169,9 @@ impl Contract {
             action: job.action,
             finished: None,
             value: job.value,
-            since: v.turn(),
+            research_wait: 0,
+            clear_wait: 0,
+            build_wait: 0,
         }
     }
     // CheckPlot chooses the first empty owned neighbor, falling back
@@ -341,28 +345,46 @@ impl Contracts {
                 .filter(|&t| !p.has_tech(t))
                 .or_else(|| c.clearance_tech(v));
             let waiting = tech.is_some() || d.prereq_civic.is_some_and(|k| !p.has_civic(k));
-            let working = if waiting {
-                tech.is_some() && tech == p.current_tech
+            if waiting {
+                if tech.is_some() && tech == p.current_tech
                     || d.prereq_civic.is_some() && d.prereq_civic == p.current_civic
+                {
+                    c.research_wait = 0;
+                } else if c.research_wait >= 10 {
+                    return false;
+                } else {
+                    c.research_wait += 1;
+                }
+                if c.action.is_none() {
+                    return true;
+                }
             } else {
-                c.builder.is_some_and(|u| v.own_unit(u).is_some())
-                    || v.owned_cities().any(|(id, city)| {
-                        Some(id) == origin
-                            && city
-                                .active_order()
-                                .is_some_and(|o| o.item.unit() == v.worker_type(c.kind))
-                    })
-            };
-            if working {
-                c.since = v.turn()
+                c.research_wait = 0;
             }
-            v.turn().saturating_sub(c.since) < if waiting { 10 } else { 8 }
+            let clock = if matches!(c.action, None | Some(BuilderAction::RepairImprovement)) {
+                &mut c.build_wait
+            } else {
+                &mut c.clear_wait
+            };
+            if c.builder.is_some_and(|u| v.own_unit(u).is_some())
+                || origin
+                    .and_then(|id| v.own_city(id))
+                    .and_then(|city| city.active_order())
+                    .is_some_and(|o| o.item.unit() == v.worker_type(c.kind))
+            {
+                *clock = 0;
+            } else if *clock >= 8 {
+                return false;
+            } else {
+                *clock += 1;
+            }
+            true
         });
         if can_start
             && !self.workers.iter().any(|c| c.city == city)
             && let Some(job) = forecast::plan(v, city, district)
         {
-            self.workers.push(Contract::new(v, city, &job));
+            self.workers.push(Contract::new(city, &job));
         }
     }
 
@@ -393,9 +415,8 @@ impl Contracts {
         Some((builder, score))
     }
 
-    pub(super) fn release_worker(&mut self, unit: UnitId) {
-        self.workers
-            .retain(|contract| contract.builder != Some(unit));
+    pub(super) fn protects(&self, unit: UnitId) -> bool {
+        self.workers.iter().any(|c| c.builder == Some(unit))
     }
 
     pub(super) fn choose_worker(
@@ -430,6 +451,7 @@ impl Contracts {
         builders: &[&Unit],
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
+        let mut influence = None;
         for city in v.player().cities_in_slot_order() {
             let Some(index) = self.workers.iter().position(|c| c.city == city) else {
                 continue;
@@ -444,31 +466,23 @@ impl Contracts {
             let Some(kind) = v.worker_type(contract.kind) else {
                 continue;
             };
-            let builders = builders
-                .iter()
-                .copied()
-                .filter(|u| u.kind == kind)
-                .collect::<Vec<_>>();
             let bound = contract
                 .builder
                 .and_then(|id| v.own_unit(id))
                 .filter(|u| u.kind == kind && u.charges > 0);
-            let policy = c6_sim::movement::search::MovementPolicy::KNOWN_SAFE;
-            // Use the first controlled worker able to build this turn.
-            let onsite = builders.iter().copied().find(|u| {
-                (bound.is_some_and(|b| b.id == u.id)
-                    || !self.workers.iter().any(|c| c.builder == Some(u.id)))
-                    && (u.plot == destination
-                        || q.ordered(u.id, destination, policy).is_some_and(|path| {
-                            path.last()
-                                .is_some_and(|a| a.turn == 0 && !a.remaining.is_zero())
-                        }))
-            });
-            let Some(u) = onsite.or(bound).or_else(|| {
+            if bound.is_none()
+                && !v.owned_cities().any(|(id, _)| {
+                    v.production_cost(id, c6_sim::state::ProductionItem::Unit(kind))
+                        .is_some()
+                })
+            {
+                continue;
+            }
+            let Some(u) = bound.or_else(|| {
                 builders
                     .iter()
                     .copied()
-                    .filter(|u| !self.workers.iter().any(|c| c.builder == Some(u.id)))
+                    .filter(|u| u.kind == kind && !self.protects(u.id))
                     .min_by_key(|u| v.distance(u.plot, destination))
             }) else {
                 continue;
@@ -497,6 +511,15 @@ impl Contracts {
                 contract.action = None;
                 order
             } else {
+                let levels = influence.get_or_insert_with(|| q.observed_influence());
+                if bound.is_none()
+                    && levels[destination.index()] != 0
+                    && !q.planner_can_reach(u.id, destination, 1, 0, false)
+                {
+                    contract.builder = None;
+                    continue;
+                }
+                let policy = c6_sim::movement::search::MovementPolicy::KNOWN.avoiding(levels);
                 let Some(path) = q.ordered(u.id, destination, policy) else {
                     // A failed route ends recruitment. A reachable route
                     // without a safe stop this turn keeps the controller.
@@ -562,8 +585,10 @@ impl Contracts {
             };
             activation.done.push(unit);
             if u.plot == plot {
-                if let Some(improvement) =
-                    forecast::best_outside(v, plot, &v.legal_improvements(unit))
+                // A rejected request consumes this Homeland visit. Never
+                // substitute a later definition that the worker can build.
+                if let Some(improvement) = v.first_improvement_site(plot)
+                    && v.legal_improvements(unit).contains(&improvement)
                 {
                     return Some(Command::Unit(UnitOrder::ImproveTile {
                         builder: unit,

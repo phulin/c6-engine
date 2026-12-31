@@ -264,8 +264,8 @@ mod tests {
             let sim = restore(state);
             let v = PlayerView::from_simulator(&sim, BARB).unwrap();
             let mut q = v.spatial_queries(Default::default());
-            assert_eq!(q.barbarian_scout_regional_stop(guard), None);
-            let stop = q.barbarian_scout_regional_stop(scout).unwrap();
+            assert_eq!(q.barbarian_scout_regional_stop(guard, &[]), None);
+            let stop = q.barbarian_scout_regional_stop(scout, &[]).unwrap();
             let goal = if current_region { plot(21) } else { plot(11) };
             assert_eq!(stop, goal);
             assert!(!v.is_discovered(stop));
@@ -273,7 +273,7 @@ mod tests {
             assert_eq!(
                 major
                     .spatial_queries(Default::default())
-                    .barbarian_scout_regional_stop(scout),
+                    .barbarian_scout_regional_stop(scout, &[]),
                 None
             );
         }
@@ -295,7 +295,7 @@ mod tests {
         let v = PlayerView::from_simulator(&sim, BARB).unwrap();
         let mut q = v.spatial_queries(Default::default());
         assert!(!v.is_discovered(plot(6)));
-        assert_eq!(q.barbarian_scout_regional_stop(scout), Some(plot(6)));
+        assert_eq!(q.barbarian_scout_regional_stop(scout, &[]), Some(plot(6)));
         assert_eq!(
             q.take_path_to(scout, plot(6)).unwrap().last().unwrap().plot,
             plot(6)
