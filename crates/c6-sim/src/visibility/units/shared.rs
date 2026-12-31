@@ -15,49 +15,22 @@ impl Source {
     }
 }
 
-impl Change {
-    pub(super) fn visit(
-        &self,
-        src: Source,
-        adding: bool,
-        r: &CompiledRules,
-        b: &Board,
-        districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
-        mut add: impl FnMut(usize, bool),
-    ) {
-        // Destruction withdraws the inner ring only. The distant
-        // contribution becomes explicit retained detection.
-        let destroyed =
-            self.id.is_some() && self.after.is_none() && r.unit(src.kind).flags.detects_concealed;
-        let mut add = |i, d| {
-            add(
-                i,
-                d && (!destroyed || b.geometry().distance(src.plot, PlotId::from_index(i)) <= 1),
-            )
-        };
-        if let Some(shared) = self.projection.recorded(adding) {
-            for &(i, d) in shared {
-                add(i, d);
-            }
-        } else {
-            src.visit(r, b, districts, add);
-        }
-    }
-}
-
-pub(super) fn footprint(r: &CompiledRules, s: &GameState, donor: PlayerId) -> Box<[(usize, bool)]> {
+pub(super) fn footprint(w: &WorldMut, player: &Player) -> Vec<(PlotId, bool)> {
+    let s = w.state();
     let mut counts = vec![SightCount::default(); s.board().plot_count()];
-    let mut add = |i: usize, d: bool| {
-        counts[i].visible += 1;
-        counts[i].detected += u32::from(d);
-    };
-    geometry::direct(r, s, donor, &mut add);
-    add_rings(s, s.players().get(donor).unwrap(), |i, d, _, _, _| {
-        add(i, d)
-    });
+    add_sources(
+        w.rules(),
+        s,
+        player,
+        &w.runtime().unit_sight,
+        |i, d, _, _, _| {
+            counts[i].visible += 1;
+            counts[i].detected += u32::from(d);
+        },
+    );
     counts
         .into_iter()
         .enumerate()
-        .flat_map(|(i, c)| (0..c.visible).map(move |n| (i, n < c.detected)))
+        .flat_map(|(i, c)| (0..c.visible).map(move |n| (PlotId::from_index(i), n < c.detected)))
         .collect()
 }

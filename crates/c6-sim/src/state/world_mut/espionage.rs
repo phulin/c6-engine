@@ -213,19 +213,27 @@ impl WorldMut<'_> {
         records.retain(|&name| name != Some(citizen));
     }
 
-    pub fn retain_detection(&mut self, contributions: &[(PlayerId, PlotId)]) {
-        for &(owner, plot) in contributions {
-            let counts = &mut self
-                .state
-                .players
-                .get_mut(owner)
-                .unwrap()
-                .retained_detection;
-            match counts.binary_search_by_key(&plot.index(), |entry| entry.0.index()) {
-                Ok(i) => counts[i].1 += 1,
-                Err(i) => counts.insert(i, (plot, 1)),
-            }
+    pub(crate) fn retain_detection(&mut self, owner: PlayerId, plot: PlotId) {
+        let counts = &mut self
+            .state
+            .players
+            .get_mut(owner)
+            .unwrap()
+            .retained_detection;
+        match counts.binary_search_by_key(&plot, |entry| entry.0) {
+            Ok(i) => counts[i].1 += 1,
+            Err(i) => counts.insert(i, (plot, 1)),
         }
+    }
+
+    pub(crate) fn forget_placed_sight(
+        &mut self,
+        owner: PlayerId,
+        member: crate::state::UnitInstance,
+    ) {
+        self.state
+            .placed_sight
+            .retain(|p| p.owner != owner || p.member != member);
     }
 
     pub fn replace_placed_sight(&mut self, records: Vec<crate::state::reports::PlacedSight>) {

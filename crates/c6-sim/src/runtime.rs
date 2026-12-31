@@ -16,6 +16,7 @@ pub struct SearchScratch {
     pub(crate) opening: Vec<(c6_core::CityId, crate::economy::OpeningYields)>,
     pub(crate) introductions: crate::visibility::contacts::Batch,
     pub(crate) spotted: Vec<UnitId>,
+    pub(crate) sight_plots: Vec<(PlotId, bool)>,
 
     pub(crate) route: RouteBuffers,
     pub sight_buf: BitSet,
@@ -64,8 +65,8 @@ pub struct SimRuntime {
     pub(crate) map: OnceLock<Arc<LiveMap>>,
     pub(crate) nav: crate::movement::navigation::Navigation,
     plot_count: usize,
-    /// Last sight source for each unit, used to remove its old contribution.
-    pub(crate) unit_sight: Vec<Option<crate::visibility::units::Source>>,
+    /// Ordered contributions installed at each unit’s last placement.
+    pub(crate) unit_sight: Vec<Option<crate::visibility::units::Footprint>>,
     /// A hand-edited scenario may carry fog from an earlier position.
     /// Its first sight change rebuilds that observer from the new state.
     pub(crate) cold: BitMask64,

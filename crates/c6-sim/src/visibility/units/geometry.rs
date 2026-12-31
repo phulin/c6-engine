@@ -26,27 +26,6 @@ pub(crate) fn district_at(
         _ => districts.get(b.district(plot)?).map(Into::into),
     }
 }
-type Footprint = Box<[(usize, bool)]>;
-#[derive(Clone, Debug, Default)]
-pub(super) enum Projection {
-    #[default]
-    Live,
-    Shared {
-        plots: Footprint,
-        retained: Vec<(PlotId, u32)>,
-        blocker: bool,
-    },
-    Historical(Footprint),
-}
-impl Projection {
-    pub(super) fn recorded(&self, adding: bool) -> Option<&[(usize, bool)]> {
-        match self {
-            Self::Historical(plots) if !adding => Some(plots),
-            Self::Shared { plots, .. } => Some(plots),
-            _ => None,
-        }
-    }
-}
 fn stored(s: &GameState, key: UnitInstance, src: Source) -> Option<&PlacedSight> {
     s.placed_sight().iter().find(|p| {
         p.owner == src.owner
@@ -56,24 +35,6 @@ fn stored(s: &GameState, key: UnitInstance, src: Source) -> Option<&PlacedSight>
             && p.range == src.range
             && p.through == src.through
     })
-}
-pub(super) fn take(w: &mut WorldMut, key: UnitInstance, before: Option<Source>) -> Projection {
-    let Some(src) = before else {
-        return Projection::Live;
-    };
-    let Some(p) = stored(w.state(), key, src) else {
-        return Projection::Live;
-    };
-    let plots = p.plots.iter().map(|&(p, d)| (p.index(), d)).collect();
-    let records = w
-        .state()
-        .placed_sight()
-        .iter()
-        .filter(|r| r.member != key || r.owner != src.owner)
-        .cloned()
-        .collect();
-    w.replace_placed_sight(records);
-    Projection::Historical(plots)
 }
 pub(crate) fn visit(
     r: &CompiledRules,
@@ -90,26 +51,47 @@ pub(crate) fn visit(
         src.visit(r, s.board(), s.districts(), add);
     }
 }
-pub(crate) fn direct(
+pub(in crate::visibility) fn restore(
     r: &CompiledRules,
     s: &GameState,
-    donor: PlayerId,
-    mut add: impl FnMut(usize, bool),
+    key: UnitInstance,
+    source: Source,
+    mut plots: Vec<(PlotId, bool)>,
+) -> Footprint {
+    plots.clear();
+    visit(r, s, key, source, |i, d| {
+        plots.push((PlotId::from_index(i), d))
+    });
+    Footprint { source, plots }
+}
+
+pub(in crate::visibility) fn rebuild_units(
+    r: &CompiledRules,
+    s: &GameState,
+    index: &mut Vec<Option<Footprint>>,
+    players: BitMask64,
 ) {
-    let player = s.players().get(donor).unwrap();
-    for &id in &player.units {
-        if let Some(u) = s.units().get(id).filter(|u| u.plot.is_some()) {
-            visit(
-                r,
-                s,
-                UnitInstance::Unit(id),
-                Source::resolve(r, s, u),
-                &mut add,
-            );
+    index.resize(s.units().slot_count(), None);
+    for i in players.iter_ones() {
+        let Some(p) = s.players().get(PlayerId::from_index(i)) else {
+            continue;
+        };
+        for &id in &p.units {
+            let slot = &mut index[id.index()];
+            let plots = slot.take().map(|f| f.plots).unwrap_or_default();
+            if let Some(unit) = s.units().get(id).filter(|u| u.plot.is_some()) {
+                *slot = Some(restore(
+                    r,
+                    s,
+                    UnitInstance::Unit(id),
+                    Source::resolve(r, s, unit),
+                    plots,
+                ));
+            }
         }
     }
-    stationed_spies(r, s, player, |key, src| visit(r, s, key, src, &mut add));
 }
+
 pub(crate) fn preserve(w: &mut WorldMut, old: Previous) {
     if !w.runtime().is_live() {
         return;
@@ -121,7 +103,7 @@ pub(crate) fn preserve(w: &mut WorldMut, old: Previous) {
         Previous::District(p, _) => (p, false),
     };
     let mut records = Vec::new();
-    let mut save = |member, src: Source| {
+    let mut save = |member, src: Source, placed: Option<&[(PlotId, bool)]>| {
         let existing = stored(s, member, src);
         if existing.is_none()
             && src.plot != plot
@@ -129,14 +111,18 @@ pub(crate) fn preserve(w: &mut WorldMut, old: Previous) {
         {
             return;
         }
-        let mut plots = Vec::new();
-        if let Some(p) = existing {
-            plots.extend_from_slice(&p.plots);
+        let mut previous = Vec::new();
+        let plots: &[(PlotId, bool)] = if let Some(plots) = placed {
+            plots
+        } else if let Some(p) = existing {
+            &p.plots
         } else {
+            // Spies have no unit slot. Recover their prior rays from the edit.
             src.visit_at(r, s.board(), s.districts(), Some(old), |i, d| {
-                plots.push((PlotId::from_index(i), d))
+                previous.push((PlotId::from_index(i), d))
             });
-        }
+            &previous
+        };
         let mut prior = plots.iter();
         let mut same = true;
         src.visit(r, s.board(), s.districts(), |i, d| {
@@ -150,17 +136,17 @@ pub(crate) fn preserve(w: &mut WorldMut, old: Previous) {
                 range: src.range,
                 through: src.through,
                 kind: src.kind,
-                plots: plots.into_boxed_slice(),
+                plots: plots.into(),
             });
         }
     };
     for (_, p) in s.players().iter().filter(|(_, p)| p.alive) {
         for &id in &p.units {
-            if let Some(u) = s.units().get(id).filter(|u| u.plot.is_some()) {
-                save(UnitInstance::Unit(id), Source::resolve(r, s, u));
+            if let Some(Some(f)) = w.runtime().unit_sight.get(id.index()) {
+                save(UnitInstance::Unit(id), f.source, Some(&f.plots));
             }
         }
-        stationed_spies(r, s, p, &mut save);
+        stationed_spies(r, s, p, |key, src| save(key, src, None));
     }
     if records != s.placed_sight() {
         w.replace_placed_sight(records);

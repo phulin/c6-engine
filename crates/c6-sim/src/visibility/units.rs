@@ -6,7 +6,6 @@ pub(super) mod detection;
 mod shared;
 mod tribes;
 use c6_core::{UnitId, UnitKind};
-use geometry::Projection;
 pub(crate) use geometry::terrain_at;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,15 +87,37 @@ pub(super) fn stationed_spies(
         }
     }
 }
-#[derive(Clone, Debug)]
-pub(crate) struct Change {
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Footprint {
+    pub(super) source: Source,
+    pub(super) plots: Vec<(PlotId, bool)>,
+}
+
+impl Footprint {
+    fn place(w: &mut WorldMut, source: Source) -> Self {
+        let mut plots = std::mem::take(&mut w.runtime_mut().scratch.sight_plots);
+        plots.clear();
+        source.visit(w.rules(), w.board(), w.state().districts(), |i, d| {
+            plots.push((PlotId::from_index(i), d))
+        });
+        Self { source, plots }
+    }
+}
+
+struct Shared {
+    retained: Vec<(PlotId, u32)>,
+    blocker: bool,
+}
+
+#[derive(Default)]
+struct Change {
     id: UnitId,
     tribe: Option<c6_core::TribeId>,
     scout: bool,
-
-    projection: Projection,
-    before: Option<Source>,
-    after: Option<Source>,
+    shared: Option<Shared>,
+    before: Option<Footprint>,
+    after: Option<Footprint>,
 }
 
 fn viewers(w: &WorldMut, owner: PlayerId) -> BitMask64 {
@@ -120,62 +141,40 @@ fn viewers(w: &WorldMut, owner: PlayerId) -> BitMask64 {
     }
     targets
 }
-pub(crate) fn unit(
-    w: &mut WorldMut,
-    u: crate::state::Unit,
-    depart: bool,
-    arrive: bool,
-    scout: bool,
-) {
-    let r = w.rules();
+pub(crate) fn unit(w: &mut WorldMut, u: crate::state::Unit, arrive: bool, scout: bool) {
     let id = u.id;
-    let before = depart.then(|| {
-        w.runtime()
-            .unit_sight
-            .get(id.index())
-            .copied()
-            .flatten()
-            .unwrap_or_else(|| Source::resolve(r, w.state(), &u))
-    });
-    let after = arrive.then(|| Source::resolve(r, w.state(), &u));
-    let projection = geometry::take(w, UnitInstance::Unit(id), before);
     let n = w.units().slot_count();
-    w.runtime_mut().unit_sight.resize(n, None);
-    w.runtime_mut().unit_sight[id.index()] = after;
-    if let Some(src) = before
-        && !arrive
-        && r.unit(src.kind).flags.detects_concealed
-    {
-        let mut retained = Vec::new();
-        let mut keep = |i, d| {
-            let plot = PlotId::from_index(i);
-            if d && w.board().geometry().distance(src.plot, plot) > 1 {
-                retained.push((src.owner, plot));
+    let index = &mut w.runtime_mut().unit_sight;
+    index.resize(n, None);
+    let mut before = index[id.index()].take();
+    if let Some(old) = &mut before {
+        w.forget_placed_sight(old.source.owner, UnitInstance::Unit(id));
+        if !arrive && w.rules().unit(old.source.kind).flags.detects_concealed {
+            // Destruction withdraws detection from the inner ring only.
+            for (plot, detected) in &mut old.plots {
+                if *detected && w.board().geometry().distance(old.source.plot, *plot) > 1 {
+                    w.retain_detection(old.source.owner, *plot);
+                    *detected = false;
+                }
             }
-        };
-        if let Some(plots) = projection.recorded(false) {
-            for &(i, d) in plots {
-                keep(i, d);
-            }
-        } else {
-            src.visit(r, w.board(), w.state().districts(), keep);
         }
-        w.retain_detection(&retained);
     }
+    let after = arrive.then(|| Footprint::place(w, Source::resolve(w.rules(), w.state(), &u)));
     let targets = viewers(w, u.owner);
     apply(
         w,
-        &Change {
+        Change {
             id,
             tribe: u.tribe,
             scout,
-            projection,
+            shared: None,
             before,
             after,
         },
         targets,
     );
 }
+
 pub(crate) fn spy(
     w: &mut WorldMut,
     owner: PlayerId,
@@ -183,40 +182,50 @@ pub(crate) fn spy(
     from: Option<PlotId>,
     to: Option<PlotId>,
 ) {
-    let r = w.rules();
-    let before = from.and_then(|p| spy_source(r, owner, p));
-    let after = to.and_then(|p| spy_source(r, owner, p));
-    let projection = geometry::take(w, UnitInstance::Spy(index), before);
+    let key = UnitInstance::Spy(index);
+    let before = from
+        .and_then(|p| spy_source(w.rules(), owner, p))
+        .map(|src| {
+            let old = geometry::restore(w.rules(), w.state(), key, src, Vec::new());
+            w.forget_placed_sight(owner, key);
+            old
+        });
+    let after = to
+        .and_then(|p| spy_source(w.rules(), owner, p))
+        .map(|src| Footprint::place(w, src));
     let targets = viewers(w, owner);
     apply(
         w,
-        &Change {
+        Change {
             id: UnitId::NONE,
-            tribe: None,
-            scout: false,
-            projection,
             before,
             after,
+            ..Default::default()
         },
         targets,
     );
 }
-pub(crate) fn ring(w: &mut WorldMut, plot: PlotId, owner: PlayerId, added: bool) {
-    let source = Source::ring(owner, plot);
-    let targets = viewers(w, owner);
-    apply(
-        w,
-        &Change {
+
+impl Change {
+    fn toggle(footprint: Footprint, added: bool) -> Self {
+        let mut ch = Self {
             id: UnitId::NONE,
-            tribe: None,
-            scout: false,
-            projection: Projection::Live,
-            before: (!added).then_some(source),
-            after: added.then_some(source),
-        },
-        targets,
-    );
+            ..Self::default()
+        };
+        if added {
+            ch.after = Some(footprint);
+        } else {
+            ch.before = Some(footprint);
+        }
+        ch
+    }
 }
+
+pub(crate) fn ring(w: &mut WorldMut, plot: PlotId, owner: PlayerId, added: bool) {
+    let ring = Footprint::place(w, Source::ring(owner, plot));
+    apply(w, Change::toggle(ring, added), viewers(w, owner));
+}
+
 pub(crate) fn share(
     w: &mut WorldMut,
     donor: PlayerId,
@@ -224,33 +233,22 @@ pub(crate) fn share(
     added: bool,
     blocker: bool,
 ) {
-    let r = w.rules();
-    let s = w.state();
-    let Some(p) = s.players().get(donor).filter(|p| p.alive || blocker) else {
+    let Some(p) = w.players().get(donor).filter(|p| p.alive || blocker) else {
         return;
     };
-    let projection = Projection::Shared {
-        plots: shared::footprint(r, s, donor),
+    let footprint = Footprint {
+        source: Source::ring(donor, PlotId::NONE),
+        plots: shared::footprint(w, p),
+    };
+    let mut ch = Change::toggle(footprint, added);
+    ch.shared = Some(Shared {
         retained: p.retained_detection.clone(),
         blocker,
-    };
-    let source = Source::ring(donor, PlotId::NONE);
-    apply(
-        w,
-        &Change {
-            id: UnitId::NONE,
-            tribe: None,
-            scout: false,
-            projection,
-            before: (!added).then_some(source),
-            after: added.then_some(source),
-        },
-        BitMask64::bit(viewer.index()),
-    );
+    });
+    apply(w, ch, BitMask64::bit(viewer.index()));
 }
 
-fn apply(world: &mut WorldMut, ch: &Change, viewers: BitMask64) {
-    let rules = world.rules();
+fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
     let cold = BitMask64(viewers.0 & world.runtime().cold.0);
     let mut introductions = std::mem::take(&mut world.runtime_mut().scratch.introductions);
     for i in viewers.iter_ones() {
@@ -289,31 +287,20 @@ fn apply(world: &mut WorldMut, ch: &Change, viewers: BitMask64) {
             world.reconcile_post_reports(pid, false);
         }
 
-        let mut order = [0usize; 64];
         let mut districts_seen = Vec::new();
-        let mut discoveries = super::Discoveries::start(world.state(), PlayerId::from_index(i));
-        let pid = PlayerId::from_index(i);
-        let blocked = matches!(ch.projection, Projection::Shared { blocker: true, .. });
-        if let Projection::Shared { retained, .. } = &ch.projection {
+        let mut discoveries = super::Discoveries::start(world.state(), pid);
+        let blocked = ch.shared.as_ref().is_some_and(|s| s.blocker);
+        if let Some(Shared { retained, .. }) = &ch.shared {
             for &(plot, count) in retained {
                 world.adjust_detection(pid, paths, plot, count, ch.after.is_some(), blocked);
             }
         }
         // Add before removing this unit's old footprint. Other units can
         // subsequently lose and reacquire visibility.
-        if let Some(src) = ch.after {
-            let mut touched = Vec::new();
-            ch.visit(
-                src,
-                true,
-                rules,
-                world.board(),
-                world.state().districts(),
-                |i, detected| touched.push((i, detected)),
-            );
-            for (i, detected) in touched {
-                order[src.owner.index()] += 1;
-                let plot = PlotId::from_index(i);
+        if let Some(footprint) = &ch.after {
+            let src = footprint.source;
+            for (order, &(plot, detected)) in footprint.plots.iter().enumerate() {
+                let i = plot.index();
                 if detected {
                     world.adjust_detection(pid, paths, plot, 1, true, blocked);
                 }
@@ -341,14 +328,10 @@ fn apply(world: &mut WorldMut, ch: &Change, viewers: BitMask64) {
                         src.owner,
                         if src.kind.is_some() { src.plot } else { plot },
                         i,
-                        order[src.owner.index()],
+                        order + 1,
                         discovery,
                     );
-                    world.observe_plot(
-                        pid,
-                        plot,
-                        !matches!(ch.projection, Projection::Shared { .. }),
-                    );
+                    world.observe_plot(pid, plot, ch.shared.is_none());
                     if src.kind.is_some()
                         && src.owner == pid
                         && let Some(d) = world.board().district(plot)
@@ -358,18 +341,9 @@ fn apply(world: &mut WorldMut, ch: &Change, viewers: BitMask64) {
                 }
             }
         }
-        if let Some(src) = ch.before {
-            let mut touched = Vec::new();
-            ch.visit(
-                src,
-                false,
-                rules,
-                world.board(),
-                world.state().districts(),
-                |i, detected| touched.push((i, detected)),
-            );
-            for (i, detected) in touched {
-                let plot = PlotId::from_index(i);
+        if let Some(old) = &ch.before {
+            for &(plot, detected) in &old.plots {
+                let i = plot.index();
                 if detected {
                     world.adjust_detection(pid, paths, plot, 1, false, blocked);
                 }
@@ -382,26 +356,32 @@ fn apply(world: &mut WorldMut, ch: &Change, viewers: BitMask64) {
         world.reconcile_post_reports(pid, false);
         world.runtime_mut().sight_paths[i] = row;
         if ch.id.is_some()
-            && let Some(src) = ch.after
-            && src.owner.index() == i
+            && let Some(new) = &ch.after
+            && new.source.owner == pid
         {
-            tribes::observe(world, ch, src, &introductions);
+            tribes::observe(world, &ch, new.source, &introductions);
         }
-        introductions.collect(world.state(), PlayerId::from_index(i));
+        introductions.collect(world.state(), pid);
         for district in districts_seen {
-            crate::combat::history::revealed(world, PlayerId::from_index(i), district);
+            crate::combat::history::revealed(world, pid, district);
         }
     }
     if !cold.is_empty() {
         introductions.reconcile(world.state(), BitMask64(u64::MAX));
     }
-    if let Some(src) = ch.after {
-        if ch.id.is_some() {
-            introductions.arrival(src.owner, src.plot);
-        }
-        introductions.finish_step(world);
+    // A discovery or introduction can itself move a unit. Install the new
+    // footprint before running those callbacks and recycle the previous buffer.
+    let arrived = ch.after.is_some();
+    if ch.id.is_some()
+        && let Some(new) = ch.after.take()
+    {
+        introductions.arrival(new.source.owner, new.source.plot);
+        world.runtime_mut().unit_sight[ch.id.index()] = Some(new);
     }
-    if ch.after.is_none() && !cold.is_empty() {
+    if let Some(spare) = ch.before.or(ch.after) {
+        world.runtime_mut().scratch.sight_plots = spare.plots;
+    }
+    if arrived || !cold.is_empty() {
         introductions.finish_step(world);
     }
     world.runtime_mut().scratch.introductions = introductions;

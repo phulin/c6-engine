@@ -1269,7 +1269,7 @@ impl WorldMut<'_> {
 
         let u = *self.unit(id);
         crate::engine::arrivals::arrive(self, Some((id, u.owner)), from, to);
-        visibility::units::unit(self, u, from.is_some_and(|p| p.is_some()), true, scout);
+        visibility::units::unit(self, u, true, scout);
     }
     fn unit_removed(&mut self, u: crate::state::Unit) {
         let rt = &mut *self.runtime;
@@ -1281,7 +1281,7 @@ impl WorldMut<'_> {
             return;
         }
         crate::movement::zoc::release_after_removal(self, u.kind, u.plot);
-        visibility::units::unit(self, u, true, false, false);
+        visibility::units::unit(self, u, false, false);
     }
     fn apply_alliance_sight(
         &mut self,

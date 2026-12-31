@@ -562,11 +562,11 @@ fn rebuild_paths(
     paths: &mut [SightCount],
     visible: &mut BitSet,
     detection: &mut BitSet,
-    sources: Option<&mut [Option<units::Source>]>,
+    sources: &[Option<units::Footprint>],
     mut contacts: Option<&mut contacts::Batch>,
 ) -> Vec<c6_core::DistrictId> {
     let mut districts_seen = Vec::new();
-    let mut discoveries = sources
+    let mut discoveries = contacts
         .as_ref()
         .and_then(|_| Discoveries::start(state, player.id));
     paths.fill(SightCount::default());
@@ -620,7 +620,11 @@ fn rebuild_paths(
                     && state.suzerain(id) == Some(player.id))
             {
                 donors.insert(id.index());
-                add_sources(rules, state, source, None, &mut add);
+                // Shared vision counts for exploration but only the direct
+                // observer earns unit experience.
+                add_sources(rules, state, source, sources, |i, d, _, donor, origin| {
+                    add(i, d, None, donor, origin)
+                });
             }
         }
     }
@@ -639,24 +643,22 @@ fn add_sources(
     rules: &CompiledRules,
     state: &GameState,
     player: &Player,
-    mut sources: Option<&mut [Option<units::Source>]>,
+    sources: &[Option<units::Footprint>],
     mut add: impl FnMut(usize, bool, Option<c6_core::UnitId>, PlayerId, PlotId),
 ) {
     for &id in &player.units {
-        if let Some(u) = state.units().get(id).filter(|u| u.plot.is_some()) {
-            let source = units::Source::resolve(rules, state, u);
-            if let Some(index) = &mut sources {
-                index[id.index()] = Some(source);
+        if let Some(Some(f)) = sources.get(id.index()) {
+            for &(plot, d) in &f.plots {
+                add(plot.index(), d, Some(id), player.id, f.source.plot);
             }
-            // Only the direct observer earns experience. Shared vision still
-            // counts toward exploration, regardless of the unit's owner.
-            let unit = sources.is_some().then_some(id);
+        } else if let Some(u) = state.units().get(id).filter(|u| u.plot.is_some()) {
+            // A detached scenario or the test oracle has no live index.
             units::geometry::visit(
                 rules,
                 state,
                 crate::state::UnitInstance::Unit(id),
-                source,
-                |i, d| add(i, d, unit, player.id, u.plot),
+                units::Source::resolve(rules, state, u),
+                |i, d| add(i, d, Some(id), player.id, u.plot),
             );
         }
     }
@@ -727,7 +729,7 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
     let rules = world.rules();
     let (state, runtime) = world.split();
     let plots = state.board().plot_count();
-    runtime.unit_sight.resize(state.units().slot_count(), None);
+    units::geometry::rebuild_units(rules, state, &mut runtime.unit_sight, player_mask);
     runtime
         .sight_paths
         .resize_with(state.players().slot_count(), Vec::new);
@@ -750,7 +752,7 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
             paths,
             visible,
             detection,
-            Some(&mut runtime.unit_sight),
+            &runtime.unit_sight,
             Some(&mut batch),
         );
         batch.collect(state, pid);
@@ -797,10 +799,7 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
 /// Recreate only derived counts when loading a snapshot. No discoveries or RNG.
 pub(crate) fn hydrate(r: &CompiledRules, s: &GameState, rt: &mut SimRuntime) {
     let n = s.board().plot_count();
-    rt.unit_sight.resize(s.units().slot_count(), None);
-    for (id, u) in s.units().iter().filter(|(_, u)| u.plot.is_some()) {
-        rt.unit_sight[id.index()] = Some(units::Source::resolve(r, s, u));
-    }
+    units::geometry::rebuild_units(r, s, &mut rt.unit_sight, BitMask64(u64::MAX));
     for (id, p) in s.players().iter().filter(|(_, p)| p.alive) {
         let row = &mut rt.sight_paths[id.index()];
         row.resize(n, SightCount::default());
@@ -811,7 +810,7 @@ pub(crate) fn hydrate(r: &CompiledRules, s: &GameState, rt: &mut SimRuntime) {
             row,
             &mut rt.scratch.sight_buf,
             &mut rt.scratch.detection_buf,
-            None,
+            &rt.unit_sight,
             None,
         );
         units::detection::refresh_offsets(
@@ -883,7 +882,7 @@ pub(crate) fn verify_sight(world: crate::World<'_>, mask: BitMask64) {
             &mut paths,
             &mut expected,
             &mut detection,
-            None,
+            &[],
             None,
         );
         let mut offsets = player.detection_offsets.clone();
@@ -896,7 +895,13 @@ pub(crate) fn verify_sight(world: crate::World<'_>, mask: BitMask64) {
             if let Some(u) = state.units().get(id).filter(|u| u.plot.is_some()) {
                 assert_eq!(
                     runtime.unit_sight[id.index()],
-                    Some(units::Source::resolve(rules, state, u)),
+                    Some(units::geometry::restore(
+                        rules,
+                        state,
+                        crate::state::UnitInstance::Unit(id),
+                        units::Source::resolve(rules, state, u),
+                        Vec::new()
+                    )),
                     "unit sight source drifted for {id:?}"
                 );
             }
