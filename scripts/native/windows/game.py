@@ -606,7 +606,8 @@ def prepare(run, limit=None, deals_from=None):
 # Geography and all other game rules must consume their own random draws.
 CIVIC_CHOICE = "418a51"
 RELIGION_CHOICE = "4eead9"
-CHOICES = {CIVIC_CHOICE, RELIGION_CHOICE, "4fab8f", "3e4b5f", "50e141", "50db00", "50d67d"}
+SETTLER_FALLBACK = "4be513"  # Homeland chooses an opening destination at sea.
+CHOICES = {CIVIC_CHOICE, RELIGION_CHOICE, SETTLER_FALLBACK, "4fab8f", "3e4b5f", "50e141", "50db00", "50d67d"}
 
 
 def random_calls(path):

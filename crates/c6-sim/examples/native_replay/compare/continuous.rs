@@ -714,12 +714,19 @@ impl Run {
                         self.retired = true;
                         Ok(())
                     }
-                    // Native builders can request removal before the
-                    // technology unlock. Verify no start, movement or queue.
+                    // The AI also submits unavailable builder actions and
+                    // fortify probes. Require retirement without Start.
                     Err(c6_sim::CommandError::Rule(ref reason))
-                        if reason == "missing harvest technology"
-                            && a["type_key"] == "UNITOPERATION_REMOVE_FEATURE"
-                            && a["before"]["queue"] == 0
+                        if matches!(
+                            (reason.as_str(), a["type_key"].as_str()),
+                            (
+                                "missing harvest technology",
+                                Some(
+                                    "UNITOPERATION_REMOVE_FEATURE"
+                                        | "UNITOPERATION_HARVEST_RESOURCE"
+                                )
+                            ) | ("unit cannot take this order", Some("UNITOPERATION_FORTIFY"))
+                        ) && a["before"]["queue"] == 0
                             && a["before"]["moves"] != 0 =>
                     {
                         self.retired = true;
@@ -754,6 +761,23 @@ impl Run {
                             .ok_or("unit")?
                             .kind,
                     )
+                } else if let Some(wonder) = r.wonders.iter().find(|w| {
+                    w.key.eq_ignore_ascii_case(key(name)) && name.starts_with("BUILDING_")
+                }) {
+                    ProductionItem::Wonder {
+                        kind: wonder.kind,
+                        plot: crate::plot(&a["parameters"]),
+                    }
+                } else if name.starts_with("DISTRICT_") {
+                    let district = r
+                        .districts
+                        .iter()
+                        .find(|d| d.key.eq_ignore_ascii_case(key(name)))
+                        .ok_or("unknown district")?;
+                    ProductionItem::District {
+                        kind: district.kind,
+                        plot: crate::plot(&a["parameters"]),
+                    }
                 } else {
                     ProductionItem::Building(
                         r.buildings
