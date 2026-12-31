@@ -1391,7 +1391,8 @@ impl WorldMut<'_> {
         }
         self.state.touch_city(id);
     }
-    pub fn apply_city_power_load(&mut self, id: CityId, demand: u16, supplied: u16, free: u16) {
+    pub fn reset_city_power(&mut self, id: CityId, demand: u16, free: u16) {
+        let supplied = demand.min(free);
         let Some(c) = self.state.cities.get_mut(id) else {
             return;
         };
@@ -1402,17 +1403,6 @@ impl WorldMut<'_> {
             return;
         }
         c.power_demand = demand;
-        c.power_supplied = supplied;
-        c.free_power_at_dispatch = free;
-        self.state.power_changed(id);
-    }
-    pub fn set_city_dispatch_power(&mut self, id: CityId, supplied: u16, free: u16) {
-        let Some(c) = self.state.cities.get_mut(id) else {
-            return;
-        };
-        if c.power_supplied == supplied && c.free_power_at_dispatch == free {
-            return;
-        }
         c.power_supplied = supplied;
         c.free_power_at_dispatch = free;
         self.state.power_changed(id);

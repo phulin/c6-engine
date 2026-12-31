@@ -428,19 +428,19 @@ impl WorldMut<'_> {
         self.state.touch_player(id);
         Some((penalties, false))
     }
-    pub fn settle_power_fuel(&mut self, id: PlayerId, deliveries: &[(ResourceKind, i32)]) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.power_fuel.clear();
-            for &(fuel, units) in deliveries.iter().filter(|d| d.1 > 0) {
-                p.strategic_stock[fuel.index()] -= units;
-                if let Some((_, n)) = p.power_fuel.last_mut().filter(|(r, _)| *r == fuel) {
-                    *n += units;
-                } else {
-                    p.power_fuel.push((fuel, units));
-                }
-            }
-            self.state.touch_player(id);
+    pub fn clear_power_fuel(&mut self, id: PlayerId) {
+        self.state.players.get_mut(id).unwrap().power_fuel.clear();
+        self.state.touch_player(id);
+    }
+    pub fn spend_power_fuel(&mut self, id: PlayerId, fuel: ResourceKind, units: i32) {
+        let p = self.state.players.get_mut(id).unwrap();
+        p.strategic_stock[fuel.index()] -= units;
+        if let Some((_, n)) = p.power_fuel.last_mut().filter(|(r, _)| *r == fuel) {
+            *n += units;
+        } else {
+            p.power_fuel.push((fuel, units));
         }
+        self.state.touch_player(id);
     }
     pub fn award_competition(
         &mut self,

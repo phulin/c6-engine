@@ -1177,7 +1177,7 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
     w.set_city_occupied(city, true);
     w.set_city_occupied(city, false);
     w.add_city_pressure_q8(city, c6_core::ReligionId::NONE, 256);
-    w.set_city_dispatch_power(city, 0, 0);
+    w.reset_city_power(city, 0, 0);
     w.set_city_hp(city, 40);
     w.set_city_food(city, 300, 0);
     let before = original.derived();
