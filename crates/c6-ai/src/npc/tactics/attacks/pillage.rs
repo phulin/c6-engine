@@ -11,7 +11,7 @@ pub(in crate::npc::tactics) struct FieldOrders {
     pub(super) pairs: Option<Vec<(UnitId, UnitId)>>,
     pub(super) anchors: [Option<PlotId>; 3],
     pub(super) camp_moves: Vec<(PlotId, UnitId)>,
-    responders: Vec<(UnitId, Vec<(UnitId, MovementOrder, bool)>)>,
+    responders: Vec<(UnitId, Vec<UnitId>)>,
     approaches: Vec<(UnitId, UnitId)>,
     coastal: Vec<(UnitId, PlotId)>,
 }
@@ -284,7 +284,6 @@ impl MinorSeat {
         &mut self,
         v: &PlayerView<'_>,
         targets: &mut Targets,
-        q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
         let mut unguarded = targets
             .enemies
@@ -329,27 +328,15 @@ impl MinorSeat {
                     {
                         continue;
                     }
-                    let order = if v.can_step(id, e.plot) {
-                        MovementOrder::MoveUnit {
-                            unit: id,
-                            to: e.plot,
-                        }
-                    } else {
-                        MovementOrder::AttackMove {
-                            unit: id,
-                            destination: e.plot,
-                        }
-                    };
-                    let candidate = (id, order, def.ranged == 0 && def.bombard == 0);
                     if entrants.is_empty()
                         && v.player().kind == PlayerKind::CityState
                         && self.standing.contains(id)
                     {
-                        waiting = Some(candidate);
+                        waiting = Some(id);
                         continue;
                     }
                     entrants.extend(waiting.take());
-                    entrants.push(candidate);
+                    entrants.push(id);
                 }
                 entrants.reverse();
                 self.activation
@@ -357,7 +344,7 @@ impl MinorSeat {
                     .responders
                     .push((e.id, entrants));
             }
-            while let Some((id, order, melee)) = self
+            while let Some(id) = self
                 .activation
                 .field_orders
                 .responders
@@ -366,39 +353,30 @@ impl MinorSeat {
                 .1
                 .pop()
             {
-                if !self.activation.available(id) || v.own_unit(id).is_none() {
+                let Some(u) = v.own_unit(id) else { continue };
+                if !self.activation.available(id) || u.movement.is_zero() {
                     continue;
                 }
-                let valid = match order {
-                    MovementOrder::MoveUnit { to, .. } => v.can_step(id, to),
-                    MovementOrder::AttackMove { destination, .. } => {
-                        v.can_queue_move_to(id, destination)
-                            && q.ordered(
-                                id,
-                                destination,
-                                c6_sim::movement::search::MovementPolicy::PREVIEW,
-                            )
-                            .is_some()
-                    }
-                    _ => false,
-                };
-                if melee {
+                // ExecuteCivilianAttack submits the request even if a
+                // previous responder has blocked the planned approach.
+                let def = v.rules().unit(u.kind);
+                if def.ranged == 0 && def.bombard == 0 {
                     self.activation.done.push(id);
-                    if !valid {
-                        if v.can_finish_moves(id) {
-                            return Some(Command::Movement(MovementOrder::FinishMoves {
-                                unit: id,
-                            }));
-                        }
-                        continue;
-                    }
                     self.activation.queue(PendingStep::FinishMoves(id));
                 } else {
                     self.activation.field_orders.approaches.push((id, e.id));
-                    if !valid {
-                        continue;
-                    }
                 }
+                let order = if !u.has_pending_operation() && v.can_step(id, e.plot) {
+                    MovementOrder::MoveUnit {
+                        unit: id,
+                        to: e.plot,
+                    }
+                } else {
+                    MovementOrder::AttackMove {
+                        unit: id,
+                        destination: e.plot,
+                    }
+                };
                 return Some(Command::Movement(order));
             }
 

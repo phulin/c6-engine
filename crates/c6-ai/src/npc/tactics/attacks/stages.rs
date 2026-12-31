@@ -179,7 +179,7 @@ impl MinorSeat {
                 });
                 let cmd = match stage {
                     Contest::Camps => self.defend_camps(v, targets, q),
-                    Contest::Capture(_) => self.capture_on_entry(v, targets, q),
+                    Contest::Capture(_) => self.capture_on_entry(v, targets),
                     Contest::Plunder => self.occupy_target(v, targets, q, Priority::Plunder, None),
                     Contest::Loot => self.loot(v, targets, q),
                     Contest::Shelter(_) if self.activation.can_reposition() => {

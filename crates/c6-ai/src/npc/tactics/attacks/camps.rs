@@ -58,7 +58,22 @@ pub(in crate::npc::tactics) fn camp_strike(
     u: &Unit,
     target: UnitId,
 ) -> Option<Command> {
-    let plot = v.visible_threat(target)?.unit.plot;
+    let plot = v.npc_threat(target)?.unit.plot;
+    if !v.is_visible(plot) {
+        // The XP2 planner can retain a recently lost High target. Submit
+        // to its current plot and let the operation resolve visibility.
+        return Some(if weapon(v, u) == AttackMode::Melee {
+            Command::Movement(MovementOrder::AttackMove {
+                unit: u.id,
+                destination: plot,
+            })
+        } else {
+            Command::Combat(CombatOrder::RangeAttack {
+                attacker: u.id,
+                plot,
+            })
+        });
+    }
     if targets
         .support
         .iter()
