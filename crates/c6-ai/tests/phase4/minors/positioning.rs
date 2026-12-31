@@ -132,3 +132,33 @@ fn chase_uses_last_reachable_map_target_and_fortifies_in_weapon_range() {
         assert_eq!(npc_order(&sim, &mut ai), Command::EndTurn);
     }
 }
+
+#[test]
+fn untargeted_escort_requires_one_friendly_formation() {
+    for ambiguous in [false, true] {
+        let (mut sim, (guard, civilian)) = scenario(MINOR, |w| {
+            found(w, A, 1);
+            found(w, B, 21);
+            found(w, C, 5);
+            w.set_active_player(C);
+            let guard = spawn(w, C, UnitKind::Warrior, 13);
+            let civilian = spawn(w, C, UnitKind::Settler, 13);
+            if ambiguous {
+                spawn(w, C, UnitKind::BatteringRam, 13);
+            }
+            (guard, civilian)
+        });
+        let command = Command::Movement(MovementOrder::Escort {
+            guard,
+            charge: c6_core::UnitId::NONE,
+        });
+        assert_eq!(sim.execute(C, command).is_ok(), !ambiguous);
+        assert_eq!(
+            sim.state()
+                .escort_group(guard)
+                .members()
+                .any(|u| u == civilian),
+            !ambiguous
+        );
+    }
+}

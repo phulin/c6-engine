@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 pub enum MovementOrder {
     Escort {
         guard: UnitId,
+        /// UnitId::NONE selects the only compatible formation on this layer.
         charge: UnitId,
     },
     BreakEscort {
@@ -158,9 +159,8 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::Escort { guard, charge } => {
-                if !movement::can_escort(s, actor, guard, charge) {
-                    return Err(movement::MoveError::InvalidEscort.into());
-                }
+                let charge = movement::escort_target(s, actor, guard, charge)
+                    .ok_or(movement::MoveError::InvalidEscort)?;
                 if let Some(w) = &mut self.world() {
                     movement::change_escort(w, guard, Some(charge));
                 }

@@ -54,11 +54,46 @@ impl Budget {
 }
 
 pub fn can_escort(s: &GameState, actor: PlayerId, guard: UnitId, charge: UnitId) -> bool {
+    escort_target(s, actor, guard, charge).is_some()
+}
+
+pub(crate) fn escort_target(
+    s: &GameState,
+    actor: PlayerId,
+    guard: UnitId,
+    charge: UnitId,
+) -> Option<UnitId> {
+    if charge.is_some() {
+        return compatible(s, actor, guard, charge).then_some(charge);
+    }
+    let unit = s.units().get(guard)?;
+    if unit.owner != actor || unit.plot.is_none() {
+        return None;
+    }
+    let mut first = None;
+    for id in s.units_at(unit.plot) {
+        let other = s.units().get(id)?;
+        if id == guard || other.owner != actor || !s.rules().unit(other.kind).on_primary_layer() {
+            continue;
+        }
+        // Every friendly peer must belong to the same compatible formation.
+        if !compatible(s, actor, guard, id)
+            || first.is_some_and(|f| s.escort_group(f).first() != s.escort_group(id).first())
+        {
+            return None;
+        }
+        first.get_or_insert(id);
+    }
+    first
+}
+
+fn compatible(s: &GameState, actor: PlayerId, guard: UnitId, charge: UnitId) -> bool {
     let r = s.rules();
     let (Some(a), Some(b)) = (s.units().get(guard), s.units().get(charge)) else {
         return false;
     };
     if guard == charge
+        || a.plot.is_none()
         || a.owner != actor
         || b.owner != actor
         || a.plot != s.units().get(s.escort_group(charge).first()).unwrap().plot
