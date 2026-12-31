@@ -1,7 +1,6 @@
 //! Expedition support, encirclement and the ranged attack after a siege.
-//! Coverage uses known terrain and the operation's own units only.
+//! Coverage uses live terrain and the operation's own units only.
 use super::*;
-use c6_core::EntityId;
 
 pub(super) fn objective(
     order: Option<&TacticalOrder<'_>>,
@@ -46,6 +45,7 @@ enum Task {
     Support(UnitId),
     Surround,
     Position,
+    Volley,
     Fire(UnitId),
 }
 
@@ -67,7 +67,7 @@ impl Deployment {
         ops: &[NpcOperation],
         q: &mut SpatialQueries<'_>,
         tribe: Option<c6_core::TribeId>,
-        processed: &[UnitId],
+        processed: &mut Vec<UnitId>,
         mission: Option<Mission>,
     ) -> Option<Command> {
         if !self.initialized {
@@ -96,8 +96,7 @@ impl Deployment {
                     .units_in_slot_order()
                     .filter(|id| members.contains(id))
                     .collect::<Vec<_>>();
-                self.pending
-                    .extend(members.iter().rev().map(|&id| (idx, Task::Fire(id))));
+                self.pending.push((idx, Task::Volley));
                 self.pending.push((idx, Task::Surround));
                 if site.allows_support {
                     self.pending.extend(
@@ -134,8 +133,9 @@ impl Deployment {
             };
             let id = match task {
                 Task::Surround => {
-                    let ring = Ring::new(v, goal);
-                    if v.visible_siege(goal) != Some(true) {
+                    if v.visible_siege(goal) != Some(true)
+                        && let Some(ring) = Ring::new(v, goal)
+                    {
                         let active = v
                             .player()
                             .units_in_slot_order()
@@ -172,6 +172,19 @@ impl Deployment {
                     }
                     id
                 }
+                Task::Volley => {
+                    if v.visible_siege(goal) == Some(true) {
+                        let first = self.pending.len();
+                        self.pending.extend(
+                            v.player()
+                                .units_in_slot_order()
+                                .filter(|id| members.contains(id))
+                                .map(|id| (idx, Task::Fire(id))),
+                        );
+                        self.pending[first..].reverse();
+                    }
+                    continue;
+                }
                 Task::Support(id) | Task::Fire(id) => id,
             };
             let Some(u) = v
@@ -182,13 +195,13 @@ impl Deployment {
             };
             let to = match task {
                 Task::Fire(_) => {
-                    if v.visible_siege(goal) != Some(true) {
-                        continue;
-                    }
                     if let Some(mode) = [AttackMode::Bombard, AttackMode::Ranged]
                         .into_iter()
                         .find(|&mode| v.can_attack(id, mode, goal))
                     {
+                        if !processed.contains(&id) {
+                            processed.push(id);
+                        }
                         return Some(Command::Combat(CombatOrder::Attack {
                             attacker: id,
                             plot: goal,
@@ -209,7 +222,7 @@ impl Deployment {
                     stop
                 }
                 Task::Position => self.stations[self.cursor - 1].1,
-                Task::Surround => unreachable!(),
+                Task::Surround | Task::Volley => unreachable!(),
             };
             // The planner proposes a destination. The live formation
             // still needs a legal route after all preceding commands.
@@ -234,34 +247,13 @@ struct Ring {
 }
 
 impl Ring {
-    fn new(v: &PlayerView<'_>, goal: PlotId) -> Self {
-        let plots = v.neighbors(goal);
-        let domain = plots.map(|p| {
-            p.into_option().and_then(|p| v.remembered_plot(p)).map(|m| {
-                if m.terrain.is_water() {
-                    Domain::Sea
-                } else {
-                    Domain::Land
-                }
-            })
-        });
-        let control = std::array::from_fn(|i| {
-            let mut mask = 1 << i;
-            if domain[i].is_some() {
-                let rivers = v.remembered_plot(plots[i]).unwrap().edge_masks().0;
-                for (j, edge) in [((i + 1) % 6, (i + 2) % 6), ((i + 5) % 6, (i + 4) % 6)] {
-                    if domain[j] == domain[i] && rivers & (1 << edge) == 0 {
-                        mask |= 1 << j;
-                    }
-                }
-            }
-            mask
-        });
-        Self {
-            plots,
-            domain,
-            control,
-        }
+    fn new(v: &PlayerView<'_>, goal: PlotId) -> Option<Self> {
+        let ring = v.npc_siege_ring(goal)?;
+        Some(Self {
+            plots: v.neighbors(goal),
+            domain: ring.map(|s| s.map(|(domain, _)| domain)),
+            control: ring.map(|s| s.map_or(0, |(_, mask)| mask)),
+        })
     }
 
     fn assign(

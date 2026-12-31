@@ -142,7 +142,7 @@ impl MinorSeat {
                             &self.operations,
                             q,
                             None,
-                            &self.activation.done,
+                            &mut self.activation.done,
                             Some(key),
                         ) {
                             return Some(cmd);

@@ -103,7 +103,7 @@ impl MinorSeat {
                     &self.operations,
                     q,
                     Some(tribe),
-                    &[],
+                    &mut self.activation.done,
                     None,
                 )
             })
@@ -151,7 +151,7 @@ impl MinorSeat {
                     &self.operations,
                     q,
                     None,
-                    &self.activation.done,
+                    &mut self.activation.done,
                     None,
                 ),
                 Opening::Support => self.support(v),

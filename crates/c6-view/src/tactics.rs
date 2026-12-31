@@ -677,8 +677,31 @@ impl PlayerView<'_> {
         combat::strikes::assault_site(self.sim.state(), self.actor, plot)
     }
 
-    /// The city banner shows the siege icon even to foreign observers.
-    /// Only publish this aggregate for a currently visible hostile center.
+    /// The NPC siege planner uses live terrain for the six stations
+    /// around a known objective, even across the edge of sight.
+    pub fn npc_siege_ring(&self, goal: PlotId) -> Option<[Option<(c6_rules::Domain, u8)>; 6]> {
+        use c6_rules::Domain;
+        if self.player.kind == PlayerKind::Major {
+            return None;
+        }
+        self.assault_site(goal)?;
+        let plots = self.neighbors(goal);
+        let b = self.sim.state().board();
+        Some(std::array::from_fn(|i| {
+            let p = plots[i].into_option()?;
+            let water = b.terrain(p).is_water();
+            let mut coverage = 1 << i;
+            for j in [(i + 1) % 6, (i + 5) % 6] {
+                let q = plots[j];
+                if q.is_some() && b.terrain(q).is_water() == water && !b.crosses_river(p, q) {
+                    coverage |= 1 << j;
+                }
+            }
+            Some((if water { Domain::Sea } else { Domain::Land }, coverage))
+        }))
+    }
+
+    /// Siege status follows the same knowledge rules as assault_site.
     pub fn visible_siege(&self, plot: PlotId) -> Option<bool> {
         let combat::CombatTarget::City(_) = self.assault_site(plot)?.target else {
             return None;

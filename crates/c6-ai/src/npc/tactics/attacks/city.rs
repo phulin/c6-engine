@@ -332,7 +332,7 @@ impl MinorSeat {
                     &self.operations,
                     q,
                     None,
-                    &self.activation.done,
+                    &mut self.activation.done,
                     self.activation.assaults.active,
                 ),
                 Clear => self.clear_assault_orders(v),
