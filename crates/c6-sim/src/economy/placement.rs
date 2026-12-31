@@ -97,6 +97,8 @@ pub(super) fn clear_improvement(world: &mut WorldMut<'_>, plot: PlotId) {
     if world.state().board().improvement(plot).is_some() {
         if world.state().board().is_improvement_pillaged(plot) {
             world.set_improvement_pillaged(plot, false);
+            // OnImprovementRepaired checks the count before destruction.
+            crate::progression::boosts::improvement(world, plot, false);
             if let Some(city) = world.state().board().city_owner(plot)
                 && world
                     .state()

@@ -25,6 +25,38 @@ fn price(s: &GameState, tech: TechKind) -> i64 {
 }
 
 #[test]
+fn district_clearing_repairs_the_sixth_farm_before_removal() {
+    let mut s = duel();
+    let city = capital(&s, ROME);
+    let sites = ring(&s, ROME);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    for &plot in &sites[..6] {
+        w.set_improvement(plot, ImprovementKind::Farm);
+    }
+    let plot = sites[0];
+    w.set_improvement_pillaged(plot, true);
+    let boosted = |s: &GameState| {
+        s.players()
+            .get(ROME)
+            .unwrap()
+            .civic_boosts
+            .contains(CivicKind::Feudalism.index())
+    };
+    assert!(!boosted(w.state()));
+    economy::complete_item(
+        &mut w,
+        city,
+        ProductionItem::District {
+            kind: DistrictKind::Campus,
+            plot,
+        },
+    );
+    assert!(boosted(w.state()));
+    assert!(w.state().board().improvement(plot).is_none());
+}
+
+#[test]
 fn third_mine_unlocks_craftsmanship_wheel_iron_and_apprenticeship() {
     for owner in [ROME, CHINA] {
         let mut s = duel();
