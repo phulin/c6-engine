@@ -292,6 +292,26 @@ impl WorldMut<'_> {
 }
 
 #[test]
+fn a_failed_move_to_the_current_plot_leaves_a_sleeping_unit_asleep() {
+    let mut sim = crate::Simulator::new_stock(crate::MatchConfig::default()).unwrap();
+    let actor = sim.state().active_player();
+    let id = sim.state().players().get(actor).unwrap().units[0];
+    let destination = sim.state().units().get(id).unwrap().plot;
+    sim.world_mut().set_unit_orders(id, UnitOrders::SLEEP);
+    let order = Command::Movement(M::ProjectedMove {
+        unit: id,
+        destination,
+        known_only: true,
+        avoid_land_danger: false,
+    });
+    assert!(!sim.submit_operation(actor, order).unwrap());
+    assert_eq!(
+        sim.state().units().get(id).unwrap().orders,
+        UnitOrders::SLEEP
+    );
+}
+
+#[test]
 fn a_failed_start_after_spending_movement_gets_only_one_retry() {
     let mut sim = crate::Simulator::new_stock(crate::MatchConfig::default()).unwrap();
     let actor = sim.state().active_player();
