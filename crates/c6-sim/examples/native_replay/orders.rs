@@ -1,9 +1,10 @@
 //! Translate controller inputs. The result of a call is never a command input.
 use super::import::{coordinate, key};
-use c6_core::UnitId;
+use c6_core::{CityId, PlayerId, UnitId};
 use c6_sim::{
-    BuilderAction, CombatOrder, Command, MovementOrder as M, ProgressionOrder as P, Simulator,
-    UnitOrder as U,
+    BuilderAction, CaptureDisposition, CityOrder, CombatOrder, Command, MovementOrder as M,
+    ProgressionOrder as P, Simulator, UnitOrder as U,
+    combat::{self, air, occupation::Action, weapons},
 };
 use serde_json::Value;
 
@@ -29,6 +30,50 @@ pub fn research(sim: &Simulator, request: &Value) -> Option<Command> {
     }))
 }
 
+// The native parameter stream writes little-endian words after version 1.
+fn words<const N: usize>(p: &Value) -> Option<[u32; N]> {
+    let wire = p["wire"].as_str()?.strip_prefix("01000000")?;
+    if wire.len() != N * 8 {
+        return None;
+    }
+    let mut fields = [0; N];
+    for (i, value) in fields.iter_mut().enumerate() {
+        *value = u32::from_str_radix(wire.get(i * 8..i * 8 + 8)?, 16)
+            .ok()?
+            .swap_bytes();
+    }
+    Some(fields)
+}
+
+pub fn city(sim: &Simulator, actor: PlayerId, city: CityId, request: &Value) -> Option<Command> {
+    let p = &request["parameters"];
+    Some(match request["type_key"].as_str()? {
+        "CITYCOMMAND_RANGE_ATTACK" => {
+            let [_, x, y] = words(p)?;
+            let combat::CombatTarget::Unit(target) =
+                combat::field_target(sim.state(), actor, coordinate(x, y).ok()?)?
+            else {
+                return None;
+            };
+            Command::Combat(CombatOrder::Strike(
+                combat::strikes::Site::City(city),
+                target,
+            ))
+        }
+        "CITYCOMMAND_DESTROY" => {
+            let [_, directive] = words(p)?;
+            let disposition = match directive {
+                1 => CaptureDisposition::LiberatePrevious,
+                2 => CaptureDisposition::Keep,
+                3 => CaptureDisposition::Raze,
+                _ => return None,
+            };
+            Command::City(CityOrder::ResolveCapture { city, disposition })
+        }
+        _ => return None,
+    })
+}
+
 pub fn unit(
     sim: &Simulator,
     units: &super::compare::Units,
@@ -47,6 +92,15 @@ pub fn unit(
     let kind = request["type_key"]
         .as_str()
         .or_else(|| request["name"].as_str())?;
+    let s = sim.state();
+    let partner = || {
+        if p["component"] != 1 || p["target_owner"] != request["owner"] {
+            return None;
+        }
+        let owner = s.units().get(unit)?.owner;
+        let id = p["target_id"].as_u64()?.try_into().ok()?;
+        units.get(&(owner, id)).copied()
+    };
     Some(Command::Movement(match kind {
         "finish_moves" => M::FinishMoves { unit },
         "UNITOPERATION_MOVE_TO" => {
@@ -76,15 +130,51 @@ pub fn unit(
             unit,
             to: target()?,
         },
-        "UNITCOMMAND_ENTER_FORMATION"
-            if p["component"] == 1 && p["target_owner"] == request["owner"] =>
-        {
-            let owner = sim.state().units().get(unit)?.owner;
-            let target = p["target_id"].as_u64()?.try_into().ok()?;
-            M::Escort {
-                guard: unit,
-                charge: *units.get(&(owner, target))?,
+        "UNITCOMMAND_ENTER_FORMATION" => M::Escort {
+            guard: unit,
+            charge: partner()?,
+        },
+        "UNITCOMMAND_FORM_CORPS" | "UNITCOMMAND_FORM_ARMY" => {
+            use c6_rules::MilitaryFormation::{Corps, Single};
+            let reinforcement = partner()?;
+            let ranks = (
+                s.units().get(unit)?.formation,
+                s.units().get(reinforcement)?.formation,
+            );
+            match (kind, ranks) {
+                ("UNITCOMMAND_FORM_CORPS", (Single, Single))
+                | ("UNITCOMMAND_FORM_ARMY", (Single, Corps) | (Corps, Single)) => (),
+                _ => return None,
             }
+            return Some(Command::Unit(U::MergeUnits {
+                primary: unit,
+                reinforcement,
+            }));
+        }
+        "UNITCOMMAND_CONDEMN_HERETIC" => {
+            return Some(Command::Combat(CombatOrder::Occupy(unit, Action::Condemn)));
+        }
+        "UNITCOMMAND_PLUNDER_TRADE_ROUTE" => {
+            return Some(Command::Combat(CombatOrder::Occupy(unit, Action::Plunder)));
+        }
+        "UNITOPERATION_AIR_ATTACK" => {
+            return Some(Command::Combat(CombatOrder::AirAttack {
+                attacker: unit,
+                plot: target()?,
+            }));
+        }
+        "UNITOPERATION_REBASE" => return Some(Command::Air(air::rebase_at(s, unit, target()?)?)),
+        "UNITOPERATION_WMD_STRIKE" => {
+            let [_, hash, x, y] = words(p)?;
+            let device = match hash {
+                0x578a381d => c6_rules::Device::Thermonuclear,
+                _ => return None,
+            };
+            return Some(Command::Launch(weapons::Strike {
+                device,
+                launcher: weapons::Launcher::Unit(unit),
+                target: coordinate(x, y).ok()?,
+            }));
         }
         "UNITCOMMAND_EXIT_FORMATION" => M::BreakEscort { unit },
         "UNITOPERATION_RANGE_ATTACK" => {
@@ -101,7 +191,24 @@ pub fn unit(
                     settler: unit,
                     name: String::new(),
                 },
-                "UNITOPERATION_BUILD_IMPROVEMENT" => {
+                "UNITCOMMAND_DELETE" => U::Delete { unit },
+                "UNITCOMMAND_WONDER_PRODUCTION" => U::WonderProduction { unit },
+                "UNITOPERATION_BUILD_ROUTE" if p["item"] == "ROUTE_ANCIENT_ROAD" => {
+                    U::BuildRoute { engineer: unit }
+                }
+                "UNITOPERATION_MAKE_TRADE_ROUTE" => {
+                    let [_, dx, dy, ox, oy, resource] = words(p)?;
+                    if resource != u32::MAX || coordinate(ox, oy).ok()? != s.units().get(unit)?.plot
+                    {
+                        return None;
+                    }
+                    let (destination, _) = s.city_at_plot(coordinate(dx, dy).ok()?)?;
+                    U::EstablishTradeRoute {
+                        trader: unit,
+                        destination,
+                    }
+                }
+                "UNITOPERATION_BUILD_IMPROVEMENT" | "UNITOPERATION_BUILD_IMPROVEMENT_ADJACENT" => {
                     let name = key(p["item"].as_str()?);
                     let improvement = sim
                         .rules()
@@ -109,9 +216,17 @@ pub fn unit(
                         .iter()
                         .find(|d| d.key.eq_ignore_ascii_case(name))?
                         .kind;
-                    U::ImproveTile {
-                        builder: unit,
-                        improvement,
+                    if kind == "UNITOPERATION_BUILD_IMPROVEMENT_ADJACENT" {
+                        U::ImproveAdjacent {
+                            builder: unit,
+                            plot: target()?,
+                            improvement,
+                        }
+                    } else {
+                        U::ImproveTile {
+                            builder: unit,
+                            improvement,
+                        }
                     }
                 }
                 "UNITCOMMAND_PROMOTE" => {

@@ -814,6 +814,36 @@ impl Run {
                 )
             }
             "city_command"
+                if matches!(
+                    a["type_key"].as_str(),
+                    Some("CITYCOMMAND_DESTROY" | "CITYCOMMAND_RANGE_ATTACK")
+                ) =>
+            {
+                let local = number(a, "city")?;
+                let city = if a["type_key"] == "CITYCOMMAND_DESTROY" {
+                    // A captured city receives a new local ID before its first save.
+                    let city = s.pending_capture().ok_or("no pending capture")?.city;
+                    if self
+                        .cities
+                        .insert((actor, local), city)
+                        .is_some_and(|old| old != city)
+                    {
+                        return Err("conflicting capture handle".into());
+                    }
+                    city
+                } else {
+                    *self
+                        .cities
+                        .get(&(actor, local))
+                        .ok_or("unknown attacking city")?
+                };
+                self.issue(
+                    actor,
+                    orders::city(&self.sim, actor, city, a)
+                        .ok_or("invalid city command or target")?,
+                )
+            }
+            "city_command"
                 if a["type_key"] == "CITYCOMMAND_PURCHASE"
                     && a["parameters"]["purchase_mode"] == 4 =>
             {
@@ -917,6 +947,17 @@ impl Run {
                         || a["append"] != 0)
                 {
                     return Err("expected replacement of the deferred order".into());
+                }
+                // The naval AI can submit an invalid operation ID. No handler
+                // runs. Require an empty queue and verify the independent return.
+                if name == "unit_operation"
+                    && a["handler"] == -1
+                    && a["hash"] == "00000000"
+                    && a["parameters"].is_null()
+                    && a["before"]["queue"] == 0
+                {
+                    self.unstarted = Some("invalid native handler".into());
+                    return Ok(());
                 }
                 let order =
                     orders::unit(&self.sim, &self.units, id, a).ok_or("unsupported unit order")?;
