@@ -25,6 +25,7 @@ struct CityBids {
 enum Candidate {
     Ready(ProductionItem),
     Potential(UnitKind),
+    Stockpile,
     District(
         DistrictKind,
         PlotId,

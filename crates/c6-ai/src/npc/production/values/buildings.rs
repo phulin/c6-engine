@@ -2,6 +2,7 @@
 //! prerequisites have yet to be met. CityBuild then distributes positive
 //! bids to prerequisite districts and buildings in collection order.
 use super::*;
+use c6_core::{CivicKind, TechKind};
 use c6_rules::BuildingDef;
 
 const SWITCH_DELAY: i32 = 10;
@@ -16,6 +17,23 @@ fn prerequisites(def: &BuildingDef) -> impl Iterator<Item = BuildingKind> + '_ {
     def.prereq_building
         .into_iter()
         .chain(def.alternative_prereqs.iter().copied())
+}
+
+// Shared only while pricing the candidates of one city at one point in time.
+struct Delays {
+    tech: [Option<i32>; TechKind::ALL.len()],
+    civic: [Option<i32>; CivicKind::ALL.len()],
+    district: [Option<Option<i32>>; DistrictKind::ALL.len()],
+}
+
+impl Delays {
+    fn new() -> Self {
+        Self {
+            tech: [None; TechKind::ALL.len()],
+            civic: [None; CivicKind::ALL.len()],
+            district: [None; DistrictKind::ALL.len()],
+        }
+    }
 }
 
 impl BuildingBids {
@@ -37,9 +55,10 @@ impl BuildingBids {
             districts: vec![0; r.districts.len()],
         };
         let mut considered = Vec::new();
+        let mut delays = Delays::new();
         for b in r.available_buildings() {
             if let Some(item) = eval.forecast.prospective_building(b.kind)
-                && let Some(turn) = eval.building_delay(b, item)
+                && let Some(turn) = eval.building_delay(b, item, &mut delays)
             {
                 result.buildings[b.kind.index()] = Some(eval.building_at(
                     b.kind,
@@ -112,33 +131,51 @@ impl Evaluation<'_> {
             && !self.c.queue.iter().any(|q|matches!(q.item,ProductionItem::Building(k)|ProductionItem::RepairBuilding(k) if k==b.kind))
     }
 
-    fn research_delay(&self, b: &BuildingDef) -> i32 {
-        b.prereq_tech
-            .map_or(0, |t| self.research.tech(self.v, t))
-            .max(b.prereq_civic.map_or(0, |c| self.research.civic(self.v, c)))
+    fn district_delay(&self, kind: DistrictKind) -> Option<i32> {
+        if self.host(kind).any(|d| d.completed) {
+            return Some(0);
+        }
+        let turns = if let Some(site) = self.host(kind).next() {
+            self.forecast.turns(ProductionItem::District {
+                kind: site.kind,
+                plot: site.plot,
+            })?
+        } else {
+            self.forecast.unplaced_district_turns(kind)?
+        };
+        let active = self.c.active_order().map(|q| q.item);
+        Some(
+            if matches!(active, Some(ProductionItem::District { kind: k, .. }) if k == kind) {
+                turns
+            } else {
+                turns.saturating_add(SWITCH_DELAY)
+            },
+        )
     }
 
-    fn building_delay(&self, b: &BuildingDef, item: ProductionItem) -> Option<i32> {
-        let mut delay = self.research_delay(b);
+    fn building_delay(
+        &self,
+        b: &BuildingDef,
+        item: ProductionItem,
+        delays: &mut Delays,
+    ) -> Option<i32> {
+        let mut research_delay = |b: &BuildingDef| {
+            let tech = b.prereq_tech.map_or(0, |t| {
+                *delays.tech[t.index()].get_or_insert_with(|| self.research.tech(self.v, t))
+            });
+            let civic = b.prereq_civic.map_or(0, |c| {
+                *delays.civic[c.index()].get_or_insert_with(|| self.research.civic(self.v, c))
+            });
+            tech.max(civic)
+        };
+        let mut delay = research_delay(b);
         if delay >= self.horizon {
             return None;
         }
+        let host = *delays.district[b.district.index()]
+            .get_or_insert_with(|| self.district_delay(b.district));
+        delay = delay.saturating_add(host?);
         let active = self.c.active_order().map(|q| q.item);
-        if !self.host(b.district).any(|d| d.completed) {
-            let placed = self.host(b.district).next();
-            let turns = if let Some(site) = placed {
-                self.forecast.turns(ProductionItem::District {
-                    kind: site.kind,
-                    plot: site.plot,
-                })?
-            } else {
-                self.forecast.unplaced_district_turns(b.district)?
-            };
-            delay = delay.saturating_add(turns);
-            if !matches!(active,Some(ProductionItem::District{kind,..}) if kind==b.district) {
-                delay = delay.saturating_add(SWITCH_DELAY);
-            }
-        }
         if active.is_some_and(|order| !order.shares_progress(item)) {
             delay = delay.saturating_add(SWITCH_DELAY);
         }
@@ -149,7 +186,7 @@ impl Evaluation<'_> {
         // The price forecast adds every missing dependency, even when
         // training rules allow a choice between alternative prerequisites.
         for k in prerequisites(b).filter(|&k| !self.c.has_building(k)) {
-            delay = delay.saturating_add(self.research_delay(self.v.rules().building(k)));
+            delay = delay.saturating_add(research_delay(self.v.rules().building(k)));
             if delay >= self.horizon {
                 return None;
             }
@@ -203,14 +240,23 @@ mod tests {
                         .prospective_building(c6_core::BuildingKind::Library),
                     Some(library)
                 );
+                let mut delays = Delays::new();
                 let start = base + 10 + eval.forecast.turns(library).unwrap();
                 assert_eq!(
-                    eval.building_delay(r.building(c6_core::BuildingKind::Library), library),
+                    eval.building_delay(
+                        r.building(c6_core::BuildingKind::Library),
+                        library,
+                        &mut delays
+                    ),
                     Some(start)
                 );
                 let next = start + eval.forecast.turns(university).unwrap();
                 assert_eq!(
-                    eval.building_delay(r.building(c6_core::BuildingKind::University), university),
+                    eval.building_delay(
+                        r.building(c6_core::BuildingKind::University),
+                        university,
+                        &mut delays
+                    ),
                     Some(next)
                 );
                 let bids = BuildingBids::new(eval);

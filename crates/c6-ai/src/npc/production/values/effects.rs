@@ -203,14 +203,16 @@ impl Evaluation<'_> {
                 ) => self.feature_adjacency(*role, *feature, *y, turn),
                 (CityPower, Add(amount), _) => self.power(*amount, turn),
                 (StockpileCapacity, Add(_), _) => Q8::floor_whole(
-                    v.rules()
-                        .units
-                        .iter()
-                        .filter(|u| u.prereq_resource.is_some())
-                        .filter_map(|u| self.potential_unit(u.kind))
-                        .max()
-                        .unwrap_or(0)
-                        .max(0),
+                    self.score(Candidate::Stockpile, || {
+                        v.rules()
+                            .units
+                            .iter()
+                            .filter(|u| u.prereq_resource.is_some())
+                            .filter_map(|u| self.potential_unit(u.kind))
+                            .max()
+                    })
+                    .unwrap_or(0)
+                    .max(0),
                 ),
                 (InfluencePerTurn, Add(points), _) => {
                     Q8::floor_whole(self.stream(128 * points, turn))
