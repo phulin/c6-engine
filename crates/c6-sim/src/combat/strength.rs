@@ -1,7 +1,71 @@
 use super::*;
-#[cfg(test)]
 use c6_core::UnitKind;
 use c6_rules::AbilityTags as Tags;
+
+/// The two enemy penalties attach to the recipient. Tagma grants an ability
+/// to its own army, then checks for a friendly Tagma at the battle itself.
+fn nearby_strength(
+    state: &GameState,
+    unit: &Unit,
+    at: PlotId,
+    battle: PlotId,
+    viewer: Option<&crate::state::Player>,
+) -> i32 {
+    let geo = state.board().geometry();
+    let visible = |u: &Unit| {
+        viewer.is_none_or(|p| p.id == u.owner || crate::visibility::sees_unit(state, p, u))
+    };
+    let mut varu = false;
+    let mut toa = false;
+    for u in geo
+        .neighborhood(at, 1)
+        .skip(1)
+        .flat_map(|p| state.units_at(p))
+        .filter_map(|id| state.units().get(id))
+    {
+        if matches!(u.kind, UnitKind::IndianVaru | UnitKind::MaoriToa)
+            && state.is_at_war(unit.owner, u.owner)
+            && visible(u)
+        {
+            varu |= u.kind == UnitKind::IndianVaru;
+            toa |= u.kind == UnitKind::MaoriToa;
+        }
+    }
+    let penalty = -5 * (i32::from(varu) + i32::from(toa));
+    let def = state.rules().unit(unit.kind);
+    let religious = def.flags.ability_tags.matches(Tags::RELIGIOUS_ALL);
+    if !religious && !(def.is_combat() && def.domain == Domain::Land) {
+        return penalty;
+    }
+    for other in geo
+        .neighborhood(battle, 1)
+        .skip(usize::from(!religious))
+        .flat_map(|p| state.units_at(p))
+        .filter_map(|id| state.units().get(id))
+        .filter(|u| u.kind == UnitKind::ByzantineTagma && visible(u))
+    {
+        if other.owner == unit.owner && (religious || geo.distance(at, other.plot) <= 2) {
+            return penalty + 4;
+        }
+        if (state.suzerain(other.owner) == Some(unit.owner)
+            || state
+                .living_allies(unit.owner)
+                .any(|(id, _)| id == other.owner))
+            && state.players().get(unit.owner).is_some_and(|p| {
+                p.units
+                    .iter()
+                    .filter_map(|&id| state.units().get(id))
+                    .any(|u| {
+                        u.kind == UnitKind::ByzantineTagma
+                            && (religious || geo.distance(at, u.plot) <= 2)
+                    })
+            })
+        {
+            return penalty + 4;
+        }
+    }
+    penalty
+}
 
 /// Count friendly adjacent combat units for Flanking/Support using `SimRuntime::units_at` (O(1) spatial!).
 fn count_adjacent_allies(
@@ -306,7 +370,36 @@ pub(super) fn observed_strength_q8(
                 .filter(|&&k| rules.policy(k).slot == c6_rules::PolicySlotKind::Military)
                 .count() as i32
         });
+    let holy_cities = if let Some(player) = state.players().get(unit.owner)
+        && player.leader == Some(c6_rules::Leader::BasilII)
+        && def
+            .flags
+            .ability_tags
+            .matches(Tags::BYZANTINE_COMBAT.or(Tags::RELIGIOUS_ALL))
+        && let Some(faith) = player.religion
+    {
+        state
+            .religions()
+            .iter()
+            .filter_map(|(_, r)| state.cities().get(r.holy_city))
+            .filter(|c| c.majority_religion() == Some(faith))
+            .count() as i32
+    } else {
+        0
+    };
+    let viewer = observer.and_then(|id| state.players().get(id));
+    let projected = |u: &Unit| {
+        observer.is_some()
+            && projection.is_none_or(|p| p.primary == u.id || p.follows(state, u, defender_plot))
+    };
+    let unit_plot = if !attacking && projected(unit) {
+        defender_plot
+    } else {
+        unit.plot
+    };
     let player_bonus = cards
+        + nearby_strength(state, unit, unit_plot, defender_plot, viewer)
+        + 3 * holy_cities
         + intelligence
         + player_strength(state, unit.owner, opp_unit)
         + opp_owner.map_or(0, |id| {
@@ -452,14 +545,9 @@ pub(super) fn observed_strength_q8(
     // A prospective defender loses the source fortification on movement.
     // Both Charge and the defender must see the same arrival grant.
     let defender = if attacking { opp_unit } else { Some(unit) };
-    let viewer = observer.and_then(|id| state.players().get(id));
     let memory = viewer
         .filter(|p| !p.visible.contains(defender_plot.index()))
         .map(|p| p.remembered[defender_plot.index()]);
-    let projected = |u: &Unit| {
-        observer.is_some()
-            && projection.is_none_or(|p| p.primary == u.id || p.follows(state, u, defender_plot))
-    };
     let turns = defender.map_or(0, |d| {
         if projected(d) && d.plot != defender_plot {
             crate::movement::placement::defenses(state, defender_plot, memory).1
@@ -467,11 +555,6 @@ pub(super) fn observed_strength_q8(
             d.fortified_turns
         }
     });
-    let unit_plot = if !attacking && projected(unit) {
-        defender_plot
-    } else {
-        unit.plot
-    };
     if let Some(player) = state.players().get(unit.owner)
         && player.leader == Some(c6_rules::Leader::Suleiman)
     {

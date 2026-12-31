@@ -775,6 +775,10 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             ]),
             -1,
         )],
+        Leader::BasilII => vec![ModifierDef::flag(
+            crate::RuleFlag::LandVictorySpread,
+            AbilityTags(Tags::BYZANTINE_COMBAT),
+        )],
         Leader::Frederick => vec![
             player(MilitarySlots, 1),
             combat(All(vec![OpponentMinor, AbilityTags(conventional)]), 7),

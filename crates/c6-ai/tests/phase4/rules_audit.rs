@@ -338,3 +338,80 @@ fn hoplite_checks_its_own_neighbors_and_longship_starts_on_coast() {
         }
     });
 }
+
+#[test]
+fn byzantine_holy_cities_tagma_and_hippodrome_grants() {
+    use c6_sim::state::ProductionItem;
+    scenario(&[PlayerKind::Major], |w| {
+        w.set_leader(A, Some(Leader::BasilII));
+        let city = found(w, A, 5);
+        let unit = spawn(w, A, UnitKind::Warrior, 10);
+        let attack = |w: &WorldMut<'_>| {
+            c6_sim::combat::evaluate_unit_strength(
+                w.as_world(),
+                unit,
+                true,
+                AttackMode::Melee,
+                None,
+                plot(10),
+                plot(11),
+            )
+        };
+        let base = attack(w);
+        let faith = layers::religion(w, A, city);
+        w.set_religion(A, Some(faith));
+        assert_eq!(attack(w), base + 3);
+        spawn(w, A, UnitKind::ByzantineTagma, 12);
+        assert_eq!(attack(w), base + 7);
+        w.grant_tech(A, TechKind::Wheel);
+        w.claim_plot_for_city(city, plot(6));
+        economy::complete_item(
+            w,
+            city,
+            ProductionItem::District {
+                kind: DistrictKind::Hippodrome,
+                plot: plot(6),
+            },
+        );
+        economy::complete_item(w, city, ProductionItem::Building(BuildingKind::Arena));
+        let s = w.state();
+        let chariots: Vec<_> = s
+            .units()
+            .iter()
+            .filter(|(_, u)| u.kind == UnitKind::HeavyChariot)
+            .collect();
+        assert_eq!(chariots.len(), 2);
+        assert!(
+            chariots
+                .iter()
+                .all(|(id, _)| s.unit_grants(*id).ignore_resource_maintenance)
+        );
+        assert!(chariots.iter().any(|(_, u)| u.plot == plot(6)));
+    });
+}
+
+#[test]
+fn varu_and_toa_penalties_stack_once_per_type_at_war() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let unit = spawn(w, A, UnitKind::Warrior, 8);
+        let attack = |w: &WorldMut<'_>| {
+            c6_sim::combat::evaluate_unit_strength(
+                w.as_world(),
+                unit,
+                true,
+                AttackMode::Melee,
+                None,
+                plot(8),
+                plot(9),
+            )
+        };
+        let base = attack(w);
+        spawn(w, B, UnitKind::IndianVaru, 7);
+        spawn_at(w, B, UnitKind::IndianVaru, PlotId::new(2 * 24 + 8));
+        assert_eq!(attack(w), base);
+        w.set_war(A, B, true);
+        assert_eq!(attack(w), base - 5);
+        spawn_at(w, B, UnitKind::MaoriToa, PlotId::new(4 * 24 + 8));
+        assert_eq!(attack(w), base - 10);
+    });
+}

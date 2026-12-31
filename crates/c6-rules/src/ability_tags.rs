@@ -49,6 +49,7 @@ impl AbilityTags {
         .or(Self::NAVAL_RANGED)
         .or(Self::NAVAL_RAIDER);
     pub const ADMIRAL: Self = Self::FIGHTING_SHIPS.or(Self::NAVAL_CARRIER);
+    pub const BYZANTINE_COMBAT: Self = Self::GENERAL.or(Self::FIGHTING_SHIPS).or(Self::ROBOT);
     pub const MILITARY: Self = Self::LAND.or(Self::FIGHTING_SHIPS).or(Self::AIRCRAFT);
 
     pub(crate) fn stock(key: &str, class: UnitClass) -> Self {

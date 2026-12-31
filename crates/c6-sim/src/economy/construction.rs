@@ -476,8 +476,26 @@ fn post_create_building(
     // OnBuildingConstructed follows defense restoration even for free
     // buildings such as city-state walls. Repairs only recommission.
     if constructed {
+        if let Some(district) = buildings::district(
+            world.state(),
+            world.state().cities().get(city).unwrap(),
+            kind,
+        ) && district.kind == c6_core::DistrictKind::Hippodrome
+        {
+            hippodrome(world, owner, city, district.plot);
+        }
         crate::progression::boosts::building(world, city, kind);
         crate::diplomacy::agendas::structure(world, city);
+    }
+}
+
+fn hippodrome(world: &mut WorldMut<'_>, owner: PlayerId, city: CityId, plot: PlotId) {
+    if world.state().players().get(owner).unwrap().leader == Some(c6_rules::Leader::BasilII)
+        && let Some(unit) = grants::grant_best_unit(world, city, plot, |u| {
+            u.promotion_class == c6_rules::UnitClass::HeavyCavalry
+        })
+    {
+        world.set_unit_ignore_resource_maintenance(unit, true);
     }
 }
 
@@ -649,6 +667,9 @@ pub(super) fn finish_district(
         crate::diplomacy::agendas::structure(world, city_id);
         if let Some(tech) = rules.district(kind).completion_tech {
             crate::progression::grant_technology(world, owner, tech);
+        }
+        if kind == c6_core::DistrictKind::Hippodrome {
+            hippodrome(world, owner, city_id, plot);
         }
         crate::traits::district_completed(world, owner, city_id, kind, plot);
     }
