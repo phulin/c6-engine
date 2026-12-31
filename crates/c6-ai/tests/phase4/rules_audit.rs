@@ -307,3 +307,34 @@ fn last_turn_land_contact_can_be_pursued_but_not_attacked_through_fog() {
     q.pursuit_attacks(hunter, |c| seen |= c.unit == guard && c.plot == plot(7));
     assert!(seen);
 }
+
+#[test]
+fn hoplite_checks_its_own_neighbors_and_longship_starts_on_coast() {
+    scenario(&[PlayerKind::Major], |w| {
+        let unit = spawn(w, A, UnitKind::GreekHoplite, 5);
+        let attack = |w: &WorldMut<'_>| {
+            c6_sim::combat::evaluate_unit_strength(
+                w.as_world(),
+                unit,
+                true,
+                AttackMode::Melee,
+                None,
+                plot(5),
+                plot(6),
+            )
+        };
+        let base = attack(w);
+        spawn(w, A, UnitKind::GreekHoplite, 7);
+        assert_eq!(attack(w), base);
+        spawn(w, A, UnitKind::GreekHoplite, 4);
+        assert_eq!(attack(w), base + 10);
+        for (x, terrain, moves) in [(10, Terrain::Coast, 4), (11, Terrain::Ocean, 3)] {
+            w.set_terrain(plot(x), terrain, false);
+            let ship = spawn(w, A, UnitKind::NorwegianLongship, x);
+            assert_eq!(
+                c6_sim::movement::max_movement(w.state(), ship),
+                MovementPoints::from_whole(moves)
+            );
+        }
+    });
+}

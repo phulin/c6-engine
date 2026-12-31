@@ -404,16 +404,66 @@ impl Evaluation<'_> {
             VisibleResource => {
                 crate::visibility::live_resource_report(state, player?, plot?).is_some()
             }
-            NearbyFriendlyUnit(kind) => {
-                let plot = plot?;
-                state.units().iter().any(|(_, u)| {
-                    u.kind == *kind
-                        && b.geometry().distance(plot, u.plot) <= 1
-                        && (u.owner == owner
-                            || state.living_allies(owner).any(|(ally, _)| ally == u.owner)
-                            || (state.players().get(u.owner).is_some_and(|other| {
-                                other.kind == crate::state::PlayerKind::CityState
-                            }) && state.suzerain(u.owner) == Some(owner)))
+            NearbyFriendlyUnit(_) | AdjacentFriendlyHoplite | NearFriendlyReligiousUnit => {
+                // The Hoplite checks adjacency before attaching its strength bonus.
+                let adjacent = matches!(pred, AdjacentFriendlyHoplite);
+                let center = if adjacent {
+                    plot?
+                } else {
+                    combat?.defender_plot
+                };
+                b.geometry()
+                    .neighborhood(center, 1)
+                    .skip(usize::from(adjacent))
+                    .flat_map(|p| state.units_at(p))
+                    .filter_map(|id| state.units().get(id))
+                    .any(|u| {
+                        let applies = match pred {
+                            NearbyFriendlyUnit(k) => u.kind == *k,
+                            AdjacentFriendlyHoplite => {
+                                u.kind == c6_core::UnitKind::GreekHoplite
+                                    && unit.is_none_or(|subject| subject.id != u.id)
+                            }
+                            _ => rules
+                                .unit(u.kind)
+                                .flags
+                                .ability_tags
+                                .matches(c6_rules::AbilityTags::RELIGIOUS_ALL),
+                        };
+                        applies
+                            && self.observer.is_none_or(|p| {
+                                p.id == u.owner || crate::visibility::sees_unit(state, p, u)
+                            })
+                            && (u.owner == owner
+                                || state.same_team(owner, u.owner)
+                                || state.living_allies(owner).any(|(ally, _)| ally == u.owner)
+                                || state.suzerain(u.owner) == Some(owner))
+                    })
+            }
+            CombatNearFriendlyTerritory(radius) => {
+                use crate::movement::borders::{Territory, territory_of};
+                b.geometry()
+                    .neighborhood(combat?.defender_plot, *radius)
+                    .any(|p| territory_of(state, owner, self.owner_at(p)) == Territory::Friendly)
+            }
+            CombatOnOcean => {
+                let p = combat?.defender_plot;
+                self.observer
+                    .map_or_else(|| b.terrain(p), |o| o.remembered[p.index()].terrain)
+                    == c6_rules::Terrain::Ocean
+            }
+            NearPark | NearOwnedPark => {
+                let center = combat?.defender_plot;
+                state.parks().iter().any(|park| {
+                    (!matches!(pred, NearOwnedPark)
+                        || state
+                            .cities()
+                            .get(park.city)
+                            .is_some_and(|c| c.owner == owner))
+                        && park
+                            .plots
+                            .iter()
+                            .any(|&p| b.geometry().distance(center, p) <= 2)
                 })
             }
             AdjacentFeature(f) => neighbors(plot?).any(|p| b.feature(p) == *f),
@@ -473,20 +523,25 @@ impl Evaluation<'_> {
             HasNotImproved => b.improvement(plot?).is_none(),
             // PlotUnitFlanked tests different owners, including neutral combatants.
             UnitFlanked => {
-                let plot = plot?;
+                let p = plot?;
                 state
-                    .units()
-                    .iter()
-                    .filter(|(_, other)| {
-                        let d = rules.unit(other.kind);
-                        other.owner != owner
-                            && other.hp > 0
-                            && d.on_primary_layer()
-                            && d.is_combat()
-                            && b.geometry().distance(plot, other.plot) == 1
+                    .units_at(p)
+                    .filter_map(|id| state.units().get(id))
+                    .filter(|u| rules.unit(u.kind).on_primary_layer())
+                    .any(|occupant| {
+                        neighbors(p)
+                            .flat_map(|n| state.units_at(n))
+                            .filter_map(|id| state.units().get(id))
+                            .filter(|u| {
+                                let d = rules.unit(u.kind);
+                                u.owner != occupant.owner
+                                    && u.hp > 0
+                                    && d.on_primary_layer()
+                                    && d.is_combat()
+                            })
+                            .nth(1)
+                            .is_some()
                     })
-                    .nth(1)
-                    .is_some()
             }
             InWonderCity(k) => state.wonder_city(*k).is_some_and(|city| {
                 self.city
@@ -547,13 +602,6 @@ impl Evaluation<'_> {
                 )
             }),
             ReligiousUnit => unit.is_some_and(|u| rules.unit(u.kind).religious_strength > 0),
-            UnitOnHomeContinent => unit.is_some_and(|unit| {
-                state
-                    .players()
-                    .get(unit.owner)
-                    .and_then(|p| p.home_continent)
-                    == Some(state.board().continent(unit.plot))
-            }),
             Levied => self
                 .unit
                 .map(|c| c.id)

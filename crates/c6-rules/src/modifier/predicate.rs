@@ -163,7 +163,12 @@ pub enum Predicate {
     PromotionClass(UnitClass),
     Embarked,
     HasGovernmentBuildingTier(u8),
-    UnitOnHomeContinent,
+    AdjacentFriendlyHoplite,
+    NearFriendlyReligiousUnit,
+    CombatNearFriendlyTerritory(u16),
+    CombatOnOcean,
+    NearPark,
+    NearOwnedPark,
     /// Contiguous XP2 production rows with the same promotion class and amount.
     TrainingClass {
         class: UnitClass,

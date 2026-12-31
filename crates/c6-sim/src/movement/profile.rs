@@ -36,6 +36,13 @@ pub(super) struct TileNav {
 }
 const _: () = assert!(size_of::<TileNav>() == 4);
 
+#[derive(Clone, Copy)]
+pub(super) enum StartTerrain {
+    Ordinary,
+    Clear,
+    Coast,
+}
+
 impl TileNav {
     pub fn unexplored(domain: Domain) -> Self {
         Self {
@@ -131,8 +138,16 @@ impl TileNav {
     }
     /// Plot::GetMovementCost is intrinsic. Routes and a unit's terrain
     /// exemptions affect entry costs only. City centers always cost one.
-    pub fn clear_start(self) -> bool {
-        self.city() || self.bits & (HILLS | FEATURE | MOUNTAIN | ICE) == 0
+    pub fn start_terrain(self, allow_clear: bool) -> StartTerrain {
+        if self.bits & (WATER | OCEAN) == WATER {
+            StartTerrain::Coast
+        } else if allow_clear
+            && (self.city() || self.bits & (HILLS | FEATURE | MOUNTAIN | ICE) == 0)
+        {
+            StartTerrain::Clear
+        } else {
+            StartTerrain::Ordinary
+        }
     }
     pub fn mountain(self) -> bool {
         self.bits & MOUNTAIN != 0
@@ -435,9 +450,8 @@ impl Member {
                         * Exemptions::HILLS
                     | u8::from(f.ignores_woods || ability(RuleFlag::IgnoreWoods))
                         * Exemptions::WOODS
-                    | u8::from(f.free_disembark || ability(RuleFlag::IgnoreShores))
-                        * Exemptions::SHORES
-                    | u8::from(zeal) * Exemptions::TERRAIN,
+                    | u8::from(ability(RuleFlag::IgnoreShores)) * Exemptions::SHORES
+                    | u8::from(zeal || ability(RuleFlag::IgnoresTerrainCost)) * Exemptions::TERRAIN,
             ),
             shares: u.escort.is_some() && super::shares_mobility(s, u),
             open: super::borders::exempt(def, s, u.id),
@@ -617,6 +631,7 @@ pub(super) struct Allowance {
     base: [Mp; 2],
     bonus: [i32; MovementSite::COUNT],
     clear: i32,
+    longship: bool,
 }
 
 impl Allowance {
@@ -632,13 +647,18 @@ impl Allowance {
         Self {
             base: [base, water],
             bonus: modifiers::movement_bonuses(s, u),
+            longship: u.kind == c6_core::UnitKind::NorwegianLongship,
             clear: modifiers::unit_bonus(s, u, c6_rules::Channel::ClearTerrainStartMovement),
         }
     }
 
     #[inline]
-    fn at(&self, site: usize, water: bool, clear: bool, extra: i32) -> Mp {
-        let start = if clear && !water { self.clear } else { 0 };
+    fn at(&self, site: usize, water: bool, start: StartTerrain, extra: i32) -> Mp {
+        let start = match start {
+            StartTerrain::Coast => i32::from(self.longship),
+            StartTerrain::Clear if !water => self.clear,
+            _ => 0,
+        };
         self.base[water as usize].add_signed_whole(self.bonus[site] + start + extra)
     }
 
@@ -665,8 +685,11 @@ impl Allowance {
             known && state.board().feature(plot).vegetation(),
             owner == Some(u.owner),
         );
-        let clear =
-            known && !embarked && self.clear > 0 && TileNav::live(state, plot).clear_start();
+        let start = if known && (self.longship || self.clear != 0) {
+            TileNav::live(state, plot).start_terrain(true)
+        } else {
+            StartTerrain::Ordinary
+        };
         let commander =
             crate::progression::great_people::military::commanded_from(
                 state,
@@ -678,7 +701,7 @@ impl Allowance {
         self.at(
             site as usize,
             embarked,
-            clear,
+            start,
             state.congress().emergency_movement(u.owner, owner)
                 + i32::from(commander)
                 + i32::from(super::search::supplied(state, u, plot, view)),
@@ -813,15 +836,21 @@ impl UnitMoveProfile {
     }
 
     #[inline]
-    pub fn lead_allowance(&self, territory: usize, water: bool, clear: bool) -> Mp {
-        self.allowances[0].at(territory, water, clear, 0)
+    pub fn lead_allowance(&self, territory: usize, water: bool, start: StartTerrain) -> Mp {
+        self.allowances[0].at(territory, water, start, 0)
     }
     pub fn allowance(&self, territory: usize, water: bool) -> Mp {
-        self.commanded(territory, water, false, [0; CAPACITY])
+        self.commanded(territory, water, StartTerrain::Ordinary, [0; CAPACITY])
     }
-    pub fn commanded(&self, territory: usize, water: bool, clear: bool, led: [u8; CAPACITY]) -> Mp {
+    pub fn commanded(
+        &self,
+        territory: usize,
+        water: bool,
+        start: StartTerrain,
+        led: [u8; CAPACITY],
+    ) -> Mp {
         let mp = |index: usize| {
-            self.allowances[index].at(territory, water, clear, i32::from(led[index]))
+            self.allowances[index].at(territory, water, start, i32::from(led[index]))
         };
         let a = mp(0);
         if self.escort[0].is_none() {
@@ -839,7 +868,12 @@ impl UnitMoveProfile {
         self.escort.iter().copied().map_while(|x| x)
     }
     pub fn maximum(&self) -> Mp {
-        let clear = |territory| self.commanded(territory, false, true, [0; CAPACITY]);
+        let best = if self.naval_lead() {
+            StartTerrain::Coast
+        } else {
+            StartTerrain::Clear
+        };
+        let clear = |territory| self.commanded(territory, false, best, [0; CAPACITY]);
         let land = (0..MovementSite::COUNT).map(clear).max().unwrap();
         if (self.lead.domain == Domain::Land && self.lead.can_embark) || self.naval_lead() {
             land.max(self.allowance(0, true))

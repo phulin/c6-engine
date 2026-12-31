@@ -353,7 +353,6 @@ pub struct UnitFlags {
     pub can_improve: bool,
     pub can_capture_cities: bool,
     pub capturable_civilian: bool,
-    pub free_disembark: bool,
     /// Ignore the movement surcharge. Combat river penalties and ZoC are independent.
     #[serde(default)]
     pub ignores_rivers: bool,

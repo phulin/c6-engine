@@ -174,20 +174,22 @@ impl Query<'_> {
         // clear-terrain bonus, but the ordered path refills two points
         // even after a voluntary stop on flat plains. Keep the bonus for
         // reachability and the unit's own movement checks.
-        let clear =
-            (self.projection.is_none() || self.planning()) && self.nav.tile(plot).clear_start();
+        let start = self
+            .nav
+            .tile(plot)
+            .start_terrain(self.projection.is_none() || self.planning());
         if SOLO {
             return self
                 .profile
-                .lead_allowance(self.nav.territory(plot), water, clear);
+                .lead_allowance(self.nav.territory(plot), water, start);
         }
         let led = self.bonuses_at(plot);
         if detached && let Some((land, i)) = self.landing.as_deref() {
             let led = i.map(|k| led[k]);
-            return land.commanded(self.nav.territory(plot), water, clear, led);
+            return land.commanded(self.nav.territory(plot), water, start, led);
         }
         self.profile
-            .commanded(self.nav.territory(plot), water, clear, led)
+            .commanded(self.nav.territory(plot), water, start, led)
     }
 
     // The attacker's own movement can outlast a slower escort or
@@ -198,7 +200,7 @@ impl Query<'_> {
             .lead_allowance(
                 self.nav.territory(at.plot),
                 at.embarked,
-                self.nav.tile(at.plot).clear_start(),
+                self.nav.tile(at.plot).start_terrain(true),
             )
             .add_signed_whole(i32::from(led) + self.emergency(at.plot))
     }

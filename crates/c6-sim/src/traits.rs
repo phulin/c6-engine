@@ -147,23 +147,40 @@ pub(crate) fn researched(w: &mut WorldMut<'_>, owner: PlayerId, tech: TechKind) 
     apply(w, owner, Event::Research(tech));
 }
 
-pub fn kill(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
+pub fn kill(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId, plot: PlotId) {
     let rules = w.rules();
     let victor = w.state().units().get(winner).unwrap();
     let defeated = w.state().units().get(loser).unwrap();
     let victim = rules.unit(defeated.kind);
     if victim.is_combat() {
+        let owner = victor.owner;
+        let strength = crate::combat::air::combat_base(w.state(), defeated);
+        let culture = victor.kind == c6_core::UnitKind::AmericanRoughRider
+            && w.state()
+                .players()
+                .get(owner)
+                .and_then(|p| w.state().cities().get(p.capital))
+                .is_some_and(|c| {
+                    w.state().board().continent(c.plot) == w.state().board().continent(plot)
+                });
         apply(
             w,
-            victor.owner,
+            owner,
             Event::Kill(
                 winner,
-                crate::combat::air::combat_base(w.state(), defeated),
+                strength,
                 crate::combat::unit_era(w.state(), victor.owner, rules.unit(victor.kind))
                     > crate::combat::unit_era(w.state(), defeated.owner, victim),
-                defeated.plot,
+                plot,
             ),
         );
+        if culture {
+            crate::progression::instant_culture(
+                w,
+                owner,
+                w.state().game_speed().adjust(strength / 2) * 100,
+            );
+        }
     }
 }
 

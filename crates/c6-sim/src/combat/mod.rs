@@ -661,9 +661,9 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
             }
             if plan.mode != AttackMode::Theological {
                 if def_remaining_hp <= 0 && atk_remaining_hp > 0 {
-                    crate::traits::kill(world, plan.attacker, def_id);
+                    crate::traits::kill(world, plan.attacker, def_id, plan.target_plot);
                 } else if atk_remaining_hp <= 0 && (def_remaining_hp > 0 || is_air) {
-                    crate::traits::kill(world, def_id, plan.attacker);
+                    crate::traits::kill(world, def_id, plan.attacker, plan.target_plot);
                 }
             }
             // Eras credits the primary defender, including when support

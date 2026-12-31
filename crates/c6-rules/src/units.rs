@@ -93,7 +93,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 observation: matches!($key, "observation_balloon" | "drone"),
                 drone: $key == "drone",
                 grants_land_movement: $key == "supply_convoy",
-                forward_observer: matches!($key, "catapult" | "trebuchet" | "bombard" | "artillery" | "rocket_artillery"),
+                forward_observer: matches!($key, "khmer_domrey" | "catapult" | "trebuchet" | "bombard" | "artillery" | "rocket_artillery"),
                 targeting_assist: matches!($key, "artillery" | "rocket_artillery"),
                 ordu_ranged_cavalry: $key=="mongolian_keshig",
                 ability_tags: Tags::stock($key, UnitClass::$class),
@@ -191,7 +191,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(4, "apostle", "Apostle", Land, Civilian, Religious, Start, 200, 4, 2, 0, 0, 0, 0, 0, 0, 0, 110, 3, 15, 0, "", 0, 0, "", "", [evangelize_belief, launch_inquisition, theological_attack, ignores_closed_borders, can_spread_religion, untrainable, faith_purchase]);
     unit!(13, "great_prophet", "Great Prophet", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, can_found_religion, untrainable]);
     unit!(9, "great_general", "Great General", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
-    unit!(5, "inquisitor", "Inquisitor", Land, Civilian, Religious, Start, 75, 4, 2, 0, 0, 0, 0, 0, 0, 0, 75, 3, 6, 0, "", 0, 0, "", "", [requires_inquisition, theological_attack, ignores_closed_borders, untrainable, faith_purchase]);
+    unit!(5, "inquisitor", "Inquisitor", Land, Civilian, Religious, Start, 75, 4, 2, 0, 0, 0, 0, 0, 0, 0, 75, 3, 6, 0, "", 0, 0, "", "", [requires_inquisition, theological_attack, untrainable, faith_purchase]);
     unit!(6, "guru", "Guru", Land, Civilian, Religious, Start, 120, 4, 2, 0, 0, 0, 0, 0, 0, 0, 90, 3, 12, 0, "", 0, 0, "", "", [ignores_closed_borders, untrainable, faith_purchase]);
     unit!(7, "warrior_monk", "Warrior Monk", Land, LandCombat, Melee, Start, 100, 3, 2, 2, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, untrainable, faith_purchase]);
     unit!(8, "archaeologist", "Archaeologist", Land, Civilian, Civilian, Civic("natural_history"), 400, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", []);
@@ -212,7 +212,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(32, "greek_hoplite", "Greek Hoplite", Land, LandCombat, AntiCavalry, Tech("bronze_working"), 65, 2, 2, 1, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "metal_casting", "pikeman", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique], AntiCavalry);
     unit!(35, "scythian_horse_archer", "Scythian Horse Archer", Land, LandCombat, Ranged, Tech("horseback_riding"), 100, 4, 2, 2, 20, 25, 0, 1, 0, 0, 0, 0, 0, 0, "", 0, 0, "ballistics", "crossbowman", [can_attack_after_moving, unique], Ranged);
     unit!(36, "roman_legion", "Roman Legion", Land, LandCombat, Melee, Tech("iron_working"), 110, 2, 2, 2, 40, 0, 0, 0, 0, 0, 0, 1, 0, 0, "iron", 10, 0, "replaceable_parts", "man_at_arms", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
-    unit!(37, "kongo_shield_bearer", "Kongo Shield Bearer", Land, LandCombat, Melee, Tech("iron_working"), 110, 2, 2, 2, 38, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 5, 0, "replaceable_parts", "man_at_arms", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
+    unit!(37, "kongo_shield_bearer", "Kongo Shield Bearer", Land, LandCombat, Melee, Tech("iron_working"), 110, 2, 2, 2, 38, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 5, 0, "replaceable_parts", "man_at_arms", [ignores_woods, exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(39, "siege_tower", "Siege Tower", Land, Support, Support, Tech("machinery"), 100, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "medic", [siege_tower]);
     unit!(40, "quadrireme", "Quadrireme", Sea, Naval, NavalRanged, Tech("shipbuilding"), 120, 3, 2, 2, 20, 25, 0, 1, 0, 0, 0, 0, 0, 0, "", 0, 0, "steel", "frigate", [exerts_zoc, can_attack_after_moving]);
     unit!(41, "egyptian_chariot_archer", "Egyptian Chariot Archer", Land, LandCombat, Ranged, Tech("wheel"), 90, 2, 2, 1, 25, 35, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "ballistics", "crossbowman", [can_attack_after_moving, unique], Ranged);
@@ -253,7 +253,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(81, "machine_gun", "Machine Gun", Land, LandCombat, Ranged, Tech("advanced_ballistics"), 540, 2, 2, 6, 70, 85, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [can_attack_after_moving], Ranged);
     unit!(82, "aircraft_carrier", "Aircraft Carrier", Sea, Naval, NavalCarrier, Tech("combined_arms"), 540, 3, 2, 7, 65, 0, 0, 0, 0, 2, 0, 0, 0, 0, "", 0, 0, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, can_enter_ocean]);
     unit!(83, "destroyer", "Destroyer", Sea, Naval, NavalMelee, Tech("combined_arms"), 540, 4, 3, 7, 85, 0, 0, 0, 90, 0, 0, 0, 0, 0, "oil", 1, 1, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, can_enter_ocean]);
-    unit!(84, "helicopter", "Helicopter", Land, LandCombat, LightCavalry, Tech("synthetic_materials"), 600, 4, 3, 7, 86, 0, 0, 0, 0, 0, 0, 0, 0, 0, "aluminum", 1, 1, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc]);
+    unit!(84, "helicopter", "Helicopter", Land, LandCombat, LightCavalry, Tech("synthetic_materials"), 600, 4, 3, 7, 86, 0, 0, 0, 0, 0, 0, 0, 0, 0, "aluminum", 1, 1, "", "", [ignores_rivers, exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc]);
     unit!(85, "nuclear_submarine", "Nuclear Submarine", Sea, Naval, NavalRaider, Tech("telecommunications"), 680, 4, 2, 8, 80, 85, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [can_attack_after_moving, can_enter_ocean, wmd_capable]);
     unit!(86, "mechanized_infantry", "Mechanized Infantry", Land, LandCombat, Melee, Tech("satellites"), 650, 3, 2, 8, 85, 0, 0, 0, 0, 0, 0, 0, 0, 0, "oil", 1, 1, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving]);
     unit!(87, "rocket_artillery", "Rocket Artillery", Land, LandCombat, Siege, Tech("guidance_systems"), 680, 3, 3, 8, 70, 0, 100, 3, 0, 0, 0, 0, 0, 0, "oil", 1, 1, "", "", [], Ranged);
@@ -277,7 +277,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(110, "mongolian_keshig", "Mongolian Keshig", Land, LandCombat, Ranged, Tech("stirrups"), 160, 4, 2, 3, 35, 45, 0, 2, 0, 0, 0, 0, 0, 0, "horses", 10, 0, "advanced_ballistics", "field_cannon", [can_attack_after_moving, unique], Ranged);
     unit!(111, "georgian_khevsureti", "Georgian Khevsureti", Land, LandCombat, Melee, Tech("military_tactics"), 160, 2, 2, 3, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 10, 0, "replaceable_parts", "musketman", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(112, "mapuche_malon_raider", "Mapuche Malon Raider", Land, LandCombat, LightCavalry, Tech("gunpowder"), 230, 4, 2, 4, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "cavalry", [advanced_pillaging, exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);
-    unit!(113, "cree_okihtcitaw", "Cree Okihtcitaw", Land, LandCombat, Recon, Start, 40, 3, 2, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "skirmisher", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
+    unit!(113, "cree_okihtcitaw", "Cree Okihtcitaw", Land, LandCombat, Recon, Start, 40, 3, 2, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "skirmisher", [free_promotion, exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(118, "skirmisher", "Skirmisher", Land, LandCombat, Recon, Tech("machinery"), 150, 3, 2, 2, 20, 30, 0, 1, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "ranger", [can_attack_after_moving], Ranged);
     unit!(119, "courser", "Courser", Land, LandCombat, LightCavalry, Tech("castles"), 200, 5, 2, 3, 46, 0, 0, 0, 0, 0, 0, 0, 0, 0, "horses", 20, 0, "synthetic_materials", "cavalry", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc]);
     unit!(120, "cuirassier", "Cuirassier", Land, LandCombat, HeavyCavalry, Tech("ballistics"), 330, 4, 2, 5, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 20, 0, "combustion", "tank", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc]);
@@ -291,7 +291,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(128, "maori_toa", "Maori Toa", Land, LandCombat, Melee, Tech("construction"), 120, 2, 2, 0, 38, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "replaceable_parts", "man_at_arms", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(129, "ottoman_barbary_corsair", "Ottoman Barbary Corsair", Sea, Naval, NavalRaider, Civic("medieval_faires"), 240, 4, 2, 3, 40, 50, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "lasers", "submarine", [exerts_zoc, can_attack_after_moving, can_enter_ocean, unique]);
     unit!(130, "phoenicia_bireme", "Phoenicia Bireme", Sea, Naval, NavalMelee, Tech("sailing"), 65, 4, 2, 1, 35, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "steam_power", "caravel", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique, protects_traders]);
-    unit!(131, "suleiman_janissary", "Suleiman Janissary", Land, LandCombat, Melee, Tech("gunpowder"), 120, 2, 2, 4, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, "niter", 10, 0, "advanced_ballistics", "line_infantry", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
+    unit!(131, "suleiman_janissary", "Suleiman Janissary", Land, LandCombat, Melee, Tech("gunpowder"), 120, 2, 2, 4, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, "niter", 10, 0, "advanced_ballistics", "line_infantry", [free_promotion, exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(132, "sweden_carolean", "Sweden Carolean", Land, LandCombat, AntiCavalry, Tech("metal_casting"), 250, 3, 2, 3, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "combined_arms", "at_crew", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique], AntiCavalry);
     unit!(99, "khmer_domrey", "Domrey", Land, LandCombat, Siege, Tech("military_engineering"), 200, 2, 2, 3, 40, 0, 50, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "guidance_systems", "bombard", [exerts_zoc, can_attack_after_moving, unique], Ranged);
     unit!(98, "indonesian_jong", "Jong", Sea, Naval, NavalRanged, Civic("mercenaries"), 300, 5, 2, 5, 45, 55, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "lasers", "battleship", [exerts_zoc, can_attack_after_moving, can_enter_ocean, unique]);
@@ -403,12 +403,31 @@ pub(crate) fn install(r: &mut Ruleset) {
                 predicate:crate::Predicate::Always,op:channel.scalar(100),
             });
         }
-        if unit.key=="english_redcoat" {
-            unit.flags.free_disembark=true;
-            unit.modifiers.push(crate::ModifierDef {
-                target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
-                predicate:crate::Predicate::Not(Box::new(crate::Predicate::UnitOnHomeContinent)),op:crate::ModifierOp::Add(10),
-            });
+        {
+            use crate::{Channel::*, ModifierDef, Predicate::*, RuleFlag::*, TargetKind};
+            let combat = |p, n| ModifierDef::new(TargetKind::Combat, CombatStrength, p, crate::ModifierOp::Add(n));
+            let stat = |ch: crate::Channel, n| ModifierDef::new(TargetKind::Unit, ch, Always, ch.scalar(n));
+            let flag = |f| ModifierDef::flag(f, Always);
+            let rows = &mut unit.modifiers;
+            match unit.kind {
+                UnitKind::JapaneseSamurai => rows.push(stat(WoundPenaltyDiscount, 100)),
+                UnitKind::ArabianMamluk => rows.push(flag(HealAfterAction)),
+                UnitKind::GreekHoplite => rows.push(combat(AdjacentFriendlyHoplite, 10)),
+                UnitKind::SpanishConquistador => rows.push(combat(NearFriendlyReligiousUnit, 10)),
+                UnitKind::RussianCossack => rows.extend([combat(CombatNearOwned(1), 5), flag(MoveAfterAttack)]),
+                UnitKind::FrenchGardeImperiale => rows.extend([combat(HomeContinent, 10), stat(GeneralPointsOnKill, 10)]),
+                UnitKind::AmericanRoughRider => rows.push(combat(CombatOnHills, 10)),
+                UnitKind::AmericanP51 => rows.extend([combat(CombatVsUnitClass(crate::UnitClass::AirFighter), 5), stat(ExperiencePercent, 50)]),
+                UnitKind::GermanUboat => rows.push(combat(CombatOnOcean, 10)),
+                UnitKind::DeZevenProvincien => rows.push(combat(CombatVsCityOrDistrict, 7)),
+                UnitKind::MapucheMalonRaider => rows.push(combat(CombatNearFriendlyTerritory(4), 5)),
+                UnitKind::CanadaMountie => rows.extend([combat(NearPark, 5), combat(NearOwnedPark, 5)]),
+                UnitKind::KongoShieldBearer => rows.extend([flag(SeeThroughFeatures),
+                    combat(All(vec![CombatDefending, CombatMethod(crate::AttackMode::Ranged)]), 10)]),
+                UnitKind::Helicopter => rows.push(flag(IgnoresTerrainCost)),
+                UnitKind::EnglishRedcoat => rows.extend([flag(IgnoreShores), combat(Not(Box::new(HomeContinent)), 10)]),
+                _ => {}
+            }
         }
         unit.combat_capture = match unit.key.as_str() {
             "aztec_eagle_warrior" => Some(crate::CombatCapture::Replace(builder)),
@@ -477,8 +496,8 @@ pub(crate) fn install(r: &mut Ruleset) {
             });
         }
         if unit.key=="digger" {
-            use crate::Predicate::{NearCoast,Not,FriendlyTerritory};
-            for (predicate,n) in [(NearCoast,10),(Not(Box::new(FriendlyTerritory)),5)]{
+            use crate::Predicate::{NearCoast,Not,CombatInFriendlyTerritory};
+            for (predicate,n) in [(NearCoast,10),(Not(Box::new(CombatInFriendlyTerritory)),5)]{
                 unit.modifiers.push(crate::ModifierDef {
                     target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
                     predicate,op:crate::ModifierOp::Add(n),
