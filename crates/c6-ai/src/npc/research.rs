@@ -131,7 +131,7 @@ impl MinorSeat {
                     turns,
                     solo,
                     prereqs: prereqs.unwrap_or_default(),
-                    full: 0,
+                    full: solo,
                     leaf: false,
                 });
             }
@@ -148,7 +148,8 @@ impl MinorSeat {
                     .research
                     .refresh(&effects, &mut self.previews, |c| rows[c.index()].solo);
             }
-            aggregate(&mut rows, if science { p.techs } else { p.civics }, science);
+            // Initial contracts test the running solo priority. Completion
+            // revisits the contracts against the accumulated ballot instead.
             for &(tech, civic, bid) in &requests {
                 let index = if science {
                     tech.map(|t| t.index())
@@ -163,6 +164,7 @@ impl MinorSeat {
                     rows[i].full += bid / 256 * 256;
                 }
             }
+            aggregate(&mut rows, if science { p.techs } else { p.civics }, science);
             if science {
                 for row in &mut rows {
                     if row.turns > 0 && self.preferences.favors(r.techs[row.id].kind) {
@@ -233,7 +235,7 @@ mod tests {
             id,
             solo,
             prereqs: BitMask128(prereqs),
-            full: 0,
+            full: solo,
             leaf: false,
             index: id as u16,
             next: id,
@@ -242,12 +244,15 @@ mod tests {
     }
     #[test]
     fn prerequisites_are_counted_once_per_layer_and_only_civic_goals_clamp() {
-        let mut rows = [row(0, 3, 0), row(1, 5, 1), row(2, 7, 1), row(3, -22, 6)];
+        let original = [row(0, 3, 0), row(1, 5, 1), row(2, 7, 1), row(3, -22, 6)];
+        let mut rows = original;
         aggregate(&mut rows, BitMask128::EMPTY, true);
         assert_eq!(rows[3].full, -7);
         assert_eq!(rows.map(|r| r.leaf), [false, false, false, true]);
+        let mut rows = original;
         aggregate(&mut rows, BitMask128::EMPTY, false);
         assert_eq!(rows[3].full, 15);
+        let mut rows = original;
         aggregate(&mut rows, BitMask128(1), true);
         assert_eq!(rows[3].full, -10);
     }

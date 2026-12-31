@@ -42,11 +42,16 @@ impl PlayerView<'_> {
             return area;
         }
         let water = b.terrain(start).is_water();
+        let impassable = b.is_impassable(start);
         let mut pending = vec![start];
         area.insert(start.index());
         while let Some(p) = pending.pop() {
             for n in b.geometry().neighbors_raw(p) {
-                if n.is_some() && b.terrain(n).is_water() == water && area.insert(n.index()) {
+                if n.is_some()
+                    && b.terrain(n).is_water() == water
+                    && b.is_impassable(n) == impassable
+                    && area.insert(n.index())
+                {
                     pending.push(n);
                 }
             }

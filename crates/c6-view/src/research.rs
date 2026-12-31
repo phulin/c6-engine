@@ -7,6 +7,10 @@ impl PlayerView<'_> {
             .flat_map(|(_, c)| &c.territory)
             .filter_map(|&plot| {
                 let k = s.board().improvement(plot)?;
+                // The Mine has a zero TourismScalingFactor.
+                if k == c6_core::ImprovementKind::Mine {
+                    return None;
+                }
                 let d = s.rules().improvement(k);
                 [
                     d.food_tourism_tech,

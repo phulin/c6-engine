@@ -141,7 +141,7 @@ impl<'a> Evaluation<'a> {
     }
     /// A Trader has an instantaneous valuation at completion. Capacity
     /// grants instead add up to 30 turns of discounted income.
-    pub(super) fn trade_route(&self, extra: i32, start: i32, end: i32) -> i32 {
+    pub(in crate::npc) fn trade_route(&self, extra: i32, start: i32, end: i32) -> i32 {
         let count = self
             .v
             .owned_units()
@@ -157,6 +157,7 @@ impl<'a> Evaluation<'a> {
             value::income(self.best_trade, self.discount, end)
                 - value::income(self.best_trade, self.discount, start)
         };
+        // NPCs have no dedication awarding era score per completed route.
         4 * pv
     }
 

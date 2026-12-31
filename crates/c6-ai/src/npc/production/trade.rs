@@ -18,6 +18,7 @@ struct Quote {
     destination: Center,
     base: i32,
     rank: i32,
+    rail_value: i32,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -54,6 +55,7 @@ fn quote(v: &PlayerView<'_>, dest: Center, offer: c6_sim::economy::trade::Offer)
     };
     Quote {
         destination: dest,
+        rail_value: 0,
         base: normalized(offer.forecast_q8) + incoming,
         rank: (normalized(offer.dispatched_q8) + incoming) * factor,
     }
@@ -98,8 +100,16 @@ impl Connections {
                 }
                 continue;
             };
-            let q = quote(v, dest, offer);
+            let mut q = quote(v, dest, offer);
             if let Some(old) = existing {
+                // New CityTradeConnections start at zero. Only an update
+                // of an existing domestic path values a railroad.
+                if dest.owner == v.actor()
+                    && let Some(from) = v.own_city(self.city)
+                    && let Some(to) = v.own_city(dest.city)
+                {
+                    q.rail_value = 100 * i32::from(from.population.max(to.population));
+                }
                 *old = q
             } else {
                 self.paths.push(q)
@@ -206,7 +216,7 @@ impl Trade {
                     let Some(to) = v.own_city(q.destination.city) else {
                         continue;
                     };
-                    let value = from.population.max(to.population);
+                    let value = q.rail_value;
                     if value > best && search.rail_target(from.id, to.id).is_some() {
                         best = value;
                         self.railroad = Some((from.id, to.id));

@@ -50,15 +50,17 @@ impl<'a> Scores<'a> {
                 })
                 .filter_map(|d| {
                     let tech = d.prereq_tech?;
-                    let eff = military.efficiencies(v, d).0;
+                    let (eff, all, _) = military.efficiencies(v, d);
                     (eff > 0 && v.iter_available_techs().any(|k| k == tech)).then_some((
                         eff,
+                        all,
+                        d.melee.max(d.ranged),
                         std::cmp::Reverse(d.collection_index),
                         tech,
                     ))
                 })
                 .max()
-                .map(|x| x.2)
+                .map(|x| x.4)
         } else {
             None
         };
@@ -246,6 +248,63 @@ impl<'a> Scores<'a> {
         }
         if matches!(goal,Goal::Tech(t) if Some(t)==self.desired) {
             score = score * 3 >> 1;
+        }
+        // GameEffectAnalysis runs after the desired-tech bonus and adds
+        // whole points per subject, even for a fractional income stream.
+        let whole = c6_core::Q8::floor_whole;
+        score += match goal {
+            Goal::Tech(TechKind::Mathematics) => v
+                .owned_units()
+                .filter(|(_, u)| r.unit(u.kind).domain == c6_rules::Domain::Sea)
+                .filter_map(|(id, _)| {
+                    let moves = v.movement_allowance(id)?.q8() / 256;
+                    if moves == 0 {
+                        return None;
+                    }
+                    let bonus =
+                        (v.current_unit_cost(id)? as f32 * 0.5 / moves as f32 * ONE as f32) as i32;
+                    Some(whole(value::fixed(bonus, self.discount, turns)))
+                })
+                .sum(),
+            Goal::Tech(TechKind::Printing) => v
+                .owned_cities()
+                .map(|(id, c)| {
+                    let writing = c
+                        .works
+                        .iter()
+                        .filter(|w| w.kind == c6_rules::WorkKind::Writing)
+                        .count() as i32;
+                    if writing == 0 {
+                        return 0;
+                    }
+                    let average = v.work_tourism(id).unwrap_or_default() / writing;
+                    whole(self.stream(2 * ONE * average, turns))
+                })
+                .sum(),
+            Goal::Tech(TechKind::Computers) | Goal::Civic(CivicKind::Environmentalism) => {
+                let tourism: i32 = v
+                    .owned_cities()
+                    .filter_map(|(id, _)| v.city_tourism(id))
+                    .sum();
+                whole(self.stream(tourism * (ONE / 4), turns))
+            }
+            Goal::Civic(CivicKind::ForeignTrade) => self
+                .cities
+                .first()
+                .map_or(0, |c| whole(c.trade_route(1, turns, self.horizon))),
+            _ => 0,
+        };
+        if matches!(
+            goal,
+            Goal::Tech(TechKind::Computers)
+                | Goal::Civic(
+                    CivicKind::DiplomaticService
+                        | CivicKind::Nationalism
+                        | CivicKind::Ideology
+                        | CivicKind::ColdWar
+                )
+        ) {
+            score += whole(self.stream(20 * ONE, turns));
         }
         score
     }

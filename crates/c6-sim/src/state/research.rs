@@ -149,9 +149,9 @@ pub fn aggregate(rows: &mut [Entry], known: BitMask128, tech: bool) {
         // A tech retains its own negative score outside the time
         // horizon. Civics instead clamp each layer, including the goal.
         let mut total = if tech {
-            rows[i].solo
+            rows[i].full
         } else {
-            rows[i].solo.max(0)
+            rows[i].solo.max(0) + (rows[i].full - rows[i].solo)
         };
         total += ancestors(rows, i, known, tech);
         rows[i].full = total;
@@ -181,7 +181,11 @@ pub fn best(rows: &[Entry], tech: bool) -> Option<Entry> {
     winner(rows, tech, None)
 }
 fn winner(rows: &[Entry], tech: bool, done: Option<usize>) -> Option<Entry> {
-    let alternative = rows.iter().any(|r| r.turns != 0 && Some(r.next) != done);
+    // On technology completion an owned alternative still outranks
+    // the just-completed next step. Positive turns are checked afterwards.
+    let alternative = rows
+        .iter()
+        .any(|r| (tech || r.turns != 0) && Some(r.next) != done);
 
     let mut choices = rows
         .iter()

@@ -135,8 +135,10 @@ impl<'a> Effects<'a> {
                     let balance = v.player().gold / 100 * ONE as i64 / 2
                         + v.player().gold % 100 * ONE as i64 / 200;
                     let gross = v.income_and_production().0.gold as i32;
-                    let stock = (balance * i64::from(factor) >> 9) as i32;
-                    output += whole(stock + self.stream(((gross / 2) * factor) >> 9, horizon))
+                    let stock = value::gold(v, (balance * i64::from(factor) >> 8) as i32);
+                    output += whole(
+                        stock + self.stream(value::gold(v, ((gross / 2) * factor) >> 8), horizon),
+                    )
                 }
                 _ => output += self.adjustment(m, horizon),
             }
@@ -299,7 +301,7 @@ impl<'a> Effects<'a> {
             .take(51)
             .filter_map(|id| v.own_district(id))
             .filter(|d| !d.pillaged && v.rules().district(d.kind).role == role)
-            .filter_map(|d| v.district_adjacency(d.id))
+            .filter_map(|d| v.own_district_yields(d.id))
             .map(|y| {
                 let amount = match role {
                     DistrictRole::Campus => y.science,
@@ -312,7 +314,7 @@ impl<'a> Effects<'a> {
                 let rate = q8((amount / 100) * pct);
                 whole(self.stream(
                     if matches!(role, DistrictRole::Harbor | DistrictRole::CommercialHub) {
-                        value::gold(v, rate)
+                        rate / 2
                     } else {
                         rate
                     },

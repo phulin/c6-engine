@@ -452,10 +452,6 @@ impl<'a> PlayerView<'a> {
     }
 
     /// Current district output before contributions from its buildings.
-    pub fn district_adjacency(&self, id: c6_core::DistrictId) -> Option<Yields> {
-        let d = self.own_district(id)?;
-        (!d.pillaged).then(|| economy::district_adjacency_yields(self.sim.state(), d.kind, d.plot))
-    }
     pub fn own_district_yields(&self, id: c6_core::DistrictId) -> Option<Yields> {
         let d = self.own_district(id)?;
         if d.completed
