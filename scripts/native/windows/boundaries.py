@@ -1,7 +1,6 @@
 """Decode independent Windows XP2 GameCore snapshots. Keep this stream private."""
 
 import argparse
-import filecmp
 import hashlib
 import json
 import re
@@ -202,25 +201,39 @@ def decode(data, header, frame, names, unit_types):
     }
 
 
-def verify_detail(run, detail):
-    """Reject a route capture from another run before binding any paths."""
+def align_routes(run, detail, output):
+    """Bind CopyPath to requests, even if incidental native events shifted."""
+    def rows(folder, file):
+        with (folder / file).open("rb") as stream:
+            for line in stream:
+                if file == "draws.txt":
+                    # The first field is the next event number. Compare every
+                    # seed, cursor, bound, call site and label in draw order.
+                    yield line.split(b" ", 1)[1]
+                elif b'"name":"unit_operation"' in line:
+                    yield json.loads(line)
 
-    def operations(folder):
-        with (folder / "native.jsonl").open("rb") as raw:
-            for line in raw:
-                if b'"name":"unit_operation"' in line:
-                    yield line
+    actions = {}
+    for file in ("draws.txt", "native.jsonl"):
+        streams = rows(run, file), rows(detail, file)
+        for i, (original, repeated) in enumerate(zip_longest(*streams)):
+            if original is None or repeated is None:
+                raise ValueError(f"different length for {file}")
+            if file == "native.jsonl":
+                actions[repeated.pop("event_index")] = original.pop("event_index")
+            if original != repeated:
+                raise ValueError(f"different input in {file} at index {i}")
 
-    if not filecmp.cmp(run / "draws.txt", detail / "draws.txt", shallow=False):
-        raise ValueError("different gameplay draws in route capture")
-    for i, (original, repeated) in enumerate(zip_longest(operations(run), operations(detail))):
-        if original != repeated:
-            raise ValueError(f"different input at unit operation {i}")
+    with (detail / "routes.jsonl").open() as src, output.open("x") as dst:
+        for line in src:
+            row = json.loads(line)
+            action = actions.get(row.get("action"))
+            if action is not None and "path" in row:
+                print(json.dumps(dict(action=action, path=row["path"])), file=dst)
+    return len(actions)
 
 
 def frames(run, turn=None, detail=None):
-    if detail is not None:
-        verify_detail(run, detail)
     names, units, geography = catalog()
     with (run / "game.jsonl").open("rb") as index:
         header = json.loads(next(index))
@@ -266,7 +279,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--turn", type=int)
-    parser.add_argument("--detail", type=Path, help="verify a second run containing routes")
+    parser.add_argument("--detail", type=Path, nargs=2, metavar=("CAPTURE", "ALIGNED_ROUTES"),
+                        help="verify a second recording and align its paths to the original requests")
     args = parser.parse_args()
-    for row in frames(args.run, args.turn, args.detail):
+    detail = None
+    if args.detail:
+        detail, output = args.detail
+        align_routes(args.run, detail, output)
+    for row in frames(args.run, args.turn, detail):
         print(json.dumps(row, separators=(",", ":")))

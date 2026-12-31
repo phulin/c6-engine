@@ -23,8 +23,12 @@ future saves and copied native paths are only used for comparisons.
 A separate scratch world handles nested counter operations so an attack
 cannot apply its damage twice.
 
-For a route capture, the runner compares the first copied plan whose
-origin, destination and starting budget correspond to the request.
+For a separate route capture, the decoder matches unit operations in
+order and checks every input except the local event number. It also
+compares the ordered gameplay draw records independently of event numbers.
+This handles the extra native event on turn 315 of the second seed 43
+capture. The runner uses the first copied plan per request and skips it
+if its origin, destination or movement budget differs.
 Windows lists nodes backwards. The report gives the first differing
 step as `[plot, turn, remaining Q8 movement]`, with the current turn
 numbered one and `plot = x + 74 * y`. Execution still chooses its own path.

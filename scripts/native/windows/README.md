@@ -167,8 +167,8 @@ with the original recording. Inspect the output for error rows.
 ```sh
 detail=target/native/new-detail-42
 python3 -B scripts/native/windows/capture.py standard --seed 42 --routes-through 500 --output "$detail"
-python3 -B scripts/native/windows/boundaries.py "$run" --detail "$detail" > "$detail/boundaries.jsonl"
-target/release/examples/native_replay "$run" "$detail/boundaries.jsonl" "$detail/routes.jsonl" > "$detail/differences.jsonl"
+python3 -B scripts/native/windows/boundaries.py "$run" --detail "$detail" "$detail/aligned.jsonl" > "$detail/boundaries.jsonl"
+target/release/examples/native_replay "$run" "$detail/boundaries.jsonl" "$detail/aligned.jsonl" > "$detail/differences.jsonl"
 ```
 
 Differences and incomplete inputs produce a nonzero exit. A finished

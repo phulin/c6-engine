@@ -103,3 +103,28 @@ class BoundaryTest(unittest.TestCase):
             saves[2] = {"kind": "error", "error": "invalid digest"}
             _, summary = replay()
             self.assertEqual((summary["intervals"], summary["skipped"]), (2, 2))
+
+    def test_align_routes_after_extra_native_event(self):
+        import json
+        import tempfile
+
+        from boundaries import align_routes
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            detail = root / "detail"
+            detail.mkdir()
+            for folder, event in ((root, 10), (detail, 11)):
+                (folder / "draws.txt").write_text(f"{event} 42 3 5 site label\n")
+                (folder / "native.jsonl").write_text(
+                    '{"name":"unit_operation","event_index":%s,"unit":17}\n' % event
+                )
+            (detail / "routes.jsonl").write_text('{"action":11,"path":[[0,0,1,0,0]]}\n')
+            output = root / "aligned.jsonl"
+            self.assertEqual(align_routes(root, detail, output), 1)
+            self.assertEqual(json.loads(output.read_text())["action"], 10)
+            (detail / "native.jsonl").write_text(
+                '{"name":"unit_operation","event_index":11,"unit":18}\n'
+            )
+            with self.assertRaisesRegex(ValueError, "different input"):
+                align_routes(root, detail, root / "bad.jsonl")
