@@ -143,6 +143,22 @@ impl PlayerView<'_> {
             .improvement_candidates(b.terrain(p), b.is_hills(p), feature, resource)
     }
 
+    pub fn can_improve_adjacent(
+        &self,
+        builder: UnitId,
+        plot: PlotId,
+        kind: ImprovementKind,
+    ) -> bool {
+        self.visible_site(plot)
+            && c6_sim::movement::infrastructure::can_build_adjacent(
+                self.sim.state(),
+                self.actor,
+                builder,
+                plot,
+                kind,
+            )
+    }
+
     pub fn legal_improvements(&self, builder: UnitId) -> Vec<ImprovementKind> {
         let Some(unit) = self
             .own_unit(builder)

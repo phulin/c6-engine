@@ -18,10 +18,7 @@ impl ImprovementMasks {
         let mut masks = Self::default();
         for d in r.available_improvements() {
             let i = d.kind.index();
-            if !d.engineer_only
-                && !d.adjacent_build
-                && d.exclusive_builder.is_none_or(|u| u == UnitKind::Builder)
-            {
+            if !d.engineer_only && d.exclusive_builder.is_none_or(|u| u == UnitKind::Builder) {
                 masks.builders.insert(i);
             }
             if r.industry

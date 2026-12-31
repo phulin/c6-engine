@@ -163,32 +163,13 @@ pub(super) fn safest_towards(
     Some(best?.arrival.plot)
 }
 
-fn work(
-    v: &PlayerView<'_>,
-    u: &Unit,
-    k: ImprovementKind,
-    action: Option<BuilderAction>,
-) -> Option<Command> {
-    let builder = u.id;
-    if let Some(action) = action {
-        v.builder_action_yields(builder, action)?;
-        Some(Command::Unit(UnitOrder::BuilderAction { builder, action }))
-    } else {
-        v.legal_improvements(builder)
-            .contains(&k)
-            .then_some(Command::Unit(UnitOrder::ImproveTile {
-                builder,
-                improvement: k,
-            }))
-    }
-}
-
 /// One improvement event per city. Other seats' trees stay alive while this
 /// seat acts. A cleared plot stays reserved until its construction stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc) struct Contract {
     pub(in crate::npc) city: CityId,
     builder: Option<UnitId>,
+    work_from: Option<PlotId>,
     plot: PlotId,
     kind: ImprovementKind,
     action: Option<BuilderAction>,
@@ -213,6 +194,7 @@ impl Contract {
         Self {
             city,
             builder: None,
+            work_from: None,
             plot: job.plot,
             kind: job.kind,
             action: job.action,
@@ -221,6 +203,51 @@ impl Contract {
             since: v.turn(),
         }
     }
+    // CheckPlot chooses the first empty owned neighbor, falling back
+    // to the last empty passable neighbor. Retain it during travel.
+    fn destination(&mut self, v: &PlayerView<'_>) -> Option<PlotId> {
+        if !v.rules().improvement(self.kind).adjacent_build {
+            return Some(self.plot);
+        }
+        if self.work_from.is_none() {
+            for p in v.ring(self.plot, 1) {
+                if !v.known_passable(p) || v.visible_units_on(p).next().is_some() {
+                    continue;
+                }
+                self.work_from = Some(p);
+                if v.remembered_plot(p)?.owner() == Some(v.actor()) {
+                    break;
+                }
+            }
+        }
+        self.work_from
+    }
+
+    fn work(&self, v: &PlayerView<'_>, builder: UnitId) -> Option<Command> {
+        let improvement = self.kind;
+        Some(Command::Unit(if let Some(action) = self.action {
+            v.builder_action_yields(builder, action)?;
+            UnitOrder::BuilderAction { builder, action }
+        } else if self.work_from.is_some() {
+            if !v.can_improve_adjacent(builder, self.plot, improvement) {
+                return None;
+            }
+            UnitOrder::ImproveAdjacent {
+                builder,
+                plot: self.plot,
+                improvement,
+            }
+        } else {
+            if !v.legal_improvements(builder).contains(&improvement) {
+                return None;
+            }
+            UnitOrder::ImproveTile {
+                builder,
+                improvement,
+            }
+        }))
+    }
+
     // BuildImprovementNode resolves repair versus construction from the
     // live tile, including when it changed after the builder was sent.
     fn refresh(&mut self, v: &PlayerView<'_>) -> bool {
@@ -428,19 +455,16 @@ impl Contracts {
         danger: &[u16],
     ) -> Option<Command> {
         for city in v.player().cities_in_slot_order() {
-            let existing = self.workers.iter().position(|c| c.city == city);
-            let mut contract = if let Some(index) = existing {
-                if self.workers[index].finished.is_some() {
-                    continue;
-                }
-                self.workers.remove(index)
-            } else {
+            let Some(index) = self.workers.iter().position(|c| c.city == city) else {
                 continue;
             };
-            if !contract.can_dispatch(v) {
-                self.workers.push(contract);
+            let contract = &mut self.workers[index];
+            if contract.finished.is_some() || !contract.can_dispatch(v) {
                 continue;
             }
+            let Some(destination) = contract.destination(v) else {
+                continue;
+            };
             let bound = contract
                 .builder
                 .and_then(|id| v.own_unit(id))
@@ -451,22 +475,21 @@ impl Contracts {
                     .iter()
                     .copied()
                     .filter(|u| !self.workers.iter().any(|c| c.builder == Some(u.id)))
-                    .min_by_key(|u| v.distance(u.plot, contract.plot))
+                    .min_by_key(|u| v.distance(u.plot, destination))
             }) else {
-                self.workers.push(contract);
                 continue;
             };
             if !activation.homeland_recruit(v, u) {
-                self.workers.push(contract);
                 continue;
             }
+            let contract = &mut self.workers[index];
             contract.builder = Some(u.id);
-            let cmd = if contract.plot == u.plot {
+            let cmd = if destination == u.plot {
                 if contract.clearance_tech(v).is_some() {
-                    self.workers.push(contract);
                     continue;
                 }
-                let Some(order) = work(v, u, contract.kind, contract.action) else {
+                let Some(order) = contract.work(v, u.id) else {
+                    self.workers.remove(index);
                     continue;
                 };
                 activation.done.push(u.id);
@@ -480,7 +503,11 @@ impl Contracts {
                 contract.action = None;
                 order
             } else {
-                let Some(path) = q.route(u.id, contract.plot) else {
+                let Some(path) = q.route(u.id, destination) else {
+                    // A failed route ends recruitment. A reachable route
+                    // without a safe stop this turn keeps the controller.
+                    contract.builder = None;
+                    contract.work_from = None;
                     continue;
                 };
                 let Some(stop) = path.iter().rfind(|a| a.turn == 0 && a.can_stop) else {
@@ -492,12 +519,11 @@ impl Contracts {
                 let Some(order) = movement(v, u, path) else {
                     continue;
                 };
-                if stop.plot != contract.plot {
+                if stop.plot != destination {
                     activation.done.push(u.id)
                 }
                 order
             };
-            self.workers.push(contract);
             return Some(cmd);
         }
         None

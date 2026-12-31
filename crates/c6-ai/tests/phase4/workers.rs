@@ -596,3 +596,41 @@ fn city_state_worker_travels_to_woods_while_waiting_for_mining() {
         })
     );
 }
+
+#[test]
+fn city_state_worker_keeps_its_adjacent_build_position_on_arrival() {
+    let site = plot(11);
+    let (mut sim, builder) = town(9, |w, city| {
+        fill_town(w, city, site);
+        w.set_terrain(site, Terrain::Mountain, false);
+        w.grant_civic(C, c6_core::CivicKind::ProfessionalSports);
+        for p in w
+            .state()
+            .board()
+            .geometry()
+            .neighborhood(site, 1)
+            .collect::<Vec<_>>()
+        {
+            if p != plot(10) && p != site {
+                w.set_terrain(p, Terrain::Mountain, false);
+            }
+        }
+    });
+    let mut ai = NpcDriver::new();
+    assert_eq!(
+        step(&mut sim, &mut ai),
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: builder,
+            to: plot(10)
+        })
+    );
+    let mut resumed = NpcDriver::from_state(ai.state().clone());
+    assert_eq!(
+        step(&mut sim, &mut resumed),
+        Command::Unit(UnitOrder::ImproveAdjacent {
+            builder,
+            plot: site,
+            improvement: ImprovementKind::SkiResort,
+        })
+    );
+}
