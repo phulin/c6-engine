@@ -12,6 +12,8 @@ mod promotions;
 pub use captives::Captive;
 mod expedition;
 mod exploration;
+mod patrol;
+pub(super) use patrol::Patrol;
 mod operations;
 mod pending;
 mod progress;

@@ -551,12 +551,6 @@ mod tests {
     #[test]
     fn promotion_displaces_formation_but_equal_sources_never_replace_it() {
         let mut field = Field::default();
-        let orders = &self.activation.field_orders;
-        let floor = orders.floor.unwrap_or(Priority::Assault);
-        if orders.pairs.as_ref().is_some_and(|pairs| !pairs.is_empty()) {
-            field.priority = Priority::Formation;
-            return field;
-        }
         let first = UnitId::new(2);
         let second = UnitId::new(3);
         field.consider(first, Priority::Formation, || Some(Command::EndTurn));

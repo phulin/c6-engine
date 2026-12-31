@@ -24,6 +24,9 @@ pub(in crate::npc) enum EconomicActivation {
     Upgrade,
     Veterans,
     Defense,
+    Patrol {
+        naval: bool,
+    },
     Emergency {
         pending: Vec<CityId>,
         ordered: bool,
@@ -425,9 +428,20 @@ impl MinorSeat {
                     {
                         return Some(cmd);
                     }
-                    Emergency {
-                        pending: cities(v),
-                        ordered: false,
+                    Patrol { naval: false }
+                }
+                Patrol { naval } => {
+                    let sea = *naval;
+                    if let Some(cmd) = self.patrol(v, targets, scratch, sea) {
+                        return Some(cmd);
+                    }
+                    if !sea {
+                        Patrol { naval: true }
+                    } else {
+                        Emergency {
+                            pending: cities(v),
+                            ordered: false,
+                        }
                     }
                 }
                 Emergency { pending, ordered } => {

@@ -116,7 +116,7 @@ impl<'a> SpatialQueries<'a> {
         let Some(player) = self.state.players().get(self.actor) else {
             return;
         };
-        if !self.can_explore_with_scout(unit) {
+        if !self.can_explore_with_scout(unit) && !self.can_patrol(unit) {
             return;
         }
         if !self.run::<true>(

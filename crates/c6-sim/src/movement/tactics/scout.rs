@@ -54,13 +54,26 @@ impl<'a> SpatialQueries<'a> {
             })
     }
 
+    pub(super) fn can_patrol(&self, unit: UnitId) -> bool {
+        self.state.active_player() == self.actor
+            && !self.next_activation
+            && self
+                .state
+                .players()
+                .get(self.actor)
+                .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
+            && self.own(unit).is_some_and(|u| {
+                self.state.rules().unit(u.kind).domain == Domain::Sea && !u.movement.is_zero()
+            })
+    }
+
     /// Reuse the scout's movement permissions and land area across local
     /// candidates and the final stops on ordered and regional paths.
     pub fn scout_stop_test(
         &mut self,
         unit: UnitId,
     ) -> Option<impl FnMut(PlotId) -> bool + use<'a>> {
-        if !self.can_explore_with_scout(unit) {
+        if !self.can_explore_with_scout(unit) && !self.can_patrol(unit) {
             return None;
         }
         let s = self.state;
@@ -74,7 +87,7 @@ impl<'a> SpatialQueries<'a> {
     /// Fixed regional search for a barbarian scout's first exploration pass.
     pub fn barbarian_scout_regional_stop(&mut self, unit: UnitId) -> Option<PlotId> {
         let u = self.own(unit)?;
-        if !self.can_explore_with_scout(unit) {
+        if !self.can_explore_with_scout(unit) && !self.can_patrol(unit) {
             return None;
         }
         let member = Member::resolve(self.state, u).ok()?;

@@ -6,10 +6,10 @@ use c6_sim::movement::search::MovementPolicy as MovePolicy;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Exploration {
     pass: u8,
-    forbidden: Vec<PlotId>,
+    pub(super) forbidden: Vec<PlotId>,
 }
 
-fn destination(
+pub(super) fn destination(
     v: &PlayerView<'_>,
     u: &Unit,
     q: &mut SpatialQueries<'_>,

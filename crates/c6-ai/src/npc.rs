@@ -106,6 +106,7 @@ pub struct MinorSeat {
     #[serde(skip)]
     values: Values,
     pub operations: Vec<NpcOperation>,
+    patrols: [Option<tactics::Patrol>; 2],
     pub city_targets: CityTargets,
     pub observations: Vec<Sighting>,
     previews: research::Previews,

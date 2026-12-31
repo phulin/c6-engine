@@ -3,6 +3,37 @@ use c6_core::BitSet;
 use c6_sim::state::PlayerKind;
 
 impl PlayerView<'_> {
+    pub fn npc_naval_objective(&self) -> Option<(c6_core::PlotId, c6_core::PlotId, i32)> {
+        if self.player.kind != PlayerKind::CityState {
+            return None;
+        }
+        let s = self.sim.state();
+        let b = s.board();
+        let mut best = None;
+        let mut size = 0;
+        for (id, c) in self.cities_in_slot_order() {
+            if c.population <= size || !self.can_train_naval(id) {
+                continue;
+            }
+            if let Some((p, _)) = self
+                .plots_within(c.plot, 4)
+                .find(|&(p, _)| b.terrain(p).is_water() && b.feature(p) != c6_rules::Feature::Lake)
+            {
+                size = c.population;
+                best = Some((c.plot, p));
+            }
+        }
+        let (home, sea) = best?;
+        let resistance = s
+            .players()
+            .iter()
+            .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
+            .map(|(_, p)| i32::from(p.highest_melee_strength))
+            .max()
+            .unwrap_or(0);
+        Some((home, sea, resistance))
+    }
+
     /// ArmyKnowledge groups positions by live physical area, including peaks.
     pub fn npc_area(&self, start: c6_core::PlotId) -> BitSet {
         let b = self.sim.state().board();
