@@ -309,7 +309,7 @@ impl MinorSeat {
             // TacticalAiRecruiter skips explorers with the explorer pseudo-yield.
             // Ships assigned to explore remain tactical until they have a report.
             if !def.is_combat()
-                || matches!(order, Some(Scout { .. })) && !refuge::tactical(v, u)
+                || def.flags.explorer && !refuge::tactical(v, u) && !minor
                 || minor && !refuge::tactical(v, u) && !self.defense_reserved(v, id)
                 || matches!(
                     order,

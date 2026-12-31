@@ -308,9 +308,9 @@ fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() 
     let mut sim = Simulator::from_snapshot(state);
     let issued = replay(&mut sim, &mut ai, C);
     assert!(
-        issued.contains(&Command::Movement(MovementOrder::MoveUnit {
+        issued.contains(&Command::Movement(MovementOrder::MoveTo {
             unit,
-            to: plot(10)
+            destination: plot(10)
         })),
         "{issued:?}"
     );

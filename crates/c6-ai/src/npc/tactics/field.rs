@@ -19,7 +19,7 @@ impl MinorSeat {
                 || !self.activation.available(unit)
                 || self.activation.formations.linked(unit)
                 || d.domain == Domain::Air
-                || (v.player().kind == PlayerKind::CityState || matches!(order, Some(Scout { .. })))
+                || (v.player().kind == PlayerKind::CityState || d.flags.explorer)
                     && !refuge::tactical(v, u)
                 || matches!(
                     order,
@@ -166,7 +166,7 @@ impl MinorSeat {
                 || u.movement.is_zero()
                 || !self.activation.available(id)
                 || self.activation.formations.linked(id)
-                || minor && !refuge::tactical(v, u)
+                || !refuge::tactical(v, u)
             {
                 continue;
             }
@@ -327,7 +327,7 @@ impl MinorSeat {
                     && d.is_combat()
                     && d.domain != Domain::Air
                     && !d.flags.can_improve
-                    && (v.player().kind != PlayerKind::CityState || refuge::tactical(v, u))
+                    && refuge::tactical(v, u)
                     && matches!(
                         TacticalOrder::for_unit(v, &self.operations, unit),
                         None | Some(DefendHome { .. })

@@ -248,9 +248,9 @@ fn homeland_plans_one_refuge_per_plot_before_moving_the_stack() {
     let first = tactical(&mut sim, &mut ai);
     assert_eq!(
         first,
-        Command::Movement(MovementOrder::MoveUnit {
+        Command::Movement(MovementOrder::MoveTo {
             unit: builder,
-            to: plot(10)
+            destination: plot(10)
         })
     );
     sim.execute(C, first).unwrap();
@@ -260,7 +260,7 @@ fn homeland_plans_one_refuge_per_plot_before_moving_the_stack() {
     let second = npc_order(&sim, &mut ai);
     assert_eq!(second, npc_order(&sim, &mut restored));
     assert!(
-        matches!(second,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==engineer),
+        matches!(second,Command::Movement(MovementOrder::MoveTo{unit,..}) if unit==engineer),
         "{second:?}"
     );
     sim.execute(C, second).unwrap();
@@ -305,7 +305,7 @@ fn homeland_scout_uses_quarter_damage_and_strict_strength_plus_fifteen() {
         let cmd = tactical(&mut sim, &mut NpcDriver::new());
         if flee {
             assert!(
-                matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==scout),
+                matches!(cmd,Command::Movement(MovementOrder::MoveTo{unit,..}) if unit==scout),
                 "{hp} {cmd:?}"
             );
         } else {

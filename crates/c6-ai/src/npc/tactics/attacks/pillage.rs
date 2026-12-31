@@ -72,7 +72,7 @@ fn eligible_unit(v: &PlayerView<'_>, u: &Unit, ops: &[NpcOperation]) -> bool {
         }
         _ => true,
     };
-    allowed && (v.player().kind != PlayerKind::CityState || refuge::tactical(v, u))
+    allowed && refuge::tactical(v, u)
 }
 /// A prospective order stays local to this observation. Only the winner
 /// updates the actor's activation or records an arrival continuation.

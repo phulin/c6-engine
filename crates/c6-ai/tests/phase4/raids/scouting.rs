@@ -428,12 +428,23 @@ fn second_pass_keeps_activation_influence_after_sighting_and_reload() {
 
 #[test]
 fn threatened_scout_uses_homeland_safety_before_exploring_at_quarter_damage() {
-    for hp in [49, 68, 75, 76, 100] {
+    for (hp, assigned) in [
+        (49, false),
+        (49, true),
+        (68, true),
+        (75, true),
+        (76, true),
+        (100, true),
+    ] {
         let (mut sim, scout) = scenario(PLAYERS, |w| {
             w.set_active_player(C);
             found(w, A, 1);
             found(w, B, 22);
-            let (_, scout) = camp(w, 5, 10);
+            let scout = if assigned {
+                camp(w, 5, 10).1
+            } else {
+                spawn(w, C, UnitKind::Scout, 10)
+            };
             w.set_unit_hp(scout, hp);
             let warrior = spawn(w, A, UnitKind::Warrior, 9);
             w.set_unit_movement(warrior, MovementPoints::ZERO);
@@ -451,7 +462,7 @@ fn threatened_scout_uses_homeland_safety_before_exploring_at_quarter_damage() {
             continue;
         }
         assert!(
-            matches!(cmd,Command::Movement(MovementOrder::MoveVia{unit,..}) if unit==scout),
+            matches!(cmd,Command::Movement(MovementOrder::MoveTo{unit,..}) if unit==scout),
             "{cmd:?}"
         );
         let danger = PlayerView::from_simulator(&sim, C)

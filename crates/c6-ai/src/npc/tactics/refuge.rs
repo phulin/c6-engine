@@ -1,13 +1,17 @@
 //! Homeland gets the units left after tactical recruitment.
 //! Its safety pass plans against a single influence map before moving anyone.
 use super::*;
-use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use c6_sim::state::PlayerKind;
 
 pub(super) fn tactical(v: &PlayerView<'_>, u: &Unit) -> bool {
     let d = v.rules().unit(u.kind);
     d.great_person
-        || d.is_combat() && !d.flags.explorer && !(d.build_charges && u.charges > 0)
+        || d.is_combat()
+            && !(d.build_charges && u.charges > 0)
+            && (!d.flags.explorer
+                || u.tribe
+                    .and_then(|id| v.own_tribe(id))
+                    .is_some_and(|t| t.rampage_target.is_some()))
         || d.flags.can_create_park && v.iter_park_sites(u.id).next().is_none()
 }
 
@@ -52,8 +56,7 @@ fn exposed(v: &PlayerView<'_>, u: &Unit, danger: u16) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Evacuation {
-    actor: PendingActor,
-    from: PlotId,
+    unit: UnitId,
     // No safety point means a barbarian fortifies in place.
     to: Option<PlotId>,
 }
@@ -72,11 +75,23 @@ impl MinorSeat {
         for (unit, u) in v.units_in_slot_order() {
             let order = TacticalOrder::for_unit(v, &self.operations, unit);
             let power = if barbarian {
-                // Returning messengers already run Protect Unit under their operation.
-                if !matches!(order, Some(Scout { report: None, .. }))
-                    || !self.activation.available(unit)
-                    || u.movement.is_zero()
-                {
+                // Homeland also recruits unassigned units. Returning scouts
+                // have their own protection node and rampaging scouts stay tactical.
+                let recruit = match order {
+                    None => self.activation.homeland_recruit(v, u),
+                    Some(Scout {
+                        report: None,
+                        tribe,
+                        ..
+                    }) => {
+                        self.activation.available(unit)
+                            && !u.movement.is_zero()
+                            && v.own_tribe(tribe)
+                                .is_some_and(|t| t.rampage_target.is_none())
+                    }
+                    _ => false,
+                };
+                if !recruit {
                     continue;
                 }
                 &self.activation.scout_danger[..]
@@ -100,11 +115,7 @@ impl MinorSeat {
             } else if !barbarian {
                 continue;
             }
-            orders.push(Evacuation {
-                actor: PendingActor::for_unit(v, &self.operations, unit),
-                from: u.plot,
-                to,
-            });
+            orders.push(Evacuation { unit, to });
         }
         if let Some(q) = queries {
             *scratch = q.into_scratch(None);
@@ -184,36 +195,21 @@ impl MinorSeat {
         if self.activation.evacuations().is_none() {
             *self.activation.evacuations() = Some(self.refuge_orders(v, targets, scratch));
         }
-        while let Some(Evacuation { actor, from, to }) =
-            self.activation.evacuations().as_mut()?.pop()
-        {
-            let unit = actor.id;
-            let Some(u) = v.own_unit(unit) else { continue };
-            if !self.activation.available(unit)
-                || u.movement.is_zero()
-                || v.player().kind != PlayerKind::Barbarian
-                    && !self.activation.homeland_recruit(v, u)
-                || u.plot != from
-                || actor != PendingActor::for_unit(v, &self.operations, unit)
-            {
+        // ExecuteCurrentMoves resolves the original request by unit ID.
+        // A prior evacuation may have changed the origin or blocked a stop.
+        while let Some(Evacuation { unit, to }) = self.activation.evacuations().as_mut()?.pop() {
+            if v.own_unit(unit).is_none() {
                 continue;
             }
-            let Some(to) = to else {
-                self.activation.done.push(unit);
-                if u.standing_order != StandingOrder::Fortify && v.can_fortify(unit) {
-                    return Some(Command::Movement(MovementOrder::FortifyUnit { unit }));
+            self.activation.done.push(unit);
+            let order = match to {
+                Some(destination) if v.can_queue_move_to(unit, destination) => {
+                    MovementOrder::MoveTo { unit, destination }
                 }
-                continue;
+                None if v.can_fortify(unit) => MovementOrder::FortifyUnit { unit },
+                _ => continue,
             };
-            let mut q = v.spatial_queries(std::mem::take(scratch));
-            let cmd = q
-                .ordered(unit, to, MovePolicy::MOVE)
-                .and_then(|path| movement(v, u, path));
-            *scratch = q.into_scratch(None);
-            if let Some(cmd) = cmd {
-                self.activation.done.push(unit);
-                return Some(cmd);
-            }
+            return Some(Command::Movement(order));
         }
         None
     }
