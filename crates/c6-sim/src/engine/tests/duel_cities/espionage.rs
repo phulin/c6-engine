@@ -359,10 +359,9 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
     w.set_active_player(CHINA);
     let mut sim = loaded(w.state());
     sim.execute(CHINA, operate(0, Mission::Counterspy)).unwrap();
-    assert!(
-        sim.validate(CHINA, &operate(1, Mission::GuardDistrict(center_id)))
-            .is_err()
-    );
+    // An explicit assignment can reuse a post omitted from candidate selection.
+    sim.validate(CHINA, &operate(1, Mission::GuardDistrict(center_id)))
+        .unwrap();
     sim.execute(CHINA, operate(1, Mission::GuardDistrict(port)))
         .unwrap();
     let project = ProductionItem::Project(c6_core::ProjectKind::EarthSatellite);
