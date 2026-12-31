@@ -604,6 +604,7 @@ pub(super) fn finish_funded(
             }
             super::wonder_construction::finish(world, city_id, kind, plot);
             world.record_wonder_construction(owner);
+            crate::diplomacy::agendas::Comparison::Wonders.changed(world, owner);
             let def = rules.wonder(kind);
             if gossip::current(world.state(), owner, def.prereq_tech, def.prereq_civic) {
                 gossip::notify(

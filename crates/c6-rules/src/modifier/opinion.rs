@@ -28,6 +28,8 @@ pub enum Opinion {
     UninvolvedMinors, InvolvedMinors, NoEnvoyCompetition, EnvoyCompetition,
     SaintHigh, SaintLow, CheomseongdaeHigh, CheomseongdaeLow,
     HighScience, LowScience, HighCulture, LowCulture, MoneyGrubber, HighAirpower, LowAirpower,
+    PedroLeading, PedroLagging, QinLeading, QinLagging, WondersLeading, WondersLagging,
+    ProgressLeading, ProgressLagging,
 }
 }
 
@@ -220,6 +222,14 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(MoneyGrubber, 6, 0),
     row(HighAirpower, 6, 0),
     row(LowAirpower, -6, 0),
+    row(PedroLeading, -12, 0),
+    row(PedroLagging, 8, 0),
+    row(QinLeading, -12, 0),
+    row(QinLagging, 8, 0),
+    row(WondersLeading, -6, 0),
+    row(WondersLagging, 6, 0),
+    row(ProgressLeading, 7, 0),
+    row(ProgressLagging, -7, 0),
 ];
 
 const _: () = {

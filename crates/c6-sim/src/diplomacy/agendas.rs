@@ -94,60 +94,12 @@ fn signed_lead(a: i32, b: i32, minimum: u32) -> Option<AgendaLead> {
     }
 }
 
-fn advocate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
-    // Stats counts the past timeline across all classes, including
-    // expended people and excluding offers passed by everyone.
-    let earned = |player| {
-        w.state()
-            .great_people()
-            .past
-            .iter()
-            .filter(|entry| entry.recipient.is_some_and(|(id, _)| id == player))
-            .count() as i32
-    };
-    let result = signed_lead(earned(owner), earned(other), 2);
-    apply(
-        w,
-        owner,
-        other,
-        [GreatPeopleLeading, GreatPeopleLagging],
-        result,
-    );
-}
-
-/// OnGreatPersonCreated invalidates both directions only for the recipient.
-/// The ten-turn requirement can still be closed on the threshold turn.
-pub(crate) fn refresh_advocates(w: &mut WorldMut<'_>, recipient: PlayerId) {
-    let pairs: Vec<_> = w
-        .state()
-        .diplomacy()
-        .tracked_pairs()
-        .iter()
-        .filter_map(|&(owner, other, req)| {
-            (req.advocate_contact_mature && (owner == recipient || other == recipient))
-                .then_some((owner, other))
-        })
-        .collect();
-    for (owner, other) in pairs {
-        let s = w.state();
-        if [owner, other].into_iter().all(|id| {
-            s.players()
-                .get(id)
-                .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
-        }) && s
-            .players()
-            .get(owner)
-            .unwrap()
-            .random_agendas()
-            .contains(&Some(RandomAgenda::GreatPersonAdvocate))
-        {
-            advocate(w, owner, other);
-        }
-    }
-}
+pub(crate) mod comparisons;
+pub(crate) use comparisons::Comparison;
 
 pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     minors::activate(w, owner, other);
+    comparisons::activate(w, owner, other);
     let p = w.state().players().get(owner).unwrap();
     let agendas = p.random_agendas();
     match p.leader {
@@ -205,15 +157,6 @@ fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: Random
     let q = s.players().get(other).unwrap();
     let d = s.diplomacy();
     let known = s.turn().saturating_sub(d.get(owner, other).met_turn);
-    if agenda == RandomAgenda::GreatPersonAdvocate {
-        let mut req = d.requirements(owner, other);
-        if known >= 10 && !req.advocate_contact_mature {
-            req.advocate_contact_mature = true;
-            w.set_requirements(owner, other, req);
-            advocate(w, owner, other);
-        }
-        return;
-    }
     if known < 30 {
         return;
     }

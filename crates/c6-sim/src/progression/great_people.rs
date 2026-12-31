@@ -717,7 +717,7 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
     pool::replace(world, offer, Some((actor, unit)));
     // OnGreatPersonCreated runs after the successor draw. Retain the
     // recruited unit type even after this individual has been expended.
-    crate::diplomacy::agendas::refresh_advocates(world, actor);
+    crate::diplomacy::agendas::Comparison::GreatPeople.changed(world, actor);
     gossip::notify(world, Gossip::GreatPerson(kind, person), actor, None);
     crate::diplomacy::quests::recruited(world, actor, class);
     super::boosts::recruited(world, actor);

@@ -433,6 +433,7 @@ fn set_science(
         return None;
     }
     world.record_completed_tech(actor, def);
+    crate::diplomacy::agendas::Comparison::Research.changed(world, actor);
 
     crate::movement::technology_updated(world, actor);
     crate::economy::refresh_research_prices(world, actor);
@@ -530,6 +531,7 @@ fn set_culture(
     }
     if progress >= i64::from(cost) * CENT {
         world.record_completed_civic(actor, def);
+        crate::diplomacy::agendas::Comparison::Research.changed(world, actor);
     }
 
     if applied > 0 {

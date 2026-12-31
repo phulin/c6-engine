@@ -56,9 +56,8 @@ pub struct PairRequirements {
     pub happiness_lead: Option<c6_rules::modifier::opinion::AgendaLead>,
     /// PlayerMetXTurnsAgo becomes permanent at the observer's activation.
     pub agenda_contact_mature: bool,
-    /// Great Person Advocate opens after ten turns, independently of
-    /// Fun Loving's thirty-turn gate, even while both scores are zero.
-    pub advocate_contact_mature: bool,
+    /// Wonder, Great Person and research comparisons open after ten turns.
+    pub comparison_contact_mature: bool,
     pub minor_contact_mature: bool,
     pub same_government: Option<bool>,
     pub liberated_on: Option<u32>,

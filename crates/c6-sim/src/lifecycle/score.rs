@@ -48,7 +48,6 @@ pub fn victory_score(s: &GameState, id: PlayerId) -> i32 {
 
 /// Recalculate from current ownership and history without updating the cache.
 pub fn live_score(s: &GameState, id: PlayerId) -> ScoreBreakdown {
-    let r = s.rules();
     let Some(p) = s.players().get(id) else {
         return ScoreBreakdown::default();
     };
@@ -66,22 +65,9 @@ pub fn live_score(s: &GameState, id: PlayerId) -> ScoreBreakdown {
         score.buildings += c.buildings.count();
         score.specialty_districts += city_specialties(s, p, c);
     }
-    score.wonders = r
-        .wonders
-        .iter()
-        .filter(|w| {
-            s.wonder_city(w.kind)
-                .and_then(|cid| s.cities().get(cid))
-                .is_some_and(|c| c.owner == id)
-        })
-        .count() as u32;
+    score.wonders = wonders(s, id);
     score.buildings += score.wonders;
-    score.great_people = s
-        .great_people()
-        .past
-        .iter()
-        .filter(|entry| entry.recipient.is_some_and(|(owner, _)| owner == id))
-        .count() as u32;
+    score.great_people = great_people(s, id);
     if let Some(faith) = p.religion
         && let Some(rel) = s.religions().get(faith)
     {
@@ -93,6 +79,26 @@ pub fn live_score(s: &GameState, id: PlayerId) -> ScoreBreakdown {
             .count() as u32;
     }
     score
+}
+
+pub(crate) fn wonders(s: &GameState, id: PlayerId) -> u32 {
+    s.rules()
+        .wonders
+        .iter()
+        .filter(|w| {
+            s.wonder_city(w.kind)
+                .and_then(|cid| s.cities().get(cid))
+                .is_some_and(|c| c.owner == id)
+        })
+        .count() as u32
+}
+
+pub(crate) fn great_people(s: &GameState, id: PlayerId) -> u32 {
+    s.great_people()
+        .past
+        .iter()
+        .filter(|entry| entry.recipient.is_some_and(|(owner, _)| owner == id))
+        .count() as u32
 }
 
 pub(crate) fn city_specialties(

@@ -374,3 +374,34 @@ fn historical_and_random_yield_comparisons_use_distinct_city_totals_and_weights(
         );
     }
 }
+
+#[test]
+fn peter_and_wonder_advocate_resample_only_the_completed_comparison() {
+    use c6_core::{TechKind, WonderKind};
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::Peter));
+    w.set_civic_agenda(CHINA, Some(c6_rules::RandomAgenda::WonderAdvocate));
+    w.set_turn(w.state().turn() + 10);
+    tick(&mut w, CHINA);
+    for tech in [TechKind::Pottery, TechKind::Mining, TechKind::Writing] {
+        crate::progression::grant_technology(&mut w, ROME, tech);
+    }
+    assert_eq!(score(&w, ProgressLeading).value, 7);
+    let city = capital(w.state(), ROME);
+    let c = w.state().cities().get(city).unwrap();
+    let plot = c.territory.iter().copied().find(|&p| p != c.plot).unwrap();
+    economy::complete_item(
+        &mut w,
+        city,
+        ProductionItem::Wonder {
+            kind: WonderKind::Oracle,
+            plot,
+        },
+    );
+    assert_eq!(score(&w, WondersLeading).value, -6);
+    crate::progression::grant_technology(&mut w, CHINA, TechKind::Mining);
+    assert_eq!(score(&w, ProgressLeading).value, 0);
+    assert_eq!(score(&w, WondersLeading).value, -6);
+}
