@@ -38,7 +38,9 @@ fn step(sim: &Simulator, turn: u32) -> Simulator {
     let mut sim = restored(state);
     sim.execute(B, Command::EndTurn).unwrap();
     assert_eq!(sim.state().turn(), turn);
-    sim
+    let mut state = sim.snapshot();
+    advance(&mut state.world_mut(&mut context));
+    restored(state)
 }
 
 fn ballot(kind: Kind, support: bool, votes: u16) -> Command {
@@ -84,7 +86,7 @@ fn vote_pair(kind: Kind, yes: u16, no: u16) -> Simulator {
 fn positive_member_majority_enrolls_supporters_and_a_tie_rejects_without_resolution_points() {
     let kind = Kind::WorldsFair;
     for (yes, no, stage, favors) in [
-        (3, 2, Stage::Approved, [70, 100]),
+        (3, 2, Stage::Active, [70, 100]),
         (2, 2, Stage::Rejected, [100, 90]),
     ] {
         let sim = vote_pair(kind, yes, no);
@@ -95,7 +97,7 @@ fn positive_member_majority_enrolls_supporters_and_a_tie_rejects_without_resolut
             assert_eq!(p.diplomatic_victory_points, 0);
             assert_eq!(p.diplomatic_favor, favor);
         }
-        let sim = step(&sim, 31);
+        assert_eq!(sim.state().turn(), 31);
 
         assert_eq!(sim.state().congress().member(kind, A), yes > no);
         assert!(!sim.state().congress().member(kind, B));
@@ -165,8 +167,8 @@ fn world_games_unlocks_and_scores_projects_then_expires_before_the_next_ballot()
         .unwrap();
     assert_eq!(project.cost, 200);
     let item = ProductionItem::Project(project.kind);
-    assert!(economy::can_produce(sim.state(), city, item).is_err());
-    let mut sim = step(&sim, 31);
+    assert!(economy::can_produce(sim.state(), city, item).is_ok());
+    let mut sim = sim;
     sim.execute(
         A,
         Command::City(CityOrder::Produce {

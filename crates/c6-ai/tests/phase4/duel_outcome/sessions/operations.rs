@@ -116,7 +116,7 @@ fn private_selection_retargets_existing_votes_and_submission_only_finishes_the_s
             .unwrap_or_default()
             .wants_meeting
     );
-    assert_eq!(sim.state().turn(), 301);
+    assert_eq!(sim.state().turn(), 302);
 }
 
 #[test]
@@ -198,7 +198,9 @@ fn selection_fee_and_desire_do_not_create_a_duel_incident() {
             .considered,
         None
     );
-    let sim = boundary(sim.snapshot(), 121);
+    let mut sim = boundary(sim.snapshot(), 121);
+    assert!(!sim.state().congress().agenda.is_empty());
+    vote_all(&mut sim);
     assert_eq!(sim.state().congress().last_special_session, None);
     assert_eq!(sim.state().congress().review.last_regular, Some(121));
     assert!(sim.state().congress().proposals.is_empty());

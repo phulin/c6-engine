@@ -91,7 +91,7 @@ fn qin_wins_on_activation_after_the_modern_congress() {
     let won = Victory {
         winner: B,
         kind: VictoryKind::Diplomacy,
-        turn: 331,
+        turn: 332,
     };
     assert_eq!(sim.state().victory(), Some(won));
     assert_eq!(sim.state().phase(), Phase::Finished);

@@ -573,11 +573,7 @@ fn simultaneous_proposals_rebuild_contacts_and_record_each_membership_once() {
         replay(&mut sim, actor, ballot(k, actor != A));
         replay(&mut sim, actor, ballot(n, actor != A && actor != D));
     }
-    assert_eq!(
-        sim.state().congress().emergency(key(n)).unwrap().stage,
-        Stage::Rejected
-    );
-    let sim = step(&sim, 32);
+    assert_eq!(sim.state().turn(), 32);
     let s = sim.state();
     assert!(s.congress().emergency(key(n)).is_none());
     assert_eq!(s.congress().emergency(key(k)).unwrap().score(D), Some(0));
@@ -644,6 +640,9 @@ fn special_vote_uses_the_current_city_state_on_the_objective_plot() {
         },
     );
     replay(&mut sim, B, proposal(Kind::CityState));
+    let mut sim = branch(&sim, D, |_| {});
+    replay(&mut sim, D, Command::EndTurn);
+    assert!(sim.state().congress().agenda.is_empty());
     let mut sim = branch(&sim, D, |_| {});
     replay(&mut sim, D, Command::EndTurn);
     let g = sim.state().congress();

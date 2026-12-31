@@ -332,7 +332,7 @@ fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
         sim.execute(B, ballot(false, 2)).unwrap();
         assert_eq!(view(&sim, B).player().diplomatic_favor, 100);
         let event = sim.state().congress().competition(WorldsFair).unwrap();
-        assert_eq!((event.stage, event.end), (Stage::Approved, 2 * period));
+        assert_eq!((event.stage, event.end), (Stage::Active, 2 * period));
     }
 }
 

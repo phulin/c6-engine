@@ -145,7 +145,9 @@ fn boundary(mut state: GameState, turn: u32) -> Simulator {
     let mut sim = restore(&state);
     sim.execute(last, Command::EndTurn).unwrap();
     assert_eq!(sim.state().turn(), turn);
-    sim
+    let mut state = sim.snapshot();
+    congress::advance(&mut state.world_mut(&mut context));
+    restore(&state)
 }
 
 #[test]

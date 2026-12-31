@@ -194,14 +194,19 @@ pub(crate) fn open_scheduled(world: &mut WorldMut<'_>) {
         return;
     };
     world.schedule_congress(None);
+    let turn = world.state().turn();
+    let interval = world.state().game_speed().half(INTERVAL as i32) as u32;
     if session == crate::state::congress::Segment::Special {
         if emergency::open(world) {
             store_favor(world);
+            return;
         }
-        return;
+        // A proposal can lapse during ordinary play. Only an actual
+        // special ballot preempts a regular session due on this turn.
+        if turn < world.state().congress().next_session.max(interval) {
+            return;
+        }
     }
-    let turn = world.state().turn();
-    let interval = world.state().game_speed().half(INTERVAL as i32) as u32;
     let mut selection = agenda::select(world);
     selection.extend(competitions::propose(world));
     if selection.contains(&Issue::Luxury) && world.state().congress().luxury_targets.is_none() {

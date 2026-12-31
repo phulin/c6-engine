@@ -140,7 +140,7 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
     let mut w = s.world_mut(&mut context);
     assert_eq!(w.state().suzerain(C), Some(A));
     assert!(!w.state().has_city_state_bonus(A, minor));
-    diplomacy::settle_influence(&mut w, A);
+    // Entering the next turn already settled influence.
     assert_eq!(favor(w.state(), A), 1);
     w.set_turn(150);
     congress::advance(&mut w);
@@ -199,26 +199,19 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
         let mut s = base.clone();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let last = w
-            .state()
-            .players()
-            .iter()
-            .find_map(|(id, p)| (p.kind == PlayerKind::Barbarian).then_some(id))
-            .unwrap();
         w.set_turn(500);
-        w.set_active_player(last);
         w.set_world_era(Era::Future);
         w.set_met(A, B);
-        w.set_congress_next_session(501);
+        w.set_congress_next_session(500);
+        congress::advance(&mut w);
+        w.set_active_player(A);
         w.set_era_score(score_leader, 100);
         w.set_diplomatic_victory_points(supported, 15);
         for actor in [A, B] {
             w.save_player_score(actor, 500, 0);
         }
         let mut sim = restore(&s);
-        sim.execute(last, Command::EndTurn).unwrap();
-
-        assert_eq!(sim.state().turn(), 501);
+        assert_eq!(sim.state().turn(), 500);
         let agenda = sim.state().congress().agenda.clone();
         assert_eq!(agenda[2], Issue::DiplomaticVictory);
         let mut runner = c6_ai::MatchRunner::new(
@@ -273,7 +266,7 @@ fn a_lost_seat_neither_blocks_the_last_ballot_nor_collects_points() {
         let mut s = duel();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        w.set_turn(501);
+        w.set_turn(500);
         w.set_world_era(Era::Future);
         w.set_met(A, B);
         w.set_active_player(survivor);

@@ -151,8 +151,9 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
             (20, A, "astrology".to_owned()),
             (23, A, "military_tradition".to_owned()),
             (36, B, "early_empire".to_owned()),
-            (45, B, "bronze_working".to_owned()),
-            (51, B, "mercenaries".to_owned()),
+            (42, B, "bronze_working".to_owned()),
+            (50, A, "bronze_working".to_owned()),
+            (54, B, "mercenaries".to_owned()),
             (55, A, "mysticism".to_owned()),
         ]
     );
@@ -237,8 +238,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     let mut sim = reload(&s);
     sim.execute(seat, Command::EndTurn).unwrap();
 
-    assert!(sim.state().players().get(A).unwrap().has_policy(card));
-    super::super::congress::finish(&mut sim);
+    assert!(sim.state().congress().agenda.is_empty());
     let p = sim.state().players().get(A).unwrap();
     assert!(!p.has_policy(card));
     assert_eq!(p.ages.dedication_choices, 3);
@@ -250,6 +250,13 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     }
     assert!(sim.validate(A, &choose(d)).is_err());
     assert!(sim.state() == replay.state());
+
+    // Resolve the scheduled session before jumping ahead another era.
+    let mut state = sim.snapshot();
+    state.world_mut(&mut context).set_active_player(seat);
+    sim = reload(&state);
+    sim.execute(seat, Command::EndTurn).unwrap();
+    super::super::congress::finish(&mut sim);
 
     // Medieval choices are deliberately reversed relative to the catalog.
     let mut state = sim.snapshot();

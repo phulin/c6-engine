@@ -84,14 +84,14 @@ fn games_split_ballots_refund_the_loser_and_only_unlock_the_supporters_project()
         ((false, 3), (true, 4), Some(B)),
         ((true, 3), (false, 3), None),
     ] {
-        let sim = games_vote(a, b);
+        let mut sim = games_vote(a, b);
         let item = athletes(&sim);
         let kind = Kind::WorldGames;
         let event = sim.state().congress().competition(kind).unwrap();
         assert_eq!(
             event.stage,
             if winner.is_some() {
-                Stage::Approved
+                Stage::Active
             } else {
                 Stage::Rejected
             }
@@ -99,7 +99,10 @@ fn games_split_ballots_refund_the_loser_and_only_unlock_the_supporters_project()
         for (id, (yes, n)) in [(A, a), (B, b)] {
             let v = PlayerView::from_simulator(&sim, id).unwrap();
             assert_eq!(v.competitions().count(), usize::from(winner.is_some()));
-            assert!(!v.iter_city_projects(v.player().capital).any(|i| i == item));
+            assert_eq!(
+                v.iter_city_projects(v.player().capital).any(|i| i == item),
+                winner == Some(id)
+            );
             let cost = if yes == winner.is_some() {
                 5 * i32::from(n) * i32::from(n - 1)
             } else {
@@ -107,7 +110,7 @@ fn games_split_ballots_refund_the_loser_and_only_unlock_the_supporters_project()
             };
             assert_eq!(v.player().diplomatic_favor, 100 - cost);
         }
-        let mut sim = boundary(sim.snapshot(), 332);
+        assert_eq!(sim.state().turn(), 332);
         for id in [A, B] {
             let mut state = sim.snapshot();
             state
@@ -267,7 +270,7 @@ fn pending_injection_survives_loss_of_a_voter_but_new_contests_require_both_seat
     let c = sim.state().congress().competition(remaining).unwrap();
     assert_eq!(
         (c.stage, c.start, c.score(A), c.score(B)),
-        (Stage::Approved, 421, Some(0), None)
+        (Stage::Active, 421, Some(0), None)
     );
 }
 

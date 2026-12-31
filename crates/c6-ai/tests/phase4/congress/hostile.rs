@@ -47,7 +47,7 @@ fn active(sim: &Simulator, kind: Kind) -> Simulator {
     sim.execute(C, ballot(kind, true)).unwrap();
     assert_eq!(
         sim.state().congress().emergency(key(kind)).unwrap().stage,
-        Stage::Approved
+        Stage::Active
     );
     step(&sim, 32)
 }

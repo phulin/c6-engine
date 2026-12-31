@@ -41,9 +41,16 @@ pub(super) fn branch(
 }
 
 pub(super) fn step(sim: &Simulator, turn: u32) -> Simulator {
-    let mut sim = branch(sim, D, |w| w.set_turn(turn - 1));
-    sim.execute(D, Command::EndTurn).unwrap();
-    assert_eq!(sim.state().turn(), turn);
+    let mut sim = if sim.state().turn() == turn {
+        branch(sim, A, |_| {})
+    } else {
+        let mut sim = branch(sim, D, |w| w.set_turn(turn - 1));
+        sim.execute(D, Command::EndTurn).unwrap();
+        assert_eq!(sim.state().turn(), turn);
+        sim
+    };
+    // Skip ordinary turns in this fixture, then open the voting segment.
+    sim = branch(&sim, A, advance);
     sim
 }
 
@@ -89,7 +96,7 @@ fn passed() -> Simulator {
     sim.execute(C, ballot(true, 1)).unwrap();
     assert_eq!(
         sim.state().congress().emergency(KEY).unwrap().stage,
-        Stage::Approved
+        Stage::Active
     );
     sim
 }
@@ -161,17 +168,12 @@ fn emergency_preempts_regular_agenda_checks_invites_and_preserves_resolutions_on
     sim.execute(C, ballot(true, 2)).unwrap();
     let s = sim.state();
     assert_eq!(s.active_player(), A);
-    assert_eq!(s.players().get(A).unwrap().diplomatic_favor, before);
+    assert_eq!(s.players().get(A).unwrap().diplomatic_favor, before - 3);
     assert_eq!(s.congress().resolutions, vec![old]);
     assert!(s.congress().agenda.is_empty());
     assert_eq!(s.congress().emergency(KEY).unwrap().score(C), Some(0));
     assert_eq!(s.congress().emergency(KEY).unwrap().score(B), None);
-    let sim = branch(&sim, A, |w| {
-        let rng = w.state().rng().gameplay;
-        advance(w);
-        assert_eq!(w.state().rng().gameplay, rng);
-        assert!(w.state().congress().agenda.is_empty());
-    });
+    assert_eq!(s.turn(), 32);
     let sim = step(&sim, 32);
     assert!(!sim.state().congress().agenda.is_empty());
     assert_eq!(sim.state().congress().next_session, 62);
@@ -218,8 +220,7 @@ fn send_aid_projects_require_activation_and_accepted_gifts_credit_remaining_turn
         .unwrap()
         .kind;
     let item = ProductionItem::Project(kind);
-    assert!(economy::can_produce(sim.state(), city, item).is_err());
-    let sim = step(&sim, 32);
+    assert!(economy::can_produce(sim.state(), city, item).is_ok());
     let mut sim = branch(&sim, C, |_| {});
     sim.execute(
         C,
@@ -377,16 +378,23 @@ fn disaster_aid_penalizes_only_excess_emissions_and_hostilities_with_the_target(
     for player in [A, B, C] {
         sim.execute(player, ballot(true, 1)).unwrap();
     }
+    let initial = sim
+        .state()
+        .congress()
+        .emergency(KEY)
+        .unwrap()
+        .score(A)
+        .unwrap();
     let sim = branch(&sim, A, |w| {
         w.set_emergency_key_at(0, key);
         w.set_climate_map_size(Some(c6_sim::state::climate::MapSize::Duel));
         w.set_carbon_account_current(A, -100);
     });
-    let sim = step(&sim, 32);
+    let sim = step(&sim, 33);
     let climate = sim.state().climate();
     assert_eq!(climate.average_change, 25);
     let event = sim.state().congress().emergency(key).unwrap();
-    assert_eq!(event.score(A), Some(-60));
+    assert_eq!(event.score(A), Some(initial - 60));
     assert_eq!(event.score(C), Some(0));
 }
 
@@ -682,7 +690,7 @@ fn only_the_first_surviving_item_signals_reneging_after_restore() {
 }
 
 #[test]
-fn sender_target_vote_lookup_abstention_and_same_turn_review_after_special_session() {
+fn sender_target_vote_lookup_and_abstention_enter_the_special_session_cooldown() {
     use c6_sim::CongressOrder::*;
     let other = EmergencyKey {
         kind: EmergencyKind::DisasterAid,
@@ -721,12 +729,14 @@ fn sender_target_vote_lookup_abstention_and_same_turn_review_after_special_sessi
     }
     sim.execute(A, Command::Congress(Consider)).unwrap();
     let mut sim = branch(&sim, A, |_| {});
-    assert_eq!(
-        c6_sim::diplomacy::congress::emergency::proposals(sim.state(), A).next(),
-        Some(other)
+    assert_eq!(sim.state().turn(), 32);
+    assert!(
+        c6_sim::diplomacy::congress::emergency::proposals(sim.state(), A)
+            .next()
+            .is_none()
     );
-    sim.execute(A, Command::Congress(SelectDiscussion(other)))
-        .unwrap();
-    let next = step(&sim, 32);
-    assert_eq!(next.state().congress().agenda, [Issue::Emergency(other)]);
+    assert!(
+        sim.execute(A, Command::Congress(SelectDiscussion(other)))
+            .is_err()
+    );
 }

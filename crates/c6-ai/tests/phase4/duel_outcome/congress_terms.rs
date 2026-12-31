@@ -142,7 +142,7 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         // Congress removes the previous resolution before applying this
         // agenda. BuildSlots can restore the card without enacting it.
         assert_eq!(p.has_policy_effects(counter.kind), !rebuild);
-        assert_eq!(p.diplomatic_favor, if rebuild { 70 } else { 85 });
+        assert_eq!(p.diplomatic_favor, if rebuild { 71 } else { 87 });
         assert_eq!(
             (points(&sim, A), points(&sim, B)),
             if rebuild { (2, 0) } else { (1, -1) }

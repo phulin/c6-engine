@@ -8,15 +8,17 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_world_era(Era::Future);
-    w.set_turn(500);
-    w.set_diplomatic_victory_points(A, 18);
-    w.set_congress_next_session(501);
+    w.set_turn(499);
+    // Leave Rome one point short after the awards so the regular
+    // activation cannot win before the ballot.
+    w.set_diplomatic_victory_points(A, 17);
+    w.set_congress_next_session(500);
     for kind in [Kind::SpaceStation, Kind::WorldGames] {
         w.propose_competition(Competition {
             preceding_emergencies: 0,
             kind,
-            start: 471,
-            end: 501,
+            start: 470,
+            end: 500,
             stage: Stage::Active,
             entrants: vec![
                 Entrant {
@@ -62,6 +64,12 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
     sim.execute(last, Command::EndTurn).unwrap();
 
     assert!(sim.state().victory().is_none());
+    assert_eq!(sim.state().turn(), 500);
+    let mut state = sim.snapshot();
+    state.world_mut(&mut context).set_active_player(last);
+    let mut sim = restore(&state);
+    sim.execute(last, Command::EndTurn).unwrap();
+    assert_eq!(sim.state().turn(), 500);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let contests: Vec<_> = v.competitions().collect();
     assert_eq!(contests[0].tier(A), Some(Tier::First));
@@ -93,7 +101,7 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
             .unwrap();
         }
     }
-    assert_eq!(points(&sim, A), 19);
+    assert_eq!(points(&sim, A), 18);
     assert_eq!(sim.state().victory().unwrap().kind, VictoryKind::Score);
     assert_eq!(
         restore(sim.state()).state().victory(),

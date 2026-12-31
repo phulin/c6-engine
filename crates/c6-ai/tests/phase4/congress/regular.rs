@@ -50,6 +50,34 @@ fn pair<T>(f: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simulator
 }
 
 #[test]
+fn ordinary_play_precedes_the_scheduled_ballot_on_the_same_turn() {
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 15);
+        let unit = spawn(w, A, UnitKind::Warrior, 4);
+        w.set_world_era(Era::Medieval);
+        w.set_turn(29);
+        w.set_congress_next_session(30);
+        w.set_active_player(B);
+        unit
+    });
+    sim.execute(B, Command::ForceEndTurn).unwrap();
+    assert_eq!(sim.state().turn(), 30);
+    assert!(sim.state().congress().agenda.is_empty());
+    let fortify = Command::Movement(MovementOrder::FortifyUnit { unit });
+    sim.execute(A, fortify.clone()).unwrap();
+    sim.execute(A, Command::ForceEndTurn).unwrap();
+    assert!(sim.state().congress().agenda.is_empty());
+    // The scheduled segment must survive an ordinary-turn checkpoint.
+    let mut sim = Simulator::from_snapshot(sim.snapshot());
+    sim.execute(B, Command::ForceEndTurn).unwrap();
+    assert_eq!(sim.state().turn(), 30);
+    assert_eq!(sim.state().active_player(), A);
+    assert!(!sim.state().congress().agenda.is_empty());
+    assert!(sim.validate(A, &fortify).is_err());
+}
+
+#[test]
 fn timer_era_draw_voter_privacy_and_resume_before_activation() {
     let (sim, unit) = scenario(
         &[PlayerKind::Major, PlayerKind::CityState, PlayerKind::Major],
@@ -120,7 +148,7 @@ fn timer_era_draw_voter_privacy_and_resume_before_activation() {
         assert_eq!(sim.state(), restored.state());
     }
     assert_eq!(sim.state().active_player(), A);
-    assert_eq!(sim.state().turn(), 30);
+    assert_eq!(sim.state().turn(), 31);
 }
 
 #[test]

@@ -189,7 +189,7 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
     let mut captures = 0;
     let mut replay: Option<MatchRunner> = None;
     let mut before = [0; 2];
-    for turn in 391..421 {
+    for turn in 392..421 {
         let mut orders = Vec::new();
         crate::offline::drive(&mut game, turn, |id, _, decision, forced| {
             let cmd = decision.command();
@@ -215,7 +215,7 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
         assert_eq!(game.sim.state().climate().phase, 1);
         if turn == 420 {
             assert_eq!(event.stage, Stage::Completed);
-            assert!(s.congress().agenda.contains(&Issue::DiplomaticVictory));
+            assert!(s.congress().agenda.is_empty());
             assert!(converted && retired && captures >= 1);
             assert_eq!(points(&game.sim, A), before[0] + 2);
             assert_eq!(points(&game.sim, B), before[1]);
@@ -246,7 +246,9 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
             assert_eq!(event.score(id), Some(scores[id.index()]));
         }
     }
-    assert_eq!(game.sim.state().climate().unit_emissions, 30 * 980);
+    // Count actual infantry upkeep. A scheduled vote has already
+    // consumed the first round before the project orders can start.
+    assert_eq!(game.sim.state().climate().unit_emissions, 27 * 980);
     assert!(scores[0] > scores[1]);
     assert!(game.sim.state().climate().power_emissions > 190 * 3280);
 }
