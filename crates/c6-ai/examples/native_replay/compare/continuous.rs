@@ -465,6 +465,63 @@ impl Run {
         }
         Ok(())
     }
+    fn deal(&mut self, actor: PlayerId, row: &Value) -> Result<()> {
+        use c6_sim::diplomacy::deals::{DURATION, Order};
+        use c6_sim::state::diplomacy::{Exchange::*, Terms};
+        let target = seat(number(row, "target")?);
+        let mut terms = Terms::default();
+        for item in row["items"].as_array().ok_or("missing working deal")? {
+            let from = seat(number(item, "from")?);
+            let to = seat(number(item, "to")?);
+            let give = from == actor && to == target;
+            let payment = if give {
+                &mut terms.give
+            } else if from == target && to == actor {
+                &mut terms.request
+            } else {
+                return Err(format!("unexpected deal direction {from:?} to {to:?}").into());
+            };
+            let direction = |out, incoming| if give { out } else { incoming };
+            let duration = number(item, "duration")?;
+            terms.exchange_order.push(
+                match (item["type"].as_str(), item["subtype"].as_str(), duration) {
+                    (Some("05eb0df7"), _, 0) => {
+                        payment.gold = number(item, "amount")?;
+                        direction(GiveGold, RequestGold)
+                    }
+                    (Some("05eb0df7"), _, DURATION) => {
+                        payment.gold_per_turn = number(item, "amount")?.try_into()?;
+                        direction(GiveGoldPerTurn, RequestGoldPerTurn)
+                    }
+                    (Some("89431d84"), _, 0) => {
+                        payment.favor = number(item, "amount")?.try_into()?;
+                        direction(GiveFavor, RequestFavor)
+                    }
+                    (Some("c03f9783"), _, 0 | DURATION) => {
+                        let r = self
+                            .sim
+                            .rules()
+                            .resources
+                            .iter()
+                            .find(|r| item["resource"] == r.key)
+                            .ok_or("unknown resource")?;
+                        payment
+                            .resources
+                            .push((r.kind, number(item, "amount")?.try_into()?));
+                        direction(GiveResource, RequestResource)
+                    }
+                    (Some("00000000"), Some("f18dfd9a"), DURATION) => {
+                        payment.open_borders = true;
+                        direction(GiveOpenBorders, RequestOpenBorders)
+                    }
+                    _ => return Err(format!("unsupported deal item {item}").into()),
+                },
+            );
+        }
+        self.issue(actor, Command::Deal(Order::Offer { to: target, terms }))?;
+        self.issue(target, Command::Deal(Order::Accept { from: actor }))
+    }
+
     fn draw(&mut self, a: &Value) -> Result<()> {
         let seed = number(a, "seed")?;
         let count = number(a, "draw")?;
@@ -1004,6 +1061,7 @@ impl Run {
                 }),
             ),
             "slot_policy" | "government" => self.issue(actor, policy_command(s, actor, a)?),
+            "deal" => self.deal(actor, a),
             "production_clear" => {
                 let city = self.city(actor, number(a, "city")?)?;
                 let s = self.sim.state();
