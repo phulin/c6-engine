@@ -336,3 +336,41 @@ fn delian_league_requires_more_than_half_the_observers_envoys() {
     diplomacy::influence::grant(&mut w, ROME, minor, 1);
     assert_eq!(score(&w, EnvoyCompetition).value, -6);
 }
+
+#[test]
+fn historical_and_random_yield_comparisons_use_distinct_city_totals_and_weights() {
+    use c6_rules::RandomAgenda;
+    for (leader, agenda, first, second) in [
+        (
+            Leader::Jadwiga,
+            RandomAgenda::Technophile,
+            SaintHigh,
+            LowScience,
+        ),
+        (
+            Leader::Seondeok,
+            RandomAgenda::Cultured,
+            CheomseongdaeLow,
+            HighCulture,
+        ),
+    ] {
+        let mut s = pair();
+        let mut rt = SimRuntime::setup();
+        let mut w = s.world_mut(&mut rt);
+        w.set_leader(CHINA, Some(leader));
+        w.set_civic_agenda(CHINA, Some(agenda));
+        w.set_agenda_yields(CHINA, [0, 0, 10 * 256, 0]);
+        w.set_agenda_yields(ROME, [0, 10 * 256, 0, 10 * 256]);
+        let met = w.state().diplomacy().get(CHINA, ROME).met_turn;
+        w.set_turn(met + 29);
+        tick(&mut w, CHINA);
+        assert_eq!((score(&w, first).value, score(&w, second).value), (0, 0));
+        w.set_turn(met + 30);
+        tick(&mut w, CHINA);
+        let sign = if leader == Leader::Jadwiga { 1 } else { -1 };
+        assert_eq!(
+            (score(&w, first).value, score(&w, second).value),
+            (8 * sign, -6 * sign)
+        );
+    }
+}

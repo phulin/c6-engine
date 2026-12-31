@@ -330,8 +330,8 @@ pub struct Player {
     pub air_military_strength: i32,
     pub naval_military_strength: i32,
     pub land_military_strength: i32,
-    /// Player Stats city totals for Industrialist and Devout, before city turns.
-    pub agenda_yields_q8: [i64; 2],
+    /// City production, faith, science and culture at Stats activation, before city turns.
+    pub agenda_yields_q8: [i64; 4],
     /// Stats activation across all domains, net of the integer gold contribution.
     pub military_strength_without_gold: i32,
     pub highest_melee_strength: i16,
@@ -561,7 +561,7 @@ impl Player {
             air_military_strength: 0,
             naval_military_strength: 0,
             land_military_strength: 0,
-            agenda_yields_q8: [0; 2],
+            agenda_yields_q8: [0; 4],
             military_strength_without_gold: 0,
             // Independent defenders are spawned, not trained. Free Cities
             // never receive the starting militia strength of a city-state.

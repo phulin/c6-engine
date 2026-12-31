@@ -26,6 +26,8 @@ pub enum Opinion {
     GreatPeopleLeading, GreatPeopleLagging, DistrictSpread, DistrictsLeading, DistrictsLagging, TurtlerPeaceful, TurtlerConquest, Exploitation, Environment, Maat,
     BlackQueen, LastVikingKing, Fleet,
     UninvolvedMinors, InvolvedMinors, NoEnvoyCompetition, EnvoyCompetition,
+    SaintHigh, SaintLow, CheomseongdaeHigh, CheomseongdaeLow,
+    HighScience, LowScience, HighCulture, LowCulture, MoneyGrubber, HighAirpower, LowAirpower,
 }
 }
 
@@ -97,14 +99,6 @@ impl crate::Leader {
     pub const fn neighbor_opinions(self) -> Option<[Opinion; 2]> {
         match self {
             Self::LadySixSky => Some([SixSkyNeighbor, SixSkyDistant]),
-            _ => None,
-        }
-    }
-
-    /// Historical agenda effect, independent of the random opening agenda.
-    pub const fn income_opinion(self) -> Option<Opinion> {
-        match self {
-            Self::MansaMusa => Some(LordOfMines),
             _ => None,
         }
     }
@@ -215,6 +209,17 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(InvolvedMinors, -5, 0),
     row(NoEnvoyCompetition, 12, 0),
     row(EnvoyCompetition, -6, 0),
+    row(SaintHigh, 8, 0),
+    row(SaintLow, -8, 0),
+    row(CheomseongdaeHigh, 8, 0),
+    row(CheomseongdaeLow, -8, 0),
+    row(HighScience, 6, 0),
+    row(LowScience, -6, 0),
+    row(HighCulture, 6, 0),
+    row(LowCulture, -6, 0),
+    row(MoneyGrubber, 6, 0),
+    row(HighAirpower, 6, 0),
+    row(LowAirpower, -6, 0),
 ];
 
 const _: () = {

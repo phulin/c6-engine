@@ -1,4 +1,4 @@
-//! Directed requirements for assigned random agendas. Contact, structure
+//! Directed requirements for historical and random agendas. Contact, structure
 //! changes and the Stats pass are separate signals in XP2.
 use crate::WorldMut;
 use crate::economy;
@@ -6,7 +6,7 @@ use crate::state::{GameState, PlayerKind, diplomacy::OpinionScore};
 use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::modifier::opinion::AgendaLead::{self, High, Low};
 use c6_rules::{
-    RandomAgenda,
+    Leader, RandomAgenda,
     modifier::opinion::Opinion::{self, *},
 };
 
@@ -27,6 +27,24 @@ fn lead(a: i64, b: i64, delta: i64, ratio: i64) -> Option<AgendaLead> {
     }
 }
 
+fn known(s: &GameState, owner: PlayerId, other: PlayerId, turns: u32) -> bool {
+    let d = s.diplomacy();
+    d.has_met(owner, other) && s.turn().saturating_sub(d.get(owner, other).met_turn) >= turns
+}
+
+fn record(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kind: Opinion, value: i32) {
+    w.set_opinion(
+        owner,
+        other,
+        kind,
+        OpinionScore {
+            value,
+            active: value != 0,
+            recovery_turns: 0,
+        },
+    );
+}
+
 fn apply(
     w: &mut WorldMut<'_>,
     owner: PlayerId,
@@ -35,15 +53,15 @@ fn apply(
     sample: Option<AgendaLead>,
 ) {
     for (kind, sign) in kinds.into_iter().zip([High, Low]) {
-        let active = sample == Some(sign);
-        w.set_opinion(
+        record(
+            w,
             owner,
             other,
             kind,
-            OpinionScore {
-                active,
-                value: if active { kind.def().amount } else { 0 },
-                recovery_turns: 0,
+            if sample == Some(sign) {
+                kind.def().amount
+            } else {
+                0
             },
         );
     }
@@ -130,9 +148,54 @@ pub(crate) fn refresh_advocates(w: &mut WorldMut<'_>, recipient: PlayerId) {
 
 pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     minors::activate(w, owner, other);
-    let agendas = w.state().players().get(owner).unwrap().random_agendas();
+    let p = w.state().players().get(owner).unwrap();
+    let agendas = p.random_agendas();
+    match p.leader {
+        Some(Leader::MansaMusa) => income(w, owner, other, LordOfMines, 10),
+        Some(Leader::Jadwiga) => yields(w, owner, other, 1, [SaintHigh, SaintLow]),
+        Some(Leader::Seondeok) => yields(w, owner, other, 2, [CheomseongdaeHigh, CheomseongdaeLow]),
+        _ => {}
+    }
     for agenda in agendas.into_iter().flatten() {
         sample(w, owner, other, agenda);
+    }
+}
+
+fn income(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kind: Opinion, delay: u32) {
+    let s = w.state();
+    if !known(s, owner, other, delay) {
+        return;
+    }
+    // Unmet majors and the owner rank too.
+    let net = s.players().get(other).unwrap().treasury_income.net;
+    let mut rank = 1;
+    let mut majors = 0;
+    for (_, player) in s.players().iter() {
+        if player.alive && player.kind == PlayerKind::Major {
+            majors += 1;
+            rank += usize::from(player.treasury_income.net > net);
+        }
+    }
+    record(w, owner, other, kind, kind.income_rank_score(rank, majors));
+}
+
+fn yields(
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    other: PlayerId,
+    index: usize,
+    kinds: [Opinion; 2],
+) {
+    let s = w.state();
+    if known(s, owner, other, 30) {
+        let amount = |id| s.players().get(id).unwrap().agenda_yields_q8[index];
+        apply(
+            w,
+            owner,
+            other,
+            kinds,
+            lead(amount(owner), amount(other), 5, 115),
+        );
     }
 }
 
@@ -154,11 +217,15 @@ fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: Random
     if known < 30 {
         return;
     }
-    let (index, kinds) = match agenda {
+    match agenda {
+        RandomAgenda::MoneyGrubber => income(w, owner, other, MoneyGrubber, 30),
+        RandomAgenda::Airpower if q.has_tech(c6_core::TechKind::Flight) => {
+            let result = army(p.air_military_strength, q.air_military_strength);
+            apply(w, owner, other, [HighAirpower, LowAirpower], result);
+        }
         RandomAgenda::StandingArmy => {
             let result = army(p.land_military_strength, q.land_military_strength);
             apply(w, owner, other, [HighStandingArmy, LowStandingArmy], result);
-            return;
         }
         RandomAgenda::FunLoving => {
             let mut req = d.requirements(owner, other);
@@ -173,15 +240,13 @@ fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: Random
                     req.happiness_lead,
                 );
             }
-            return;
         }
-        RandomAgenda::Industrialist => (0, [HighIndustry, LowIndustry]),
-        RandomAgenda::Devout => (1, [HighFaith, LowFaith]),
-        _ => return,
-    };
-    let a = p.agenda_yields_q8[index];
-    let b = q.agenda_yields_q8[index];
-    apply(w, owner, other, kinds, lead(a, b, 5, 115));
+        RandomAgenda::Industrialist => yields(w, owner, other, 0, [HighIndustry, LowIndustry]),
+        RandomAgenda::Devout => yields(w, owner, other, 1, [HighFaith, LowFaith]),
+        RandomAgenda::Technophile => yields(w, owner, other, 2, [HighScience, LowScience]),
+        RandomAgenda::Cultured => yields(w, owner, other, 3, [HighCulture, LowCulture]),
+        _ => {}
+    }
 }
 
 /// Stats::DoTurnActivate follows the turn-start comparison. These are
@@ -194,11 +259,13 @@ pub(crate) fn stats(w: &mut WorldMut<'_>, actor: PlayerId) {
     if p.kind != PlayerKind::Major {
         return;
     }
-    let mut totals = [0; 2];
+    let mut totals = [0; 4];
     for &city in &p.cities {
         let y = economy::opening_yields(s, city);
         totals[0] += y.production_q8;
         totals[1] += y.income.faith;
+        totals[2] += y.income.science;
+        totals[3] += y.income.culture;
     }
     if totals != p.agenda_yields_q8 {
         w.set_agenda_yields(actor, totals);

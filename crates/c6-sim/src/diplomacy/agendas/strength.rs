@@ -2,24 +2,6 @@
 //! Their leader and random modifiers keep separate contact thresholds.
 use super::*;
 
-fn known(s: &GameState, owner: PlayerId, other: PlayerId, turns: u32) -> bool {
-    let d = s.diplomacy();
-    d.has_met(owner, other) && s.turn().saturating_sub(d.get(owner, other).met_turn) >= turns
-}
-
-fn record(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kind: Opinion, value: i32) {
-    w.set_opinion(
-        owner,
-        other,
-        kind,
-        OpinionScore {
-            value,
-            active: value != 0,
-            recovery_turns: 0,
-        },
-    );
-}
-
 fn spy_strength(s: &GameState, id: PlayerId) -> i32 {
     // GetNumUnitsOfType walks the unit collection. Prisoners and traveling spies have
     // records in Espionage but no longer occupy a slot in Units.

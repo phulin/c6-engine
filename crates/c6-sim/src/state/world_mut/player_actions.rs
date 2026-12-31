@@ -1254,7 +1254,7 @@ impl WorldMut<'_> {
             self.state.touch_player(id);
         }
     }
-    pub fn set_agenda_yields(&mut self, id: PlayerId, value: [i64; 2]) {
+    pub fn set_agenda_yields(&mut self, id: PlayerId, value: [i64; 4]) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.agenda_yields_q8 = value;
             self.state.touch_player(id);
