@@ -43,6 +43,7 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
             .unwrap()
             .0;
         sim.advance_roster(last);
+        sim.advance_to_decisions().unwrap();
         let s = sim.state();
         let event = s.climate().disasters.history.last().unwrap();
         assert_eq!(
@@ -68,6 +69,7 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
     });
     for sim in [&mut live, &mut resumed] {
         sim.finish_activation(ROME);
+        sim.advance_to_decisions().unwrap();
         let s = sim.state();
         let c = s.cities().get(city).unwrap();
         assert_eq!(

@@ -369,6 +369,7 @@ fn activation_refreshes_luxuries_before_production_and_growth() {
     let before = economy::city_yields(w.state(), id);
     let mut sim = Simulator::from_snapshot(s);
     sim.finish_activation(ROME);
+    sim.advance_to_decisions().unwrap();
     let c = sim.state().cities().get(id).unwrap();
     assert_eq!(c.luxury_amenities, 2);
     assert_eq!(economy::city_net_amenities(sim.state(), id), 3);
@@ -390,6 +391,7 @@ fn prior_project_income_reaches_empire_but_not_the_next_border_expansion() {
     assert!(economy::city_yields(w.state(), id).culture >= culture + 1000);
     let mut sim = Simulator::from_snapshot(s);
     sim.finish_activation(ROME);
+    sim.advance_to_decisions().unwrap();
     let c = sim.state().cities().get(id).unwrap();
     assert_eq!(
         (c.culture_border_count, c.culture_stored, c.culture_fraction),

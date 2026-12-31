@@ -223,6 +223,7 @@ fn retainers_loss_reprices_culture_after_tax_at_the_same_deficit_tier() {
         .unwrap()
         .0;
     sim.finish_activation(previous);
+    sim.advance_to_decisions().unwrap();
     let s = sim.state();
     let after = economy::treasury::budget(s, ROME, |_, _| {});
     assert!(s.units().get(guard).is_none());

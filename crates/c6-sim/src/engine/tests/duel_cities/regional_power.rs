@@ -115,6 +115,7 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
     let mut resumed = super::climate_duel::checkpoint(live.state());
     for sim in [&mut live, &mut resumed] {
         sim.finish_activation(ROME);
+        sim.advance_to_decisions().unwrap();
         let s = sim.state();
         let player = s.players().get(CHINA).unwrap();
         assert_eq!(s.units().get(ship).unwrap().fuel_penalty, 0);
@@ -134,6 +135,7 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
                 break;
             }
             sim.finish_activation(sim.state().active_player());
+            sim.advance_to_decisions().unwrap();
         }
         assert!(
             sim.state().climate().disasters.history[count..]
@@ -142,6 +144,7 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
         );
         assert!(sim.state().board().flooded_count() > 0);
         sim.finish_activation(ROME);
+        sim.advance_to_decisions().unwrap();
         let s = sim.state();
         assert_eq!(s.units().get(ship).unwrap().fuel_penalty, 20);
         assert_eq!(s.cities().get(remote).unwrap().temporary_power(), 0);

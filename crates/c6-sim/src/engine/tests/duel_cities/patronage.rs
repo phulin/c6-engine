@@ -15,6 +15,7 @@ fn activate(state: &GameState) -> Simulator {
     let run = |snapshot| {
         let mut sim = Simulator::from_snapshot(snapshot);
         sim.finish_activation(ROME);
+        sim.advance_to_decisions().unwrap();
         assert_eq!(sim.state().active_player(), CHINA);
         sim
     };

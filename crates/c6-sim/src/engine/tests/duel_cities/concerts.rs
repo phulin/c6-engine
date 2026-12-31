@@ -375,7 +375,7 @@ fn host_censorship_blocks_a_stranded_band_even_with_open_borders() {
                 .is_none()
         );
         let before = branch.snapshot();
-        assert!(branch.execute(ROME, play(unit)).is_err());
+        assert!(!branch.submit_operation(ROME, play(unit)).unwrap());
         assert_eq!(branch.state(), &before);
     }
 }
@@ -466,6 +466,7 @@ fn festival_and_album_tour_earn_visitors_without_taking_host_attractions() {
     for _ in 0..s.players().slot_count() {
         let actor = sim.state().active_player();
         sim.finish_activation(actor);
+        sim.advance_to_decisions().unwrap();
         if sim.state().victory().is_some() {
             break;
         }

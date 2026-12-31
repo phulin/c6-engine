@@ -78,6 +78,7 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
     assert!(!sim.state().diplomacy().has_open_borders(ROME, CHINA));
     let mut sim = checkpoint(sim.state());
     sim.finish_activation(ROME);
+    sim.advance_to_decisions().unwrap();
     let s = sim.state();
     let q = s.players().get(CHINA).unwrap();
     // War removes the route and access. The defensive card still applies.
@@ -93,6 +94,7 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
     let mut sim = checkpoint(s);
     for _ in 0..s.players().slot_count() {
         sim.finish_activation(sim.state().active_player());
+        sim.advance_to_decisions().unwrap();
         if sim.state().victory().is_some() {
             break;
         }

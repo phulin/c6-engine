@@ -100,6 +100,7 @@ fn activation_records_before_contact_and_resolves_foreign_visitors_at_next_major
     w.set_tourism_fraction_q8(CHINA, ROME, 128);
     let mut sim = checkpoint(&s);
     sim.finish_activation(ROME);
+    sim.advance_to_decisions().unwrap();
     let state = sim.state();
     let q = state.players().get(CHINA).unwrap();
     assert_eq!(q.cumulative_tourism[0], 400);
@@ -118,6 +119,7 @@ fn activation_records_before_contact_and_resolves_foreign_visitors_at_next_major
         let actor = sim.state().active_player();
         assert!(sim.state().victory().is_none());
         sim.finish_activation(actor);
+        sim.advance_to_decisions().unwrap();
         if sim.state().active_player() == ROME {
             break;
         }

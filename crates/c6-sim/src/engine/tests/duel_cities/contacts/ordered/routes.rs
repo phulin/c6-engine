@@ -1457,6 +1457,7 @@ fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
     let archer = spawn_unit(&mut w, MOHENJO, UnitKind::Archer, goal, None);
     spawn_unit(&mut w, CHINA, UnitKind::Scout, threat, None);
     sim.advance_roster(CHINA);
+    sim.advance_to_decisions().unwrap();
     let visible = |sim: &Simulator| {
         sim.state
             .players()

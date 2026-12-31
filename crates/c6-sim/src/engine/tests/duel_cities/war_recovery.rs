@@ -257,6 +257,7 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
     assert!(after.science > before.science);
     let expected = diplomacy::loyalty::loyalty_per_turn_q8(w.state(), city);
     sim.finish_activation(ROME);
+    sim.advance_to_decisions().unwrap();
     let s = sim.state();
     assert_eq!(
         s.players().get(CHINA).unwrap().science_overflow_precise(),
@@ -341,6 +342,7 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
     assert!(food > 0);
     let balance = w.state().players().get(CHINA).unwrap().gold_precise();
     sim.finish_activation(ROME);
+    sim.advance_to_decisions().unwrap();
     let s = sim.state();
     assert_eq!(
         s.players().get(CHINA).unwrap().gold_precise() - balance,
@@ -408,6 +410,7 @@ fn unchanged_luxuries_and_one_recovered_amenity_restore_happy_growth() {
     assert_eq!(happy, content * 281 / 256);
     assert!(happy > content);
     sim.finish_activation(ROME);
+    sim.advance_to_decisions().unwrap();
     let c = sim.state().cities().get(city).unwrap();
     assert_eq!(
         i64::from(c.food_stored) * 64 + i64::from(c.food_fraction),

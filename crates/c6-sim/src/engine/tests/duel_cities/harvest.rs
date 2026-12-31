@@ -329,7 +329,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
     for action in [RepairImprovement, RemoveImprovement] {
         let mut sim = load(&s);
         for blocked in [HarvestResource, RemoveFeature] {
-            assert!(sim.execute(ROME, act(builder, blocked)).is_err());
+            assert!(!sim.submit_operation(ROME, act(builder, blocked)).unwrap());
         }
         assert_eq!(sim.state(), &s);
         sim.execute(ROME, act(builder, action)).unwrap();

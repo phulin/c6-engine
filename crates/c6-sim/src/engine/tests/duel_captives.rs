@@ -205,8 +205,13 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
             settler: id,
             name: String::new(),
         });
-        assert!(sim.execute(rescue, cmd).is_err());
-        assert_eq!(sim.state(), s);
+        assert!(!sim.submit_operation(rescue, cmd).unwrap());
+        let mut expected = s.clone();
+        expected.world_mut(&mut context).set_unit_orders(
+            id,
+            crate::state::UnitOrders::pending(crate::state::UnitOperation::FoundCity),
+        );
+        assert_eq!(sim.state(), &expected);
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);
         w.set_terrain(NEXT, Terrain::Coast, false);
