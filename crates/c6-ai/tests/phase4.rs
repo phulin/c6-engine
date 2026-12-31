@@ -252,6 +252,7 @@ fn rebellions_reuse_free_player_and_skip_eliminated_actor() {
             PlayerKind::Major,
             PlayerKind::Major,
             PlayerKind::Major,
+            PlayerKind::FreeCities,
         ],
         |w| {
             found(w, A, 21);

@@ -368,7 +368,7 @@ fn balanced_and_legendary_starts_preserve_other_rng_streams_and_reload() {
 }
 
 #[test]
-fn rainfall_changes_vegetation_before_wonders_and_leaves_non_map_streams_alone() {
+fn rainfall_changes_vegetation_and_only_geographic_naming_advances_gameplay() {
     use c6_sim::{MapOptions, Rainfall};
     // Compare streams at map completion. Starting the first activation
     // also samples gameplay events whose eligibility depends on terrain.
@@ -400,9 +400,29 @@ fn rainfall_changes_vegetation_before_wonders_and_leaves_non_map_streams_alone()
     assert!(cover(&dry) < cover(&baseline) && cover(&baseline) < cover(&wet));
     let random = make(Rainfall::Random);
     assert_eq!(random, make(Rainfall::Random));
+    // Initial sight names features on the gameplay stream. Rainfall
+    // can change which features lie within the opening sight footprints.
+    let named = |s: &GameState| {
+        let d = &s.climate().disasters;
+        d.rivers.iter().filter(|r| r.name.is_named()).count()
+            + d.volcanoes.iter().filter(|v| v.name.is_named()).count()
+            + s.board()
+                .territories()
+                .iter()
+                .filter(|t| t.name.is_some())
+                .count()
+    };
     for sim in [dry, wet, random] {
         let rng = sim.rng();
-        assert_eq!(rng.gameplay, baseline.rng().gameplay);
+        let mut actual = rng.gameplay;
+        let mut expected = baseline.rng().gameplay;
+        for _ in 0..named(&baseline) {
+            actual.advance();
+        }
+        for _ in 0..named(&sim) {
+            expected.advance();
+        }
+        assert_eq!(actual, expected);
         assert_eq!(rng.policy, baseline.rng().policy);
         assert_ne!(rng.map, baseline.rng().map);
     }

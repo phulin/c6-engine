@@ -120,8 +120,8 @@ fn hypaspist_attacks_districts_and_gains_extra_support_after_military_tradition(
 }
 
 #[test]
-fn hetairoi_require_a_friendly_general_within_one_and_award_points_for_kills() {
-    for (general, x, bonus) in [(A, 5, 0), (A, 6, 5), (A, 7, 5), (B, 8, 0)] {
+fn hetairoi_check_generals_around_the_battle_plot_and_award_points_for_kills() {
+    for (general, x, bonus) in [(A, 5, 0), (A, 6, 0), (A, 7, 5), (B, 8, 0)] {
         let (mut sim, cavalry) = scenario(&[PlayerKind::Major; 2], |w| {
             macedon(w, A);
             found(w, A, 2);

@@ -377,6 +377,8 @@ fn byzantine_holy_cities_tagma_and_hippodrome_grants() {
         w.set_religion(A, Some(faith));
         assert_eq!(attack(w), base + 3);
         spawn(w, A, UnitKind::ByzantineTagma, 12);
+        assert_eq!(attack(w), base + 3);
+        spawn(w, A, UnitKind::ByzantineTagma, 9);
         assert_eq!(attack(w), base + 7);
         w.grant_tech(A, TechKind::Wheel);
         w.claim_plot_for_city(city, plot(6));

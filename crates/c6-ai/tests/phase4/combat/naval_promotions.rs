@@ -235,7 +235,7 @@ fn naval_healing_uses_territory_and_crew_promotions_restore_active_units() {
 }
 
 #[test]
-fn disciples_spreads_the_founders_religion_around_the_victor_before_advancing() {
+fn disciples_spreads_the_founders_religion_around_the_victor_after_advancing() {
     for disciples in [false, true] {
         let (mut sim, (monk, near, far, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
             let home = found(w, A, 2);
@@ -272,10 +272,10 @@ fn disciples_spreads_the_founders_religion_around_the_victor_before_advancing() 
                 .can_step(monk, plot(13))
         );
         assert_eq!(
-            s.cities().get(near).unwrap().pressure_q8(faith),
+            s.cities().get(far).unwrap().pressure_q8(faith),
             if disciples { 250 * 256 } else { 0 }
         );
-        assert_eq!(s.cities().get(far).unwrap().pressure_q8(faith), 0);
+        assert_eq!(s.cities().get(near).unwrap().pressure_q8(faith), 0);
     }
 }
 

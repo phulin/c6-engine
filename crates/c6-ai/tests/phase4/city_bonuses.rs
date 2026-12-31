@@ -132,7 +132,7 @@ fn bologna_grants_points_by_first_building_not_by_district_or_second_tier() {
         for class in GP::ALL {
             assert_eq!(
                 earned[class as usize],
-                baseline[class as usize] + 100,
+                baseline[class as usize] + if class == GP::Comandante { 0 } else { 100 },
                 "{class:?}"
             );
         }

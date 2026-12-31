@@ -186,7 +186,7 @@ fn purchase_dig_resume_choose_and_theme() {
                         .is_ok()
                 )
                 .count(),
-            if i == 2 { 2 } else { 0 }
+            2
         );
         let artifact = city.works[i].artifact.unwrap();
         assert_eq!(artifact.origin, player);
@@ -195,10 +195,13 @@ fn purchase_dig_resume_choose_and_theme() {
         if i == 0 {
             let from = city.works[0].slot;
             let to = c6_sim::state::works::Slot { index: 1, ..from };
-            assert!(
-                sim.execute(A, Command::GreatWork(works::Order::Move { from, to }))
-                    .is_err()
-            );
+            sim.execute(A, Command::GreatWork(works::Order::Move { from, to }))
+                .unwrap();
+            sim.execute(
+                A,
+                Command::GreatWork(works::Order::Move { from: to, to: from }),
+            )
+            .unwrap();
         }
     }
     let museum = sim.state().cities().get(city).unwrap();

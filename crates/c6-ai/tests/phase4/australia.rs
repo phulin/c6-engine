@@ -242,7 +242,7 @@ fn digger_replaces_infantry_without_oil_and_stacks_coastal_and_away_bonuses() {
             let city = found(w, A, 3);
             found(w, B, 19);
             if owned {
-                w.claim_plot_for_city(city, plot(7));
+                w.claim_plot_for_city(city, plot(8));
             }
             if let Some(x) = coast {
                 w.set_terrain(plot(x), Terrain::Coast, false);

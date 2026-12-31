@@ -156,7 +156,8 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
         economy::complete_item(&mut w, city, ProductionItem::District { kind, plot: site });
         w.grant_tech(host, r.unit(UnitKind::Spearman).prereq_tech.unwrap());
         refresh(&mut w);
-        let mut sim = restore(w.state());
+        // The host needs its military assessment after the scripted grant.
+        let mut sim = Simulator::from_scenario(state);
         dispatch(&mut sim, actor, host);
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut context);

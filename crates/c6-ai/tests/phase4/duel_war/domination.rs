@@ -33,6 +33,15 @@ fn agent(owner: PlayerId, city: CityId) -> Spy {
     }
 }
 
+fn posted(mut spy: Option<Spy>) -> Option<Spy> {
+    // Compare the posting independently of the unique placement serial.
+    if let Some(s) = &mut spy {
+        assert!(s.arrival > 0);
+        s.arrival = 0;
+    }
+    spy
+}
+
 fn captive(jailer: PlayerId) -> Spy {
     Spy {
         rank: 2,
@@ -193,9 +202,9 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
             assert_eq!(s.units().get(attacker).unwrap().plot, center);
             let intel = &s.players().get(A).unwrap().espionage;
             assert_eq!(intel.sources_until(B, target), 0);
-            assert_eq!(intel.spies[0], Some(agent(A, home)));
+            assert_eq!(posted(intel.spies[0]), Some(agent(A, home)));
             assert_eq!(
-                intel.spies[1],
+                posted(intel.spies[1]),
                 Some(Spy {
                     rank: 2,
                     ..agent(A, home)
@@ -252,7 +261,7 @@ fn palace_and_agents_move_to_the_largest_unoccupied_city_and_routes_end() {
     let s = sim.state();
     let p = s.players().get(B).unwrap();
     assert_eq!((p.capital, p.original_capital), (successor, capital));
-    assert_eq!(p.espionage.spies[0], Some(agent(B, successor)));
+    assert_eq!(posted(p.espionage.spies[0]), Some(agent(B, successor)));
     assert!(s.trade_routes().is_empty() && s.trade_itinerary(capital, successor).is_none());
     assert_eq!(s.units().get(trader).unwrap().plot, plot(14));
     assert!(s.units().get(trader).unwrap().movement.is_zero());
@@ -326,7 +335,7 @@ fn only_off_map_agents_resume_after_liberation() {
         w.transfer_city(capital, C);
         assert_eq!(lifecycle::reconcile_defeats(w), [B]);
         assert_eq!(
-            w.state().players().get(A).unwrap().espionage.spies[0],
+            posted(w.state().players().get(A).unwrap().espionage.spies[0]),
             Some(Spy {
                 rank: 2,
                 ..agent(A, home)
@@ -354,7 +363,16 @@ fn only_off_map_agents_resume_after_liberation() {
     w.set_turn(4);
     c6_sim::espionage::settle(&mut w, B);
     assert_eq!(
-        state.players().get(B).unwrap().espionage.spies,
+        state
+            .players()
+            .get(B)
+            .unwrap()
+            .espionage
+            .spies
+            .iter()
+            .copied()
+            .map(posted)
+            .collect::<Vec<_>>(),
         [None, None, Some(agent(A, home))]
     );
 }

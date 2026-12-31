@@ -213,7 +213,19 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
             let at = *q.route(id, p.beach).unwrap().last().unwrap();
             assert_eq!((at.plot, at.turn), (p.beach, 0));
             assert!(at.remaining.is_zero() && !at.embarked);
-            assert!(q.reach(id, 1).contains(&at));
+            // The bounded search prefers the one-step landing. A longer
+            // equal-turn route can leave a different individual ship budget.
+            let stop = *q.reach(id, 1).iter().find(|a| a.plot == p.beach).unwrap();
+            assert_eq!(
+                (
+                    stop.turn,
+                    stop.remaining,
+                    stop.embarked,
+                    stop.land_remaining
+                ),
+                (at.turn, at.remaining, at.embarked, at.land_remaining)
+            );
+            assert_eq!(q.take_path_to(id, p.beach).unwrap(), &[stop]);
         }
         step(&mut sim, units[1], p.beach);
         assert_group(&sim, &units);
