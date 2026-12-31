@@ -388,20 +388,27 @@ pub struct ReachRevision {
     footprint: Vec<PlotId>,
 }
 impl SpatialQueries<'_> {
-    pub fn reach_revision(&self, id: UnitId) -> Option<ReachRevision> {
+    pub fn reach_revision(&mut self, id: UnitId) -> Option<ReachRevision> {
         let u = self.own(id)?;
         if self.planned != Some((id, self.scratch.paths.generation)) {
             return None;
         }
         let d = self.state.derived();
         let g = self.state.board().geometry();
-        let mut footprint = Vec::new();
-        for a in &self.scratch.paths.results {
-            footprint.push(a.plot);
-            footprint.extend(g.neighbors_raw(a.plot).into_iter().filter(|p| p.is_some()));
+        let seen = &mut self.scratch.reach_seen;
+        if seen.len() != g.plot_count() {
+            *seen = c6_core::BitSet::new(g.plot_count());
+        } else {
+            seen.clear();
         }
-        footprint.sort_unstable();
-        footprint.dedup();
+        let mut footprint = Vec::with_capacity(self.scratch.paths.results.len());
+        for a in &self.scratch.paths.results {
+            for plot in std::iter::once(a.plot).chain(g.neighbors_raw(a.plot)) {
+                if plot.is_some() && seen.insert(plot.index()) {
+                    footprint.push(plot);
+                }
+            }
+        }
         Some(ReachRevision {
             branch: d.branch(),
             tick: d.tick,

@@ -59,6 +59,7 @@ pub struct SpatialScratch {
     nav: Navigation,
     paths: PathScratch,
     frontiers: Frontiers,
+    reach_seen: c6_core::BitSet,
     origins: Vec<PlotId>,
     positions: Vec<AttackPosition>,
     planned: Vec<PlannedPosition>,
