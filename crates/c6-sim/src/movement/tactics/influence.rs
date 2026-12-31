@@ -284,8 +284,10 @@ impl SpatialQueries<'_> {
                                 && crate::visibility::sees_unit(s, player, defender);
                             continue;
                         }
-                        occupied = true;
                         let def = r.unit(defender.kind);
+                        // A passing trader is on another layer. It cannot
+                        // turn an unaffordable hill into a melee target.
+                        occupied |= def.on_primary_layer();
                         if def.domain != Domain::Air && def.is_combat() && def.on_primary_layer() {
                             let plan = combat::AttackPlan {
                                 attacker: u.id,
