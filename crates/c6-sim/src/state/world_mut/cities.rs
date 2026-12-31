@@ -454,10 +454,11 @@ impl WorldMut<'_> {
     pub fn set_city_citizen_focus(
         &mut self,
         id: CityId,
-        value: crate::state::entities::CitizenFocus,
+        directive: crate::state::FocusDirective,
+        enabled: bool,
     ) {
         if let Some(city) = self.state.cities.get_mut(id) {
-            city.citizen_focus = value;
+            city.citizen_focus.set(directive, enabled);
         }
         self.state.touch_city(id);
     }
@@ -1194,7 +1195,7 @@ impl WorldMut<'_> {
             c.engineers = Default::default();
             c.first_city_at_founding = first;
             c.set_population(population);
-            c.citizen_focus = crate::state::entities::CitizenFocus::Balanced;
+            c.citizen_focus = crate::state::entities::CitizenFocus::default();
             c.locked_plots.clear();
             c.worked_plots.clear();
             faiths

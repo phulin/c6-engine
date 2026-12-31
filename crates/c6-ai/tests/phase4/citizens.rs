@@ -3,13 +3,17 @@ use c6_core::{BuildingKind, DistrictKind, ImprovementKind};
 use c6_core::{Direction, Yields};
 use c6_rules::Feature;
 use c6_sim::economy::citizens::ManagedPlot;
-use c6_sim::state::{CitizenFocus as Focus, ProductionItem, YieldMask};
+use c6_sim::state::{FocusDirective, FocusYield as Focus, ProductionItem};
 
 fn manage(city: CityId, plot: PlotId) -> Command {
     Command::City(CityOrder::ManageCitizen { city, plot })
 }
 fn focus(city: CityId, focus: Focus) -> Command {
-    Command::City(CityOrder::SetCitizenFocus { city, focus })
+    Command::City(CityOrder::SetCitizenFocus {
+        city,
+        directive: FocusDirective::Favor(focus),
+        enabled: true,
+    })
 }
 fn job(sim: &Simulator, city: CityId, plot: PlotId) -> Option<ManagedPlot> {
     c6_sim::economy::citizens::managed_plots(sim.state(), A, city)?
@@ -202,31 +206,29 @@ fn independent_yield_masks_and_city_ring_order_control_assignments() {
         sim.state().cities().get(city).unwrap().worked_plots,
         [first]
     );
-    let mut favored = YieldMask {
-        science: true,
-        ..YieldMask::default()
-    };
     sim.execute(A, focus(city, Focus::Science)).unwrap();
     assert_eq!(job(&sim, city, plot(4)).unwrap().workers, 1);
-    favored.food = true;
-    let disfavored = YieldMask {
-        science: true,
-        ..YieldMask::default()
-    };
-    sim.execute(
-        A,
-        focus(
+    sim.execute(A, focus(city, Focus::Food)).unwrap();
+    let avoid_science = |enabled| {
+        Command::City(CityOrder::SetCitizenFocus {
             city,
-            Focus::Custom {
-                favored,
-                disfavored,
-            },
-        ),
-    )
-    .unwrap();
+            directive: FocusDirective::Disfavor(Focus::Science),
+            enabled,
+        })
+    };
+    sim.execute(A, avoid_science(true)).unwrap();
     assert_eq!(job(&sim, city, first).unwrap().workers, 1);
     sim.execute(A, manage(city, first)).unwrap();
-    sim.execute(A, focus(city, Focus::Science)).unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::SetCitizenFocus {
+            city,
+            directive: FocusDirective::Favor(Focus::Food),
+            enabled: false,
+        }),
+    )
+    .unwrap();
+    sim.execute(A, avoid_science(false)).unwrap();
     assert_eq!(job(&sim, city, first).unwrap().locked, 1);
     sim.execute(A, manage(city, first)).unwrap();
     assert_eq!(job(&sim, city, plot(4)).unwrap().workers, 1);

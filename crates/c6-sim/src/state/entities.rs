@@ -2,7 +2,7 @@
 //! Flat, compact, zero `BTreeMap`s or `#[serde(skip)]` fields.
 
 mod growth;
-pub use growth::{CitizenFocus, YieldMask};
+pub use growth::{CitizenFocus, FocusDirective, FocusYield};
 
 use crate::state::board::RememberedPlot;
 use c6_core::{
@@ -953,7 +953,7 @@ impl City {
             production_salvage: 0,
             project_yields_q8: [0; 4],
             used_project_charge: false,
-            citizen_focus: CitizenFocus::Balanced,
+            citizen_focus: CitizenFocus::default(),
             weariness_amenities: 0,
             luxury_amenities: 0,
             park_amenities: 0,

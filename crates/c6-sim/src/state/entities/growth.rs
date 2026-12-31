@@ -1,49 +1,44 @@
 use serde::{Deserialize, Serialize};
 
 #[repr(u8)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum CitizenFocus {
-    #[default]
-    Balanced = 0,
-    Food = 1,
-    Production = 2,
-    Gold = 3,
-    Science = 4,
-    Culture = 5,
-    Faith = 6,
-    /// Independent masks correspond to the city's two SetFocus directives.
-    Custom {
-        favored: YieldMask,
-        disfavored: YieldMask,
-    },
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FocusYield {
+    Food,
+    Production,
+    Gold,
+    Science,
+    Culture,
+    Faith,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FocusDirective {
+    Favor(FocusYield),
+    Disfavor(FocusYield),
+}
+
+/// XP2 keeps the two directives independent, even for the same yield.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct YieldMask {
-    pub food: bool,
-    pub production: bool,
-    pub gold: bool,
-    pub science: bool,
-    pub culture: bool,
-    pub faith: bool,
+pub struct CitizenFocus(u16);
+
+impl FocusDirective {
+    fn bit(self) -> u16 {
+        match self {
+            Self::Favor(y) => 1 << y as u8,
+            Self::Disfavor(y) => 1 << (8 + y as u8),
+        }
+    }
 }
 
 impl CitizenFocus {
-    pub fn masks(self) -> (YieldMask, YieldMask) {
-        let mut favored = YieldMask::default();
-        match self {
-            Self::Balanced => (),
-            Self::Food => favored.food = true,
-            Self::Production => favored.production = true,
-            Self::Gold => favored.gold = true,
-            Self::Science => favored.science = true,
-            Self::Culture => favored.culture = true,
-            Self::Faith => favored.faith = true,
-            Self::Custom {
-                favored,
-                disfavored,
-            } => return (favored, disfavored),
+    pub fn contains(self, directive: FocusDirective) -> bool {
+        self.0 & directive.bit() != 0
+    }
+    pub(crate) fn set(&mut self, directive: FocusDirective, enabled: bool) {
+        if enabled {
+            self.0 |= directive.bit();
+        } else {
+            self.0 &= !directive.bit();
         }
-        (favored, YieldMask::default())
     }
 }

@@ -291,11 +291,8 @@ impl MinorSeat {
                                         .review(v, c, &self.observations, &self.operations);
                                 self.controllers.check_threat(v, c, report.priority());
                                 *stage = Stage::Review;
-                                if let Some(focus) = growth(v, c, forecast.yields().food) {
-                                    return Some(Command::City(CityOrder::SetCitizenFocus {
-                                        city,
-                                        focus,
-                                    }));
+                                if let Some(command) = growth(v, c, forecast.yields().food) {
+                                    return Some(command);
                                 }
                             }
                             let military =

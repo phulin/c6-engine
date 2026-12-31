@@ -1,6 +1,6 @@
 use crate::engine::CommandError;
 use crate::engine::dispatch::Dispatch;
-use crate::state::{CitizenFocus, ConstructionRequest, ProductionItem, ProductionOrder};
+use crate::state::{ConstructionRequest, FocusDirective, ProductionItem, ProductionOrder};
 use crate::{
     CaptureDisposition,
     economy::{self, Currency},
@@ -49,7 +49,8 @@ pub enum CityOrder {
     },
     SetCitizenFocus {
         city: CityId,
-        focus: CitizenFocus,
+        directive: FocusDirective,
+        enabled: bool,
     },
     ManageCitizen {
         city: CityId,
@@ -217,10 +218,14 @@ impl Dispatch<'_> {
                 }
                 return Ok(());
             }
-            CityOrder::SetCitizenFocus { city, focus } => {
+            CityOrder::SetCitizenFocus {
+                city,
+                directive,
+                enabled,
+            } => {
                 owned(city)?;
                 if let Some(w) = &mut self.world() {
-                    w.set_city_citizen_focus(city, focus);
+                    w.set_city_citizen_focus(city, directive, enabled);
                     economy::reassign_citizens(w, city);
                 }
                 return Ok(());

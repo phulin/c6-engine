@@ -14,7 +14,7 @@ mod values;
 use super::{Contracts, Sighting, development::Research, value};
 use c6_core::{CityId, DistrictKind, PlotId, TechKind, UnitKind};
 use c6_rules::{DistrictRole, MilitaryFormation, UnitClass};
-use c6_sim::state::{CitizenFocus, City, PlayerKind, ProductionItem};
+use c6_sim::state::{City, FocusDirective, FocusYield, PlayerKind, ProductionItem};
 use c6_sim::{CityOrder, Command};
 use c6_view::PlayerView;
 pub(super) use military::Military;
@@ -24,21 +24,17 @@ pub(super) use values::{Bids, Evaluation};
 mod activation;
 pub(super) use activation::EconomicActivation;
 
-fn growth(v: &PlayerView<'_>, c: &City, food: i32) -> Option<CitizenFocus> {
-    let (mut favored, mut disfavored) = c.citizen_focus.masks();
+fn growth(v: &PlayerView<'_>, c: &City, food: i32) -> Option<Command> {
     let population = i32::from(c.population);
-    let want = food - 200 * population < 100 && v.city_housing(c.id)? > population;
-    if favored.food == want {
-        return None;
-    }
-    favored.food = want;
-    if want {
-        disfavored.food = false;
-    }
-    Some(CitizenFocus::Custom {
-        favored,
-        disfavored,
-    })
+    let enabled = food - 200 * population < 100 && v.city_housing(c.id)? > population;
+    let directive = FocusDirective::Favor(FocusYield::Food);
+    (c.citizen_focus.contains(directive) != enabled).then_some(Command::City(
+        CityOrder::SetCitizenFocus {
+            city: c.id,
+            directive,
+            enabled,
+        },
+    ))
 }
 
 fn buy(

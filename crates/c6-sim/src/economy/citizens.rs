@@ -1,7 +1,7 @@
 //! City workers and specialists. Each occupied job contributes the plot
 //! yield once. The city center contributes separately without using population.
 use crate::WorldMut;
-use crate::state::{City, GameState, YieldMask};
+use crate::state::{CitizenFocus, City, FocusDirective, FocusYield, GameState};
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::DistrictRole;
@@ -201,21 +201,21 @@ struct Score {
     other: i32,
 }
 impl Score {
-    fn new(y: Yields, (favor, avoid): (YieldMask, YieldMask)) -> Self {
+    fn new(y: Yields, focus: CitizenFocus) -> Self {
         let mut score = Self {
             food: y.food / 100,
             ..Self::default()
         };
-        for (n, desired, ignored, weight) in [
-            (y.food, favor.food, avoid.food, 2),
-            (y.production, favor.production, avoid.production, 2),
-            (y.gold, favor.gold, avoid.gold, 1),
-            (y.science, favor.science, avoid.science, 2),
-            (y.culture, favor.culture, avoid.culture, 2),
-            (y.faith, favor.faith, avoid.faith, 2),
+        for (kind, n, weight) in [
+            (FocusYield::Food, y.food, 2),
+            (FocusYield::Production, y.production, 2),
+            (FocusYield::Gold, y.gold, 1),
+            (FocusYield::Science, y.science, 2),
+            (FocusYield::Culture, y.culture, 2),
+            (FocusYield::Faith, y.faith, 2),
         ] {
-            if !ignored {
-                let target = if desired {
+            if !focus.contains(FocusDirective::Disfavor(kind)) {
+                let target = if focus.contains(FocusDirective::Favor(kind)) {
                     &mut score.favored
                 } else {
                     &mut score.other
@@ -311,7 +311,7 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
         return;
     };
     let pop = c.population as usize;
-    let focus = c.citizen_focus.masks();
+    let focus = c.citizen_focus;
     // TryAssignAllWorkers preserves existing jobs, even when the harvest
     // that grew the city just removed the last yield on a worked tile.
     let mut locked = if keep {
@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn assignment_prefers_the_first_bundle_that_meets_food_then_compares_yield_scores() {
-        let mask = CitizenFocus::Balanced.masks();
+        let mask = CitizenFocus::default();
         let score = |food, production, gold| {
             Score::new(Yields::whole(food, production, gold, 0, 0, 0), mask)
         };

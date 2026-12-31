@@ -196,7 +196,8 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
         &mut sim,
         Command::City(CityOrder::SetCitizenFocus {
             city,
-            focus: CitizenFocus::Faith,
+            directive: crate::state::FocusDirective::Favor(crate::state::FocusYield::Faith),
+            enabled: true,
         }),
     );
     replay(
@@ -231,7 +232,7 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
     assert_eq!(s.units().get(galley).unwrap().plot, plot);
     assert_eq!((c.owner, c.population, c.loyalty), (ROME, 3, 50));
     assert_eq!(c.owner_before_occupation, Some(CHINA));
-    assert_eq!(c.citizen_focus, CitizenFocus::Balanced);
+    assert_eq!(c.citizen_focus, CitizenFocus::default());
     assert!(c.locked_plots.is_empty());
     assert_eq!(c.worked_plots.len(), 3);
     assert!(

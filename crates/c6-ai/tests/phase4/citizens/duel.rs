@@ -331,7 +331,7 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
             name: String::new(),
         });
     };
-    if c.citizen_focus != Focus::Food {
+    if !c.citizen_focus.contains(FocusDirective::Favor(Focus::Food)) {
         return focus(city, Focus::Food);
     }
     if c.population == 1 && c.locked_plots.is_empty() && v.turn() < 5 {
@@ -645,12 +645,21 @@ fn production_priority_can_replace_a_fed_bundle_and_food_focus_recovers_it() {
     w.set_resource(food, ResourceKind::Cattle);
     let mut sim = restore(&s);
     sim.execute(A, manage(city, lock)).unwrap();
-    for (priority, expected, delta) in [
-        (Focus::Production, ore, -512),
-        (Focus::Food, food, 128),
-        (Focus::Balanced, food, 128),
+    for (priority, enabled, expected, delta) in [
+        (Focus::Production, true, ore, -512),
+        (Focus::Production, false, food, 128),
+        (Focus::Food, true, food, 128),
+        (Focus::Food, false, food, 128),
     ] {
-        sim.execute(A, focus(city, priority)).unwrap();
+        sim.execute(
+            A,
+            Command::City(CityOrder::SetCitizenFocus {
+                city,
+                directive: FocusDirective::Favor(priority),
+                enabled,
+            }),
+        )
+        .unwrap();
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let c = v.own_city(city).unwrap();
         assert_eq!(c.locked_plots, [lock]);

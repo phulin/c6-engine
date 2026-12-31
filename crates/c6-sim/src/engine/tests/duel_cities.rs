@@ -219,7 +219,11 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
     let plots = w.state().cities().get(id).unwrap().worked_plots.clone();
     w.set_city_population(id, 4);
     w.set_city_locked_plots(id, plots);
-    w.set_city_citizen_focus(id, CitizenFocus::Food);
+    w.set_city_citizen_focus(
+        id,
+        crate::state::FocusDirective::Favor(crate::state::FocusYield::Food),
+        true,
+    );
     w.set_city_food(id, 1000, 32);
     w.set_city_culture_border_count(id, 2);
     w.set_city_culture(id, 200, 0);
@@ -247,7 +251,7 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
         (0, 0, 0, 0)
     );
     assert_eq!(c.project_yields_q8, [0; 4]);
-    assert_eq!(c.citizen_focus, CitizenFocus::Balanced);
+    assert_eq!(c.citizen_focus, CitizenFocus::default());
     assert!(c.locked_plots.is_empty());
     assert!(!c.has_building(BuildingKind::Palace));
     let loyalty = |s: &GameState| {

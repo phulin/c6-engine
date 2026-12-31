@@ -316,14 +316,19 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
     // Let new cities grow before switching their farms to specialist jobs.
     if rome {
         for (city, c) in v.owned_cities() {
-            let focus = c6_sim::state::CitizenFocus::Science;
+            let directive =
+                c6_sim::state::FocusDirective::Favor(c6_sim::state::FocusYield::Science);
             if city != capital
                 && (c.population >= 7
                     || c.has_building(BuildingKind::University) && c.population >= 4)
-                && c.citizen_focus != focus
+                && !c.citizen_focus.contains(directive)
                 && c.has_building(BuildingKind::Library)
             {
-                return Some(Command::City(CityOrder::SetCitizenFocus { city, focus }));
+                return Some(Command::City(CityOrder::SetCitizenFocus {
+                    city,
+                    directive,
+                    enabled: true,
+                }));
             }
         }
     }
