@@ -321,34 +321,45 @@ pub fn landscape(w: &mut c6_sim::WorldMut<'_>, p: PlotId, t: &str, f: &str) -> R
         "GEOTHERMAL_FISSURE" => Feature::GeothermalFissure,
         x if x.starts_with("FLOODPLAINS") => Feature::Floodplains,
         x => {
-            let order = match x {
-                "BARRIER_REEF" => 0,
-                "CLIFFS_DOVER" => 1,
-                "CRATER_LAKE" => 2,
-                "DEAD_SEA" => 3,
-                "EVEREST" => 4,
-                "GALAPAGOS" => 5,
-                "KILIMANJARO" => 6,
-                "PANTANAL" => 7,
-                "PIOPIOTAHI" => 8,
-                "TORRES_DEL_PAINE" => 9,
-                "TSINGY" => 10,
-                "YOSEMITE" => 11,
-                "CHOCOLATEHILLS" => 24,
-                "DEVILSTOWER" => 25,
-                "GOBUSTAN" => 26,
-                "IKKIL" => 27,
-                "PAMUKKALE" => 28,
-                "VESUVIUS" => 29,
-                "WHITEDESERT" => 30,
+            let wonder = match x {
+                "BARRIER_REEF" => NaturalWonderKind::GreatBarrierReef,
+                "CLIFFS_DOVER" => NaturalWonderKind::CliffsOfDover,
+                "CRATER_LAKE" => NaturalWonderKind::CraterLake,
+                "DEAD_SEA" => NaturalWonderKind::DeadSea,
+                "EVEREST" => NaturalWonderKind::MountEverest,
+                "GALAPAGOS" => NaturalWonderKind::GalapagosIslands,
+                "KILIMANJARO" => NaturalWonderKind::MountKilimanjaro,
+                "PANTANAL" => NaturalWonderKind::Pantanal,
+                "PIOPIOTAHI" => NaturalWonderKind::Piopiotahi,
+                "TORRES_DEL_PAINE" => NaturalWonderKind::TorresDelPaine,
+                "TSINGY" => NaturalWonderKind::TsingyDeBemaraha,
+                "YOSEMITE" => NaturalWonderKind::Yosemite,
+                "HA_LONG_BAY" => NaturalWonderKind::HaLongBay,
+                "EYJAFJALLAJOKULL" => NaturalWonderKind::Eyjafjallajokull,
+                "LYSEFJORDEN" => NaturalWonderKind::Lysefjord,
+                "GIANTS_CAUSEWAY" => NaturalWonderKind::GiantsCauseway,
+                "ULURU" => NaturalWonderKind::Uluru,
+                "DELICATE_ARCH" => NaturalWonderKind::DelicateArch,
+                "EYE_OF_THE_SAHARA" => NaturalWonderKind::EyeOfTheSahara,
+                "LAKE_RETBA" => NaturalWonderKind::LakeRetba,
+                "MATTERHORN" => NaturalWonderKind::Matterhorn,
+                "RORAIMA" => NaturalWonderKind::MountRoraima,
+                "UBSUNUR_HOLLOW" => NaturalWonderKind::UbsunurHollow,
+                "ZHANGYE_DANXIA" => NaturalWonderKind::ZhangyeDanxia,
+                "CHOCOLATEHILLS" => NaturalWonderKind::ChocolateHills,
+                "DEVILSTOWER" => NaturalWonderKind::MatoTipila,
+                "GOBUSTAN" => NaturalWonderKind::Gobustan,
+                "IKKIL" => NaturalWonderKind::IkKil,
+                "PAMUKKALE" => NaturalWonderKind::Pamukkale,
+                "VESUVIUS" => NaturalWonderKind::MountVesuvius,
+                "WHITEDESERT" => NaturalWonderKind::WhiteDesert,
+                "BERMUDA_TRIANGLE" => NaturalWonderKind::BermudaTriangle,
+                "FOUNTAIN_OF_YOUTH" => NaturalWonderKind::FountainOfYouth,
+                "PAITITI" => NaturalWonderKind::Paititi,
                 _ => return Err(format!("unknown landmark {x}")),
             };
-            let idx = c6_rules::natural::SITES
-                .iter()
-                .position(|(_, d)| d.order == order)
-                .unwrap();
-            w.set_natural_wonder(p, NaturalWonderKind::new(idx as u16));
-            if matches!(x, "VESUVIUS" | "KILIMANJARO") {
+            w.set_natural_wonder(p, wonder);
+            if matches!(x, "VESUVIUS" | "KILIMANJARO" | "EYJAFJALLAJOKULL") {
                 Feature::Volcano
             } else {
                 Feature::None

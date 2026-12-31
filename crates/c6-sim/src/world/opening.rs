@@ -155,6 +155,8 @@ pub(super) fn participants(
                 available(r, w.state().players().get(owner).unwrap(), base)
             };
             for _ in 0..count {
+                // XP2 initializes movement before placement. Even on land,
+                // trait bonuses first apply during this owner's RestoreMoves.
                 let id = spawn_unit(w, owner, kind, start, None);
                 // Player::Units::Create raises OnUnitCreated even without
                 // a producing city, before alternate placement. Record the
@@ -193,13 +195,6 @@ pub(super) fn participants(
                             reveal(w.state(), id, &mut seen, &mut discoveries);
                         }
                     }
-                }
-                // Embarking a starting unit preserves its creation
-                // allowance. Its first activation grants embarked movement.
-                if !w.unit(id).embarked {
-                    let mp = movement::max_movement(w.state(), id);
-                    w.set_unit_movement(id, mp);
-                    w.set_unit_movement_start(id, mp);
                 }
             }
         }
