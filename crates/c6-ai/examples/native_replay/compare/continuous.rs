@@ -716,7 +716,9 @@ impl Run {
             }
             return Ok(());
         }
-        if a["kind"] == "effect" {
+        // An AI claim is paid automatically when its points cross the
+        // threshold during activation. Validate the resulting recruitment.
+        if a["kind"] == "effect" || a["name"] == "recruit_person" {
             let actor = seat(number(a, "owner")?);
             if matches!(a["name"].as_str(), Some("delegation" | "embassy")) {
                 let host = seat(number(a, "choice")?);
