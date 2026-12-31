@@ -38,7 +38,7 @@ pub enum Opinion {
     JoaoLeading, JoaoLagging, ExplorerLeading, ExplorerLagging, HighPopulation, LowPopulation, PromotedUnits,
     Ayyubid, ReligionReceived, ReligionMissing, CounterReformerSame, CounterReformerConverted, IntolerantSame, IntolerantConverted,
     ArchipelagicState, EthiopianHighlands, RavenBanner, CanadianExpeditionary,
-    ShortLifeGlory, Opportunist, TrieuDefender,
+    ShortLifeGlory, Opportunist, TrieuDefender, CurtinOccupation, CurtinLiberation,
 }
 }
 
@@ -326,6 +326,8 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(ShortLifeGlory, 5, 0),
     row(Opportunist, 15, 0),
     row(TrieuDefender, 1, 0),
+    row(CurtinOccupation, -2, 0),
+    row(CurtinLiberation, 15, 10),
 ];
 
 const _: () = {

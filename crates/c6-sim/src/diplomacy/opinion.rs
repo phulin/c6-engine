@@ -158,6 +158,11 @@ pub(crate) fn incident(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, k
             history.cities_liberated += 1;
         }
         w.set_diplomatic_history(other, owner, history);
+        if kind == LiberatedCity {
+            for index in 0..w.state().players().slot_count() {
+                super::agendas::curtin_liberation(w, PlayerId::from_index(index), other);
+            }
+        }
     }
     if ![owner, other].into_iter().all(|id| {
         w.state()

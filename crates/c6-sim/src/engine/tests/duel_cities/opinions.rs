@@ -645,3 +645,26 @@ fn war_agendas_distinguish_receiving_war_declaring_it_and_surprise() {
     tick(&mut w, CHINA);
     assert_eq!(score(&w, TrieuDefender).value, 1);
 }
+
+#[test]
+fn curtin_distinguishes_occupation_from_liberation_of_a_known_minor() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    let minor = PlayerId::new(2);
+    w.set_leader(CHINA, Some(Leader::JohnCurtin));
+    w.set_met(CHINA, minor);
+    let city = capital(w.state(), ROME);
+    w.set_city_owner_before_occupation(city, Some(minor));
+    w.set_city_occupied(city, true);
+    w.set_turn(w.state().turn() + 10);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, CurtinOccupation).value, -2);
+    w.set_war(CHINA, minor, true);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, CurtinOccupation).value, 0);
+    opinion::incident(&mut w, CHINA, ROME, LiberatedCity);
+    assert_eq!(score(&w, CurtinLiberation).value, 0);
+    opinion::incident(&mut w, minor, ROME, LiberatedCity);
+    assert_eq!(score(&w, CurtinLiberation).value, 15);
+}

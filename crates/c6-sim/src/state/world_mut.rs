@@ -1014,6 +1014,7 @@ impl<'a> WorldMut<'a> {
             for (major, minor) in [(a, b), (b, a)] {
                 self.age_opinion(major, minor);
                 crate::diplomacy::agendas::strength::ambiorix(self, major, minor);
+                crate::diplomacy::agendas::curtin_liberation(self, major, minor);
                 if self
                     .state
                     .players

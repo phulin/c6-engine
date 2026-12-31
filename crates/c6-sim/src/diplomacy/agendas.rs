@@ -110,6 +110,32 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
         {
             war_agenda(w, owner, other, leader)
         }
+        Some(Leader::JohnCurtin) if known(w.state(), owner, other, 10) => {
+            let s = w.state();
+            let d = s.diplomacy();
+            let occupied = s
+                .players()
+                .get(other)
+                .unwrap()
+                .cities
+                .iter()
+                .filter_map(|&id| s.cities().get(id))
+                .filter(|c| c.occupied)
+                .filter_map(|c| c.owner_before_occupation)
+                .filter(|&prior| {
+                    !s.is_at_war(owner, prior)
+                        && d.get(owner, prior).history.denounced_on.is_none()
+                        && d.get(prior, owner).history.denounced_on.is_none()
+                })
+                .count();
+            record(
+                w,
+                owner,
+                other,
+                CurtinOccupation,
+                occupied as i32 * CurtinOccupation.def().amount,
+            );
+        }
         Some(Leader::MenelikII) => {
             let score = super::neighbors::highlands(w.state(), owner, other);
             record(w, owner, other, EthiopianHighlands, score)
@@ -171,6 +197,37 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     }
     for agenda in agendas.into_iter().flatten() {
         sample(w, owner, other, agenda);
+    }
+}
+
+/// CityLiberated checks the liberator's entire history at contact and on
+/// liberation. Once a living, known recipient qualifies, it stays satisfied.
+pub(crate) fn curtin_liberation(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    let s = w.state();
+    let d = s.diplomacy();
+    if !s
+        .players()
+        .get(owner)
+        .is_some_and(|p| p.leader == Some(Leader::JohnCurtin))
+        || !s
+            .players()
+            .get(other)
+            .is_some_and(|p| p.kind == PlayerKind::Major)
+        || !d.has_met(owner, other)
+        || d.opinion(owner, other, CurtinLiberation).active
+    {
+        return;
+    }
+    if s.players().iter().any(|(id, p)| {
+        p.alive && d.has_met(owner, id) && d.get(other, id).history.cities_liberated > 0
+    }) {
+        record(
+            w,
+            owner,
+            other,
+            CurtinLiberation,
+            CurtinLiberation.def().amount,
+        );
     }
 }
 
