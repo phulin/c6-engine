@@ -11,6 +11,7 @@ from timeline import player_operations, records, transitions
 from pathlib import Path
 
 from audit import VICTORIES, gameplay_database
+from congress import sessions
 from deals import confirmed_deal, deal_effect, read_deals
 from parameters import annotate
 from roster import read_tiles
@@ -573,7 +574,8 @@ def prepare(run, limit=None, deals_from=None):
 
 def replay(run, limit=None, deals_from=None):
     seed = count = None
-    for row in transitions(prepare(run, limit, deals_from)):
+    rows = transitions(prepare(run, limit, deals_from))
+    for row in sessions(rows, run):
         if row["kind"] == "draw":
             if (row["seed"], row["draw"]) != (seed, count):
                 raise ValueError(f"draw out of sequence at {row['event_index']}")

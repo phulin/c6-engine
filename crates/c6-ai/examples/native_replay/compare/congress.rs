@@ -1,0 +1,98 @@
+//! Only the individual ballots cross into the simulator. Its agenda,
+//! prices, winning resolutions and favor refunds are computed locally.
+use super::*;
+use c6_sim::{
+    diplomacy::congress::selections,
+    state::congress::{Resolution, Target, UnitCost, Vote},
+};
+
+fn matches(s: &GameState, target: Target, ballot: &Value) -> bool {
+    use Target::*;
+    let value = &ballot["target"];
+    let name = value.as_str().unwrap_or_default();
+    let class = |prefix: &str, kind: String| {
+        name.strip_prefix(prefix)
+            .is_some_and(|v| v.replace('_', "").eq_ignore_ascii_case(&kind))
+    };
+    let player = |id| value.as_u64().is_some_and(|n| seat(n as u32) == id);
+    let rules = s.rules();
+    match (ballot["issue"].as_str().unwrap_or_default(), target) {
+        ("WC_RES_BORDER_CONTROL", Borders(id))
+        | ("WC_RES_DIPLOVICTORY", Player(id))
+        | ("WC_RES_ARMS_CONTROL", Arms(id))
+        | ("WC_RES_TRADE_TREATY", Trade(id))
+        | ("WC_RES_MIGRATION_TREATY", Migration(id))
+        | ("WC_RES_PUBLIC_RELATIONS", Grievances(id)) => player(id),
+        ("WC_RES_WORLD_RELIGION", Religion(id)) => s
+            .religion_identity(id)
+            .is_some_and(|r| class("RELIGION_", format!("{:?}", r.kind()))),
+        ("WC_RES_SOVEREIGNTY", CityStates(k)) => class("MINOR_CIV_BONUS_", format!("{k:?}")),
+        ("WC_RES_PATRONAGE", GreatPeople(k)) => class("GREAT_PERSON_CLASS_", format!("{k:?}")),
+        ("WC_RES_MILITARY_ADVISORY", Units(k)) => class("PROMOTION_CLASS_", format!("{k:?}")),
+        ("WC_RES_ESPIONAGE_PACT", Operation(k)) => class("UNITOPERATION_SPY_", format!("{k:?}")),
+        ("WC_RES_LUXURY", Luxury(k)) => rules.resource(k).key.eq_ignore_ascii_case(key(name)),
+        ("WC_RES_WORLD_IDEOLOGY", Government(k)) => {
+            rules.government(k).key.eq_ignore_ascii_case(key(name))
+        }
+        ("WC_RES_URBAN_DEVELOPMENT", District(k)) => {
+            rules.district(k).key.eq_ignore_ascii_case(key(name))
+        }
+        ("WC_RES_PUBLIC_WORKS", Project(k)) => rules.project(k).key.eq_ignore_ascii_case(key(name)),
+        ("WC_RES_GLOBAL_ENERGY_TREATY", PowerPlant(k)) => {
+            rules.building(k).key.eq_ignore_ascii_case(key(name))
+        }
+        ("WC_RES_DEFORESTATION_TREATY", Feature(k)) => matches!(
+            (name, k),
+            ("FEATURE_FOREST", c6_rules::Feature::Woods)
+                | ("FEATURE_JUNGLE", c6_rules::Feature::Rainforest)
+                | ("FEATURE_MARSH", c6_rules::Feature::Marsh)
+        ),
+        ("WC_RES_HERITAGE_ORG", Heritage(k)) => value == k as u8,
+        ("WC_RES_MERCENARY_COMPANIES", Cost(k)) => {
+            value
+                == match k {
+                    UnitCost::Production => 1,
+                    UnitCost::Gold => 2,
+                    UnitCost::Faith => 5,
+                }
+        }
+        _ => false,
+    }
+}
+
+impl Run {
+    pub(super) fn congress(&mut self, row: &Value) -> Result<()> {
+        for ballot in row["ballots"].as_array().ok_or("missing ballots")? {
+            let actor = seat(number(ballot, "owner")?);
+            let state = self.sim.state();
+            if state.turn() != row["turn"] || state.active_player() != actor {
+                return Err(format!(
+                    "expected {actor:?} to vote, got {:?} on turn {}",
+                    state.active_player(),
+                    state.turn()
+                )
+                .into());
+            }
+            let target = state
+                .congress()
+                .pending(actor)
+                .flat_map(|issue| selections(state, actor, issue))
+                .find(|&t| matches(state, t, ballot))
+                .ok_or_else(|| {
+                    format!(
+                        "unavailable ballot {ballot}, agenda {:?}",
+                        state.congress().agenda
+                    )
+                })?;
+            let support = ballot["support"].as_bool().ok_or("missing side")?;
+            self.issue(
+                actor,
+                Command::Vote(Vote {
+                    choice: Resolution { target, support },
+                    votes: number(ballot, "votes")?.try_into()?,
+                }),
+            )?;
+        }
+        Ok(())
+    }
+}

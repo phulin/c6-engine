@@ -14,6 +14,8 @@ use c6_sim::{
 };
 use std::{path::Path, sync::Arc};
 
+#[path = "congress.rs"]
+mod congress;
 #[path = "raids.rs"]
 mod raids;
 #[path = "spies.rs"]
@@ -695,6 +697,9 @@ impl Run {
         }
         if a["kind"] == "work_created" {
             return self.bind_work(a);
+        }
+        if a["kind"] == "congress" {
+            return self.congress(a);
         }
         if a["kind"] == "draw" {
             return self.draw(a);

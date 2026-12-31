@@ -6,8 +6,26 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from congress import ballots
 from timeline import draw_source, player_operations, records, transitions
 from game import canceled_order, selected_belief, replay, work_created
+
+
+class Congress(unittest.TestCase):
+    def test_votes_keep_the_losing_option_and_individual_targets(self):
+        header = [11, 1, 121, -1, 122, 1, 7]
+        counts = [1, 3] + [0] * 62
+        options = [1, 2] + [-1] * 62
+        candidates = [2, 0, 1] * 2 + [0] * 62
+        targets = [0, 1] + [0] * 62
+        fields = (header + counts + [42, 99, 1] + options
+                  + [1, 2, 1] + candidates + targets)
+        data = struct.pack(f"<{len(fields)}i", *fields)
+        issue = "WC_RES_BORDER_CONTROL"
+        self.assertEqual(ballots(data, 121, {42: issue}), [
+            dict(owner=0, issue=issue, support=True, target=0, votes=1),
+            dict(owner=1, issue=issue, support=False, target=1, votes=3),
+        ])
 
 
 class GreatWorks(unittest.TestCase):

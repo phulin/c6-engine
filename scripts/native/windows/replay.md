@@ -47,6 +47,13 @@ through `activate_selected`. In the five Standard games, intermediate saves
 occur immediately after seat 1 is selected. Check the save before opening
 seat 1. The first player has already opened when `from_map` returns.
 
+A `congress` row carries individual regular-session ballots after the AI
+has drawn its targets. XP2 keeps vote counts, options and per-player targets
+in the next save. The extractor reads those fields in seat order. The
+runner submits the votes against its own agenda and resolves the session
+in the simulator. The save also contains the winner, which the extractor
+skips. Default votes and explicit votes are indistinguishable in that save.
+
 An `action` is a request to a native handler. It can be declined or queued.
 For a `player_operation`, `processed_at` identifies the matching native
 report (059d6cc2) by step, player and operation hash. A null value means
