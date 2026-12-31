@@ -100,7 +100,30 @@ fn duel_roster_and_future_columns_use_collection_order_before_agendas() {
             .iter()
             .all(|(_, p)| p.opening_agenda.is_none())
     );
-    assert_eq!(at(neutral.rng().gameplay), (905, 4258001662));
+    // Leaderless majors still name the ocean, a river and a volcano.
+    let hazards = &neutral.climate().disasters;
+    assert_eq!(
+        hazards.rivers.iter().filter(|r| r.name.is_named()).count(),
+        1
+    );
+    assert_eq!(
+        hazards
+            .volcanoes
+            .iter()
+            .filter(|v| v.name.is_named())
+            .count(),
+        1
+    );
+    assert_eq!(
+        neutral
+            .board()
+            .territories()
+            .iter()
+            .filter(|t| t.name.is_some())
+            .count(),
+        1
+    );
+    assert_eq!(at(neutral.rng().gameplay), (908, 2226093429));
     let tree = neutral.research().unwrap();
     // Civics end at 115 and techs at 137. Six diplomacy blackboards
     // initialize and reset before the first agenda, ending at 905.

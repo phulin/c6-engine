@@ -10,15 +10,6 @@ use crate::{
 };
 use c6_rules::{AttackMode, RuleFlag, stock_rules};
 
-fn unit(index: u8) -> UnitKind {
-    stock_rules()
-        .units
-        .iter()
-        .find(|u| u.collection_index == index)
-        .unwrap()
-        .kind
-}
-
 #[test]
 fn naval_claim_precedes_shipbuilding_but_quadrireme_wins_the_tie() {
     let mut s = setup();
@@ -34,13 +25,13 @@ fn naval_claim_precedes_shipbuilding_but_quadrireme_wins_the_tie() {
             },
         )
         .unwrap();
-    let ship = unit(137);
+    let ship = UnitKind::ByzantineDromon;
     let pick = |s: &GameState| best(s, BARB, id, RecruitTag::NavalRanged);
     assert_eq!(pick(w.state()), None);
     w.claim_clan_unit(id, ship);
     assert_eq!(pick(w.state()), Some(ship));
     w.grant_tech(BARB, c6_core::TechKind::Shipbuilding);
-    assert_eq!(pick(w.state()), Some(unit(40)));
+    assert_eq!(pick(w.state()), Some(UnitKind::Quadrireme));
 }
 
 #[test]
@@ -50,17 +41,17 @@ fn foreign_replacements_and_hills() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let a = PlayerId::new(1);
-    let oromo = unit(141);
+    let oromo = UnitKind::EthiopianOromoCavalry;
     let p = w.state().players().get(a).unwrap();
     assert!(!economy::trainable_unit_type(r, p, oromo));
     w.add_unit_type_unlock(a, oromo);
     let p = w.state().players().get(a).unwrap();
-    assert!(!economy::trainable_unit_type(r, p, unit(118)));
+    assert!(!economy::trainable_unit_type(r, p, UnitKind::Courser));
     assert!(economy::trainable_unit_type(r, p, oromo));
-    assert_eq!(economy::available_upgrade(r, p, unit(34)), None);
+    assert_eq!(economy::available_upgrade(r, p, UnitKind::Horseman), None);
     w.grant_tech(a, r.unit(oromo).prereq_tech.unwrap());
     assert_eq!(
-        economy::available_upgrade(r, w.state().players().get(a).unwrap(), unit(34)),
+        economy::available_upgrade(r, w.state().players().get(a).unwrap(), UnitKind::Horseman),
         Some(oromo)
     );
     let id = spawn_unit(&mut w, a, oromo, PlotId::new(81), None);
@@ -83,11 +74,11 @@ fn dromon_targets_units_and_llaneros_count_only_owned_neighbors() {
     for n in [41, 42] {
         w.set_terrain(p(n), Terrain::Coast, false);
     }
-    let ship = spawn_unit(&mut w, a, unit(137), p(41), None);
-    let foe = spawn_unit(&mut w, BARB, unit(26), p(42), None);
-    let horse = spawn_unit(&mut w, a, unit(136), p(141), None);
-    let enemy = spawn_unit(&mut w, BARB, unit(136), p(142), None);
-    spawn_unit(&mut w, a, unit(59), p(140), None);
+    let ship = spawn_unit(&mut w, a, UnitKind::ByzantineDromon, p(41), None);
+    let foe = spawn_unit(&mut w, BARB, UnitKind::Galley, p(42), None);
+    let horse = spawn_unit(&mut w, a, UnitKind::ColombianLlanero, p(141), None);
+    let enemy = spawn_unit(&mut w, BARB, UnitKind::ColombianLlanero, p(142), None);
+    spawn_unit(&mut w, a, UnitKind::Cavalry, p(140), None);
     let strength = |s: &GameState, id, mode, target, from, to| {
         evaluate_unit_strength(
             crate::World::from_parts(s, &SimRuntime::rebuild(s)),
@@ -104,7 +95,7 @@ fn dromon_targets_units_and_llaneros_count_only_owned_neighbors() {
         ship_attack(Some(CombatTarget::Unit(foe))) - ship_attack(None),
         10
     );
-    assert_eq!(r.unit(unit(137)).range, 2);
+    assert_eq!(r.unit(UnitKind::ByzantineDromon).range, 2);
     let attack = |s: &GameState| {
         strength(
             s,
@@ -116,9 +107,9 @@ fn dromon_targets_units_and_llaneros_count_only_owned_neighbors() {
         )
     };
     let base = attack(w.state());
-    spawn_unit(&mut w, a, unit(136), p(121), None);
+    spawn_unit(&mut w, a, UnitKind::ColombianLlanero, p(121), None);
     assert_eq!(attack(w.state()), base + 2);
-    spawn_unit(&mut w, a, unit(136), p(161), None);
+    spawn_unit(&mut w, a, UnitKind::ColombianLlanero, p(161), None);
     assert_eq!(attack(w.state()), base + 4);
 }
 
@@ -128,7 +119,7 @@ fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = PlotId::new;
-    let warakaq = spawn_unit(&mut w, BARB, unit(125), p(81), None);
+    let warakaq = spawn_unit(&mut w, BARB, UnitKind::IncaWarakaq, p(81), None);
     assert_eq!(
         crate::combat::attacks_per_turn(w.state(), w.state().units().get(warakaq).unwrap()),
         2
@@ -140,27 +131,51 @@ fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
         p(142),
         None,
     );
-    for (index, from, mode) in [
-        (110, 141, AttackMode::Melee),
-        (107, 143, AttackMode::Ranged),
+    for (kind, from, mode) in [
+        (UnitKind::GeorgianKhevsureti, 141, AttackMode::Melee),
+        (UnitKind::ScottishHighlander, 143, AttackMode::Ranged),
     ] {
         w.set_terrain(p(from), Terrain::Grassland, true);
-        let id = spawn_unit(&mut w, BARB, unit(index), p(from), None);
+        let id = spawn_unit(&mut w, BARB, kind, p(from), None);
         assert_eq!(
             crate::modifiers::has_ability(
                 w.state(),
                 w.state().units().get(id).unwrap(),
                 RuleFlag::IgnoreHills
             ),
-            index == 110
+            kind == UnitKind::GeorgianKhevsureti
         );
         let mut base = None;
         for (hill, feature, bonus) in [
             (false, Feature::None, 0),
             (false, Feature::Rainforest, 0),
-            (false, Feature::Woods, if index == 110 { 0 } else { 5 }),
-            (true, Feature::None, if index == 110 { 7 } else { 5 }),
-            (true, Feature::Woods, if index == 110 { 7 } else { 5 }),
+            (
+                false,
+                Feature::Woods,
+                if kind == UnitKind::GeorgianKhevsureti {
+                    0
+                } else {
+                    5
+                },
+            ),
+            (
+                true,
+                Feature::None,
+                if kind == UnitKind::GeorgianKhevsureti {
+                    7
+                } else {
+                    5
+                },
+            ),
+            (
+                true,
+                Feature::Woods,
+                if kind == UnitKind::GeorgianKhevsureti {
+                    7
+                } else {
+                    5
+                },
+            ),
         ] {
             w.set_terrain(p(142), Terrain::Grassland, hill);
             w.set_feature(p(142), feature);
@@ -177,7 +192,7 @@ fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
             assert_eq!(
                 value,
                 *base.get_or_insert(value) + bonus,
-                "{index} {hill} {feature:?}"
+                "{kind:?} {hill} {feature:?}"
             );
         }
     }
@@ -187,14 +202,19 @@ fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
 fn claim_strength_includes_unassigned_carriers_and_aircraft() {
     let r = stock_rules();
     let mut techs = r.barbarian_research.free_techs;
-    assert!(r.clans.strength_units.contains(&unit(81)));
+    assert!(r.clans.strength_units.contains(&UnitKind::AircraftCarrier));
     // Combined Arms also unlocks the 85-strength Destroyer.
-    techs.insert(r.unit(unit(81)).prereq_tech.unwrap().index());
+    techs.insert(
+        r.unit(UnitKind::AircraftCarrier)
+            .prereq_tech
+            .unwrap()
+            .index(),
+    );
     assert_eq!(claim_limits(r, techs, BitMask128::EMPTY), (93, 27));
     let mut techs = r.barbarian_research.free_techs;
-    techs.insert(r.unit(unit(67)).prereq_tech.unwrap().index());
+    techs.insert(r.unit(UnitKind::Biplane).prereq_tech.unwrap().index());
     assert_eq!(claim_limits(r, techs, BitMask128::EMPTY), (88, 82));
-    techs.insert(r.unit(unit(76)).prereq_tech.unwrap().index());
+    techs.insert(r.unit(UnitKind::Fighter).prereq_tech.unwrap().index());
     // America’s P-51 cannot increase either limit.
     assert_eq!(claim_limits(r, techs, BitMask128::EMPTY), (110, 110));
 }
