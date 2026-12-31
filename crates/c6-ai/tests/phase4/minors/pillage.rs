@@ -168,6 +168,41 @@ fn district_precedes_earlier_mine_and_arrival_rechecks_pillage() {
 }
 
 #[test]
+fn field_pillager_requires_a_live_enemy_owner_on_a_revealed_mine() {
+    let (sim, (city, unit)) = scenario(BARBS, |w| {
+        let city = found(w, A, 4);
+        found(w, B, 21);
+        w.set_improvement(plot(9), ImprovementKind::Mine);
+        w.set_active_player(C);
+        (city, spawn(w, C, UnitKind::Horseman, 10))
+    });
+    let mut state = sim.snapshot();
+    let mut context = c6_sim::SimRuntime::setup();
+    state
+        .world_mut(&mut context)
+        .set_plot_visible(C, plot(9), false);
+    let neutral = Simulator::from_snapshot(state);
+    let v = PlayerView::from_simulator(&neutral, C).unwrap();
+    let memory = v.remembered_plot(plot(9)).unwrap();
+    assert!(memory.owner().is_none());
+    assert!(!v.npc_improvement_target(plot(9)));
+
+    let mut state = neutral.snapshot();
+    let mut w = state.world_mut(&mut context);
+    w.claim_plot_for_city(city, plot(9));
+    w.remember_plot(C, plot(9), memory);
+    let enemy = Simulator::from_snapshot(state);
+    let v = PlayerView::from_simulator(&enemy, C).unwrap();
+    assert!(!v.is_visible(plot(9)));
+    assert!(v.remembered_plot(plot(9)).unwrap().owner().is_none());
+    assert!(v.npc_improvement_target(plot(9)));
+    assert_eq!(
+        replay(&enemy, &mut NpcDriver::new()),
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) })
+    );
+}
+
+#[test]
 fn field_pillager_checks_live_damage_on_a_revealed_mine_in_fog() {
     let (sim, unit) = scenario(BARBS, |w| {
         let city = found(w, A, 4);

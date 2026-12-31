@@ -1,13 +1,14 @@
 use super::*;
 
 impl<'a> PlayerView<'a> {
-    // XP2 tactical targets refresh revealed improvements even under fog.
+    // Targets checks both current ownership and damage on revealed improvements.
     pub fn npc_improvement_target(&self, plot: PlotId) -> bool {
         let b = self.sim.state().board();
         self.player.kind != PlayerKind::Major
             && self.is_discovered(plot)
             && b.improvement(plot).is_some()
             && !b.is_improvement_pillaged(plot)
+            && b.owner(plot).is_some_and(|owner| self.is_at_war(owner))
     }
 
     pub fn can_order_air_attack(&self, unit: UnitId, plot: PlotId) -> bool {

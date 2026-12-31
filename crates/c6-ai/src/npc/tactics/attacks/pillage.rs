@@ -26,10 +26,8 @@ enum Objective {
 
 fn site(v: &PlayerView<'_>, targets: &Targets, p: PlotId) -> Option<Site> {
     let tile = v.remembered_plot(p)?;
-    if !tile.owner().is_some_and(|owner| v.is_at_war(owner)) {
-        return None;
-    }
     if tile.district_kind.is_some()
+        && tile.owner().is_some_and(|owner| v.is_at_war(owner))
         && tile.navigation & RememberedPlot::DISTRICT_ACTIVE != 0
         && v.rules().district(tile.district_kind).specialty
     {
@@ -153,9 +151,6 @@ impl MinorSeat {
                 v.wraps_x(),
                 |row| {
                     for (offset, tile) in memory[row.clone()].iter().enumerate() {
-                        if !tile.owner().is_some_and(|o| v.is_at_war(o)) {
-                            continue;
-                        }
                         let p = PlotId::new((row.start + offset) as u32);
                         // site checks discovery, ownership, district class, combat
                         // occupants and the trade layer against this observation.

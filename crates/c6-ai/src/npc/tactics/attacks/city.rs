@@ -439,25 +439,23 @@ impl MinorSeat {
             let Some(m) = v.remembered_plot(p) else {
                 continue;
             };
-            if !m.owner().is_some_and(|owner| v.is_at_war(owner)) {
-                continue;
-            }
-            let rank = if m.district_kind.is_some() {
-                let d = v.rules().district(m.district_kind);
-                if d.defensible {
-                    combat
-                } else if d.specialty
-                    && m.navigation & c6_sim::state::RememberedPlot::DISTRICT_ACTIVE != 0
-                {
-                    passive
+            let rank =
+                if m.district_kind.is_some() && m.owner().is_some_and(|owner| v.is_at_war(owner)) {
+                    let d = v.rules().district(m.district_kind);
+                    if d.defensible {
+                        combat
+                    } else if d.specialty
+                        && m.navigation & c6_sim::state::RememberedPlot::DISTRICT_ACTIVE != 0
+                    {
+                        passive
+                    } else {
+                        continue;
+                    }
+                } else if v.npc_improvement_target(p) {
+                    improvement
                 } else {
                     continue;
-                }
-            } else if v.npc_improvement_target(p) {
-                improvement
-            } else {
-                continue;
-            };
+                };
             targets.push((rank, p));
         }
         targets.sort_unstable_by_key(|&(rank, p)| (rank, p.index()));
