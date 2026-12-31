@@ -34,6 +34,7 @@ fn blast_pillages_buildings_routes_and_defenses_and_destroys_unfinished_district
             ..template
         });
         w.add_city_building(city, BuildingKind::Library);
+        w.set_city_building_plot(city, BuildingKind::Library, Some(plot(9)));
         let site = w.insert_district(District {
             kind: DistrictKind::Encampment,
             plot: plot(11),
