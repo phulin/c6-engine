@@ -154,6 +154,8 @@ fn occupied_outpost_breaks_away_then_rejects_or_rejoins_the_founder() {
     // pressure offsets two turns of Rome's current advantage.
     {
         let mut w = s.world_mut(&mut context);
+        // Only a human gets to accept or reject a loyalty transfer.
+        w.set_human_difficulty(ROME, Some(c6_rules::Difficulty::Prince));
         w.set_city_loyalty(city, 1);
         let mut accumulated = w
             .state()

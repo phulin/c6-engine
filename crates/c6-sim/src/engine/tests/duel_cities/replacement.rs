@@ -49,6 +49,30 @@ fn end(sim: &mut Simulator) {
                     tech: TechKind::Pottery,
                 }),
             ),
+            ChooseCivic => {
+                let civic = sim
+                    .rules()
+                    .civics
+                    .iter()
+                    .find(|def| {
+                        crate::progression::can_research_civic(sim.state(), owner, def.kind)
+                    })
+                    .unwrap()
+                    .kind;
+                replay(
+                    sim,
+                    Command::Progression(ProgressionOrder::ChooseCivic { civic }),
+                );
+            }
+            ChoosePolicies => replay(
+                sim,
+                Command::Progression(ProgressionOrder::SetPolicies {
+                    policies: vec![
+                        c6_core::PolicyKind::Discipline,
+                        c6_core::PolicyKind::UrbanPlanning,
+                    ],
+                }),
+            ),
             ChooseProduction(city) => replay(
                 sim,
                 Command::City(CityOrder::Produce {
