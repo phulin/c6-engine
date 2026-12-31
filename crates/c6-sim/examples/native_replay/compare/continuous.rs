@@ -3,7 +3,7 @@ use super::*;
 use crate::{opening, rows};
 use c6_core::CityId;
 use c6_sim::{
-    CityOrder, Command,
+    CityOrder, Command, MovementOrder,
     state::{FocusDirective, FocusYield, ProductionItem, QueuePlacement},
 };
 use std::path::Path;
@@ -43,8 +43,15 @@ impl Run {
                 });
                 let (id, _) = matches.next().ok_or_else(|| {
                     format!(
-                        "no {kind} for {actor:?}/{local} at {}",
-                        crate::plot(b).index()
+                        "no {kind} for {actor:?}/{local} at {}, unbound {:?}",
+                        crate::plot(b).index(),
+                        s.units()
+                            .iter()
+                            .filter(
+                                |(id, u)| u.owner == actor && !self.units.values().any(|x| x == id)
+                            )
+                            .map(|(_, u)| (&s.rules().unit(u.kind).key, u.plot.index()))
+                            .collect::<Vec<_>>()
                     )
                 })?;
                 if matches.next().is_some() {
@@ -302,6 +309,31 @@ impl Run {
         }
         Ok(())
     }
+    // These NPC decisions have no unit request in the Windows stream.
+    // Use only the living scouts, sightings and troops in this simulation.
+    fn raids(&mut self) -> Result<()> {
+        use c6_sim::RaidOrder::*;
+        let actor = seat(63);
+        for i in 0..self.sim.state().tribes().len() {
+            let t = &self.sim.state().tribes()[i];
+            if !t.alive {
+                continue;
+            }
+            let tribe = c6_core::TribeId::new(i as u32);
+            if t.report.is_some() {
+                let cmd = Command::Raid(DeliverScoutReport { scout: t.scout });
+                if self.sim.validate(actor, &cmd).is_ok() {
+                    self.issue(actor, cmd)?;
+                }
+            }
+            let s = self.sim.state();
+            if s.tribes()[i].raid_target(s.turn()).is_some() {
+                let recruits = c6_sim::world::raid_bids(s, actor, tribe);
+                self.issue(actor, Command::Raid(MusterRaid { tribe, recruits }))?;
+            }
+        }
+        Ok(())
+    }
     fn step(&mut self, a: &Value) -> Result<()> {
         // EndTurn includes the following activation. Native saves can
         // land between the requests, before the next player's income.
@@ -417,9 +449,52 @@ impl Run {
                 _ => Err("unexpected Free Cities input".into()),
             };
         }
+        if actor == seat(63) && matches!(name, "activate" | "deactivate") {
+            self.raids()?;
+            self.ended = name == "deactivate";
+            return Ok(());
+        }
         match name {
             "activate" => Ok(()),
+            "cancel_move" => {
+                let unit = *self
+                    .units
+                    .get(&(actor, number(a, "unit")?))
+                    .ok_or("unknown cancellation")?;
+                self.issue(actor, Command::Movement(MovementOrder::Cancel { unit }))
+            }
             "deactivate" => {
+                // XP2 can inline the next civic selection. Replay the
+                // controller's recorded queue through the normal order.
+                if let Some(queue) = a["civic_queue"].as_array() {
+                    let chosen = queue
+                        .iter()
+                        .map(|v| {
+                            let name = key(v.as_str().ok_or("civic key")?);
+                            s.rules()
+                                .civics
+                                .iter()
+                                .find(|d| d.key.eq_ignore_ascii_case(name))
+                                .map(|d| d.kind)
+                                .ok_or("unknown civic")
+                        })
+                        .collect::<std::result::Result<Vec<_>, _>>()?;
+                    let current = player.civic_queue().collect::<Vec<_>>();
+                    if chosen != current {
+                        if let [civic] = chosen.as_slice()
+                            && current.is_empty()
+                        {
+                            self.issue(
+                                actor,
+                                Command::Progression(c6_sim::ProgressionOrder::ChooseCivic {
+                                    civic: *civic,
+                                }),
+                            )?;
+                        } else {
+                            return Err(format!("civic choices {chosen:?} vs {current:?}").into());
+                        }
+                    }
+                }
                 self.ended = true;
                 Ok(())
             }
@@ -457,6 +532,12 @@ impl Run {
                     }),
                 )
             }
+            "envoy" => self.issue(
+                actor,
+                Command::Diplomacy(c6_sim::DiplomacyOrder::SendEnvoy {
+                    city_state: seat(number(a, "choice")?),
+                }),
+            ),
             "slot_policy" => {
                 let positions = c6_sim::progression::government::policy_positions(s, player);
                 let position = *positions
@@ -510,10 +591,18 @@ impl Run {
                         return Err("expected a replacement of the deferred order".into());
                     }
                 }
-                // A zero-movement FoundCity enters the native controller's
-                // queue. It cannot execute until replaced or started.
-                if a["type_key"] == "UNITOPERATION_FOUND_CITY" && a["before"]["moves"] == 0 {
-                    self.deferred.insert(id, 14);
+                // The native controller queues these requests without
+                // starting them when movement is spent. Require replacement
+                // before dispatch and check the queue on both sides.
+                if a["before"]["moves"] == 0
+                    && a["append"] == 0
+                    && matches!(
+                        a["type_key"].as_str(),
+                        Some("UNITOPERATION_FOUND_CITY" | "UNITOPERATION_SWAP_UNITS")
+                    )
+                {
+                    self.deferred
+                        .insert(id, a["handler"].as_i64().ok_or("missing handler")?);
                     return Ok(());
                 }
                 // XP2 MoveTo::CheckComplete immediately retires this request.
@@ -546,13 +635,37 @@ impl Run {
                 match self.sim.execute(actor, order) {
                     Ok(()) => Ok(()),
                     // The tactical controller probes SwapUnits before a move.
-                    // A failed, unspent request must leave the queue empty
-                    // and must have no native Start call or state change.
+                    // Replacing an existing route cancels it even when
+                    // the swap handler retires without a Start call.
                     Err(c6_sim::CommandError::Move(ref reason))
                         if reason == "InvalidSwap"
                             && a["type_key"] == "UNITOPERATION_SWAP_UNITS"
+                            && a["append"] == 0
+                            && a["before"]["moves"] != 0 =>
+                    {
+                        if self
+                            .sim
+                            .state()
+                            .units()
+                            .get(id)
+                            .unwrap()
+                            .has_pending_operation()
+                        {
+                            self.issue(
+                                actor,
+                                Command::Movement(MovementOrder::Cancel { unit: id }),
+                            )?;
+                        }
+                        self.retired = true;
+                        Ok(())
+                    }
+                    // Native builders can request removal before the
+                    // technology unlock. Verify no start, movement or queue.
+                    Err(c6_sim::CommandError::Rule(ref reason))
+                        if reason == "missing harvest technology"
+                            && a["type_key"] == "UNITOPERATION_REMOVE_FEATURE"
                             && a["before"]["queue"] == 0
-                            && a["before"]["moves"] == number(&a["before"], "max_moves")? * 256 =>
+                            && a["before"]["moves"] != 0 =>
                     {
                         self.retired = true;
                         Ok(())
@@ -664,7 +777,12 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
                 if c.event_index == a["action"].as_u64().unwrap() {
                     paired = true;
                 }
-                if c.parent_action == a["action"].as_u64() && c.name == "unit_start" && run.retired
+                if c.parent_action == a["action"].as_u64()
+                    && c.name == "unit_start"
+                    && (run.retired
+                        || run
+                            .pending
+                            .is_some_and(|(_, id)| run.deferred.contains_key(&id)))
                 {
                     return Err(format!("native executed retired request {}", a["action"]).into());
                 }
