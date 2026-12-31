@@ -155,18 +155,8 @@ impl Effects<'_> {
                     r.available_projects()
                         .filter(|p| p.space.is_some())
                         .filter_map(|p| {
-                            let space = &v.player().space;
-                            let advanced = match p.space? {
-                                c6_rules::SpaceProject::LagrangeLaser(_) => {
-                                    space.lagrange_lasers > 0
-                                }
-                                c6_rules::SpaceProject::TerrestrialLaser => {
-                                    v.owned_cities().any(|(_, c)| c.terrestrial_lasers > 0)
-                                }
-                                stage => space.space_stage > stage.required_stage(),
-                            };
-                            if advanced {
-                                return Some(100 * ONE);
+                            if v.player().project_completions(p.kind) > 0 {
+                                return Some(100);
                             }
                             let item = ProductionItem::Project(p.kind);
                             let base = o.forecast.estimate(item, 0)?;

@@ -675,14 +675,7 @@ impl<'a> Evaluation<'a> {
         let v = self.v;
         let r = v.rules();
         let def = r.project(k);
-        let space = &v.player().space;
-        if turn >= end
-            || def.once_per_player
-                && (def
-                    .space
-                    .is_some_and(|m| space.space_stage > m.required_stage())
-                    || matches!(def.weapon,Some(WeaponProject::Unlock(device)) if v.player().arsenal.weapon_programs[device as usize]))
-        {
+        if turn >= end || def.once_per_player && v.player().project_completions(k) > 0 {
             return None;
         }
         let mut points = 0;
@@ -704,9 +697,10 @@ impl<'a> Evaluation<'a> {
         }
         if let Some(mission) = def.space {
             let level = i32::from(mission.required_stage()) + 1;
-            let advanced = i32::from(space.space_stage)
-                + i32::from(space.lagrange_lasers > 0)
-                + i32::from(v.owned_cities().any(|(_, c)| c.terrestrial_lasers > 0));
+            let advanced = r
+                .available_projects()
+                .filter(|p| p.space.is_some() && v.player().project_completions(p.kind) > 0)
+                .count() as i32;
             points += 100 * 256 * (level * level + advanced);
         }
         if let Some(activity) = &def.activity {

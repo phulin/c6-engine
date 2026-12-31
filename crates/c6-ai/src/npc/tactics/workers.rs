@@ -311,9 +311,13 @@ impl Contract {
 
     fn can_dispatch(self, v: &PlayerView<'_>) -> bool {
         match self.action {
-            None => v.worker_can_improve(self.plot, self.kind, None, false),
+            None => {
+                self.clearance_tech(v).is_none()
+                    && v.worker_can_improve(self.plot, self.kind, None, false)
+            }
             Some(BuilderAction::RepairImprovement) => {
-                v.repairable_improvement(self.plot) == Some(self.kind)
+                self.clearance_tech(v).is_none()
+                    && v.repairable_improvement(self.plot) == Some(self.kind)
             }
             // Build City Improvement runs Check Plot, recruitment and travel
             // for clearing alongside Add Goal Tech. Only construction waits
@@ -533,11 +537,13 @@ impl Contracts {
                 return Some(Command::Movement(MovementOrder::BreakEscort { unit: u.id }));
             }
             let cmd = if destination == u.plot {
-                if contract.clearance_tech(v).is_some() {
-                    activation.done.push(u.id);
-                    continue;
-                }
                 let Some(order) = contract.work(v, u.id) else {
+                    // Clear Plot runs concurrently with Add Goal Tech. A legal
+                    // harvest can proceed while a resource improvement is locked.
+                    if contract.clearance_tech(v).is_some() {
+                        activation.done.push(u.id);
+                        continue;
+                    }
                     self.workers.remove(index);
                     continue;
                 };

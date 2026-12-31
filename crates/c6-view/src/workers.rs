@@ -58,7 +58,7 @@ impl PlayerView<'_> {
             .map(|d| d.kind)
     }
 
-    /// Forecasts allow a future unlock, never an unowned or unseen tile.
+    /// City plot forecasts include future unlocks and purchasable expansion sites.
     pub fn worker_prospects(
         &self,
         p: PlotId,
@@ -93,7 +93,10 @@ impl PlayerView<'_> {
         let s = self.sim.state();
         let b = s.board();
         let mut result = Vec::new();
-        if !self.visible_site(p) || s.fallout(p) > 0 || b.is_flooded(p) {
+        if (!self.visible_site(p) && !self.district_expansion_site(p))
+            || s.fallout(p) > 0
+            || b.is_flooded(p)
+        {
             return result;
         }
         if let Some(k) = b.improvement(p) {
@@ -115,7 +118,7 @@ impl PlayerView<'_> {
         k: ImprovementKind,
         forecast: bool,
     ) -> Option<Vec<BuilderAction>> {
-        if !self.visible_site(p) {
+        if !(self.visible_site(p) || forecast && self.district_expansion_site(p)) {
             return None;
         }
         self.worker_type(k)?;
@@ -245,7 +248,7 @@ impl PlayerView<'_> {
         clearing: Option<BuilderAction>,
         forecast: bool,
     ) -> Vec<ImprovementKind> {
-        if !self.visible_site(p) {
+        if !(self.visible_site(p) || forecast && self.district_expansion_site(p)) {
             return vec![];
         }
         let mut candidates = self.improvement_candidates(p, None);

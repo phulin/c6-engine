@@ -17,6 +17,29 @@ fn town(x: u32, setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, Un
 }
 
 #[test]
+fn prospective_resource_plot_is_valued_before_purchase_but_cannot_be_worked() {
+    let p = plot(12);
+    let (sim, builder) = town(12, |w, _| {
+        w.set_resource(p, ResourceKind::Stone);
+        w.grant_tech(C, TechKind::Mining);
+        w.grant_tech(C, TechKind::Masonry);
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(v.district_expansion_site(p));
+    let (direct, clear) = v.worker_prospects(p);
+    assert!(direct.contains(&ImprovementKind::Quarry));
+    assert!(clear.unwrap().1.contains(&ImprovementKind::Farm));
+    assert!(
+        !v.legal_improvements(builder)
+            .contains(&ImprovementKind::Quarry)
+    );
+    assert!(
+        !v.worker_improvements_at(p)
+            .contains(&ImprovementKind::Quarry)
+    );
+}
+
+#[test]
 fn worker_candidates_match_direct_placement_in_catalog_order() {
     use c6_rules::Feature;
     let p = plot(11);
@@ -286,7 +309,7 @@ fn after_clearing(sim: &mut Simulator, ai: &mut NpcDriver, builder: UnitId) -> C
 fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_change() {
     use c6_sim::BuilderAction::*;
     // Intact Farms have a zero bid and can displace a locked Quarry.
-    let (mut pending, _) = town(11, |w, c| {
+    let (mut pending, builder) = town(11, |w, c| {
         fill_town(w, c, plot(11));
         w.set_resource(plot(11), ResourceKind::Stone);
         // Research precedes city planning. Keep Mining in the
@@ -295,7 +318,13 @@ fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_chan
         w.grant_tech(C, TechKind::Masonry);
     });
     let mut deferred = NpcDriver::new();
-    assert_eq!(step(&mut pending, &mut deferred), Command::EndTurn);
+    assert_eq!(
+        step(&mut pending, &mut deferred),
+        Command::Unit(UnitOrder::BuilderAction {
+            builder,
+            action: HarvestResource
+        })
+    );
     let view = PlayerView::from_simulator(&pending, C).unwrap();
     // Once Farm wins the type pass the site pass can select the
     // positive harvest-and-farm bid on the Stone itself.

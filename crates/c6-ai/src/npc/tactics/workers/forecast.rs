@@ -299,16 +299,14 @@ pub(in crate::npc) fn best_purchase(
             continue;
         }
         if let Some((_, feature)) = best {
-            let kind = v.rules().resource(m.resource).improvement_on(m.terrain);
-            let next = if kind.is_some() && v.rules().content.improvement_enabled(kind) {
-                budget
-                    .get_or_insert_with(|| Budget::new(v, military, city))
-                    .as_ref()
-                    .and_then(|b| b.task(v, p, kind, None))
-                    .map_or(0, |t| t.value.max(0))
-            } else {
-                0
-            };
+            let next = budget
+                .get_or_insert_with(|| Budget::new(v, military, city))
+                .as_ref()?
+                .sites(v, p)
+                .iter()
+                .map(|task| task.value)
+                .max()
+                .unwrap_or(i32::MIN);
             if !(feature && m.feature == c6_rules::Feature::None) && next <= value {
                 continue;
             }

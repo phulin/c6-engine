@@ -372,7 +372,8 @@ pub fn projected_improvement_site(
         b.owner(plot)
             .is_some_and(|owner| friendly_territory(state, actor, owner))
     };
-    if !valid_territory {
+    // CanHaveImprovement ignores ownership in CityPlotEvaluation.
+    if !prospective && !valid_territory {
         return Err("improvement cannot be built in this territory");
     }
     if let Some(industry) = enterprise {
