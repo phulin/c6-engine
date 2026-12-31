@@ -531,11 +531,15 @@ impl SpatialQueries<'_> {
                         } else {
                             combat::district_outer_hp(d, city.outer_max_hp) > 0
                         };
-                    if friendly && !shooting {
+                    let strength = if shooting {
+                        combat::city_strike_strength(s, id).max(0) as u16
+                    } else {
+                        0
+                    };
+                    let (radius, power) = if strength > 0 {
+                        (2, strength)
+                    } else if friendly {
                         continue;
-                    }
-                    let (radius, power) = if shooting {
-                        (2, combat::city_strike_strength(s, id).max(0) as u16)
                     } else {
                         (1, 1)
                     };
@@ -550,16 +554,13 @@ impl SpatialQueries<'_> {
                 }
             }
         }
-        // Feature danger is added after all city reductions. Only the
-        // discovered map contributes, including the last seen feature in fog.
-        for i in player.discovered.iter_ones() {
+        // XP2 military influence reads live feature hazards even in fog,
+        // after friendly reductions. Exposure returns before this pass.
+        for (i, value) in out.iter_mut().enumerate() {
             let plot = PlotId::from_index(i);
-            let feature = if player.visible.contains(i) {
-                s.board().feature(plot)
-            } else {
-                player.remembered[i].feature
-            };
-            out[i] = out[i].saturating_add(u16::from(s.board().feature_danger(plot, feature)));
+            *value = value.saturating_add(u16::from(
+                s.board().feature_danger(plot, s.board().feature(plot)),
+            ));
         }
     }
 }

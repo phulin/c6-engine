@@ -147,6 +147,24 @@ mod tests {
     }
 
     #[test]
+    fn military_influence_includes_unseen_live_fire() {
+        let (state, _, _) = position();
+        let mut sim = restore(state);
+        let p = plot(20);
+        let danger = |sim: &Simulator| {
+            let v = PlayerView::from_simulator(sim, BARB).unwrap();
+            v.spatial_queries(Default::default()).observed_influence()[p.index()]
+        };
+        let mut w = sim.world_mut();
+        w.set_plot_visible(BARB, p, false);
+        w.set_plot_discovered(BARB, p, false);
+        let before = danger(&sim);
+        sim.world_mut()
+            .set_feature(p, c6_rules::Feature::BurningWoods);
+        assert_eq!(danger(&sim), before + 80);
+    }
+
+    #[test]
     fn warmed_targets_stops_and_influence_match_fresh_queries_after_edits() {
         let (state, guard, _) = position();
         let mut sim = restore(state);
