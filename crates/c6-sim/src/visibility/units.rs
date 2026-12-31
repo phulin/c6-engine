@@ -213,26 +213,33 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
         _ => None,
     };
     let cold = BitMask64(viewers.0 & world.runtime().cold.0);
-    let mut introductions = std::mem::take(&mut world.runtime_mut().scratch.introductions);
-    for i in viewers.iter_ones() {
-        let pid = PlayerId::from_index(i);
-        if !world.players().get(pid).is_some_and(|p| p.alive) {
-            continue;
-        }
-        let n = world.board().plot_count();
-        let seats = world.players().slot_count();
-        let rt = world.runtime_mut();
-        rt.sight_paths.resize_with(seats, Vec::new);
-        let mut row = std::mem::take(&mut rt.sight_paths[i]);
-        row.resize(n, SightCount::default());
-        let paths = &mut row;
+    let blocked = ch.shared.as_ref().is_some_and(|s| s.blocker);
+    let n = world.board().plot_count();
+    let seats = world.players().slot_count();
+    world.runtime_mut().sight_paths.resize_with(seats, Vec::new);
+    let Some(source) = ch.after.as_ref().or(ch.before.as_ref()) else {
+        return;
+    };
+    let donor = source.source.owner;
+    let mut recipients = viewers;
+    recipients.remove(donor.index());
+    let mut observers: Vec<_> = std::iter::once(donor)
+        .filter(|_| viewers.contains(donor.index()))
+        .chain(recipients.iter_ones().map(PlayerId::from_index))
+        .filter(|&pid| world.players().get(pid).is_some_and(|p| p.alive))
+        .map(|pid| (pid, super::Discoveries::start(world.state(), pid)))
+        .collect();
+    for &(pid, _) in &observers {
+        let i = pid.index();
+        world.runtime_mut().sight_paths[i].resize(n, SightCount::default());
         // Hydration already counted every source in the saved position.
         // Recover a scenario's stale fog from those counts before changing
         // this source. The live roster can be mid-transfer at this point.
         if cold.contains(i) {
             world.runtime_mut().cold.remove(i);
             world.clear_detection(pid);
-            for (j, path) in paths.iter().enumerate() {
+            for j in 0..n {
+                let path = world.runtime().sight_paths[i][j];
                 let plot = PlotId::from_index(j);
                 if path.detected > 0 {
                     world.set_plot_detected(pid, plot, true);
@@ -250,109 +257,144 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
             world.reconcile_post_reports(pid, false);
         }
 
-        let mut districts_seen = Vec::new();
-        let mut discoveries = super::Discoveries::start(world.state(), pid);
-        let blocked = ch.shared.as_ref().is_some_and(|s| s.blocker);
         if let Some(Shared { retained, .. }) = &ch.shared {
             for &(plot, count) in retained {
-                world.adjust_detection(pid, paths, plot, count, ch.after.is_some(), blocked);
+                world.adjust_detection(pid, plot, count, ch.after.is_some(), blocked);
             }
         }
-        // Add before removing this unit's old footprint. Other units can
-        // subsequently lose and reacquire visibility.
-        if let Some(footprint) = &ch.after {
-            let src = footprint.source;
-            for (order, &(plot, detected)) in footprint.plots.iter().enumerate() {
-                let i = plot.index();
+    }
+
+    // New sight overlaps the previous footprint until the move finishes.
+    // Keep both in the live index so nested moves and grants see exactly
+    // the prefix that has been applied.
+    if let Some(new) = &ch.after {
+        let src = new.source;
+        let old_len = if let Some(member) = ch.member {
+            let mut plots = ch
+                .before
+                .as_mut()
+                .map(|f| std::mem::take(&mut f.plots))
+                .unwrap_or_default();
+            let len = plots.len();
+            plots.reserve(new.plots.len());
+            *slot(world, member, src.owner) = Some(Footprint { source: src, plots });
+            len
+        } else {
+            0
+        };
+        for (step, &(plot, detected)) in new.plots.iter().enumerate() {
+            if let Some(member) = ch.member {
+                // A contact can move this same unit and replace its sight.
+                let Some(placed) = slot(world, member, src.owner)
+                    .as_mut()
+                    .filter(|f| f.source == src && f.plots.len() == old_len + step)
+                else {
+                    return;
+                };
+                placed.plots.push((plot, detected));
+            }
+            let i = plot.index();
+            let mut revealed = false;
+            for (pid, discoveries) in &mut observers {
+                let pid = *pid;
                 if detected {
-                    world.adjust_detection(pid, paths, plot, 1, true, blocked);
+                    world.adjust_detection(pid, plot, 1, true, blocked);
                 }
-                paths[i].visible += 1;
-                if !world
-                    .players()
-                    .get(pid)
-                    .is_some_and(|p| p.visible.contains(i))
-                {
-                    let discovery = discoveries.as_mut().and_then(|found| {
-                        found.observe(
-                            |j| {
-                                world
-                                    .players()
-                                    .get(pid)
-                                    .is_some_and(|p| p.discovered.contains(j))
-                            },
-                            world.board(),
-                            i,
-                            true,
-                            unit.filter(|_| src.owner == pid),
-                        )
-                    });
-                    introductions.view(
-                        src.owner,
-                        if src.kind.is_some() { src.plot } else { plot },
+                let count = &mut world.runtime_mut().sight_paths[pid.index()][i].visible;
+                *count += 1;
+                if *count != 1 {
+                    continue;
+                }
+                let p = world.players().get(pid).unwrap();
+                let discovery = discoveries.as_mut().and_then(|found| {
+                    found.observe(
+                        |j| p.discovered.contains(j),
+                        world.board(),
                         i,
-                        order + 1,
-                        discovery,
-                    );
-                    world.observe_plot(pid, plot, ch.shared.is_none());
-                    if src.kind.is_some()
-                        && src.owner == pid
-                        && let Some(d) = world.board().district(plot)
-                    {
-                        districts_seen.push(d);
-                    }
+                        true,
+                        unit.filter(|_| src.owner == pid),
+                    )
+                });
+                world.observe_plot(pid, plot, ch.shared.is_none());
+                let source = if src.kind.is_some() { src.plot } else { plot };
+                contacts::view_plot(world, pid, plot, Some(source), true);
+                if let Some(found) = discovery {
+                    found.apply(world, pid);
+                }
+                revealed |= src.owner == pid;
+            }
+            if revealed && src.kind.is_some() {
+                if let Some(id) = unit {
+                    tribes::observe(world, &ch, id, src, plot);
+                }
+                if let Some(d) = world.board().district(plot) {
+                    crate::combat::history::revealed(world, src.owner, d);
                 }
             }
         }
-        if let Some(old) = &ch.before {
-            for &(plot, detected) in &old.plots {
-                let i = plot.index();
-                if detected {
-                    world.adjust_detection(pid, paths, plot, 1, false, blocked);
-                }
-                paths[i].visible = paths[i].visible.saturating_sub(1);
-                if paths[i].visible == 0 {
-                    world.set_plot_visible(pid, plot, false);
+        if let Some(member) = ch.member {
+            let Some(mut placed) = slot(world, member, src.owner).take() else {
+                return;
+            };
+            let current = placed.source == src && placed.plots.len() == old_len + new.plots.len();
+            if current {
+                for (plot, detected) in placed.plots.drain(..old_len) {
+                    remove_plot(world, &observers, plot, detected, blocked);
                 }
             }
+            *slot(world, member, src.owner) = Some(placed);
+            if !current {
+                return;
+            }
         }
+    } else if let Some(old) = &ch.before {
+        for &(plot, detected) in &old.plots {
+            remove_plot(world, &observers, plot, detected, blocked);
+        }
+    }
+    for (pid, _) in observers {
         world.reconcile_post_reports(pid, false);
-        world.runtime_mut().sight_paths[i] = row;
-        if let Some(id) = unit
-            && let Some(new) = &ch.after
-            && new.source.owner == pid
-        {
-            tribes::observe(world, &ch, id, new.source, &introductions);
-        }
-        introductions.collect(world.state(), pid);
-        for district in districts_seen {
-            crate::combat::history::revealed(world, pid, district);
-        }
     }
     if !cold.is_empty() {
-        introductions.reconcile(world.state(), BitMask64(u64::MAX));
+        contacts::Batch::default().finish(world, BitMask64(u64::MAX));
     }
-    // A discovery or introduction can itself move a unit. Install the new
-    // footprint before running those callbacks and recycle the previous buffer.
-    let arrived = ch.after.is_some();
-    if let Some(member) = ch.member
-        && let Some(new) = ch.after.take()
+    if unit.is_some()
+        && let Some(new) = &ch.after
     {
-        let owner = new.source.owner;
-        let index = &mut world.runtime_mut().unit_sight;
-        match member {
-            UnitInstance::Unit(id) => {
-                introductions.arrival(owner, new.source.plot);
-                index.units[id.index()] = Some(new);
-            }
-            UnitInstance::Spy(i) => *index.spy_slot(owner, i) = Some(new),
-        }
+        contacts::arrival(world, new.source.owner, new.source.plot);
     }
-    if let Some(spare) = ch.before.or(ch.after) {
+    if let Some(spare) = ch.after.or(ch.before) {
         world.runtime_mut().scratch.sight_plots = spare.plots;
     }
-    if arrived || !cold.is_empty() {
-        introductions.finish_step(world);
+}
+
+fn slot<'a>(
+    w: &'a mut WorldMut<'_>,
+    member: UnitInstance,
+    owner: PlayerId,
+) -> &'a mut Option<Footprint> {
+    let index = &mut w.runtime_mut().unit_sight;
+    match member {
+        UnitInstance::Unit(id) => &mut index.units[id.index()],
+        UnitInstance::Spy(i) => index.spy_slot(owner, i),
     }
-    world.runtime_mut().scratch.introductions = introductions;
+}
+
+fn remove_plot(
+    w: &mut WorldMut<'_>,
+    observers: &[(PlayerId, Option<super::Discoveries>)],
+    plot: PlotId,
+    detected: bool,
+    blocked: bool,
+) {
+    for &(pid, _) in observers {
+        if detected {
+            w.adjust_detection(pid, plot, 1, false, blocked);
+        }
+        let count = &mut w.runtime_mut().sight_paths[pid.index()][plot.index()].visible;
+        *count = count.saturating_sub(1);
+        if *count == 0 {
+            w.set_plot_visible(pid, plot, false);
+        }
+    }
 }

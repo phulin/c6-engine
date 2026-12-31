@@ -10,14 +10,13 @@ pub(super) fn observe(
     ch: &Change,
     unit: c6_core::UnitId,
     src: Source,
-    views: &contacts::Batch,
+    plot: PlotId,
 ) {
     let s = w.state();
     if !s
         .players()
         .get(src.owner)
         .is_some_and(|p| p.kind == PlayerKind::Barbarian)
-        || views.revealed().next().is_none()
     {
         return;
     }
@@ -44,26 +43,22 @@ pub(super) fn observe(
     }
     let mut foreign = Vec::new();
     let mut credits: Vec<(TribeId, PlayerId)> = Vec::new();
-    for plot in views.revealed() {
-        if !observers.is_empty() {
-            foreign.clear();
-            for id in s.units_at(plot) {
-                let u = s.units().get(id).unwrap();
-                if u.owner != src.owner {
-                    let layer = s
-                        .unit_layers()
-                        .position(|l| l == w.rules().unit(u.kind).layer_mask());
-                    foreign.push((layer, s.arrival_order(id), u.owner));
-                }
-            }
-            foreign.sort_unstable_by_key(|v| (v.0, v.1));
-            for &(_, _, owner) in &foreign {
-                credits.extend(observers.iter().map(|&id| (id, owner)));
+    if !observers.is_empty() {
+        for id in s.units_at(plot) {
+            let u = s.units().get(id).unwrap();
+            if u.owner != src.owner {
+                let layer = s
+                    .unit_layers()
+                    .position(|l| l == w.rules().unit(u.kind).layer_mask());
+                foreign.push((layer, s.arrival_order(id), u.owner));
             }
         }
-        let Some(owner) = s.board().owner(plot) else {
-            continue;
-        };
+        foreign.sort_unstable_by_key(|v| (v.0, v.1));
+        for &(_, _, owner) in &foreign {
+            credits.extend(observers.iter().map(|&id| (id, owner)));
+        }
+    }
+    if let Some(owner) = s.board().owner(plot) {
         if clans && let Some(id) = tribe {
             credits.push((id, owner));
         }

@@ -232,7 +232,6 @@ impl WorldMut<'_> {
     pub(crate) fn adjust_detection(
         &mut self,
         player: PlayerId,
-        paths: &mut [crate::visibility::SightCount],
         plot: PlotId,
         amount: u32,
         added: bool,
@@ -242,7 +241,7 @@ impl WorldMut<'_> {
             return;
         };
         let was_detected = p.detection.contains(plot.index());
-        let count = &mut paths[plot.index()].detected;
+        let count = &mut self.runtime.sight_paths[player.index()][plot.index()].detected;
         let correction = if blocked {
             if added {
                 -(amount as i32)

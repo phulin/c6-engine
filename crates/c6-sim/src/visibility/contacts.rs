@@ -97,16 +97,11 @@ struct Ordered {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Batch {
-    arrival: Option<(PlayerId, PlotId)>,
     views: Vec<View>,
     events: Vec<Ordered>,
 }
 
 impl Batch {
-    pub(crate) fn arrival(&mut self, owner: PlayerId, plot: PlotId) {
-        self.arrival = Some((owner, plot));
-    }
-
     pub(super) fn view(
         &mut self,
         donor: PlayerId,
@@ -122,10 +117,6 @@ impl Batch {
             order,
             discovery,
         });
-    }
-
-    pub(super) fn revealed(&self) -> impl Iterator<Item = PlotId> + '_ {
-        self.views.iter().map(|v| v.plot)
     }
 
     pub(super) fn collect(&mut self, s: &GameState, viewer: PlayerId) {
@@ -204,36 +195,30 @@ impl Batch {
     }
 
     pub(super) fn finish(&mut self, w: &mut WorldMut<'_>, targets: BitMask64) {
-        if self.arrival.is_none() {
-            self.reconcile(w.state(), targets);
-        }
-        self.finish_step(w);
-    }
-
-    pub(super) fn finish_step(&mut self, w: &mut WorldMut<'_>) {
-        let arrival = self.arrival.take();
+        self.reconcile(w.state(), targets);
         self.events.sort_by_key(|m| m.order);
         for event in self.events.drain(..) {
             event.event.apply(w);
         }
-        // UnitMoved follows the entire footprint. Only a human observer
-        // can make this introduction for a human mover.
-        if let Some((owner, plot)) = arrival
-            && let Some(p) = w.state().players().get(owner).filter(|p| p.alive)
-        {
-            let human = p.human_difficulty.is_some();
-            crate::world::barbarians::interaction::arrival(w, owner, plot);
-            for i in 0..w.state().players().slot_count() {
-                let viewer = PlayerId::from_index(i);
-                if viewer != owner
-                    && w.state().players().get(viewer).is_some_and(|other| {
-                        other.alive
-                            && (!human || other.human_difficulty.is_some())
-                            && other.visible.contains(plot.index())
-                    })
-                {
-                    Observation::Meet(viewer, owner, plot).apply(w);
-                }
+    }
+}
+
+// UnitMoved follows the entire footprint. Only a human observer can make
+// this introduction for a human mover.
+pub(super) fn arrival(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
+    if let Some(p) = w.state().players().get(owner).filter(|p| p.alive) {
+        let human = p.human_difficulty.is_some();
+        crate::world::barbarians::interaction::arrival(w, owner, plot);
+        for i in 0..w.state().players().slot_count() {
+            let viewer = PlayerId::from_index(i);
+            if viewer != owner
+                && w.state().players().get(viewer).is_some_and(|other| {
+                    other.alive
+                        && (!human || other.human_difficulty.is_some())
+                        && other.visible.contains(plot.index())
+                })
+            {
+                Observation::Meet(viewer, owner, plot).apply(w);
             }
         }
     }

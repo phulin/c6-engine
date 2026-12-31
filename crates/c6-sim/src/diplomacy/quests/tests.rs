@@ -525,30 +525,41 @@ fn fog_grant_hides_working_and_pillaged_roads_until_direct_sight() {
 }
 
 #[test]
-fn survey_contact_reveals_the_capital_wonder_before_the_first_contact_envoy() {
-    let mut s = setup(3);
-    let mut context = crate::SimRuntime::setup();
-    let mut w = s.world_mut(&mut context);
-    w.set_met(A, B);
-    for d in &stock_rules().techs {
-        if d.era == Era::Ancient && d.has_boost && d.kind != TechKind::Astrology {
-            w.trigger_boost(A, c6_rules::boosts::Reward::Eureka(d.kind));
+fn revealing_the_capital_wonder_during_contact_precedes_the_first_contact_envoy() {
+    for live in [false, true] {
+        let mut s = setup(3);
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
+        w.set_met(A, B);
+        for d in &stock_rules().techs {
+            if d.era == Era::Ancient && d.has_boost && d.kind != TechKind::Astrology {
+                w.trigger_boost(A, c6_rules::boosts::Reward::Eureka(d.kind));
+            }
         }
+        // The survey hits the north border before the southern wonder. Meeting
+        // the minor assigns Astrology and reveals its capital ring. Completing
+        // the quest grants one envoy before the first-contact check, so the
+        // minor skips its free envoy. A deferred reveal would grant both.
+        w.set_natural_wonder(PlotId::new(132), c6_core::NaturalWonderKind::new(0));
+        let mut runtime = crate::SimRuntime::live(&s);
+        let mut w = s.world_mut(&mut runtime);
+        if live {
+            // The unit also sees the wonder in its own outer ring, after
+            // placement on the northern border has triggered contact.
+            spawn_unit(&mut w, A, UnitKind::Scout, PlotId::new(92), None);
+            assert!(w.state().players().get(A).unwrap().visible.contains(132));
+        } else {
+            crate::visibility::survey_world(&mut w, A);
+        }
+        assert!(
+            w.state()
+                .players()
+                .get(A)
+                .unwrap()
+                .tech_boosts
+                .contains(TechKind::Astrology.index())
+        );
+        assert_eq!(w.state().effective_envoys(A, M), 1);
+        assert!(w.state().quest(A, M).is_none());
     }
-    // The survey hits the north border before the southern wonder. Meeting
-    // the minor assigns Astrology and reveals its capital ring. Completing
-    // the quest grants one envoy before the first-contact check, so the
-    // minor skips its free envoy. A deferred reveal would grant both.
-    w.set_natural_wonder(PlotId::new(132), c6_core::NaturalWonderKind::new(0));
-    crate::visibility::survey_world(&mut w, A);
-    assert!(
-        w.state()
-            .players()
-            .get(A)
-            .unwrap()
-            .tech_boosts
-            .contains(TechKind::Astrology.index())
-    );
-    assert_eq!(w.state().effective_envoys(A, M), 1);
-    assert!(w.state().quest(A, M).is_none());
 }
