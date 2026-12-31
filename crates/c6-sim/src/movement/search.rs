@@ -756,19 +756,18 @@ pub(super) fn run<const SINGLE: bool>(
     let prepared = if let Some(start) = prepared {
         start
     } else {
-        let Some(start) = Start::new(r, state, u, view) else {
+        let start = if policy.is_some_and(|p| p.knowledge == Knowledge::Observed && !p.exploring())
+        {
+            Start::restored(r, state, u, view, None)
+        } else {
+            Start::new(r, state, u, view)
+        };
+        let Some(start) = start else {
             return false;
         };
         current = start;
         &mut current
     };
-    if policy.is_some_and(|p| p.knowledge == Knowledge::Observed && !p.exploring()) {
-        let mut cursor = prepared.cursor;
-        cursor.has_moved = false;
-        cursor.movement = super::formation_allowance(r, state, u, u.embarked, view);
-        cursor.movement_start = cursor.movement;
-        *prepared = Start::restored(r, state, cursor, view);
-    }
     let start = prepared.cursor.plot;
     let (goal, bound, fields) = match target {
         Target::Candidate {

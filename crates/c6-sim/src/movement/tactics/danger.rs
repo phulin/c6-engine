@@ -36,10 +36,19 @@ impl SpatialQueries<'_> {
         // A projected activation already has its restored formation
         // balance. Re-reading the live escorts would reapply last turn's
         // expenses and attack lock.
-        let mut fresh = next.then(|| {
-            search::Start::restored(self.rules, self.state, *u, NavView::Observed(self.actor))
-        });
-        self.run::<true>(u, target, fresh.as_mut())
+        if !next {
+            return self.run::<true>(u, target, None);
+        }
+        let Some(mut fresh) = search::Start::restored(
+            self.rules,
+            self.state,
+            u,
+            NavView::Observed(self.actor),
+            Some(u.movement),
+        ) else {
+            return false;
+        };
+        self.run::<true>(u, target, Some(&mut fresh))
     }
 
     fn coverage(&mut self, next: bool, local: Option<&dyn Fn(&Unit) -> bool>) -> &[u16] {
@@ -129,9 +138,8 @@ impl SpatialQueries<'_> {
             let mut preview = *u;
             if next {
                 preview.has_moved = false;
-                preview.movement = crate::movement::formation_allowance(
-                    self.rules, self.state, u, u.embarked, view,
-                );
+                preview.movement =
+                    crate::movement::observed_max_movement(self.rules, self.state, u, actor);
                 preview.movement_start = preview.movement;
                 preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
             }

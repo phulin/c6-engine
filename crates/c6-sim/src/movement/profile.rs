@@ -614,6 +614,86 @@ pub(super) struct Edge {
 pub(super) use crate::state::world_mut::escorts::CAPACITY;
 pub(super) type Escorts = [Option<Member>; CAPACITY - 1];
 
+/// The same movement rows serve live placement, activation and path refills.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Allowance {
+    base: [Mp; 2],
+    bonus: [i32; MovementSite::COUNT],
+    clear: i32,
+}
+
+impl Allowance {
+    pub fn new(r: &CompiledRules, s: &GameState, u: &Unit) -> Self {
+        let def = r.unit(u.kind);
+        let base = Mp::from_whole(def.base_movement as u32);
+        let water = if def.domain == Domain::Land && !def.flags.fights_embarked {
+            Mp::from_whole(super::embarked_base(r, s, u))
+        } else {
+            base
+        };
+        Self {
+            base: [base, water],
+            bonus: modifiers::movement_bonuses(r, s, u),
+            clear: modifiers::unit_bonus(r, s, u, c6_rules::Channel::ClearTerrainStartMovement),
+        }
+    }
+
+    #[inline]
+    fn at(&self, site: usize, water: bool, clear: bool, extra: i32) -> Mp {
+        let start = if clear && !water { self.clear } else { 0 };
+        self.base[water as usize].add_signed_whole(self.bonus[site] + start + extra)
+    }
+
+    pub fn live(
+        &self,
+        rules: &CompiledRules,
+        state: &GameState,
+        u: &Unit,
+        plot: PlotId,
+        embarked: bool,
+        view: super::NavView,
+    ) -> Mp {
+        let known = view
+            .observer()
+            .and_then(|id| state.players().get(id))
+            .is_none_or(|p| p.discovered.contains(plot.index()));
+        let owner = if known {
+            state.board().owner(plot)
+        } else {
+            None
+        };
+        let site = MovementSite::new(
+            super::borders::territory_of(state, u.owner, owner),
+            owner.is_some_and(|id| state.is_at_war(u.owner, id)),
+            known && state.board().feature(plot).vegetation(),
+            owner == Some(u.owner),
+        );
+        let clear =
+            known && !embarked && self.clear > 0 && TileNav::live(rules, state, plot).clear_start();
+        let commander = crate::progression::great_people::military::commanded_from(
+            rules,
+            state,
+            u,
+            plot,
+            view.observer(),
+        ) || crate::progression::religion::guru::guided_in(
+            rules,
+            state,
+            u,
+            plot,
+            view.observer(),
+        );
+        self.at(
+            site as usize,
+            embarked,
+            clear,
+            state.congress().emergency_movement(u.owner, owner)
+                + i32::from(commander)
+                + i32::from(super::search::supplied(rules, state, u, plot, view)),
+        )
+    }
+}
+
 /// Resolve rule lookups once for every member of a formation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct UnitMoveProfile {
@@ -621,9 +701,7 @@ pub(super) struct UnitMoveProfile {
     pub escort: Escorts,
     pub formations: u8,
     pub zoc: bool,
-    // MovementSite rows, with separate land and embarked columns.
-    allowances: [[[Mp; 2]; MovementSite::COUNT]; CAPACITY],
-    clear_start: [i32; CAPACITY],
+    allowances: [Allowance; CAPACITY],
     path_base: [Mp; 2],
     exemptions: Exemptions,
 }
@@ -641,9 +719,8 @@ impl UnitMoveProfile {
         let lead = Member::resolve(r, s, u).ok()?;
         let mut formations = lead.stack;
         let mut zoc = !lead.ignores_zoc;
-        let mut clear_start = [0; CAPACITY];
         let mut path_base = [Mp::MAX; 2];
-        let mut allowances = [[[Mp::MAX; 2]; MovementSite::COUNT]; CAPACITY];
+        let mut allowances = [Allowance::default(); CAPACITY];
         let mut escort = [None; CAPACITY - 1];
 
         for (index, id) in std::iter::once(u.id)
@@ -657,33 +734,16 @@ impl UnitMoveProfile {
                 zoc &= !other.ignores_zoc;
                 escort[index - 1] = Some(other);
             }
-            let base = r.unit(member.kind).base_movement as u32;
-            clear_start[index] =
-                modifiers::unit_bonus(r, s, member, c6_rules::Channel::ClearTerrainStartMovement);
-            let bonuses = modifiers::movement_bonuses(r, s, member);
-            let water = if r.unit(member.kind).domain == Domain::Land
-                && !r.unit(member.kind).flags.fights_embarked
-            {
-                super::embarked_base(r, s, member)
-            } else {
-                base
-            };
-
-            // PathInitialize caches the minimum GetBaseMoves for each
-            // domain before activation bonuses or shared mobility.
+            let allowance = Allowance::new(r, s, member);
+            allowances[index] = allowance;
+            // A ship has no land budget when pricing a crossing into a city.
             let land = if r.unit(member.kind).domain == Domain::Sea {
-                0
+                Mp::ZERO
             } else {
-                base
+                allowance.base[0]
             };
-            path_base[0] = path_base[0].min(Mp::from_whole(land));
-            path_base[1] = path_base[1].min(Mp::from_whole(water));
-            for (i, bonus) in bonuses.into_iter().enumerate() {
-                for (j, whole) in [base, water].into_iter().enumerate() {
-                    let moves = Mp::from_whole(whole).add_signed_whole(bonus);
-                    allowances[index][i][j] = moves;
-                }
-            }
+            path_base[0] = path_base[0].min(land);
+            path_base[1] = path_base[1].min(allowance.base[1]);
         }
         Some(Self {
             lead,
@@ -691,7 +751,6 @@ impl UnitMoveProfile {
             formations,
             zoc,
             allowances,
-            clear_start,
             path_base,
             exemptions: Exemptions::for_group(
                 std::iter::once(lead).chain(escort.iter().flatten().copied()),
@@ -723,7 +782,6 @@ impl UnitMoveProfile {
             land.zoc &= !m.ignores_zoc;
             indices[n] = i;
             land.allowances[n] = self.allowances[i];
-            land.clear_start[n] = self.clear_start[i];
 
             n += 1;
         }
@@ -735,25 +793,50 @@ impl UnitMoveProfile {
         Some((land, indices))
     }
 
-    #[inline]
-    fn member_allowance(&self, i: usize, territory: usize, water: bool, clear: bool) -> Mp {
-        let base = self.allowances[i][territory][water as usize];
-        if clear && !water {
-            base.add_signed_whole(self.clear_start[i])
-        } else {
-            base
+    /// An activation starts on the actual surface. On landing only the
+    /// remaining land members contribute to the formation budget.
+    pub fn initial(
+        &self,
+        r: &CompiledRules,
+        s: &GameState,
+        u: &Unit,
+        view: super::NavView,
+        water: bool,
+        parked: bool,
+    ) -> Mp {
+        if u.escort.is_none() {
+            return self.allowances[0].live(r, s, u, u.plot, water, view);
         }
+        let mut budget = super::escorts::Budget::new();
+        let ids = std::iter::once(u.id)
+            .chain(super::escorts::members(r, s, u, view).filter(|&id| id != u.id));
+        for ((member, id), allowance) in self.moving_members().zip(ids).zip(&self.allowances) {
+            if !parked || member.domain != Domain::Sea {
+                let m = s.units().get(id).unwrap();
+                let moves = allowance.live(
+                    r,
+                    s,
+                    m,
+                    u.plot,
+                    water && member.domain == Domain::Land,
+                    view,
+                );
+                budget.add(moves, member.shares);
+            }
+        }
+        budget.get()
     }
+
+    #[inline]
     pub fn lead_allowance(&self, territory: usize, water: bool, clear: bool) -> Mp {
-        self.member_allowance(0, territory, water, clear)
+        self.allowances[0].at(territory, water, clear, 0)
     }
     pub fn allowance(&self, territory: usize, water: bool) -> Mp {
         self.commanded(territory, water, false, [0; CAPACITY])
     }
     pub fn commanded(&self, territory: usize, water: bool, clear: bool, led: [u8; CAPACITY]) -> Mp {
         let mp = |index: usize| {
-            self.member_allowance(index, territory, water, clear)
-                .add_signed_whole(i32::from(led[index]))
+            self.allowances[index].at(territory, water, clear, i32::from(led[index]))
         };
         let a = mp(0);
         if self.escort[0].is_none() {
@@ -823,10 +906,12 @@ impl UnitMoveProfile {
     /// has none for the approach to a city from the sea.
     pub fn never_stalls(&self) -> bool {
         self.path_base.iter().all(|mp| !mp.is_zero())
-            && self.allowances[0]
-                .iter()
-                .flatten()
-                .all(|mp| !mp.is_zero() && !mp.add_signed_whole(self.clear_start[0]).is_zero())
+            && self.allowances[0].base.iter().all(|&base| {
+                self.allowances[0].bonus.iter().all(|&bonus| {
+                    let mp = base.add_signed_whole(bonus);
+                    !mp.is_zero() && !mp.add_signed_whole(self.allowances[0].clear).is_zero()
+                })
+            })
     }
 
     pub fn path_base(&self, water: bool) -> Mp {

@@ -17,28 +17,58 @@ pub(super) struct Refill {
 }
 
 impl Start {
+    /// A forecast can supply a capped personal balance. Restore the
+    /// formation from its profile without reapplying live movement locks.
     pub(in crate::movement) fn restored(
         r: &CompiledRules,
         state: &GameState,
-        mut cursor: Unit,
+        u: &Unit,
         view: NavView,
-    ) -> Self {
+        personal: Option<Mp>,
+    ) -> Option<Self> {
+        let mut cursor = *u;
         cursor.moved_into_zoc = false;
-        if cursor.escort.is_some() {
-            cursor.movement =
-                crate::movement::formation_allowance(r, state, &cursor, cursor.embarked, view);
-            cursor.movement_start = cursor.movement;
+        cursor.has_moved = false;
+        if personal.is_none() {
+            if !crate::movement::orders::accepts_move_to(r, u) {
+                return None;
+            }
+            cursor.plot = state.formation_plot(u);
         }
-        let land_remaining =
-            crate::movement::escorts::landing_in(r, state, &cursor, view).map(|land| {
-                crate::movement::formation_moves(r, state, &land, land.embarked, true, view)
-            });
-        Self {
+        let mut start = Self {
             cursor,
-            land_remaining,
+            land_remaining: None,
             landing_start: true,
             refill: None,
-        }
+        };
+        let profile = &start.resolve(r, state, u, view)?.profile;
+        let moves = if u.escort.is_some() {
+            let water = if profile.naval_lead() {
+                !TileNav::live(r, state, cursor.plot).land()
+            } else {
+                u.embarked
+            };
+            profile.initial(r, state, &cursor, view, water, false)
+        } else {
+            personal.unwrap_or_else(|| profile.initial(r, state, u, view, u.embarked, false))
+        };
+        start.land_remaining =
+            crate::movement::escorts::landing_in(r, state, &cursor, view).map(|land| {
+                profile.initial(
+                    r,
+                    state,
+                    &Unit {
+                        plot: land.plot,
+                        ..cursor
+                    },
+                    view,
+                    land.embarked,
+                    true,
+                )
+            });
+        start.cursor.movement = moves;
+        start.cursor.movement_start = moves;
+        Some(start)
     }
 
     pub(in crate::movement) fn new(

@@ -362,14 +362,21 @@ impl Cursor {
         let advance = |u: &mut Unit, embarked: bool| {
             if u.embarked != embarked {
                 u.plot = step.to;
-                u.movement = u.movement.min(super::formation_moves(
-                    r,
-                    s,
-                    u,
-                    embarked,
-                    self.mooring.is_some(),
-                    super::NavView::Actual,
-                ));
+                let cap = if u.escort.is_none() {
+                    super::allowance(r, s, u, u.plot, embarked)
+                } else {
+                    super::profile::UnitMoveProfile::new(r, s, u)
+                        .unwrap()
+                        .initial(
+                            r,
+                            s,
+                            u,
+                            super::NavView::Actual,
+                            embarked,
+                            self.mooring.is_some(),
+                        )
+                };
+                u.movement = u.movement.min(cap);
             }
             u.movement = u.movement - step.cost;
             u.plot = step.to;

@@ -128,63 +128,24 @@ pub fn observed_max_movement(
     u: &crate::state::Unit,
     observer: PlayerId,
 ) -> MovementPoints {
-    formation_allowance(rules, state, u, u.embarked, NavView::Observed(observer))
-}
-
-fn formation_allowance(
-    rules: &CompiledRules,
-    state: &GameState,
-    u: &crate::state::Unit,
-    embarked: bool,
-    view: NavView,
-) -> MovementPoints {
-    let water = if naval_lead(rules, u) {
+    let view = NavView::Observed(observer);
+    if u.escort.is_none() {
+        return allowance_in(rules, state, u, u.plot, u.embarked, view);
+    }
+    let water = if rules.unit(u.kind).domain == Domain::Sea {
         !profile::TileNav::live(rules, state, u.plot).land()
     } else {
-        embarked
+        u.embarked
     };
-    formation_moves(rules, state, u, water, false, view)
+    profile::UnitMoveProfile::in_view(rules, state, u, view)
+        .map_or(MovementPoints::ZERO, |profile| {
+            profile.initial(rules, state, u, view, water, false)
+        })
 }
 
-fn naval_lead(r: &CompiledRules, u: &crate::state::Unit) -> bool {
-    u.escort.is_some() && r.unit(u.kind).domain == Domain::Sea
-}
 fn shares_mobility(r: &CompiledRules, s: &GameState, u: &crate::state::Unit) -> bool {
     modifiers::has_ability(r, s, u, c6_rules::RuleFlag::EscortMobility)
 }
-/// Apply the same surface to each member. A ship remains a naval unit
-/// while its land partner embarks or disembarks at the shore.
-fn formation_moves(
-    r: &CompiledRules,
-    s: &GameState,
-    u: &crate::state::Unit,
-    water: bool,
-    parked: bool,
-    view: NavView,
-) -> MovementPoints {
-    let moves = |v: &crate::state::Unit| {
-        allowance_in(
-            r,
-            s,
-            v,
-            u.plot,
-            water && r.unit(v.kind).domain == Domain::Land,
-            view,
-        )
-    };
-    if u.escort.is_none() {
-        return moves(u);
-    }
-    let mut budget = escorts::Budget::new();
-    for id in escorts::members(r, s, u, view)
-        .filter(|id| !parked || r.unit(s.units().get(*id).unwrap().kind).domain != Domain::Sea)
-    {
-        let v = s.units().get(id).unwrap();
-        budget.add(moves(v), shares_mobility(r, s, v));
-    }
-    budget.get()
-}
-
 fn embarked_base(r: &CompiledRules, s: &GameState, u: &crate::state::Unit) -> u32 {
     let owner = u.owner;
     let bonus =
@@ -221,56 +182,7 @@ pub(crate) fn allowance_in(
     embarked: bool,
     view: NavView,
 ) -> MovementPoints {
-    let def = rules.unit(u.kind);
-    let base = if embarked && !def.flags.fights_embarked {
-        embarked_base(rules, state, u)
-    } else {
-        def.base_movement as u32
-    };
-    let mut ctx = Evaluation::for_unit(rules, state, u, plot);
-    let (owner, feature) = view
-        .observer()
-        .and_then(|id| state.players().get(id))
-        .filter(|p| !p.discovered.contains(plot.index()))
-        .map_or_else(
-            || (state.board().owner(plot), state.board().feature(plot)),
-            |_| (None, c6_rules::Feature::None),
-        );
-    ctx.movement = Some(modifiers::MovementSite::new(
-        borders::territory_of(state, u.owner, owner),
-        owner.is_some_and(|id| state.is_at_war(u.owner, id)),
-        feature.vegetation(),
-        owner == Some(u.owner),
-    ));
-    let clear = modifiers::unit_bonus(rules, state, u, Channel::ClearTerrainStartMovement);
-    let clear_bonus = if !embarked && clear > 0 {
-        let tile = view
-            .observer()
-            .and_then(|id| state.players().get(id))
-            .map_or_else(
-                || profile::TileNav::live(rules, state, plot),
-                |viewer| navigation::observed_tile(rules, state, viewer, plot),
-            );
-        clear * i32::from(tile.clear_start())
-    } else {
-        0
-    };
-    let bonus = ctx.sum_i32(TargetKind::Unit, Channel::MovementAllowance);
-    let commander =
-        crate::progression::great_people::military::commanded_from(
-            rules,
-            state,
-            u,
-            plot,
-            view.observer(),
-        ) || crate::progression::religion::guru::guided_in(rules, state, u, plot, view.observer());
-    MovementPoints::from_whole(base).add_signed_whole(
-        bonus
-            + clear_bonus
-            + state.congress().emergency_movement(u.owner, owner)
-            + i32::from(commander)
-            + i32::from(search::supplied(rules, state, u, plot, view)),
-    )
+    profile::Allowance::new(rules, state, u).live(rules, state, u, plot, embarked, view)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
