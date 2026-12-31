@@ -241,7 +241,7 @@ def rivers(data):
     return result
 
 
-def cities(data, *, capitals=False):
+def cities(data, *, capitals=False, offsets=None):
     # City v51. Cross-check with the independent city-center district list.
     centers = {(x, y) for ident, x, y in city_centers(data) if ident >= 65536}
     result = []
@@ -259,6 +259,8 @@ def cities(data, *, capitals=False):
             and data[m.start() + 40 : m.start() + 42]
             in (b"\0\0", b"\0\1", b"\1\0", b"\1\1")
         ):
+            if offsets is not None:
+                offsets.append((m.start(), owner, city))
             result.append([x, y, owner, population, city])
             if capitals:
                 current, original = data[m.start() + 40 : m.start() + 42]

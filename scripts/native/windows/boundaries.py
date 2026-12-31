@@ -11,7 +11,7 @@ from pathlib import Path
 
 from audit import RULES, digest
 from capture import RE
-from context import policy_tables
+from context import era_table, policy_tables
 from game import cities, label_catalog, random_state, territories
 from roster import read_roster, read_tiles
 from saves import read_save
@@ -96,6 +96,40 @@ def governments(data, names):
             raise ValueError(f"invalid government {current}")
         result.append([current, [(kind, names[key.to_bytes(4, "little")])
                                  for key, kind in slots]])
+    return result
+
+
+def ages(data, names):
+    start = era_table(data)
+    era = names[data[start+4:start+8]]
+    flags = list(zip(data[start+22:start+28], data[start+90:start+96]))
+    if not era.startswith("ERA_") or any(g + d > 1 for g, d in flags):
+        raise ValueError("invalid world era or player age")
+    return [era, struct.unpack_from("<I", data, start + 8)[0], [gold - dark for gold, dark in flags]]
+
+
+def buildings(data, names, cities_at):
+    # CityBuildings writes 109 entries each for completed sites, damage,
+    # construction eras and repairs. The separate production arrays include
+    # incomplete wonder districts and cannot identify finished buildings.
+    first = next(k for k, v in names.items() if v == "BUILDING_MONUMENT")
+    tag = struct.pack("<I", 109) + first
+    tables = [m.start() for m in re.finditer(re.escape(tag), data)
+              if all(data.startswith(tag, m.start() + i) for i in (658, 1207, 1865))]
+    ends = ([pos for pos, _, _ in cities_at] + [len(data)])[1:]
+    result = []
+    for (start, owner, city), p, stop in zip(cities_at, tables, ends, strict=True):
+        if not start < p < stop:
+            raise ValueError("building inventory outside city record")
+        for i in range(109):
+            h, plot = struct.unpack_from("<4sh", data, p + 4 + 6*i)
+            if plot == -1:
+                continue
+            b, damaged = struct.unpack_from("<4sB", data, p + 662 + 5*i)
+            e, era = struct.unpack_from("<4sh", data, p + 1211 + 6*i)
+            if b != h or e != h or not 0 <= plot < 3404 or damaged > 1 or not 0 <= era <= 8:
+                raise ValueError(f"invalid building at {plot}, era {era}, damage {damaged}")
+            result.append([owner, city, names[h], plot, bool(damaged), era])
     return result
 
 
@@ -236,6 +270,8 @@ def decode(data, header, frame, names, unit_types):
             if tile[field] is None:
                 unknown.append(f"plot/{plot}/{field}")
         layers.append([tile[k] for k in fields])
+    offsets = []
+    roster = cities(data, capitals=True, offsets=offsets)
     return {
         "kind": "frame",
         "turn": frame["turn"],
@@ -245,7 +281,9 @@ def decode(data, header, frame, names, unit_types):
         "terminal": frame["terminal"],
         "random": random_state(data, header["seed"]),
         "units": units,
-        "cities": cities(data, capitals=True),
+        "cities": roster,
+        "buildings": buildings(data, names, offsets),
+        "ages": ages(data, names),
         "land": land,
         "roads": roads,
         "sight": visibility(data, players),

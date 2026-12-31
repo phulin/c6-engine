@@ -3,7 +3,7 @@ use c6_core::{
     CityId, DistrictId, EntityId, MovementPoints, PlayerId, PlotId, ResourceKind, RouteTier,
     StockRng, UnitId,
 };
-use c6_rules::Feature;
+use c6_rules::{Age, Era, Feature};
 use c6_sim::{
     SimRuntime, WorldMut,
     state::{City, District, GameState, income::TICK},
@@ -22,6 +22,8 @@ pub struct Frame {
     pub(super) random: [u32; 2],
     pub(super) units: Vec<Sample>,
     pub(super) cities: Vec<(u32, u32, u32, u16, u32, u32, bool, bool)>,
+    ages: (String, u32, [i8; 6]),
+    buildings: Vec<(u32, u32, String, u32, bool, usize)>,
     pub(super) governors: [super::governors::Roster; 6],
     pub(super) governments: [super::government::Cabinet; 6],
     contacts: Vec<(u32, u32, bool, bool)>,
@@ -68,10 +70,10 @@ pub(super) struct Sample {
 // a dependent command. An absent account is distinct from a zero balance.
 pub const UNRESOLVED: &[&str] = &[
     "phase, controller cursor and pending choices",
-    "player survival, era, economy, restored policy effects, governor title sources, religion, research grants, treaties and open borders",
+    "player survival, personal era, heroic status, economy, restored policy effects, governor title sources, religion, research grants, treaties and open borders",
     "historical plot memory, shared sight sources, espionage and gossip",
-    "city production, buildings, loyalty, workers, damage and founding history",
-    "district health, costs, progress, wonder completion and trade routes",
+    "city production, loyalty, workers, damage and founding history",
+    "district health, costs, progress and trade routes",
     "unit orders, promotions, escorts, non-builder charges, fuel, experience, religion and movement modifiers",
     "climate, tribal history, great people, congress and victory",
 ];
@@ -99,6 +101,11 @@ pub(super) fn coordinate(x: u32, y: u32) -> Result<PlotId, String> {
 pub(super) fn key(s: &str) -> &str {
     match s.split_once('_').map_or(s, |(_, k)| k) {
         "THEATER" => "theater_square",
+        "WALLS" => "ancient_walls",
+        "CASTLE" => "medieval_walls",
+        "STAR_FORT" => "renaissance_walls",
+        "FOSSIL_FUEL_POWER_PLANT" => "oil_power_plant",
+        "POWER_PLANT" => "nuclear_power_plant",
         "THE_WHEEL" => "wheel",
         "GAMES_RECREATION" => "games_and_recreation",
         "DRAMA_POETRY" => "drama_and_poetry",
@@ -152,7 +159,36 @@ impl Template {
         let mut unknown: BTreeSet<_> = f.unknown.iter().cloned().collect();
         let mut ctx = SimRuntime::setup();
         let mut w = state.world_mut(&mut ctx);
+        let eras = [
+            Era::Ancient,
+            Era::Classical,
+            Era::Medieval,
+            Era::Renaissance,
+            Era::Industrial,
+            Era::Modern,
+            Era::Atomic,
+            Era::Information,
+            Era::Future,
+        ];
+        let (era, start, ages) = &f.ages;
+        let era = eras
+            .iter()
+            .find(|e| format!("{e:?}").eq_ignore_ascii_case(key(era)))
+            .ok_or("unknown world era")?;
+        w.set_turn(*start);
+        w.set_world_era(*era);
         w.set_turn(f.turn);
+        for (owner, age) in ages.iter().enumerate() {
+            w.set_age(
+                seat(owner as u32),
+                match age {
+                    -1 => Age::Dark,
+                    0 => Age::Normal,
+                    1 => Age::Golden,
+                    _ => return Err("invalid age".into()),
+                },
+            );
+        }
         for &(a, b, met, war) in &f.contacts {
             if !self.owners.contains(&a) || !self.owners.contains(&b) || a >= b {
                 return Err("invalid diplomatic pair".into());
@@ -410,6 +446,39 @@ impl Template {
                 outer_hp: 0,
                 outer_max_hp: 0,
             });
+        }
+        for &(raw, local, ref name, site, damaged, era) in &f.buildings {
+            let city = *cities
+                .get(&(seat(raw), local))
+                .ok_or("building without city")?;
+            let plot = coordinate(site % 74, site / 74)?;
+            if let Some(def) = r
+                .buildings
+                .iter()
+                .find(|d| d.key.eq_ignore_ascii_case(key(name)))
+            {
+                w.add_city_building(city, def.kind);
+                w.add_city_building_plot(city, def.kind, plot);
+                w.set_city_building_era(
+                    city,
+                    def.kind,
+                    Some(*eras.get(era).ok_or("invalid building era")?),
+                );
+                if damaged {
+                    w.set_city_building_pillaged(city, def.kind, true);
+                }
+            } else if let Some(def) = r
+                .wonders
+                .iter()
+                .find(|d| d.key.eq_ignore_ascii_case(key(name)))
+            {
+                w.complete_wonder(def.kind, city, plot);
+                if damaged {
+                    w.set_wonder_pillaged(plot, true);
+                }
+            } else {
+                unknown.insert(name.clone());
+            }
         }
         for sample in &f.units {
             if sample.activity.is_empty() {

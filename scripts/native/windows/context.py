@@ -47,7 +47,7 @@ def policy_slots(data, policies, players):
     ]
 
 
-def golden_dedications(data, types):
+def era_table(data):
     # Eras v30 stores two age flag arrays then one PlayerChoices per seat.
     starts = [
         m.start()
@@ -58,7 +58,11 @@ def golden_dedications(data, types):
     ]
     if len(starts) != 1:
         raise ValueError(f"unexpected Eras v30 count {len(starts)}")
-    start = starts[0]
+    return starts[0]
+
+
+def golden_dedications(data, types):
+    start = era_table(data)
     golden = data[start + 22 : start + 28]
     offset = start + 158
 
