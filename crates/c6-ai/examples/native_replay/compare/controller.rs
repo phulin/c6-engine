@@ -80,6 +80,7 @@ impl Recorded {
                 Some("phase") if row["name"] == "controller" && row["owner"] == 63 => (),
                 Some("effect" | "grant" | "selection" | "unlock" | "work_created") => (),
                 Some("draw") if row["source"] == "gameplay" => (),
+                Some("clear") if row["phase"] == "opening" => (),
                 // A capture or suzerainty change may trigger diplomacy
                 // before the enclosing command asks for its next choice.
                 Some("action")

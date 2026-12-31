@@ -40,8 +40,12 @@ struct Run {
 }
 
 impl Run {
-    // A newly founded city can receive a clear before its first build.
+    // A captured city keeps its simulator ID, but its native handle
+    // belongs to the new owner. Retire the old binding before matching.
     fn city(&mut self, actor: PlayerId, local: u32) -> Result<CityId> {
+        let cities = self.sim.state().cities();
+        self.cities
+            .retain(|&(owner, _), id| cities.get(*id).is_some_and(|city| city.owner == owner));
         if let Some(&id) = self.cities.get(&(actor, local)) {
             return Ok(id);
         }
@@ -157,13 +161,16 @@ impl Run {
         if !self.delayed_moves.is_empty() {
             return Err("uncleared move on a delayed casualty".into());
         }
-        // The native AI can leave production empty after clearing a queue.
+        // The AI can leave production empty and can leave a slot vacant
+        // after a dark-age card expires (Windows 52, Theology, turn 121).
         let pending = self.sim.obligations(actor);
         let end = if !pending.is_empty()
-            && pending
-                .iter()
-                .all(|o| matches!(o, c6_sim::Obligation::ChooseProduction(_)))
-        {
+            && pending.iter().all(|o| {
+                matches!(
+                    o,
+                    c6_sim::Obligation::ChooseProduction(_) | c6_sim::Obligation::ChoosePolicies
+                )
+            }) {
             Command::ForceEndTurn
         } else {
             Command::EndTurn
@@ -197,10 +204,19 @@ impl Run {
         let mut off_map = 0;
         for u in units {
             // Dead and expended units can remain in a save until roster cleanup.
-            // Noncombat removals must be bound and absent in the simulation.
+            // A levy can return and be removed during the same city capture.
+            // A defeated owner has no live roster to bind it against.
             if u["x"] == -9999 && u["y"] == -9999 && u["unit_key"] != "UNIT_SPY" {
                 let handle = (seat(number(u, "owner")?), number(u, "id")?);
-                if u["damage"] != 100 && !self.units.contains_key(&handle) {
+                if u["damage"] != 100
+                    && !self.units.contains_key(&handle)
+                    && !self
+                        .sim
+                        .state()
+                        .players()
+                        .get(handle.0)
+                        .is_some_and(|p| !p.alive)
+                {
                     return Err(format!("unbound departing unit {handle:?}").into());
                 }
                 if self
@@ -739,6 +755,14 @@ impl Run {
             }
             return Ok(());
         }
+        if a["name"] == "make_peace" && a["parent_action"].is_number() {
+            let actor = seat(number(a, "owner")?);
+            let target = seat(number(a, "choice")?);
+            if self.sim.state().is_at_war(actor, target) {
+                return Err(format!("expected peace between {actor:?} and {target:?}").into());
+            }
+            return Ok(());
+        }
         // An AI claim is paid automatically when its points cross the
         // threshold during activation. Validate the resulting recruitment.
         if a["kind"] == "effect" || a["name"] == "recruit_person" {
@@ -917,13 +941,6 @@ impl Run {
         let s = self.sim.state();
         let name = a["name"].as_str().ok_or("no name")?;
         let player = s.players().get(actor).ok_or("missing player")?;
-        if name == "make_peace" && a["parent_action"].is_number() {
-            let target = seat(number(a, "choice")?);
-            if s.is_at_war(actor, target) {
-                return Err(format!("expected peace between {actor:?} and {target:?}").into());
-            }
-            return Ok(());
-        }
         // These are nested consequences of a declaration or envoy change.
         // The initiating order must already have brought the ally into war.
         if name == "declare_war" {
