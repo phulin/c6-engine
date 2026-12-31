@@ -322,6 +322,30 @@ fn incident_uses_recycled_first_enemy_city_slot_and_does_not_retarget_after_tran
 }
 
 #[test]
+fn cityless_aggressor_does_not_block_a_later_retaliation() {
+    let (sim, home) = scenario(&[Major, Major, FreeCities], |w| {
+        let home = independent(w, 14);
+        spawn(w, A, UnitKind::Warrior, 13);
+        found(w, B, 22);
+        w.record_aggressor(plot(14), A);
+        w.record_aggressor(plot(14), B);
+        home
+    });
+    let city = sim.state().cities().get(home).unwrap();
+    let raid = city
+        .identity
+        .independent
+        .as_ref()
+        .unwrap()
+        .retaliation
+        .as_ref()
+        .unwrap();
+    assert_eq!(raid.attacker, B);
+    assert_eq!(raid.plot, plot(22));
+    assert!(!raid.cancelled);
+}
+
+#[test]
 fn ten_unstaffed_incidents_fill_capacity_and_an_eleventh_can_retry_after_release() {
     let (sim, (homes, enemy)) = scenario(&[Major, Major, FreeCities], |w| {
         w.set_active_player(C);

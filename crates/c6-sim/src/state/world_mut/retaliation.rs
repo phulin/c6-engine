@@ -69,6 +69,20 @@ impl WorldMut<'_> {
         {
             return;
         }
+        // Free Cities Raid has EnemyType WAR. Without a target plot,
+        // StartMilitaryOperation cannot match the presumed enemy to a
+        // war evaluator, even when allowInvalidStart is set.
+        let Some(city) = self
+            .state
+            .players
+            .get(attacker)
+            .filter(|p| p.alive && self.state.is_at_war(origin.owner, attacker))
+            .and_then(|p| p.cities_in_slot_order().next())
+            .and_then(|id| self.state.cities.get(id))
+        else {
+            return;
+        };
+        let (city, plot) = (city.id, city.plot);
         // StartMilitaryOperation checks the FreeCitiesOperationLimits
         // CITY_ASSAULT capacity at the incident, before recruiting anyone.
         // A rejected trigger leaves this city's latch open.
@@ -91,15 +105,6 @@ impl WorldMut<'_> {
         }) {
             return;
         }
-        // Even a tree that immediately fails to find a hostile city consumes this incident.
-        let city = self
-            .state
-            .players
-            .get(attacker)
-            .and_then(|p| p.cities_in_slot_order().next())
-            .unwrap_or(CityId::NONE);
-        let plot = self.state.cities.get(city).map_or(PlotId::NONE, |c| c.plot);
-        let cancelled = city.is_none() || origin.owner == attacker;
         self.state.placements.independent_sequence += 1;
         let sequence = self.state.placements.independent_sequence;
         self.set_city_independent_retaliation(
@@ -109,7 +114,7 @@ impl WorldMut<'_> {
                 attacker,
                 city,
                 plot,
-                cancelled,
+                cancelled: false,
                 waiting: None,
                 members: None,
             }),
