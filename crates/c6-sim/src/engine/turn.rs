@@ -155,7 +155,7 @@ impl Simulator {
         if self.state.phase() == Phase::Finished {
             return;
         }
-        self.survey_armies(actor, false);
+        crate::espionage::survey(&mut self.world_mut(), actor, false);
         diplomacy::intelligence::deactivate(&mut self.world_mut(), actor);
         self.finish_city_decisions(actor);
         let mut w = self.world_mut();
@@ -432,7 +432,7 @@ impl Simulator {
         lifecycle::ownership::queue_accession(&mut self.world_mut(), actor);
         self.finish_action();
         crate::combat::history::survey(&mut self.world_mut(), actor);
-        self.survey_armies(actor, true);
+        crate::espionage::survey(&mut self.world_mut(), actor, true);
     }
 }
 

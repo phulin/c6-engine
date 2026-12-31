@@ -80,6 +80,8 @@ pub struct CombatContact {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 /// Army intelligence. Upgrades leave prior observations unchanged.
 pub struct ArmyReport {
+    pub damage: i16,
+    pub formation: c6_rules::MilitaryFormation,
     pub unit: c6_core::UnitId,
     pub owner: PlayerId,
     pub kind: c6_core::UnitKind,

@@ -97,24 +97,20 @@ impl WorldMut<'_> {
             let Some(u) = self.state.units.get(unit) else {
                 continue;
             };
-            let key = (unit, u.owner, u.kind);
-            match reports.binary_search_by_key(&key, |r| (r.unit, r.owner, r.kind)) {
-                Ok(i) => {
-                    reports[i].plot = u.plot;
-                    reports[i].age = 0;
-                }
-                Err(i) => {
-                    reports.insert(
-                        i,
-                        crate::state::espionage::ArmyReport {
-                            unit,
-                            owner: u.owner,
-                            kind: u.kind,
-                            plot: u.plot,
-                            age: 0,
-                        },
-                    );
-                }
+            let report = crate::state::espionage::ArmyReport {
+                unit,
+                owner: u.owner,
+                kind: u.kind,
+                plot: u.plot,
+                age: 0,
+                damage: crate::state::Unit::MAX_HP - u.hp.max(0),
+                formation: u.formation,
+            };
+            match reports
+                .binary_search_by_key(&(unit, u.owner, u.kind), |r| (r.unit, r.owner, r.kind))
+            {
+                Ok(i) => reports[i] = report,
+                Err(i) => reports.insert(i, report),
             }
         }
     }

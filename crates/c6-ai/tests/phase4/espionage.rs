@@ -678,21 +678,32 @@ mod districts;
 
 #[test]
 fn army_reports_refresh_visible_units_and_expire_on_the_twenty_second_activation() {
-    let (mut sim, (known, hidden)) = scenario(
+    let (mut sim, (known, hidden, builder, own)) = scenario(
         &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
         |w| {
             found(w, A, 2);
             found(w, B, 10);
             found(w, C, 20);
+            let warrior = spawn(w, C, UnitKind::Warrior, 12);
+            w.set_unit_hp(warrior, 71);
+            w.set_unit_formation(warrior, c6_rules::MilitaryFormation::Corps);
             (
-                spawn(w, C, UnitKind::Warrior, 12),
+                warrior,
                 spawn(w, C, UnitKind::Archer, 19),
+                spawn(w, C, UnitKind::Builder, 12),
+                spawn(w, B, UnitKind::Warrior, 10),
             )
         },
     );
     sim.execute(A, Command::EndTurn).unwrap();
     let reports = sim.state().players().get(B).unwrap().espionage.armies();
-    assert!(reports.iter().any(|r| r.unit == known && r.age == 0));
+    let seen = reports.iter().find(|r| r.unit == known).unwrap();
+    assert_eq!(
+        (seen.age, seen.damage, seen.formation),
+        (0, 29, c6_rules::MilitaryFormation::Corps)
+    );
+    assert!(reports.iter().any(|r| r.unit == builder));
+    assert!(reports.iter().any(|r| r.unit == own));
     assert!(!reports.iter().any(|r| r.unit == hidden));
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
