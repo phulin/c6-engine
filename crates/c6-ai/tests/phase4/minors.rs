@@ -253,22 +253,44 @@ fn ranged_fire_precedes_melee_even_if_the_warrior_spawned_first() {
 }
 
 #[test]
-fn guard_survives_instead_of_taking_a_lethal_exchange() {
-    let (sim, guard) = scenario(BARBS, |w| {
-        found(w, A, 2);
-        found(w, B, 21);
-        w.place_camp(plot(10), 1);
-        spawn(w, A, UnitKind::Warrior, 9);
-        w.set_active_player(C);
-        let guard = spawn(w, C, UnitKind::Warrior, 10);
-        w.set_unit_hp(guard, 5);
-        guard
-    });
-    let cmd = npc_order(&sim, &mut c6_ai::NpcDriver::new());
-    assert_eq!(
-        cmd,
-        Command::Movement(MovementOrder::FortifyUnit { unit: guard })
-    );
+fn only_the_designated_guard_holds_a_camp_during_a_lethal_exchange() {
+    use c6_rules::barbarians::{TribeKind, TribeName};
+    for designated in [true, false] {
+        let (sim, unit) = scenario(BARBS, |w| {
+            found(w, A, 2);
+            found(w, B, 21);
+            w.place_camp(plot(10), 1);
+            let tribe = w
+                .start_tribe(
+                    plot(10),
+                    TribeName {
+                        kind: TribeKind::Melee,
+                        number: 1,
+                    },
+                )
+                .unwrap();
+            spawn(w, A, UnitKind::Warrior, 9);
+            w.set_active_player(C);
+            let unit = spawn(w, C, UnitKind::Warrior, 10);
+            w.set_unit_tribe(unit, Some(tribe));
+            if designated {
+                w.set_tribe_defender(tribe, unit);
+            }
+            w.set_unit_hp(unit, 5);
+            unit
+        });
+        let cmd = npc_order(&sim, &mut c6_ai::NpcDriver::new());
+        if designated {
+            assert_eq!(cmd, Command::Movement(MovementOrder::FortifyUnit { unit }));
+        } else {
+            // PlotMovesToSafety has no exception for an unprocessed
+            // barbarian just because it happens to occupy a camp.
+            assert!(
+                matches!(cmd, Command::Movement(MovementOrder::MoveVia {unit:id,destination,..} | MovementOrder::MoveTo {unit:id,destination} | MovementOrder::MoveUnit {unit:id, to:destination}) if id==unit && destination!=plot(10)),
+                "{cmd:?}"
+            );
+        }
+    }
 }
 
 fn attach_expedition(

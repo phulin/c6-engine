@@ -128,15 +128,13 @@ impl NpcAiState {
         v.cities_in_slot_order()
             .filter_map(|(_, home)| {
                 let raid = home.identity.independent.as_ref()?.retaliation.as_ref()?;
-                let (_, owner, ..) = v
-                    .retaliation_defenses()
-                    .find(|&(city, _, plot, ..)| city == raid.city && plot == raid.plot)?;
+                let (city, owner) = v.retaliation_target(home.id)?;
                 let owner = self.seats.get(owner.index())?;
                 owner
                     .reviews
                     .cities
                     .iter()
-                    .any(|r| r.id == raid.city && r.plot == raid.plot && r.priority().is_some())
+                    .any(|r| r.id == city && r.priority().is_some())
                     .then_some(raid.sequence)
             })
             .collect()

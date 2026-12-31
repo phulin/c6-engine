@@ -109,6 +109,24 @@ impl<'a> PlayerView<'a> {
             .map(|v| v.1)
     }
 
+    /// IsCityThreatenedNode looks up the city owning the operation's
+    /// objective, including when a third party has captured it.
+    pub fn retaliation_target(&self, home: CityId) -> Option<(CityId, PlayerId)> {
+        if self.player.kind != PlayerKind::FreeCities {
+            return None;
+        }
+        let raid = self
+            .own_city(home)?
+            .identity
+            .independent
+            .as_ref()?
+            .retaliation
+            .as_ref()?;
+        let state = self.sim.state();
+        let id = state.board().city_owner(raid.plot)?;
+        Some((id, state.cities().get(id)?.owner))
+    }
+
     /// NPC operations resolve the owner of each revealed defensive district
     /// independently of the city center's visibility.
     pub fn retaliation_defenses(
