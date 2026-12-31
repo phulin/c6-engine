@@ -75,7 +75,7 @@ pub(crate) fn prepare(
         let PolicyPlacement { policy, position } = entry;
         let def = r.policies.get(policy.index()).ok_or("unknown policy")?;
         if !eligible(s, p, def) {
-            return Err("policy is unavailable or obsolete");
+            return Err("policy is unavailable");
         }
         if position.slot == Slot::GreatPerson
             || position.index >= limits[position.slot as usize]
@@ -91,23 +91,22 @@ pub(crate) fn prepare(
             let mut next = previous;
             let mut removed = Vec::new();
             for position in clear {
-                let index = next
-                    .iter()
-                    .position(|a| a.position == *position)
-                    .ok_or("slot is not occupied")?;
-                removed.push(next.remove(index).policy);
+                if let Some(index) = next.iter().position(|a| a.position == *position) {
+                    removed.push(next.remove(index).policy);
+                }
             }
+            let mut accepted = Vec::new();
             // SlotPolicy checks the incoming card before retracting the
             // occupant. A later addition can reuse the displaced card.
             for &entry in add {
-                validate(entry)?;
-                if next.iter().any(|a| a.policy == entry.policy) {
-                    return Err("policy already active");
+                if validate(entry).is_err() || next.iter().any(|a| a.policy == entry.policy) {
+                    continue;
                 }
+                accepted.push(entry);
                 next.retain(|a| a.position != entry.position);
                 next.push(entry);
             }
-            (next, removed, add.to_vec())
+            (next, removed, accepted)
         }
         full => {
             let next = match full {
@@ -136,7 +135,9 @@ pub(crate) fn prepare(
     let order = plan.positions(&plan.grants(p.additional_policy_slots()));
     next.sort_unstable_by_key(|p| order.iter().position(|&pos| pos == p.position));
     for (i, &PolicyPlacement { policy, position }) in next.iter().enumerate() {
-        validate(next[i])?;
+        if enact.contains(&next[i]) {
+            validate(next[i])?;
+        }
         if next[..i]
             .iter()
             .any(|prev| prev.position == position || prev.policy == policy)

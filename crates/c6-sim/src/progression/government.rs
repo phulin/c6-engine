@@ -16,8 +16,6 @@ pub fn policy_available(
     use c6_rules::PolicyRestriction::*;
     !p.rejected_policies.contains(def.kind.index())
         && def.prereq_civic.is_none_or(|c| p.has_civic(c))
-        && def.obsolete_civic.is_none_or(|c| !p.has_civic(c))
-        && def.alternate_obsolete_civic.is_none_or(|c| !p.has_civic(c))
         && match def.restriction {
             None => true,
             Removed => false,
@@ -31,9 +29,6 @@ pub fn eligible(s: &GameState, p: &Player, def: &c6_rules::PolicyDef) -> bool {
     (!matches!(def.restriction, c6_rules::PolicyRestriction::DarkAge(..))
         || s.world_era() != s.start_era())
         && policy_available(p, s.world_era(), def)
-        && def
-            .requires_available_person
-            .is_none_or(|class| super::great_people::can_earn_class(s, p.id, class))
 }
 
 mod projects;
@@ -219,11 +214,8 @@ pub fn can_adopt_government(
         .governments
         .get(gov.index())
         .ok_or("unknown government")?;
-    if gov == p.government || p.anarchy.is_some() || p.government_changed_on == Some(s.turn()) {
-        return Err("government cannot change now");
-    }
-    if p.government.is_some() && !p.policy_unlocked_this_turn {
-        return Err("government change requires an unlock");
+    if gov == p.government {
+        return Err("government already active");
     }
     if def.prereq_civic.is_some_and(|c| !p.has_civic(c)) {
         return Err("government civic not unlocked");

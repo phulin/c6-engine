@@ -63,7 +63,7 @@ fn exchange(
     if a.movement.is_zero() || b.movement.is_zero() || a.moved_into_zoc || b.moved_into_zoc {
         return Err(MoveError::NoMovement);
     }
-    if b.has_moved {
+    if b.movement < super::individual_movement(state, b) {
         // The returning unit must also afford the origin's raw plot cost,
         // before road discounts and personal movement exemptions.
         let board = state.board();

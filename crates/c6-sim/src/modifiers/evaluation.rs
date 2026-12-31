@@ -173,7 +173,9 @@ impl<'a> Evaluation<'a> {
                     // Missionary Zeal attaches to the founder's units, including
                     // those bought in cities following somebody else's religion.
                     Enhancer if self.combat.is_some() || self.city.is_none() => {
-                        founded().is_some_and(|r| r.enhancer == Some(id))
+                        crate::progression::religion::benefits::founder_faith(state, player)
+                            .and_then(|id| state.religions().get(id))
+                            .is_some_and(|r| r.enhancer == Some(id))
                     }
                     Enhancer => local().is_some_and(|r| r.enhancer == Some(id)),
                 }

@@ -322,6 +322,7 @@ pub fn projected_improvement_site(
         return Err("requires adjacent land");
     }
     if idef.requires_adjacent_bonus_or_luxury
+        && b.feature(plot) != c6_rules::Feature::Floodplains
         && !b
             .geometry()
             .neighbors_raw(plot)

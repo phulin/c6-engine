@@ -159,10 +159,8 @@ pub fn kill(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId, plot: PlotId) {
             && w.state()
                 .players()
                 .get(owner)
-                .and_then(|p| w.state().cities().get(p.capital))
-                .is_some_and(|c| {
-                    w.state().board().continent(c.plot) == w.state().board().continent(plot)
-                });
+                .and_then(|p| p.home_continent)
+                == Some(w.state().board().continent(plot));
         apply(
             w,
             owner,
@@ -388,7 +386,7 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
             | (Event::Acquired(city), Grant::AcquiredUnit(k)) => {
                 crate::economy::construction::grant_in_city(w, city, k);
             }
-            (Event::Found(city, _), Grant::FoundCheapestBuilding) => {
+            (Event::Acquired(city), Grant::CheapestBuilding) => {
                 if let Some(b) = rules
                     .buildings
                     .iter()

@@ -87,7 +87,8 @@ impl Training {
             Self::Alpine => tags.matches(Tags::ALPINE),
             Self::SpearOfFionn => tags.matches(Tags::GENERAL),
             Self::MysteriousCurrents => tags.matches(Tags::ADMIRAL),
-            Self::WaterOfLife | Self::Piar | Self::Montilla => unit.is_combat(),
+            Self::WaterOfLife => unit.domain == Domain::Land && unit.is_combat(),
+            Self::Piar | Self::Montilla => unit.is_combat(),
             Self::Paez => tags.matches(
                 Tags::LIGHT_CAVALRY
                     .or(Tags::HEAVY_CAVALRY)

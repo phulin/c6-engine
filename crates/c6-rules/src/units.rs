@@ -409,7 +409,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             let flag = |f| ModifierDef::flag(f, Always);
             let rows = &mut unit.modifiers;
             match unit.kind {
-                UnitKind::JapaneseSamurai => rows.push(stat(WoundPenaltyDiscount, 100)),
+                UnitKind::JapaneseSamurai => rows.push(flag(IgnoreWounds)),
                 UnitKind::ArabianMamluk => rows.push(flag(HealAfterAction)),
                 UnitKind::GreekHoplite => rows.push(combat(AdjacentFriendlyHoplite, 10)),
                 UnitKind::SpanishConquistador => rows.push(combat(NearFriendlyReligiousUnit, 10)),

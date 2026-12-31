@@ -156,14 +156,23 @@ impl WorldMut<'_> {
         if resource != self.state.board.resource[i] {
             // Resource::Builder::UpdateRevealedAt also updates fogged tiles.
             // This is a resource-layer change, not a new sight report.
-            for (_, p) in self.state.players.iter_mut() {
-                if p.alive && p.discovered.contains(i) {
-                    let mapped = p.surveyed_without_resources.remove(i);
-                    if p.remembered[i].resource.is_some() && p.remembered[i].resource != resource {
-                        p.remembered[i].resource = ResourceKind::NONE;
-                    } else if !mapped {
-                        continue;
+            let mut revealed = c6_core::BitMask64::EMPTY;
+            if resource.is_some() {
+                let def = self.rules().resource(resource);
+                for (id, p) in self.state.players.iter() {
+                    if p.alive && p.discovered.contains(i) && self.state.sees_resource(p, def) {
+                        revealed.insert(id.index());
                     }
+                }
+            }
+            for (id, p) in self.state.players.iter_mut() {
+                if p.alive && p.discovered.contains(i) {
+                    p.surveyed_without_resources.remove(i);
+                    p.remembered[i].resource = if revealed.contains(id.index()) {
+                        resource
+                    } else {
+                        ResourceKind::NONE
+                    };
                 }
             }
         }

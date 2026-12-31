@@ -408,9 +408,11 @@ pub(super) fn observed_strength_q8(
     } else {
         unit.plot
     };
-    let player_bonus = cards
-        + nearby_strength(state, unit, unit_plot, viewer)
-        + 3 * holy_cities
+    let player_bonus = if air_defense {
+        0
+    } else {
+        cards + 3 * holy_cities
+    } + nearby_strength(state, unit, unit_plot, viewer)
         + intelligence
         + player_strength(state, unit.owner, opp_unit)
         + opp_owner.map_or(0, |id| {
@@ -504,7 +506,14 @@ pub(super) fn observed_strength_q8(
     } else {
         0
     };
-    let wounds = wound_q8(state, unit, i32::from(Unit::MAX_HP - unit.hp));
+    let wounds = if unit.hp == Unit::MAX_HP
+        || (attacking || !opp_is_site)
+            && modifiers::has_ability(state, unit, c6_rules::RuleFlag::IgnoreWounds)
+    {
+        0
+    } else {
+        wound_q8(state, unit, i32::from(Unit::MAX_HP - unit.hp))
+    };
     if !attacking && opp_is_site && embarked && !def.flags.fights_embarked {
         return (base - fuel) * 256 - wounds;
     }

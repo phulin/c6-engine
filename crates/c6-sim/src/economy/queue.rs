@@ -114,19 +114,27 @@ pub(super) fn finish_dam(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind,
     };
     let s = w.state();
     let rivals: Vec<_> = s
-        .districts()
+        .players()
         .iter()
-        .filter_map(|(_, d)| {
-            (d.kind == kind
-                && !d.completed
-                && d.city != city
-                && s.board()
-                    .floodplain(d.plot)
-                    .is_some_and(|f| f.river == river))
-            .then_some(d.id)
-        })
+        .filter(|(_, p)| p.alive)
+        .flat_map(|(_, p)| p.cities.iter().copied())
+        .filter(|&other| other != city)
         .collect();
-    for id in rivals {
+    for other in rivals {
+        let s = w.state();
+        let Some(id) = s.cities().get(other).and_then(|c| {
+            c.districts.iter().copied().find(|&id| {
+                s.districts().get(id).is_some_and(|d| {
+                    d.kind == kind
+                        && !d.completed
+                        && s.board()
+                            .floodplain(d.plot)
+                            .is_some_and(|f| f.river == river)
+                })
+            })
+        }) else {
+            continue;
+        };
         if let Some(d) = w.state().districts().get(id).copied() {
             if super::district_loss::by_type(w, d) {
                 activate_front(w, d.city);

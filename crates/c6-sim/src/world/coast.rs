@@ -84,7 +84,10 @@ fn score(b: &Board, p: PlotId) -> Option<i32> {
         || b.terrain(p) == Terrain::Mountain
         || b.natural_wonder(p).is_some()
         || b.feature(p) == Feature::Floodplains
-        || neighbors(b, p).any(|n| matches!(b.feature(n), Feature::Volcano | Feature::Lake))
+        || neighbors(b, p).any(|n| {
+            b.feature(n) == Feature::Lake
+                || b.feature(n) == Feature::Volcano && b.natural_wonder(n).is_none()
+        })
     {
         return None;
     }

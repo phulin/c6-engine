@@ -16,8 +16,7 @@ fn interruptible(s: &GameState, actor: PlayerId, id: UnitId) -> Option<&Unit> {
     })
 }
 
-/// MoveToUnit and WaitFor take component identities. An undiscovered or
-/// concealed foreign unit is indistinguishable from an invalid target.
+/// XP2 admits component IDs independently of current visibility.
 pub fn can_target_unit(
     s: &GameState,
     actor: PlayerId,
@@ -28,14 +27,10 @@ pub fn can_target_unit(
     let Some(u) = interruptible(s, actor, id) else {
         return false;
     };
-    let Some(other) = s.units().get(target) else {
-        return false;
-    };
-    (other.owner == actor
-        || s.players()
-            .get(actor)
-            .is_some_and(|p| crate::visibility::sees_unit(s, p, other)))
-        && (waiting || u.plot != other.plot)
+    waiting
+        || s.units()
+            .get(target)
+            .is_some_and(|other| u.plot != other.plot)
 }
 
 /// MoveTo::CanStart excludes units with dedicated movement operations.

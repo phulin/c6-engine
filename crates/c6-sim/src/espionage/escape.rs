@@ -53,7 +53,9 @@ pub fn routes<'a>(
                 .filter_map(|&id| state.districts().get(id))
                 .any(|d| {
                     d.completed
-                        && (d.kind == route || rules.district(d.kind).replaces == Some(route))
+                        && (d.kind == route
+                            || rules.district(d.kind).replaces == Some(route)
+                            || rules.district(route).replaces == Some(d.kind))
                 })
         })
     })

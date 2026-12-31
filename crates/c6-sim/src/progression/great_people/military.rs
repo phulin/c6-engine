@@ -290,7 +290,7 @@ pub(super) fn area_effect(
             let def = w.rules().unit(u.kind);
             match effect {
                 HealLlaneros => u.owner == owner && u.kind == c6_core::UnitKind::ColombianLlanero,
-                DamageEnemies => def.on_primary_layer() && w.state().is_at_war(owner, u.owner),
+                DamageEnemies => u.plot != plot && w.state().is_at_war(owner, u.owner),
                 TrainNearby(t) => {
                     u.owner == owner && def.domain == c6_rules::Domain::Land && t.accepts(def)
                 }

@@ -365,6 +365,7 @@ pub enum RuleFlag {
     IgnoreWoods,
     AttackAfterMoving,
     HealAfterAction,
+    IgnoreWounds,
     LandVictorySpread,
     ExertZoneOfControl,
     Concealed,

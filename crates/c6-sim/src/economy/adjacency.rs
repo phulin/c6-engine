@@ -210,7 +210,7 @@ pub(super) fn at_event(
     y
 }
 
-/// In fog, use the coastline from the same survey as the deposit.
+/// The resource layer is revealed independently of the live coastline.
 fn district_resource(
     s: &GameState,
     owner: &Player,
@@ -227,7 +227,7 @@ fn district_resource(
     } else if known.discovered && known.memory.resource.is_some() {
         Some((
             r.resource(known.memory.resource).class,
-            known.memory.terrain.is_water(),
+            b.terrain(plot).is_water(),
         ))
     } else {
         None

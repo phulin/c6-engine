@@ -131,8 +131,7 @@ impl TileNav {
         tile.unfinished_shores = district
             .filter(|d| !d.completed)
             .map(|d| r.district(d.kind).free_embark);
-        tile.polder = b.improvement(p) == Some(c6_core::ImprovementKind::Polder)
-            && !b.is_improvement_pillaged(p);
+        tile.polder = b.improvement(p) == Some(c6_core::ImprovementKind::Polder);
         tile
     }
     fn with_landmark(mut self, landmark: Option<&c6_rules::natural::Landmark>) -> Self {
@@ -550,7 +549,8 @@ impl Member {
         if water && to.bits & OCEAN != 0 && !self.ocean {
             return Err(MoveError::CannotEnterOcean);
         }
-        if transition
+        if self.domain == Domain::Land
+            && from.water() != to.water()
             && !from.city()
             && !to.city()
             && from.cliffs & (1 << dir) != 0
@@ -591,9 +591,7 @@ impl Member {
             && !from.city()
             && !to.city()
             && from.river(dir);
-        let cost = if bridge {
-            Mp::HALF
-        } else {
+        let cost = {
             let mut whole = 1 + 2 * u32::from(to.polder);
             if !water && !self.exemptions.has(Exemptions::TERRAIN) {
                 whole += (to.bits & HILLS != 0 && !self.exemptions.has(Exemptions::HILLS)) as u32;

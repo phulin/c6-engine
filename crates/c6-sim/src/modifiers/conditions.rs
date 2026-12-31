@@ -108,16 +108,14 @@ impl Evaluation<'_> {
                     && state.is_at_war(owner, id)
             }),
             HomeContinent => player
-                .and_then(|p| state.cities().get(p.capital))
+                .and_then(|p| p.home_continent)
                 .zip(
                     combat
                         .map(|f| f.defender_plot)
                         .or(plot)
                         .or_else(|| city.map(|c| c.plot)),
                 )
-                .is_some_and(|(c, p)| {
-                    state.board().continent(p) == state.board().continent(c.plot)
-                }),
+                .is_some_and(|(home, p)| state.board().continent(p) == home),
             DifferentReligion => {
                 let religion = |p: &crate::state::Player| {
                     p.religion
@@ -590,7 +588,8 @@ impl Evaluation<'_> {
             FollowsFoundedReligion | ForeignCityFollowingReligion => {
                 let c = self.religious_target()?;
                 (c.owner == owner) == matches!(pred, FollowsFoundedReligion)
-                    && Some(c.majority_religion()?) == player?.religion
+                    && Some(c.majority_religion()?)
+                        == crate::progression::religion::benefits::founder_faith(state, player?)
             }
             // Units
             IndustryUnit(effect) => self.target.is_some_and(|kind| {

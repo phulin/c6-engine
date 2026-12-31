@@ -19,6 +19,8 @@ pub struct Content {
     #[serde(default)]
     pub vietnam_kublai_khan: bool,
     pub teddy_personas: bool,
+    #[serde(default)]
+    pub leader_pass: bool,
 }
 
 impl Content {
@@ -87,6 +89,7 @@ impl Content {
         babylon: true,
         vietnam_kublai_khan: true,
         teddy_personas: false,
+        leader_pass: false,
     };
 }
 

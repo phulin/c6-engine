@@ -126,22 +126,26 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
             },
             NearHolySite(8),
         )],
-        "divine_spark" => vec![effect(
-            Player,
-            GreatPersonPointsFlat,
-            Any(vec![
+        "divine_spark" => vec![
+            effect(
+                Player,
+                GreatPersonPointsFlat,
                 GpClass(GreatPersonClass::Prophet),
-                All(vec![
-                    GpClass(GreatPersonClass::Scientist),
-                    building("library"),
-                ]),
-                All(vec![
-                    GpClass(GreatPersonClass::Writer),
-                    building("amphitheater"),
-                ]),
-            ]),
-            Add(1),
-        )],
+                Add(1),
+            ),
+            effect(
+                City,
+                GreatPersonFlat,
+                building("library"),
+                GreatPersonPoints(GreatPersonClass::Scientist, 1),
+            ),
+            effect(
+                City,
+                GreatPersonFlat,
+                building("amphitheater"),
+                GreatPersonPoints(GreatPersonClass::Writer, 1),
+            ),
+        ],
         "missionary_zeal" => vec![crate::ModifierDef::flag(
             crate::RuleFlag::MissionaryTerrain,
             ReligiousUnit,

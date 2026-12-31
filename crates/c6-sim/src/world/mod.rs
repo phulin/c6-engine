@@ -162,6 +162,14 @@ pub fn generate(cfg: MatchConfig<'_>) -> Result<GameState, crate::TeamMatchError
     let rules = state.rules();
     let mut context = crate::SimRuntime::setup();
     let mut world = state.world_mut(&mut context);
+    if let Some(&leader) = setup
+        .leaders
+        .iter()
+        .take(setup.major_players as usize)
+        .find(|&&l| world.rules().leader(Some(l)).is_none())
+    {
+        return Err(crate::TeamMatchError::UnavailableLeader(leader));
+    }
     let roster = resolve_minors(&mut world, setup).map_err(crate::TeamMatchError::CityStates)?;
     // InitializeGameInstance builds both trees before player setup. The
     // first Great Person timeline follows later, at DoBeginTurn.
@@ -446,6 +454,14 @@ pub(crate) fn populate_map(
     setup: Roster<'_>,
     starts: &[PlotId],
 ) -> Result<(), crate::TeamMatchError> {
+    if let Some(&leader) = setup
+        .leaders
+        .iter()
+        .take(setup.major_players as usize)
+        .find(|&&l| world.rules().leader(Some(l)).is_none())
+    {
+        return Err(crate::TeamMatchError::UnavailableLeader(leader));
+    }
     let roster = resolve_minors(world, setup).map_err(crate::TeamMatchError::CityStates)?;
     assert_eq!(starts.len(), setup.major_players as usize + roster.len());
     crate::progression::research::initialize(world);

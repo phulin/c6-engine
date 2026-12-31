@@ -26,6 +26,7 @@ use c6_rules::CompiledRules;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TeamMatchError {
+    UnavailableLeader(c6_rules::Leader),
     WonderBoundary(c6_core::PlotId),
     CityStates(crate::CityStateSelectionError),
     Teams(crate::state::TeamSetupError),

@@ -279,17 +279,18 @@ fn increment(world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
     let Some(player) = state.players().get(actor) else {
         return [0; 64];
     };
-    let mut deposits = Vec::new();
-    let extracted = extraction_by_plot(state, player, |k, n| deposits.push((k, n)));
-    for (k, n) in deposits {
-        credit(world, actor, k, n);
-    }
-    let state = world.state();
-    let grants = with_grants(state, state.players().get(actor).unwrap(), [0; 64]);
+    let grants = with_grants(state, player, [0; 64]);
     for (i, n) in grants.into_iter().enumerate() {
         if n > 0 {
             credit(world, actor, world.rules().resources[i].kind, n);
         }
+    }
+    let state = world.state();
+    let player = state.players().get(actor).unwrap();
+    let mut deposits = Vec::new();
+    let extracted = extraction_by_plot(state, player, |k, n| deposits.push((k, n)));
+    for (k, n) in deposits {
+        credit(world, actor, k, n);
     }
     extracted
 }

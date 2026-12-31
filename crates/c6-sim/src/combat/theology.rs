@@ -95,9 +95,7 @@ fn terrain(
         .filter(|p| viewer.is_none_or(|v| v.visible.contains(p.index())))
         .filter_map(|plot| {
             let district = state.districts().get(board.district(plot)?)?;
-            if !district.completed
-                || rules.district(district.kind).role != c6_rules::DistrictRole::HolySite
-            {
+            if !district.completed || district.kind != c6_core::DistrictKind::Lavra {
                 return None;
             }
             let city = state.cities().get(district.city)?;

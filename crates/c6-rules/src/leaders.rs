@@ -111,13 +111,9 @@ pub enum Leader {
     Hammurabi,
     Joao,
     Ambiorix,
-    BullMoose,
     LadyTrieu,
     Amanitore,
     LadySixSky,
-    Sejong,
-    Ramses,
-    HaraldVarangian,
     RoughRider,
     BasilII,
     MenelikII,
@@ -125,6 +121,10 @@ pub enum Leader {
     KublaiChina,
     KublaiMongolia,
     Magnificence,
+    BullMoose,
+    Sejong,
+    Ramses,
+    HaraldVarangian,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -233,13 +233,9 @@ impl Leader {
         Self::Hammurabi,
         Self::Joao,
         Self::Ambiorix,
-        Self::BullMoose,
         Self::LadyTrieu,
         Self::Amanitore,
         Self::LadySixSky,
-        Self::Sejong,
-        Self::Ramses,
-        Self::HaraldVarangian,
         Self::RoughRider,
         Self::BasilII,
         Self::MenelikII,
@@ -247,6 +243,10 @@ impl Leader {
         Self::KublaiChina,
         Self::KublaiMongolia,
         Self::Magnificence,
+        Self::BullMoose,
+        Self::Sejong,
+        Self::Ramses,
+        Self::HaraldVarangian,
     ];
     fn definition(self, r: &Ruleset) -> LeaderDef {
         let (civilization, bias, unlocks): (Civilization, StartBias, &[Unlock]) = match self {
@@ -757,7 +757,15 @@ impl Leader {
 }
 
 pub(crate) fn populate(r: &mut Ruleset) {
-    r.leaders = Leader::ALL.into_iter().map(|l| l.definition(r)).collect();
+    r.leaders = Leader::ALL
+        .into_iter()
+        .filter(|&l| match l {
+            Leader::BullMoose => r.content.teddy_personas,
+            Leader::Sejong | Leader::Ramses | Leader::HaraldVarangian => r.content.leader_pass,
+            _ => true,
+        })
+        .map(|l| l.definition(r))
+        .collect();
     for l in &r.leaders {
         for &u in &l.unlocks {
             match u {
@@ -786,7 +794,11 @@ pub(crate) fn populate(r: &mut Ruleset) {
 impl Ruleset {
     pub fn leader(&self, id: Option<Leader>) -> Option<&LeaderDef> {
         let id = id?;
-        self.leaders.get(id as usize).filter(|d| d.leader == id)
+        let index = id as usize
+            - usize::from(
+                (id as usize) > Leader::BullMoose as usize && !self.content.teddy_personas,
+            );
+        self.leaders.get(index).filter(|d| d.leader == id)
     }
 }
 

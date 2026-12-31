@@ -47,7 +47,7 @@ pub enum RewardYield {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Grant {
-    FoundCheapestBuilding,
+    CheapestBuilding,
     FoundUnit(UnitKind),
     AcquiredUnit(UnitKind),
     StartTech(TechKind),
@@ -92,13 +92,13 @@ impl Grant {
             DedicationBoost(..) | CapitalUnit(UnitTrigger::Dedication(_), _) => {
                 ModifierHook::DedicationSelected
             }
-            FoundUnit(_)
-            | FoundCheapestBuilding
-            | CapitalPopulation(_)
-            | CapitalUnit(UnitTrigger::CapitalFounded, _) => ModifierHook::CityFounded,
-            TradingPost(PostTrigger::CityAcquired) | CapitalRoad | AcquiredUnit(_) => {
-                ModifierHook::CityAcquired
+            FoundUnit(_) | CapitalPopulation(_) | CapitalUnit(UnitTrigger::CapitalFounded, _) => {
+                ModifierHook::CityFounded
             }
+            TradingPost(PostTrigger::CityAcquired)
+            | CheapestBuilding
+            | CapitalRoad
+            | AcquiredUnit(_) => ModifierHook::CityAcquired,
             TradingPost(PostTrigger::RouteStarted) => ModifierHook::RouteStarted,
             AnnexTradePlot(_) => ModifierHook::TraderMoved,
             FirstEraTechCulture { .. } | CapitalUnit(UnitTrigger::Research(_), _) => {

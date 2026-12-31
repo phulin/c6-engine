@@ -515,7 +515,7 @@ fn effects(key: &str) -> Vec<ModifierDef> {
         "nihang_flanked_bonus" => vec![bonus(UnitFlanked, 7)],
         "nihang_faith_for_victories" => vec![stat(KillFaithPercent, 50)],
         "nihang_movement_bonus" => vec![stat(MovementAllowance, 1)],
-        "nihang_no_wounded_penalty" => vec![stat(WoundPenaltyDiscount, 100)],
+        "nihang_no_wounded_penalty" => vec![flag(IgnoreWounds)],
         "nihang_suzerain_combat_bonus" => vec![bonus(SuzerainOf(crate::CityState::Lahore), 10)],
         "monk_disciples" => vec![flag(LandVictorySpread)],
         "monk_exploding_palms" => vec![bonus(Always, 10)],

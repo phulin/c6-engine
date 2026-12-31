@@ -16,7 +16,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             science_multiplier: 2,
         }],
         Leader::MansaMusa => vec![GoldenAgeTradeCapacity(1)],
-        Leader::Trajan => vec![FoundCheapestBuilding],
+        Leader::Trajan => vec![CheapestBuilding],
         Leader::Kupe => vec![
             StartTech(TechKind::Sailing),
             StartTech(TechKind::Shipbuilding),

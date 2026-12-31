@@ -73,7 +73,7 @@ fn alliance_sight_never_aliases_the_next_leaders_first_bucket() {
     use crate::Leader;
     let mut data = crate::stock_rules().rules.clone();
     let flag = RuleFlag::ShareAllianceSight;
-    let last = *Leader::ALL.last().unwrap();
+    let last = data.leaders.last().unwrap().leader;
     data.leaders
         .iter_mut()
         .find(|d| d.leader == last)
