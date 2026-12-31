@@ -552,29 +552,19 @@ impl Simulator {
                 .last()
                 .is_some_and(|p| p.plot == destination && !p.tunnel && !p.unseen)
         {
-            // A ranged approach ends at the last legal stop, even
-            // when control would normally hold the order open.
-            let def = self.state.rules().unit(cursor.kind);
-            if !def.supports_attack_mode(self.attack_mode(&cursor))
-                && def.supports_attack_mode(AttackMode::Ranged)
-                && crate::combat::resolve_target_on_plot(
-                    self.world(),
-                    actor,
-                    AttackMode::Ranged,
-                    destination,
-                )
-                .is_some()
+            let mode = self.attack_mode(&cursor);
+            if let Ok(plan) =
+                crate::combat::prepare_unit_attack(self.world(), actor, unit, mode, destination)
             {
+                crate::combat::apply_unit_attack(&mut self.world_mut(), plan);
                 return Transition::Complete;
             }
-            if let Ok(plan) = crate::combat::prepare_unit_attack(
-                self.world(),
-                actor,
-                unit,
-                self.attack_mode(&cursor),
-                destination,
-            ) {
-                crate::combat::apply_unit_attack(&mut self.world_mut(), plan);
+            // MoveTo tests IsEnemyAt after TestAttackInto fails. Stop at a
+            // defender even with no attack left. Exposed civilians still
+            // permit ordinary entry.
+            if crate::combat::resolve_target_on_plot(self.world(), actor, mode, destination)
+                .is_some()
+            {
                 return Transition::Complete;
             }
         }

@@ -231,3 +231,29 @@ fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
     }
     assert_eq!(sim.state(), branch.state());
 }
+
+#[test]
+fn cossack_with_movement_after_attacking_can_approach_but_cannot_strike_twice() {
+    let (mut sim, (unit, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
+        spawn(w, A, UnitKind::Settler, 1);
+        spawn(w, B, UnitKind::Settler, 20);
+        w.set_war(A, B, true);
+        let unit = spawn(w, A, UnitKind::RussianCossack, 5);
+        w.set_unit_attacks_remaining(unit, 0);
+        (unit, spawn(w, B, UnitKind::Warrior, 7))
+    });
+    let destination = plot(7);
+    assert_eq!(sim.state().units().get(unit).unwrap().attacks_remaining, 0);
+    assert!(
+        view(&sim)
+            .spatial_queries(Default::default())
+            .ordered(unit, destination, MovePolicy::PREVIEW)
+            .is_none_or(|route| route.last().is_some_and(|step| step.turn > 0))
+    );
+    issue(&mut sim, AttackMove { unit, destination });
+    let u = sim.state().units().get(unit).unwrap();
+    assert_eq!(u.plot, plot(6));
+    assert_eq!(u.attacks_remaining, 0);
+    assert_eq!(sim.state().units().get(enemy).unwrap().hp, 100);
+    assert!(!view(&sim).can_cancel(unit));
+}

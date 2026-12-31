@@ -214,9 +214,6 @@ impl Query<'_> {
     ) -> Option<(Arrival, Mp)> {
         let cross = self.crossing::<SOLO>(a, to, edge)?;
         let mut available = cross.available();
-        // TestAttackInto uses the ordered member. The node's arrival
-        // turn still comes from CalculateMovementPoints for the formation.
-        // A personal action cannot pay for a missing formation step.
         let attack = order.can_attack()
             && self.goal == Some(to)
             && edge.dir != 6
@@ -240,7 +237,7 @@ impl Query<'_> {
             if !order.valid_attack(a, to, fresh.then(|| self.lead_refill(a))) {
                 return None;
             }
-            if fresh && !available.is_zero() {
+            if !order.policy.attacking() && fresh && !available.is_zero() {
                 return None;
             }
         }

@@ -17,13 +17,9 @@ impl Projection<'_> {
     pub fn can_attack(&self) -> bool {
         self.policy.attack != AttackPermission::None
     }
-    /// TestAttackInto uses the ordered unit, even if a different member
-    /// supplied the formation's ability to attack. A spent attacker can
-    /// approach for next turn, but cannot strike with a partner's points.
+    /// Personal readiness is only relevant to an attack preview. An issued
+    /// MoveTo searches with the formation and tests combat on the final step.
     pub fn valid_attack(&self, from: Arrival, to: PlotId, refill: Option<Mp>) -> bool {
-        let Some(pool) = from.unit_remaining else {
-            return false;
-        };
         // The origin is always a valid starting node, but an attack
         // still requires a legal stop there. A newly trained unit can
         // crowd a garrison (Standard 43, 68240). Later nodes have
@@ -36,6 +32,12 @@ impl Projection<'_> {
         {
             return false;
         }
+        if self.policy.attacking() {
+            return true;
+        }
+        let Some(pool) = from.unit_remaining else {
+            return false;
+        };
         let mut preview = *self.u;
         preview.plot = from.plot;
         preview.embarked = from.embarked;
@@ -44,17 +46,8 @@ impl Projection<'_> {
             preview.attacks_remaining = crate::combat::attacks_per_turn(self.state, self.u);
         }
         let def = self.state.rules().unit(preview.kind);
-        // An issued ALLOW_ATTACK can approach a defender. A preview
-        // must not advertise this as an available melee attack. The
-        // actual shot still requires a separate ranged attack order
-        // (Standard seed 45, actions 95156 and 95212).
         let mode = if def.religious_strength > 0 {
             c6_rules::AttackMode::Theological
-        } else if self.policy.attack == AttackPermission::Issued
-            && !def.supports_attack_mode(c6_rules::AttackMode::Melee)
-            && def.supports_attack_mode(c6_rules::AttackMode::Ranged)
-        {
-            c6_rules::AttackMode::Ranged
         } else {
             c6_rules::AttackMode::Melee
         };
