@@ -275,7 +275,8 @@ fn mvemba_uses_the_majority_founder_belief_and_gets_the_citys_apostle() {
         };
         let before = income(w.state());
         w.add_city_religion_pressure(city, faith, 500);
-        assert_eq!(income(w.state()) - before, 300);
+        // Tithe counts both the foreign holy city and the newly converted city.
+        assert_eq!(income(w.state()) - before, 600);
         economy::complete_item(
             w,
             city,

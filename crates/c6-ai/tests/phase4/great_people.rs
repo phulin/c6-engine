@@ -363,7 +363,7 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
     });
     let accounts: Vec<_> =
         c6_sim::progression::great_people::point_accounts(sim.state(), A).collect();
-    assert_eq!(accounts.len(), G::COUNT);
+    assert_eq!(accounts.len(), G::TIMELINE.len());
     for a in accounts {
         let expected = match a.class {
             G::Writer => (1536, 1536, 256),
