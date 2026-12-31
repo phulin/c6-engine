@@ -462,9 +462,7 @@ pub(crate) fn garrisons<'a>(
                     || (!d.pillaged && d.max_hp > 0 && rules.district(d.kind).defensible))
         })
         .filter_map(move |d| match runtime {
-            Some(rt) => {
-                crate::combat::garrison(crate::World::from_parts(rules, state, rt), d.plot, true)
-            }
+            Some(rt) => crate::combat::garrison(crate::World::from_parts(state, rt), d.plot, true),
             None => state
                 .units()
                 .iter()

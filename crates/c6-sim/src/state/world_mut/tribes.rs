@@ -124,7 +124,7 @@ impl WorldMut<'_> {
     }
 
     pub fn remove_camp(&mut self, plot: PlotId) -> bool {
-        let rules = self.rules;
+        let rules = self.state.rules();
         if !self.state.board.camps.remove(plot.index()) {
             return false;
         }

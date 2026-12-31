@@ -314,7 +314,7 @@ fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
     w.set_unit_movement(second, Mp::ONE);
     w.set_unit_has_moved(second, true);
     let steps = prepare_swap(
-        crate::World::from_parts(r, &s, &SimRuntime::rebuild(&s)),
+        crate::World::from_parts(&s, &SimRuntime::rebuild(&s)),
         actor,
         first,
         second,
@@ -443,7 +443,6 @@ fn ai_attack_move_checks_an_unexplored_goal_on_execution() {
 }
 
 fn occupied_ai_goal(attack: bool) {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -473,7 +472,7 @@ fn occupied_ai_goal(attack: bool) {
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(p.discovered.contains(destination.index()), !attack);
     assert!(!p.visible.contains(destination.index()));
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     assert!(q.ordered(unit, destination, Policy::MOVE).is_some());
     let mut sim = Simulator::from_snapshot(state);
     let before = sim.state().units().get(unit).unwrap().movement;
@@ -521,7 +520,6 @@ fn tactical_board() -> GameState {
 // through a friendly stack on the second turn and then a defender.
 #[test]
 fn tactical_order_can_reach_but_not_traverse_unexplored_terrain() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -543,7 +541,7 @@ fn tactical_order_can_reach_but_not_traverse_unexplored_terrain() {
     crate::visibility::refresh_all(&mut w);
     w.set_plot_discovered(actor, goal, false);
     w.set_plot_visible(actor, goal, false);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let exposure = &[0; 108][..];
     let path = q
         .ordered(warrior, goal, Policy::KNOWN.avoiding_water(exposure))
@@ -565,7 +563,6 @@ fn tactical_order_can_reach_but_not_traverse_unexplored_terrain() {
 // makes a future stop costly for every kind of route.
 #[test]
 fn every_route_prices_stops_on_peaceful_stacks_in_fog() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -583,7 +580,7 @@ fn every_route_prices_stops_on_peaceful_stacks_in_fog() {
     assert!(
         player.discovered.contains(occupied.index()) && !player.visible.contains(occupied.index())
     );
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let exposure = &[0; 108][..];
     let stops_on_stack = |path: &[Arrival]| {
         path.iter()
@@ -612,7 +609,6 @@ fn every_route_prices_stops_on_peaceful_stacks_in_fog() {
 // tile in fog. Open borders do not grant city entry.
 #[test]
 fn exploration_cannot_cross_a_new_peaceful_city_in_fog() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -634,7 +630,7 @@ fn exploration_cannot_cross_a_new_peaceful_city_in_fog() {
     crate::visibility::refresh_all(&mut w);
     let player = w.state().players().get(actor).unwrap();
     assert!(player.discovered.contains(city.index()) && !player.visible.contains(city.index()));
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let goal = PlotId::new(58);
     assert!(
         q.ordered(scout, goal, Policy::explore(false, false))
@@ -675,7 +671,7 @@ fn exploration_can_plan_through_a_city_out_of_sight() {
     crate::visibility::refresh_all(&mut w);
     let player = w.state().players().get(actor).unwrap();
     assert!(player.discovered.contains(city.index()) && !player.visible.contains(city.index()));
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let goal = PlotId::new(58);
     let path = q
         .ordered(scout, goal, Policy::explore(false, false))
@@ -779,7 +775,6 @@ fn projected_enemy_goal(visible: bool, known_only: bool) {
 // early to keep enough movement to pass through a friendly stack.
 #[test]
 fn exploration_can_wait_before_crossing_an_occupied_tile() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -796,7 +791,7 @@ fn exploration_can_wait_before_crossing_an_occupied_tile() {
     crate::visibility::survey_world(&mut w, actor);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let path = q
         .ordered(scout, PlotId::new(53), Policy::explore(false, false))
         .unwrap();
@@ -868,7 +863,6 @@ fn projected_builder_checks_capture_risk_without_known_only() {
 // even when its next turn must begin by crossing the firing line.
 #[test]
 fn known_naval_move_can_approach_threatened_water() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -899,7 +893,7 @@ fn known_naval_move_can_approach_threatened_water() {
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::survey_world(&mut w, actor);
     crate::visibility::refresh_all(&mut w);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let influence = q.observed_influence();
     assert!(influence[53] > 0);
     assert!(
@@ -940,7 +934,7 @@ fn builder_move_pays_to_embark_on_the_first_unknown_coast() {
     crate::visibility::refresh_all(&mut w);
     w.set_plot_visible(actor, coast, false);
     w.set_plot_discovered(actor, coast, false);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let step = q.ordered(unit, coast, Policy::MOVE).unwrap()[0];
     assert_eq!((step.embarked, step.remaining), (true, Mp::ZERO));
 }
@@ -980,7 +974,7 @@ fn returning_from_unexplored_coast_checks_embarkation_and_cliffs() {
         crate::visibility::refresh_all(&mut w);
         w.set_plot_visible(actor, coast, false);
         w.set_plot_discovered(actor, coast, false);
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         assert_eq!(
             q.ordered(unit, coast, Policy::PROJECTED).unwrap()[0].plot,
             coast
@@ -1004,7 +998,6 @@ fn returning_from_unexplored_coast_checks_embarkation_and_cliffs() {
 // outside barbarian sight, and the scout's route used flat ground.
 #[test]
 fn exploration_prices_woods_cleared_in_fog() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1018,7 +1011,7 @@ fn exploration_prices_woods_cleared_in_fog() {
     crate::visibility::refresh_all(&mut w);
     w.set_plot_visible(actor, goal, false);
     w.set_feature(goal, Feature::None);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let path = q
         .ordered(scout, goal, Policy::explore(false, false))
         .unwrap();
@@ -1029,7 +1022,6 @@ fn exploration_prices_woods_cleared_in_fog() {
 // tile costs two moves, but from another unseen tile costs just one.
 #[test]
 fn exploration_prices_roughness_only_on_the_first_unknown_step() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1047,7 +1039,7 @@ fn exploration_prices_roughness_only_on_the_first_unknown_step() {
         w.set_plot_discovered(actor, p, false);
         w.set_plot_visible(actor, p, false);
     }
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let issued = q
         .ordered(scout, goal, Policy::explore(false, false))
         .unwrap();
@@ -1114,7 +1106,6 @@ fn ordinary_order_prices_city_entry_and_known_river_on_return() {
 // at (65,33) pays control to enter the known hill at (66,32).
 #[test]
 fn barbarian_exploration_prices_hidden_city_control() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1131,7 +1122,7 @@ fn barbarian_exploration_prices_hidden_city_control() {
     crate::visibility::refresh_all(&mut w);
     w.set_plot_discovered(actor, city, false);
     w.set_plot_visible(actor, city, false);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let path = q
         .ordered(scout, goal, Policy::explore(false, false))
         .unwrap();
@@ -1142,7 +1133,6 @@ fn barbarian_exploration_prices_hidden_city_control() {
 // encampment was built, and its route pays for control in fog.
 #[test]
 fn barbarian_exploration_checks_an_encampment_completed_in_fog() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1171,7 +1161,7 @@ fn barbarian_exploration_checks_an_encampment_completed_in_fog() {
     for pillaged in [false, true] {
         w.set_district_pillaged(district, pillaged);
         let rt = SimRuntime::rebuild(w.state());
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         let path = q
             .ordered(scout, goal, Policy::explore(false, false))
             .unwrap();
@@ -1245,7 +1235,6 @@ fn scout_prices_control_when_either_end_of_the_step_is_discovered() {
 // settler. A direct arrival today must not become a detour to tomorrow.
 #[test]
 fn projected_builder_cannot_detour_around_a_blocked_destination() {
-    let r = stock_rules();
     let actor = PlayerId::new(0);
     let goal = PlotId::new(51);
     for start in [49, 50] {
@@ -1260,7 +1249,7 @@ fn projected_builder_cannot_detour_around_a_blocked_destination() {
         w.set_unit_movement_start(unit, w.unit(unit).movement);
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         let risk = q.civilian_danger();
         let path = q.ordered(unit, goal, Policy::PROJECTED.avoiding(&risk.for_goal(goal)));
         if start == 50 {
@@ -1276,7 +1265,6 @@ fn projected_builder_cannot_detour_around_a_blocked_destination() {
 // approach to the visible defender. The blocker matters this turn only.
 #[test]
 fn projected_approach_checks_the_stack_on_the_arrival_turn() {
-    let r = stock_rules();
     for start in [49, 50] {
         let mut state = tactical_board();
         let mut context = crate::SimRuntime::setup();
@@ -1306,7 +1294,7 @@ fn projected_approach_checks_the_stack_on_the_arrival_turn() {
                 .visible
                 .contains(defender.index())
         );
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         let path = q.ordered(unit, PlotId::new(53), Policy::KNOWN);
         if start == 50 {
             assert!(path.is_none());
@@ -1322,7 +1310,6 @@ fn projected_approach_checks_the_stack_on_the_arrival_turn() {
 // their capital despite the threat to a builder on that city tile.
 #[test]
 fn city_center_protects_civilians_without_erasing_attack_danger() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1343,7 +1330,7 @@ fn city_center_protects_civilians_without_erasing_attack_danger() {
     );
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     assert!(q.next_turn_danger()[city.index()] > 0);
     let risk = q.capture_risk();
     assert_eq!(risk[city.index()], 0);
@@ -1354,7 +1341,6 @@ fn city_center_protects_civilians_without_erasing_attack_danger() {
 // warrior when the AI assessed danger, despite a nearby hostile scout.
 #[test]
 fn military_defender_protects_a_destination_from_capture_but_not_attack() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1372,7 +1358,7 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
     );
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     assert!(q.next_turn_danger()[guarded.index()] > 0);
     let risk = q.capture_risk();
     assert_eq!(risk[guarded.index()], 0);
@@ -1381,7 +1367,7 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
     // Standard seed 42, 81086. A nearly defeated guard cannot
     // protect the settler when the forecast attack would kill it.
     w.set_unit_hp(guard, 3);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     assert!(q.capture_risk()[guarded.index()] > 0);
 
     // Standard 46, 193554. A healthy third-party warrior can be
@@ -1390,7 +1376,7 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
     w.transfer_unit(guard, PlayerId::new(2));
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     assert!(q.capture_risk()[guarded.index()] > 0);
 }
 
@@ -1398,7 +1384,6 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
 // order runs. A horseman can now reach one tile beyond that post.
 #[test]
 fn closing_capture_risk_extends_beyond_a_vacated_guard() {
-    let r = stock_rules();
     let actor = PlayerId::new(0);
     let post = PlotId::new(52);
     let behind = PlotId::new(53);
@@ -1423,14 +1408,14 @@ fn closing_capture_risk_extends_beyond_a_vacated_guard() {
     crate::visibility::survey_world(&mut w, actor);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let mut risk = q.civilian_danger();
     assert_eq!(risk.levels[behind.index()], 0);
     assert!(risk.for_goal(behind)[post.index()] > 0);
     w.move_unit(guard, start);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     risk.extend_capture(&mut q);
     assert!(risk.levels[behind.index()] > 0);
     assert_eq!(risk.for_goal(post)[post.index()], 0);
@@ -1441,7 +1426,6 @@ fn closing_capture_risk_extends_beyond_a_vacated_guard() {
 // archer kills the adjacent threat before the builder chooses a route.
 #[test]
 fn a_vacated_post_protects_only_the_requested_destination() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1460,7 +1444,7 @@ fn a_vacated_post_protects_only_the_requested_destination() {
     let enemy = spawn_unit(&mut w, PlayerId::new(1), UnitKind::Warrior, attacker, None);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let initial = q.civilian_danger();
     assert!(
         q.ordered(
@@ -1474,7 +1458,7 @@ fn a_vacated_post_protects_only_the_requested_destination() {
     w.remove_unit(enemy);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     assert!(
         q.ordered(
             builder,
@@ -1511,7 +1495,6 @@ fn a_vacated_post_protects_only_the_requested_destination() {
 // distant defender, but a ranged unit cannot claim a melee attack.
 #[test]
 fn ranged_attack_move_approaches_without_entering_the_defenders_plot() {
-    let r = stock_rules();
     for origin in [50, 51] {
         let mut state = tactical_board();
         let mut context = crate::SimRuntime::setup();
@@ -1540,7 +1523,7 @@ fn ranged_attack_move_approaches_without_entering_the_defenders_plot() {
                 .visible
                 .contains(destination.index())
         );
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         assert!(q.ordered(unit, destination, Policy::PREVIEW).is_none());
         let mut sim = Simulator::from_snapshot(state);
         sim.execute(
@@ -1605,7 +1588,6 @@ fn ranged_attack_move_approaches_without_spending_the_shot() {
 // same three movement points do not pay for woods on the last edge.
 #[test]
 fn civilian_capture_after_control_checks_the_final_edge_cost() {
-    let r = stock_rules();
     let actor = PlayerId::new(0);
     let goal = PlotId::new(53);
     for (guard, feature) in [
@@ -1635,7 +1617,7 @@ fn civilian_capture_after_control_checks_the_final_edge_cost() {
         crate::visibility::survey_world(&mut w, actor);
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         assert_eq!(q.capture_risk()[goal.index()] > 0, feature == Feature::None);
     }
 }
@@ -1644,7 +1626,6 @@ fn civilian_capture_after_control_checks_the_final_edge_cost() {
 // tile, but only has one movement point left to enter an empty tile.
 #[test]
 fn guarded_intermediate_step_checks_the_attackers_remaining_movement() {
-    let r = stock_rules();
     let actor = PlayerId::new(0);
     for feature in [Feature::None, Feature::Woods] {
         let mut state = tactical_board();
@@ -1670,7 +1651,7 @@ fn guarded_intermediate_step_checks_the_attackers_remaining_movement() {
         crate::visibility::survey_world(&mut w, actor);
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         let risk = q.civilian_danger();
         assert!(
             q.ordered(
@@ -1693,7 +1674,6 @@ fn guarded_intermediate_step_checks_the_attackers_remaining_movement() {
 // escorting a settler can fire after entering a controlled flat tile.
 #[test]
 fn ranged_influence_in_control_checks_movement_before_the_lock() {
-    let r = stock_rules();
     let actor = PlayerId::new(0);
     let goal = PlotId::new(53);
     for (feature, escort, influence) in [
@@ -1723,7 +1703,7 @@ fn ranged_influence_in_control_checks_movement_before_the_lock() {
         crate::visibility::survey_world(&mut w, actor);
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         assert_eq!(q.observed_influence()[goal.index()], influence);
         assert_eq!(q.civilian_danger().levels[goal.index()] > 0, influence > 0);
     }
@@ -1733,7 +1713,6 @@ fn ranged_influence_in_control_checks_movement_before_the_lock() {
 // trained slinger. It must find a legal attack position before striking.
 #[test]
 fn attack_move_leaves_a_crowded_origin_before_melee() {
-    let r = stock_rules();
     for stacked in [false, true] {
         let mut state = tactical_board();
         let mut context = crate::SimRuntime::setup();
@@ -1757,7 +1736,7 @@ fn attack_move_leaves_a_crowded_origin_before_melee() {
         );
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         let route = q.ordered(unit, destination, Policy::PREVIEW).unwrap();
         assert_eq!(route[0].plot, if stacked { flank } else { destination });
         let mut sim = Simulator::from_snapshot(state);
@@ -1775,7 +1754,6 @@ fn attack_move_leaves_a_crowded_origin_before_melee() {
 
 #[test]
 fn an_intact_encampment_shelters_a_prophet_from_archer_fire() {
-    let r = stock_rules();
     let actor = PlayerId::new(0);
     let enemy = PlayerId::new(1);
     let [center, start, post, woods, archer] = [50, 51, 52, 53, 54].map(PlotId::new);
@@ -1803,7 +1781,7 @@ fn an_intact_encampment_shelters_a_prophet_from_archer_fire() {
         w.set_district_pillaged(district, pillaged);
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         let danger = q.civilian_danger();
         assert_eq!(danger.levels[post.index()] > 0, pillaged);
         assert_eq!(
@@ -1822,7 +1800,6 @@ fn an_intact_encampment_shelters_a_prophet_from_archer_fire() {
 // rough terrain despite having no route onto it this turn.
 #[test]
 fn projected_builder_avoids_an_unguarded_hill_in_archer_range() {
-    let r = stock_rules();
     for guarded in [false, true] {
         let mut state = tactical_board();
         let mut context = crate::SimRuntime::setup();
@@ -1852,7 +1829,7 @@ fn projected_builder_avoids_an_unguarded_hill_in_archer_range() {
         spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(55), None);
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         assert_eq!(q.capture_risk()[hill.index()], 0);
         let risk = q.civilian_danger();
         assert_eq!(
@@ -1882,7 +1859,6 @@ fn projected_builder_avoids_an_unguarded_hill_in_archer_range() {
 // treats a moving warrior at 42 HP as a threat.
 #[test]
 fn civilian_capture_risk_distinguishes_a_withdrawal_from_an_attack() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1911,7 +1887,7 @@ fn civilian_capture_risk_distinguishes_a_withdrawal_from_an_attack() {
     ] {
         w.set_unit_hp(enemy, hp);
         w.set_unit_standing_order(enemy, activity);
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         assert!(q.observed_influence()[stop.index()] > 0);
         assert_eq!(q.capture_risk()[stop.index()] > 0, threatens);
     }
@@ -1921,7 +1897,6 @@ fn civilian_capture_risk_distinguishes_a_withdrawal_from_an_attack() {
 // still avoids the adjacent hill on its first step.
 #[test]
 fn wounded_explorer_on_the_move_still_threatens_a_builder() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1947,7 +1922,7 @@ fn wounded_explorer_on_the_move_still_threatens_a_builder() {
     spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(54), None);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let risk = q.capture_risk();
     assert!(risk[hill.index()] > 0);
     let risk = q.civilian_danger();
@@ -1966,7 +1941,6 @@ fn wounded_explorer_on_the_move_still_threatens_a_builder() {
 // for a barbarian scout. A peaceful city there would block the route.
 #[test]
 fn ordinary_move_prices_crossings_through_a_hostile_city_in_fog() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -1991,7 +1965,7 @@ fn ordinary_move_prices_crossings_through_a_hostile_city_in_fog() {
     let rt = SimRuntime::rebuild(w.state());
     let player = w.state().players().get(actor).unwrap();
     assert!(player.discovered.contains(city.index()) && !player.visible.contains(city.index()));
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let path = q.ordered(scout, goal, Policy::MOVE).unwrap();
     assert_eq!((path[0].plot, path[0].remaining), (city, Mp::from_whole(2)));
     // The city's control ends the move past it, still on the first turn.
@@ -2005,7 +1979,6 @@ fn ordinary_move_prices_crossings_through_a_hostile_city_in_fog() {
 // plots. The warrior's route gets the road discount in fog.
 #[test]
 fn routes_price_roads_built_in_fog() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -2032,7 +2005,7 @@ fn routes_price_roads_built_in_fog() {
     for p in [middle, goal] {
         w.set_route(p, c6_core::RouteTier::Ancient);
     }
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     for path in [
         q.ordered(warrior, goal, Policy::MOVE).unwrap().to_vec(),
         q.ordered(warrior, goal, Policy::ATTACK).unwrap().to_vec(),
@@ -2066,7 +2039,7 @@ fn chariot_orders_preserve_the_start_bonus_only_on_the_current_leg() {
     crate::visibility::survey_world(&mut w, actor);
     let rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
-    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut q = SpatialQueries::new(w.state(), &rt, actor);
     let path = q
         .ordered(
             chariot,
@@ -2122,7 +2095,7 @@ fn ranged_influence_uses_occupied_positions_with_movement_left() {
         }
         let rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(&mut w);
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         assert_eq!(q.next_turn_danger()[goal.index()], 0);
         assert_eq!(q.observed_influence()[goal.index()], influence);
         assert_eq!(q.capture_risk()[goal.index()], 0);
@@ -2203,7 +2176,6 @@ fn claimed_water_waives_the_landing_surcharge_only_on_departure() {
 // settler beside a hostile city. No defender can enter the wooded hill.
 #[test]
 fn civilian_route_avoids_the_exposed_side_of_a_visible_unwalled_city() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -2236,7 +2208,7 @@ fn civilian_route_avoids_the_exposed_side_of_a_visible_unwalled_city() {
         if !visible {
             w.set_plot_visible(actor, city, false);
         }
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         assert_eq!(q.capture_risk()[hill.index()], 0);
         let risk = q.civilian_danger();
         let exposure = risk.for_goal(hill);
@@ -2259,7 +2231,6 @@ fn civilian_route_avoids_the_exposed_side_of_a_visible_unwalled_city() {
 // Enter Formation both guard slower civilian captives.
 #[test]
 fn a_captors_personal_moves_do_not_extend_the_captives_reach() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -2273,7 +2244,7 @@ fn a_captors_personal_moves_do_not_extend_the_captives_reach() {
     crate::visibility::refresh_all(&mut w);
     let check = |s: &GameState, reaches_far| {
         let rt = SimRuntime::rebuild(s);
-        let mut q = SpatialQueries::new(r, s, &rt, actor);
+        let mut q = SpatialQueries::new(s, &rt, actor);
         let risk = q.capture_risk();
         assert!(risk[near.index()] > 0);
         assert_eq!(risk[far.index()] > 0, reaches_far);
@@ -2287,7 +2258,6 @@ fn a_captors_personal_moves_do_not_extend_the_captives_reach() {
 
 #[test]
 fn a_visible_unfinished_wonder_exposes_adjacent_civilian_stops() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -2309,7 +2279,7 @@ fn a_visible_unfinished_wonder_exposes_adjacent_civilian_stops() {
         if !visible {
             w.set_plot_visible(actor, plot, false);
         }
-        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let mut q = SpatialQueries::new(w.state(), &rt, actor);
         let risk = q.civilian_danger();
         assert_eq!(risk.levels[goal.index()], u16::from(visible));
         assert_eq!(risk.levels[start.index()], 0);

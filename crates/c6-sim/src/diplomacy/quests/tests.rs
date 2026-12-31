@@ -431,7 +431,7 @@ fn trade_quest_rewards_precede_the_new_routes_currency_eureka() {
     crate::visibility::survey_world(&mut w, A);
     let route = economy::trade::prepare_route(r, w.state(), A, trader, home(&w, M)).unwrap();
     let mut context = crate::SimRuntime::setup();
-    economy::trade::apply_establish_route(&mut s.world_with_rules(r, &mut context), route);
+    economy::trade::apply_establish_route(&mut s.world_mut(&mut context), route);
     assert_eq!(s.effective_envoys(A, M), 1);
 }
 

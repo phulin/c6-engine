@@ -84,7 +84,7 @@ impl Flight {
         to: PlotId,
         observed: bool,
     ) -> Result<StepPlan, &'static str> {
-        let r = world.rules;
+        let r = world.rules();
         let s = world.state;
         let u = s
             .units()

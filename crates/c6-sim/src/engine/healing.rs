@@ -24,7 +24,7 @@ pub fn recovery(world: crate::World<'_>, u: &Unit) -> i16 {
             .get(u.owner)
             .is_none_or(|p| p.kind == crate::state::PlayerKind::Barbarian)
         || (s.has_fallout() && s.fallout(u.plot) > 0)
-        || !resource_available(world.rules, s, u)
+        || !resource_available(world.rules(), s, u)
     {
         return 0;
     }
@@ -110,7 +110,7 @@ pub(crate) fn resource_available(r: &CompiledRules, s: &GameState, u: &Unit) -> 
 }
 
 pub(crate) fn rate(world: crate::World<'_>, u: &Unit) -> i16 {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let ground = territory(s, u.owner, u.plot);
     if crate::movement::orders::healing_blocked(r, s, u) {

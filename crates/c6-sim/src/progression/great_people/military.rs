@@ -130,7 +130,7 @@ pub(super) fn barbarians<'a>(
         .flat_map(move |(p, _)| world.state.units_at(p))
         .filter_map(move |id| s.units().get(id))
         .filter(move |u| {
-            world.rules.unit(u.kind).on_primary_layer()
+            world.rules().unit(u.kind).on_primary_layer()
                 && modifiers::is_barbarian_player(s, u.owner)
         })
 }

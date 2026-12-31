@@ -43,7 +43,6 @@ fn invest(w: &mut WorldMut<'_>, id: CityId, amount: i32) -> Option<ProductionIte
 }
 
 fn strike(w: &mut WorldMut<'_>, target: PlotId) {
-    let r = stock_rules();
     let origin = capital(w.state(), CHINA);
     let b = w.state().board();
     let plot = b
@@ -67,7 +66,7 @@ fn strike(w: &mut WorldMut<'_>, target: PlotId) {
         target,
         device: Device::Nuclear,
     };
-    weapons::validate(crate::World::from_parts(r, w.state(), &rt), CHINA, attack).unwrap();
+    weapons::validate(crate::World::from_parts(w.state(), &rt), CHINA, attack).unwrap();
     assert!(!weapons::apply(w, CHINA, attack));
 }
 

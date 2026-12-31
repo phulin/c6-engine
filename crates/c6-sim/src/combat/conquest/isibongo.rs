@@ -68,9 +68,9 @@ impl Site {
         let formed = w.state().units().get(unit).unwrap().formation;
         w.move_unit(unit, self.plot);
         let rt = SimRuntime::rebuild(w.state());
-        let loyalty = loyalty_per_turn(crate::World::from_parts(r, w.state(), &rt), city);
+        let loyalty = loyalty_per_turn(crate::World::from_parts(w.state(), &rt), city);
         w.set_unit_formation(unit, Single);
-        let single = loyalty_per_turn(crate::World::from_parts(r, w.state(), &rt), city);
+        let single = loyalty_per_turn(crate::World::from_parts(w.state(), &rt), city);
         (
             formed,
             loyalty - single,

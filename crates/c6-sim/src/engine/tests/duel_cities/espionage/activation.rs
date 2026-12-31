@@ -347,7 +347,6 @@ fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls()
 #[test]
 fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalty() {
     use c6_rules::GovernorPromotion::GarrisonCommander;
-    let r = stock_rules();
     for actor in [ROME, CHINA] {
         let mut state = duel();
         let city = capital(&state, actor);
@@ -375,7 +374,7 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
         let initial = 50 * 256 + 7;
         w.set_city_loyalty_q8(city, initial);
         let before = diplomacy::loyalty::loyalty_per_turn_q8(
-            crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
+            crate::World::from_parts(w.state(), &SimRuntime::rebuild(w.state())),
             city,
         );
         let sim = activate(state, actor);

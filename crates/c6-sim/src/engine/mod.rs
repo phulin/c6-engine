@@ -29,10 +29,8 @@ pub enum TeamMatchError {
     Teams(crate::state::TeamSetupError),
 }
 
-/// High-throughput simulation host owning immutable `CompiledRules`, pure serializable
-/// `GameState`, and non-serializable derived `SimRuntime`.
+/// Simulation host owning a serializable game and its transient runtime.
 pub struct Simulator {
-    rules: &'static CompiledRules,
     state: GameState,
     runtime: SimRuntime,
     reconciled: bool,
@@ -97,10 +95,8 @@ impl Simulator {
 
     /// Rebuild runtime indexes without changing any saved state.
     pub fn from_snapshot(state: GameState) -> Self {
-        let rules = state.rules();
-        let runtime = SimRuntime::live(&state, rules);
+        let runtime = SimRuntime::live(&state);
         Self {
-            rules,
             state,
             runtime,
             reconciled: false,
@@ -108,8 +104,8 @@ impl Simulator {
     }
 
     #[inline]
-    pub fn rules(&self) -> &CompiledRules {
-        self.rules
+    pub fn rules(&self) -> &'static CompiledRules {
+        self.state.rules()
     }
 
     #[inline]
@@ -124,10 +120,10 @@ impl Simulator {
 
     #[inline]
     pub fn world_mut(&mut self) -> crate::WorldMut<'_> {
-        self.state.world_with_rules(self.rules, &mut self.runtime)
+        self.state.world_mut(&mut self.runtime)
     }
     pub fn world(&self) -> crate::World<'_> {
-        crate::World::from_parts(self.rules, &self.state, &self.runtime)
+        crate::World::from_parts(&self.state, &self.runtime)
     }
     pub fn runtime_mut(&mut self) -> &mut SimRuntime {
         &mut self.runtime
@@ -139,7 +135,7 @@ impl Simulator {
     }
 
     pub fn iter_obligations(&self, actor: PlayerId) -> impl Iterator<Item = Obligation> + '_ {
-        iter_obligations(self.rules, &self.state, actor)
+        iter_obligations(self.state.rules(), &self.state, actor)
     }
 
     pub fn obligations(&self, actor: PlayerId) -> Vec<Obligation> {

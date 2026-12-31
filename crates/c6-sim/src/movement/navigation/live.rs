@@ -318,12 +318,12 @@ mod tests {
         let r = stock_rules();
         let mut s = board();
 
-        let mut rt = SimRuntime::live(&s, r);
+        let mut rt = SimRuntime::live(&s);
         rt.live_map(r, &s);
         let p = PlotId::new;
         // The initial map had no classes. Spawning registers the class and
         // every subsequent edit must maintain its entry costs.
-        let mut w = s.world_with_rules(r, &mut rt);
+        let mut w = s.world_mut(&mut rt);
         spawn_unit(
             &mut w,
             PlayerId::new(0),
@@ -349,7 +349,7 @@ mod tests {
                 let map = rt.live_map(r, &s);
                 (map.version(), map.topology())
             };
-            edit(&mut s.world_with_rules(r, &mut rt), p(plot));
+            edit(&mut s.world_mut(&mut rt), p(plot));
 
             let map = rt.live_map(r, &s);
             map.verify(r, &s).unwrap();
@@ -357,7 +357,7 @@ mod tests {
             assert_eq!(map.topology() != topology, reshapes, "edit {i}");
         }
         let settler = {
-            let mut w = s.world_with_rules(r, &mut rt);
+            let mut w = s.world_mut(&mut rt);
             let actor = PlayerId::new(0);
             let u = spawn_unit(&mut w, actor, c6_core::UnitKind::Settler, p(30), None);
             crate::lifecycle::apply_found_city(&mut w, actor, u, p(30), String::new())
@@ -373,12 +373,12 @@ mod tests {
         let r = stock_rules();
         let mut s = board();
 
-        let mut rt = SimRuntime::live(&s, r);
+        let mut rt = SimRuntime::live(&s);
         rt.live_map(r, &s);
         let (before, fork) = (s.clone(), rt.clone());
         assert!(std::ptr::eq(rt.live_map(r, &s), fork.live_map(r, &before)));
         let plot = PlotId::new(40);
-        s.world_with_rules(r, &mut rt)
+        s.world_mut(&mut rt)
             .set_terrain(plot, Terrain::Mountain, false);
 
         rt.live_map(r, &s).verify(r, &s).unwrap();

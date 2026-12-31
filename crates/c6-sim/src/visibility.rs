@@ -542,7 +542,7 @@ pub fn observed_units<'a>(
         .visible_units(&player.visible)
         .filter_map(move |id| {
             let u = state.units().get(id)?;
-            sees_unit(world.rules, state, player, u).then_some((u, u.plot))
+            sees_unit(world.rules(), state, player, u).then_some((u, u.plot))
         })
 }
 
@@ -881,7 +881,7 @@ fn verify_contact(state: &GameState, viewer: PlayerId, owner: PlayerId, plot: Pl
 #[cfg(test)]
 /// Cross-check both the cached path multiplicities and the published view.
 pub(crate) fn verify_sight(world: crate::World<'_>, mask: BitMask64) {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let runtime = world.runtime;
     let mut rebuilt = Footprints::default();

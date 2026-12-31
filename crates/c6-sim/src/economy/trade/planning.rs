@@ -84,7 +84,7 @@ impl Search<'_> {
         destination: CityId,
         market: Option<&ForeignMarket>,
     ) -> Option<Offer> {
-        let (rules, state, player) = (self.map.rules, self.map.state, self.map.player);
+        let (rules, state, player) = (self.map.state.rules(), self.map.state, self.map.player);
         let orig = state.cities().get(origin)?;
         if origin == destination || orig.owner != player.id {
             return None;

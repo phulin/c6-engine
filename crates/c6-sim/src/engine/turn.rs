@@ -61,7 +61,7 @@ impl Simulator {
 
     /// Settle command-level consequences and collect player-facing reports.
     pub(super) fn finish_action(&mut self) {
-        let mut w = self.state.world_with_rules(self.rules, &mut self.runtime);
+        let mut w = self.state.world_mut(&mut self.runtime);
         // City and Settler losses run callbacks during destruction.
         // Reconcile raw state changes and report each elimination once.
         let defeated = lifecycle::reconcile_defeats(&mut w);
@@ -215,15 +215,16 @@ impl Simulator {
         }
         let Some(plot) = spy
             .station
-            .and_then(|post| crate::espionage::post_plot(self.rules, s, post))
+            .and_then(|post| crate::espionage::post_plot(self.state.rules(), s, post))
         else {
             return;
         };
         let damage = if s.fallout(plot) > 0 {
-            spy.damage + crate::combat::weapons::fallout_damage(self.rules.unit(UnitKind::Spy))
+            spy.damage
+                + crate::combat::weapons::fallout_damage(self.state.rules().unit(UnitKind::Spy))
         } else if spy.damage > 0 {
             let mut unit =
-                crate::world::fresh_unit(self.rules, s, actor, UnitKind::Spy, plot, None);
+                crate::world::fresh_unit(self.state.rules(), s, actor, UnitKind::Spy, plot, None);
             unit.hp -= spy.damage;
             unit.promotions = spy.promotions;
             spy.damage - super::healing::rate(self.world(), &unit).clamp(0, spy.damage)
@@ -456,8 +457,7 @@ impl Simulator {
         if self.state.external_controller(actor)
             && matches!(player_kind, PlayerKind::Major | PlayerKind::CityState)
         {
-            let mut q =
-                crate::movement::SpatialQueries::new(self.rules, &self.state, &self.runtime, actor);
+            let mut q = crate::movement::SpatialQueries::new(&self.state, &self.runtime, actor);
             self.state.initial_danger = Some(Box::new(q.civilian_danger()));
         }
         self.resume_orders(actor);

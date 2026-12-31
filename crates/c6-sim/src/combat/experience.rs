@@ -143,7 +143,7 @@ pub fn forecast_experience(world: crate::World<'_>, plan: AttackPlan) -> u16 {
     if nums.attacker_damage >= i32::from(attacker.hp) {
         return 0;
     }
-    let (xp, _) = primary(world.rules, s, plan, &nums, &exchange);
+    let (xp, _) = primary(world.rules(), s, plan, &nums, &exchange);
     crate::progression::experience::credited(s, attacker, xp)
 }
 

@@ -79,7 +79,7 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
-    pub fn rules(&self) -> &'a CompiledRules {
+    pub fn rules(&self) -> &'static CompiledRules {
         self.sim.rules()
     }
 

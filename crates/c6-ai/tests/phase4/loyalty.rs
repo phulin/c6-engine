@@ -23,10 +23,7 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
     // Four remote citizens at distance four exert 4 * 153 ticks against
     // 512 local ticks. The ratio is 306 and the interpolation factor is 25.
     assert_eq!(
-        loyalty_per_turn_q8(
-            c6_sim::World::from_parts(sim.rules(), w.state(), sim.runtime()),
-            city
-        ),
+        loyalty_per_turn_q8(c6_sim::World::from_parts(w.state(), sim.runtime()), city),
         -500
     );
     w.set_city_loyalty(city, 2);
@@ -239,12 +236,8 @@ fn grievances_are_net_and_capped_in_q8_even_after_occupation() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let raw = |s: &GameState| {
-        loyalty_per_turn_q8(
-            c6_sim::World::from_parts(sim.rules(), s, sim.runtime()),
-            city,
-        )
-    };
+    let raw =
+        |s: &GameState| loyalty_per_turn_q8(c6_sim::World::from_parts(s, sim.runtime()), city);
     let baseline = raw(w.state());
     w.add_grievances(A, B, 123);
     w.add_grievances(B, A, 100);
@@ -280,19 +273,14 @@ fn dido_only_protects_founded_coastal_cities_on_the_home_continent() {
             city
         });
         let mut state = sim.snapshot();
-        let rebel = settle_city_loyalty(
-            &mut state.world_with_rules(sim.rules(), &mut c6_sim::SimRuntime::setup()),
-            city,
-        );
+        let rebel =
+            settle_city_loyalty(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()), city);
         assert_eq!(rebel, !protected);
         if protected {
             let owner = PlayerView::from_simulator(&sim, A).unwrap();
             assert_eq!(owner.current_loyalty_rate_q8(city), Some(0));
             // Restore 99, then retain that change on a zero-delta turn.
-            settle_city_loyalty(
-                &mut state.world_with_rules(sim.rules(), &mut c6_sim::SimRuntime::setup()),
-                city,
-            );
+            settle_city_loyalty(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()), city);
             assert_eq!(
                 state.cities().get(city).unwrap().identity.last_change_q8,
                 99 * 256
@@ -316,12 +304,8 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let raw = |s: &GameState| {
-        loyalty_per_turn_q8(
-            c6_sim::World::from_parts(sim.rules(), s, sim.runtime()),
-            city,
-        )
-    };
+    let raw =
+        |s: &GameState| loyalty_per_turn_q8(c6_sim::World::from_parts(s, sim.runtime()), city);
     let baseline = raw(w.state());
     for (id, change) in [(0, 3), (1, -3)] {
         w.clear_city_faiths(city);
@@ -402,9 +386,8 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
                 cost,
             },
         );
-        let raw = |s: &GameState| {
-            loyalty_per_turn_q8(c6_sim::World::from_parts(rules, s, sim.runtime()), rival)
-        };
+        let raw =
+            |s: &GameState| loyalty_per_turn_q8(c6_sim::World::from_parts(s, sim.runtime()), rival);
         assert_eq!(raw(w.state()), 0);
         w.remove_city_order(local, 0);
         // Two capital citizens plus the active project's extra point per citizen.
@@ -449,10 +432,7 @@ fn garrison_commander_includes_own_city_and_the_tenth_ring_only_when_established
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .advance_governors(A);
         for (city, points) in [(post, 4), (other, bonus)] {
-            let after = loyalty_per_turn_q8(
-                c6_sim::World::from_parts(sim.rules(), &state, sim.runtime()),
-                city,
-            );
+            let after = loyalty_per_turn_q8(c6_sim::World::from_parts(&state, sim.runtime()), city);
             assert_eq!(after - delta(&sim, city), points * 256);
         }
     }
@@ -492,18 +472,13 @@ fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberatio
         if mode == 2 {
             w.set_city_identity_liberator(city, Some(A));
         }
-        let after = loyalty_per_turn_q8(
-            c6_sim::World::from_parts(sim.rules(), w.state(), sim.runtime()),
-            city,
-        );
+        let after = loyalty_per_turn_q8(c6_sim::World::from_parts(w.state(), sim.runtime()), city);
         let expected = if mode == 0 { 2 * 256 } else { 0 };
         assert_eq!(delta(&sim, city) - after, expected);
         // In the host city two virtual envoys give +4, Emissary gives -2.
         assert_eq!(
-            loyalty_per_turn_q8(
-                c6_sim::World::from_parts(sim.rules(), w.state(), sim.runtime()),
-                post
-            ) - delta(&sim, post),
+            loyalty_per_turn_q8(c6_sim::World::from_parts(w.state(), sim.runtime()), post)
+                - delta(&sim, post),
             2 * 256
         );
         settle_city_loyalty(&mut w, city);

@@ -106,7 +106,6 @@ fn founder_is_consumed_after_city_creation_and_delete_still_eliminates() {
 
 #[test]
 fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edge() {
-    let r = stock_rules();
     for victim in [QIN, MINOR] {
         let mut s = field();
         let mut context = crate::SimRuntime::setup();
@@ -119,7 +118,7 @@ fn last_settler_loss_precedes_replacement_and_removes_control_on_the_arrival_edg
         let mut sim = restore(w.state());
         let mut replay = restore(w.state());
         let plan =
-            movement::prepare_step(crate::World::from_parts(r, w.state(), &rt), ROME, mover, TO)
+            movement::prepare_step(crate::World::from_parts(w.state(), &rt), ROME, mover, TO)
                 .unwrap();
         assert!(plan.triggers_zoc);
         context.changes = Default::default();
@@ -180,13 +179,9 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         let raider = spawn_unit(&mut w, BARB, UnitKind::Warrior, NEXT, None);
         let unit = spawn_unit(&mut w, rescue, UnitKind::Warrior, FROM, None);
         let rt = refresh(&mut w);
-        let plan = movement::prepare_step(
-            crate::World::from_parts(r, w.state(), &rt),
-            BARB,
-            raider,
-            TO,
-        )
-        .unwrap();
+        let plan =
+            movement::prepare_step(crate::World::from_parts(w.state(), &rt), BARB, raider, TO)
+                .unwrap();
         let prisoner = movement::apply_step(&mut w, plan)[0];
         assert!(w.state().units().get(old).is_none());
         assert_eq!(w.state().captured_from(prisoner), Some(QIN));
@@ -241,12 +236,7 @@ fn recovered_settler_belongs_to_the_rescuer_and_only_the_last_owner_supplies_emb
         w.set_unit_acted(id, false);
         let rt = refresh(&mut w);
         assert!(matches!(
-            movement::prepare_step(
-                crate::World::from_parts(r, w.state(), &rt),
-                rescue,
-                id,
-                NEXT
-            ),
+            movement::prepare_step(crate::World::from_parts(w.state(), &rt), rescue, id, NEXT),
             Err(movement::MoveError::CannotEmbark)
         ));
     }
@@ -274,8 +264,8 @@ fn ship_capture_can_fail_placement_after_the_old_embark_grant_expires() {
     w.set_unit_embarked(old, true);
     let rt = refresh(&mut w);
     let slots = w.state().units().slot_count();
-    let step = movement::prepare_step(crate::World::from_parts(r, w.state(), &rt), ROME, unit, TO)
-        .unwrap();
+    let step =
+        movement::prepare_step(crate::World::from_parts(w.state(), &rt), ROME, unit, TO).unwrap();
     let outcome = movement::apply_step(&mut w, step);
     assert!(outcome.is_empty());
     assert_eq!(w.state().units().slot_count(), slots + 1);
@@ -285,7 +275,6 @@ fn ship_capture_can_fail_placement_after_the_old_embark_grant_expires() {
 
 #[test]
 fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle() {
-    let r = stock_rules();
     let mut s = field();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -293,13 +282,8 @@ fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle()
     let raider = spawn_unit(&mut w, BARB, UnitKind::Warrior, NEXT, None);
     let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, FROM, None);
     let rt = refresh(&mut w);
-    let plan = movement::prepare_step(
-        crate::World::from_parts(r, w.state(), &rt),
-        BARB,
-        raider,
-        TO,
-    )
-    .unwrap();
+    let plan =
+        movement::prepare_step(crate::World::from_parts(w.state(), &rt), BARB, raider, TO).unwrap();
     let prisoner = movement::apply_step(&mut w, plan)[0];
     assert!(!w.state().players().get(MINOR).unwrap().alive);
     assert!(w.state().units().get(original).is_none());

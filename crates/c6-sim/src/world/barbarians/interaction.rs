@@ -183,7 +183,7 @@ mod tests {
                 w.set_unit_movement(unit, w.unit(unit).movement_start);
             }
             context.changes = Default::default();
-            super::super::reprisals(&mut s.world_with_rules(r, &mut context));
+            super::super::reprisals(&mut s.world_mut(&mut context));
             assert_ne!(s.units().get(unit).unwrap().plot, CAMP);
             let t = &s.tribes()[id.index()];
             assert_eq!(t.defender.is_some(), !leave);

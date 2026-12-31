@@ -228,14 +228,12 @@ fn military_upgrade_discounts_are_independent() {
 #[test]
 fn bastions_only_adds_defense_with_walls() {
     use c6_sim::combat::{evaluate_city_defense, evaluate_city_ranged_strength};
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let c = found(w, A, 2);
         found(w, B, 18);
         let rt = SimRuntime::rebuild(w.state());
-        let defense = |w: &WorldMut<'_>| {
-            evaluate_city_defense(c6_sim::World::from_parts(r, w.state(), &rt), c)
-        };
+        let defense =
+            |w: &WorldMut<'_>| evaluate_city_defense(c6_sim::World::from_parts(w.state(), &rt), c);
         let unfortified = defense(w);
         slot(w, &["bastions"]);
         assert_eq!(defense(w), unfortified);
@@ -313,11 +311,11 @@ fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
     )
     .unwrap();
     let rt = SimRuntime::rebuild(sim.state());
-    let before = loyalty_per_turn_q8(c6_sim::World::from_parts(r, sim.state(), &rt), city);
+    let before = loyalty_per_turn_q8(c6_sim::World::from_parts(sim.state(), &rt), city);
     assert!(sim.validate(A, &promote(Embrasure)).is_err());
     sim.execute(A, promote(GarrisonCommander)).unwrap();
     assert_eq!(
-        loyalty_per_turn_q8(c6_sim::World::from_parts(r, sim.state(), &rt), city),
+        loyalty_per_turn_q8(c6_sim::World::from_parts(sim.state(), &rt), city),
         before + 256
     );
     assert!(sim.validate(A, &promote(GarrisonCommander)).is_err());

@@ -31,7 +31,6 @@ fn leg(sim: &mut Simulator, command: Command) -> Vec<PlotId> {
 
 #[test]
 fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
-    let r = stock_rules();
     for own in [false, true] {
         let (mut sim, start) = field();
         let (ne, east, destination) = fork(&mut sim, start);
@@ -47,7 +46,7 @@ fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
         // Equal 1009 scores put the newer east node ahead of NE.
         // An owned end-turn tile costs 1006 and takes precedence.
         let expected = if own { ne } else { east };
-        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
         let path = q.ordered(unit, destination, Policy::MOVE).unwrap();
         assert_eq!(
             path.iter().map(|a| (a.plot, a.turn)).collect::<Vec<_>>(),
@@ -77,14 +76,13 @@ fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
 
 #[test]
 fn ordinary_move_cannot_capture_a_visible_worker_or_use_it_for_transit() {
-    let r = stock_rules();
     let (mut sim, start) = field();
     let (ne, east, goal) = fork(&mut sim, start);
     let mut w = sim.world_mut();
     w.set_war(ROME, CHINA, true);
     let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
     let worker = spawn_unit(&mut w, CHINA, UnitKind::Builder, east, None);
-    let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+    let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
     assert!(q.ordered(unit, east, Policy::MOVE).is_none());
     assert_eq!(
         q.ordered(unit, east, Policy::PREVIEW).unwrap()[0].plot,
@@ -169,7 +167,6 @@ fn a_continuing_order_discards_a_still_legal_detour_after_a_checkpoint() {
 // another player has claimed since the warrior last saw it.
 #[test]
 fn projected_order_checks_new_borders_in_fog() {
-    let r = stock_rules();
     for closed in [false, true] {
         let (mut sim, start) = field();
         let middle = shift(start, 1);
@@ -187,7 +184,7 @@ fn projected_order_checks_new_borders_in_fog() {
         w.set_plot_visible(ROME, middle, false);
         w.claim_plot_for_city(capital(w.state(), CHINA), middle);
 
-        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
         let leg = q.ordered(unit, goal, Policy::PROJECTED).unwrap();
         assert_eq!(leg.iter().any(|step| step.plot == middle), !closed);
     }
@@ -197,7 +194,6 @@ fn projected_order_checks_new_borders_in_fog() {
 // completed in fog. The request ends before the scout spends any moves.
 #[test]
 fn attack_into_fog_checks_a_new_encampment() {
-    let r = stock_rules();
     let (mut sim, goal) = field();
     let start = shift(goal, -4);
     let city = capital(sim.state(), CHINA);
@@ -218,7 +214,7 @@ fn attack_into_fog_checks_a_new_encampment() {
     );
     let viewer = sim.state.players().get(ROME).unwrap();
     assert!(viewer.discovered.contains(goal.index()) && !viewer.visible.contains(goal.index()));
-    let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+    let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
     assert!(q.ordered(unit, goal, Policy::MOVE).is_none());
     let before = sim.state.units().get(unit).unwrap().movement;
     assert!(
@@ -240,7 +236,6 @@ fn attack_into_fog_checks_a_new_encampment() {
 
 #[test]
 fn unknown_goal_projects_the_same_route_regardless_of_hidden_terrain() {
-    let r = stock_rules();
     for terrain in [Terrain::Grassland, Terrain::Mountain] {
         let (mut sim, start) = field();
         let destination = shift(start, 4);
@@ -250,7 +245,7 @@ fn unknown_goal_projects_the_same_route_regardless_of_hidden_terrain() {
             w.set_route(shift(start, offset), RouteTier::Classical);
         }
         let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
-        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
         assert!(q.route(unit, destination).is_none());
         let clear = vec![0; sim.state.board().plot_count()];
         assert!(
@@ -279,7 +274,6 @@ fn unknown_goal_projects_the_same_route_regardless_of_hidden_terrain() {
 
 #[test]
 fn visible_burning_waypoint_uses_both_target_axes_and_the_issuers_automation() {
-    let r = stock_rules();
     for (manual, aligned) in [(false, false), (false, true), (true, false)] {
         let (mut sim, start) = field();
         let (ne, east, middle) = fork(&mut sim, start);
@@ -302,7 +296,7 @@ fn visible_burning_waypoint_uses_both_target_axes_and_the_issuers_automation() {
         let unit = spawn_unit(&mut w, ROME, UnitKind::Horseman, start, None);
         spawn_unit(&mut w, ROME, UnitKind::Builder, destination, None);
         let first = if aligned || manual { east } else { ne };
-        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
         if !manual {
             assert_eq!(
                 q.ordered(unit, destination, Policy::MOVE).unwrap()[0].plot,
@@ -326,7 +320,6 @@ fn visible_burning_waypoint_uses_both_target_axes_and_the_issuers_automation() {
 #[test]
 fn allied_land_does_not_earn_the_owners_tie_break() {
     use crate::state::diplomacy::{Deal, Terms};
-    let r = stock_rules();
     let (mut sim, start) = field();
     let (ne, east, destination) = fork(&mut sim, start);
     let mut w = sim.world_mut();
@@ -346,7 +339,7 @@ fn allied_land_does_not_earn_the_owners_tie_break() {
     w.set_unit_movement(unit, MovementPoints::ONE);
     w.set_unit_has_moved(unit, true);
     assert!(sim.state.diplomacy().get(ROME, CHINA).alliance);
-    let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+    let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
     assert_eq!(
         q.ordered(unit, destination, Policy::MOVE).unwrap()[0].plot,
         east
@@ -362,7 +355,6 @@ fn allied_land_does_not_earn_the_owners_tie_break() {
 
 #[test]
 fn avoiding_enemy_territory_tests_the_departure_owner_at_war() {
-    let r = stock_rules();
     for war in [false, true] {
         let (mut sim, start) = field();
         let mut w = sim.world_mut();
@@ -371,7 +363,7 @@ fn avoiding_enemy_territory_tests_the_departure_owner_at_war() {
         w.claim_plot_for_city(capital(w.state(), CHINA), start);
         let unit = spawn_unit(&mut w, ROME, UnitKind::Scout, start, None);
         let destination = shift(start, 1);
-        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
         assert_eq!(
             q.ordered(unit, destination, Policy::explore(true, false))
                 .is_some(),
@@ -429,7 +421,6 @@ fn replanning_in_transit_spends_the_last_move_to_leave_the_stack() {
 // only discovers that it cannot stop beyond them while in transit.
 #[test]
 fn blocked_transit_keeps_movement_spent_and_new_sight_when_returning() {
-    let r = stock_rules();
     for blocked in [true, false] {
         let (mut sim, start) = field();
         let [first, second, stop, destination] = [1, 2, 3, 4].map(|n| shift(start, n));
@@ -464,7 +455,7 @@ fn blocked_transit_keeps_movement_spent_and_new_sight_when_returning() {
                 .visible
                 .contains(stop.index())
         );
-        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
         let path = q.ordered(unit, destination, Policy::MOVE).unwrap();
         assert_eq!(
             path.iter().take(3).map(|s| s.plot).collect::<Vec<_>>(),
@@ -536,7 +527,7 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
             .kind;
         w.grant_unit_promotion(blocker, camo.index());
         assert!(!visible(&sim, blocker));
-        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
         let path = q.ordered(unit, destination, Policy::MOVE).unwrap();
         assert_eq!(path[0].plot, transit);
         assert!(!path[0].can_stop);
@@ -567,7 +558,6 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
 fn issued_orders_price_unexplored_terrain_and_roads_privately() {
     use MovementPoints as Mp;
     use Terrain::{Coast, Grassland, Plains};
-    let r = stock_rules();
     for (terrain, feature, road, remaining) in [
         (Grassland, Feature::None, RouteTier::None, Mp::ONE),
         (Plains, Feature::Rainforest, RouteTier::None, Mp::ZERO),
@@ -602,7 +592,7 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
         sim.world_mut().set_plot_visible(ROME, middle, false);
         sim.world_mut().set_plot_discovered(ROME, goal, true);
         sim.world_mut().set_plot_visible(ROME, goal, true);
-        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
         // An unembarkable warrior can plan up to the unseen coast.
         // The revealed land beyond requires a legal landing (109868).
         let target = if terrain == Terrain::Coast {
@@ -629,7 +619,7 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
             w.set_terrain(goal, Terrain::Coast, false);
             w.set_plot_discovered(ROME, goal, false);
             w.set_plot_visible(ROME, goal, false);
-            let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+            let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
             let second = q.ordered(unit, goal, Policy::ATTACK).unwrap()[1];
             assert_eq!(
                 (second.plot, second.turn, second.remaining),
@@ -1415,7 +1405,6 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
 
 #[test]
 fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
-    let r = stock_rules();
     let (mut sim, goal) = field();
     sim.world_mut().set_external_controller(MOHENJO, true);
     let start = shift(goal, -1);
@@ -1454,7 +1443,7 @@ fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
     )
     .unwrap();
     assert!(visible(&sim));
-    let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, MOHENJO);
+    let mut q = SpatialQueries::new(&sim.state, &sim.runtime, MOHENJO);
     assert!(q.civilian_danger().levels[goal.index()] > 0);
     sim.execute(
         MOHENJO,

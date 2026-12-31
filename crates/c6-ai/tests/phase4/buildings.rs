@@ -597,14 +597,13 @@ mod plaza;
 
 #[test]
 fn palace_inner_defense_follows_the_building_and_does_not_require_walls() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let first = found(w, A, 3);
         let second = found(w, A, 9);
         found(w, B, 19);
         let strength = |w: &WorldMut<'_>, id| {
             c6_sim::combat::evaluate_city_defense(
-                c6_sim::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
+                c6_sim::World::from_parts(w.state(), &SimRuntime::rebuild(w.state())),
                 id,
             )
         };
@@ -904,7 +903,6 @@ fn navigation_school_counts_assigned_coast_pairs_and_operating_specialist_and_pe
 
 #[test]
 fn navigation_school_boosts_only_local_naval_production_when_operating() {
-    let r = stock_rules();
     let school = building("navigation_school");
     for (kind, pillaged, expected) in [
         (UnitKind::Galley, false, 1250),
@@ -943,7 +941,7 @@ fn navigation_school_boosts_only_local_naval_production_when_operating() {
         .unwrap();
         let mut state = sim.snapshot();
         economy::credit_production(
-            &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
+            &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
             city,
             1000,
         );

@@ -431,10 +431,7 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
         let sim = Simulator::from_snapshot(s);
         assert!(sim.validate(A, &project_command(next)).is_err());
         let mut s = sim.snapshot();
-        economy::settle_city_activation(
-            &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
-            city,
-        );
+        economy::settle_city_activation(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()), city);
         let sim = Simulator::from_snapshot(s);
         assert!(sim.validate(A, &project_command(next)).is_ok());
     }

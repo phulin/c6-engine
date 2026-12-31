@@ -934,7 +934,8 @@ impl WorldMut<'_> {
         self.state.touch_city(id);
     }
 
-    pub fn set_city_power_demand(&mut self, id: CityId, rules: &c6_rules::CompiledRules) {
+    pub fn set_city_power_demand(&mut self, id: CityId) {
+        let rules = self.state.rules();
         if let Some(city) = self.state.cities.get_mut(id) {
             // A repaired consumer can rejoin the dispatch list without changing
             // the numeric load. Re-evaluate its regional output in that case.

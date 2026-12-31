@@ -792,7 +792,6 @@ pub(super) fn run<const SINGLE: bool>(
                 ring,
                 policy,
                 u,
-                rules: r,
                 state,
                 runtime: rt,
                 visible: &player.visible,
@@ -956,7 +955,7 @@ pub(super) fn run<const SINGLE: bool>(
         // formation must leave it before refilling (Standard 46, 265946).
         can_stop: projection.is_none()
             || goal.is_none() && ring.is_none()
-            || !super::orders::crowded(crate::World::from_parts(r, state, rt), u),
+            || !super::orders::crowded(crate::World::from_parts(state, rt), u),
         land_remaining,
     };
     let capacity = maximum

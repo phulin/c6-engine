@@ -163,7 +163,7 @@ mod tests {
             let board = crate::state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
             let mut state = GameState::new(3, 1, 500, board, rules.content);
             let mut context = crate::SimRuntime::setup();
-            let mut w = state.world_with_rules(&rules, &mut context);
+            let mut w = state.world_mut(&mut context);
             initialize(&mut w);
             let general = |s: &GameState| s.great_people().offer(Class::General).unwrap();
             assert_eq!(general(w.state()).person.definition().unwrap().key, first);

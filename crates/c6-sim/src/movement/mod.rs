@@ -239,7 +239,7 @@ fn group_zoc(
     parked: bool,
     arrival: bool,
 ) -> bool {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let Some(u) = state.units().get(unit_id) else {
         return false;
@@ -290,7 +290,7 @@ pub fn evaluate_step(
     embarked: bool,
     allow_pass_through_friendly: bool,
 ) -> Result<StepCost, MoveError> {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let mut parked = false;
     let mut lead = unit_id;
@@ -354,7 +354,7 @@ fn group_step(
     tunnel: bool,
     arrival: bool,
 ) -> Result<StepCost, MoveError> {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
     if !orders::accepts_move_to(rules, unit) {
@@ -435,7 +435,7 @@ fn prepare_directed_step(
     to: PlotId,
     swapping: bool,
 ) -> Result<StepPlan, MoveError> {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
     if unit.owner != actor {
@@ -453,7 +453,7 @@ pub(crate) fn prepare_from(
     pass: bool,
     tunnel: bool,
 ) -> Result<StepPlan, MoveError> {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let unit = &cursor.current;
     let unit_id = unit.id;
@@ -665,7 +665,7 @@ pub fn has_friendly_formation_conflict(
     world.state.units_at(plot).any(|uid| {
         Some(uid) != ignore_unit
             && world.state.units().get(uid).is_some_and(|u| {
-                u.owner == owner && world.rules.unit(u.kind).stack_bit() == def.stack_bit()
+                u.owner == owner && world.rules().unit(u.kind).stack_bit() == def.stack_bit()
             })
     })
 }
@@ -763,7 +763,7 @@ pub(crate) fn combat_edge(
     id: UnitId,
     to: PlotId,
 ) -> (MovementPoints, bool) {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     use profile::{Edge, Member, Occupants, TileNav};
     let u = s.units().get(id).unwrap();

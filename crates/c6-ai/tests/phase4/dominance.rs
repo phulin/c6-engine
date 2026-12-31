@@ -3,10 +3,7 @@ use c6_core::{BeliefId, BuildingKind};
 use c6_sim::progression::{self, culture::*};
 
 fn settle(s: &mut GameState, who: PlayerId) {
-    settle_tourism(
-        &mut s.world_with_rules(stock_rules(), &mut c6_sim::SimRuntime::setup()),
-        who,
-    );
+    settle_tourism(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()), who);
 }
 
 #[test]
@@ -180,10 +177,7 @@ fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
     });
     let mut state = sim.snapshot();
     let pressure = |s: &GameState| {
-        c6_sim::diplomacy::loyalty::loyalty_per_turn(
-            c6_sim::World::from_parts(rules, s, sim.runtime()),
-            b,
-        )
+        c6_sim::diplomacy::loyalty::loyalty_per_turn(c6_sim::World::from_parts(s, sim.runtime()), b)
     };
     assert_eq!(player_tourism_per_turn(rules, &state, A), 0);
     let before = pressure(&state);

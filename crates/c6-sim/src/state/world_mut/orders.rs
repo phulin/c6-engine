@@ -79,7 +79,7 @@ impl WorldMut<'_> {
     /// its route forces a fresh search during closing automation. An
     /// existing stack was already considered in the original search.
     pub fn invalidate_blocked_waypoints(&mut self, arrival: UnitId) {
-        let rules = self.rules;
+        let rules = self.state.rules();
         if self.state.waypoints.is_empty() {
             return;
         }

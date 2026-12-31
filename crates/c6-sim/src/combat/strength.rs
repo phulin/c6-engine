@@ -12,7 +12,7 @@ fn count_adjacent_allies(
     flanking: bool,
     observer: Option<PlayerId>,
 ) -> i32 {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let mut count = 0i32;
     for n in state.board().geometry().neighbors_raw(around) {
@@ -249,7 +249,7 @@ pub(super) fn observed_strength_q8(
     role: StrengthRole,
     projection: Option<air::Projection>,
 ) -> i32 {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let Some(unit) = state.units().get(unit_id) else {
         return 0;
@@ -789,7 +789,7 @@ pub fn district_ratings(
     };
     let strength = district::defenses(world, site).strength;
     let shot = if walls {
-        city_strike_strength(world.rules, state, city.id)
+        city_strike_strength(world.rules(), state, city.id)
     } else {
         0
     };
@@ -802,7 +802,7 @@ pub fn observed_defense(
     actor: c6_core::PlayerId,
     plot: c6_core::PlotId,
 ) -> Option<(i32, i32)> {
-    let site = district::target(world.rules, world.state, actor, plot)?;
+    let site = district::target(world.rules(), world.state, actor, plot)?;
     let d = district::defenses(world, site);
     Some((
         (d.strength / 256 - if d.walls { 0 } else { 10 }).max(0),
@@ -931,7 +931,7 @@ fn scythia_only_gains_strength_when_attacking_a_wounded_unit() {
             (away, home)
         };
         evaluate_unit_strength(
-            crate::World::from_parts(sim.rules(), s, sim.runtime()),
+            crate::World::from_parts(s, sim.runtime()),
             unit,
             attacking,
             AttackMode::Melee,
@@ -982,7 +982,7 @@ fn hojo_uses_the_tile_under_attack_for_the_coastal_bonus() {
         .unwrap();
     let attack = |from, to| {
         evaluate_unit_strength(
-            crate::World::from_parts(sim.rules(), s, sim.runtime()),
+            crate::World::from_parts(s, sim.runtime()),
             warrior(0),
             true,
             AttackMode::Melee,

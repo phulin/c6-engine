@@ -92,12 +92,11 @@ fn world(seed: u32) -> (GameState, Vec<CityId>) {
 
 #[test]
 fn resumed_searches_match_independent_ones_in_any_order() {
-    let r = stock_rules();
     let actor = PlayerId::new(0);
     let (mut found, mut lost, mut shared, mut special) = (0, 0, 0, 0);
     for seed in 0..60 {
         let (s, cities) = world(seed);
-        let mut all = Search::new(r, &s, actor);
+        let mut all = Search::new(&s, actor);
         for from in 0..cities.len() {
             for k in 0..cities.len() {
                 let to = (k * 5 + seed as usize) % cities.len();
@@ -114,7 +113,7 @@ fn resumed_searches_match_independent_ones_in_any_order() {
                     continue;
                 }
                 // The destination's own rules from the first step on.
-                let mut map = Search::new(r, &s, actor).map;
+                let mut map = Search::new(&s, actor).map;
                 let mut alone = Flood::default();
                 alone.begin(&map, origin, start, false);
                 let reached = alone.reach(&mut map, goal, Some(dest));

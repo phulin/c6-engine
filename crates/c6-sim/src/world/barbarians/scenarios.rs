@@ -52,11 +52,10 @@ fn setup_speed(speed: c6_rules::GameSpeed) -> GameState {
 }
 
 pub(super) fn run(s: &mut GameState, n: usize) {
-    let r = stock_rules();
     let mut runtime = SimRuntime::rebuild(s);
     for _ in 0..n {
-        super::share_research(&mut s.world_with_rules(r, &mut runtime), BARB);
-        activate(&mut s.world_with_rules(r, &mut runtime), BARB);
+        super::share_research(&mut s.world_mut(&mut runtime), BARB);
+        activate(&mut s.world_mut(&mut runtime), BARB);
     }
 }
 
@@ -88,10 +87,9 @@ fn founding_next_to_an_occupied_outpost_recruits_before_dispersal() {
 
 #[test]
 fn unguarded_outpost_grants_first_ring_sight_until_dispersal() {
-    let rules = stock_rules();
     let mut s = setup();
-    let mut log = crate::SimRuntime::live(&s, rules);
-    crate::visibility::refresh_all(&mut s.world_with_rules(rules, &mut log));
+    let mut log = crate::SimRuntime::live(&s);
+    crate::visibility::refresh_all(&mut s.world_mut(&mut log));
     assert_eq!(s.board().improvement_owner(CAMP), Some(BARB));
     assert_eq!(s.board().owner(CAMP), None);
     let observer = s.players().get(BARB).unwrap();
@@ -309,7 +307,6 @@ fn blocked_spawns_reset_the_timer_and_retired_names_do_not_replace_unused_ones()
 #[test]
 fn civilians_join_the_capturing_tribe_on_both_entry_paths() {
     use crate::{combat, movement};
-    let r = stock_rules();
     for melee in [false, true] {
         let mut s = setup();
         run(&mut s, 1);
@@ -326,18 +323,18 @@ fn civilians_join_the_capturing_tribe_on_both_entry_paths() {
         let rt = SimRuntime::rebuild(&s);
         if melee {
             let plan = combat::prepare_unit_attack(
-                crate::World::from_parts(r, &s, &rt),
+                crate::World::from_parts(&s, &rt),
                 BARB,
                 unit,
                 c6_rules::AttackMode::Melee,
                 p,
             )
             .unwrap();
-            combat::apply_unit_attack(&mut s.world_with_rules(r, &mut log), plan);
+            combat::apply_unit_attack(&mut s.world_mut(&mut log), plan);
         } else {
-            let plan = movement::prepare_step(crate::World::from_parts(r, &s, &rt), BARB, unit, p)
-                .unwrap();
-            movement::apply_step(&mut s.world_with_rules(r, &mut log), plan);
+            let plan =
+                movement::prepare_step(crate::World::from_parts(&s, &rt), BARB, unit, p).unwrap();
+            movement::apply_step(&mut s.world_mut(&mut log), plan);
         }
         assert!(s.units().get(captive).is_none());
         let captive = *s.players().get(BARB).unwrap().units.last().unwrap();
@@ -648,8 +645,8 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
         }
         w.fill_remembered(id, old);
     }
-    super::share_research(&mut s.world_with_rules(r, &mut log), BARB);
-    activate(&mut s.world_with_rules(r, &mut log), BARB);
+    super::share_research(&mut s.world_mut(&mut log), BARB);
+    activate(&mut s.world_mut(&mut log), BARB);
     assert_eq!(s.camps().len(), 1);
     let plot = s.camps()[0].plot;
     let recipient = s.players().get(major).unwrap();

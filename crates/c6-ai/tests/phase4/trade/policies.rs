@@ -224,7 +224,7 @@ fn destination_can_reward_sender_and_both_players_benefit_from_trade_tourism() {
         assert_eq!(view.trade_tourism_q8(), [ledger[0].rate_q8]);
         assert!(base >= 4);
         settle_tourism(
-            &mut state.world_with_rules(sim.rules(), &mut c6_sim::SimRuntime::setup()),
+            &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
             actor,
         );
         assert_eq!(

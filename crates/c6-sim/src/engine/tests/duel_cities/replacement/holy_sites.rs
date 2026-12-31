@@ -330,21 +330,21 @@ fn theological_strength_uses_the_local_majority_and_recovery_uses_the_new_owner(
         let faith = crate::engine::healing::holy_site_faith(r, s, district, city);
         assert!(faith >= 6);
         let recovered = crate::engine::healing::recovery(
-            crate::World::from_parts(r, s, sim.runtime()),
+            crate::World::from_parts(s, sim.runtime()),
             s.units().get(defender).unwrap(),
         );
         assert_eq!(recovered, if turns == 5 { 99 } else { (3 * faith) as i16 });
         let mode = AttackMode::Theological;
         let plot = ring[0];
         let plan = combat::prepare_unit_attack(
-            crate::World::from_parts(r, s, sim.runtime()),
+            crate::World::from_parts(s, sim.runtime()),
             CHINA,
             attacker,
             mode,
             plot,
         )
         .unwrap();
-        let f = combat::forecast_attack(crate::World::from_parts(r, s, sim.runtime()), plan);
+        let f = combat::forecast_attack(crate::World::from_parts(s, sim.runtime()), plan);
         assert_eq!(
             f.defender_strength,
             i32::from(r.unit(UnitKind::Missionary).religious_strength)

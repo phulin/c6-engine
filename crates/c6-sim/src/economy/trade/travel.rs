@@ -66,7 +66,6 @@ pub(crate) fn extend_routes(world: &mut WorldMut<'_>, era: Era) {
 }
 
 pub(crate) fn connect_capital(world: &mut WorldMut<'_>, actor: PlayerId, city: CityId) {
-    let rules = world.rules();
     let state = world.state();
     let Some(p) = state.players().get(actor) else {
         return;
@@ -77,7 +76,7 @@ pub(crate) fn connect_capital(world: &mut WorldMut<'_>, actor: PlayerId, city: C
     let Some(capital) = state.cities().get(p.capital) else {
         return;
     };
-    let mut search = Search::new(rules, state, actor);
+    let mut search = Search::new(state, actor);
     if let Ok(path) = search.trace(city, p.capital, capital.plot) {
         // PlaceRouteForPlayer registers the directed connection even if
         // every road along it is already at the best available tier.
@@ -138,12 +137,11 @@ pub(crate) fn apply_establish_route(world: &mut WorldMut<'_>, route: TradeRoute)
 // Earlier snapshots only recorded a stationary Trader and a countdown.
 // Begin the itinerary at that Trader's origin on its first automation pass.
 fn resume(world: &mut WorldMut<'_>, id: TradeRouteId) -> Option<()> {
-    let rules = world.rules();
     let s = world.state();
     let r = s.trade_routes().get(id)?;
     let end = s.cities().get(r.destination)?.plot;
     s.players().get(r.owner)?;
-    let mut search = Search::new(rules, s, r.owner);
+    let mut search = Search::new(s, r.owner);
     let path = search.trace(r.origin, r.destination, end).ok()?;
     let turn = s.turn();
     world.resume_trade_route(id, path, turn);
@@ -174,7 +172,7 @@ pub(crate) fn refresh_itineraries(world: &mut WorldMut<'_>, actor: PlayerId) {
     if origins.is_empty() {
         return;
     }
-    let mut search = Search::new(rules, s, actor);
+    let mut search = Search::new(s, actor);
     let mut replacements = Vec::new();
     for origin in origins {
         for (_, p) in s.players().iter().filter(|(_, p)| p.alive) {

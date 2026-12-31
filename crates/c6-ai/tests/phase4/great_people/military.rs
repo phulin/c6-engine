@@ -271,7 +271,7 @@ fn reinforcements_use_local_unique_overrides_promotion_thresholds_and_resource_g
         if let Some(res) = res {
             let mut s = sim.snapshot();
             economy::collect_strategic_resources(
-                &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
+                &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
                 A,
             );
             assert_eq!(s.players().get(A).unwrap().strategic_stock[res.index()], 1);

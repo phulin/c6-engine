@@ -11,10 +11,9 @@ fn opening() -> GameState {
     opening_at(GameSpeed::Standard)
 }
 fn opening_at(speed: GameSpeed) -> GameState {
-    let r = stock_rules();
     let mut state = field(speed);
     participants(
-        &mut state.world_with_rules(r, &mut crate::SimRuntime::setup()),
+        &mut state.world_mut(&mut crate::SimRuntime::setup()),
         StockSetup {
             leaders: &[Leader::Ambiorix],
             difficulty: Deity,
@@ -53,7 +52,7 @@ fn gaesatae_replace_the_guard_and_train_before_iron_working() {
         kind
     ));
     let city = apply_found_city(
-        &mut state.world_with_rules(r, &mut crate::SimRuntime::setup()),
+        &mut state.world_mut(&mut crate::SimRuntime::setup()),
         A,
         settler,
         at(3, 4),
@@ -68,7 +67,6 @@ fn gaesatae_replace_the_guard_and_train_before_iron_working() {
 
 #[test]
 fn gaesatae_compare_base_melee_on_either_side_and_separately_fight_districts() {
-    let r = stock_rules();
     let mut state = opening();
     let b = PlayerId::new(1);
     let settler = state.players().get(b).unwrap().units[0];
@@ -114,7 +112,7 @@ fn gaesatae_compare_base_melee_on_either_side_and_separately_fight_districts() {
             };
             let strength = |opponent| {
                 evaluate_unit_strength(
-                    crate::World::from_parts(r, &state, &rt),
+                    crate::World::from_parts(&state, &rt),
                     guard,
                     attacking,
                     mode,
@@ -158,7 +156,7 @@ fn neighbor_bonus_counts_both_sides_and_checks_ability_tags() {
         let before = SimRuntime::rebuild(w.state());
         let rating = |s: &GameState, rt: &SimRuntime, attacking| {
             evaluate_unit_strength(
-                crate::World::from_parts(r, s, rt),
+                crate::World::from_parts(s, rt),
                 id,
                 attacking,
                 mode,
@@ -197,7 +195,7 @@ fn starting_unique_unit_scores_once_per_owner_even_before_founding() {
     // The Deity computer gets five guards. The second seat's ordinary
     // Warriors do not earn a moment. The human gets just one guard.
     participants(
-        &mut state.world_with_rules(r, &mut context),
+        &mut state.world_mut(&mut context),
         StockSetup {
             leaders: &[Leader::Ambiorix, Leader::Trajan, Leader::Ambiorix],
             difficulty: Deity,

@@ -25,7 +25,8 @@ impl WorldMut<'_> {
         let mut sources = Vec::new();
         if government.is_some()
             && self
-                .rules
+                .state
+                .rules()
                 .government(government)
                 .modifiers
                 .iter()
@@ -34,7 +35,14 @@ impl WorldMut<'_> {
             sources.push(c6_rules::ModifierSource::Government(government));
         }
         for card in effective {
-            if self.rules.policy(card).modifiers.iter().any(requires) {
+            if self
+                .state
+                .rules()
+                .policy(card)
+                .modifiers
+                .iter()
+                .any(requires)
+            {
                 sources.push(c6_rules::ModifierSource::Policy(card));
             }
         }
@@ -66,7 +74,7 @@ impl WorldMut<'_> {
     }
 
     fn policy_changed(&mut self, id: PlayerId, card: PolicyKind) {
-        self.governance_modifiers(id, self.rules.policy(card).modifiers.iter());
+        self.governance_modifiers(id, self.state.rules().policy(card).modifiers.iter());
     }
 
     // Moving a card between slots also clears its retained district counts.
@@ -83,7 +91,7 @@ impl WorldMut<'_> {
                 cards.push(k);
             }
         }
-        let rules = self.rules;
+        let rules = self.state.rules();
         let governments = [government, government.map(|_| p.government)];
         self.governance_modifiers(
             id,
@@ -169,17 +177,18 @@ impl WorldMut<'_> {
     }
 
     pub fn lose_government_legacy(&mut self, id: PlayerId, tier: u8) -> bool {
+        let rules = self.state.rules();
         let Some(p) = self.state.players.get_mut(id) else {
             return false;
         };
         let previous = p.active_policies.clone();
         let mut changed = false;
-        for gov in self.rules.governments.iter().filter(|g| g.tier == tier) {
+        for gov in rules.governments.iter().filter(|g| g.tier == tier) {
             if !p.government_legacies.remove(gov.kind.index()) {
                 continue;
             }
             if let Some(i) = p.active_policies.iter().position(|&k| {
-                self.rules.policy(k).restriction == c6_rules::PolicyRestriction::Legacy(gov.kind)
+                rules.policy(k).restriction == c6_rules::PolicyRestriction::Legacy(gov.kind)
             }) {
                 p.remove_policy(i);
                 p.last_policy_change = None;
@@ -295,7 +304,7 @@ impl WorldMut<'_> {
         building: c6_core::BuildingKind,
         tier: u8,
     ) {
-        let rules = self.rules;
+        let rules = self.state.rules();
         if let Some(p) = self.state.players.get_mut(id) {
             p.grant_plaza_title(Some(building));
             crate::progression::government::unlock_legacy(rules, p, tier);
@@ -506,7 +515,7 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(id) {
             crate::progression::record_tech(p, def);
             p.district_discounts = None;
-            self.apply_unlocks(id, self.rules.unlocks.tech(def.kind));
+            self.apply_unlocks(id, self.state.rules().unlocks.tech(def.kind));
         }
     }
     pub fn record_completed_civic(&mut self, id: PlayerId, def: &c6_rules::CivicDef) {
@@ -1045,7 +1054,7 @@ impl WorldMut<'_> {
             }
             for i in resources.iter_ones() {
                 self.state
-                    .refresh_domestic(id, self.rules.resources[i].kind);
+                    .refresh_domestic(id, self.state.rules().resources[i].kind);
             }
             self.state.touch_player(id);
             self.runtime.changes.supply.0 |= self.state.supply_recipients(id).0;
@@ -1223,7 +1232,7 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(id) {
             if !p.has_tech(kind) {
                 p.grant_barbarian_tech(kind);
-                self.apply_unlocks(id, self.rules.unlocks.tech(kind));
+                self.apply_unlocks(id, self.state.rules().unlocks.tech(kind));
             }
         }
     }
@@ -1470,7 +1479,7 @@ impl WorldMut<'_> {
             .get_mut(id)
             .expect("live player")
             .complete_tech(value);
-        self.apply_unlocks(id, self.rules.unlocks.tech(value));
+        self.apply_unlocks(id, self.state.rules().unlocks.tech(value));
     }
     pub fn complete_civic(&mut self, id: PlayerId, value: CivicKind) {
         self.state

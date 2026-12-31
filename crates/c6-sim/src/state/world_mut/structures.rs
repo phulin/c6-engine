@@ -31,8 +31,8 @@ impl WorldMut<'_> {
             return;
         };
         let owner = c.owner;
-        let def = self.rules.building(kind);
-        let district = self.rules.district(def.district);
+        let def = self.state.rules().building(kind);
+        let district = self.state.rules().district(def.district);
         if !def.empire_modifiers.is_empty() {
             self.empire_tables(owner);
             self.empire_income(owner);
@@ -64,7 +64,7 @@ impl WorldMut<'_> {
                         .districts
                         .iter()
                         .filter_map(|&id| self.state.districts.get(id))
-                        .filter(|d| self.rules.district(d.kind).role == district.role)
+                        .filter(|d| self.state.rules().district(d.kind).role == district.role)
                         .map(|d| d.plot)
                         .collect();
                     self.state.tile_output(&sites);
@@ -224,7 +224,7 @@ impl WorldMut<'_> {
     // Pillage, destruction and replacement all withdraw active modifiers.
     // A damaged site can still have a power source after annexation.
     fn retract_improvement_effects(&mut self, plot: PlotId) {
-        let rules = self.rules;
+        let rules = self.state.rules();
         let b = &self.state.board;
         let (Some(kind), Some(city)) = (b.improvement(plot), b.city_owner(plot)) else {
             return;
@@ -243,7 +243,7 @@ impl WorldMut<'_> {
                     .get(city)
                     .is_some_and(|c| !c.pending_power_changes.is_empty())
             {
-                self.set_city_power_demand(city, rules);
+                self.set_city_power_demand(city);
             }
             return;
         }
@@ -300,7 +300,7 @@ impl WorldMut<'_> {
         let mut drought = false;
         let mut dome = false;
         for kind in kinds.into_iter().flatten().filter(|k| k.is_some()) {
-            let def = self.rules.improvement(kind);
+            let def = self.state.rules().improvement(kind);
             renewable |= def.renewable_power > 0;
             drought |= def.prevents_drought;
             dome |= def.city_state == Some(c6_rules::CityState::Samarkand);
@@ -759,7 +759,7 @@ impl WorldMut<'_> {
             if self
                 .board()
                 .improvement(plot)
-                .is_some_and(|k| self.rules.improvement(k).prevents_drought)
+                .is_some_and(|k| self.state.rules().improvement(k).prevents_drought)
             {
                 self.state.owned_yields(&[old]);
             } else {
@@ -851,7 +851,7 @@ impl WorldMut<'_> {
             self.runtime.changes.supply.insert(owner.index());
             self.state.envoy_thresholds(owner);
             self.empire_tables(owner);
-            let effects = &self.rules.wonder(kind).modifiers;
+            let effects = &self.state.rules().wonder(kind).modifiers;
             // Some wonders (Eiffel Tower, Huey Teocalli) affect every city.
             if effects.iter().any(|m| {
                 m.target == TargetKind::Plot

@@ -59,7 +59,7 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
     sovereignty(&mut w, true);
     policy(&mut w, ROME, "letters_of_marque");
     let quote = |s: &GameState| {
-        crate::economy::trade::Search::new(r, s, ROME)
+        crate::economy::trade::Search::new(s, ROME)
             .bid(origin, destination, Some(&market))
             .unwrap()
     };
@@ -119,7 +119,7 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
     w.set_trade_capacity(ROME, 1);
     policy(&mut w, ROME, "letters_of_marque");
     visibility::refresh_all(&mut w);
-    let offer = trade::Search::new(r, w.state(), w.state().cities().get(origin).unwrap().owner)
+    let offer = trade::Search::new(w.state(), w.state().cities().get(origin).unwrap().owner)
         .bid(origin, destination, None)
         .unwrap();
     assert_eq!(

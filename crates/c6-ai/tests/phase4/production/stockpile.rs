@@ -195,7 +195,7 @@ fn reserved_uranium_survives_upkeep_and_plant_dispatch_then_pays_for_device() {
         set(&mut sim, city, item);
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
-        economy::power::settle(&mut s.world_with_rules(r, &mut context), A);
+        economy::power::settle(&mut s.world_mut(&mut context), A);
         assert!(
             s.players()
                 .get(A)

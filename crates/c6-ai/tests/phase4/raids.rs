@@ -270,9 +270,7 @@ fn target_transfer_cancels_sightings_deliveries_and_musters_but_keeps_other_targ
 }
 
 fn resume(mut state: GameState) -> Simulator {
-    c6_sim::visibility::refresh_all(
-        &mut state.world_with_rules(stock_rules(), &mut c6_sim::SimRuntime::setup()),
-    );
+    c6_sim::visibility::refresh_all(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()));
     Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap())
 }
 

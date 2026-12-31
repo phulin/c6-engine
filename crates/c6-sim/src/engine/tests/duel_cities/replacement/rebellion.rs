@@ -94,10 +94,7 @@ fn occupation() -> (Simulator, CityId, UnitId, PlotId) {
     w.set_governor_titles(CHINA, 1);
     w.assign_governor(CHINA, Victor, city);
     let rate = |s: &GameState| {
-        loyalty::loyalty_per_turn_q8(
-            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
-            city,
-        )
+        loyalty::loyalty_per_turn_q8(crate::World::from_parts(s, &SimRuntime::rebuild(s)), city)
     };
     let baseline = rate(w.state());
     spawn_unit(&mut w, CHINA, UnitKind::Warrior, fort, None);

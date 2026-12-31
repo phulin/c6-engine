@@ -20,9 +20,7 @@ fn view(sim: &Simulator, p: PlayerId) -> PlayerView<'_> {
 }
 fn decay(sim: &Simulator) -> GameState {
     let mut s = sim.snapshot();
-    diplomacy::decay_grievances(
-        &mut s.world_with_rules(stock_rules(), &mut c6_sim::SimRuntime::setup()),
-    );
+    diplomacy::decay_grievances(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
     s
 }
 
@@ -44,9 +42,7 @@ fn capture_peace_checkpoint_and_reconquest_preserve_claim_until_return() {
         UnitKind::Warrior,
         7,
     );
-    c6_sim::visibility::refresh_all(
-        &mut state.world_with_rules(stock_rules(), &mut c6_sim::SimRuntime::setup()),
-    );
+    c6_sim::visibility::refresh_all(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()));
     let mut sim = Simulator::from_snapshot(state);
     attack(&mut sim, unit, 8);
     sim.execute(

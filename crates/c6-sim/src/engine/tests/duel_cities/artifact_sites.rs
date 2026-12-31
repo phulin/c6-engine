@@ -61,7 +61,7 @@ fn battles_feed_separate_reveals_in_explored_fog() {
         let rt = SimRuntime::rebuild(w.state());
         visibility::refresh_all(&mut w);
         let order = combat::prepare_unit_attack(
-            crate::World::from_parts(r, w.state(), &rt),
+            crate::World::from_parts(w.state(), &rt),
             ROME,
             attacker,
             AttackMode::Melee,

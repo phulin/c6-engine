@@ -157,7 +157,6 @@ fn inherited_war_meets_and_surveys_before_canceling_the_new_quest() {
 
 #[test]
 fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence() {
-    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -170,7 +169,7 @@ fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence
     let city = capital(&w, BOLOGNA);
     let defense = |w: &WorldMut<'_>| {
         combat::evaluate_city_defense(
-            crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
+            crate::World::from_parts(w.state(), &SimRuntime::rebuild(w.state())),
             city,
         )
     };

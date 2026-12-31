@@ -336,7 +336,7 @@ mod tests {
         w.set_alive(c, true);
         let before = state.players().get(barb).unwrap().techs;
         context.changes = Default::default();
-        share_research(&mut state.world_with_rules(r, &mut context), barb);
+        share_research(&mut state.world_mut(&mut context), barb);
         assert_eq!(state.players().get(barb).unwrap().techs, before);
         assert!(
             state

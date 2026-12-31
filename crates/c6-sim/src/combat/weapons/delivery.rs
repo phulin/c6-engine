@@ -60,7 +60,7 @@ pub fn project(world: crate::World<'_>, actor: PlayerId, strike: Strike) -> Opti
         for id in p.units_in_slot_order() {
             let u = s.units().get(id)?;
             if b.geometry().distance(u.plot, strike.target) <= strike.device.radius()
-                && u.hp <= blast::hits(100, world.rules.unit(u.kind).blast_resistance)
+                && u.hp <= blast::hits(100, world.rules().unit(u.kind).blast_resistance)
             {
                 losses.push(id);
             }
@@ -89,7 +89,7 @@ fn simulate(
     projection: Option<air::Projection>,
     mut roll: impl FnMut() -> i32,
 ) -> (Forecast, air::Defense, air::Exchange) {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let source = match strike.launcher {
         Launcher::Unit(id) => CombatTarget::Unit(id),

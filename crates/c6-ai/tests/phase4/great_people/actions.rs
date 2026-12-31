@@ -611,7 +611,7 @@ fn trade_merchants_change_the_correct_endpoints() {
         if name == "john_rockefeller" {
             let mut state = sim.snapshot();
             economy::collect_strategic_resources(
-                &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
+                &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
                 A,
             );
             assert_eq!(

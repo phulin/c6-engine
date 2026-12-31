@@ -20,7 +20,6 @@ fn republic(w: &mut WorldMut<'_>) -> CityId {
 
 #[test]
 fn classical_republic_carry_survives_restore_prices_and_both_payment_methods() {
-    let r = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         republic(w);
         w.change_person_points(A, G::Scientist, 3700);
@@ -49,10 +48,7 @@ fn classical_republic_carry_survives_restore_prices_and_both_payment_methods() {
             .movement
             .is_zero()
     );
-    settle_great_people(
-        &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
-        A,
-    );
+    settle_great_people(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()), A);
     let mut sim = Simulator::from_snapshot(state);
     assert!(choice(&sim, A, G::Scientist).unwrap().claimed_by_you);
     perform(&mut sim, A, Recruit(offer.person));

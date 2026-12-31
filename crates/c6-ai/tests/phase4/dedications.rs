@@ -745,7 +745,7 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
     check(&s, 0, false);
     s.world_mut(&mut context).set_resource(sea, fish);
     check(&s, 0, false);
-    c6_sim::visibility::refresh_all(&mut s.world_with_rules(r, &mut context));
+    c6_sim::visibility::refresh_all(&mut s.world_mut(&mut context));
     check(&s, 100, true);
     let mut w = s.world_mut(&mut context);
     w.set_plot_visible(A, sea, false);

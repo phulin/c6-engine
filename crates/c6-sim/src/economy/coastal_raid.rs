@@ -32,7 +32,7 @@ pub(crate) fn prepare(
     unit: UnitId,
     plot: PlotId,
 ) -> Option<Plan> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let ship = s.units().get(unit)?;
     let def = r.unit(ship.kind);

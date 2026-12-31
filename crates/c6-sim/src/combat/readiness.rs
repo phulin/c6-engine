@@ -13,7 +13,7 @@ pub fn plot_order(
     plot: PlotId,
     air: bool,
 ) -> Result<Option<AttackPlan>, CombatError> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let u = s.units().get(id).ok_or(CombatError::UnknownUnit)?;
     if u.owner != actor {

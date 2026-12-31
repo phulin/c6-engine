@@ -218,7 +218,6 @@ fn landing_discards_destroyer_convoy_before_its_supporting_shot() {
 
 #[test]
 fn functioning_and_defensible_center_requirements_diverge_after_a_blast() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, B, 6);
         let center = w.state().board().district(plot(6)).unwrap();
@@ -234,7 +233,7 @@ fn functioning_and_defensible_center_requirements_diverge_after_a_blast() {
             let site = Some(combat::CombatTarget::City(city));
             [
                 combat::evaluate_unit_strength(
-                    c6_sim::World::from_parts(r, s, &rt),
+                    c6_sim::World::from_parts(s, &rt),
                     unit,
                     false,
                     AttackMode::Ranged,
@@ -243,7 +242,7 @@ fn functioning_and_defensible_center_requirements_diverge_after_a_blast() {
                     plot(6),
                 ),
                 combat::evaluate_unit_strength(
-                    c6_sim::World::from_parts(r, s, &rt),
+                    c6_sim::World::from_parts(s, &rt),
                     invader,
                     true,
                     AttackMode::Melee,
@@ -252,7 +251,7 @@ fn functioning_and_defensible_center_requirements_diverge_after_a_blast() {
                     plot(6),
                 ),
                 combat::evaluate_unit_strength(
-                    c6_sim::World::from_parts(r, s, &rt),
+                    c6_sim::World::from_parts(s, &rt),
                     ranged,
                     true,
                     AttackMode::Ranged,

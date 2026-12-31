@@ -20,12 +20,16 @@ impl SpatialQueries<'_> {
         {
             return &[];
         }
-        let def = self.rules.unit(u.kind);
+        let def = self.state.rules().unit(u.kind);
         if u.plot == target || def.range > 0 {
             if let Some((at, turn, occupant)) = self.preview_position(u, target, true) {
                 let delay = u.plot != target
                     && (at.movement.is_zero()
-                        || !crate::combat::can_attack_after_moving(self.rules, self.state, u));
+                        || !crate::combat::can_attack_after_moving(
+                            self.state.rules(),
+                            self.state,
+                            u,
+                        ));
                 if (!at.embarked || def.flags.fights_embarked) && !(turn > 0 && delay) {
                     self.scratch.positions.push(AttackPosition {
                         plot: target,
@@ -46,7 +50,7 @@ impl SpatialQueries<'_> {
         let Some(parent) = paths.parent_plot(target) else {
             return &[];
         };
-        let Some(profile) = UnitMoveProfile::new(self.rules, self.state, u) else {
+        let Some(profile) = UnitMoveProfile::new(self.state.rules(), self.state, u) else {
             return &[];
         };
         let map = self.state.board().geometry();

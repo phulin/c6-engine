@@ -159,7 +159,6 @@ fn starvation_and_large_harvests_charge_the_new_bar_in_whole_food() {
 }
 
 fn capture(w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
-    let r = stock_rules();
     w.set_active_player(owner);
     let plot = w.state().cities().get(id).unwrap().plot;
     let b = w.state().board();
@@ -177,7 +176,7 @@ fn capture(w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
     let rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(w);
     let plan = combat::prepare_unit_attack(
-        crate::World::from_parts(r, w.state(), &rt),
+        crate::World::from_parts(w.state(), &rt),
         owner,
         unit,
         AttackMode::Melee,
@@ -256,7 +255,7 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
     assert!(!c.has_building(BuildingKind::Palace));
     let loyalty = |s: &GameState| {
         diplomacy::loyalty::loyalty_per_turn_q8(
-            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            crate::World::from_parts(s, &SimRuntime::rebuild(s)),
             id,
         )
     };
@@ -414,7 +413,6 @@ fn prior_project_income_reaches_empire_but_not_the_next_border_expansion() {
 
 #[test]
 fn qin_garrison_and_roman_siege_equipment_share_preview_and_live_damage() {
-    let r = stock_rules();
     let start = duel();
     let city = capital(&start, CHINA);
     let plot = start.cities().get(city).unwrap().plot;
@@ -448,13 +446,12 @@ fn qin_garrison_and_roman_siege_equipment_share_preview_and_live_damage() {
         let rt = SimRuntime::rebuild(w.state());
         visibility::refresh_all(&mut w);
         let (defense, bonus) =
-            combat::city_defense_profile(crate::World::from_parts(r, w.state(), &rt), city)
-                .unwrap();
+            combat::city_defense_profile(crate::World::from_parts(w.state(), &rt), city).unwrap();
         assert_eq!(defense, 30 + bonus);
         let shot = combat::strikes::Site::City(city);
         assert!(
             combat::strikes::prepare(
-                crate::World::from_parts(r, w.state(), &rt),
+                crate::World::from_parts(w.state(), &rt),
                 CHINA,
                 shot,
                 equipment
@@ -463,7 +460,7 @@ fn qin_garrison_and_roman_siege_equipment_share_preview_and_live_damage() {
         );
         assert!(
             combat::strikes::prepare(
-                crate::World::from_parts(r, w.state(), &rt),
+                crate::World::from_parts(w.state(), &rt),
                 CHINA,
                 shot,
                 soldier
@@ -471,14 +468,14 @@ fn qin_garrison_and_roman_siege_equipment_share_preview_and_live_damage() {
             .is_ok()
         );
         let plan = combat::prepare_unit_attack(
-            crate::World::from_parts(r, w.state(), &rt),
+            crate::World::from_parts(w.state(), &rt),
             ROME,
             soldier,
             AttackMode::Melee,
             plot,
         )
         .unwrap();
-        let f = combat::forecast_attack(crate::World::from_parts(r, w.state(), &rt), plan);
+        let f = combat::forecast_attack(crate::World::from_parts(w.state(), &rt), plan);
         let hit =
             |roll| combat::compute_damage(f.attacker_strength, f.defender_strength, roll, 200);
         let inner = |roll| if bypass { hit(roll) } else { 1 };

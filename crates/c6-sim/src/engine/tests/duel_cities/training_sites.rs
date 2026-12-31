@@ -10,9 +10,7 @@ use c6_rules::{
 };
 
 fn checkpoint(mut s: GameState) -> Simulator {
-    visibility::refresh_all(
-        &mut s.world_with_rules(stock_rules(), &mut crate::SimRuntime::setup()),
-    );
+    visibility::refresh_all(&mut s.world_mut(&mut crate::SimRuntime::setup()));
     let bytes = serde_json::to_vec(&s).unwrap();
     Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap())
 }
@@ -557,7 +555,7 @@ fn zeus_grants_receive_training_once_and_ongoing_production_tracks_damage() {
     sim.execute(ROME, train(city, UnitKind::Spearman)).unwrap();
     for (damaged, expected) in [(false, 1500), (true, 2500), (false, 4000)] {
         let mut s = sim.snapshot();
-        economy::wonders::set_damage(&mut s.world_with_rules(r, &mut context), plot, damaged);
+        economy::wonders::set_damage(&mut s.world_mut(&mut context), plot, damaged);
         sim = checkpoint(s);
         assert_eq!(credit(&mut sim, city, 1000), None);
         assert_eq!(

@@ -4,7 +4,6 @@ use c6_core::RouteTier::{
     Modern as ModernRoad, Railroad,
 };
 use c6_core::{ResourceKind, TechKind, UnitKind};
-use c6_rules::{Channel, CompiledRules, ModifierDef, ModifierOp, Predicate, TargetKind};
 use c6_sim::state::ProductionItem;
 
 fn build(engineer: UnitId) -> Command {
@@ -213,24 +212,14 @@ fn era_upgrades_keep_pillage_and_higher_tiers_and_only_touch_owned_routes() {
 
 #[test]
 fn improved_road_uses_the_plot_owners_bonus_and_never_grants_rail() {
-    let r = stock_rules();
-    let mut defs = r.rules.clone();
-    let policy = defs.policies[0].kind;
-    defs.policies[0].modifiers.push(ModifierDef {
-        target: TargetKind::Player,
-        channel: Channel::ImprovedRouteLevel,
-        predicate: Predicate::Always,
-        op: ModifierOp::Add(1),
-    });
-    let rules = CompiledRules::new(defs);
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 18);
-        w.add_active_policy(B, policy);
+        w.set_leader(B, Some(c6_rules::Leader::Cyrus));
         let home = spawn(w, A, UnitKind::MilitaryEngineer, 3);
         let foreign = spawn(w, A, UnitKind::MilitaryEngineer, 17);
         let tier = |w: &WorldMut<'_>, unit| {
-            economy::routes::prepare(&rules, w.state(), A, unit)
+            economy::routes::prepare(w.rules(), w.state(), A, unit)
                 .unwrap()
                 .tier
         };

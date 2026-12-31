@@ -2,7 +2,7 @@ use super::{opening, seat};
 use c6_core::{
     CityId, DistrictId, EntityId, MovementPoints, PlayerId, PlotId, ResourceKind, StockRng, UnitId,
 };
-use c6_rules::{CompiledRules, Feature};
+use c6_rules::Feature;
 use c6_sim::{
     SimRuntime, WorldMut,
     state::{City, District, GameState, income::TICK},
@@ -70,7 +70,6 @@ pub struct Snapshot {
 
 pub struct Template {
     base: GameState,
-    rules: &'static CompiledRules,
     owners: Vec<u32>,
 }
 
@@ -109,7 +108,6 @@ impl Template {
         }
         Self {
             base,
-            rules: c6_rules::Content::default().compiled(),
             owners: header["seats"]
                 .as_array()
                 .unwrap()
@@ -120,7 +118,7 @@ impl Template {
     }
 
     pub fn load(&self, f: &Frame) -> Result<Snapshot, String> {
-        let r = self.rules;
+        let r = self.base.rules();
         if f.tiles.len() != 3404 || f.tech.len() != 17 || f.civic.len() != 17 {
             return Err("incomplete board or player accounts".into());
         }

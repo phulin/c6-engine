@@ -68,7 +68,6 @@ fn embrasure_restores_each_site_and_preserves_unspent_shots_across_reload() {
 
 #[test]
 fn walls_activate_only_the_center_until_an_existing_encampment_restores() {
-    let r = stock_rules();
     let (sim, (city, fort, target)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 5);
         found(w, B, 15);
@@ -89,10 +88,7 @@ fn walls_activate_only_the_center_until_an_existing_encampment_restores() {
     assert!(v.forecast_strike(Site::City(city), target).is_some());
     assert!(v.forecast_strike(Site::District(fort), target).is_none());
     let mut s = sim.snapshot();
-    economy::settle_city_activation(
-        &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
-        city,
-    );
+    economy::settle_city_activation(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()), city);
     assert_eq!(s.districts().get(fort).unwrap().strikes_remaining, 1);
 }
 

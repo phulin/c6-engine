@@ -95,7 +95,7 @@ impl SpatialQueries<'_> {
         let capture = mode == Influence::Capture;
         let exposure = mode == Influence::RangedExposure;
         self.indexed_reach = false;
-        let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
+        let (r, s, rt, actor) = (self.state.rules(), self.state, self.runtime, self.actor);
         let g = s.board().geometry();
         if !exposure {
             out.clear();
@@ -120,7 +120,7 @@ impl SpatialQueries<'_> {
             });
         let mut old = std::mem::take(&mut map.entries);
         for (unit, plot) in
-            crate::visibility::observed_units(crate::World::from_parts(r, s, rt), player)
+            crate::visibility::observed_units(crate::World::from_parts(s, rt), player)
         {
             let d = r.unit(unit.kind);
             if !s.is_at_war(actor, unit.owner) || !d.is_combat() || d.flags.theological_attack {
@@ -297,7 +297,7 @@ impl SpatialQueries<'_> {
                                 defense: Default::default(),
                             };
                             if combat::forecast_counter(
-                                crate::World::from_parts(r, s, rt),
+                                crate::World::from_parts(s, rt),
                                 plan,
                                 actor,
                             )
@@ -317,7 +317,7 @@ impl SpatialQueries<'_> {
                     occupied
                 };
                 let mut project = |from, embarked, parked, locked: bool, budget: Option<_>| {
-                    let range = reach.at(crate::World::from_parts(r, s, rt), &u, from, Some(actor));
+                    let range = reach.at(crate::World::from_parts(s, rt), &u, from, Some(actor));
                     for (p, _) in g.in_radius(from, range) {
                         add(p)
                     }
@@ -475,7 +475,7 @@ impl SpatialQueries<'_> {
         guarded
     }
     fn site_influence(&self, out: &mut [u16], exposure: bool) {
-        let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
+        let (r, s, rt, actor) = (self.state.rules(), self.state, self.runtime, self.actor);
         let g = s.board().geometry();
         let player = s.players().get(actor).unwrap();
         // Apply friendly cover after all opponents. Friendly batteries
@@ -525,8 +525,8 @@ impl SpatialQueries<'_> {
                         None
                     };
                     if let Some(t) = target {
-                        let value = combat::site_strength(crate::World::from_parts(r, s, rt), t)
-                            .max(0) as u16;
+                        let value =
+                            combat::site_strength(crate::World::from_parts(s, rt), t).max(0) as u16;
                         let here = &mut out[plot.index()];
                         if friendly && value > 0 {
                             *here = 0

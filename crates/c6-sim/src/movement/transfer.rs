@@ -48,7 +48,7 @@ impl<'a> Origin<'a> {
     }
 
     fn check(&self, world: crate::World<'_>, to: PlotId, observed: bool) -> Result<(), MoveError> {
-        let rules = world.rules;
+        let rules = world.rules();
         let state = world.state;
         let b = state.board();
         if to == self.unit.plot || to.index() >= b.plot_count() {
@@ -116,7 +116,7 @@ pub(crate) fn validate(
     unit: UnitId,
     to: PlotId,
 ) -> Result<(), MoveError> {
-    Origin::new(world.rules, world.state, actor, unit)?.check(world, to, false)
+    Origin::new(world.rules(), world.state, actor, unit)?.check(world, to, false)
 }
 
 pub fn destinations<'a>(
@@ -125,7 +125,7 @@ pub fn destinations<'a>(
     unit: UnitId,
 ) -> impl Iterator<Item = PlotId> + 'a {
     let state = world.state;
-    Origin::new(world.rules, state, actor, unit)
+    Origin::new(world.rules(), state, actor, unit)
         .into_iter()
         .flat_map(move |origin| {
             state

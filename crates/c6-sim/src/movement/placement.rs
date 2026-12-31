@@ -498,7 +498,7 @@ pub(crate) fn retreat(
     u: &Unit,
     candidates: [PlotId; 3],
 ) -> Option<PlotId> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let rt = world.runtime;
     use super::{NavView, search};

@@ -18,7 +18,7 @@ fn queue(sim: &mut Simulator, city: CityId, item: ProductionItem) {
 fn settle(sim: &Simulator, city: CityId) -> GameState {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    economy::settle_city_activation(&mut state.world_with_rules(sim.rules(), &mut context), city);
+    economy::settle_city_activation(&mut state.world_mut(&mut context), city);
     state
 }
 
@@ -204,7 +204,7 @@ fn active_loser_invests_salvage_in_the_promoted_order_with_its_own_multiplier() 
     queue(&mut sim, city, Train(UnitKind::Warrior));
     let mut state = sim.snapshot();
     economy::complete_item(
-        &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
         rival,
         oracle_at(18),
     );

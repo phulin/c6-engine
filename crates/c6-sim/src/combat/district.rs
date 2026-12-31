@@ -70,7 +70,7 @@ pub(crate) fn garrison<'a>(
     plot: PlotId,
     include_air: bool,
 ) -> Option<&'a Unit> {
-    let rules = world.rules;
+    let rules = world.rules();
     let s = world.state;
     world
         .state
@@ -81,7 +81,7 @@ pub(crate) fn garrison<'a>(
 }
 
 pub(super) fn defenses(world: crate::World<'_>, target: CombatTarget) -> Defenses {
-    let rules = world.rules;
+    let rules = world.rules();
     let s = world.state;
     let (city, plot, hp, max_hp, outer_hp) = match target {
         CombatTarget::City(id) => {
@@ -271,7 +271,7 @@ pub(super) fn simulate(
     plan: AttackPlan,
     mut roll: impl FnMut() -> i32,
 ) -> (CombatForecast, air::Exchange) {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let u = s.units().get(plan.attacker).unwrap();
     let site = defenses(world, plan.target);
@@ -336,7 +336,7 @@ pub(super) fn simulate(
 /// Siege uses the domain of each approach. An embarked enemy can block
 /// its own hex even though it does not exert a zone of control.
 pub fn besieged(world: crate::World<'_>, id: DistrictId) -> bool {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let Some(d) = s.districts().get(id) else {
         return false;

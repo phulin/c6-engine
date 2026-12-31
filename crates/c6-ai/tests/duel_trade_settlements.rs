@@ -59,7 +59,7 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
         }
     }
     assert!(
-        trade::Search::new(r, w.state(), w.state().cities().get(origin).unwrap().owner)
+        trade::Search::new(w.state(), w.state().cities().get(origin).unwrap().owner)
             .bid(origin, dest, None)
             .unwrap()
             .dispatched_q8

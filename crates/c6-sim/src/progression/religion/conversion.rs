@@ -5,7 +5,7 @@ use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::RuleFlag;
 
 pub fn targets(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Vec<UnitId> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let Some(u) = s.units().get(unit) else {
         return Vec::new();

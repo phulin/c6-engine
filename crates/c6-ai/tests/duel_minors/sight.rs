@@ -13,9 +13,7 @@ use c6_sim::{diplomacy::deals::Order as Treaty, visibility};
 
 fn check(sim: &Simulator) {
     let mut state = sim.snapshot();
-    visibility::refresh_all(
-        &mut state.world_with_rules(sim.rules(), &mut c6_sim::SimRuntime::setup()),
-    );
+    visibility::refresh_all(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()));
     for observer in [ROME, QIN, AYUTTHAYA, ZANZIBAR] {
         let live = view(sim, observer).player();
         let rebuilt = state.players().get(observer).unwrap();

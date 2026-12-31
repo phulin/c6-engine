@@ -135,7 +135,6 @@ fn ngazargamu_discounts_gold_and_faith_for_non_civilian_land_units_only() {
 
 #[test]
 fn preslav_counts_active_tiers_locally_and_handles_ordu_and_ties() {
-    let r = stock_rules();
     for first in ["barracks", "stable", "ordu"] {
         let (sim, city) = scenario(&[Major, Major, Minor], |w| {
             let city = base(w, CityState::Preslav);
@@ -143,10 +142,7 @@ fn preslav_counts_active_tiers_locally_and_handles_ordu_and_ties() {
             city
         });
         let value = |s: &GameState| {
-            loyalty_per_turn_q8(
-                c6_sim::World::from_parts(r, s, &SimRuntime::rebuild(s)),
-                city,
-            )
+            loyalty_per_turn_q8(c6_sim::World::from_parts(s, &SimRuntime::rebuild(s)), city)
         };
         let mut s = sim.snapshot();
         let full = value(&s);

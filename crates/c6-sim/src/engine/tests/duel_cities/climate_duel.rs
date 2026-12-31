@@ -85,9 +85,7 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
     w.remove_unit(id);
 
     spawn_unit(
-        &mut replay
-            .state
-            .world_with_rules(&replay.rules, &mut replay.runtime),
+        &mut replay.state.world_mut(&mut replay.runtime),
         ROME,
         UnitKind::Scout,
         p,
@@ -188,9 +186,7 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
             .has_building(BuildingKind::Library)
     );
     assert!(sim.state().climate().melting_ice.is_empty());
-    let mut w = protected
-        .state
-        .world_with_rules(&protected.rules, &mut protected.runtime);
+    let mut w = protected.state.world_mut(&mut protected.runtime);
     economy::complete_item(&mut w, city, ProductionItem::Building(barrier));
     assert!(!w.state().board().is_flooded(farm));
     assert!(w.state().board().is_improvement_pillaged(farm));

@@ -32,7 +32,7 @@ impl Advance {
                     .units_at(order.target_plot)
                     .filter(|&id| id != defender)
                     .filter_map(|id| world.state.units().get(id))
-                    .any(|u| u.hp > 0 && world.rules.unit(u.kind).is_combat()),
+                    .any(|u| u.hp > 0 && world.rules().unit(u.kind).is_combat()),
                 _ => true,
             };
         Self { order, cost, legal }

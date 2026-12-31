@@ -93,7 +93,7 @@ pub(super) fn at(
     at_layer(
         world,
         mover.owner,
-        (world.rules.unit(mover.kind).layer_mask(), mover.religion),
+        (world.rules().unit(mover.kind).layer_mask(), mover.religion),
         domain,
         to,
         (arrival || mover.plot == to).then_some(mover),
@@ -124,7 +124,7 @@ fn at_layer(
     to: PlotId,
     arriving: Option<&Unit>,
 ) -> bool {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let b = s.board();
     let hostile = |site: Site| site.owner.is_some_and(|id| s.is_at_war(actor, id));

@@ -15,7 +15,7 @@ fn layout(seed: u64) -> GameState {
         Board::new(8, 6, false, Terrain::Grassland),
         r.content,
     );
-    progression::research::initialize(&mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()));
+    progression::research::initialize(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
     s
 }
 
@@ -66,9 +66,7 @@ fn both_trees_roll_in_columns_allow_empty_costs_and_persist_once() {
             assert!(d.random_costs.is_some_and(|pair| pair.contains(&n.cost)) || n.cost == d.cost);
         }
         let before = s.clone();
-        progression::research::initialize(
-            &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
-        );
+        progression::research::initialize(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
         assert_eq!(s, before);
     }
     assert!(different && empty);

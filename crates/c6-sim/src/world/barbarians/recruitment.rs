@@ -112,7 +112,6 @@ pub(super) fn name_tribe(w: &mut WorldMut<'_>, kind: TribeKind) -> Option<TribeN
 }
 
 struct Activation<'a, 's> {
-    rules: &'a CompiledRules,
     world: &'a mut WorldMut<'s>,
     owner: PlayerId,
 }
@@ -225,7 +224,7 @@ impl Activation<'_, '_> {
             };
             name
         } else {
-            let kind = classify(w.state().board(), plot, self.rules);
+            let kind = classify(w.state().board(), plot, w.rules());
             name_tribe(w, kind).unwrap()
         };
         let kind = name.kind;
@@ -310,11 +309,7 @@ fn announce(world: &mut WorldMut<'_>, plot: PlotId) {
 }
 
 pub(crate) fn activate(world: &mut WorldMut, owner: PlayerId) {
-    let mut turn = Activation {
-        rules: world.rules(),
-        world,
-        owner,
-    };
+    let mut turn = Activation { world, owner };
     let mut i = 0;
     while i < turn.world.state().camps().len() {
         let camp = turn.world.state().camps()[i];
@@ -382,7 +377,6 @@ pub(crate) fn combat_loss(world: &mut WorldMut<'_>, winner: UnitId, loser: UnitI
 
 /// ClansManager::OnGameTurnEnded. Only occupied camps retaliate.
 pub(crate) fn reprisals(world: &mut WorldMut) {
-    let rules = world.rules();
     let state = world.state();
     if state.clan_claim_counter().is_none() {
         return;
@@ -394,11 +388,7 @@ pub(crate) fn reprisals(world: &mut WorldMut) {
     else {
         return;
     };
-    let mut a = Activation {
-        rules,
-        world,
-        owner,
-    };
+    let mut a = Activation { world, owner };
     for i in 0..a.world.state().tribes().len() {
         let t = &a.world.state().tribes()[i];
         if !t.alive || t.clan_raids.last().map(|x| x.1) != Some(a.world.state().turn()) {

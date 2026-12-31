@@ -274,7 +274,6 @@ fn all_pairs_level_before_research_even_when_research_was_signed_first() {
 
 #[test]
 fn common_enemy_strength_only_applies_against_major_and_minor_units() {
-    let rules = stock_rules();
     use PlayerKind::*;
     for kind in [Major, CityState, Barbarian, FreeCities] {
         scenario(&[Major, Major, kind], |w| {
@@ -295,7 +294,7 @@ fn common_enemy_strength_only_applies_against_major_and_minor_units() {
                 ]
                 .map(|target| {
                     evaluate_unit_strength(
-                        c6_sim::World::from_parts(rules, s, &rt),
+                        c6_sim::World::from_parts(s, &rt),
                         ours,
                         true,
                         AttackMode::Melee,

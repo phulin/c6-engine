@@ -80,7 +80,7 @@ fn abundance_matches_stock_lua_on_a_two_continent_fixture() {
         let mut state = fixture();
         let before = state.clone();
         place(
-            &mut state.world_with_rules(r, &mut crate::SimRuntime::setup()),
+            &mut state.world_mut(&mut crate::SimRuntime::setup()),
             Some((MapSize::Huge, MapScript::Continents)),
             abundance,
             mode,
@@ -183,11 +183,10 @@ fn script_and_size_choose_the_water_luxury_budget() {
 #[test]
 fn start_position_changes_strategic_draws_only_if_passed_to_resource_generation() {
     use MapScript::*;
-    let r = c6_rules::stock_rules();
     let generate = |script, starts| {
         let mut state = fixture();
         place(
-            &mut state.world_with_rules(r, &mut crate::SimRuntime::setup()),
+            &mut state.world_mut(&mut crate::SimRuntime::setup()),
             Some((MapSize::Standard, script)),
             ResourceAbundance::Standard,
             starts,

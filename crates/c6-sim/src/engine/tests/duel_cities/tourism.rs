@@ -193,12 +193,7 @@ fn capture_keeps_themed_museum_but_destroys_palace_writing_before_transfer() {
     // compatible collection of the previous owner's new capital.
     let mut peaceful = checkpoint(w.state()).snapshot();
     let mut changes = crate::SimRuntime::setup();
-    lifecycle::ownership::transfer(
-        &mut peaceful.world_with_rules(r, &mut changes),
-        city,
-        ROME,
-        100,
-    );
+    lifecycle::ownership::transfer(&mut peaceful.world_mut(&mut changes), city, ROME, 100);
     let relocated = peaceful.cities().get(successor).unwrap().works[0];
     assert_eq!(relocated.authorship, original.authorship);
     assert_eq!(

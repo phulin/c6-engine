@@ -110,7 +110,6 @@ fn shared_moves_match_full_refresh() {
     use crate::state::diplomacy::{Deal, Terms};
     use crate::{MatchConfig, SimRuntime, Simulator};
     use c6_core::PlayerId;
-    let rules = c6_rules::stock_rules();
     let recipient = PlayerId::new(0);
     let ally = PlayerId::new(1);
     let minor = PlayerId::new(2);
@@ -131,8 +130,8 @@ fn shared_moves_match_full_refresh() {
         });
         w.set_alliance_points(recipient, ally, 320);
         let unit = w.state().players().get(owner).unwrap().units[0];
-        let mut rt = SimRuntime::live(&s, rules);
-        let mut w = s.world_with_rules(rules, &mut rt);
+        let mut rt = SimRuntime::live(&s);
+        let mut w = s.world_mut(&mut rt);
         super::refresh_all(&mut w);
         let start = w.state().units().get(unit).unwrap().plot;
         let path = w.state().board().geometry().neighbors_raw(start);
@@ -140,7 +139,7 @@ fn shared_moves_match_full_refresh() {
             w.move_unit(unit, to);
             let mut expected = w.state().clone();
             let mut reference = SimRuntime::rebuild(&expected);
-            super::refresh_all(&mut expected.world_with_rules(rules, &mut reference));
+            super::refresh_all(&mut expected.world_mut(&mut reference));
             for id in [owner, recipient, ally, minor] {
                 let a = w.state().players().get(id).unwrap();
                 let b = expected.players().get(id).unwrap();
@@ -162,7 +161,6 @@ fn shared_moves_match_full_refresh() {
 fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
     use crate::{MatchConfig, SimRuntime, Simulator};
     use c6_core::PlayerId;
-    let r = c6_rules::stock_rules();
     let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
@@ -170,8 +168,8 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
     state
         .world_mut(&mut SimRuntime::setup())
         .add_envoys(a, minor, 3);
-    let mut rt = SimRuntime::live(&state, r);
-    let mut w = state.world_with_rules(r, &mut rt);
+    let mut rt = SimRuntime::live(&state);
+    let mut w = state.world_mut(&mut rt);
     super::refresh_all(&mut w);
     let mut scout = *w
         .state()
@@ -182,7 +180,7 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
     scout.plot = PlotId::new(0);
     let mut id = scout.id;
     for step in 0..4 {
-        let mut w = state.world_with_rules(r, &mut rt);
+        let mut w = state.world_mut(&mut rt);
         match step {
             0 => id = w.spawn_unit(scout),
             1 => {
@@ -198,7 +196,7 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
             }
         }
         let mask = c6_core::BitMask64(u64::MAX);
-        super::verify_sight(crate::World::from_parts(r, &state, &rt), mask);
+        super::verify_sight(crate::World::from_parts(&state, &rt), mask);
     }
 }
 

@@ -17,7 +17,7 @@ pub fn prepare_priority_target(
     if u.owner != actor {
         return Err(CombatError::NotOwned);
     }
-    let d = world.rules.unit(u.kind);
+    let d = world.rules().unit(u.kind);
     if !d.flags.bypass_combat || crate::movement::orders::crowded(world, u) {
         return Err(CombatError::CannotAttack);
     }
@@ -30,7 +30,7 @@ pub fn prepare_priority_target(
 }
 
 pub(super) fn target(world: crate::World<'_>, u: &Unit, p: PlotId) -> Option<CombatTarget> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     if district::target(r, s, u.owner, p).is_some() {
         return None;

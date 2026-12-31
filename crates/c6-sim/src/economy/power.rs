@@ -281,7 +281,7 @@ pub(crate) fn free_source_changed(w: &mut WorldMut<'_>, city: CityId) {
     let first =
         !c.ever_generated_power && (c.temporary_power() > 0 || free_power(r, w.state(), c) > 0);
     if !c.pending_power_changes.is_empty() {
-        w.set_city_power_demand(city, r);
+        w.set_city_power_demand(city);
     }
     if first {
         first_power(w, city);
@@ -503,7 +503,6 @@ fn evaluate(
 }
 
 pub(crate) fn refresh_demand(world: &mut WorldMut<'_>, actor: PlayerId) {
-    let rules = world.rules();
     let count = world
         .state()
         .players()
@@ -519,7 +518,7 @@ pub(crate) fn refresh_demand(world: &mut WorldMut<'_>, actor: PlayerId) {
             .pending_power_changes
             .is_empty()
         {
-            world.set_city_power_demand(city, rules);
+            world.set_city_power_demand(city);
         }
     }
 }

@@ -210,10 +210,7 @@ fn minor_borrows_only_current_patrons_reveals_and_forwards_only_new_strategics()
     // visibility list does not refresh the donor's existing reports.
     assert_eq!(remembered(sim.state()), ResourceKind::NONE);
     let mut state = sim.snapshot();
-    economy::collect_strategic_resources(
-        &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
-        C,
-    );
+    economy::collect_strategic_resources(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()), C);
     assert_eq!(stock(&state, C, ResourceKind::Iron), 7);
     assert_eq!(stock(&state, A, ResourceKind::Iron), gain);
     let mut sim = pacts::reload(&sim, B, 2);

@@ -92,7 +92,7 @@ fn dromon_targets_units_and_llaneros_count_only_owned_neighbors() {
     spawn_unit(&mut w, a, unit(59), p(140), None);
     let strength = |s: &GameState, id, mode, target, from, to| {
         evaluate_unit_strength(
-            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            crate::World::from_parts(s, &SimRuntime::rebuild(s)),
             id,
             true,
             mode,
@@ -170,7 +170,7 @@ fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
             w.set_feature(p(142), feature);
             let s = w.state();
             let value = evaluate_unit_strength(
-                crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+                crate::World::from_parts(s, &SimRuntime::rebuild(s)),
                 id,
                 true,
                 mode,

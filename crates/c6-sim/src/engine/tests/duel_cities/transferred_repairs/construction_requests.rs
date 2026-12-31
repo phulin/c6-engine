@@ -8,7 +8,7 @@ use c6_rules::{Feature, Terrain};
 fn checkpoint(s: &GameState) -> Simulator {
     let mut s = reload(s);
     let mut context = crate::SimRuntime::setup();
-    visibility::refresh_all(&mut s.world_with_rules(stock_rules(), &mut context));
+    visibility::refresh_all(&mut s.world_mut(&mut context));
     Simulator::from_snapshot(s)
 }
 

@@ -251,7 +251,7 @@ impl WorldMut<'_> {
         };
         let order = if u.movement.is_zero() {
             StandingOrder::HeldAlert
-        } else if !crate::movement::orders::defensible(self.rules, &u) {
+        } else if !crate::movement::orders::defensible(self.state.rules(), &u) {
             StandingOrder::Alert
         } else if u.fortified_turns < Unit::MAX_FORTIFY_TURNS {
             self.set_unit_fortified_turns(id, u.fortified_turns + 1);
@@ -436,7 +436,7 @@ impl WorldMut<'_> {
     }
     pub fn train_unit(&mut self, id: UnitId, value: c6_rules::training::Training, kind: UnitKind) {
         let mut next = self.state.unit_grants(id).training;
-        next.train(value, self.rules.unit(kind));
+        next.train(value, self.state.rules().unit(kind));
         self.set_unit_training(id, next);
     }
     pub fn merge_unit_training(&mut self, id: UnitId, value: c6_rules::training::TrainingFlags) {

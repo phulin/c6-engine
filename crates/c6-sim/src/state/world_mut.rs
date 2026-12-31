@@ -69,30 +69,24 @@ pub(crate) struct Changes {
 pub struct WorldMut<'a> {
     state: &'a mut GameState,
     runtime: &'a mut SimRuntime,
-    rules: &'a c6_rules::CompiledRules,
     patron_transitions: Vec<(PlayerId, Option<PlayerId>)>,
 }
 
 impl<'a> WorldMut<'a> {
-    pub(super) fn new(
-        state: &'a mut GameState,
-        runtime: &'a mut SimRuntime,
-        rules: &'a c6_rules::CompiledRules,
-    ) -> Self {
+    pub(super) fn new(state: &'a mut GameState, runtime: &'a mut SimRuntime) -> Self {
         runtime.attach(state);
         Self {
             state,
             runtime,
-            rules,
             patron_transitions: Vec::new(),
         }
     }
-    pub fn rules(&self) -> &'a c6_rules::CompiledRules {
-        self.rules
+    pub fn rules(&self) -> &'static c6_rules::CompiledRules {
+        self.state.rules()
     }
 
     pub fn as_world(&self) -> crate::World<'_> {
-        crate::World::from_parts(self.rules, self.state, self.runtime)
+        crate::World::from_parts(self.state, self.runtime)
     }
     pub fn state(&self) -> &GameState {
         self.state
@@ -126,7 +120,7 @@ impl<'a> WorldMut<'a> {
         self.runtime.changes.supply.0 |= self.state.refresh_deposit(plot).0;
         // A Mahavihara can grant a technology even on a tile without a deposit.
         if self.board().improvement(plot).is_some_and(|k| {
-            self.rules.improvement(k).city_state == Some(c6_rules::CityState::Nalanda)
+            self.state.rules().improvement(k).city_state == Some(c6_rules::CityState::Nalanda)
         }) && let Some(owner) = self.board().owner(plot)
         {
             self.runtime.changes.supply.insert(owner.index());
@@ -142,7 +136,7 @@ impl<'a> WorldMut<'a> {
         if !rt.is_live() {
             return;
         }
-        let r = self.rules;
+        let r = self.state.rules();
         if let Some(map) = rt.map.get_mut()
             && map.stale(r, s, plot)
         {
@@ -434,7 +428,7 @@ impl<'a> WorldMut<'a> {
         if self
             .board()
             .improvement(plot)
-            .is_some_and(|k| self.rules.improvement(k).prevents_drought)
+            .is_some_and(|k| self.state.rules().improvement(k).prevents_drought)
         {
             self.state.owned_yields(&[city_id]);
         } else {
@@ -1265,7 +1259,10 @@ impl WorldMut<'_> {
             for &unit in &player.units {
                 if let Some(u) = self.state.units().get(unit) {
                     crate::movement::navigation::LiveMap::include_unit(
-                        map, self.rules, self.state, u,
+                        map,
+                        self.state.rules(),
+                        self.state,
+                        u,
                     );
                 }
             }
@@ -1275,7 +1272,12 @@ impl WorldMut<'_> {
         if let Some(map) = self.runtime.map.get_mut()
             && let Some(u) = self.state.units().get(id)
         {
-            crate::movement::navigation::LiveMap::include_unit(map, self.rules, self.state, u);
+            crate::movement::navigation::LiveMap::include_unit(
+                map,
+                self.state.rules(),
+                self.state,
+                u,
+            );
         }
     }
     fn unit_placed(&mut self, id: UnitId, from: Option<PlotId>, to: PlotId, scout: bool) {
@@ -1315,7 +1317,7 @@ impl WorldMut<'_> {
         if !self.runtime.is_live() {
             return;
         }
-        let r = self.rules;
+        let r = self.state.rules();
         let enabled = || visibility::alliance_trait(r, self.state(), donor, viewer);
         let added = after.resolve(enabled);
         if added != before.resolve(enabled) {
@@ -1324,7 +1326,7 @@ impl WorldMut<'_> {
     }
     fn refresh_sight(&mut self, owner: PlayerId) {
         if self.runtime.is_live() {
-            let r = self.rules;
+            let r = self.state.rules();
             let mask = visibility::recipients(r, self.state(), BitMask64::bit(owner.index()));
             visibility::refresh_changed(self, mask, BitMask64::EMPTY);
         }

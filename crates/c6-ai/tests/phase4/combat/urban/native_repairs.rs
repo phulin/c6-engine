@@ -21,7 +21,7 @@ fn select(sim: &mut Simulator, city: CityId, item: ProductionItem) {
 fn credit(sim: &mut Simulator, city: CityId, production: i32) -> Option<ProductionItem> {
     let mut state = sim.snapshot();
     let result = economy::credit_production(
-        &mut state.world_with_rules(stock_rules(), &mut c6_sim::SimRuntime::setup()),
+        &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
         city,
         production * 100,
     );

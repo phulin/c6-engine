@@ -695,7 +695,7 @@ fn stationary_npc_needs_a_new_activation_to_plan_against_a_new_target() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     spawn(&mut state.world_mut(&mut context), A, UnitKind::Warrior, 9);
-    c6_sim::visibility::refresh_all(&mut state.world_with_rules(stock_rules(), &mut context));
+    c6_sim::visibility::refresh_all(&mut state.world_mut(&mut context));
     let sim = Simulator::from_snapshot(state);
     let mut fresh = c6_ai::NpcDriver::from_state(ai.state().clone());
     let cmd = npc_order(&sim, &mut ai);

@@ -137,7 +137,7 @@ fn combat_abilities_respect_tags_opponent_prerequisites_and_suzerain_territory()
             let strength = |w: &WorldMut<'_>, id, other| {
                 let pos = |id| w.state().units().get(id).unwrap().plot;
                 evaluate_unit_strength(
-                    c6_sim::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
+                    c6_sim::World::from_parts(w.state(), &SimRuntime::rebuild(w.state())),
                     id,
                     true,
                     AttackMode::Melee,

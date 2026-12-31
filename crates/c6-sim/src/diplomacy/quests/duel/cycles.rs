@@ -318,7 +318,6 @@ fn papal_primacy(w: &mut WorldMut<'_>) -> ReligionId {
 
 #[test]
 fn suzerain_map_finishes_writing_before_papal_primacy_finishes_the_conversion() {
-    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -329,7 +328,7 @@ fn suzerain_map_finishes_writing_before_papal_primacy_finishes_the_conversion() 
     let target = w.state().cities().get(capital(&w, CHINA)).unwrap().plot;
     w.set_plot_discovered(MOHENJO, target, true);
     let mut context = crate::SimRuntime::setup();
-    diplomacy::give_free_envoy(&mut state.world_with_rules(r, &mut context), ROME, MOHENJO);
+    diplomacy::give_free_envoy(&mut state.world_mut(&mut context), ROME, MOHENJO);
     assert_eq!(state.effective_envoys(ROME, MOHENJO), 4);
     assert!(state.quests().active().is_empty());
 }

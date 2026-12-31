@@ -10,7 +10,7 @@ impl WorldMut<'_> {
 
     /// A tribe scout observes the plots revealed by its very first placement.
     pub(crate) fn spawn_recruit(&mut self, unit: Unit, scout: bool) -> UnitId {
-        let def = self.rules.unit(unit.kind);
+        let def = self.state.rules().unit(unit.kind);
         self.state.placements.register(def.layer_mask());
         let id = self.insert_unit(unit, scout);
         // GDR_VETERAN_NAME sets the level once. It neither grants XP nor

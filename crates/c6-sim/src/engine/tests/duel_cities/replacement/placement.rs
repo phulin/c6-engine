@@ -35,7 +35,7 @@ fn first_placement_orders_later_expulsions_even_after_the_layer_empties() {
             ]
         );
         let mut rt = SimRuntime::rebuild(&s);
-        borders::center(&mut s.world_with_rules(r, &mut rt), p);
+        borders::center(&mut s.world_mut(&mut rt), p);
         assert!(
             [guard, early, late]
                 .map(|u| s.arrival_order(u))
@@ -75,7 +75,7 @@ fn paradrop_uses_first_primary_arrival_but_validates_all_foreign_occupants() {
         .collect::<Vec<_>>();
     assert_eq!(primary, [worker, archer, unit]);
     spawn_unit(
-        &mut s.world_with_rules(r, &mut context),
+        &mut s.world_mut(&mut context),
         ROME,
         UnitKind::Builder,
         to,
@@ -179,7 +179,6 @@ fn exit_formation_reinserts_only_the_departing_unit_and_keeps_fort_defense() {
 
 #[test]
 fn reuniting_a_displaced_formation_reinserts_every_member_in_formation_order() {
-    let r = stock_rules();
     let (mut s, _, ring) = grants::settlement();
     let p = ring[0];
     let mut context = crate::SimRuntime::setup();
@@ -191,7 +190,7 @@ fn reuniting_a_displaced_formation_reinserts_every_member_in_formation_order() {
     let ram = spawn_unit(&mut w, CHINA, UnitKind::BatteringRam, p, None);
     let mut s = ready(s).snapshot();
     let mut rt = SimRuntime::rebuild(&s);
-    placement::place_valid_prefix(&mut s.world_with_rules(r, &mut rt), worker, p);
+    placement::place_valid_prefix(&mut s.world_mut(&mut rt), worker, p);
 
     assert_eq!(s.units_at(p).collect::<Vec<_>>(), [ram, guard, worker]);
     assert_eq!(s.formation_plot(s.units().get(worker).unwrap()), p);
@@ -224,7 +223,6 @@ fn founding_grant_ranks_for_the_first_arrival_without_its_escort() {
 #[test]
 fn airstrip_loss_selects_a_plot_by_roster_then_the_first_carrier_to_arrive() {
     use crate::state::air::Base;
-    let r = stock_rules();
     let (mut s, city, ring) = grants::settlement();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -248,7 +246,7 @@ fn airstrip_loss_selects_a_plot_by_roster_then_the_first_carrier_to_arrive() {
     w.move_unit(older, port);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
     let mut rt = SimRuntime::rebuild(&s);
-    combat::air::opening(&mut s.world_with_rules(r, &mut rt), CHINA);
+    combat::air::opening(&mut s.world_mut(&mut rt), CHINA);
     assert_eq!(s.flight(unit).unwrap().base, Base::Carrier(earlier));
 
     assert_eq!(s.units_at(port).collect::<Vec<_>>(), [earlier, older, unit]);
@@ -298,7 +296,7 @@ fn founding_origin_uses_the_first_arrivals_border_rights_after_reload() {
             serde_json::from_slice(&serde_json::to_vec(&ready(branch).snapshot()).unwrap())
                 .unwrap();
         economy::construction::grant_founding(
-            &mut branch.world_with_rules(r, &mut crate::SimRuntime::setup()),
+            &mut branch.world_mut(&mut crate::SimRuntime::setup()),
             city,
             UnitKind::Warrior,
         );

@@ -19,7 +19,7 @@ fn plan(
     to: PlotId,
     observed: bool,
 ) -> Result<StepPlan, &'static str> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let u = s
         .units()
@@ -53,7 +53,7 @@ pub(super) fn landing(
     lift: bool,
     observed: bool,
 ) -> Result<StepPlan, &'static str> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let actor = u.owner;
     let b = s.board();

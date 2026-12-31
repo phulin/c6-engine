@@ -20,7 +20,7 @@ pub(crate) fn prepare_swap_order(
     first: UnitId,
     second: UnitId,
 ) -> Result<[Option<StepPlan>; 2], MoveError> {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let a = state.units().get(first).ok_or(MoveError::UnknownUnit)?;
     let b = state.units().get(second).ok_or(MoveError::UnknownUnit)?;

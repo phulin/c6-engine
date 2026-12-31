@@ -10,7 +10,7 @@ fn supported(
     observer: Option<PlayerId>,
     drone_only: bool,
 ) -> bool {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let qualifies = |id| {
         let Some(source) = state.units().get(id) else {
@@ -55,7 +55,8 @@ pub(super) fn targeting_bonus(
 ) -> i32 {
     // BOMBARD_STR_BUFF_FROM_DRONE adjusts combat strength, with no
     // restriction to attacks or to a particular combat method.
-    if world.rules.unit(u.kind).flags.targeting_assist && supported(world, u, plot, observer, true)
+    if world.rules().unit(u.kind).flags.targeting_assist
+        && supported(world, u, plot, observer, true)
     {
         5
     } else {
@@ -100,7 +101,7 @@ impl Reach {
 }
 
 pub fn attack_range(world: crate::World<'_>, u: &Unit, mode: AttackMode) -> u32 {
-    Reach::new(world.rules, world.state, u, mode).at(world, u, u.plot, None)
+    Reach::new(world.rules(), world.state, u, mode).at(world, u, u.plot, None)
 }
 
 pub fn observed_range(
@@ -109,5 +110,5 @@ pub fn observed_range(
     mode: AttackMode,
     observer: PlayerId,
 ) -> u32 {
-    Reach::new(world.rules, world.state, u, mode).at(world, u, u.plot, Some(observer))
+    Reach::new(world.rules(), world.state, u, mode).at(world, u, u.plot, Some(observer))
 }

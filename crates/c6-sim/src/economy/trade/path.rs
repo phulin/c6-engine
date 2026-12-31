@@ -56,7 +56,6 @@ const UNSEEN: Label = Label {
 /// plot as visible, and only asks whether a major has revealed it.
 pub(super) struct Map<'a> {
     pub(super) state: &'a GameState,
-    pub(super) rules: &'a CompiledRules,
     pub(super) player: &'a Player,
     water: bool,
     sea_range: u32,
@@ -97,12 +96,13 @@ impl Map<'_> {
         }
         let station = center.map(|(id, _)| id).or_else(|| {
             let district = self.state.districts().get(b.district(p)?)?;
-            self.rules
+            self.state
+                .rules()
                 .district(district.kind)
                 .free_embark
                 .then_some(district.city)
         });
-        let domain = if dual_domain(self.rules, self.state, p) {
+        let domain = if dual_domain(self.state.rules(), self.state, p) {
             Domain::Both
         } else if t.is_water() {
             if !self.water {
@@ -148,7 +148,7 @@ impl Map<'_> {
     fn entrance(&self, p: PlotId) -> bool {
         let b = self.state.board();
         b.improvement(p)
-            .is_some_and(|k| self.rules.improvement(k).tunnel)
+            .is_some_and(|k| self.state.rules().improvement(k).tunnel)
             && !b.is_improvement_pillaged(p)
     }
 
@@ -170,9 +170,11 @@ impl Map<'_> {
             }
         };
         let sources = b.mountain_changes().filter_map(|(p, kind, active)| {
-            (active && self.rules.improvement(kind).tunnel && self.entrance(p)).then_some(p)
+            (active && self.state.rules().improvement(kind).tunnel && self.entrance(p)).then_some(p)
         });
-        links.build(self.rules, b, sources, terrain, |p| self.revealed(p));
+        links.build(self.state.rules(), b, sources, terrain, |p| {
+            self.revealed(p)
+        });
         links
     }
 }
@@ -429,7 +431,8 @@ pub struct Search<'a> {
 }
 
 impl<'a> Search<'a> {
-    pub fn new(rules: &'a CompiledRules, state: &'a GameState, actor: PlayerId) -> Self {
+    pub fn new(state: &'a GameState, actor: PlayerId) -> Self {
+        let rules = state.rules();
         let player = state
             .players()
             .get(actor)
@@ -443,7 +446,6 @@ impl<'a> Search<'a> {
         Self {
             map: Map {
                 state,
-                rules,
                 player,
                 water: water_allowed(rules, state, player),
                 sea_range,
@@ -468,8 +470,13 @@ impl<'a> Search<'a> {
     }
 
     pub fn can_establish(&mut self, trader: c6_core::UnitId, destination: CityId) -> bool {
-        super::origin(self.map.rules, self.map.state, self.map.player.id, trader)
-            .is_ok_and(|origin| self.find(origin, destination).is_ok())
+        super::origin(
+            self.map.state.rules(),
+            self.map.state,
+            self.map.player.id,
+            trader,
+        )
+        .is_ok_and(|origin| self.find(origin, destination).is_ok())
     }
 
     /// CanStartRoute, apart from the trader and capacity.

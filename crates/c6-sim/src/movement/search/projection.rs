@@ -7,7 +7,6 @@ pub(super) struct Projection<'a> {
     pub ring: Option<(PlotId, u32)>,
     pub policy: RoutePolicy,
     pub u: &'a Unit,
-    pub rules: &'a CompiledRules,
     pub state: &'a GameState,
     pub runtime: &'a SimRuntime,
     pub prefer_land: bool,
@@ -31,7 +30,7 @@ impl Projection<'_> {
         // already passed the projected stacking check.
         if from.plot == self.u.plot
             && crate::movement::orders::observed_crowded(
-                crate::World::from_parts(self.rules, self.state, self.runtime),
+                crate::World::from_parts(self.state, self.runtime),
                 self.u,
             )
         {
@@ -43,9 +42,9 @@ impl Projection<'_> {
         preview.movement = refill.unwrap_or(pool);
         if refill.is_some() || from.turn > 0 {
             preview.attacks_remaining =
-                crate::combat::attacks_per_turn(self.rules, self.state, self.u);
+                crate::combat::attacks_per_turn(self.state.rules(), self.state, self.u);
         }
-        let def = self.rules.unit(preview.kind);
+        let def = self.state.rules().unit(preview.kind);
         // An issued ALLOW_ATTACK can approach a defender. A preview
         // must not advertise this as an available melee attack. The
         // actual shot still requires a separate ranged attack order
@@ -66,7 +65,7 @@ impl Projection<'_> {
             crate::combat::Approach::Projected
         };
         crate::combat::prepare_attack_from(
-            crate::World::from_parts(self.rules, self.state, self.runtime),
+            crate::World::from_parts(self.state, self.runtime),
             preview.owner,
             &preview,
             mode,

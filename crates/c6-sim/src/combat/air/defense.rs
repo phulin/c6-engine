@@ -67,7 +67,7 @@ pub(in crate::combat) fn target(
     attacker: &Unit,
     plot: PlotId,
 ) -> Option<CombatTarget> {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     if let Some(target) = crate::combat::district::target(rules, state, attacker.owner, plot) {
         return Some(target);
@@ -184,7 +184,7 @@ pub(in crate::combat) fn select(
     primary: Option<CombatTarget>,
     projection: Option<Projection>,
 ) -> Defense {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let (owner, origin, air) = match source {
         CombatTarget::Unit(id) => {
@@ -297,7 +297,7 @@ pub(in crate::combat) fn support_bonus(
     plot: PlotId,
     projection: Option<Projection>,
 ) -> i32 {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let air = rules.unit(defender.kind).domain == Domain::Air;
     let mut bonus = 0;

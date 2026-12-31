@@ -4,17 +4,18 @@ use c6_core::{BitMask64, BitMask128, CityId, CivicKind, PlayerId, PlotId, TechKi
 use c6_rules::{Age, Dedication, Era, GovernorKind, GovernorPromotion, Leader};
 impl WorldMut<'_> {
     pub(super) fn civic_effects(&mut self, id: PlayerId, civic: CivicKind) {
-        self.apply_unlocks(id, self.rules.unlocks.civic(civic));
+        self.apply_unlocks(id, self.state.rules().unlocks.civic(civic));
         if !self.state.derived.warm() {
             return;
         }
         let p = self.state.players.get(id).unwrap();
         let early = self
-            .rules
+            .state
+            .rules()
             .leader(p.leader)
             .and_then(|l| l.forest_planting_unlock);
         // Both planting unlocks affect the same old-growth woods.
-        if self.rules.forest_planting != Some(civic) && early != Some(civic) {
+        if self.state.rules().forest_planting != Some(civic) && early != Some(civic) {
             return;
         }
         let b = self.board();
@@ -108,15 +109,14 @@ impl WorldMut<'_> {
             if id != player && self.state.supplying_patron(id) != Some(player) {
                 continue;
             }
-            if reveals
-                .iter_ones()
-                .any(|k| self.rules.resources[k].class != c6_rules::ResourceClass::Strategic)
-            {
+            if reveals.iter_ones().any(|k| {
+                self.state.rules().resources[k].class != c6_rules::ResourceClass::Strategic
+            }) {
                 self.runtime.changes.supply.0 |= self.state.supply_recipients(id).0;
             }
             for k in reveals.iter_ones() {
                 self.state
-                    .refresh_domestic(id, self.rules.resources[k].kind);
+                    .refresh_domestic(id, self.state.rules().resources[k].kind);
             }
             for city in self.state.players.get(id).unwrap().cities.clone() {
                 let b = self.board();
@@ -149,14 +149,12 @@ impl WorldMut<'_> {
     }
 
     pub fn set_techs(&mut self, player: PlayerId, known: BitMask128) {
+        let rules = self.state.rules();
         if let Some(p) = self.state.players.get_mut(player) {
             let changed = BitMask128(p.facts.techs.0 ^ known.0);
             p.set_techs(known);
-            for i in changed
-                .iter_ones()
-                .take_while(|&i| i < self.rules.techs.len())
-            {
-                self.apply_unlocks(player, self.rules.unlocks.tech(self.rules.techs[i].kind));
+            for i in changed.iter_ones().take_while(|&i| i < rules.techs.len()) {
+                self.apply_unlocks(player, rules.unlocks.tech(rules.techs[i].kind));
             }
         }
     }
@@ -167,20 +165,18 @@ impl WorldMut<'_> {
         };
         let changed = p.facts.techs.insert(tech.index());
         if changed {
-            self.apply_unlocks(player, self.rules.unlocks.tech(tech));
+            self.apply_unlocks(player, self.state.rules().unlocks.tech(tech));
         }
         changed
     }
 
     pub fn set_civics(&mut self, player: PlayerId, known: BitMask128) {
+        let rules = self.state.rules();
         if let Some(p) = self.state.players.get_mut(player) {
             let changed = BitMask128(p.facts.civics.0 ^ known.0);
             p.set_civics(known);
-            for i in changed
-                .iter_ones()
-                .take_while(|&i| i < self.rules.civics.len())
-            {
-                self.civic_effects(player, self.rules.civics[i].kind);
+            for i in changed.iter_ones().take_while(|&i| i < rules.civics.len()) {
+                self.civic_effects(player, rules.civics[i].kind);
             }
         }
     }
@@ -203,10 +199,14 @@ impl WorldMut<'_> {
             if previous != era && self.state.derived.warm() {
                 for id in p.units.clone() {
                     let u = self.unit(id);
-                    if self.rules.unit(u.kind).promotion_class == c6_rules::UnitClass::Nihang {
+                    if self.state.rules().unit(u.kind).promotion_class
+                        == c6_rules::UnitClass::Nihang
+                    {
                         let group =
                             crate::progression::great_people::military::CommandGroup::for_unit(
-                                self.rules, self.state, u,
+                                self.state.rules(),
+                                self.state,
+                                u,
                             );
                         self.state.unit_effects_mut(id).unwrap().command = group;
                     }

@@ -15,7 +15,7 @@ impl SpatialQueries<'_> {
             && tribe.alive
             && tribe.scout == scout
             && tribe.report.is_some()
-            && self.rules.unit(unit.kind).domain == Domain::Sea
+            && self.state.rules().unit(unit.kind).domain == Domain::Sea
             && player.visible.contains(tribe.camp.index())
             && !self.observed_naval_terrain(tribe.camp))
         .then_some(id)
@@ -52,10 +52,10 @@ impl SpatialQueries<'_> {
         if !self.can_explore_with_scout(unit) {
             return None;
         }
-        let member = Member::resolve(self.rules, self.state, u).ok()?;
+        let member = Member::resolve(self.state.rules(), self.state, u).ok()?;
         let goal = exploration::regional_goal(
             self,
-            crate::World::from_parts(self.rules, self.state, self.runtime),
+            crate::World::from_parts(self.state, self.runtime),
             u,
             &member,
             None,

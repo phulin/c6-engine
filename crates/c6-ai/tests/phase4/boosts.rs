@@ -454,7 +454,7 @@ fn hoplite_kills_trigger_on_attack_or_defense_including_barbarian_threshold() {
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = s.world_mut(&mut context);
             let plan = c6_sim::combat::prepare_unit_attack(
-                c6_sim::World::from_parts(r, w.state(), sim.runtime()),
+                c6_sim::World::from_parts(w.state(), sim.runtime()),
                 C,
                 attacker,
                 AttackMode::Melee,

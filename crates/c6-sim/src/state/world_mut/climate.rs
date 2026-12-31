@@ -80,9 +80,10 @@ impl WorldMut<'_> {
         majors: &[PlayerId],
         observed: bool,
     ) {
+        let rules = self.state.rules();
         crate::climate::advance_accounts(
             &mut self.state.climate,
-            self.rules,
+            rules,
             speed,
             turn,
             majors,
@@ -312,7 +313,8 @@ impl WorldMut<'_> {
 
     fn refresh_great_bath(&mut self) {
         if let Some(city) = self
-            .rules
+            .state
+            .rules()
             .wonders
             .iter()
             .find(|w| w.prevents_floods)

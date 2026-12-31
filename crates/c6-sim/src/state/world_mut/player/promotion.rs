@@ -2,7 +2,7 @@ use super::*;
 
 impl WorldMut<'_> {
     pub fn promote_governor(&mut self, player: PlayerId, promotion: c6_rules::GovernorPromotion) {
-        let r = self.rules;
+        let r = self.state.rules();
         use crate::state::governors::RenewableSource::*;
         use c6_rules::{
             Channel, GovernorPromotion::RenewableEnergy, ModifierSource, Predicate, TargetKind,

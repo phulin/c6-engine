@@ -18,7 +18,7 @@ use super::{
 use crate::state::{GameState, Unit};
 use crate::{SimRuntime, combat};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
-use c6_rules::{AttackMode, CompiledRules, Domain};
+use c6_rules::{AttackMode, Domain};
 pub use planning::{PlannedPosition, Pursuit};
 
 /// The occupant must vacate the firing position or participate in a legal
@@ -84,7 +84,6 @@ enum CachedSearch {
 }
 
 pub struct SpatialQueries<'a> {
-    rules: &'a CompiledRules,
     state: &'a GameState,
     runtime: &'a SimRuntime,
     actor: PlayerId,
@@ -96,17 +95,11 @@ pub struct SpatialQueries<'a> {
 }
 
 impl<'a> SpatialQueries<'a> {
-    pub fn new(
-        rules: &'a CompiledRules,
-        state: &'a GameState,
-        runtime: &'a SimRuntime,
-        actor: PlayerId,
-    ) -> Self {
-        Self::with_scratch(rules, state, runtime, actor, SpatialScratch::default())
+    pub fn new(state: &'a GameState, runtime: &'a SimRuntime, actor: PlayerId) -> Self {
+        Self::with_scratch(state, runtime, actor, SpatialScratch::default())
     }
 
     pub fn with_scratch(
-        rules: &'a CompiledRules,
         state: &'a GameState,
         runtime: &'a SimRuntime,
         actor: PlayerId,
@@ -116,7 +109,6 @@ impl<'a> SpatialQueries<'a> {
         scratch.paths.exhausted = None;
         scratch.danger.clear();
         Self {
-            rules,
             state,
             runtime,
             actor,
@@ -133,13 +125,13 @@ impl<'a> SpatialQueries<'a> {
         actor: PlayerId,
         scratch: SpatialScratch,
     ) -> Self {
-        Self::with_scratch(sim.rules(), sim.state(), sim.runtime(), actor, scratch)
+        Self::with_scratch(sim.state(), sim.runtime(), actor, scratch)
     }
 
     /// The actor's own occupancy, borders and control over explored ground.
     fn nav(&mut self) -> Option<Nav<'_>> {
         self.scratch.nav.prepare(
-            self.rules,
+            self.state.rules(),
             self.state,
             self.runtime,
             self.actor,
@@ -150,7 +142,7 @@ impl<'a> SpatialQueries<'a> {
     /// Explored ground alone, or also the occupancy of the last search.
     fn terrain(&self) -> Option<Nav<'_>> {
         self.scratch.nav.view(
-            self.rules,
+            self.state.rules(),
             self.state,
             self.runtime,
             self.actor,
@@ -183,7 +175,7 @@ impl<'a> SpatialQueries<'a> {
     ) -> bool {
         self.invalidate_paths();
         search::run::<SINGLE>(
-            self.rules,
+            self.state.rules(),
             self.state,
             self.runtime,
             &mut self.scratch.nav,
@@ -248,7 +240,13 @@ impl<'a> SpatialQueries<'a> {
         &mut self,
         id: c6_core::TribeId,
     ) -> Option<crate::state::ExpeditionProgress> {
-        crate::world::barbarians::raids::advance(self.rules, self.state, self.actor, id, Some(self))
+        crate::world::barbarians::raids::advance(
+            self.state.rules(),
+            self.state,
+            self.actor,
+            id,
+            Some(self),
+        )
     }
 
     /// Current position only, using the same observed control layer as reach.
@@ -256,7 +254,8 @@ impl<'a> SpatialQueries<'a> {
         let Some(u) = self.own(unit) else {
             return false;
         };
-        let Some(profile) = super::profile::UnitMoveProfile::new(self.rules, self.state, u) else {
+        let Some(profile) = super::profile::UnitMoveProfile::new(self.state.rules(), self.state, u)
+        else {
             return false;
         };
         let at = self.state.formation_plot(u);
@@ -336,7 +335,8 @@ impl<'a> SpatialQueries<'a> {
         self.state.players().get(self.actor).is_some_and(|viewer| {
             plot.index() < self.state.board().plot_count()
                 && viewer.discovered.contains(plot.index())
-                && super::navigation::observed_tile(self.rules, self.state, viewer, plot).sea()
+                && super::navigation::observed_tile(self.state.rules(), self.state, viewer, plot)
+                    .sea()
         })
     }
 
@@ -448,7 +448,7 @@ impl<'a> SpatialQueries<'a> {
         let generation = self.scratch.paths.generation;
         self.cached = CachedSearch::Empty;
         if search::run::<false>(
-            self.rules,
+            self.state.rules(),
             self.state,
             self.runtime,
             &mut self.scratch.nav,
@@ -518,8 +518,8 @@ impl<'a> SpatialQueries<'a> {
                     self.own(other).is_some_and(|b| {
                         self.state.escort_group(u.id).members().any(|id| {
                             self.own(id).is_some_and(|a| {
-                                self.rules.unit(b.kind).stack_bit()
-                                    == self.rules.unit(a.kind).stack_bit()
+                                self.state.rules().unit(b.kind).stack_bit()
+                                    == self.state.rules().unit(a.kind).stack_bit()
                             })
                         })
                     })
@@ -534,8 +534,8 @@ impl<'a> SpatialQueries<'a> {
                     .find(|&id| {
                         self.own(id).is_some_and(|b| {
                             b.plot == plot
-                                && self.rules.unit(b.kind).stack_bit()
-                                    == self.rules.unit(u.kind).stack_bit()
+                                && self.state.rules().unit(b.kind).stack_bit()
+                                    == self.state.rules().unit(u.kind).stack_bit()
                         })
                     })
                     .unwrap_or(first);
@@ -546,7 +546,7 @@ impl<'a> SpatialQueries<'a> {
                 }
                 occupant = Some(other);
                 if let Ok([step, _]) = super::prepare_swap(
-                    crate::World::from_parts(self.rules, self.state, self.runtime),
+                    crate::World::from_parts(self.state, self.runtime),
                     self.actor,
                     u.id,
                     other,
@@ -554,7 +554,7 @@ impl<'a> SpatialQueries<'a> {
                     preview.embarked = step.next_embarked;
                     let pool = if u.embarked != step.next_embarked {
                         u.movement.min(super::allowance_in(
-                            self.rules,
+                            self.state.rules(),
                             self.state,
                             u,
                             plot,
@@ -605,7 +605,7 @@ impl<'a> SpatialQueries<'a> {
         {
             return;
         }
-        let reach = combat::Reach::new(self.rules, self.state, u, mode);
+        let reach = combat::Reach::new(self.state.rules(), self.state, u, mode);
         for (plot, _) in self
             .state
             .board()
@@ -617,7 +617,8 @@ impl<'a> SpatialQueries<'a> {
                 continue;
             };
             if turn == 1 {
-                preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
+                preview.attacks_remaining =
+                    combat::attacks_per_turn(self.state.rules(), self.state, u);
             }
             let parked = u.escort.is_some()
                 && plot != u.plot
@@ -629,7 +630,7 @@ impl<'a> SpatialQueries<'a> {
                     .is_some_and(|a| a.land_remaining.is_none());
             let ready = |p: &Unit| {
                 combat::prepare_attack_from(
-                    crate::World::from_parts(self.rules, self.state, self.runtime),
+                    crate::World::from_parts(self.state, self.runtime),
                     self.actor,
                     p,
                     mode,
@@ -650,9 +651,10 @@ impl<'a> SpatialQueries<'a> {
                 });
                 self.scratch.origins.push(plot);
             } else if turns == 2 && turn == 0 {
-                preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
+                preview.attacks_remaining =
+                    combat::attacks_per_turn(self.state.rules(), self.state, u);
                 preview.movement = super::allowance_in(
-                    self.rules,
+                    self.state.rules(),
                     self.state,
                     &preview,
                     preview.plot,
@@ -690,7 +692,7 @@ impl SpatialQueries<'_> {
             .filter(|c| c.owner == self.actor)?
             .plot;
         let player = self.state.players().get(self.actor)?;
-        let profile = super::profile::UnitMoveProfile::new(self.rules, self.state, u)?;
+        let profile = super::profile::UnitMoveProfile::new(self.state.rules(), self.state, u)?;
         let b = self.state.board();
         let nav = self.nav()?;
         let valid = |p: PlotId| {

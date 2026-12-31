@@ -48,22 +48,22 @@ impl Simulator {
         let Some(u) = self.state.units().get(id) else {
             return;
         };
-        let max_mp = movement::individual_movement(self.rules, &self.state, u);
-        let attacks = crate::combat::attacks_per_turn(self.rules, &self.state, u);
+        let max_mp = movement::individual_movement(self.state.rules(), &self.state, u);
+        let attacks = crate::combat::attacks_per_turn(self.state.rules(), &self.state, u);
         let eligible = self
             .state
             .players()
             .get(u.owner)
             .is_some_and(|p| p.kind != crate::state::PlayerKind::Barbarian)
             && (self.state.flight(id).is_none_or(|f| f.patrol.is_none())
-                || super::super::healing::after_action(self.rules, &self.state, u));
+                || super::super::healing::after_action(self.state.rules(), &self.state, u));
         let wake = match u.standing_order {
             StandingOrder::HeldHeal
             | StandingOrder::FortifyUntilHealed
             | StandingOrder::HeldRestRepair
             | StandingOrder::RestRepair => {
                 u.hp >= Unit::MAX_HP
-                    || movement::orders::healing_blocked(self.rules, &self.state, u)
+                    || movement::orders::healing_blocked(self.state.rules(), &self.state, u)
             }
             _ if u.is_on_alert() => movement::orders::enemy_in_sight(self.world(), u),
             _ => false,
@@ -131,7 +131,7 @@ impl Simulator {
             let Some(u) = self.state.units().get(id) else {
                 continue;
             };
-            if u.hp > 0 && self.rules.unit(u.kind).flags.is_trader {
+            if u.hp > 0 && self.state.rules().unit(u.kind).flags.is_trader {
                 // Dispatch already consumed the first step. Recheck the
                 // live edge in case an earlier operation recalled the unit.
                 let route = self.state.trade_routes().iter().find_map(|(key, route)| {
@@ -221,8 +221,7 @@ impl Simulator {
                 && self.state.active_player() == actor
                 && let Some(mut initial) = self.state.initial_danger.take()
             {
-                let mut q =
-                    movement::SpatialQueries::new(self.rules, &self.state, &self.runtime, actor);
+                let mut q = movement::SpatialQueries::new(&self.state, &self.runtime, actor);
                 initial.extend_capture(&mut q);
                 self.state.initial_danger = Some(initial);
                 *surveyed = true;
@@ -272,7 +271,8 @@ impl Simulator {
         // turn-start check can wake the unit but never adds defense.
         // Continue runs before CheckComplete in closing automation.
         let healing = u.standing_order == StandingOrder::FortifyUntilHealed;
-        let blocked = healing && movement::orders::healing_blocked(self.rules, &self.state, u);
+        let blocked =
+            healing && movement::orders::healing_blocked(self.state.rules(), &self.state, u);
         movement::orders::fortify(&mut self.world_mut(), id, healing);
         if blocked {
             self.finish_front_operation(id);

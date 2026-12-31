@@ -420,7 +420,7 @@ pub fn identity_pressure_q8(rules: &CompiledRules, state: &GameState, city: &Cit
 }
 
 pub fn loyalty_per_turn_q8(world: crate::World<'_>, city_id: CityId) -> i32 {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let Some(c) = state.cities().get(city_id) else {
         return 0;

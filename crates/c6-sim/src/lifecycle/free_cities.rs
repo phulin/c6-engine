@@ -107,7 +107,7 @@ pub(crate) fn disband(w: &mut WorldMut<'_>, city: CityId) {
 }
 
 fn needs_repair(world: crate::World<'_>, city: CityId) -> bool {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let c = s.cities().get(city).unwrap();
     let b = s.board();

@@ -223,7 +223,7 @@ fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     }
     w.remember_itinerary(dest, home, path.iter().rev().copied().collect());
     reveal(&mut w, ROME);
-    let offer = trade::Search::new(r, w.state(), w.state().cities().get(home).unwrap().owner)
+    let offer = trade::Search::new(w.state(), w.state().cities().get(home).unwrap().owner)
         .bid(home, dest, None)
         .unwrap();
     assert!(!offer.connected_by_road);
@@ -234,7 +234,7 @@ fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     let mut w = s.world_mut(&mut context);
     w.set_route_pillaged(path[1], true);
     reveal(&mut w, ROME);
-    let current = trade::Search::new(r, w.state(), w.state().cities().get(home).unwrap().owner)
+    let current = trade::Search::new(w.state(), w.state().cities().get(home).unwrap().owner)
         .bid(home, dest, None)
         .unwrap();
     assert!(current.connected_by_road);
@@ -244,7 +244,7 @@ fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     );
     w.set_route(path[1], RouteTier::None);
     assert!(
-        !trade::Search::new(r, w.state(), w.state().cities().get(home).unwrap().owner)
+        !trade::Search::new(w.state(), w.state().cities().get(home).unwrap().owner)
             .bid(home, dest, None)
             .unwrap()
             .connected_by_road

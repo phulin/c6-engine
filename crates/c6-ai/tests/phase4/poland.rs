@@ -310,7 +310,6 @@ fn hussar_pushes_intact_groups_even_when_the_defender_has_no_moves() {
 
 #[test]
 fn blocked_center_tries_right_before_left_then_rerolls_at_plus_ten() {
-    let r = stock_rules();
     for blocked in 0..=3 {
         let (mut sim, (a, d, plots)) = scenario(&[PlayerKind::Major; 2], |w| {
             poland(w);
@@ -332,14 +331,14 @@ fn blocked_center_tries_right_before_left_then_rerolls_at_plus_ten() {
         let s = sim.state();
         use c6_sim::combat::*;
         let plan = prepare_unit_attack(
-            c6_sim::World::from_parts(r, s, sim.runtime()),
+            c6_sim::World::from_parts(s, sim.runtime()),
             A,
             a,
             AttackMode::Melee,
             plot(8),
         )
         .unwrap();
-        let forecast = forecast_attack(c6_sim::World::from_parts(r, s, sim.runtime()), plan);
+        let forecast = forecast_attack(c6_sim::World::from_parts(s, sim.runtime()), plan);
         let mut rng = s.rng().gameplay;
         let first = rng.below(12);
         rng.below(12);

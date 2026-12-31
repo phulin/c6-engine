@@ -29,7 +29,7 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
     let first = observe(&mut w, origin, port);
     w.grant_tech(CHINA, TechKind::BronzeWorking);
     policy(&mut w, ROME, "market_economy");
-    let old = crate::economy::trade::Search::new(r, w.state(), ROME)
+    let old = crate::economy::trade::Search::new(w.state(), ROME)
         .bid(origin, port, Some(&first))
         .unwrap();
     assert_eq!(
@@ -40,7 +40,7 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
     let refreshed = observe(&mut w, origin, port);
     w.set_resource(row(9), ResourceKind::NONE);
     policy(&mut w, ROME, "letters_of_marque");
-    let priced = crate::economy::trade::Search::new(r, w.state(), ROME)
+    let priced = crate::economy::trade::Search::new(w.state(), ROME)
         .bid(origin, port, Some(&refreshed))
         .unwrap();
     assert_eq!(priced.dispatched_q8.gold, 15 * 128);
@@ -57,7 +57,7 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
     let mut w = s.world_mut(&mut context);
     w.clear_active_policies(ROME);
     policy(&mut w, ROME, "trade_confederation");
-    let revised = crate::economy::trade::Search::new(r, w.state(), ROME)
+    let revised = crate::economy::trade::Search::new(w.state(), ROME)
         .bid(origin, port, Some(&refreshed))
         .unwrap();
     assert_eq!(
@@ -101,7 +101,7 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
         trade::settle_routes(&mut w, ROME);
         let s = w.state();
         let alliance = step <= 16;
-        let offer = crate::economy::trade::Search::new(r, s, ROME)
+        let offer = crate::economy::trade::Search::new(s, ROME)
             .bid(origin, port, Some(&market))
             .unwrap();
         let bonus = if alliance {
@@ -150,7 +150,7 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
     let s = sim.state();
     assert!(s.trade_routes().is_empty());
     assert!(
-        crate::economy::trade::Search::new(r, s, ROME)
+        crate::economy::trade::Search::new(s, ROME)
             .bid(origin, port, Some(&market))
             .is_none()
     );
@@ -166,7 +166,6 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
 
 #[test]
 fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
-    let r = stock_rules();
     for visible in [false, true] {
         let (mut s, origin, port, inland, _) = crossing();
         let mut context = crate::SimRuntime::setup();
@@ -174,12 +173,12 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
         unlock(&mut w);
         trade::establish_post(&mut w, ROME, port);
         let market = observe(&mut w, origin, port);
-        assert!(trade::Search::new(r, w.state(), ROME).connected(origin, inland));
+        assert!(trade::Search::new(w.state(), ROME).connected(origin, inland));
         w.transfer_city(port, PlayerId::new(2));
         // The terms are those of the last survey. The post went with
         // the transfer, and the live path sees that.
         assert_eq!(
-            crate::economy::trade::Search::new(r, w.state(), ROME)
+            crate::economy::trade::Search::new(w.state(), ROME)
                 .bid(origin, port, Some(&market))
                 .unwrap()
                 .dispatched_q8
@@ -187,12 +186,12 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
                 .gold,
             1200
         );
-        assert!(!trade::Search::new(r, w.state(), ROME).connected(origin, inland));
+        assert!(!trade::Search::new(w.state(), ROME).connected(origin, inland));
         if visible {
             w.set_plot_visible(ROME, row(10), true);
             survey(&mut w, std::iter::once(row(10)));
             assert!(
-                crate::economy::trade::Search::new(r, w.state(), ROME)
+                crate::economy::trade::Search::new(w.state(), ROME)
                     .bid(origin, port, Some(&market))
                     .is_none()
             );
@@ -206,7 +205,7 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
             // A satellite reveals unexplored territory only. The center
             // was already charted before the unseen transfer.
             assert_eq!(
-                crate::economy::trade::Search::new(r, s, ROME)
+                crate::economy::trade::Search::new(s, ROME)
                     .bid(origin, port, Some(&market))
                     .unwrap()
                     .dispatched_q8
@@ -224,7 +223,7 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
             continue;
         }
         assert!(
-            crate::economy::trade::Search::new(r, s, ROME)
+            crate::economy::trade::Search::new(s, ROME)
                 .bid(origin, port, Some(&market))
                 .is_none()
         );
@@ -237,13 +236,13 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
         );
         // A hidden center has no live bid until we observe the new owner.
         assert!(
-            trade::Search::new(r, s, ROME)
+            trade::Search::new(s, ROME)
                 .bid(origin, port, None)
                 .is_none()
         );
         let refreshed = observe(&mut w, origin, port);
         assert_eq!(
-            trade::Search::new(r, w.state(), ROME)
+            trade::Search::new(w.state(), ROME)
                 .bid(origin, port, Some(&refreshed))
                 .unwrap()
                 .dispatched_q8
@@ -263,7 +262,7 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
     let mut w = s.world_mut(&mut context);
     unlock(&mut w);
     let market = observe(&mut w, origin, port);
-    let ordinary = crate::economy::trade::Search::new(r, w.state(), ROME)
+    let ordinary = crate::economy::trade::Search::new(w.state(), ROME)
         .bid(origin, port, Some(&market))
         .unwrap();
     // Complete a second specialty out of sight. A pillaged specialty still
@@ -281,7 +280,7 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
     w.insert_district(district);
     w.set_age(ROME, Age::Golden);
     w.set_dedication(ROME, Dedication::ReformTheCoinage);
-    let fog = crate::economy::trade::Search::new(r, w.state(), ROME)
+    let fog = crate::economy::trade::Search::new(w.state(), ROME)
         .bid(origin, port, Some(&market))
         .unwrap();
     assert_eq!(fog.forecast_q8.gold - ordinary.forecast_q8.gold, 3 * 256);
@@ -294,7 +293,7 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
         ordinary.dispatched_q8.hundredths().science
     );
     let refreshed = observe(&mut w, origin, port);
-    let live = crate::economy::trade::Search::new(r, w.state(), ROME)
+    let live = crate::economy::trade::Search::new(w.state(), ROME)
         .bid(origin, port, Some(&refreshed))
         .unwrap();
     assert_eq!(live.dispatched_q8.gold - fog.dispatched_q8.gold, 3 * 256);
@@ -303,7 +302,7 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
         trade::route_yields(r, w.state(), origin, port)
     );
     w.set_age(ROME, Age::Normal);
-    let normal = crate::economy::trade::Search::new(r, w.state(), ROME)
+    let normal = crate::economy::trade::Search::new(w.state(), ROME)
         .bid(origin, port, Some(&refreshed))
         .unwrap();
     assert_eq!(normal.forecast_q8.gold, ordinary.forecast_q8.gold);

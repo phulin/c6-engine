@@ -249,7 +249,7 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     assert_eq!(bridge[0].remaining.q8(), 384);
     assert!(
         prepare_step(
-            c6_sim::World::from_parts(r, &state, &navigation),
+            c6_sim::World::from_parts(&state, &navigation),
             A,
             ship,
             plot(5)
@@ -258,7 +258,7 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     );
     assert!(
         !prepare_step(
-            c6_sim::World::from_parts(r, &state, &navigation),
+            c6_sim::World::from_parts(&state, &navigation),
             A,
             unit,
             plot(10)

@@ -11,7 +11,7 @@ impl Projection<'_> {
             .filter_map(|id| self.state.units().get(id))
         {
             occupants.add(
-                self.rules.unit(u.kind),
+                self.state.rules().unit(u.kind),
                 u.owner == self.u.owner,
                 self.state.is_at_war(self.u.owner, u.owner),
                 false,

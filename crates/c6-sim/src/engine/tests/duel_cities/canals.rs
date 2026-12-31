@@ -16,9 +16,7 @@ fn row(x: u32) -> PlotId {
 fn checkpoint(s: &GameState) -> Simulator {
     let mut state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
     assert_eq!(s, &state);
-    visibility::refresh_all(
-        &mut state.world_with_rules(stock_rules(), &mut crate::SimRuntime::setup()),
-    );
+    visibility::refresh_all(&mut state.world_mut(&mut crate::SimRuntime::setup()));
     Simulator::from_snapshot(state)
 }
 
@@ -228,7 +226,7 @@ fn pillage_closes_the_crossing_but_the_center_keeps_its_domain_and_repair_restor
     let route = |sim: &Simulator, yes| {
         let s = sim.state();
         assert_eq!(
-            trade::Search::new(r, s, s.cities().get(city).unwrap().owner)
+            trade::Search::new(s, s.cities().get(city).unwrap().owner)
                 .bid(city, port, None)
                 .is_some(),
             yes

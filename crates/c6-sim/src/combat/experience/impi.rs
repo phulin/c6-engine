@@ -49,7 +49,7 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
             (target, from)
         };
         strength::evaluate_unit_strength(
-            crate::World::from_parts(r, s, &rt),
+            crate::World::from_parts(s, &rt),
             unit,
             attacking,
             AttackMode::Melee,
@@ -143,11 +143,9 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
             assert_eq!(city_strike_strength(r, w.state(), city), ranged);
         }
         let defense = |s: &GameState| {
-            let (rating, bonus) = city_defense_profile(
-                crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
-                city,
-            )
-            .unwrap();
+            let (rating, bonus) =
+                city_defense_profile(crate::World::from_parts(s, &SimRuntime::rebuild(s)), city)
+                    .unwrap();
             rating - bonus
         };
         assert_eq!(defense(w.state()), melee);
@@ -196,7 +194,7 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
             target: CombatTarget::City(target),
             target_plot,
         };
-        let forecast = forecast_attack(crate::World::from_parts(r, w.state(), &rt), plan);
+        let forecast = forecast_attack(crate::World::from_parts(w.state(), &rt), plan);
         let expected = if bombard > 0 { bombard } else { ranged - 17 };
         assert_eq!(forecast.attacker_strength, expected);
         let live = apply_unit_attack(&mut w, plan);

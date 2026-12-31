@@ -15,7 +15,7 @@ fn exposed(sim: &Simulator, id: UnitId) -> bool {
 
 fn oracle(sim: &Simulator) {
     let mut s = sim.snapshot();
-    visibility::refresh_all(&mut s.world_with_rules(sim.rules(), &mut crate::SimRuntime::setup()));
+    visibility::refresh_all(&mut s.world_mut(&mut crate::SimRuntime::setup()));
     for (id, p) in sim.state.players().iter() {
         let expected = s.players().get(id).unwrap();
         assert_eq!(expected.detection, p.detection);

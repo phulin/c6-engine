@@ -66,8 +66,9 @@ impl WorldMut<'_> {
 
 impl WorldMut<'_> {
     pub fn unlock_government_legacy(&mut self, player: PlayerId, tier: u8) {
+        let rules = self.state.rules();
         if let Some(p) = self.state.players.get_mut(player) {
-            crate::progression::government::unlock_legacy(self.rules, p, tier);
+            crate::progression::government::unlock_legacy(rules, p, tier);
             self.state.touch_player(player);
         }
     }

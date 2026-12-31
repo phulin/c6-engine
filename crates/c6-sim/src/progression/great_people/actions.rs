@@ -22,7 +22,7 @@ pub enum Activation {
 }
 
 pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option<Activation> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let u = s.units().get(unit)?;
     // ActivateGreatPerson uses the action counter to select its branch.

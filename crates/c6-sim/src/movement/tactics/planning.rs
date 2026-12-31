@@ -16,7 +16,7 @@ impl SpatialQueries<'_> {
         if self.planned == Some((u.id, self.scratch.paths.generation)) {
             return true;
         }
-        if self.rules.unit(u.kind).domain == Domain::Air
+        if self.state.rules().unit(u.kind).domain == Domain::Air
             || !self.run::<false>(
                 u,
                 Target::Order {
@@ -50,7 +50,7 @@ impl SpatialQueries<'_> {
     /// Expose only the ordered candidate plots, never paths or occupants.
     pub fn naval_camp_patrol(&mut self, unit: UnitId) -> Option<Vec<PlotId>> {
         let u = self.own(unit)?;
-        let def = self.rules.unit(u.kind);
+        let def = self.state.rules().unit(u.kind);
         let tribe = self.state.tribes().get(u.tribe?.index())?;
         if self.state.players().get(self.actor)?.kind != crate::state::PlayerKind::Barbarian
             || self.actor != self.state.active_player()
@@ -157,22 +157,27 @@ impl SpatialQueries<'_> {
             && (check_occupant
                 || self.next_activation
                 || self.actor != self.state.active_player()
-                || combat::strikes::assault_site(self.rules, self.state, self.actor, target)
-                    .is_none()
+                || combat::strikes::assault_site(
+                    self.state.rules(),
+                    self.state,
+                    self.actor,
+                    target,
+                )
+                .is_none()
                     && !crate::visibility::recent_enemies(self.state, player)
                         .any(|u| u.plot == target))
             || !self.plan(u)
         {
             return &[];
         }
-        let def = self.rules.unit(u.kind);
+        let def = self.state.rules().unit(u.kind);
         let map = self.state.board().geometry();
         let melee = mode == AttackMode::Melee;
         let range = if melee {
             0
         } else {
             combat::observed_range(
-                crate::World::from_parts(self.rules, self.state, self.runtime),
+                crate::World::from_parts(self.state, self.runtime),
                 u,
                 mode,
                 self.actor,
@@ -186,7 +191,7 @@ impl SpatialQueries<'_> {
         {
             return &[];
         }
-        let can_move_fire = combat::can_attack_after_moving(self.rules, self.state, u);
+        let can_move_fire = combat::can_attack_after_moving(self.state.rules(), self.state, u);
         let paths = &self.scratch.paths;
         let positions = &mut self.scratch.planned;
         positions.clear();
@@ -223,7 +228,7 @@ impl SpatialQueries<'_> {
                 self.state.units_at(plot).find(|&id| {
                     self.state.units().get(id).is_some_and(|friend| {
                         friend.owner == self.actor
-                            && self.rules.unit(friend.kind).formation == def.formation
+                            && self.state.rules().unit(friend.kind).formation == def.formation
                     })
                 })
             };
@@ -236,7 +241,7 @@ impl SpatialQueries<'_> {
                 if map.distance(plot, target) > 1 {
                     let mut seen = false;
                     crate::visibility::projected_sight(
-                        self.rules,
+                        self.state.rules(),
                         self.state,
                         self.actor,
                         u.id,
@@ -253,14 +258,15 @@ impl SpatialQueries<'_> {
                 preview.embarked = source.embarked;
                 preview.has_moved = false;
                 preview.movement = super::super::allowance_in(
-                    self.rules,
+                    self.state.rules(),
                     self.state,
                     &preview,
                     plot,
                     source.embarked,
                     NavView::Observed(self.actor),
                 );
-                preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
+                preview.attacks_remaining =
+                    combat::attacks_per_turn(self.state.rules(), self.state, u);
                 let approach =
                     if u.escort.is_some() && source.land_remaining.is_none() && plot != u.plot {
                         combat::Approach::Landed
@@ -268,7 +274,7 @@ impl SpatialQueries<'_> {
                         combat::Approach::Projected
                     };
                 if combat::prepare_attack_from(
-                    crate::World::from_parts(self.rules, self.state, self.runtime),
+                    crate::World::from_parts(self.state, self.runtime),
                     self.actor,
                     &preview,
                     mode,
@@ -312,7 +318,7 @@ impl SpatialQueries<'_> {
         let Some(player) = self.state.players().get(self.actor) else {
             return;
         };
-        let def = self.rules.unit(u.kind);
+        let def = self.state.rules().unit(u.kind);
         if player.kind == crate::state::PlayerKind::Major
             || self.next_activation
             || !def.is_combat()
@@ -320,9 +326,9 @@ impl SpatialQueries<'_> {
             return;
         }
         let s = self.state;
-        let rules = self.rules;
+        let rules = self.state.rules();
         let actor = self.actor;
-        let world = crate::World::from_parts(rules, s, self.runtime);
+        let world = crate::World::from_parts(s, self.runtime);
         for enemy in crate::visibility::recent_enemies(s, player) {
             let p = enemy.plot;
             let target = rules.unit(enemy.kind);
@@ -346,7 +352,7 @@ impl SpatialQueries<'_> {
             }
             let Some(mode) = [AttackMode::Melee, AttackMode::Bombard, AttackMode::Ranged]
                 .into_iter()
-                .find(|&m| self.rules.unit(enemy.kind).supports_attack_mode(m))
+                .find(|&m| self.state.rules().unit(enemy.kind).supports_attack_mode(m))
             else {
                 continue;
             };

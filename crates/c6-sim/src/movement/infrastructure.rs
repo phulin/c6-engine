@@ -157,6 +157,6 @@ pub fn crossing(
     if u.owner != actor {
         return Err(MoveError::NotOwned);
     }
-    let cursor = super::Cursor::new(world.rules, state, *u)?;
+    let cursor = super::Cursor::new(world.rules(), state, *u)?;
     super::prepare_from(world, &cursor, to, false, true)
 }

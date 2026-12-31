@@ -124,7 +124,7 @@ pub fn resolve_target_on_plot(
     if mode == AttackMode::Theological {
         return theology::target(world, actor, plot, None);
     }
-    if let Some(target) = district::target(world.rules, state, actor, plot) {
+    if let Some(target) = district::target(world.rules(), state, actor, plot) {
         return Some(target);
     }
     best_target(world, actor, plot, mode == AttackMode::Melee, false)
@@ -143,7 +143,7 @@ pub fn field_target(
     {
         return None;
     }
-    district::target(world.rules, state, actor, plot)
+    district::target(world.rules(), state, actor, plot)
         .or_else(|| best_target(world, actor, plot, false, true))
 }
 
@@ -154,7 +154,7 @@ fn best_target(
     noncombat: bool,
     include_air: bool,
 ) -> Option<CombatTarget> {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let observer = state.players().get(actor)?;
     // GetCombat(false) determines priority. Equal ratings keep the
@@ -222,7 +222,7 @@ pub(crate) fn prepare_attack_from(
     target_plot: PlotId,
     approach: Approach,
 ) -> Result<AttackPlan, CombatError> {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let priority = approach == Approach::Priority;
     let attacker_id = unit.id;
@@ -370,7 +370,7 @@ fn simulate(
 ) -> (CombatForecast, air::Exchange) {
     if !plan.priority
         && world
-            .rules
+            .rules()
             .unit(world.state.units().get(plan.attacker).unwrap().kind)
             .domain
             == Domain::Air
@@ -410,7 +410,7 @@ fn simulate_units(
     mut roll: impl FnMut() -> i32,
     role: strength::StrengthRole,
 ) -> CombatForecast {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let CombatTarget::Unit(def_id) = plan.target else {
         unreachable!()

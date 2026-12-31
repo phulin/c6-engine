@@ -68,7 +68,7 @@ impl Action {
         actor: PlayerId,
         id: UnitId,
     ) -> Result<(), &'static str> {
-        let r = world.rules;
+        let r = world.rules();
         let s = world.state;
         let u = s.units().get(id).ok_or("unknown unit")?;
         if u.owner != actor {

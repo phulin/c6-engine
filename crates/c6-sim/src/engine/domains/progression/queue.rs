@@ -99,7 +99,8 @@ impl Simulator {
     ) -> Result<Option<Vec<TechKind>>, CommandError> {
         if let (ResearchSelection::Single(k), ResearchMode::Exclusive) = (selection, mode) {
             let def = self
-                .rules
+                .state
+                .rules()
                 .techs
                 .get(k.index())
                 .ok_or_else(|| CommandError::Rule("unknown tech".into()))?;
@@ -117,7 +118,13 @@ impl Simulator {
             player.techs,
             |item| item.index(),
             |kind, known| {
-                crate::progression::can_queue_tech(self.rules, &self.state, player, kind, known)
+                crate::progression::can_queue_tech(
+                    self.state.rules(),
+                    &self.state,
+                    player,
+                    kind,
+                    known,
+                )
             },
         )
     }
@@ -139,12 +146,17 @@ impl Simulator {
                 signal.completion,
                 crate::state::reports::ResearchCompletion::Civic { .. }
             ) || player.current_civic.is_none()
-                || !self.rules.civics.get(item.index()).is_some_and(|d| {
-                    self.state
-                        .civic_node(d)
-                        .available(signal.known, d.repeatable)
-                        && (d.era != c6_rules::Era::Future || self.state.research().is_some())
-                })
+                || !self
+                    .state
+                    .rules()
+                    .civics
+                    .get(item.index())
+                    .is_some_and(|d| {
+                        self.state
+                            .civic_node(d)
+                            .available(signal.known, d.repeatable)
+                            && (d.era != c6_rules::Era::Future || self.state.research().is_some())
+                    })
             {
                 return Err(CommandError::Rule("civic unavailable at discovery".into()));
             }
@@ -152,7 +164,8 @@ impl Simulator {
         }
         if let (ResearchSelection::Single(k), ResearchMode::Exclusive) = (selection, mode) {
             let def = self
-                .rules
+                .state
+                .rules()
                 .civics
                 .get(k.index())
                 .ok_or_else(|| CommandError::Rule("unknown civic".into()))?;
@@ -170,7 +183,13 @@ impl Simulator {
             player.civics,
             |item| item.index(),
             |kind, known| {
-                crate::progression::can_queue_civic(self.rules, &self.state, player, kind, known)
+                crate::progression::can_queue_civic(
+                    self.state.rules(),
+                    &self.state,
+                    player,
+                    kind,
+                    known,
+                )
             },
         )
     }

@@ -13,7 +13,7 @@ pub(super) fn target(
     plot: c6_core::PlotId,
     attacker: Option<&Unit>,
 ) -> Option<super::CombatTarget> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let observer = s.players().get(actor)?;
     world
@@ -51,7 +51,7 @@ fn terrain(
     plot: PlotId,
     viewer: Option<&crate::state::Player>,
 ) -> i32 {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     // GetReligiousTerrainBonus reads the first religious occupant. It can
     // differ from the selected defender on a temporarily crowded tile.
@@ -119,7 +119,7 @@ pub(super) fn strength(
     attacking: bool,
     observer: Option<c6_core::PlayerId>,
 ) -> i32 {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let base = rules.unit(unit.kind).religious_strength as i32;
     let viewer = observer.and_then(|id| state.players().get(id));

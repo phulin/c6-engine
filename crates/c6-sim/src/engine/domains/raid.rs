@@ -100,7 +100,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             RaidOrder::AbandonScoutReport { scout } => {
-                let id = movement::SpatialQueries::new(r, s, rt, actor)
+                let id = movement::SpatialQueries::new(s, rt, actor)
                     .blocked_scout_report(scout)
                     .ok_or("scout report is not blocked")?;
                 if let Some(w) = &mut self.world() {
@@ -112,7 +112,7 @@ impl Dispatch<'_> {
                 let id = crate::world::barbarians::raids::delivery(s, actor, scout)
                     .filter(|id| {
                         let u = s.units().get(scout).expect("validated scout");
-                        let mut queries = movement::SpatialQueries::new(r, s, rt, actor);
+                        let mut queries = movement::SpatialQueries::new(s, rt, actor);
                         let camp = s.tribes()[id.index()].camp;
                         let distance = s.board().geometry().distance(u.plot, camp);
                         queries.blocked_scout_report(scout).is_none()
@@ -126,7 +126,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             RaidOrder::AdvanceExpedition { tribe } => {
-                let mut queries = movement::SpatialQueries::new(r, s, rt, actor);
+                let mut queries = movement::SpatialQueries::new(s, rt, actor);
                 let progress = queries
                     .expedition_advance(tribe)
                     .ok_or("force has not reached its objective")?;

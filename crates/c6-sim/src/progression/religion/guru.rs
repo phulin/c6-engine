@@ -9,7 +9,7 @@ pub(crate) fn targets(
     actor: PlayerId,
     id: UnitId,
 ) -> Result<Vec<UnitId>, &'static str> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let u = s.units().get(id).ok_or("unknown healer")?;
     let def = r.unit(u.kind);

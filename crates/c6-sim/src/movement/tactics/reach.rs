@@ -30,7 +30,8 @@ impl<'a> ReachPlan<'_, 'a> {
         let q = &mut self.q;
         let u = self.unit;
         if self.start.is_none() {
-            self.start = search::Start::new(q.rules, q.state, u, NavView::Observed(q.actor));
+            self.start =
+                search::Start::new(q.state.rules(), q.state, u, NavView::Observed(q.actor));
         }
         let Some(start) = self.start.as_mut() else {
             return 0;
@@ -49,7 +50,7 @@ impl<'a> ReachPlan<'_, 'a> {
 
         let mut total = budget.q8();
         if self.turns == 2 {
-            let Some(next) = start.next_budget(q.rules, q.state, u) else {
+            let Some(next) = start.next_budget(q.state.rules(), q.state, u) else {
                 return 0;
             };
             total = total.saturating_add(next.q8().max(MovementPoints::ONE.q8()));

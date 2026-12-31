@@ -55,7 +55,6 @@ fn weights(s: &GameState, id: UnitId) -> [u32; 7] {
     let table = r.villages.as_ref().unwrap();
     let p = s.players().get(ACTOR).unwrap();
     let visit = Visit {
-        rules: r,
         state: s,
         player: p,
         unit: s.units().get(id),
@@ -89,7 +88,6 @@ fn speed_adjusts_unit_and_plot_gates_gold_faith_and_strategic_grants() {
             let s = w.state();
             for mover in [None, s.units().get(unit)] {
                 let visit = Visit {
-                    rules: r,
                     state: s,
                     player: s.players().get(ACTOR).unwrap(),
                     unit: mover,
@@ -477,7 +475,6 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
     let table = r.villages.as_ref().unwrap();
     let p = original.players().get(ACTOR).unwrap();
     let visit = Visit {
-        rules: r,
         state: &original,
         player: p,
         unit: None,

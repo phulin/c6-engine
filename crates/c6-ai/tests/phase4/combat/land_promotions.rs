@@ -23,7 +23,7 @@ pub(super) fn strength(
     let from = s.units().get(unit).unwrap().plot;
     let to = s.units().get(other).unwrap().plot;
     combat::evaluate_unit_strength(
-        c6_sim::World::from_parts(stock_rules(), s, &SimRuntime::rebuild(s)),
+        c6_sim::World::from_parts(s, &SimRuntime::rebuild(s)),
         unit,
         attack,
         mode,
@@ -209,14 +209,13 @@ fn urban_and_garrison_bonuses_use_separate_attacker_and_defender_sites() {
 }
 #[test]
 fn arrow_storm_includes_defenses_and_incendiaries_requires_a_defensible_plot() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, B, 7);
         let site = super::ground::fort(w, city);
         let unit = spawn(w, A, UnitKind::Archer, 5);
         let scores = |w: &WorldMut<'_>| {
             combat::evaluate_unit_strength(
-                c6_sim::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
+                c6_sim::World::from_parts(w.state(), &SimRuntime::rebuild(w.state())),
                 unit,
                 true,
                 AttackMode::Ranged,
@@ -304,7 +303,7 @@ fn amphibious_ignores_shore_and_river_surcharges_and_their_combat_penalties() {
             }
             let cost = |w: &WorldMut<'_>| {
                 movement::evaluate_step(
-                    c6_sim::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
+                    c6_sim::World::from_parts(w.state(), &SimRuntime::rebuild(w.state())),
                     unit,
                     plot(4),
                     plot(5),

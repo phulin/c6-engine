@@ -36,7 +36,7 @@ impl WorldMut<'_> {
             .iter()
             // The signal visits layer zero in placement order and
             // retains the last occupant, even on a reoccupied plot.
-            .filter(|(_, u)| u.plot == plot && self.rules.unit(u.kind).on_primary_layer())
+            .filter(|(_, u)| u.plot == plot && self.state.rules().unit(u.kind).on_primary_layer())
             .max_by_key(|(id, _)| self.state.arrival_order(*id))
             .map(|(_, u)| u.owner);
         if let Some(owner) = owner {

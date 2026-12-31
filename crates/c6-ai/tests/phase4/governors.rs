@@ -218,10 +218,7 @@ fn victor_strength_and_arms_race_apply_to_his_city_and_weapon_projects() {
         city
     });
     let strength = |state: &GameState| {
-        c6_sim::combat::evaluate_city_defense(
-            c6_sim::World::from_parts(rules, state, sim.runtime()),
-            city,
-        )
+        c6_sim::combat::evaluate_city_defense(c6_sim::World::from_parts(state, sim.runtime()), city)
     };
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();

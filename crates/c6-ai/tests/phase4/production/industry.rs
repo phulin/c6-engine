@@ -163,7 +163,7 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     assert!(economy::actions::prepare_upgrade(r, &s, A, flight).is_err());
-    economy::power::settle(&mut s.world_with_rules(r, &mut context), A);
+    economy::power::settle(&mut s.world_mut(&mut context), A);
     let sim = resume(&s);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(view.available_strategic_resource(ResourceKind::Aluminum), 0);

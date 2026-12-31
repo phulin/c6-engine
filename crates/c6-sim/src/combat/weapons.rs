@@ -72,7 +72,7 @@ fn source(
     launcher: Launcher,
     device: Device,
 ) -> Result<(PlotId, u32), &'static str> {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let p = state.players().get(actor).ok_or("unknown player")?;
     if p.arsenal.weapons[device as usize] == 0 {
@@ -166,7 +166,7 @@ fn permitted(
     strike: Strike,
     observed: bool,
 ) -> Result<(), &'static str> {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let b = state.board();
     let p = state.players().get(actor).unwrap();

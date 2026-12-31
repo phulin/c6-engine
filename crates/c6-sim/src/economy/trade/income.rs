@@ -24,7 +24,7 @@ pub fn route_yields(
     let path = if let Some(path) = state.trade_itinerary(origin, destination) {
         path
     } else {
-        let mut search = Search::new(rules, state, orig.owner);
+        let mut search = Search::new(state, orig.owner);
         if origin != destination
             && let Ok(path) = search.trace(origin, destination, dest.plot)
         {

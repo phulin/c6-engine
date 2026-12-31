@@ -193,7 +193,7 @@ fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
     assert_eq!(trade::trade_capacity(r, w.state(), ROME), 0);
     let loyalty = |s: &GameState| {
         diplomacy::loyalty::loyalty_per_turn_q8(
-            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            crate::World::from_parts(s, &SimRuntime::rebuild(s)),
             origin,
         )
     };

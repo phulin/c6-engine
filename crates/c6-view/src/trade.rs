@@ -7,7 +7,7 @@ use c6_sim::economy::trade;
 impl<'a> PlayerView<'a> {
     /// Shared by every quote of this player until the state changes.
     pub fn trade_search(&self) -> trade::Search<'a> {
-        trade::Search::new(self.rules(), self.sim.state(), self.actor)
+        trade::Search::new(self.sim.state(), self.actor)
     }
 
     pub fn trade_capacity(&self) -> usize {

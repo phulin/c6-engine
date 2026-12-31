@@ -294,7 +294,6 @@ fn one_city_accepts_distinct_operations_and_listening_uses_the_first_timer_reduc
 
 #[test]
 fn zero_loyalty_waits_for_the_hosts_city_phase_and_a_flat_turn_preserves_the_flip() {
-    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -311,7 +310,7 @@ fn zero_loyalty_waits_for_the_hosts_city_phase_and_a_flat_turn_preserves_the_fli
     assert_eq!((c.owner, c.loyalty_q8()), (CHINA, 0));
     assert_eq!(c.identity.last_change_q8, -20 * 256);
     let rate = diplomacy::loyalty::loyalty_per_turn_q8(
-        crate::World::from_parts(r, after.state(), after.runtime()),
+        crate::World::from_parts(after.state(), after.runtime()),
         city,
     );
     assert_eq!(rate % 256, 0);

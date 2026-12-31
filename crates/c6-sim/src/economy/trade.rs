@@ -166,7 +166,7 @@ pub fn legal_destinations(
     let Ok(origin) = origin(rules, state, actor, trader) else {
         return Vec::new();
     };
-    let mut search = Search::new(rules, state, actor);
+    let mut search = Search::new(state, actor);
     // FindPotentialRouteDestinations walks the alive player list, then
     // each player's own city roster. Global city creation order differs.
     state
@@ -186,7 +186,7 @@ pub fn prepare_route(
     destination: CityId,
 ) -> Result<TradeRoute, &'static str> {
     let origin = origin(rules, state, actor, trader)?;
-    let mut search = Search::new(rules, state, actor);
+    let mut search = Search::new(state, actor);
     let path = search.find(origin, destination)?.plots();
     let turns = travel::duration(state.game_speed(), state.world_era(), path.len() as u32 - 1);
     Ok(TradeRoute {

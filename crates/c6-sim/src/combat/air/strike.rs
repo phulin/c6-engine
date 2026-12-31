@@ -56,7 +56,7 @@ pub(in crate::combat) fn support_exchange(
     projection: Option<Projection>,
     mut roll: impl FnMut() -> i32,
 ) -> (i32, Exchange) {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let mut exchange = Exchange {
         location_strength_q8: combat_base(rules, state, plane) * 256,
@@ -140,7 +140,7 @@ pub(super) fn simulate_for(
     projection: Option<Projection>,
     mut roll: impl FnMut() -> i32,
 ) -> (CombatForecast, Exchange) {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let plane = state.units().get(plan.attacker).unwrap();
     let (mut incoming, mut exchange) = support_exchange(
@@ -304,7 +304,7 @@ pub fn forecast(
     unit: UnitId,
     plot: PlotId,
 ) -> Option<Forecast> {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let observer = state.players().get(actor)?;
     let u = state.units().get(unit).filter(|u| u.owner == actor)?;

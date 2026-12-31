@@ -99,10 +99,10 @@ impl SimRuntime {
         }
     }
     /// Reconstruct sight without running gameplay callbacks.
-    pub fn live(state: &GameState, rules: &CompiledRules) -> Self {
+    pub fn live(state: &GameState) -> Self {
         let mut rt = Self::rebuild(state);
         rt.mode = RuntimeMode::Live;
-        crate::visibility::hydrate(rules, state, &mut rt);
+        crate::visibility::hydrate(state.rules(), state, &mut rt);
         rt
     }
     /// Prepare scratch space for queries on a single snapshot.
@@ -126,27 +126,18 @@ impl SimRuntime {
 /// Immutable simulation state, catalog and spatial indexes for the same snapshot.
 #[derive(Clone, Copy)]
 pub struct World<'a> {
-    pub(crate) rules: &'a CompiledRules,
     pub(crate) state: &'a GameState,
     pub(crate) runtime: &'a SimRuntime,
 }
 impl<'a> World<'a> {
     /// For detached queries, supply indexes built from this snapshot.
     /// Prefer Simulator::world or WorldMut::as_world during play.
-    pub fn from_parts(
-        rules: &'a CompiledRules,
-        state: &'a GameState,
-        runtime: &'a SimRuntime,
-    ) -> Self {
-        Self {
-            rules,
-            state,
-            runtime,
-        }
+    pub fn from_parts(state: &'a GameState, runtime: &'a SimRuntime) -> Self {
+        Self { state, runtime }
     }
 
-    pub fn rules(self) -> &'a CompiledRules {
-        self.rules
+    pub fn rules(self) -> &'static CompiledRules {
+        self.state.rules()
     }
     pub fn state(self) -> &'a GameState {
         self.state

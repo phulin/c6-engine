@@ -88,7 +88,6 @@ fn movement_is_reserved_for_major_surprise_wars() {
 
 #[test]
 fn martial_law_needs_both_garrison_and_occupation() {
-    let r = stock_rules();
     for (occupied, garrison) in [(true, true), (false, true), (true, false)] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             persia(w, A);
@@ -106,7 +105,7 @@ fn martial_law_needs_both_garrison_and_occupation() {
             .set_leader(A, None);
         let loyalty = |s: &GameState| {
             c6_sim::diplomacy::loyalty::loyalty_per_turn_q8(
-                c6_sim::World::from_parts(r, s, sim.runtime()),
+                c6_sim::World::from_parts(s, sim.runtime()),
                 city,
             )
         };

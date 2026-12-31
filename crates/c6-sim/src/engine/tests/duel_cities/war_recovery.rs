@@ -257,7 +257,7 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
     let after = economy::treasury::income_with_production(r, w.state(), CHINA, |_, _, _, _| {});
     assert!(after.science > before.science);
     let expected = diplomacy::loyalty::loyalty_per_turn_q8(
-        crate::World::from_parts(r, w.state(), &SimRuntime::rebuild(w.state())),
+        crate::World::from_parts(w.state(), &SimRuntime::rebuild(w.state())),
         city,
     );
     sim.finish_activation(ROME);
@@ -370,7 +370,7 @@ fn martial_law_ends_at_cession_but_the_revolt_penalty_lasts_until_diplomacy() {
     let r = stock_rules();
     let loyalty = |s: &GameState| {
         diplomacy::loyalty::loyalty_per_turn_q8(
-            crate::World::from_parts(r, s, &SimRuntime::rebuild(s)),
+            crate::World::from_parts(s, &SimRuntime::rebuild(s)),
             city,
         )
     };

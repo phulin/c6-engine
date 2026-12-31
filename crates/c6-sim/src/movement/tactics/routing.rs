@@ -24,13 +24,13 @@ impl<'a> SpatialQueries<'a> {
         let Some(u) = self.own(id) else {
             return false;
         };
-        if !super::super::orders::accepts_move_to(self.rules, u) {
+        if !super::super::orders::accepts_move_to(self.state.rules(), u) {
             return false;
         }
-        let Ok(cursor) = super::super::formation_cursor(self.rules, self.state, *u) else {
+        let Ok(cursor) = super::super::formation_cursor(self.state.rules(), self.state, *u) else {
             return false;
         };
-        let Some(profile) = UnitMoveProfile::new(self.rules, self.state, u) else {
+        let Some(profile) = UnitMoveProfile::new(self.state.rules(), self.state, u) else {
             return false;
         };
         let Some(nav) = self
@@ -69,7 +69,7 @@ impl<'a> SpatialQueries<'a> {
             return None;
         }
         if u.plot != plot {
-            let profile = UnitMoveProfile::new(self.rules, self.state, u)?;
+            let profile = UnitMoveProfile::new(self.state.rules(), self.state, u)?;
             let nav = self.nav()?;
             if !nav.passable(&profile, plot) || nav.conflict(&profile, plot) {
                 return None;
@@ -130,7 +130,7 @@ impl<'a> SpatialQueries<'a> {
         ) {
             return;
         }
-        let range = crate::visibility::sight_range(self.rules, self.state, u);
+        let range = crate::visibility::sight_range(self.state.rules(), self.state, u);
         for a in &self.scratch.paths.results {
             let p = a.plot;
             if !a.can_stop
@@ -138,15 +138,20 @@ impl<'a> SpatialQueries<'a> {
                 || !player.discovered.contains(p.index())
                 || self.state.units_at(p).any(|id| {
                     self.state.units().get(id).is_some_and(|other| {
-                        self.rules.unit(other.kind).on_primary_layer()
-                            && crate::visibility::sees_unit(self.rules, self.state, player, other)
+                        self.state.rules().unit(other.kind).on_primary_layer()
+                            && crate::visibility::sees_unit(
+                                self.state.rules(),
+                                self.state,
+                                player,
+                                other,
+                            )
                     })
                 })
             {
                 continue;
             }
             let (fresh, unseen, road) =
-                crate::visibility::scout_counts(self.rules, self.state, player, p, range);
+                crate::visibility::scout_counts(self.state.rules(), self.state, player, p, range);
             visit(p, fresh, unseen, road);
         }
     }
@@ -220,7 +225,8 @@ impl<'a> SpatialQueries<'a> {
             }
             // Standard 46, 248375. A galley may enter threatened coastal water.
             Danger::Embarked
-                if self.rules.unit(self.own(unit)?.kind).domain == c6_rules::Domain::Land =>
+                if self.state.rules().unit(self.own(unit)?.kind).domain
+                    == c6_rules::Domain::Land =>
             {
                 influence = self.take_observed_influence();
                 Some(Exposure {

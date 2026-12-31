@@ -167,7 +167,6 @@ fn scouts(mut state: GameState, actor: PlayerId) {
         let rt = SimRuntime::rebuild(&state);
         measure(label, 100, |_| {
             let mut q = movement::SpatialQueries::with_scratch(
-                rules,
                 &state,
                 &rt,
                 actor,

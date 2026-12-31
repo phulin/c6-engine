@@ -13,6 +13,7 @@ impl WorldMut<'_> {
         self.district_activity(before);
     }
     pub(crate) fn transfer_district_defenses(&mut self, id: DistrictId, kind: DistrictKind) {
+        let rules = self.state.rules();
         let d = self.state.districts.get_mut(id).unwrap();
         // Manager::Transfer creates the recipient's district before
         // SetDamage clamps the old damage to its new capacity. An
@@ -20,7 +21,7 @@ impl WorldMut<'_> {
         let damage = d.max_hp - d.hp;
         let before = crate::state::reports::SightDistrict::from(&*d);
         d.kind = kind;
-        d.max_hp = crate::economy::defenses::district_garrison(self.rules.district(kind));
+        d.max_hp = crate::economy::defenses::district_garrison(rules.district(kind));
         d.hp = (d.max_hp - damage).clamp(0, d.max_hp);
         if d.max_hp == 0 {
             d.outer_hp = 0;
@@ -52,6 +53,7 @@ impl WorldMut<'_> {
         plot: Option<PlotId>,
         era: Option<c6_rules::Era>,
     ) {
+        let rules = self.state.rules();
         let c = self.state.cities.get_mut(id).unwrap();
         if let Some(plot) = plot {
             c.building_plots.push((replacement, plot));
@@ -62,7 +64,7 @@ impl WorldMut<'_> {
         if let Some(era) = era {
             c.building_eras.push((replacement, era));
         }
-        if self.rules.building(replacement).work_slots > 0 {
+        if rules.building(replacement).work_slots > 0 {
             c.venues
                 .push(crate::state::works::Venue::Building(replacement));
         };
@@ -135,9 +137,10 @@ impl WorldMut<'_> {
         self.state.touch_city(id);
     }
     pub(crate) fn build_terrestrial_laser(&mut self, id: CityId) {
+        let rules = self.state.rules();
         let c = self.state.cities.get_mut(id).unwrap();
         c.terrestrial_lasers = c.terrestrial_lasers.saturating_add(1);
-        c.refresh_power_demand(self.rules);
+        c.refresh_power_demand(rules);
         self.state.touch_city(id);
     }
     pub(crate) fn accumulate_city_pressure(&mut self, id: CityId, actor: PlayerId, pressure: i64) {

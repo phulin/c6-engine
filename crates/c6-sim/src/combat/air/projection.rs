@@ -53,7 +53,7 @@ pub fn project_defense(
     attacker: UnitId,
     plot: PlotId,
 ) -> Option<DefenseForecast> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let observer = s.players().get(viewer)?;
     let defender = s.units().get(primary).filter(|u| u.owner == viewer)?;
@@ -136,7 +136,7 @@ pub fn project_strike(
     mode: AttackMode,
     plot: PlotId,
 ) -> Option<Forecast> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let p = s.players().get(actor)?;
     if plot.index() >= s.board().plot_count() || !p.visible.contains(plot.index()) {

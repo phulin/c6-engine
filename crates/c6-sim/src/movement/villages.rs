@@ -29,7 +29,6 @@ fn strategic(
 }
 
 struct Visit<'a> {
-    rules: &'a CompiledRules,
     state: &'a GameState,
     player: &'a Player,
     unit: Option<&'a Unit>,
@@ -39,7 +38,7 @@ struct Visit<'a> {
 
 impl Visit<'_> {
     fn eligible(&self, c: &Choice) -> bool {
-        let (r, s, p, u) = (self.rules, self.state, self.player, self.unit);
+        let (r, s, p, u) = (self.state.rules(), self.state, self.player, self.unit);
         if c.weight == 0
             || (s.start_era() == c6_rules::Era::Ancient
                 && s.turn() < s.game_speed().adjust(c.turn as i32) as u32)
@@ -82,7 +81,7 @@ impl Visit<'_> {
                     .collect();
                 let weight = category.weight(
                     self.player.village_history.count(category),
-                    self.rules.content,
+                    self.state.rules().content,
                 );
                 (!choices.is_empty()).then_some((category, weight, choices))
             })
@@ -145,7 +144,6 @@ pub(crate) fn activate(
     };
     let resource = strategic(r, s, p, table);
     let visit = Visit {
-        rules: r,
         state: s,
         player: p,
         unit: unit.as_ref(),

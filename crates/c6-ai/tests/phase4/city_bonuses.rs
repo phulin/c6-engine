@@ -199,7 +199,7 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
         assert!(sim.state().has_city_state_bonus(A, CityState::HongKong));
         let mut s = sim.snapshot();
         economy::credit_production(
-            &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
+            &mut s.world_mut(&mut c6_sim::SimRuntime::setup()),
             city,
             100,
         );

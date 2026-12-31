@@ -70,7 +70,7 @@ pub(crate) fn destination(
     u: &Unit,
     forbidden: &[PlotId],
 ) -> Option<PlotId> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let rt = world.runtime;
     let player = s.players().get(u.owner)?;
@@ -88,7 +88,7 @@ pub(crate) fn destination(
     {
         return None;
     }
-    let mut q = SpatialQueries::new(r, s, rt, u.owner);
+    let mut q = SpatialQueries::new(s, rt, u.owner);
     let danger = q.take_observed_influence();
     if danger[u.plot.index()] != 0 {
         return None;
@@ -157,7 +157,7 @@ pub(super) fn regional_goal(
     m: &Member,
     mut current_area: Option<BitSet>,
 ) -> Option<PlotId> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let b = s.board();
     let player = s.players().get(u.owner)?;

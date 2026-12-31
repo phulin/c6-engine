@@ -515,7 +515,7 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
         let mut w = state.world_mut(&mut log);
         let strength = |s: &GameState| {
             evaluate_unit_strength(
-                c6_sim::World::from_parts(rules, s, sim.runtime()),
+                c6_sim::World::from_parts(s, sim.runtime()),
                 unit,
                 true,
                 AttackMode::Melee,

@@ -209,7 +209,7 @@ pub(super) fn siege_support(
     capacity: i16,
     mode: AttackMode,
 ) -> (bool, i32) {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     match mode {
         AttackMode::Bombard => return (false, 100),

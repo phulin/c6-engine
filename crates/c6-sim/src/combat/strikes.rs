@@ -133,7 +133,7 @@ pub fn prepare(
     site: Site,
     target: UnitId,
 ) -> Result<StrikePlan, CombatError> {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let (city, plot) = origin(rules, state, actor, site).ok_or(CombatError::CityCannotStrike)?;
     let defender = state
@@ -179,7 +179,7 @@ fn numbers(
     roll: i32,
     projected: Option<PlotId>,
 ) -> CombatForecast {
-    let rules = world.rules;
+    let rules = world.rules();
     let state = world.state;
     let defender = state.units().get(plan.target).unwrap();
     let c = state.cities().get(plan.city).unwrap();
@@ -362,7 +362,7 @@ pub fn projected_return(
     plot: PlotId,
     defender_plot: PlotId,
 ) -> Option<CombatForecast> {
-    let r = world.rules;
+    let r = world.rules();
     let s = world.state;
     let defender = s.units().get(unit)?;
     let info = assault_site(r, s, defender.owner, plot)?;

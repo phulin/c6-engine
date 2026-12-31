@@ -11,7 +11,7 @@ fn checkpoint(s: &GameState) -> Simulator {
     let mut state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
     assert_eq!(s, &state);
     let mut context = crate::SimRuntime::setup();
-    visibility::refresh_all(&mut state.world_with_rules(stock_rules(), &mut context));
+    visibility::refresh_all(&mut state.world_mut(&mut context));
     Simulator::from_snapshot(state)
 }
 type Fixture = (Simulator, CityId, [ProductionItem; 2], [UnitId; 2]);

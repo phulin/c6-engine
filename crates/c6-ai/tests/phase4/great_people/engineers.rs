@@ -266,10 +266,7 @@ fn da_vinci_and_watt_modify_workshop_and_factory_outputs() {
     assert_eq!(c.required_power(r), 0);
     check(sim.state(), 600);
     let mut s = sim.snapshot();
-    economy::power::settle(
-        &mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
-        A,
-    );
+    economy::power::settle(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()), A);
     assert_eq!(s.cities().get(city).unwrap().required_power(r), 2);
     check(&s, 300);
 }
@@ -425,10 +422,7 @@ fn tesla_extends_fuel_dispatch_to_nine_tiles_but_not_ten() {
     });
     let dispatch = |sim: &Simulator| {
         let mut state = sim.snapshot();
-        economy::power::settle(
-            &mut state.world_with_rules(r, &mut c6_sim::SimRuntime::setup()),
-            A,
-        );
+        economy::power::settle(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()), A);
         let cities = &state.players().get(A).unwrap().cities;
         [1, 2].map(|i| state.cities().get(cities[i]).unwrap().power_supplied)
     };

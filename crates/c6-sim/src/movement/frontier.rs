@@ -370,7 +370,7 @@ mod tests {
                     };
                 }
                 let rt = SimRuntime::rebuild(&state);
-                let mut q = SpatialQueries::new(rules, &state, &rt, actor);
+                let mut q = SpatialQueries::new(&state, &rt, actor);
                 let mut paths = PathScratch::default();
                 for &unit in &units {
                     let u = state.units().get(unit).unwrap();
@@ -417,7 +417,7 @@ mod tests {
                         _ => 3,
                     }] += 1;
                     let scratch = q.into_scratch(None);
-                    q = SpatialQueries::with_scratch(rules, &state, &rt, actor, scratch);
+                    q = SpatialQueries::with_scratch(&state, &rt, actor, scratch);
                     assert_eq!(
                         q.frontier(unit),
                         cached.as_deref(),

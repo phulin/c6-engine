@@ -10,9 +10,7 @@ use c6_core::{PlotId, RouteTier, UnitId};
 use c6_rules::Terrain;
 
 fn ready(mut state: GameState) -> Simulator {
-    visibility::refresh_all(
-        &mut state.world_with_rules(stock_rules(), &mut crate::SimRuntime::setup()),
-    );
+    visibility::refresh_all(&mut state.world_mut(&mut crate::SimRuntime::setup()));
     Simulator::from_snapshot(state)
 }
 
