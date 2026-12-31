@@ -116,8 +116,9 @@ impl Dispatch<'_> {
                 Ok(())
             }
             Command::Air(order) => {
-                let placement = combat::air::prepare(s, actor, *order, false)?;
-                if let Some(w) = &mut self.world() {
+                if let Some(placement) = combat::air::prepare(s, actor, *order, false)?
+                    && let Some(w) = &mut self.world()
+                {
                     combat::air::apply(w, placement);
                 }
                 Ok(())

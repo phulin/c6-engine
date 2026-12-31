@@ -586,6 +586,16 @@ fn docking_resolves_the_center_before_the_carrier_and_a_full_deck_reserves_retur
         !c6_sim::combat::air::forecast_order(sim.state(), view(&sim).actor(), order(wing[2]))
             .is_some()
     );
+    let mut state = sim.snapshot();
+    let start = state.units().get(wing[2]).unwrap().plot;
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .patrol(wing[2], Some(start));
+    let mut full = c6_sim::Simulator::from_snapshot(state);
+    let before = full.snapshot();
+    full.execute(A, Command::Air(order(wing[2]))).unwrap();
+    assert_eq!(full.state(), &before);
+
     let mut resumed = checkpoint(&sim);
     resumed
         .execute(A, Command::Air(Order::Return { unit: patrol }))

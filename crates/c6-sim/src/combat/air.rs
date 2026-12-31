@@ -24,20 +24,20 @@ pub struct Placement {
     pub patrol: bool,
 }
 
-fn landing(s: &GameState, u: &Unit, plot: PlotId) -> Placement {
+fn landing(s: &GameState, u: &Unit, plot: PlotId) -> Option<Placement> {
     // The placement pass takes the first receiver on the validated plot,
     // even when the order named another co-located base.
-    let base = receiver(s, u, plot, None, true).expect("validated rebase destination");
-    Placement {
+    let base = receiver(s, u, plot, None, true)?;
+    Some(Placement {
         unit: u.id,
         base,
         plot,
         patrol: false,
-    }
+    })
 }
 
 pub fn forecast_order(s: &GameState, actor: PlayerId, order: Order) -> Option<Placement> {
-    prepare(s, actor, order, true).ok()
+    prepare(s, actor, order, true).ok().flatten()
 }
 
 pub fn available_base(state: &GameState, actor: PlayerId, base: Base) -> Option<PlotId> {
@@ -222,8 +222,9 @@ pub(crate) fn carrier_moved(w: &mut WorldMut<'_>, carrier: UnitId, destination: 
         let s = w.state();
         let u = s.units().get(f.unit).unwrap();
         let range = crate::movement::allowance(s, u, plot, false).q8() / 256;
-        if s.board().geometry().distance(plot, destination) > range {
-            let placement = landing(s, u, destination);
+        if s.board().geometry().distance(plot, destination) > range
+            && let Some(placement) = landing(s, u, destination)
+        {
             apply(w, placement);
         }
     }
@@ -259,7 +260,7 @@ pub(crate) fn prepare(
     actor: PlayerId,
     order: Order,
     observed: bool,
-) -> Result<Placement, &'static str> {
+) -> Result<Option<Placement>, &'static str> {
     let rules = state.rules();
     let id = match order {
         Order::Rebase { unit, .. } | Order::Patrol { unit, .. } | Order::Return { unit } => unit,
@@ -349,12 +350,12 @@ pub(crate) fn prepare(
         }
     };
     Ok(if matches!(order, Order::Patrol { .. }) {
-        Placement {
+        Some(Placement {
             unit: id,
             base: flight.unwrap().base,
             plot: destination,
             patrol: true,
-        }
+        })
     } else {
         landing(state, u, destination)
     })
@@ -374,7 +375,14 @@ fn receiver(
         if !allow_return && state.flight(u.id).is_some_and(|f| f.base == base) {
             return false;
         }
-        base_slot(state, u.owner, base, Some(u.id)).is_some()
+        // CanStart accepts a patrol even if this receiver is full.
+        // ReBaseUnit still needs a vacant slot or the aircraft's own slot.
+        let accepts = if explicit.is_some() && allow_return {
+            base_capacity(state, u.owner, base, Some(u.id)).is_some_and(|(_, slots)| slots > 0)
+        } else {
+            base_slot(state, u.owner, base, Some(u.id)).is_some()
+        };
+        accepts
             && explicit.is_none_or(|observed| {
                 !fields::blocked_destination(state, u.owner, base, plot, observed)
             })
