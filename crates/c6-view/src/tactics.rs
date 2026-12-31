@@ -50,7 +50,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn observed_formation_bonus(&self, owner: PlayerId) -> i32 {
-        if self.has_met(owner)
+        if (self.actor == owner || self.has_met(owner))
             && self
                 .sim
                 .state()

@@ -130,7 +130,7 @@ pub(super) fn strength(v: &PlayerView<'_>, s: &Sighting) -> i32 {
         MilitaryFormation::Corps => 10,
         MilitaryFormation::Army => 17,
     };
-    let bonus = if bonus > 0 && d.domain == c6_rules::Domain::Land {
+    let bonus = if bonus > 0 {
         bonus + v.observed_formation_bonus(s.owner)
     } else {
         bonus

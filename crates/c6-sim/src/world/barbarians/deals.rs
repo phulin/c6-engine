@@ -249,6 +249,10 @@ impl Plan {
             captive,
             interval,
         } = self;
+        let payment = -100 * i64::from(offer.gold);
+        if captive.is_some() {
+            w.change_gold(actor, payment);
+        }
         if let (Some(kind), Some(plot)) = (offer.unit, spawn) {
             let uid = crate::world::spawn_unit(w, actor, kind, plot, None);
             crate::progression::unit_created(w, uid);
@@ -258,7 +262,9 @@ impl Plan {
                 crate::lifecycle::destroy_unit(w, old);
             }
         }
-        w.change_gold(actor, -(100 * i64::from(offer.gold)));
+        if captive.is_none() {
+            w.change_gold(actor, payment);
+        }
         let turn = w.state().turn();
         w.record_clan_transaction(
             tribe,

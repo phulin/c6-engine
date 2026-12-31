@@ -30,7 +30,6 @@ impl Sightings {
             && player.kind == PlayerKind::Major
             && self.report.is_none()
             && t.can_report(s.turn())
-            && !s.barbarian_captures().iter().any(|e| e.captor == t.scout)
             && let Some(city) = b.city_owner(p).and_then(|cid| s.cities().get(cid))
             && city.owner == owner
         {

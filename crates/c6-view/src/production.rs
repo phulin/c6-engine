@@ -259,19 +259,24 @@ impl<'a> PlayerView<'a> {
             .is_some_and(|c| c.owner == self.actor && economy::can_train_naval(self.sim.state(), c))
     }
 
-    /// Terrain, occupancy and working-city checks without the district's
-    /// tech, civic, clearance research or population requirements.
+    /// Minor city planning considers revealed adjacent land, even under fog.
     pub fn district_expansion_site(&self, plot: PlotId) -> bool {
         let b = self.sim.state().board();
         self.player.kind == PlayerKind::CityState
             && plot.index() < self.plot_count()
-            && self.is_visible(plot)
+            && self.is_discovered(plot)
             && b.owner(plot).is_none()
             && self
                 .neighbors(plot)
                 .into_iter()
                 .filter_map(PlotId::into_option)
                 .any(|p| b.owner(p) == Some(self.actor))
+    }
+
+    fn can_evaluate_district_plot(&self, plot: PlotId) -> bool {
+        plot.index() < self.plot_count()
+            && ((self.is_visible(plot) && self.sim.state().board().owner(plot) == Some(self.actor))
+                || self.district_expansion_site(plot))
     }
 
     pub fn district_site_valid(
@@ -297,9 +302,9 @@ impl<'a> PlayerView<'a> {
         else {
             return false;
         };
-        (c.territory.contains(&plot) || self.district_expansion_site(plot))
+        ((c.territory.contains(&plot) && self.is_visible(plot))
+            || self.district_expansion_site(plot))
             && plot != c.plot
-            && self.is_visible(plot)
             && self.distance(c.plot, plot) <= economy::CITY_WORK_RADIUS
             && !self.sim.state().board().has_structure(plot)
             && !self.sim.state().in_park(plot)
@@ -350,11 +355,7 @@ impl<'a> PlayerView<'a> {
             .districts
             .get(kind.index())
             .filter(|_| self.rules().content.district_enabled(kind))?;
-        if plot.index() >= self.plot_count()
-            || !self.is_visible(plot)
-            || self.sim.state().board().owner(plot) != Some(self.actor)
-                && !self.district_expansion_site(plot)
-        {
+        if !self.can_evaluate_district_plot(plot) {
             return None;
         }
         let bonus = if d.appeal_housing.is_empty() {
@@ -566,11 +567,7 @@ impl<'a> PlayerView<'a> {
         if !self.rules().content.district_enabled(kind) {
             return None;
         }
-        if plot.index() >= self.plot_count()
-            || !self.is_visible(plot)
-            || self.sim.state().board().owner(plot) != Some(self.actor)
-                && !self.district_expansion_site(plot)
-        {
+        if !self.can_evaluate_district_plot(plot) {
             return None;
         }
         let mut delta = Yields::ZERO;
