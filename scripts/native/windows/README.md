@@ -143,9 +143,8 @@ then compares the turn, winner, victory and shared unit fields.
 
 ## Import saves
 
-The [replay design](replay.md) describes the remaining work. The Rust
-example currently checks imports only. A successful exit says nothing
-about agreement between successive saves.
+The Rust example compares consecutive saves and their intervening requests.
+The [replay design](replay.md) defines the checks and their limitations.
 
 Use the recorded opening for map geometry, seats and rules. Each subsequent
 snapshot is decoded from its own GameCore bytes. Save file and event index
@@ -156,7 +155,29 @@ generated JSONL private alongside the recording.
 run=artifacts/windows-xp2/full-standard/seed-42
 python3 -B scripts/native/windows/game.py "$run"
 python3 -B scripts/native/windows/boundaries.py "$run" > "$run/boundaries.jsonl"
-cargo run -p c6-sim --example native_replay -- "$run" "$run/boundaries.jsonl"
+cargo run --release --locked -p c6-sim --example native_replay -- \
+  "$run" "$run/boundaries.jsonl" > "$run/differences.jsonl"
+```
+
+To compare planned routes, collect a second game with the same seed. Use
+a new output directory. The reader checks the ordered unit requests, the
+draw history and every decoded boundary before associating the new paths
+with the original recording. Inspect the output for error rows.
+
+```sh
+detail=target/native/new-detail-42
+python3 -B scripts/native/windows/capture.py standard --seed 42 --routes-through 500 --output "$detail"
+python3 -B scripts/native/windows/boundaries.py "$run" --detail "$detail" > "$detail/boundaries.jsonl"
+target/release/examples/native_replay "$run" "$detail/boundaries.jsonl" "$detail/routes.jsonl" > "$detail/differences.jsonl"
+```
+
+Differences and incomplete inputs produce a nonzero exit. A finished
+comparison writes a final JSON object containing `summary` even if there
+are differences. Run the private resynchronization test after building.
+
+```sh
+C6_STANDARD_42="$run" C6_NATIVE_REPLAY="$PWD/target/release/examples/native_replay" \
+  python3 -B -m unittest discover -s scripts/native/windows -p 'test_*.py'
 ```
 
 The Python reader checks size and digest, unit table counts and handles,
@@ -171,11 +192,11 @@ attacks, fortification and embarkation. These checks measure import fidelity.
 | Component | Recovered | Unresolved or partial |
 | --- | --- | --- |
 | Scenario | Standard XP2 map, player slots, teams, leaders, difficulty, computer controllers, turn and gameplay RNG | Active controller, pending decisions, elimination and turn phase |
-| Map | Terrain, features, resources, improvements, camps, villages, ownership and city assignment | Roads, map memory, visibility, climate, site history and sustained hazards |
+| Map | Terrain, features, resources, improvements, camps, villages, ownership, city assignment, roads, pillage, discovery and sight masks, named rivers and regions | Historical fog memory, climate, site history and sustained hazards |
 | Cities | Position, population, district identity, type and completion, wonder sites | Wonder completion, buildings, citizens, queues, yields, culture, damage and occupation |
 | Research | Technology and civic ownership, boosts, Q8 progress, queues and overflow | Grants, historical choices, era and policy effects |
-| Units | Identity, type, location, HP, remaining moves and attacks, fortification, embarkation | Activity alone cannot recover an order. Promotions, formations, charges and movement modifiers are incomplete |
-| Other systems | Suzerain IDs in the decoded stream | Diplomacy, intelligence, religion, economy, trade, governors, great people, congress, barbarians and victory |
+| Units | Identity, type, location, HP, remaining moves and attacks, fortification, embarkation, military formation rank and build charges | Activity alone cannot recover an order. Promotions, escorts, other charges and movement modifiers are incomplete |
+| Other systems | Contacts and wars, plus suzerain IDs in the decoded stream | Treaties, open borders, intelligence, religion, economy, trade, governors, great people, congress, barbarians and victory |
 
 Unresolved state occupies storage in the partial GameState. The importer
 reports these groups on every run. A field outside the recovered set cannot

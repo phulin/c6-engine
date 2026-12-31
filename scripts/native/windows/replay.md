@@ -1,67 +1,69 @@
-# Offline XP2 replay design
+# Comparing native XP2 recordings
 
-The [import-only example](../../../crates/c6-sim/examples/native_replay.rs)
-reads private recordings using the [import instructions](README.md#import-saves).
-It checks that each decoded save can populate a partial `GameState`. It does
-not execute commands. The [field inventory](README.md#import-saves) lists
-what the importer can recover.
+The [example](../../../crates/c6-sim/examples/native_replay.rs) runs outside
+the simulation. See [recording and import instructions](README.md#import-saves).
+All inputs and reports are private. No replay mode, event queue or verification
+callbacks run in a normal game.
 
-## One independent interval per pair of saves
+## What a comparison establishes
 
-1. Index saves by recording, step and event index. Turn numbers can repeat,
-   including the last two saves of Standard seed 46. Verify size, digest,
-   rules, map and seat mapping before decoding.
-2. Import save N. Rebuild native identities from the owner and full local
-   ID, including its allocation serial. Bind cities, districts, units and
-   their references in this save's namespace. Restore the gameplay RNG
-   seed and call count. The opening supplies static setup only.
-3. Translate the recorded requests between the two event indices into
-   ordinary commands. The runner supplies external controller choices
-   and checks their RNG positions. Simulation draws come from executing
-   the commands. Keep this translation and all diagnostics outside the engine.
-4. Compare the predicted state with an independent decode of N+1.
-   Join entities by native identity and report births, removals and changes.
-   Check ownership, city populations, unit counters, research and the RNG
-   cursor wherever their inputs are known. Preserve native precision and
-   compare at the correct phase of activation.
-5. Discard the simulation and all bindings. Start the next interval from
-   the real N+1, even after an error. A corrupt save breaks both adjacent
-   intervals. Never join across it or infer an input from the expected result.
+Each interval starts from an independent decode of save N. The runner
+rebuilds handles by owner and full native ID, including the allocation
+serial. It joins the decoded stream to the recording by file, step and
+event index. Two saves can have the same turn, as at the end of seed 46.
+An unreadable save breaks the two adjacent intervals. The next good save
+starts a new interval.
 
-## Unknown inputs
+The runner replays supported requests through ordinary commands, with
+the recorded actor, turn, unit input and synchronized random cursor.
+It keeps the simulation across requests within the interval. A unit's
+next recorded input can correct its own state after a prior discrepancy.
+Predictions for the next save come from executed operations. Results,
+future saves and copied native paths are only used for comparisons.
+A separate scratch world handles nested counter operations so an attack
+cannot apply its damage twice.
 
-GameState needs concrete storage even when the reader cannot recover a
-field. Keep validity information alongside the imported state. For example,
-an empty production queue and an undecoded queue have different meanings.
-Until visibility, diplomacy and pending orders are recovered, a move that
-depends on them cannot certify a route. Track dependencies per action and
-invalidate affected fields after unsupported actions. Independent checks
-can continue. Avoid adding verification state or callbacks to live matches.
+For a route capture, the runner compares the first copied plan whose
+origin, destination and starting budget correspond to the request.
+Windows lists nodes backwards. The report gives the first differing
+step as `[plot, turn, remaining Q8 movement]`, with the current turn
+numbered one and `plot = x + 74 * y`. Execution still chooses its own path.
 
-## Individual unit calls
+## Reading differences
 
-Use `units.jsonl` for calls inside a turn. Match event and result indices,
-including nested operations. Reconstruct the before image, execute the
-operation and compare the outputs it owns. A recorded maximum movement
-allowance can test a counter reset. It provides no evidence for the
-calculation of that allowance. Likewise, a civic progress message can mean
-an inspiration, a village reward or ordinary progress.
+Each JSON line identifies the recording, turn, step, event, entity, scope,
+field, expected value and simulator value. The last line summarizes coverage.
+One command can differ in several fields and still counts once.
 
-Check activation boundaries carefully. A fortify order can advance again
-during deactivation. A trader can reveal terrain and consume draws before
-settlement. An external controller can change policies before faith or
-between growth and loyalty. Civilian routes can use the danger map from
-the start of activation even after an enemy dies.
+| Scope | Check |
+| --- | --- |
+| `draws`, `cursors`, `save_fields` | Replay each logged bound with StockRng and compare seed and count before draws, count at requests and the cursor in the next save. This tests stream arithmetic and alignment. |
+| `recording` | Cross-check matching unit results in the two input logs. |
+| `unit_calls` | Reset movement or attacks using the supplied maximum, finish movement or apply requested damage. Compare the affected counter. These checks do not establish how the maximum or combat roll was chosen. |
+| `commands`, `command_rng` | Compare the acting unit after an accepted request and the actual draws consumed by that command. |
+| `routes` | Compare independently planned paths with native copies before executing the order. |
+| `unit_save` | Compare the last available predictions for position, moves, attacks, damage, embarkation and fortification. Unsupported top-level calls clear predictions. |
+| `research_save` | Compare the resulting queue after the last accepted selection per player and research tree. |
+| `city_save` | Compare presence, owner, location and population. New city handles are matched by founding site. |
 
-## Acceptance checks for a future implementation
+A difference marked `conditional` needs investigation. The importer restores
+the fields listed in the [inventory](README.md#import-saves). It can recover
+which plots were discovered and which are currently visible. An unseen
+plot starts with opening map memory. Orders can depend on later observations,
+policies, promotions, trade access, pending operations and other missing
+inputs. The runner does not simulate a complete activation between actors.
+For example, a population change can be unmodeled growth, and a unit can
+fortify again at deactivation. A match on these projections cannot certify
+full-game parity.
 
-* Report seed, turn, event, entity, field, expected and actual values.
-  Separate compared, divergent, unknown, unsupported and skipped counts
-  for commands, unit calls, draws and save fields. Reject empty comparisons.
-* Corrupt an action result and a later save field in a temporary copy.
-  Require both diagnostics and a successful check in the following interval.
-* Account for all five private Standard recordings, seeds 42–46. The current
-  corpus has 1,858 saves, 1,853 intervals and 1,466,700 unit records.
-* Compare coverage with the retired continuous runner at commit
-  `fc2c3a08`. Its first divergences were on turns 107, 80, 88, 89 and 89
-  respectively. Those are reference points for an audit, never pass criteria.
+The summary distinguishes compared, divergent, unknown, unsupported and
+skipped records. It lists unsupported request types and rejected commands
+separately. Rejected commands have unknown outcomes. A skipped unit call
+can already be covered by an enclosing command. Research selections are
+counted separately from direct unit results. Missing save fields never
+become evidence that an unobserved action succeeded.
+
+The retired continuous runner at `fc2c3a08` first diverged on turns 107, 80,
+88, 89 and 89. Its uninterrupted execution measured a different property.
+The independent comparisons continue past those turns and do not establish
+that a continuous replay would reach them.

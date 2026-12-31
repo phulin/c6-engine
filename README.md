@@ -60,9 +60,9 @@ Leader assignments follow major-player order. Unspecified slots and `Simulator::
 - [Gameplay and map draws](crates/c6-core/src/stock_rng.rs) use separate 32-bit seeds and XP2 16-bit bounds. Each roll advances once, including zero and singleton bounds. Saves retain each stream’s current seed and draw count. Native shuffles swap within the remaining suffix. Lua table shuffles remove each selection while preserving the remaining order. Major policies use a separate runner stream. Synchronized NPC choices share the gameplay stream with simulation events.
 - The in-memory board and remembered plots stay dense. JSON streams nonempty entries for sparse columns, stores terrain as numeric codes and rebuilds hex neighbors on load. The reader accepts the earlier dense arrays and named terrain.
 
-## Import Windows saves
+## Compare Windows recordings
 
-The [Windows importer](scripts/native/windows/README.md#import-saves) reads each recorded save independently into a partial game state. The [replay design](scripts/native/windows/replay.md) describes how a future runner will execute actions and compare consecutive saves. The current example stops after import.
+The [offline XP2 comparison](scripts/native/windows/README.md#import-saves) runs recorded orders against independent save intervals, checks unit calls and gameplay draw positions, and optionally compares native routes. The [replay design](scripts/native/windows/replay.md) explains how to distinguish a counter mismatch from a prediction that depends on missing state.
 
 ## Record and replay decisions
 
