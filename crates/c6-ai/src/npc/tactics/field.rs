@@ -267,8 +267,11 @@ fn wander(
             (c.plot, Some(id), false)
         }
         PlayerKind::Barbarian => {
-            let camp = v.own_tribe(u.tribe?)?.camp;
-            if camp.is_none() {
+            let tribe = v.own_tribe(u.tribe?)?;
+            let camp = tribe.camp;
+            // CreateScouts sets UNITAI_EXPLORE even on ships. Tactical
+            // may recruit them, but WanderNearCamp requires role >= 3.
+            if camp.is_none() || tribe.explorers.contains(&u.id) {
                 return None;
             }
             (camp, v.visible_owning_city(camp), false)

@@ -236,6 +236,17 @@ fn ranged_fire_precedes_melee_even_if_the_warrior_spawned_first() {
         )
     });
     let mut ai = c6_ai::NpcDriver::new();
+    // ExecuteAttack positions the whole team before the weapon passes.
+    // An archer occupying a camp without UNITAI_DEFENDER is mobile.
+    for unit in [warrior, archer] {
+        let cmd = npc_order(&sim, &mut ai);
+        assert!(
+            matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit:id,..}) if id==unit),
+            "{cmd:?}"
+        );
+        sim.execute(C, cmd).unwrap();
+    }
+    assert_eq!(sim.state().units().get(archer).unwrap().plot, plot(9));
     for expected in [archer, warrior] {
         let cmd = npc_order(&sim, &mut ai);
         assert!(

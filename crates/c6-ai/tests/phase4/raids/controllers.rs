@@ -14,11 +14,11 @@ fn target(city: CityId) -> ScoutReport {
 
 #[test]
 fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twice() {
-    let (mut sim, (tribe, guard, ally)) = scenario(PLAYERS, |w| {
+    let (mut sim, (tribe, scout, guard, ally)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
         found(w, B, 22);
-        let (tribe, _) = camp(w, 12, 13);
+        let (tribe, scout) = camp(w, 12, 13);
         let guard = spawn(w, C, UnitKind::Warrior, 8);
         let ally = spawn(w, C, UnitKind::Archer, 7);
         for id in [guard, ally] {
@@ -38,7 +38,7 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
             let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, plot(x));
             w.remember_plot(C, plot(x), m);
         }
-        (tribe, guard, ally)
+        (tribe, scout, guard, ally)
     });
     sim.execute(
         C,
@@ -133,6 +133,23 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
     assert!(state.world_mut(&mut context).remove_camp(plot(12)));
     let mut sim = resume(state);
     assert_eq!(sim.state().tribes()[tribe.index()].needed, [0; 4]);
+    // The escort already ran before the new muster in the priority-three
+    // sweep. Losing the camp cannot run the same tree again in that sweep.
+    loop {
+        let cmd = choose(&sim, &mut ai);
+        if cmd == Command::EndTurn {
+            break;
+        }
+        assert!(
+            matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}) if unit==scout),
+            "{cmd:?}"
+        );
+        sim.execute(C, cmd).unwrap();
+    }
+    assert!(sim.state().units().get(guard).unwrap().escort.is_some());
+    let mut state = sim.snapshot();
+    state.world_mut(&mut context).set_turn(3);
+    let mut sim = resume(state);
     let detach = choose(&sim, &mut ai);
     assert_eq!(
         detach,

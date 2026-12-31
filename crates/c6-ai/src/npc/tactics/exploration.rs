@@ -104,7 +104,9 @@ impl MinorSeat {
                     .is_some_and(|t| t.scout == u.id && t.last_delivery == Some(v.turn()))
                 && matches!(
                     TacticalOrder::for_unit(v, &state.operations, u.id),
-                    Some(Scout { .. })
+                    // Tactical releases unused ships at priority end.
+                    // can_explore_with_scout checks the assigned AI role.
+                    Some(Scout { .. } | DefendHome { .. })
                 )
         };
         if !v
