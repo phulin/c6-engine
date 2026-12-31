@@ -486,7 +486,7 @@ fn post_create_building(
             hippodrome(world, owner, city, district.plot);
         }
         crate::progression::boosts::building(world, city, kind);
-        crate::diplomacy::agendas::structure(world, city);
+        crate::diplomacy::agendas::building(world, city);
     }
 }
 
@@ -536,7 +536,7 @@ fn commission(world: &mut WorldMut<'_>, city: CityId, kind: c6_core::BuildingKin
     world.add_city_building(city, kind);
     super::power::update_building_power(world, city, power);
     if repaired {
-        crate::diplomacy::agendas::structure(world, city);
+        crate::diplomacy::agendas::building(world, city);
     }
 }
 

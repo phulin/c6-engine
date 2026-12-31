@@ -195,7 +195,7 @@ pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot:
         layout.rebuild(w);
     }
     crate::progression::choices::wonder_acquired(w, city, kind);
-    crate::diplomacy::agendas::structure(w, city);
+    crate::diplomacy::agendas::building(w, city);
 
     let s = w.state();
     let owner = s.cities().get(city).unwrap().owner;

@@ -138,7 +138,7 @@ pub(super) fn finish(
     {
         super::completion_yields(world, city_id, c6_rules::SpaceProject::ROCKET_COST, false);
         world.record_building_construction(owner);
-        crate::diplomacy::agendas::structure(world, city_id);
+        crate::diplomacy::agendas::building(world, city_id);
     }
     if rules
         .leader(world.state().players().get(owner).and_then(|p| p.leader))
@@ -197,7 +197,7 @@ pub(super) fn finish(
         }
         match plant {
             PlantProject::Decommission(building) => {
-                crate::diplomacy::agendas::structure(world, city_id);
+                crate::diplomacy::agendas::building(world, city_id);
                 world.remove_city_building(city_id, building);
             }
             PlantProject::Recommission(building) => {
@@ -221,7 +221,7 @@ pub(super) fn finish(
                         .get(city_id)
                         .is_some_and(|c| c.has_building(kind))
                     {
-                        crate::diplomacy::agendas::structure(world, city_id);
+                        crate::diplomacy::agendas::building(world, city_id);
                         world.remove_city_building(city_id, kind);
                     }
                 }

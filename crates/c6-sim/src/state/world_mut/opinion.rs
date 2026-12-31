@@ -173,6 +173,40 @@ impl crate::state::WorldMut<'_> {
             return;
         }
     }
+    pub(crate) fn iron_confederacy(&mut self, owner: PlayerId, other: PlayerId) {
+        let count = |player| {
+            self.state
+                .players
+                .iter()
+                .filter(|(id, p)| {
+                    *id != player
+                        && p.alive
+                        && p.kind == crate::state::PlayerKind::Major
+                        && self
+                            .state
+                            .diplomacy
+                            .get(player, *id)
+                            .alliance_kind
+                            .is_some()
+                })
+                .count()
+        };
+        let ours = count(owner);
+        let theirs = count(other);
+        self.state.diplomacy.requirement(
+            owner,
+            other,
+            Opinion::ManyAlliances,
+            ours > 0 && theirs >= ours,
+        );
+        self.state.diplomacy.requirement(
+            owner,
+            other,
+            Opinion::FewAlliances,
+            ours > 0 && theirs < ours,
+        );
+    }
+
     pub fn set_joint_emergency_opinion(&mut self, a: PlayerId, b: PlayerId, met: bool) {
         let kind = Opinion::SharedEmergency;
         for (owner, other) in [(a, b), (b, a)] {

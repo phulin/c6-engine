@@ -33,6 +33,7 @@ pub enum Opinion {
     OptimusPrinceps, Expansionist, QueenOfNile, Bushido, AmbiorixArmy, Paranoid,
     MauryaNeighbor, MauryaDistant, TomyrisFriend, EnkiduFriend, TomyrisSurpriseWar, EnkiduDenouncedFriend,
     HighCoastal, LowCoastal, HighMountain, LowMountain, SharedHome, OverseasCities,
+    HighWalls, LowWalls, ManyAlliances, FewAlliances,
 }
 }
 
@@ -274,6 +275,10 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(LowMountain, 8, 0),
     row(SharedHome, 12, 0),
     row(OverseasCities, -5, 0),
+    row(HighWalls, 8, 0),
+    row(LowWalls, -8, 0),
+    row(ManyAlliances, 8, 4),
+    row(FewAlliances, -8, 0),
 ];
 
 const _: () = {

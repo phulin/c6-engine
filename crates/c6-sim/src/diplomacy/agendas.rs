@@ -104,6 +104,17 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     let p = w.state().players().get(owner).unwrap();
     let agendas = p.random_agendas();
     match p.leader {
+        Some(Leader::Poundmaker) if known(w.state(), owner, other, 10) => {
+            w.iron_confederacy(owner, other)
+        }
+        Some(Leader::Tamar) if known(w.state(), owner, other, 10) => {
+            let mut req = w.state().diplomacy().requirements(owner, other);
+            if !req.walls_contact_mature {
+                req.walls_contact_mature = true;
+                w.set_requirements(owner, other, req);
+                walls(w, owner, other);
+            }
+        }
         Some(Leader::MansaMusa) => income(w, owner, other, LordOfMines, 10),
         Some(Leader::Jadwiga) => yields(w, owner, other, 1, [SaintHigh, SaintLow]),
         Some(Leader::Seondeok) => yields(w, owner, other, 2, [CheomseongdaeHigh, CheomseongdaeLow]),
@@ -233,6 +244,64 @@ fn happiness(s: &GameState, player: PlayerId) -> Option<i64> {
         .map(|&id| economy::happiness_index(economy::city_net_amenities(s, id)) as i64)
         .sum();
     Some(sum * 256 / cities.len() as i64)
+}
+
+// PlayerWallThreshold counts all wall types, including replacements.
+// Only prerequisites on the observer restrict the denominator.
+fn walls(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    let s = w.state();
+    let p = s.players().get(owner).unwrap();
+    let cities = &s.players().get(other).unwrap().cities;
+    let (mut possible, mut unlocked, mut built) = (0, 0, 0);
+    for b in s
+        .rules()
+        .available_buildings()
+        .filter(|b| b.outer_defense_hp > 0)
+    {
+        possible += 1;
+        if b.prereq_tech.is_none_or(|k| p.has_tech(k))
+            && b.prereq_civic.is_none_or(|k| p.has_civic(k))
+        {
+            unlocked += 1;
+        }
+        built += cities
+            .iter()
+            .filter(|&&id| s.cities().get(id).unwrap().has_building(b.kind))
+            .count();
+    }
+    let total = unlocked * cities.len();
+    let score = possible * built;
+    let result = if total == 0 {
+        None
+    } else if score > total {
+        Some(High)
+    } else if score * 2 < total {
+        Some(Low)
+    } else {
+        None
+    };
+    apply(w, owner, other, [HighWalls, LowWalls], result);
+}
+
+// City and building signals also refresh Tamar. District-only signals do not.
+pub(crate) fn walls_changed(w: &mut WorldMut<'_>, other: PlayerId) {
+    for i in 0..w.state().diplomacy().tracked_pairs().len() {
+        let s = w.state();
+        let (owner, subject, ref req) = s.diplomacy().tracked_pairs()[i];
+        if subject == other
+            && req.walls_contact_mature
+            && s.players().get(owner).is_some_and(|p| p.alive)
+        {
+            walls(w, owner, other);
+        }
+    }
+}
+
+pub(crate) fn building(w: &mut WorldMut<'_>, city: CityId) {
+    if let Some(c) = w.state().cities().get(city) {
+        walls_changed(w, c.owner);
+    }
+    structure(w, city);
 }
 
 /// Only building construction, destruction, pillage changes and district

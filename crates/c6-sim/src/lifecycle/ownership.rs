@@ -420,6 +420,7 @@ pub(crate) fn remove(world: &mut WorldMut<'_>, city: CityId) {
         crate::diplomacy::agendas::structure(world, city);
         crate::diplomacy::agendas::districts::changed(world, owner);
         crate::diplomacy::neighbors::city_changed(world, owner);
+        crate::diplomacy::agendas::walls_changed(world, owner);
     }
     let guarantees = crate::diplomacy::loyalty::Guarantees::at_city(world.state(), city);
     let Some(lost) = world.remove_city(city) else {

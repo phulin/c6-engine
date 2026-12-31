@@ -491,3 +491,20 @@ fn tomyris_surprise_war_penalty_decays_only_after_peace() {
     }
     assert_eq!(score(&w, TomyrisSurpriseWar).value, -9);
 }
+
+#[test]
+fn tamar_uses_her_unlocked_wall_types_and_counts_the_subjects_buildings() {
+    use c6_core::TechKind;
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::Tamar));
+    w.grant_tech(CHINA, TechKind::Masonry);
+    w.set_turn(w.state().turn() + 10);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, LowWalls).value, -8);
+    let city = capital(w.state(), ROME);
+    economy::create_building(&mut w, city, BuildingKind::AncientWalls);
+    assert_eq!(score(&w, LowWalls).value, 0);
+    assert_eq!(score(&w, HighWalls).value, 8);
+}

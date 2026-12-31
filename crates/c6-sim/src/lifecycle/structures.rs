@@ -182,7 +182,7 @@ pub(crate) fn move_capital(w: &mut WorldMut<'_>, owner: PlayerId, to: CityId) {
         return;
     };
     // MoveCapital destroys the old Palace but only relocates its site.
-    crate::diplomacy::agendas::structure(w, from);
+    crate::diplomacy::agendas::building(w, from);
     w.remove_city_building(from, palace);
     w.add_city_building(to, palace);
     w.place_palace(to, palace);

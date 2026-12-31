@@ -59,6 +59,7 @@ pub struct PairRequirements {
     /// Wonder, Great Person and research comparisons open after ten turns.
     pub comparison_contact_mature: bool,
     pub minor_contact_mature: bool,
+    pub walls_contact_mature: bool,
     pub same_government: Option<bool>,
     pub liberated_on: Option<u32>,
     pub ignore_border: bool,
