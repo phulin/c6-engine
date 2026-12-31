@@ -473,3 +473,22 @@ fn an_assault_cannot_recapture_a_newly_assigned_guard() {
     assert_eq!(state.tribes()[tribe.index()].needed, [0, 1, 0, 0]);
     assert_eq!(state.barbarian_captures()[0].captor, guard);
 }
+
+#[test]
+fn captive_camps_use_live_land_connections_and_survey_order_across_fog() {
+    let (sim, ()) = scenario(PLAYERS, |w| {
+        for y in 0..8 {
+            w.set_terrain(PlotId::new(y * 24 + 18), Terrain::Mountain, false);
+        }
+        for x in [21, 16, 12] {
+            w.place_camp(plot(x), 1);
+        }
+        let guard = spawn(w, C, UnitKind::Warrior, 2);
+        let civilian = spawn(w, C, UnitKind::Builder, 2);
+        w.record_barbarian_capture(civilian, guard);
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(!v.is_discovered(plot(7)));
+    let event = v.own_barbarian_captures().next().unwrap();
+    assert_eq!(v.captive_camps(event), [plot(12), plot(16)]);
+}

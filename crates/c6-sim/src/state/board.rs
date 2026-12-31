@@ -650,6 +650,29 @@ impl Board {
         self.terrain(plot).is_water() && !self.blocked_feature(plot)
     }
 
+    /// Connected map area. Water and impassability both split components.
+    pub fn area(&self, origin: PlotId) -> BitSet {
+        let kind = |p| {
+            (
+                self.terrain(p).is_water(),
+                self.is_passable_land(p) || self.is_navigable_water(p),
+            )
+        };
+        let target = kind(origin);
+        let mut seen = BitSet::new(self.plot_count());
+        seen.insert(origin.index());
+        let mut open = vec![origin];
+        while let Some(p) = open.pop() {
+            for n in self.geometry().neighbors_raw(p) {
+                if n.is_some() && !seen.contains(n.index()) && kind(n) == target {
+                    seen.insert(n.index());
+                    open.push(n);
+                }
+            }
+        }
+        seen
+    }
+
     pub(in crate::state) fn supplies_fresh_water(&self, p: PlotId) -> bool {
         matches!(self.feature(p), Feature::Oasis | Feature::Lake)
             || self.landmark(p).is_some_and(|site| site.fresh)

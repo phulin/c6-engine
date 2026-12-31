@@ -679,7 +679,7 @@ impl SpatialQueries<'_> {
                 }
             }
         }
-        let area = super::exploration::area(b, anchor);
+        let area = b.area(anchor);
         super::placement::ranked(
             b.geometry(),
             center,

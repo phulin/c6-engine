@@ -6,23 +6,6 @@ use super::{GameState, PlayerKind, Station, WorldMut};
 use c6_core::{BitSet, MovementPoints, PlayerId, PlotId};
 use c6_rules::{DistrictRole, FormationClass};
 
-/// Map areas connect passable land. A short strait may separate two plots
-/// even though both are inside the placement radius.
-fn land_area(state: &GameState, center: PlotId) -> BitSet {
-    let board = state.board();
-    let mut area = BitSet::new(board.plot_count());
-    let mut open = vec![center];
-    area.insert(center.index());
-    while let Some(plot) = open.pop() {
-        for p in board.geometry().neighbors_raw(plot) {
-            if p.is_some() && board.is_passable_land(p) && area.insert(p.index()) {
-                open.push(p);
-            }
-        }
-    }
-    area
-}
-
 /// All rebellion tags use the primary land combat slot. Pre-sort candidates
 /// once in alternate placement order and consume one per successful spawn.
 fn sites(state: &GameState, barbs: PlayerId, center: PlotId) -> Vec<PlotId> {
@@ -41,7 +24,7 @@ fn sites(state: &GameState, barbs: PlayerId, center: PlotId) -> Vec<PlotId> {
             occupied.insert(unit.plot.index());
         }
     }
-    let area = land_area(state, center);
+    let area = board.area(center);
     let c = g.coord(center);
     let mut ranked = Vec::new();
     for dx in -4i32..=4 {

@@ -1,7 +1,7 @@
 //! Fixed human auto-explore operation. The region scan is private to
 //! command execution and eligibility. It cannot be used as a map query.
 use super::{SpatialQueries, placement, profile::Member};
-use crate::state::{Board, Unit};
+use crate::state::Unit;
 use crate::visibility;
 use c6_core::{BitSet, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Domain, FormationClass};
@@ -33,28 +33,6 @@ impl Outlook {
     pub fn choices(self) -> (Option<PlotId>, Option<PlotId>) {
         (self.best, self.fallback)
     }
-}
-
-pub(super) fn area(b: &Board, origin: PlotId) -> BitSet {
-    let kind = |p| {
-        (
-            b.terrain(p).is_water(),
-            b.is_passable_land(p) || b.is_navigable_water(p),
-        )
-    };
-    let target = kind(origin);
-    let mut seen = BitSet::new(b.plot_count());
-    seen.insert(origin.index());
-    let mut open = vec![origin];
-    while let Some(p) = open.pop() {
-        for n in b.geometry().neighbors_raw(p) {
-            if n.is_some() && !seen.contains(n.index()) && kind(n) == target {
-                seen.insert(n.index());
-                open.push(n);
-            }
-        }
-    }
-    seen
 }
 
 pub fn can_automate_explore(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> bool {
@@ -123,7 +101,7 @@ pub(crate) fn destination(
         if !m.can_embark
             && !(d.domain == Domain::Sea && b.terrain(p).is_water())
             && !current_area
-                .get_or_insert_with(|| area(b, u.plot))
+                .get_or_insert_with(|| b.area(u.plot))
                 .contains(p.index())
         {
             continue;
@@ -171,7 +149,7 @@ pub(super) fn regional_goal(
             let in_region = match group {
                 Some(regions) => regions.contains(usize::from(region(p))),
                 None if here == 0 => current_area
-                    .get_or_insert_with(|| area(b, u.plot))
+                    .get_or_insert_with(|| b.area(u.plot))
                     .contains(i),
                 None => region(p) == here,
             };

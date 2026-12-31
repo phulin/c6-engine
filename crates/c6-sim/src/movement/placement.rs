@@ -256,7 +256,7 @@ fn alternate_within(
     }
     // Map::Area::Builder separates mountains and ice from traversable
     // tiles even when their land/water domain agrees.
-    let area = super::exploration::area(b, seed);
+    let area = b.area(seed);
     search_for(
         s,
         (u, member),

@@ -20,38 +20,10 @@ impl Captive {
     }
 }
 
-/// Backup target evaluator. Stock requires a common land area, irrespective
-/// of region. Only observed land can establish that connection here.
 fn camp_target(v: &PlayerView<'_>, event: BarbarianCapture) -> Option<PlotId> {
     let origin = event.origin;
-    // Map areas split on both water and impassability. A mountain
-    // ridge can separate two camps on the same landmass.
-    let land = |p| {
-        v.remembered_plot(p).is_some_and(|m| {
-            m.terrain.is_passable_land()
-                && m.feature != c6_rules::Feature::Ice
-                && !v
-                    .natural_wonder(p)
-                    .and_then(c6_rules::natural::landmark)
-                    .is_some_and(|l| l.impassable)
-        })
-    };
-    if !land(origin) {
-        return None;
-    }
     if v.own_camps().any(|p| p == origin) {
         return Some(origin);
-    }
-    let mut seen = vec![false; v.plot_count()];
-    let mut open = vec![origin];
-    seen[origin.index()] = true;
-    while let Some(p) = open.pop() {
-        for n in v.neighbors(p) {
-            if n.is_some() && !seen[n.index()] && land(n) {
-                seen[n.index()] = true;
-                open.push(n);
-            }
-        }
     }
     // Camp value and enemy strength (6) are constant. The evaluator
     // compares Q8 odds with >=, so the last equal camp wins.
@@ -63,7 +35,7 @@ fn camp_target(v: &PlayerView<'_>, event: BarbarianCapture) -> Option<PlotId> {
     }
     let advantage = strength - 6;
     let base = ((f32::from(advantage) + 1.) * 0.5).min(0.9);
-    v.own_camps().filter(|p| seen[p.index()]).max_by_key(|&p| {
+    v.captive_camps(event).into_iter().max_by_key(|&p| {
         let delay = (v.distance(origin, p) * 3 / 4) as i32 + i32::from((-advantage).max(0));
         (0.97f32.powf(delay as f32) * base * 256.).floor() as i32
     })
