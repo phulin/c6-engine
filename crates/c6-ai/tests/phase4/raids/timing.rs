@@ -34,7 +34,10 @@ fn recruitment_deadline_scales_and_still_permits_a_final_success() {
         });
         for turn in [1, limit, limit + 1] {
             let mut s = sim.snapshot();
-            s.world_mut(&mut c6_sim::SimRuntime::setup()).set_turn(turn);
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = s.world_mut(&mut context);
+            w.set_turn(turn);
+            w.set_unit_acted(unit, !complete || turn <= limit);
             sim = resume(s);
             let command = Command::Raid(RaidOrder::MusterRaid {
                 tribe: id,

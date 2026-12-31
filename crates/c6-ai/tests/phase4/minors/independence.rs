@@ -232,13 +232,14 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
     );
     let mut ai = NpcDriver::new();
     let mut mobilized = false;
-    for step in 0..24 {
+    for step in 0..48 {
         let mut replay = NpcDriver::from_state(
             bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
         );
         let cmd = super::npc_order(&sim, &mut ai);
         assert_eq!(cmd, super::npc_order(&restore(&sim), &mut replay));
         assert_eq!(ai.state(), replay.state());
+
         match step {
             0 => assert!(matches!(
                 cmd,
@@ -261,7 +262,12 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
             mobilized = true;
         }
         if cmd == Command::EndTurn {
-            break;
+            // Siege station moves mark both soldiers processed. They
+            // can attack on the next activation from the new positions.
+            sim.execute(C, cmd).unwrap();
+            sim.execute(A, Command::ForceEndTurn).unwrap();
+            sim.execute(B, Command::ForceEndTurn).unwrap();
+            continue;
         }
         if matches!(cmd,Command::Combat(CombatOrder::Attack{plot:p,..}) if p==plot(3)) {
             assert!(mobilized);

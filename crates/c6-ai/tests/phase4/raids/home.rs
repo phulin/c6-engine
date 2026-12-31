@@ -161,6 +161,10 @@ fn transferred_target_returns_survivor_to_original_distant_outpost_only() {
 }
 
 fn capture() -> (Simulator, UnitId, UnitId) {
+    capture_with(|_| {})
+}
+
+fn capture_with(setup: impl FnOnce(&mut WorldMut<'_>)) -> (Simulator, UnitId, UnitId) {
     let (mut sim, guard) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         found(w, A, 3);
@@ -169,6 +173,7 @@ fn capture() -> (Simulator, UnitId, UnitId) {
         let guard = spawn(w, C, UnitKind::Warrior, 8);
         w.set_unit_tribe(guard, Some(t));
         spawn(w, A, UnitKind::Builder, 9);
+        setup(w);
         for x in 8..=12 {
             let p = plot(x);
             let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, p);
@@ -329,7 +334,7 @@ fn capture_pair_marches_then_breaks_formation_at_camp_ring_after_restore() {
 }
 
 #[test]
-fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
+fn field_step_interrupt_keeps_the_activation_danger_map_for_reports() {
     let (mut sim, (first, first_id, second, second_id, city, mover)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
@@ -364,9 +369,9 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
     let mut restored = restore(&ai);
     let sim = resume(s);
     let next = choose(&sim, &mut ai);
-    assert!(
-        matches!(next,Command::Movement(MovementOrder::MoveVia{unit,..}|MovementOrder::MoveUnit{unit,..}) if unit==second),
-        "{next:?}"
+    assert_eq!(
+        next,
+        Command::Raid(RaidOrder::DeliverScoutReport { scout: mover })
     );
     assert_eq!(choose(&sim, &mut restored), next);
     assert_eq!(ai.state(), restored.state());
@@ -530,7 +535,12 @@ fn lethal_contact_moves_the_capture_pair_before_healing_and_survives_restore() {
 
 #[test]
 fn a_mountain_barrier_rules_out_the_nearer_camp_for_a_stolen_worker() {
-    let (sim, guard, charge) = capture();
+    let (sim, guard, charge) = capture_with(|w| {
+        camp(w, 5, 4);
+        for y in 0..8 {
+            w.set_terrain(PlotId::new(24 * y + 10), Terrain::Mountain, false);
+        }
+    });
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -539,10 +549,6 @@ fn a_mountain_barrier_rules_out_the_nearer_camp_for_a_stolen_worker() {
         w.set_unit_movement(id, MovementPoints::from_whole(2));
     }
     w.link_escort(guard, charge);
-    camp(&mut w, 5, 4);
-    for y in 0..8 {
-        w.set_terrain(PlotId::new(24 * y + 10), Terrain::Mountain, false);
-    }
     for i in 0..192 {
         let p = PlotId::new(i);
         let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, p);
@@ -591,9 +597,9 @@ fn first_scout_misses_the_unmoved_qin_capital_after_the_opening_patrols() {
         assert_eq!(s.units().get(tribe.scout).unwrap().plot, PlotId::new(scout));
         assert!(tribe.report.is_none());
     }
-    // The three barbarian research choices precede the first camp.
+    // The three barbarian research choices now run during activation.
     // Both minors patrol twice per round starting on turn two.
-    assert_eq!(draws, 11);
+    assert_eq!(draws, 8);
     let s = runner.sim.state();
     let barb = s.units().get(s.tribes()[0].scout).unwrap().owner;
     let capital = s

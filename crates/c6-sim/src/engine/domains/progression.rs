@@ -85,15 +85,13 @@ impl Dispatch<'_> {
             .get(actor)
             .ok_or(CommandError::PlayerEliminated)?;
         let set_tech = |edit: Option<Vec<TechKind>>, dispatch: Self| {
-            if let Some(sim) = dispatch.commit() {
-                let mut w = sim.world_mut();
+            if let Some(w) = &mut dispatch.world() {
                 if let Some(edit) = edit {
                     w.set_tech_queue(actor, &edit);
                 }
                 if w.players().get(actor).unwrap().kind == crate::state::PlayerKind::Barbarian {
                     w.clear_research_reports(actor);
                 }
-                sim.finish_command(false);
             }
             Ok(())
         };

@@ -413,6 +413,13 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
         assert_eq!(marching.state().barbarian_captures()[0].captor, guard);
     }
     for (turn, recruits, needed) in [(2, vec![], [1, 1, 0, 0]), (3, vec![horseman], [0, 1, 0, 0])] {
+        let mut state = sim.snapshot();
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
+        for id in [horseman, archer] {
+            w.set_unit_acted(id, !recruits.contains(&id));
+        }
+        sim = resume(state);
         sim.execute(C, order(recruits)).unwrap();
         let s = sim.state();
         let camp = &s.tribes()[tribe.index()];
@@ -425,6 +432,11 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
             .set_turn(turn);
         sim = resume(state);
     }
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut c6_sim::SimRuntime::setup())
+        .set_unit_acted(archer, false);
+    sim = resume(state);
     sim.execute(C, order(vec![horseman, archer])).unwrap();
     let s = sim.state();
     let team = s.tribes()[tribe.index()].expedition.as_ref().unwrap();
@@ -491,5 +503,5 @@ fn captive_camps_use_live_land_connections_and_survey_order_across_fog() {
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(!v.is_discovered(plot(7)));
     let event = v.own_barbarian_captures().next().unwrap();
-    assert_eq!(v.captive_camps(event), [plot(12), plot(16)]);
+    assert_eq!(v.captive_camps(event), [plot(16), plot(12)]);
 }

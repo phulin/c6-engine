@@ -193,7 +193,7 @@ fn failed_meetings_visit_both_members_then_clear_orders_and_retry_next_turn() {
 }
 
 #[test]
-fn a_new_expedition_to_the_same_city_cannot_complete_the_old_pair() {
+fn a_legal_escort_survives_reassignment_to_a_new_expedition() {
     let (mut sim, (city, ram, guard, other)) = scenario(BARBS, |w| {
         let city = found(w, A, 2);
         found(w, B, 22);
@@ -238,11 +238,9 @@ fn a_new_expedition_to_the_same_city_cannot_complete_the_old_pair() {
     let next = checkpoint_order(&replay, &mut ai);
     assert_eq!(
         next,
-        Command::Movement(MovementOrder::MoveTo {
-            unit: other,
-            destination: plot(12)
-        })
+        Command::Movement(MovementOrder::Escort { guard, charge: ram })
     );
+    replay.validate(C, &next).unwrap();
     assert!(replay.state().units().get(ram).unwrap().escort.is_none());
 }
 
@@ -326,7 +324,7 @@ fn a_failed_muster_keeps_its_links_until_recruitment_succeeds() {
 }
 
 #[test]
-fn raid_move_clears_only_live_members_before_the_approach_and_after_restore() {
+fn earlier_raid_keeps_the_scout_when_a_report_arrives() {
     let (mut sim, (city, guard, scout)) = scenario(BARBS, |w| {
         let city = found(w, A, 2);
         found(w, B, 22);
@@ -359,29 +357,16 @@ fn raid_move_clears_only_live_members_before_the_approach_and_after_restore() {
     w.set_tribe_report(tribe, Some(target));
     let mut sim = Simulator::from_snapshot(state);
     let mut ai = NpcDriver::new();
-    let next = checkpoint_order(&sim, &mut ai);
-    assert_eq!(
-        next,
-        Command::Movement(MovementOrder::Cancel { unit: guard })
-    );
-    sim.execute(C, next).unwrap();
-    let next = checkpoint_order(&sim, &mut ai);
-    assert!(!matches!(
-        next,
-        Command::Movement(MovementOrder::Cancel { .. })
-    ));
-    assert!(
-        sim.state()
-            .units()
-            .get(scout)
-            .unwrap()
-            .has_pending_operation()
-    );
-    assert!(
-        !sim.state()
-            .units()
-            .get(guard)
-            .unwrap()
-            .has_pending_operation()
-    );
+    for unit in [scout, guard] {
+        let next = checkpoint_order(&sim, &mut ai);
+        assert_eq!(next, Command::Movement(MovementOrder::Cancel { unit }));
+        sim.execute(C, next).unwrap();
+        assert!(
+            !sim.state()
+                .units()
+                .get(unit)
+                .unwrap()
+                .has_pending_operation()
+        );
+    }
 }

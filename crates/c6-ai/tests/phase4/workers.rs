@@ -176,9 +176,9 @@ fn city_state_worker_flees_to_defended_city_before_work() {
     let mut ai = NpcDriver::new();
     assert_eq!(
         step(&mut sim, &mut ai),
-        Command::Movement(MovementOrder::MoveUnit {
+        Command::Movement(MovementOrder::MoveTo {
             unit: builder,
-            to: plot(10)
+            destination: plot(10)
         })
     );
     assert_eq!(step(&mut sim, &mut ai), Command::EndTurn);

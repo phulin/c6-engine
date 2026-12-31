@@ -448,6 +448,15 @@ mod tests {
         seat.activation.steps().last_mut().unwrap().assignment =
             Some(Mission::Patrol(None, plot(4)));
         let mut stale = resume(&seat);
+        // Invalidating one mission keeps the independent builder order.
+        assert_eq!(
+            stale.next_move(&v),
+            Some(Command::Movement(MovementOrder::MoveVia {
+                unit: builder,
+                via: vec![],
+                destination: plot(14)
+            }))
+        );
         assert_eq!(stale.next_move(&v), None);
         assert_eq!(
             stale.activation.phase(),

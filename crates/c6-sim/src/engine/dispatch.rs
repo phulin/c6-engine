@@ -67,16 +67,11 @@ impl Simulator {
             access: Access::Run(self, cursor),
         }
         .order()?;
-        // Turn changes, voting and the two activation continuations have
-        // their own victory and roster checks.
+        // Turn changes and voting perform their own victory and roster checks.
         match &command {
             Command::EndTurn | Command::ForceEndTurn | Command::Vote(_) | Command::OneMoreTurn => {
                 ()
             }
-            Command::Progression(
-                super::ProgressionOrder::ChooseTech { .. }
-                | super::ProgressionOrder::QueueTech { .. },
-            ) => (),
             _ => self.finish_command(matches!(command,Command::Movement(m) if m.is_unit_order())),
         }
         Ok(())
