@@ -578,7 +578,7 @@ impl Sample {
         u.fortified_turns = self.fortify;
         u.embarked = self.embarked == 1;
         // A held activity alone cannot distinguish Skip from a queued order.
-        // With no queue information leave standing_order unresolved.
+        // With no queue information leave orders unresolved.
         Ok(Some(w.spawn_unit(u)))
     }
 }

@@ -1849,19 +1849,21 @@ fn civilian_capture_risk_distinguishes_a_withdrawal_from_an_attack() {
         None,
     );
     crate::visibility::refresh_all(&mut w);
-    let order = |allow_attack| crate::state::StandingOrder::MoveTo {
-        destination: PlotId::new(56),
-        allow_attack,
+    let order = |allow_attack| {
+        crate::state::UnitOrders::active(crate::state::UnitOperation::MoveTo {
+            destination: PlotId::new(56),
+            allow_attack,
+        })
     };
     for (hp, activity, threatens) in [
-        (16, crate::state::StandingOrder::None, true),
+        (16, crate::state::UnitOrders::IDLE, true),
         (16, order(false), false),
         (16, order(true), true),
         (31, order(false), true),
         (42, order(false), true),
     ] {
         w.set_unit_hp(enemy, hp);
-        w.set_unit_standing_order(enemy, activity);
+        w.set_unit_orders(enemy, activity);
         let mut q = SpatialQueries::new(w.state(), actor);
         assert!(q.observed_influence()[stop.index()] > 0);
         assert_eq!(q.capture_risk()[stop.index()] > 0, threatens);
@@ -1887,12 +1889,12 @@ fn wounded_explorer_on_the_move_still_threatens_a_builder() {
         None,
     );
     w.set_unit_hp(scout, 13);
-    w.set_unit_standing_order(
+    w.set_unit_orders(
         scout,
-        crate::state::StandingOrder::MoveTo {
+        crate::state::UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination: PlotId::new(56),
             allow_attack: false,
-        },
+        }),
     );
     spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(54), None);
     crate::visibility::refresh_all(&mut w);

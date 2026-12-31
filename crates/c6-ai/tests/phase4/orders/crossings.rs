@@ -30,12 +30,12 @@ fn swapping_linked_stacks_wakes_both_queues_and_pays_each_city_route_cap() {
         let charge = spawn(w, A, UnitKind::Builder, 5);
         for (unit, partner) in [(first, worker), (second, charge)] {
             w.link_escort(unit, partner);
-            w.set_unit_standing_order(
+            w.set_unit_orders(
                 partner,
-                StandingOrder::MoveTo {
+                UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                     destination: plot(9),
                     allow_attack: false,
-                },
+                }),
             );
             w.set_waypoints(
                 partner,
@@ -60,12 +60,8 @@ fn swapping_linked_stacks_wakes_both_queues_and_pays_each_city_route_cap() {
     for (member, x) in [(first, 5), (worker, 5), (second, 4), (charge, 4)] {
         let unit = sim.state().units().get(member).unwrap();
         assert_eq!(
-            (unit.plot, unit.standing_order, unit.movement),
-            (
-                plot(x),
-                StandingOrder::None,
-                Mp::from_whole(2) - Mp::QUARTER
-            )
+            (unit.plot, unit.orders, unit.movement),
+            (plot(x), UnitOrders::IDLE, Mp::from_whole(2) - Mp::QUARTER)
         );
         assert!(
             sim.snapshot()
@@ -118,8 +114,8 @@ fn rail_tunnel_transit_wakes_the_stack_and_clears_the_escort_order() {
     for id in [guard, charge] {
         let u = sim.state().units().get(id).unwrap();
         assert_eq!(
-            (u.plot, u.movement, u.standing_order),
-            (plot(9), Mp::ONE + Mp::HALF, StandingOrder::None)
+            (u.plot, u.movement, u.orders),
+            (plot(9), Mp::ONE + Mp::HALF, UnitOrders::IDLE)
         );
     }
 }

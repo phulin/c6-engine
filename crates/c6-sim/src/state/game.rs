@@ -32,12 +32,12 @@ pub(in crate::state) struct ExplorationRegions {
     pub known: BitSet,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 410;
+pub const SNAPSHOT_VERSION: u32 = 411;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::state) enum QueuedOperation {
     Order {
-        order: crate::state::StandingOrder,
+        order: crate::state::UnitOrders,
         avoid_capture: bool,
         steps: Vec<Waypoint>,
     },

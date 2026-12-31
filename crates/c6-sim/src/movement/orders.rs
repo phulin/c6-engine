@@ -2,7 +2,7 @@
 //! and the remaining movement of a formation are independent of its queue.
 use crate::WorldMut;
 pub use crate::engine::healing::recovery;
-use crate::state::{GameState, StandingOrder, Unit};
+use crate::state::{GameState, Unit, UnitOrders};
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain};
 
@@ -278,10 +278,7 @@ pub fn can_skip(state: &crate::state::GameState, actor: PlayerId, id: UnitId) ->
         !human(state, actor)
             || (u.fortified_turns == 0
                 && (!u.is_waiting()
-                    || matches!(
-                        u.standing_order,
-                        StandingOrder::Sentry | StandingOrder::AlertSentry
-                    ))
+                    || matches!(u.orders, UnitOrders::SENTRY | UnitOrders::ALERT_SENTRY))
                 && !crowded(state, u))
     })
 }
@@ -327,13 +324,13 @@ pub fn ready_to_move(s: &GameState, actor: PlayerId, id: UnitId) -> bool {
     s.units().get(id).is_some_and(|u| u.owner == actor)
         && s.escort_group(id).members().all(|member| {
             interruptible(s, actor, member)
-                .is_some_and(|u| !u.movement.is_zero() && u.standing_order == StandingOrder::None)
+                .is_some_and(|u| !u.movement.is_zero() && u.orders == UnitOrders::IDLE)
         })
 }
 
 pub(crate) fn clear(w: &mut WorldMut<'_>, id: UnitId, wake: bool) {
     let u = w.state().units().get(id).unwrap();
-    let held = u.is_waiting() && u.standing_order != StandingOrder::AlertSentry;
+    let held = u.is_waiting() && u.orders != UnitOrders::ALERT_SENTRY;
     if u.has_pending_operation() {
         // Manager::Clear also drops the formation's cached path. Other
         // members retain their own destinations and replan if necessary.
@@ -341,12 +338,12 @@ pub(crate) fn clear(w: &mut WorldMut<'_>, id: UnitId, wake: bool) {
             w.take_waypoints(partner);
         }
     }
-    w.set_unit_standing_order(
+    w.set_unit_orders(
         id,
         if held && !wake {
-            StandingOrder::Skip
+            UnitOrders::SKIP
         } else {
-            StandingOrder::None
+            UnitOrders::IDLE
         },
     );
 }
@@ -365,13 +362,13 @@ pub(crate) fn fortify(w: &mut WorldMut<'_>, id: UnitId, healing: bool) {
                 .min(Unit::MAX_FORTIFY_TURNS),
         );
     }
-    w.set_unit_standing_order(
+    w.set_unit_orders(
         id,
         match (healing, w.unit(id).movement.is_zero()) {
-            (true, true) => StandingOrder::HeldHeal,
-            (true, false) => StandingOrder::FortifyUntilHealed,
-            (false, true) => StandingOrder::HeldFortify,
-            (false, false) => StandingOrder::Fortify,
+            (true, true) => UnitOrders::held(crate::state::UnitOperation::Heal),
+            (true, false) => UnitOrders::active(crate::state::UnitOperation::Heal),
+            (false, true) => UnitOrders::held(crate::state::UnitOperation::Fortify),
+            (false, false) => UnitOrders::active(crate::state::UnitOperation::Fortify),
         },
     );
 }
@@ -386,8 +383,13 @@ pub(crate) fn attacked(w: &mut WorldMut<'_>, id: UnitId) {
     if u.has_pending_operation() {
         clear(w, id, false);
     } else if matches!(
-        u.standing_order,
-        StandingOrder::Fortify | StandingOrder::Sentry
+        u.orders,
+        UnitOrders {
+            operation: Some(crate::state::Operation::Active(
+                crate::state::UnitOperation::Fortify
+            )),
+            ..
+        } | UnitOrders::SENTRY
     ) {
         clear(w, id, true);
     }

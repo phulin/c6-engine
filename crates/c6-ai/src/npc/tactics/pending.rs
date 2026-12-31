@@ -180,7 +180,9 @@ impl Activation {
             FinishMoves(unit) => finish(v, unit),
             ScoutShelter(unit) => {
                 let u = v.own_unit(unit)?;
-                if u.standing_order != StandingOrder::Fortify && v.can_fortify(unit) {
+                if u.orders != UnitOrders::active(c6_sim::state::UnitOperation::Fortify)
+                    && v.can_fortify(unit)
+                {
                     if v.can_finish_moves(unit) {
                         self.queue(FinishMoves(unit));
                     }

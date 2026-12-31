@@ -54,7 +54,7 @@ fn cancel_removes_the_path_without_restore_spending_or_revealing() {
     assert_eq!(
         view(&game).own_unit(unit),
         Some(&Unit {
-            standing_order: StandingOrder::None,
+            orders: UnitOrders::IDLE,
             avoid_capture: false,
             ..before
         })
@@ -205,12 +205,12 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
         let charge = spawn(w, A, UnitKind::Builder, 5);
         w.link_escort(guard, charge);
         for (unit, x) in [(guard, 10), (charge, 11)] {
-            w.set_unit_standing_order(
+            w.set_unit_orders(
                 unit,
-                StandingOrder::MoveTo {
+                UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                     destination: plot(x),
                     allow_attack: false,
-                },
+                }),
             );
             w.set_waypoints(
                 unit,
@@ -305,8 +305,8 @@ fn healing_order_finishes_on_full_health_and_cannot_be_started_by_a_civilian() {
     next(&mut sim);
     let u = view(&sim).own_unit(unit).unwrap();
     assert_eq!(
-        (u.hp, u.fortified_turns, u.standing_order),
-        (100, 2, StandingOrder::None)
+        (u.hp, u.fortified_turns, u.orders),
+        (100, 2, UnitOrders::IDLE)
     );
 }
 
@@ -317,7 +317,10 @@ fn skip_and_sleep_are_waiting_and_explore_is_a_pending_operation() {
         spawn(w, B, UnitKind::Settler, 20);
         w.set_human_difficulty(A, Some(c6_rules::Difficulty::Prince));
         let scout = spawn(w, A, UnitKind::Scout, 8);
-        w.set_unit_standing_order(scout, StandingOrder::AutomateExploration);
+        w.set_unit_orders(
+            scout,
+            UnitOrders::active(c6_sim::state::UnitOperation::Explore),
+        );
         (spawn(w, A, UnitKind::Builder, 4), scout)
     });
     let v = view(&sim);

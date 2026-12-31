@@ -7,7 +7,7 @@ mod round;
 mod units;
 use super::Simulator;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use crate::state::{Phase, PlayerKind, StandingOrder, Unit};
+use crate::state::{Phase, PlayerKind, Unit, UnitOrders};
 use crate::{diplomacy, economy, lifecycle, progression, visibility};
 use c6_core::{EntityId, PlayerId};
 
@@ -281,26 +281,19 @@ impl Simulator {
             let Some(u) = w.state().units().get(uid).filter(|u| u.plot.is_some()) else {
                 continue;
             };
-            let next = match u.standing_order {
-                // A guard that already earned defense keeps HOLD just
-                // like a fortified unit that skips (Standard 74846/77877).
-                StandingOrder::HeldFortify if human || u.fortified_turns == 0 => {
-                    Some(StandingOrder::QueuedFortify)
-                }
-                // A builder completing the Great Wall also receives
-                // fortification before its move is held (Standard 44, 226549).
-                StandingOrder::HeldMoveTo {
-                    destination,
-                    allow_attack,
-                } if human || u.fortified_turns == 0 => Some(StandingOrder::QueuedMoveTo {
-                    destination,
-                    allow_attack,
-                }),
-                StandingOrder::Skip if human || u.fortified_turns == 0 => Some(StandingOrder::None),
+            if !human && u.fortified_turns != 0 {
+                continue;
+            }
+            let next = match u.orders.operation {
+                Some(crate::state::Operation::Held(
+                    kind @ (crate::state::UnitOperation::Fortify
+                    | crate::state::UnitOperation::MoveTo { .. }),
+                )) => Some(UnitOrders::pending(kind)),
+                None if u.orders == UnitOrders::SKIP => Some(UnitOrders::IDLE),
                 _ => None,
             };
             if let Some(order) = next {
-                w.set_unit_standing_order(uid, order);
+                w.set_unit_orders(uid, order);
             }
         }
 

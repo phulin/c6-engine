@@ -287,8 +287,8 @@ fn a_scout_joining_after_homeland_recruitment_waits_for_the_next_activation() {
         }
     }
     assert_eq!(
-        sim.state().units().get(scout).unwrap().standing_order,
-        StandingOrder::Skip
+        sim.state().units().get(scout).unwrap().orders,
+        UnitOrders::SKIP
     );
     let mut state = sim.snapshot();
     let late = spawn(

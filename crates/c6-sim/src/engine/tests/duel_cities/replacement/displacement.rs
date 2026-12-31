@@ -4,7 +4,7 @@ use super::{
     *,
 };
 use crate::state::{
-    StandingOrder,
+    UnitOrders,
     air::Base,
     diplomacy::{CitySettlement, WarCause},
 };
@@ -41,7 +41,7 @@ fn liberation_checks_the_center_before_the_forts_return_then_honors_open_borders
     }
     let charge = spawn_unit(&mut w, ROME, UnitKind::Builder, center, None);
     w.link_escort(guard, charge);
-    w.set_unit_standing_order(guard, StandingOrder::Skip);
+    w.set_unit_orders(guard, UnitOrders::SKIP);
     for open in [true, false] {
         let mut state = s.clone();
         state
@@ -51,7 +51,7 @@ fn liberation_checks_the_center_before_the_forts_return_then_honors_open_borders
         replay(&mut sim, decide(city, CaptureDisposition::Liberate));
         let s = sim.state();
         let g = s.units().get(guard).unwrap();
-        assert_eq!(g.standing_order, StandingOrder::None);
+        assert_eq!(g.orders, UnitOrders::IDLE);
         assert_eq!(s.units().get(charge).unwrap().plot, g.plot);
         assert_eq!(s.escort_group(guard).members().count(), 2);
         assert_eq!(ring.contains(&g.plot), open);
@@ -81,7 +81,7 @@ fn free_guards_skip_wonder_districts_and_a_linked_garrison_leaves_the_restored_e
     let guard = spawn_unit(&mut w, CHINA, UnitKind::Warrior, ring[2], None);
     let charge = spawn_unit(&mut w, CHINA, UnitKind::Builder, ring[2], None);
     w.link_escort(guard, charge);
-    w.set_unit_standing_order(guard, StandingOrder::Skip);
+    w.set_unit_orders(guard, UnitOrders::SKIP);
     visibility::survey_world(&mut w, CHINA);
     let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
     let c = w.state().cities().get(city).unwrap();
@@ -93,7 +93,7 @@ fn free_guards_skip_wonder_districts_and_a_linked_garrison_leaves_the_restored_e
     }
     let g = w.state().units().get(guard).unwrap();
     assert_ne!(g.plot, ring[2]);
-    assert_eq!(g.standing_order, StandingOrder::None);
+    assert_eq!(g.orders, UnitOrders::IDLE);
     assert_eq!(w.state().units().get(charge).unwrap().plot, g.plot);
     let mut sim = ready(s);
     replay(&mut sim, Command::ForceEndTurn);

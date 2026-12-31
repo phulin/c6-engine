@@ -67,7 +67,10 @@ fn duel_vacancy_precedes_creation_order_and_displaced_guard_stays_on_sentry() {
         for uid in [older, guard, partner] {
             w.set_unit_movement(uid, MovementPoints::ZERO);
         }
-        w.set_unit_standing_order(guard, StandingOrder::Fortify);
+        w.set_unit_orders(
+            guard,
+            UnitOrders::active(c6_sim::state::UnitOperation::Fortify),
+        );
         w.set_unit_fortified_turns(guard, 2);
         (actor, from, guard, partner, older)
     });
@@ -78,7 +81,7 @@ fn duel_vacancy_precedes_creation_order_and_displaced_guard_stays_on_sentry() {
     assert_ne!(moved.plot, from);
     assert_eq!(us.get(partner).unwrap().plot, moved.plot);
     assert_eq!(us.get(older).unwrap().plot, from);
-    assert_eq!(moved.standing_order, StandingOrder::Sentry);
+    assert_eq!(moved.orders, UnitOrders::SENTRY);
     assert_eq!(moved.fortified_turns, 0);
     assert!(!moved.has_moved);
     assert!(sim.validate(actor, &disperse()).is_err());
@@ -229,7 +232,7 @@ fn minor_wander_finishes_the_reserve_before_the_next_slot_reuses_its_origin() {
     for (unit, x) in [(front, 13), (back, 12)] {
         assert_eq!(us.get(unit).unwrap().plot, plot(x), "{orders:?}");
         assert!(us.get(unit).unwrap().movement.is_zero());
-        assert_eq!(us.get(unit).unwrap().standing_order, StandingOrder::None);
+        assert_eq!(us.get(unit).unwrap().orders, UnitOrders::IDLE);
         assert!(orders.contains(&finish(unit)), "{orders:?}");
     }
 }
@@ -273,7 +276,7 @@ fn finish_moves_validates_the_controller_and_preserves_activity_and_other_member
             assert_eq!(sim.state().units().get(worker), Some(&expected));
             let u = sim.state().units().get(unit).unwrap();
             assert!(u.movement.is_zero() && !u.acted_this_turn && u.has_moved);
-            assert_eq!(u.standing_order, StandingOrder::None);
+            assert_eq!(u.orders, UnitOrders::IDLE);
             assert!(sim.validate(C, &finish(unit)).is_err());
         }
     }
@@ -351,5 +354,5 @@ fn a_wounded_barbarian_ship_uses_its_only_safe_exit_then_finishes_after_reload()
     );
     let u = sim.state().units().get(unit).unwrap();
     assert!(u.movement.is_zero() && u.has_moved);
-    assert_eq!(u.standing_order, StandingOrder::None);
+    assert_eq!(u.orders, UnitOrders::IDLE);
 }

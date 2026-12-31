@@ -2,7 +2,7 @@
 //! MoveVia leg. A continuing operation refreshes its path on activation.
 use super::{UnitId, WorldMut};
 use crate::state::game::QueuedOperation;
-use crate::state::{StandingOrder, game::Waypoint};
+use crate::state::{UnitOrders, game::Waypoint};
 use c6_core::PlotId;
 
 impl WorldMut<'_> {
@@ -11,7 +11,7 @@ impl WorldMut<'_> {
     pub fn append_operation(
         &mut self,
         unit: UnitId,
-        order: StandingOrder,
+        order: UnitOrders,
         avoid_capture: bool,
         steps: Vec<Waypoint>,
     ) {
@@ -20,7 +20,19 @@ impl WorldMut<'_> {
         };
         if matches!(
             order,
-            StandingOrder::None | StandingOrder::HeldTeleport | StandingOrder::Teleport
+            UnitOrders::IDLE
+                | UnitOrders {
+                    operation: Some(crate::state::Operation::Held(
+                        crate::state::UnitOperation::Teleport
+                    )),
+                    ..
+                }
+                | UnitOrders {
+                    operation: Some(crate::state::Operation::Active(
+                        crate::state::UnitOperation::Teleport
+                    )),
+                    ..
+                }
         ) {
             return;
         }
@@ -45,7 +57,11 @@ impl WorldMut<'_> {
             return;
         };
         if !u.has_pending_operation() {
-            self.change_order(unit, StandingOrder::Teleport, true);
+            self.change_order(
+                unit,
+                UnitOrders::active(crate::state::UnitOperation::Teleport),
+                true,
+            );
         }
         self.state.operations.push((
             unit,
@@ -74,8 +90,18 @@ impl WorldMut<'_> {
             return;
         };
         if matches!(
-            u.standing_order,
-            StandingOrder::Teleport | StandingOrder::HeldTeleport
+            u.orders,
+            UnitOrders {
+                operation: Some(crate::state::Operation::Active(
+                    crate::state::UnitOperation::Teleport
+                )),
+                ..
+            } | UnitOrders {
+                operation: Some(crate::state::Operation::Held(
+                    crate::state::UnitOperation::Teleport
+                )),
+                ..
+            }
         ) && let Some(i) = self.state.operations.iter().position(|(id, _)| *id == unit)
         {
             self.state.operations.remove(i);
@@ -83,11 +109,15 @@ impl WorldMut<'_> {
         self.take_waypoints(unit);
         self.set_unit_avoid_capture(unit, false);
         let Some(i) = self.state.operations.iter().position(|(id, _)| *id == unit) else {
-            self.change_order(unit, StandingOrder::None, true);
+            self.change_order(unit, UnitOrders::IDLE, true);
             return;
         };
         if matches!(self.state.operations[i].1, QueuedOperation::Teleport { .. }) {
-            self.change_order(unit, StandingOrder::Teleport, true);
+            self.change_order(
+                unit,
+                UnitOrders::active(crate::state::UnitOperation::Teleport),
+                true,
+            );
         } else if let (
             _,
             QueuedOperation::Order {

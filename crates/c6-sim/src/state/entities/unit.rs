@@ -1,5 +1,5 @@
 //! Authoritative field unit state and promotion thresholds.
-use super::{PlayerId, PlotId, ReligionId, StandingOrder, UnitId, UnitKind};
+use super::{PlayerId, PlotId, ReligionId, UnitId, UnitKind, UnitOrders};
 use c6_core::MovementPoints;
 use serde::{Deserialize, Serialize};
 
@@ -35,7 +35,7 @@ pub struct Unit {
     pub embarked: bool,
     /// Combat strength lost to this unit's fuel deficit at activation.
     pub fuel_penalty: i32,
-    pub standing_order: StandingOrder,
+    pub orders: UnitOrders,
     /// The pending move must avoid tiles where an enemy can capture the unit.
     #[serde(default)]
     pub avoid_capture: bool,

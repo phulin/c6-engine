@@ -269,7 +269,7 @@ fn queued_moves_cross_stacks_and_resume_a_saved_route() {
         host.execute(B, Command::EndTurn).unwrap();
         let u = host.state().units().get(unit).unwrap();
         assert_eq!(u.plot, plot(7));
-        assert_eq!(u.standing_order, StandingOrder::None);
+        assert_eq!(u.orders, UnitOrders::IDLE);
         assert!(
             serde_json::to_value(host.state())
                 .unwrap()
@@ -338,7 +338,7 @@ fn tunnel_path_is_executable_and_disappears_after_pillaging() {
     .unwrap();
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!(u.plot, plot(7));
-    assert_eq!(u.standing_order, StandingOrder::None);
+    assert_eq!(u.orders, UnitOrders::IDLE);
 }
 
 #[test]
@@ -434,7 +434,15 @@ fn replanning_after_a_surprise_obstacle_cannot_see_a_distant_barrier() {
         let u = sim.state().units().get(unit).unwrap();
         assert_ne!(u.plot, plot(6));
         assert!(u.movement.is_zero());
-        assert!(matches!(u.standing_order, StandingOrder::MoveTo { .. }));
+        assert!(matches!(
+            u.orders,
+            UnitOrders {
+                operation: Some(c6_sim::state::Operation::Active(
+                    c6_sim::state::UnitOperation::MoveTo { .. }
+                )),
+                ..
+            }
+        ));
         (
             u.plot,
             serde_json::to_value(sim.state()).unwrap()["waypoints"].clone(),
@@ -469,7 +477,7 @@ fn move_to_stops_at_new_enemy_and_clears_the_route() {
         .unwrap();
         let u = sim.state().units().get(unit).unwrap();
         assert_eq!(u.plot, plot(if stacked { 6 } else { 4 }));
-        assert_eq!(u.standing_order, StandingOrder::None);
+        assert_eq!(u.orders, UnitOrders::IDLE);
         assert!(u.movement > Mp::ZERO);
         assert!(
             serde_json::to_value(sim.state())
@@ -636,8 +644,8 @@ fn move_via_uses_the_supplied_transit_leg_and_replans_a_blocked_one() {
         sim.execute(A, order(via)).unwrap();
 
         assert_eq!(
-            sim.state().units().get(unit).unwrap().standing_order,
-            StandingOrder::None
+            sim.state().units().get(unit).unwrap().orders,
+            UnitOrders::IDLE
         );
     }
 }

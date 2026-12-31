@@ -58,11 +58,11 @@ fn automatic_continuation_does_not_attack_a_visible_target() {
     assert_eq!(u.plot, plot(6));
     assert!(u.movement.is_zero());
     assert_eq!(
-        u.standing_order,
-        StandingOrder::MoveTo {
+        u.orders,
+        UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
             destination: plot(7),
             allow_attack: true
-        }
+        })
     );
     let mut restored = restore(&sim);
     next(&mut restored);
@@ -93,11 +93,11 @@ fn unknown_destination_drops_attack_permission_before_a_held_order_is_saved() {
     );
     issue(&mut game, AttackMove { unit, destination });
     assert_eq!(
-        view(&game).own_unit(unit).unwrap().standing_order,
-        StandingOrder::HeldMoveTo {
+        view(&game).own_unit(unit).unwrap().orders,
+        UnitOrders::held(c6_sim::state::UnitOperation::MoveTo {
             destination,
             allow_attack: false
-        }
+        })
     );
     let mut resumed = restore(&game);
     next(&mut resumed);
@@ -114,7 +114,7 @@ fn initial_move_update_wakes_formation_even_when_no_path_exists() {
         let guard = spawn(w, A, UnitKind::Warrior, 5);
         let builder = spawn(w, A, UnitKind::Builder, 5);
         w.link_escort(guard, builder);
-        w.set_unit_standing_order(builder, StandingOrder::Sleep);
+        w.set_unit_orders(builder, UnitOrders::SLEEP);
         w.set_terrain(plot(6), Terrain::Mountain, false);
         (guard, builder)
     });

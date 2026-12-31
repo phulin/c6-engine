@@ -8,7 +8,7 @@ use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::Evaluation;
 use crate::state::{
-    GameState, PlayerKind, StandingOrder, Unit,
+    GameState, PlayerKind, Unit, UnitOrders,
     great_people::Offer,
     income::{CENT, TICK},
 };
@@ -714,7 +714,7 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
         fortified_turns: 0,
         embarked: false,
         fuel_penalty: 0,
-        standing_order: StandingOrder::None,
+        orders: UnitOrders::IDLE,
         avoid_capture: false,
         acted_this_turn: false,
         eligible_to_heal: false,

@@ -476,7 +476,9 @@ pub(super) fn station(
         && !u.movement.is_zero()
     {
         activation.done.push(unit);
-        if u.standing_order != c6_sim::state::StandingOrder::Fortify && v.can_fortify(unit) {
+        if u.orders != c6_sim::state::UnitOrders::active(c6_sim::state::UnitOperation::Fortify)
+            && v.can_fortify(unit)
+        {
             return Some(MovementOrder::FortifyUnit { unit });
         }
     }

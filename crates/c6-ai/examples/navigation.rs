@@ -2,7 +2,7 @@
 use c6_core::UnitKind;
 use c6_core::{MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
 use c6_rules::{Feature, Terrain, stock_rules};
-use c6_sim::state::{Board, GameState, PlayerKind, StandingOrder, Unit};
+use c6_sim::state::{Board, GameState, PlayerKind, Unit, UnitOrders};
 use c6_sim::{SimRuntime, movement};
 use std::{hint::black_box, time::Instant};
 
@@ -77,7 +77,7 @@ fn main() {
             fortified_turns: 0,
             embarked: false,
             fuel_penalty: 0,
-            standing_order: StandingOrder::None,
+            orders: UnitOrders::IDLE,
             avoid_capture: false,
             acted_this_turn: false,
             eligible_to_heal: true,

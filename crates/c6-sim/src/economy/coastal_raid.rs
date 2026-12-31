@@ -1,7 +1,7 @@
 //! XP2 coastal raids target a neighboring land plot without moving the ship.
 use super::actions::{self, PillagePlan};
 use crate::WorldMut;
-use crate::state::{GameState, StandingOrder};
+use crate::state::{GameState, UnitOrders};
 use crate::{modifiers, movement, world::activate_site};
 use c6_core::EntityId;
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
@@ -170,7 +170,7 @@ impl Plan {
         if matches!(target, Target::Site | Target::Pillage(_)) && bonus > 0 {
             w.change_gold(player, 100 * i64::from(bonus));
         }
-        w.set_unit_standing_order(unit, StandingOrder::None);
+        w.set_unit_orders(unit, UnitOrders::IDLE);
         w.set_unit_acted(unit, true);
         if !advanced {
             movement::finish_unit_moves(w, unit);

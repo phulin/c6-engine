@@ -2,7 +2,7 @@
 //! Validate one legal stop at a time, including every intervening friendly stack.
 
 use crate::movement::{self, MoveError, StepPlan};
-use crate::state::{StandingOrder, Unit, game::Waypoint};
+use crate::state::{Unit, UnitOrders, game::Waypoint};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::AttackMode;
 
@@ -70,10 +70,14 @@ impl crate::WorldMut<'_> {
             // A supplied leg skips GeneratePath. Check its visible nodes
             // against the same restrictions, including civilians which
             // direct placement alone would otherwise capture.
-            if let StandingOrder::MoveTo {
-                destination,
-                allow_attack,
-            } = unit.standing_order
+            if let UnitOrders {
+                operation:
+                    Some(crate::state::Operation::Active(crate::state::UnitOperation::MoveTo {
+                        destination,
+                        allow_attack,
+                    })),
+                ..
+            } = unit.orders
                 && observer.visible.contains(to.index())
             {
                 if observer.human_difficulty.is_none()
@@ -147,10 +151,14 @@ impl crate::WorldMut<'_> {
         let Some(u) = self.state().units().get(unit) else {
             return;
         };
-        let StandingOrder::MoveTo {
-            destination,
-            allow_attack,
-        } = u.standing_order
+        let UnitOrders {
+            operation:
+                Some(crate::state::Operation::Active(crate::state::UnitOperation::MoveTo {
+                    destination,
+                    allow_attack,
+                })),
+            ..
+        } = u.orders
         else {
             return;
         };
@@ -257,7 +265,7 @@ impl crate::WorldMut<'_> {
             if u.owner != actor
                 || u.moved_into_zoc
                 || u.movement.is_zero()
-                || u.standing_order != StandingOrder::AutomateExploration
+                || u.orders != UnitOrders::active(crate::state::UnitOperation::Explore)
             {
                 return;
             }
@@ -394,8 +402,13 @@ impl crate::WorldMut<'_> {
                 world.set_waypoints(unit, steps);
             }
         } else if matches!(
-            world.unit(unit).standing_order,
-            StandingOrder::MoveTo { .. }
+            world.unit(unit).orders,
+            UnitOrders {
+                operation: Some(crate::state::Operation::Active(
+                    crate::state::UnitOperation::MoveTo { .. }
+                )),
+                ..
+            }
         ) {
             world.complete_operation(unit);
             self.advance_teleports(unit);
@@ -707,12 +720,12 @@ impl crate::WorldMut<'_> {
             landed |= step.parked;
             if step.unit != unit {
                 unit = step.unit;
-                self.set_unit_standing_order(
+                self.set_unit_orders(
                     unit,
-                    StandingOrder::MoveTo {
+                    UnitOrders::active(crate::state::UnitOperation::MoveTo {
                         destination,
                         allow_attack: attacking,
-                    },
+                    }),
                 );
             }
             if halt_on_contact && !interrupted {

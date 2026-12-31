@@ -1,5 +1,5 @@
 use super::*;
-use crate::state::StandingOrder;
+use crate::state::UnitOrders;
 use crate::{Command, MovementOrder};
 use c6_core::{CivicKind, UnitKind};
 use c6_core::{MovementPoints, UnitId};
@@ -150,8 +150,13 @@ fn queued_detector_only_interrupts_at_the_first_legal_stop_after_hostile_transit
             }),
         );
         assert!(matches!(
-            sim.state.units().get(unit).unwrap().standing_order,
-            StandingOrder::HeldMoveTo { .. }
+            sim.state.units().get(unit).unwrap().orders,
+            UnitOrders {
+                operation: Some(crate::state::Operation::Held(
+                    crate::state::UnitOperation::MoveTo { .. }
+                )),
+                ..
+            }
         ));
         let previous = sim
             .state
@@ -169,7 +174,7 @@ fn queued_detector_only_interrupts_at_the_first_legal_stop_after_hostile_transit
         execute(&mut sim, ROME, Command::ForceEndTurn);
         let mover = sim.state.units().get(unit).unwrap();
         assert_eq!(mover.plot, if hostile { stop } else { end });
-        assert_eq!(mover.standing_order, StandingOrder::None);
+        assert_eq!(mover.orders, UnitOrders::IDLE);
         assert!(!mover.movement.is_zero());
         assert!(!visible(&sim, rival));
     }
@@ -205,7 +210,10 @@ fn human_auto_exploration_pauses_after_a_new_promotion_then_completes_on_activat
     let scout = sim.state.units().get(unit).unwrap();
     assert_eq!(scout.plot, next);
     assert!(scout.can_promote() && !scout.movement.is_zero());
-    assert_eq!(scout.standing_order, StandingOrder::AutomateExploration);
+    assert_eq!(
+        scout.orders,
+        UnitOrders::active(crate::state::UnitOperation::Explore)
+    );
     let previous = sim
         .state
         .players()
@@ -217,7 +225,7 @@ fn human_auto_exploration_pauses_after_a_new_promotion_then_completes_on_activat
     execute(&mut sim, previous, Command::EndTurn);
     let scout = sim.state.units().get(unit).unwrap();
     assert_eq!(scout.plot, next);
-    assert_eq!(scout.standing_order, StandingOrder::None);
+    assert_eq!(scout.orders, UnitOrders::IDLE);
 }
 
 #[test]
@@ -309,8 +317,11 @@ fn later_sentry_checks_the_detector_after_its_queued_move() {
     assert!(visible(&sim, enemy));
     let early = sim.state.units().get(first).unwrap();
     let late = sim.state.units().get(last).unwrap();
-    assert_eq!(early.standing_order, StandingOrder::Alert);
-    assert_eq!(late.standing_order, StandingOrder::None);
+    assert_eq!(
+        early.orders,
+        UnitOrders::active(crate::state::UnitOperation::Alert)
+    );
+    assert_eq!(late.orders, UnitOrders::IDLE);
     assert_eq!((early.fortified_turns, late.fortified_turns), (2, 2));
 }
 

@@ -5,7 +5,7 @@ use c6_core::{
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{AttackMode, Terrain, stock_rules};
 use c6_sim::WorldMut;
-use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
+use c6_sim::state::{Board, GameState, Player, PlayerKind, Unit, UnitOrders};
 use c6_sim::{
     CaptureDisposition as Choice, Command, CommandError, Obligation, SimRuntime, Simulator,
     economy, lifecycle,
@@ -51,7 +51,7 @@ fn spawn_at(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, plot: PlotId)
         fortified_turns: 0,
         embarked: false,
         fuel_penalty: 0,
-        standing_order: StandingOrder::None,
+        orders: UnitOrders::IDLE,
         avoid_capture: false,
         acted_this_turn: false,
         eligible_to_heal: true,

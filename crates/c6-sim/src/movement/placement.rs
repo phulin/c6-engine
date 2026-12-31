@@ -2,7 +2,7 @@
 //! searches revealed locations by distance, without charging movement.
 use super::{borders, infrastructure, profile::Member};
 use crate::WorldMut;
-use crate::state::{GameState, StandingOrder, Unit};
+use crate::state::{GameState, Unit, UnitOrders};
 use c6_core::EntityId;
 use c6_core::{BitSet, PlotId, UnitId};
 use c6_rules::Domain;
@@ -89,14 +89,14 @@ pub(crate) fn relocate_prefix(w: &mut WorldMut<'_>, id: UnitId, to: PlotId, pref
         let embarked = water && r.unit(u.kind).domain == Domain::Land;
         change_domain(w, member, embarked, c6_core::MovementPoints::ZERO);
         if prefix.is_none() {
-            w.set_unit_standing_order(member, StandingOrder::None);
-        } else if w.unit(member).standing_order == StandingOrder::Fortify
+            w.set_unit_orders(member, UnitOrders::IDLE);
+        } else if w.unit(member).orders == UnitOrders::active(crate::state::UnitOperation::Fortify)
             && w.unit(member).is_waiting()
         {
             // Dispersal preserves the completed sentry activity. Check
             // before the new plot resets the defense counter (Standard
             // seed 46, save 62121 and the next order at 63096).
-            w.set_unit_standing_order(member, StandingOrder::Sentry);
+            w.set_unit_orders(member, UnitOrders::SENTRY);
         }
         w.set_unit_fortified_turns(member, turns);
     }

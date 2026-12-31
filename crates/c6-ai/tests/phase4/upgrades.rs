@@ -57,12 +57,12 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                 w.set_unit_acted(old, true);
                 w.set_unit_eligible_to_heal(old, false);
                 w.set_unit_movement(old, MovementPoints::ONE);
-                w.set_unit_standing_order(
+                w.set_unit_orders(
                     old,
-                    StandingOrder::MoveTo {
+                    UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                         destination: plot(5),
                         allow_attack: false,
-                    },
+                    }),
                 );
                 w.set_waypoints(
                     old,
@@ -110,7 +110,7 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
             (u.kind, u.hp, u.xp, u.level, u.promotions),
             (UnitKind::Swordsman, 74, 21, 1, promotions)
         );
-        assert_eq!(u.standing_order, StandingOrder::None);
+        assert_eq!(u.orders, UnitOrders::IDLE);
         assert!(u.escort.is_none() && restored.units().get(builder).unwrap().escort.is_none());
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = restored.world_mut(&mut context);
@@ -156,11 +156,23 @@ fn upgraded_aircraft_preserves_base_pairing_and_intercept_activity() {
 #[test]
 fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() {
     for (order, turns, expected) in [
-        (StandingOrder::AlertSentry, 2, StandingOrder::Sentry),
-        (StandingOrder::Fortify, 2, StandingOrder::Sentry),
-        (StandingOrder::Fortify, 1, StandingOrder::None),
-        (StandingOrder::Alert, 1, StandingOrder::None),
-        (StandingOrder::Sleep, 0, StandingOrder::Sleep),
+        (UnitOrders::ALERT_SENTRY, 2, UnitOrders::SENTRY),
+        (
+            UnitOrders::active(c6_sim::state::UnitOperation::Fortify),
+            2,
+            UnitOrders::SENTRY,
+        ),
+        (
+            UnitOrders::active(c6_sim::state::UnitOperation::Fortify),
+            1,
+            UnitOrders::IDLE,
+        ),
+        (
+            UnitOrders::active(c6_sim::state::UnitOperation::Alert),
+            1,
+            UnitOrders::IDLE,
+        ),
+        (UnitOrders::SLEEP, 0, UnitOrders::SLEEP),
     ] {
         let (mut game, old) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 3);
@@ -169,7 +181,7 @@ fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() 
             w.grant_tech(A, TechKind::IronWorking);
             w.set_strategic_stock(A, ResourceKind::Iron, 20);
             let unit = spawn(w, A, UnitKind::Warrior, 3);
-            w.set_unit_standing_order(unit, order);
+            w.set_unit_orders(unit, order);
             w.set_unit_fortified_turns(unit, turns);
             unit
         });
@@ -180,11 +192,11 @@ fn upgrade_copies_the_activity_but_never_the_operation_or_its_remaining_queue() 
         assert_eq!(game.state(), replay.state());
         let v = PlayerView::from_simulator(&game, A).unwrap();
         let u = v.own_unit(new).unwrap();
-        assert_eq!((u.standing_order, u.fortified_turns), (expected, 0));
+        assert_eq!((u.orders, u.fortified_turns), (expected, 0));
         assert!(!v.can_cancel(new));
         assert_eq!(
             c6_sim::movement::orders::can_wake(game.state(), A, new),
-            expected != StandingOrder::None
+            expected != UnitOrders::IDLE
         );
     }
 }

@@ -2,7 +2,7 @@ use crate::combat::strikes;
 use crate::combat::strikes::Site;
 use crate::engine::CommandError;
 use crate::engine::dispatch::Dispatch;
-use crate::state::StandingOrder;
+use crate::state::UnitOrders;
 use crate::world::barbarians::{deals, interaction};
 use crate::{combat, economy};
 use c6_core::{PlotId, UnitId};
@@ -161,15 +161,15 @@ impl crate::WorldMut<'_> {
         if resume_patrol {
             self.suspend_patrol(unit);
         }
-        self.set_unit_standing_order(
+        self.set_unit_orders(
             unit,
             if air {
-                StandingOrder::HeldAirAttack {
+                UnitOrders::held(crate::state::UnitOperation::AirAttack {
                     plot,
                     resume_patrol,
-                }
+                })
             } else {
-                StandingOrder::HeldRangeAttack { plot }
+                UnitOrders::held(crate::state::UnitOperation::RangeAttack { plot })
             },
         );
     }

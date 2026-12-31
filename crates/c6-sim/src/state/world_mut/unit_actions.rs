@@ -1,6 +1,6 @@
 use super::*;
-use crate::state::StandingOrder;
 use crate::state::Unit;
+use crate::state::UnitOrders;
 use crate::state::world_mut::UnitGrants;
 use c6_core::UnitKind;
 use c6_core::{MovementPoints, PromotionKind};
@@ -20,11 +20,7 @@ impl WorldMut<'_> {
 
     pub fn set_unit_hp(&mut self, id: UnitId, hp: i16) {
         let hp = hp.clamp(0, Unit::MAX_HP);
-        let Some((old, plot, order)) = self
-            .state
-            .units
-            .get(id)
-            .map(|u| (u.hp, u.plot, u.standing_order))
+        let Some((old, plot, order)) = self.state.units.get(id).map(|u| (u.hp, u.plot, u.orders))
         else {
             return;
         };
@@ -35,10 +31,20 @@ impl WorldMut<'_> {
         if hp >= Unit::MAX_HP
             && matches!(
                 order,
-                StandingOrder::FortifyUntilHealed | StandingOrder::HeldHeal
+                UnitOrders {
+                    operation: Some(crate::state::Operation::Active(
+                        crate::state::UnitOperation::Heal
+                    )),
+                    ..
+                } | UnitOrders {
+                    operation: Some(crate::state::Operation::Held(
+                        crate::state::UnitOperation::Heal
+                    )),
+                    ..
+                }
             )
         {
-            self.set_unit_standing_order(id, StandingOrder::None);
+            self.set_unit_orders(id, UnitOrders::IDLE);
             if !self.state.waypoints.is_empty() {
                 for other in self.state.escort_group(id).others(id) {
                     self.take_waypoints(other);
@@ -92,7 +98,7 @@ impl WorldMut<'_> {
             u.movement = MovementPoints::ZERO;
             u.has_moved = true;
         }
-        self.set_unit_standing_order(id, StandingOrder::None);
+        self.set_unit_orders(id, UnitOrders::IDLE);
     }
     pub fn finish_unit_approach(
         &mut self,
@@ -124,7 +130,7 @@ impl WorldMut<'_> {
             u.acted_this_turn = true;
         }
         self.set_unit_embarked(id, embarked);
-        self.set_unit_standing_order(id, StandingOrder::None);
+        self.set_unit_orders(id, UnitOrders::IDLE);
     }
     pub fn finish_unit_step(
         &mut self,
@@ -183,52 +189,47 @@ impl WorldMut<'_> {
     pub fn set_unit_fortified_turns(&mut self, id: UnitId, value: u8) {
         if let Some(u) = self.state.units.get_mut(id) {
             u.fortified_turns = value;
+            if value >= crate::state::Unit::MAX_FORTIFY_TURNS
+                && u.orders == UnitOrders::active(crate::state::UnitOperation::Fortify)
+            {
+                u.orders = UnitOrders::SENTRY;
+            }
         }
     }
 
-    pub fn set_unit_standing_order(&mut self, id: UnitId, order: StandingOrder) {
+    pub fn set_unit_orders(&mut self, id: UnitId, order: UnitOrders) {
         self.change_order(id, order, false);
     }
-    pub(super) fn change_order(&mut self, id: UnitId, order: StandingOrder, advancing: bool) {
-        let Some(old) = self.state.units.get(id).map(|u| u.standing_order) else {
+    pub(super) fn change_order(&mut self, id: UnitId, order: UnitOrders, advancing: bool) {
+        let Some(old) = self.state.units.get(id).map(|u| u.orders) else {
             return;
         };
-        if let Some(u) = self.state.units.get_mut(id) {
-            u.standing_order = order;
-            if u.avoid_capture
-                && !matches!(
-                    order,
-                    StandingOrder::MoveTo { .. }
-                        | StandingOrder::QueuedMoveTo { .. }
-                        | StandingOrder::HeldMoveTo { .. }
-                )
-            {
-                u.avoid_capture = false;
-            }
+        let order = if order == UnitOrders::active(crate::state::UnitOperation::Fortify)
+            && self.unit(id).fortified_turns >= crate::state::Unit::MAX_FORTIFY_TURNS
+        {
+            UnitOrders::SENTRY
+        } else {
+            order
+        };
+        if old == order {
+            return;
         }
-        if old != order {
-            self.unit_stats_changed(id);
+        let u = self.state.units.get_mut(id).unwrap();
+        u.orders = order;
+        if !matches!(
+            order.kind(),
+            Some(crate::state::UnitOperation::MoveTo { .. })
+        ) {
+            u.avoid_capture = false;
         }
-        if !advancing && old != order && !self.state.operations.is_empty() {
-            use StandingOrder::*;
-            if !matches!(
-                (old, order),
-                (_, Teleport | HeldTeleport)
-                    | (HeldExplore, AutomateExploration)
-                    | (HeldMoveTo { .. }, QueuedMoveTo { .. })
-                    | (HeldMoveTo { .. } | QueuedMoveTo { .. }, MoveTo { .. })
-                    | (HeldHeal, FortifyUntilHealed)
-                    | (Alert, AlertSentry)
-            ) {
+        self.unit_stats_changed(id);
+        if old.kind() != order.kind() {
+            if !advancing && order.kind() != Some(crate::state::UnitOperation::Teleport) {
                 self.discard_operations(id);
             }
-        }
-        if old != order
-            && !self.state.waypoints.is_empty()
-            && !matches!((old,order),
-            (StandingOrder::HeldMoveTo{destination:a,..}|StandingOrder::QueuedMoveTo{destination:a,..},StandingOrder::MoveTo{destination:b,..}|StandingOrder::QueuedMoveTo{destination:b,..}) if a==b)
-        {
-            self.take_waypoints(id);
+            if !self.state.waypoints.is_empty() {
+                self.take_waypoints(id);
+            }
         }
     }
     pub fn set_unit_avoid_capture(&mut self, id: UnitId, value: bool) {
@@ -241,10 +242,16 @@ impl WorldMut<'_> {
             return;
         };
         if movement.is_zero() {
-            self.set_unit_standing_order(id, StandingOrder::HeldRestRepair)
+            self.set_unit_orders(
+                id,
+                UnitOrders::held(crate::state::UnitOperation::RestRepair),
+            )
         } else {
             self.set_unit_movement(id, MovementPoints::ZERO);
-            self.set_unit_standing_order(id, StandingOrder::RestRepair);
+            self.set_unit_orders(
+                id,
+                UnitOrders::active(crate::state::UnitOperation::RestRepair),
+            );
         }
     }
     pub fn set_unit_alert(&mut self, id: UnitId) {
@@ -252,16 +259,16 @@ impl WorldMut<'_> {
             return;
         };
         let order = if u.movement.is_zero() {
-            StandingOrder::HeldAlert
+            UnitOrders::held(crate::state::UnitOperation::Alert)
         } else if !crate::movement::orders::defensible(self.state.rules(), &u) {
-            StandingOrder::Alert
+            UnitOrders::active(crate::state::UnitOperation::Alert)
         } else if u.fortified_turns < Unit::MAX_FORTIFY_TURNS {
             self.set_unit_fortified_turns(id, u.fortified_turns + 1);
-            StandingOrder::Alert
+            UnitOrders::active(crate::state::UnitOperation::Alert)
         } else {
-            StandingOrder::AlertSentry
+            UnitOrders::ALERT_SENTRY
         };
-        self.set_unit_standing_order(id, order);
+        self.set_unit_orders(id, order);
     }
     pub fn continue_unit_alert(&mut self, id: UnitId, wake: bool) {
         if !wake
@@ -269,12 +276,12 @@ impl WorldMut<'_> {
                 .state
                 .units
                 .get(id)
-                .is_some_and(|u| u.standing_order == StandingOrder::Alert)
+                .is_some_and(|u| u.orders == UnitOrders::active(crate::state::UnitOperation::Alert))
         {
             self.set_unit_alert(id);
         }
         if wake {
-            self.set_unit_standing_order(id, StandingOrder::None);
+            self.set_unit_orders(id, UnitOrders::IDLE);
         }
     }
 

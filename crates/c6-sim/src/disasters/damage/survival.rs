@@ -1,5 +1,5 @@
 use super::*;
-use crate::state::{StandingOrder, game::Waypoint};
+use crate::state::{UnitOrders, game::Waypoint};
 use crate::{Simulator, world::spawn_unit};
 use c6_core::UnitKind;
 use c6_rules::{Leader, UnitClass, disasters::EVENTS, stock_rules};
@@ -97,12 +97,12 @@ fn river_clears_shared_path_without_cancelling_the_surviving_builders_destinatio
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, BANK, None);
     w.link_escort(soldier, builder);
     let destination = PlotId::new(385);
-    let order = StandingOrder::MoveTo {
+    let order = UnitOrders::active(crate::state::UnitOperation::MoveTo {
         destination,
         allow_attack: false,
-    };
+    });
     for id in [soldier, builder] {
-        w.set_unit_standing_order(id, order);
+        w.set_unit_orders(id, order);
         w.set_waypoints(
             id,
             vec![Waypoint {
@@ -116,13 +116,10 @@ fn river_clears_shared_path_without_cancelling_the_surviving_builders_destinatio
     let mut impact = Impact::default();
     units(&mut w, BANK, Land, 30, Source::River, &mut impact);
     let u = w.state().units().get(soldier).unwrap();
-    assert_eq!(u.standing_order, StandingOrder::None);
+    assert_eq!(u.orders, UnitOrders::IDLE);
     assert!((51..=70).contains(&u.hp));
     assert!(u.escort.is_some());
-    assert_eq!(
-        w.state().units().get(builder).unwrap().standing_order,
-        order
-    );
+    assert_eq!(w.state().units().get(builder).unwrap().orders, order);
     for id in [builder, soldier] {
         assert!(w.take_waypoints(id).is_empty());
     }

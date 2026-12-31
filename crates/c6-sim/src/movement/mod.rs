@@ -39,7 +39,7 @@ pub use zoc::projects as exerts_control;
 
 use crate::WorldMut;
 use crate::modifiers::{self, Evaluation};
-use crate::state::{GameState, StandingOrder};
+use crate::state::{GameState, UnitOrders};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, Domain, TargetKind};
 
@@ -537,7 +537,7 @@ pub(crate) fn resolve_step(
                 continue;
             }
             change_escort(world, ship, None);
-            world.set_unit_standing_order(ship, StandingOrder::None);
+            world.set_unit_orders(ship, UnitOrders::IDLE);
         }
     }
     let mut plan = plan;
@@ -607,10 +607,10 @@ fn spend_move(world: &mut WorldMut<'_>, plan: StepPlan, charge_formation: bool, 
         // MoveTo clears partners only on the issuing turn, before
         // pathfinding. Later updates leave independent orders intact.
         if id != plan.unit
-            && world.unit(id).standing_order == StandingOrder::Fortify
+            && world.unit(id).orders == UnitOrders::active(crate::state::UnitOperation::Fortify)
             && world.unit(id).is_waiting()
         {
-            world.set_unit_standing_order(id, StandingOrder::Sentry);
+            world.set_unit_orders(id, UnitOrders::SENTRY);
         }
         world.finish_unit_step(
             id,

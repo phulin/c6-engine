@@ -29,7 +29,7 @@ pub mod weapons;
 
 use crate::WorldMut;
 use crate::modifiers::{self, CombatEvalFacts, Evaluation};
-use crate::state::{GameState, StandingOrder, Unit};
+use crate::state::{GameState, Unit, UnitOrders};
 use c6_core::{CityId, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Channel, CompiledRules, Domain, TargetKind, UnitClass};
 
@@ -488,7 +488,7 @@ fn spend_attack(world: &mut WorldMut<'_>, attacker: UnitId) {
         world.unit(attacker).attacks_remaining.saturating_sub(1),
     );
     world.set_unit_acted(attacker, true);
-    world.set_unit_standing_order(attacker, StandingOrder::None);
+    world.set_unit_orders(attacker, UnitOrders::IDLE);
     if !move_after
         && world
             .state()

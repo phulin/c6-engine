@@ -274,12 +274,17 @@ fn ordinary_shore_leaves_ship_behind_and_changes_the_captain_of_a_saved_order() 
     assert_group(&sim, &members[1..]);
     let boat = sim.state().units().get(ship).unwrap();
     assert_eq!(
-        (boat.plot, boat.movement, boat.standing_order),
-        (plot(3), MovementPoints::from_whole(3), StandingOrder::None)
+        (boat.plot, boat.movement, boat.orders),
+        (plot(3), MovementPoints::from_whole(3), UnitOrders::IDLE)
     );
     assert!(matches!(
-        sim.state().units().get(land).unwrap().standing_order,
-        StandingOrder::MoveTo { .. }
+        sim.state().units().get(land).unwrap().orders,
+        UnitOrders {
+            operation: Some(c6_sim::state::Operation::Active(
+                c6_sim::state::UnitOperation::MoveTo { .. }
+            )),
+            ..
+        }
     ));
     let state = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     let mut restored = Simulator::from_snapshot(state);
@@ -289,8 +294,8 @@ fn ordinary_shore_leaves_ship_behind_and_changes_the_captain_of_a_saved_order() 
         for id in &members[1..] {
             let u = game.state().units().get(*id).unwrap();
             assert_eq!(
-                (u.plot, u.embarked, u.standing_order),
-                (plot(6), false, StandingOrder::None)
+                (u.plot, u.embarked, u.orders),
+                (plot(6), false, UnitOrders::IDLE)
             );
         }
     }
@@ -699,12 +704,12 @@ fn promotion_requires_no_queued_movement_operation() {
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         let id = spawn(w, A, UnitKind::Warrior, 4);
         w.set_unit_xp(id, 15);
-        w.set_unit_standing_order(
+        w.set_unit_orders(
             id,
-            StandingOrder::MoveTo {
+            UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                 destination: plot(11),
                 allow_attack: false,
-            },
+            }),
         );
         id
     });

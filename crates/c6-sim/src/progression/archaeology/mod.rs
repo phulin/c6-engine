@@ -4,7 +4,7 @@ pub(crate) use generation::{battle, remember, reveal};
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{
-    City, GameState, StandingOrder,
+    City, GameState, UnitOrders,
     archaeology::{Artifact, Assignment, Record},
     works::{Slot, Work},
 };
@@ -203,12 +203,12 @@ pub(crate) fn extract(
     );
     super::boost_tech(w, actor, def.combustion);
     // ExtractArtifact completes in Start even when issued in HOLD.
-    w.set_unit_standing_order(
+    w.set_unit_orders(
         unit,
         if w.unit(unit).movement.is_zero() {
-            StandingOrder::Skip
+            UnitOrders::SKIP
         } else {
-            StandingOrder::None
+            UnitOrders::IDLE
         },
     );
     // FinishMoves synchronizes the formation only for a nonzero debit.

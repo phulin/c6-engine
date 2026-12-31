@@ -260,8 +260,8 @@ fn held_attack_suspends_interception_and_only_update_restores_it_at_the_new_posi
     pass_to(&mut game, A);
     let u = view(&game).own_unit(fighter).unwrap();
     assert_eq!(
-        (u.plot, u.attacks_remaining, u.standing_order),
-        (origin, 0, StandingOrder::None)
+        (u.plot, u.attacks_remaining, u.orders),
+        (origin, 0, UnitOrders::IDLE)
     );
     assert_eq!(
         view(&game)

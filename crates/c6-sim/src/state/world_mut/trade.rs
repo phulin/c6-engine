@@ -1,5 +1,5 @@
 use super::*;
-use crate::state::{StandingOrder, entities::TradeHistory};
+use crate::state::{UnitOrders, entities::TradeHistory};
 use c6_core::MovementPoints;
 
 impl GameState {
@@ -331,7 +331,7 @@ impl WorldMut<'_> {
                 self.set_unit_movement(trader, MovementPoints::ZERO);
                 self.set_unit_embarked(trader, false);
                 self.set_unit_fortified_turns(trader, 0);
-                self.set_unit_standing_order(trader, StandingOrder::None);
+                self.set_unit_orders(trader, UnitOrders::IDLE);
                 self.set_unit_acted(trader, true);
             };
         }

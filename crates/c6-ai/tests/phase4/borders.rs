@@ -599,7 +599,7 @@ fn settlement_checks_the_religious_layer_at_the_completed_city_center() {
             found(w, B, 22);
             let settler = spawn(w, A, UnitKind::Settler, 5);
             let priest = spawn(w, B, UnitKind::Missionary, 5);
-            w.set_unit_standing_order(priest, StandingOrder::Sleep);
+            w.set_unit_orders(priest, UnitOrders::SLEEP);
             if stranded {
                 for p in w
                     .state()
@@ -627,7 +627,7 @@ fn settlement_checks_the_religious_layer_at_the_completed_city_center() {
         assert_eq!(u.is_none(), stranded);
         if let Some(u) = u {
             assert_eq!(sim.state().board().geometry().distance(u.plot, plot(5)), 1);
-            assert_eq!(u.standing_order, StandingOrder::None);
+            assert_eq!(u.orders, UnitOrders::IDLE);
             assert_eq!(u.movement, u.movement_start);
         }
     }
@@ -649,7 +649,7 @@ fn declaration_and_peace_use_the_first_invalid_member_and_wake_the_visitor() {
             w.set_terrain(plot(11), Terrain::Coast, false);
             let guard = spawn(w, A, UnitKind::Warrior, 11);
             w.set_unit_embarked(guard, true);
-            w.set_unit_standing_order(guard, StandingOrder::Sleep);
+            w.set_unit_orders(guard, UnitOrders::SLEEP);
             let ship = spawn(w, A, UnitKind::Galley, 11);
             w.link_escort(guard, ship);
             (guard, ship)
@@ -668,7 +668,7 @@ fn declaration_and_peace_use_the_first_invalid_member_and_wake_the_visitor() {
         assert_eq!(s.units().get(ship).unwrap().plot, plot(11));
         let u = s.units().get(guard).unwrap();
         assert!(!u.embarked);
-        assert_eq!(u.standing_order, StandingOrder::None);
+        assert_eq!(u.orders, UnitOrders::IDLE);
         assert_eq!(s.formation_plot(s.units().get(ship).unwrap()), u.plot);
         assert_eq!(
             s.escort_group(guard).members().collect::<Vec<_>>(),

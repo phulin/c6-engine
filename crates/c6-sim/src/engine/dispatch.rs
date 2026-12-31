@@ -27,12 +27,12 @@ impl crate::WorldMut<'_> {
         if let combat::weapons::Launcher::Unit(id) = strike.launcher
             && world.state().units().get(id).unwrap().movement.is_zero()
         {
-            world.set_unit_standing_order(
+            world.set_unit_orders(
                 id,
-                crate::state::StandingOrder::HeldStrike {
+                crate::state::UnitOrders::held(crate::state::UnitOperation::Strike {
                     device: strike.device,
                     plot: strike.target,
-                },
+                }),
             );
             return;
         }
@@ -160,7 +160,7 @@ impl<'a> Dispatch<'a> {
         if let Some(id) = command.operation_issuer()
             && w.units()
                 .get(id)
-                .is_some_and(|u| u.standing_order != crate::state::StandingOrder::None)
+                .is_some_and(|u| u.orders != crate::state::UnitOrders::IDLE)
         {
             crate::movement::orders::clear(&mut w, id, true);
         }

@@ -131,7 +131,7 @@ impl WorldMut<'_> {
             };
             if old != new_owner {
                 if u.has_pending_operation() {
-                    u.standing_order = crate::state::StandingOrder::None;
+                    u.orders = crate::state::UnitOrders::IDLE;
                 }
                 u.moved_into_zoc = false;
             }

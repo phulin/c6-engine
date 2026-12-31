@@ -54,7 +54,7 @@ fn fire_blocks_computer_and_automated_crossings_except_on_either_destination_axi
             }
             let u = spawn(w, A, UnitKind::Scout, 2);
             if automated {
-                w.set_unit_standing_order(u, StandingOrder::AutomateExploration);
+                w.set_unit_orders(u, UnitOrders::active(c6_sim::state::UnitOperation::Explore));
             }
             u
         });

@@ -369,7 +369,7 @@ fn fast_raider_finishes_on_plunder_but_a_recovery_pillage_keeps_the_balance() {
         if !assault {
             let u = sim.state().units().get(unit).unwrap();
             assert!(u.movement.is_zero());
-            assert_eq!(u.standing_order, StandingOrder::None);
+            assert_eq!(u.orders, UnitOrders::IDLE);
         }
     }
 }

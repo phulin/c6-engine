@@ -20,7 +20,7 @@ fn swap_moves_support_first_on_both_sides_and_preserves_the_attackers_own_budget
                 [UnitKind::BatteringRam, UnitKind::Warrior].map(|kind| spawn_at(w, A, kind, plot));
             w.link_escort(pair[0], pair[1]);
             for id in pair {
-                w.set_unit_standing_order(id, StandingOrder::Sleep);
+                w.set_unit_orders(id, UnitOrders::SLEEP);
             }
             pair
         };
@@ -45,7 +45,7 @@ fn swap_moves_support_first_on_both_sides_and_preserves_the_attackers_own_budget
         assert_eq!(sim.state().units_at(to).collect::<Vec<_>>(), members);
         for id in members {
             let u = view(&sim).own_unit(id).unwrap();
-            assert_eq!(u.standing_order, StandingOrder::None);
+            assert_eq!(u.orders, UnitOrders::IDLE);
             assert_eq!(u.movement, u.movement_start.spend(cost));
         }
     }
@@ -273,12 +273,12 @@ fn shared_path_reassignment_only_invalidates_when_a_participant_clears_an_order(
             w.link_escort(guard, ram);
             for id in [guard, builder] {
                 if id == guard || pending {
-                    w.set_unit_standing_order(
+                    w.set_unit_orders(
                         id,
-                        StandingOrder::MoveTo {
+                        UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                             destination: plot(6),
                             allow_attack: false,
-                        },
+                        }),
                     );
                 }
             }

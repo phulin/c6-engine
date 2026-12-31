@@ -386,7 +386,8 @@ impl Policy for HeuristicPolicy {
                 self.acted_units.push(uid);
                 if !u.is_on_alert()
                     && view.can_fortify(uid)
-                    && u.standing_order != c6_sim::state::StandingOrder::Fortify
+                    && u.orders
+                        != c6_sim::state::UnitOrders::active(c6_sim::state::UnitOperation::Fortify)
                 {
                     return Command::Movement(MovementOrder::FortifyUnit { unit: uid });
                 }

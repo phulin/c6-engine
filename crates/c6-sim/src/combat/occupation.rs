@@ -3,7 +3,7 @@
 use super::theology;
 use crate::WorldMut;
 use crate::economy::trade;
-use crate::state::{GameState, StandingOrder, Unit};
+use crate::state::{GameState, Unit, UnitOrders};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_rules::{Domain, UnitClass};
 
@@ -78,7 +78,7 @@ impl Action {
                 .players()
                 .get(actor)
                 .is_some_and(|p| p.human_difficulty.is_some())
-                && !matches!(u.standing_order, StandingOrder::None))
+                && !matches!(u.orders, UnitOrders::IDLE))
         {
             return Err("unit cannot act on this plot");
         }

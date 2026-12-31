@@ -398,12 +398,12 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
         let mut state = sim.snapshot();
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
-            .set_unit_standing_order(
+            .set_unit_orders(
                 leader,
-                c6_sim::state::StandingOrder::MoveTo {
+                c6_sim::state::UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                     destination: plot(12),
                     allow_attack: false,
-                },
+                }),
             );
         let mut marching = resume(state);
         marching.execute(C, order(vec![horseman, archer])).unwrap();

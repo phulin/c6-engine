@@ -103,8 +103,9 @@ impl MinorSeat {
                     // turn even when the first eligible station is our tile.
                     self.activation.done.push(id);
                     command = if stop.plot == u.plot {
-                        (u.standing_order != StandingOrder::Fortify && v.can_fortify(id))
-                            .then_some(Command::Movement(MovementOrder::FortifyUnit { unit: id }))
+                        (u.orders != UnitOrders::active(c6_sim::state::UnitOperation::Fortify)
+                            && v.can_fortify(id))
+                        .then_some(Command::Movement(MovementOrder::FortifyUnit { unit: id }))
                     } else {
                         q.ordered(id, stop.plot, MovePolicy::MOVE)
                             .and_then(|path| movement(v, u, path))

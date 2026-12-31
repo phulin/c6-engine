@@ -1,5 +1,5 @@
 use super::*;
-use crate::state::StandingOrder;
+use crate::state::UnitOrders;
 use crate::{Command, CommandError, MovementOrder, Obligation};
 use c6_core::UnitKind;
 use c6_rules::Difficulty;
@@ -91,8 +91,8 @@ fn completed_warrior_interrupts_a_held_human_fortification_only() {
         sim.execute(ROME, Command::Movement(MovementOrder::FortifyUnit { unit }))
             .unwrap();
         assert_eq!(
-            sim.state().units().get(unit).unwrap().standing_order,
-            StandingOrder::HeldFortify
+            sim.state().units().get(unit).unwrap().orders,
+            UnitOrders::held(crate::state::UnitOperation::Fortify)
         );
         let mut saved = resume(sim.state());
         let turn = sim.state().turn();
@@ -115,11 +115,11 @@ fn completed_warrior_interrupts_a_held_human_fortification_only() {
         );
         let u = sim.state().units().get(unit).unwrap();
         assert_eq!(
-            u.standing_order,
+            u.orders,
             if human {
-                StandingOrder::None
+                UnitOrders::IDLE
             } else {
-                StandingOrder::Fortify
+                UnitOrders::active(crate::state::UnitOperation::Fortify)
             }
         );
         assert_eq!(

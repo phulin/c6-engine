@@ -57,7 +57,7 @@ fn newly_detected_guard_interrupts_movement_but_leaves_an_attack() {
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let u = v.own_unit(unit).unwrap();
         assert_eq!(u.plot, mid);
-        assert_eq!(u.standing_order, StandingOrder::None);
+        assert_eq!(u.orders, UnitOrders::IDLE);
         assert!(u.moved_into_zoc && !u.movement.is_zero());
         assert!(!v.can_step(unit, from));
         assert_eq!(

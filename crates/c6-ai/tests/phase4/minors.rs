@@ -684,7 +684,10 @@ fn stationary_npc_needs_a_new_activation_to_plan_against_a_new_target() {
         w.set_active_player(C);
         w.place_camp(plot(11), 1);
         let guard = spawn(w, C, UnitKind::Archer, 11);
-        w.set_unit_standing_order(guard, StandingOrder::Fortify);
+        w.set_unit_orders(
+            guard,
+            UnitOrders::active(c6_sim::state::UnitOperation::Fortify),
+        );
         spawn(w, C, UnitKind::Warrior, 15);
         guard
     });

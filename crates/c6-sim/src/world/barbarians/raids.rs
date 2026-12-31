@@ -256,10 +256,23 @@ pub(crate) fn muster(
         let marching = |uid| {
             s.units().get(uid).is_some_and(|u| {
                 matches!(
-                    u.standing_order,
-                    crate::state::StandingOrder::MoveTo { .. }
-                        | crate::state::StandingOrder::HeldMoveTo { .. }
-                        | crate::state::StandingOrder::QueuedMoveTo { .. }
+                    u.orders,
+                    crate::state::UnitOrders {
+                        operation: Some(crate::state::Operation::Active(
+                            crate::state::UnitOperation::MoveTo { .. }
+                        )),
+                        ..
+                    } | crate::state::UnitOrders {
+                        operation: Some(crate::state::Operation::Held(
+                            crate::state::UnitOperation::MoveTo { .. }
+                        )),
+                        ..
+                    } | crate::state::UnitOrders {
+                        operation: Some(crate::state::Operation::Pending(
+                            crate::state::UnitOperation::MoveTo { .. }
+                        )),
+                        ..
+                    }
                 )
             })
         };

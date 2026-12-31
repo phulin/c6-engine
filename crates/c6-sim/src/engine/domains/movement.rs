@@ -2,7 +2,7 @@ use crate::engine::CommandError;
 use crate::engine::dispatch::Dispatch;
 use crate::movement;
 use crate::movement::search::MovementPolicy;
-use crate::state::StandingOrder;
+use crate::state::UnitOrders;
 use c6_core::{PlayerId, PlotId, UnitId};
 use serde::{Deserialize, Serialize};
 
@@ -189,8 +189,10 @@ impl Dispatch<'_> {
                     // even when placement removes its defense bonus.
                     let u = w.state().units().get(unit).unwrap();
                     let plot = u.plot;
-                    if u.standing_order == StandingOrder::Fortify && !u.has_pending_operation() {
-                        w.set_unit_standing_order(unit, StandingOrder::Sentry);
+                    if u.orders == UnitOrders::active(crate::state::UnitOperation::Fortify)
+                        && !u.has_pending_operation()
+                    {
+                        w.set_unit_orders(unit, UnitOrders::SENTRY);
                     }
                     w.move_formation(unit, plot);
                     movement::placement::finish_placement(w, unit);
@@ -227,14 +229,14 @@ impl Dispatch<'_> {
                     return Err("invalid unit operation target".into());
                 }
                 let order = if !s.units().get(unit).unwrap().movement.is_zero() {
-                    StandingOrder::None
+                    UnitOrders::IDLE
                 } else if waiting {
-                    StandingOrder::HeldWaitFor { target: target }
+                    UnitOrders::held(crate::state::UnitOperation::WaitFor { target: target })
                 } else {
-                    StandingOrder::HeldMoveToUnit { target: target }
+                    UnitOrders::held(crate::state::UnitOperation::MoveToUnit { target: target })
                 };
                 if let Some(w) = &mut self.world() {
-                    w.set_unit_standing_order(unit, order);
+                    w.set_unit_orders(unit, order);
                 }
                 return Ok(());
             }
@@ -301,18 +303,18 @@ impl Dispatch<'_> {
                         unit,
                         projection.is_some_and(MovementPolicy::avoids_capture),
                     );
-                    world.set_unit_standing_order(
+                    world.set_unit_orders(
                         unit,
                         if world.unit(unit).movement.is_zero() {
-                            StandingOrder::HeldMoveTo {
+                            UnitOrders::held(crate::state::UnitOperation::MoveTo {
                                 destination,
                                 allow_attack,
-                            }
+                            })
                         } else {
-                            StandingOrder::MoveTo {
+                            UnitOrders::active(crate::state::UnitOperation::MoveTo {
                                 destination,
                                 allow_attack,
-                            }
+                            })
                         },
                     );
                     world.set_waypoints(unit, steps);
@@ -344,11 +346,11 @@ impl Dispatch<'_> {
                 }
                 if let Some(mut world) = self.world() {
                     let order = if world.state().units().get(unit).unwrap().movement.is_zero() {
-                        StandingOrder::HeldExplore
+                        UnitOrders::held(crate::state::UnitOperation::Explore)
                     } else {
-                        StandingOrder::AutomateExploration
+                        UnitOrders::active(crate::state::UnitOperation::Explore)
                     };
-                    world.set_unit_standing_order(unit, order);
+                    world.set_unit_orders(unit, order);
                     world.advance_exploration(actor, unit);
                 }
                 return Ok(());
@@ -376,7 +378,7 @@ impl Dispatch<'_> {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
-                    w.set_unit_standing_order(unit, StandingOrder::Skip);
+                    w.set_unit_orders(unit, UnitOrders::SKIP);
                     // Waiting preserves whether this unit already acted.
                 }
                 return Ok(());
@@ -386,7 +388,7 @@ impl Dispatch<'_> {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
-                    w.set_unit_standing_order(unit, StandingOrder::Sleep);
+                    w.set_unit_orders(unit, UnitOrders::SLEEP);
                 }
                 return Ok(());
             }
@@ -445,7 +447,7 @@ impl Dispatch<'_> {
                     movement::orders::clear(&mut world, id, true);
                 }
             } else {
-                world.set_unit_standing_order(step.unit, StandingOrder::None);
+                world.set_unit_orders(step.unit, UnitOrders::IDLE);
             }
             movement::resolve_step(&mut world, step, !flight);
             if ordinary {

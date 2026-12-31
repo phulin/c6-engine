@@ -98,11 +98,21 @@ impl crate::WorldMut<'_> {
     /// needs another activation. TeleportTo places in Start, even in HOLD.
     pub(super) fn advance_teleports(&mut self, id: UnitId) {
         use crate::movement::{allowance, placement};
-        use crate::state::StandingOrder;
+        use crate::state::UnitOrders;
         while let Some(u) = self.state().units().get(id).copied() {
             if !matches!(
-                u.standing_order,
-                StandingOrder::Teleport | StandingOrder::HeldTeleport
+                u.orders,
+                UnitOrders {
+                    operation: Some(crate::state::Operation::Active(
+                        crate::state::UnitOperation::Teleport
+                    )),
+                    ..
+                } | UnitOrders {
+                    operation: Some(crate::state::Operation::Held(
+                        crate::state::UnitOperation::Teleport
+                    )),
+                    ..
+                }
             ) || crate::economy::trade::is_active_trader(self.state(), id)
             {
                 break;
@@ -126,7 +136,7 @@ impl crate::WorldMut<'_> {
                 crate::combat::air::carrier_moved(&mut w, id, to);
             }
             if u.movement.is_zero() {
-                w.set_unit_standing_order(id, StandingOrder::HeldTeleport);
+                w.set_unit_orders(id, UnitOrders::held(crate::state::UnitOperation::Teleport));
                 break;
             }
             w.complete_operation(id);
@@ -208,8 +218,11 @@ mod tests {
         sim.world_mut().move_unit(id, ENTRY);
         let ship = sim.state.units().get(id).unwrap();
         assert_eq!(
-            (ship.plot, ship.standing_order),
-            (ENTRY, crate::state::StandingOrder::Teleport)
+            (ship.plot, ship.orders),
+            (
+                ENTRY,
+                crate::state::UnitOrders::active(crate::state::UnitOperation::Teleport)
+            )
         );
         assert_eq!(sim.state.rng().gameplay.call_count(), calls + 1);
         sim.world_mut().advance_teleports(id);
@@ -255,24 +268,35 @@ mod tests {
 
     #[test]
     fn completion_promotes_ordinary_orders_in_between_teleports() {
-        use crate::state::StandingOrder;
+        use crate::state::UnitOrders;
         let mut sim = fixture();
         let id = spawn(&mut sim, ENTRY);
         let mut w = sim.world_mut();
-        let route = StandingOrder::MoveTo {
+        let route = UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination: EXIT,
             allow_attack: false,
-        };
+        });
         w.append_operation(id, route, true, vec![]);
         w.append_teleport(id, ENTRY);
-        w.append_operation(id, StandingOrder::Alert, false, vec![]);
+        w.append_operation(
+            id,
+            UnitOrders::active(crate::state::UnitOperation::Alert),
+            false,
+            vec![],
+        );
         w.complete_operation(id);
-        assert_eq!(w.unit(id).standing_order, route);
+        assert_eq!(w.unit(id).orders, route);
         assert!(w.unit(id).avoid_capture);
         w.complete_operation(id);
-        assert_eq!(w.unit(id).standing_order, StandingOrder::Teleport);
+        assert_eq!(
+            w.unit(id).orders,
+            UnitOrders::active(crate::state::UnitOperation::Teleport)
+        );
         w.complete_operation(id);
-        assert_eq!(w.unit(id).standing_order, StandingOrder::Alert);
+        assert_eq!(
+            w.unit(id).orders,
+            UnitOrders::active(crate::state::UnitOperation::Alert)
+        );
         assert!(!w.unit(id).avoid_capture);
     }
 
@@ -353,8 +377,13 @@ mod tests {
         assert!(sim.state.diplomacy().has_met(A, B));
         assert_eq!(sim.state.units().get(ship).unwrap().plot, ENTRY);
         assert!(matches!(
-            sim.state.units().get(ship).unwrap().standing_order,
-            crate::state::StandingOrder::MoveTo { .. }
+            sim.state.units().get(ship).unwrap().orders,
+            crate::state::UnitOrders {
+                operation: Some(crate::state::Operation::Active(
+                    crate::state::UnitOperation::MoveTo { .. }
+                )),
+                ..
+            }
         ));
         assert!(
             !sim.state
@@ -386,7 +415,7 @@ mod tests {
         assert!(player.visible.contains(EXIT.index()));
         let u = sim.state.units().get(ship).unwrap();
         assert_eq!(u.plot, EXIT);
-        assert_eq!(u.standing_order, crate::state::StandingOrder::None);
+        assert_eq!(u.orders, crate::state::UnitOrders::IDLE);
         assert!(sim.world_mut().take_waypoints(ship).is_empty());
     }
 }

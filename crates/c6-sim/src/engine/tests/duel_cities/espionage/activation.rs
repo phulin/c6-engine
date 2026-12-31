@@ -513,7 +513,7 @@ fn live_unit_cursor_skips_earlier_replacements_and_visits_later_transfers() {
 #[test]
 fn hold_expires_at_round_end_even_without_healing_except_for_fortified_ai() {
     use crate::MovementOrder;
-    use crate::state::StandingOrder;
+    use crate::state::UnitOrders;
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -537,16 +537,16 @@ fn hold_expires_at_round_end_even_without_healing_except_for_fortified_ai() {
     let sim = activate(sim.snapshot(), CHINA);
     assert_eq!(sim.state().units().get(ready).unwrap().hp, 60);
     assert_eq!(
-        sim.state().units().get(ready).unwrap().standing_order,
-        StandingOrder::Skip
+        sim.state().units().get(ready).unwrap().orders,
+        UnitOrders::SKIP
     );
     let sim = activate(sim.snapshot(), ROME);
     let unit = |id| sim.state().units().get(id).unwrap();
     assert_eq!(unit(spent).hp, 60);
     assert!(unit(ready).hp > 60 && unit(sentry).hp > 60);
-    assert_eq!(unit(ready).standing_order, StandingOrder::None);
-    assert_eq!(unit(spent).standing_order, StandingOrder::None);
-    assert_eq!(unit(sentry).standing_order, StandingOrder::Skip);
+    assert_eq!(unit(ready).orders, UnitOrders::IDLE);
+    assert_eq!(unit(spent).orders, UnitOrders::IDLE);
+    assert_eq!(unit(sentry).orders, UnitOrders::SKIP);
 }
 mod deaths;
 
@@ -554,7 +554,7 @@ mod deaths;
 fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_submerged_post() {
     use crate::climate::coast;
     use crate::state::{
-        StandingOrder,
+        UnitOrders,
         disasters::{Occurrence, Storm},
     };
     use c6_core::PlotId;
@@ -584,7 +584,10 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     w.set_spy_damage(ROME, 0, 40);
     let sentry = spawn_unit(&mut w, ROME, UnitKind::Warrior, plot, None);
     w.set_unit_fortified_turns(sentry, 2);
-    w.set_unit_standing_order(sentry, StandingOrder::Fortify);
+    w.set_unit_orders(
+        sentry,
+        UnitOrders::active(crate::state::UnitOperation::Fortify),
+    );
     let mut event = Occurrence::new(w.state().turn(), Source::Hurricane, Severity::Extreme, plot);
     event.end_turn += 3;
     {
@@ -610,8 +613,8 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     let soldier = state.units().get(sentry).unwrap();
     assert!((41..=60).contains(&soldier.hp));
     assert_eq!(
-        (soldier.standing_order, soldier.fortified_turns),
-        (StandingOrder::None, 2)
+        (soldier.orders, soldier.fortified_turns),
+        (UnitOrders::IDLE, 2)
     );
     let spy = agent(state, ROME, 0);
     assert_eq!(spy.damage, 25);

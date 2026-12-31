@@ -151,7 +151,7 @@ fn rejected_command_mutates_zero_state_and_fog_redacts_unseen_enemies() {
 fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     use c6_core::{MovementPoints, UnitId};
     use c6_rules::{GovernorKind, Terrain, stock_rules};
-    use c6_sim::state::{Board, GameState, PlayerKind, StandingOrder, Unit};
+    use c6_sim::state::{Board, GameState, PlayerKind, Unit, UnitOrders};
 
     let rules = stock_rules();
     let mut state = GameState::new(
@@ -203,7 +203,7 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
             fortified_turns: 0,
             embarked: false,
             fuel_penalty: 0,
-            standing_order: StandingOrder::None,
+            orders: UnitOrders::IDLE,
             avoid_capture: false,
             acted_this_turn: false,
             eligible_to_heal: true,
@@ -316,7 +316,7 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
 fn phase3_trade_routes_religion_and_religious_victory() {
     use c6_core::{MovementPoints, UnitId};
     use c6_rules::{Terrain, stock_rules};
-    use c6_sim::state::{Board, District, GameState, PlayerKind, StandingOrder, Unit, VictoryKind};
+    use c6_sim::state::{Board, District, GameState, PlayerKind, Unit, UnitOrders, VictoryKind};
 
     let rules = stock_rules();
     let mut state = GameState::new(
@@ -364,7 +364,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
             fortified_turns: 0,
             embarked: false,
             fuel_penalty: 0,
-            standing_order: StandingOrder::None,
+            orders: UnitOrders::IDLE,
             avoid_capture: false,
             acted_this_turn: false,
             eligible_to_heal: true,

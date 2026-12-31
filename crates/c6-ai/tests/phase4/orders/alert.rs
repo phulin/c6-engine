@@ -11,8 +11,11 @@ fn alert_defends_after_moving_then_reaches_sentry_on_a_later_update() {
         let v = view(&game);
         let u = v.own_unit(unit).unwrap();
         assert_eq!(
-            (u.fortified_turns, u.standing_order),
-            (expected, StandingOrder::Alert)
+            (u.fortified_turns, u.orders),
+            (
+                expected,
+                UnitOrders::active(c6_sim::state::UnitOperation::Alert)
+            )
         );
         assert!(
             v.can_cancel(unit)
@@ -135,20 +138,25 @@ fn naval_alert_has_no_defense_and_rejects_embarked_and_civilian_units() {
 
 #[test]
 fn ranged_hit_interrupts_operations_and_sentry_but_preserves_other_activities() {
-    use StandingOrder as S;
     for (prior, expected) in [
-        (S::Alert, S::None),
-        (S::AlertSentry, S::None),
-        (S::Fortify, S::None),
         (
-            S::MoveTo {
+            UnitOrders::active(c6_sim::state::UnitOperation::Alert),
+            UnitOrders::IDLE,
+        ),
+        (UnitOrders::ALERT_SENTRY, UnitOrders::IDLE),
+        (
+            UnitOrders::active(c6_sim::state::UnitOperation::Fortify),
+            UnitOrders::IDLE,
+        ),
+        (
+            UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                 destination: plot(3),
                 allow_attack: false,
-            },
-            S::None,
+            }),
+            UnitOrders::IDLE,
         ),
-        (S::Skip, S::Skip),
-        (S::Sleep, S::Sleep),
+        (UnitOrders::SKIP, UnitOrders::SKIP),
+        (UnitOrders::SLEEP, UnitOrders::SLEEP),
     ] {
         let (mut game, (unit, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
             w.set_war(A, B, true);
@@ -157,7 +165,7 @@ fn ranged_hit_interrupts_operations_and_sentry_but_preserves_other_activities() 
             spawn(w, B, UnitKind::Settler, 20);
             let id = spawn(w, A, UnitKind::Warrior, 5);
             w.set_unit_fortified_turns(id, 2);
-            w.set_unit_standing_order(id, prior);
+            w.set_unit_orders(id, prior);
             (id, spawn(w, B, UnitKind::Archer, 7))
         });
         game.execute(
@@ -171,10 +179,6 @@ fn ranged_hit_interrupts_operations_and_sentry_but_preserves_other_activities() 
         .unwrap();
         let u = view(&game).own_unit(unit).unwrap();
         assert!(u.hp < 100);
-        assert_eq!(
-            (u.standing_order, u.fortified_turns),
-            (expected, 2),
-            "{prior:?}"
-        );
+        assert_eq!((u.orders, u.fortified_turns), (expected, 2), "{prior:?}");
     }
 }

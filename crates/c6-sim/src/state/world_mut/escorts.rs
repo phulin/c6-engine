@@ -151,7 +151,7 @@ impl WorldMut<'_> {
                 self.set_unit_escort(id, Some(key));
                 self.set_unit_moved_into_zoc(id, locked);
                 if id == first || id == second {
-                    self.set_unit_standing_order(id, crate::state::StandingOrder::None);
+                    self.set_unit_orders(id, crate::state::UnitOrders::IDLE);
                 }
             };
         }

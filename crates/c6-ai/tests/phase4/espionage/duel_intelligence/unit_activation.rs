@@ -227,7 +227,7 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
         for (id, defense) in [early, late].into_iter().zip(defenses) {
             let u = sim.state().units().get(id).unwrap();
             assert!(u.can_promote());
-            assert_eq!(u.standing_order, StandingOrder::None);
+            assert_eq!(u.orders, UnitOrders::IDLE);
             assert_eq!(u.fortified_turns, defense, "{actor:?} {id:?} held={held}");
             assert_eq!(u.attacks_remaining, 1);
             assert_eq!(u.movement, MovementPoints::from_whole(2));

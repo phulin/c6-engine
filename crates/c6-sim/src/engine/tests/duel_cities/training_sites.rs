@@ -663,7 +663,7 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
 
 #[test]
 fn dispersal_preserves_sentry_without_restarting_completed_fortification() {
-    use crate::state::StandingOrder;
+    use crate::state::UnitOrders;
 
     for turns in [1, 2] {
         let mut s = duel();
@@ -673,7 +673,10 @@ fn dispersal_preserves_sentry_without_restarting_completed_fortification() {
         w.set_active_player(ROME);
         w.set_human_difficulty(ROME, None);
         let first = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
-        w.set_unit_standing_order(first, StandingOrder::Fortify);
+        w.set_unit_orders(
+            first,
+            UnitOrders::active(crate::state::UnitOperation::Fortify),
+        );
         w.set_unit_fortified_turns(first, turns);
         spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
         let mut sim = checkpoint(s);

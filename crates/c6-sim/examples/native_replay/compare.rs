@@ -8,7 +8,7 @@ use super::{
 use c6_core::{MovementPoints as Mp, PlayerId, UnitId};
 use c6_sim::{
     SimRuntime, Simulator, WorldMut,
-    state::{StandingOrder, Unit},
+    state::{Unit, UnitOrders},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -462,7 +462,7 @@ pub fn interval(
                 report.count("commands").unknown += 1;
                 continue;
             };
-            world.set_unit_standing_order(id, StandingOrder::None);
+            world.set_unit_orders(id, UnitOrders::IDLE);
             world.set_unit_movement_start(id, Mp::from_whole(c.before.max_moves));
             world.set_unit_has_moved(id, c.before.unit.moves < c.before.max_moves * 256);
             world.set_unit_acted(id, false);

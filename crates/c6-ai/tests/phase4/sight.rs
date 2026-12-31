@@ -159,7 +159,7 @@ fn camouflage_is_revealed_on_approach_and_stops_a_persistent_order() {
     .unwrap();
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!(u.plot, plot(5));
-    assert_eq!(u.standing_order, StandingOrder::None);
+    assert_eq!(u.orders, UnitOrders::IDLE);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.iter_visible_foreign_units().any(|u| u.id == enemy));
     assert!(v.iter_legal_attacks(unit).any(|a| a.target_plot == plot(6)));

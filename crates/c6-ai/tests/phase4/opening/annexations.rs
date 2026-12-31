@@ -34,7 +34,7 @@ fn enforced_borders_move_a_peaceful_formation_but_leave_other_layers_and_bellige
                 let builder = spawn(w, B, UnitKind::Builder, 4);
                 w.link_escort(guard, builder);
                 for id in [guard, builder] {
-                    w.set_unit_standing_order(id, StandingOrder::Sleep);
+                    w.set_unit_orders(id, UnitOrders::SLEEP);
                 }
                 (city, guard, builder, spawn(w, B, UnitKind::Missionary, 4))
             });
@@ -45,18 +45,15 @@ fn enforced_borders_move_a_peaceful_formation_but_leave_other_layers_and_bellige
         assert_eq!(u.plot == plot(4), war);
         assert_eq!(u.movement, mp);
         assert_eq!(
-            u.standing_order,
+            u.orders,
             if war {
-                StandingOrder::Sleep
+                UnitOrders::SLEEP
             } else {
-                StandingOrder::None
+                UnitOrders::IDLE
             }
         );
         assert_eq!(s.units().get(builder).unwrap().plot, u.plot);
-        assert_eq!(
-            s.units().get(builder).unwrap().standing_order,
-            StandingOrder::Sleep
-        );
+        assert_eq!(s.units().get(builder).unwrap().orders, UnitOrders::SLEEP);
         assert_eq!(
             s.escort_group(guard).members().collect::<Vec<_>>(),
             [guard, builder]
@@ -76,13 +73,13 @@ fn isolated_ship_survives_failed_expulsion_without_losing_orders() {
         let city = frontier(w);
         w.set_terrain(plot(4), Terrain::Coast, false);
         let ship = spawn(w, B, UnitKind::Galley, 4);
-        w.set_unit_standing_order(ship, StandingOrder::Sleep);
+        w.set_unit_orders(ship, UnitOrders::SLEEP);
         (city, ship)
     });
     buy(&mut sim, city);
     let ship = sim.state().units().get(ship).unwrap();
     assert_eq!(ship.plot, plot(4));
-    assert_eq!(ship.standing_order, StandingOrder::Sleep);
+    assert_eq!(ship.orders, UnitOrders::SLEEP);
 }
 
 #[test]

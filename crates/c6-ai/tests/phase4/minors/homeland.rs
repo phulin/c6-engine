@@ -56,7 +56,7 @@ fn opening_roster_holds_before_research_then_garrison_swap_survives_next_turn_ch
     w.set_war(A, C, true);
     spawn(&mut w, A, UnitKind::Catapult, 8);
     for unit in [guard, archer] {
-        w.set_unit_standing_order(unit, StandingOrder::None);
+        w.set_unit_orders(unit, UnitOrders::IDLE);
     }
     let mut sim = Simulator::from_snapshot(next);
     let mut restored = NpcDriver::from_state(
@@ -730,7 +730,7 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
         w.set_resource(plot(11), c6_core::ResourceKind::Silk);
         w.grant_tech(C, TechKind::Irrigation);
         let guard = spawn(w, C, UnitKind::Warrior, 10);
-        w.set_unit_standing_order(guard, StandingOrder::Skip);
+        w.set_unit_orders(guard, UnitOrders::SKIP);
         let builder = spawn(w, C, UnitKind::Builder, 11);
         let scout = spawn(w, C, UnitKind::Scout, 9);
         w.set_unit_xp(scout, 15);
@@ -762,7 +762,7 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = next.world_mut(&mut context);
     w.set_turn(sim.state().turn() + 1);
-    w.set_unit_standing_order(builder, StandingOrder::None);
+    w.set_unit_orders(builder, UnitOrders::IDLE);
     let mut sim = Simulator::from_snapshot(next);
     for _ in 0..128 {
         let decision = ai.decide_from_view(&PlayerView::from_simulator(&sim, C).unwrap());

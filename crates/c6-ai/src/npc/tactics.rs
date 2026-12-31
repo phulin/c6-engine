@@ -28,7 +28,7 @@ use super::{Contracts, MinorSeat, TacticalOrder, TacticalOrder::*, orders::Missi
 
 use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Domain};
-use c6_sim::state::{StandingOrder, Unit};
+use c6_sim::state::{Unit, UnitOrders};
 use c6_sim::{
     Command,
     combat::CombatTarget,
@@ -261,7 +261,10 @@ impl Targets {
 /// Waiting never spends moves. Do not reissue the operation on an
 /// already resting unit, even after the dispatch cursor is restored.
 fn rest(v: &PlayerView<'_>, u: &Unit) -> Option<MovementOrder> {
-    if u.is_waiting() || u.is_on_alert() || u.standing_order == StandingOrder::Fortify {
+    if u.is_waiting()
+        || u.is_on_alert()
+        || u.orders == UnitOrders::active(c6_sim::state::UnitOperation::Fortify)
+    {
         return None;
     }
     let unit = u.id;
@@ -286,7 +289,7 @@ impl MinorSeat {
             if !u.movement.is_zero()
                 && !u.has_moved
                 && self.activation.available(unit)
-                && u.standing_order != StandingOrder::Fortify
+                && u.orders != UnitOrders::active(c6_sim::state::UnitOperation::Fortify)
                 && !matches!(
                     TacticalOrder::for_unit(v, &self.operations, unit),
                     Some(

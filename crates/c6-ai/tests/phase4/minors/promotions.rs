@@ -192,12 +192,12 @@ fn upgrade_in_strength_uses_the_acting_formation_and_observed_enemy_class() {
 #[test]
 fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
     for order in [
-        StandingOrder::MoveTo {
+        UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
             destination: plot(14),
             allow_attack: false,
-        },
-        StandingOrder::Fortify,
-        StandingOrder::Alert,
+        }),
+        UnitOrders::active(c6_sim::state::UnitOperation::Fortify),
+        UnitOrders::active(c6_sim::state::UnitOperation::Alert),
     ] {
         let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
             found(w, A, 2);
@@ -206,7 +206,7 @@ fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
             w.set_active_player(C);
             let unit = spawn(w, C, UnitKind::Warrior, 10);
             ready(w, unit, &[]);
-            w.set_unit_standing_order(unit, order);
+            w.set_unit_orders(unit, order);
             unit
         });
         let mut ai = NpcDriver::new();
@@ -251,12 +251,12 @@ fn homeland_promotions_do_not_issue_a_tactical_cancel() {
         w.set_active_player(C);
         let id = spawn(w, C, UnitKind::Scout, 10);
         ready(w, id, &[]);
-        w.set_unit_standing_order(
+        w.set_unit_orders(
             id,
-            StandingOrder::MoveTo {
+            UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                 destination: plot(15),
                 allow_attack: false,
-            },
+            }),
         );
         id
     });

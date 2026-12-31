@@ -31,8 +31,12 @@ fn rest_repair_spends_movement_without_acting_or_fortifying_and_wakes_at_turn_st
     for hp in [70, 80, 90] {
         let u = view(&saved).own_unit(unit).unwrap();
         assert_eq!(
-            (u.hp, u.fortified_turns, u.standing_order),
-            (hp, 0, StandingOrder::RestRepair)
+            (u.hp, u.fortified_turns, u.orders),
+            (
+                hp,
+                0,
+                UnitOrders::active(c6_sim::state::UnitOperation::RestRepair)
+            )
         );
         assert!(u.movement.is_zero() && !u.acted_this_turn && !u.has_moved);
         assert!(
@@ -42,8 +46,8 @@ fn rest_repair_spends_movement_without_acting_or_fortifying_and_wakes_at_turn_st
         saved.execute(A, Command::EndTurn).unwrap();
         // Unit::SetDamage clears Heal only. RestRepair checks at activation.
         assert_eq!(
-            view(&saved).own_unit(unit).unwrap().standing_order,
-            StandingOrder::RestRepair
+            view(&saved).own_unit(unit).unwrap().orders,
+            UnitOrders::active(c6_sim::state::UnitOperation::RestRepair)
         );
         saved.execute(B, Command::EndTurn).unwrap();
     }
@@ -91,7 +95,13 @@ fn held_repair_does_not_undo_an_action_and_only_spends_its_own_moves() {
     );
     next(&mut sim);
     let u = view(&sim).own_unit(unit).unwrap();
-    assert_eq!((u.hp, u.standing_order), (70, StandingOrder::RestRepair));
+    assert_eq!(
+        (u.hp, u.orders),
+        (
+            70,
+            UnitOrders::active(c6_sim::state::UnitOperation::RestRepair)
+        )
+    );
     assert!(u.movement.is_zero());
     assert!(!view(&sim).own_unit(guard).unwrap().movement.is_zero());
     assert!(!c6_sim::movement::orders::ready_to_move(

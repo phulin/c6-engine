@@ -70,7 +70,7 @@ fn support_uses_nearest_distant_partner_and_leaves_the_real_move_queued() {
     );
     sim.execute(C, command).unwrap();
     assert!(
-        matches!(sim.state().units().get(ram).unwrap().standing_order,StandingOrder::MoveTo{destination,..} if destination == plot(9))
+        matches!(sim.state().units().get(ram).unwrap().orders,UnitOrders { operation:Some(c6_sim::state::Operation::Active(c6_sim::state::UnitOperation::MoveTo{destination,..})), .. } if destination == plot(9))
     );
 }
 

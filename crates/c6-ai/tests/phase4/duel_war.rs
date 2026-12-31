@@ -142,7 +142,7 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let visitor = spawn(&mut w, A, UnitKind::Warrior, 7);
-    w.set_unit_standing_order(visitor, StandingOrder::Sleep);
+    w.set_unit_orders(visitor, UnitOrders::SLEEP);
     w.set_active_player(B);
     w.set_turn(3);
     let mut sim = Simulator::from_snapshot(state);
@@ -161,7 +161,7 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
     assert_eq!(d.get(A, C).war_changed_turn, 3);
     let unit = sim.state().units().get(visitor).unwrap();
     assert_ne!(sim.state().board().owner(unit.plot), Some(C));
-    assert_eq!(unit.standing_order, StandingOrder::None);
+    assert_eq!(unit.orders, UnitOrders::IDLE);
     let mut sim = reload(&sim, A, 13);
     assert!(!view(&sim, A).can_send_envoy(C));
     assert!(!c6_sim::diplomacy::can_make_peace(sim.state(), A, C).is_ok());

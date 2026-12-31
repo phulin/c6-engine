@@ -627,7 +627,7 @@ fn drought_expiry_restores_farm_repairs_but_a_flood_only_allows_route_repair() {
 
 #[test]
 fn submerged_canal_moves_the_ship_before_changing_terrain_but_leaves_a_valid_land_unit() {
-    use crate::state::StandingOrder;
+    use crate::state::UnitOrders;
     let r = stock_rules();
     let mut state = duel();
     let city = capital(&state, ROME);
@@ -645,7 +645,7 @@ fn submerged_canal_moves_the_ship_before_changing_terrain_but_leaves_a_valid_lan
     let ship = spawn_unit(&mut w, ROME, UnitKind::Galley, plot, None);
     let warrior = spawn_unit(&mut w, ROME, UnitKind::Warrior, plot, None);
     for id in [ship, warrior] {
-        w.set_unit_standing_order(id, StandingOrder::Sleep);
+        w.set_unit_orders(id, UnitOrders::SLEEP);
     }
     let moves = w.state().units().get(ship).unwrap().movement;
     let zone = w.state().board().lowland(plot).unwrap();
@@ -661,15 +661,9 @@ fn submerged_canal_moves_the_ship_before_changing_terrain_but_leaves_a_valid_lan
     let ship = s.units().get(ship).unwrap();
     assert_ne!(ship.plot, plot);
     assert!(s.board().is_navigable_water(ship.plot) || s.city_at_plot(ship.plot).is_some());
-    assert_eq!(
-        (ship.movement, ship.standing_order),
-        (moves, StandingOrder::Sleep)
-    );
+    assert_eq!((ship.movement, ship.orders), (moves, UnitOrders::SLEEP));
     let warrior = s.units().get(warrior).unwrap();
-    assert_eq!(
-        (warrior.plot, warrior.standing_order),
-        (plot, StandingOrder::Sleep)
-    );
+    assert_eq!((warrior.plot, warrior.orders), (plot, UnitOrders::SLEEP));
     assert!(s.board().is_submerged(plot));
 }
 mod boundary;

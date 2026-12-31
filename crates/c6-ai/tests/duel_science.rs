@@ -806,7 +806,7 @@ fn units(
                 }));
             }
             if v.owned_units().next().is_some_and(|(id, _)| id == unit)
-                && u.standing_order == c6_sim::state::StandingOrder::None
+                && u.orders == c6_sim::state::UnitOrders::IDLE
             {
                 let cmd = Command::Movement(MovementOrder::AutomateExplore { unit });
                 if valid(&cmd) {

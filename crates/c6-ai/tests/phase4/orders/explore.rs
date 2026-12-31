@@ -65,7 +65,7 @@ fn human_exploration_runs_resumes_and_cancels_without_exposing_a_queued_goal() {
     assert!(
         u.movement.is_zero()
             && u.has_moved
-            && u.standing_order == StandingOrder::AutomateExploration
+            && u.orders == UnitOrders::active(c6_sim::state::UnitOperation::Explore)
     );
     assert!(view(&sim).player().discovered.count_ones() > known);
     assert!(
@@ -151,7 +151,10 @@ fn queued_exploration_stops_on_promotion_or_danger_before_spending_movement() {
                 spawn(w, B, UnitKind::Warrior, 11);
             }
             let id = spawn(w, A, UnitKind::Scout, 10);
-            w.set_unit_standing_order(id, StandingOrder::AutomateExploration);
+            w.set_unit_orders(
+                id,
+                UnitOrders::active(c6_sim::state::UnitOperation::Explore),
+            );
             w.set_unit_movement(id, MovementPoints::ZERO);
             if !hostile {
                 w.set_unit_xp(id, w.unit(id).xp_for_next_level());

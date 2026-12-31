@@ -28,7 +28,9 @@ mod instances;
 pub mod intelligence;
 mod orders;
 pub use instances::{UnitInstance, UnitTurnEnd};
-pub use orders::{ConstructionRequest, PreviousProduction, QueuePlacement};
+pub use orders::{
+    Activity, ConstructionRequest, Operation, PreviousProduction, QueuePlacement, UnitOperation,
+};
 pub mod quests;
 mod religion;
 pub mod research;
@@ -49,7 +51,7 @@ pub use diplomacy::{DiplomacyMatrix, Relation};
 pub use entities::{
     AgeProgress, Anarchy, Arsenal, BarbarianCamp, CitizenFocus, City, District, FocusDirective,
     FocusYield, NalandaReward, Phase, Player, PlayerKind, ProductionItem, ProductionOrder,
-    Religion, SpaceProgress, StandingOrder, TradeRoute, Unit, Victory, VictoryKind,
+    Religion, SpaceProgress, TradeRoute, Unit, UnitOrders, Victory, VictoryKind,
 };
 pub use game::{GameSettings, GameState, MomentKey, PendingCapture};
 pub use world_mut::{TeamSetupError, WorldMut};

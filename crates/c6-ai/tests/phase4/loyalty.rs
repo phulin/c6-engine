@@ -509,7 +509,7 @@ fn a_loyalty_transfer_only_ejects_the_visitors_the_new_owner_would_block() {
                     w.grant_civic(C, CivicKind::EarlyEmpire);
                 }
                 let guard = spawn(w, D, UnitKind::Warrior, 11);
-                w.set_unit_standing_order(guard, StandingOrder::Sleep);
+                w.set_unit_orders(guard, UnitOrders::SLEEP);
                 (city, guard)
             },
         );
@@ -519,11 +519,11 @@ fn a_loyalty_transfer_only_ejects_the_visitors_the_new_owner_would_block() {
         let u = s.units().get(guard).unwrap();
         assert_eq!(u.plot != plot(11), enforce);
         assert_eq!(
-            u.standing_order,
+            u.orders,
             if enforce {
-                StandingOrder::None
+                UnitOrders::IDLE
             } else {
-                StandingOrder::Sleep
+                UnitOrders::SLEEP
             }
         );
     }

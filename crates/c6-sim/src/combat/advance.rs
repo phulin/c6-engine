@@ -92,7 +92,7 @@ pub(super) fn civilian(
     let attacker = order.attacker;
     let owner = w.state().units().get(attacker).unwrap().owner;
     w.set_unit_fortified_turns(attacker, 0);
-    w.set_unit_standing_order(attacker, crate::state::StandingOrder::None);
+    w.set_unit_orders(attacker, crate::state::UnitOrders::IDLE);
     let captive = movement::capture::try_capture(w, attacker, id, None);
     let killed = matches!(captive, movement::capture::Resolution::Failed);
     if killed {

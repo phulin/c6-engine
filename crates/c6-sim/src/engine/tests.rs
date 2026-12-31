@@ -1,7 +1,7 @@
 //! End-to-end simulator tests.
 
 use super::{Command, CommandError, Simulator};
-use crate::state::{GameState, PlayerKind, ProductionItem, StandingOrder, Unit};
+use crate::state::{GameState, PlayerKind, ProductionItem, Unit, UnitOrders};
 use crate::world::{MapProfile, MatchConfig};
 use crate::{CityOrder, CombatOrder, ProgressionOrder, UnitOrder};
 use crate::{combat, visibility};
@@ -146,7 +146,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
             fortified_turns: 0,
             embarked: false,
             fuel_penalty: 0,
-            standing_order: StandingOrder::None,
+            orders: UnitOrders::IDLE,
             avoid_capture: false,
             acted_this_turn: false,
             eligible_to_heal: true,

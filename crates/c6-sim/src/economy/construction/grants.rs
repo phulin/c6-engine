@@ -171,7 +171,7 @@ pub(crate) fn grant_at_origin(
         fortified_turns: 0,
         embarked: false,
         fuel_penalty: 0,
-        standing_order: StandingOrder::None,
+        orders: UnitOrders::IDLE,
         avoid_capture: false,
         acted_this_turn: false,
         eligible_to_heal: false,

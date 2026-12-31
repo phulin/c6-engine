@@ -46,7 +46,7 @@ pub struct MapOptions {
     pub sea_level: SeaLevel,
 }
 
-use crate::state::{Board, GameState, PlayerKind, StandingOrder, Unit};
+use crate::state::{Board, GameState, PlayerKind, Unit, UnitOrders};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Feature, Terrain};
 
@@ -513,7 +513,7 @@ pub fn fresh_unit(
         fortified_turns: 0,
         embarked: false,
         fuel_penalty: 0,
-        standing_order: StandingOrder::None,
+        orders: UnitOrders::IDLE,
         avoid_capture: false,
         acted_this_turn: false,
         eligible_to_heal: false,

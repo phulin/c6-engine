@@ -31,8 +31,8 @@ fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
     sim.execute(A, fire(unit)).unwrap();
     assert_eq!(sim.state().units().get(target).unwrap().hp, 100);
     assert_eq!(
-        view(&sim).own_unit(unit).unwrap().standing_order,
-        StandingOrder::HeldRangeAttack { plot: plot(7) }
+        view(&sim).own_unit(unit).unwrap().orders,
+        UnitOrders::held(c6_sim::state::UnitOperation::RangeAttack { plot: plot(7) })
     );
     assert!(
         view(&sim).can_cancel(unit)

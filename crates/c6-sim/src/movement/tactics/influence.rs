@@ -134,9 +134,14 @@ impl SpatialQueries<'_> {
                 && !d.flags.explorer
                 && unit.hp < Unit::MAX_HP / 4
                 && matches!(
-                    unit.standing_order,
-                    crate::state::StandingOrder::MoveTo {
-                        allow_attack: false,
+                    unit.orders,
+                    crate::state::UnitOrders {
+                        operation: Some(crate::state::Operation::Active(
+                            crate::state::UnitOperation::MoveTo {
+                                allow_attack: false,
+                                ..
+                            }
+                        )),
                         ..
                     }
                 )

@@ -528,7 +528,13 @@ fn queued_repair_finishes_the_worker_activation_without_a_skip_order() {
     assert_eq!(cmd, Command::EndTurn);
     sim.execute(C, cmd).unwrap();
     let u = sim.state().units().get(unit).unwrap();
-    assert_eq!((u.hp, u.standing_order), (70, StandingOrder::RestRepair));
+    assert_eq!(
+        (u.hp, u.orders),
+        (
+            70,
+            UnitOrders::active(c6_sim::state::UnitOperation::RestRepair)
+        )
+    );
 }
 
 #[test]

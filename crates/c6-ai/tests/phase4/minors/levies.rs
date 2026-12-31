@@ -101,12 +101,12 @@ fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_aft
                 .index(),
         );
         w.set_unit_fortified_turns(old, 2);
-        w.set_unit_standing_order(
+        w.set_unit_orders(
             old,
-            StandingOrder::MoveTo {
+            UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                 destination: plot(9),
                 allow_attack: false,
-            },
+            }),
         );
         w.set_waypoints(
             old,
@@ -136,7 +136,7 @@ fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_aft
         let u = s.units().get(id).unwrap();
         assert_eq!((u.level, u.hp, u.promotions), (1, 48, saved));
         assert!(u.can_promote() && u.movement.is_zero() && u.acted_this_turn);
-        assert_eq!(u.standing_order, StandingOrder::None);
+        assert_eq!(u.orders, UnitOrders::IDLE);
         assert_eq!(u.fortified_turns, 0);
         assert!(u.escort.is_none());
         assert_eq!(s.unit_grants(id), Default::default());
@@ -358,8 +358,8 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
     )
     .unwrap();
     assert_eq!(
-        sim.state().units().get(upgraded).unwrap().standing_order,
-        StandingOrder::HeldFortify
+        sim.state().units().get(upgraded).unwrap().orders,
+        UnitOrders::held(c6_sim::state::UnitOperation::Fortify)
     );
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -379,7 +379,7 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
         (u.kind, u.hp, u.level, u.xp, u.promotions),
         (UnitKind::Swordsman, 72, 1, 24, veteran.promotions)
     );
-    assert_eq!(u.standing_order, StandingOrder::None);
+    assert_eq!(u.orders, UnitOrders::IDLE);
     assert!(u.movement.is_zero() && u.acted_this_turn && u.escort.is_none());
     assert_eq!(s.captured_from(returned), None);
     let first_price = r.unit(UnitKind::Warrior).cost;

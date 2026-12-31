@@ -13,127 +13,123 @@ pub enum QueuePlacement {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum StandingOrder {
+pub enum Activity {
     #[default]
-    None,
+    Awake,
     Skip,
     Sleep,
-    Fortify,
-    FortifyUntilHealed,
+    Sentry,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UnitOperation {
     MoveTo {
         destination: PlotId,
         allow_attack: bool,
     },
-    AutomateExploration,
-    /// An operation first issued with no movement starts in HOLD.
-    HeldMoveTo {
-        destination: PlotId,
-        allow_attack: bool,
-    },
-    HeldFortify,
-    HeldHeal,
+    Fortify,
+    Heal,
+    Explore,
     Alert,
-    HeldAlert,
-    /// Reaching full fortification and entering sentry are separate
-    /// updates for Alert. Both still leave the operation on the queue.
-    AlertSentry,
-    /// A replacement can inherit sentry activity without inheriting
-    /// either the operation or its predecessor's defense counter.
-    Sentry,
-    HeldExplore,
     RestRepair,
-    HeldRestRepair,
-    /// A ranged operation stores the plot, never a defender identity.
-    HeldRangeAttack {
+    RangeAttack {
         plot: PlotId,
     },
-    HeldAirAttack {
+    AirAttack {
         plot: PlotId,
-        /// AirAttack::Update restores the activity saved at insertion.
         resume_patrol: bool,
     },
-    HeldStrike {
+    Strike {
         device: c6_rules::Device,
         plot: PlotId,
     },
-    HeldMoveToUnit {
+    MoveToUnit {
         target: c6_core::UnitId,
     },
-    HeldWaitFor {
+    WaitFor {
         target: c6_core::UnitId,
     },
-    /// The destination is hidden until this operation executes.
     Teleport,
-    HeldTeleport,
-    /// The end of the turn woke the unit but it has not begun fortifying.
-    QueuedFortify,
-    /// Awake after the round, with a move that has not started yet.
-    QueuedMoveTo {
-        destination: PlotId,
-        allow_attack: bool,
-    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Operation {
+    Pending(UnitOperation),
+    Active(UnitOperation),
+    Held(UnitOperation),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnitOrders {
+    pub activity: Activity,
+    pub operation: Option<Operation>,
+}
+
+impl UnitOrders {
+    pub const IDLE: Self = Self {
+        activity: Activity::Awake,
+        operation: None,
+    };
+    pub const SKIP: Self = Self {
+        activity: Activity::Skip,
+        operation: None,
+    };
+    pub const SLEEP: Self = Self {
+        activity: Activity::Sleep,
+        operation: None,
+    };
+    pub const SENTRY: Self = Self {
+        activity: Activity::Sentry,
+        operation: None,
+    };
+    pub const ALERT_SENTRY: Self = Self {
+        activity: Activity::Sentry,
+        operation: Some(Operation::Active(UnitOperation::Alert)),
+    };
+
+    pub const fn active(kind: UnitOperation) -> Self {
+        Self {
+            activity: Activity::Awake,
+            operation: Some(Operation::Active(kind)),
+        }
+    }
+    pub const fn pending(kind: UnitOperation) -> Self {
+        Self {
+            activity: Activity::Awake,
+            operation: Some(Operation::Pending(kind)),
+        }
+    }
+    pub const fn held(kind: UnitOperation) -> Self {
+        Self {
+            activity: Activity::Awake,
+            operation: Some(Operation::Held(kind)),
+        }
+    }
+
+    pub fn kind(self) -> Option<UnitOperation> {
+        match self.operation? {
+            Operation::Pending(k) | Operation::Held(k) | Operation::Active(k) => Some(k),
+        }
+    }
 }
 
 impl Unit {
     pub const MAX_FORTIFY_TURNS: u8 = 2;
-
     pub fn is_on_alert(&self) -> bool {
-        matches!(
-            self.standing_order,
-            StandingOrder::Alert | StandingOrder::HeldAlert | StandingOrder::AlertSentry
-        )
+        self.orders.kind() == Some(UnitOperation::Alert)
     }
-
     pub fn has_pending_operation(&self) -> bool {
-        use StandingOrder::*;
-        match self.standing_order {
-            Teleport
-            | MoveTo { .. }
-            | HeldMoveTo { .. }
-            | HeldFortify
-            | QueuedMoveTo { .. }
-            | QueuedFortify
-            | HeldHeal
-            | AutomateExploration
-            | HeldExplore
-            | RestRepair
-            | HeldRangeAttack { .. }
-            | HeldAirAttack { .. }
-            | HeldStrike { .. }
-            | HeldMoveToUnit { .. }
-            | HeldWaitFor { .. }
-            | HeldTeleport
-            | HeldRestRepair
-            | FortifyUntilHealed
-            | Alert
-            | HeldAlert
-            | AlertSentry => true,
-            Fortify => self.fortified_turns < Self::MAX_FORTIFY_TURNS,
-            _ => false,
-        }
+        self.orders.operation.is_some()
     }
-
     pub fn is_waiting(&self) -> bool {
-        use StandingOrder::*;
-        match self.standing_order {
-            Skip
-            | Sentry
-            | Sleep
-            | HeldExplore
-            | HeldRangeAttack { .. }
-            | HeldAirAttack { .. }
-            | HeldStrike { .. }
-            | HeldMoveToUnit { .. }
-            | HeldWaitFor { .. }
-            | HeldTeleport
-            | HeldRestRepair
-            | HeldMoveTo { .. }
-            | HeldFortify
-            | AlertSentry => true,
-            // The hold expires before the next human automation pass.
-            // Restored movement leaves the unstarted request cancelable.
-            HeldAlert | HeldHeal => self.movement.is_zero(),
-            Fortify => self.fortified_turns >= Self::MAX_FORTIFY_TURNS,
+        if self.orders.activity != Activity::Awake {
+            return true;
+        }
+        match self.orders.operation {
+            Some(Operation::Held(UnitOperation::Alert | UnitOperation::Heal)) => {
+                self.movement.is_zero()
+            }
+            Some(Operation::Held(_)) => true,
             _ => false,
         }
     }

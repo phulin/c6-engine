@@ -744,7 +744,7 @@ pub(super) fn run<const SINGLE: bool>(
     };
     let automated = policy.is_some_and(RoutePolicy::exploring)
         || matches!(target, Target::ExplorationReach(_))
-        || u.standing_order == crate::state::StandingOrder::AutomateExploration;
+        || u.orders == crate::state::UnitOrders::active(crate::state::UnitOperation::Explore);
     let avoid = match target {
         Target::Order { avoid, .. } => avoid,
         Target::Restricted(_, exposure) => Some(exposure),

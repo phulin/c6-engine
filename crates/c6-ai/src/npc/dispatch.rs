@@ -40,9 +40,9 @@ impl Review {
             // A completed fortification cannot reveal new targets. If
             // the order wasn't applied, the caller has supplied a different
             // position and the ordinary combat assumptions no longer hold.
-            Self::Fortified(id) => v
-                .own_unit(id)
-                .is_none_or(|u| u.standing_order != c6_sim::state::StandingOrder::Fortify),
+            Self::Fortified(id) => v.own_unit(id).is_none_or(|u| {
+                u.orders != c6_sim::state::UnitOrders::active(c6_sim::state::UnitOperation::Fortify)
+            }),
         }
     }
 

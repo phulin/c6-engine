@@ -82,8 +82,13 @@ fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
         },
     );
     assert!(matches!(
-        view(&game).own_unit(unit).unwrap().standing_order,
-        StandingOrder::HeldMoveToUnit { .. }
+        view(&game).own_unit(unit).unwrap().orders,
+        UnitOrders {
+            operation: Some(c6_sim::state::Operation::Held(
+                c6_sim::state::UnitOperation::MoveToUnit { .. }
+            )),
+            ..
+        }
     ));
     assert!(
         view(&game).can_cancel(unit)
@@ -106,8 +111,13 @@ fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
     );
     assert_eq!(game.state(), replay.state());
     assert!(matches!(
-        view(&game).own_unit(unit).unwrap().standing_order,
-        StandingOrder::HeldWaitFor { .. }
+        view(&game).own_unit(unit).unwrap().orders,
+        UnitOrders {
+            operation: Some(c6_sim::state::Operation::Held(
+                c6_sim::state::UnitOperation::WaitFor { .. }
+            )),
+            ..
+        }
     ));
     let mut replay = restore(&game);
     next(&mut replay);
@@ -171,14 +181,14 @@ fn a_builder_operation_replaces_its_route_without_waking_the_escort() {
         w.link_escort(other, unit);
         w.set_improvement_by(plot(4), c6_core::ImprovementKind::Farm, Some(A));
         w.set_improvement_pillaged(plot(4), true);
-        w.set_unit_standing_order(
+        w.set_unit_orders(
             unit,
-            StandingOrder::MoveTo {
+            UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                 destination: plot(6),
                 allow_attack: false,
-            },
+            }),
         );
-        w.set_unit_standing_order(other, StandingOrder::Sleep);
+        w.set_unit_orders(other, UnitOrders::SLEEP);
         (unit, other)
     });
     let mut replay = restore(&game);
@@ -193,8 +203,8 @@ fn a_builder_operation_replaces_its_route_without_waking_the_escort() {
     assert_eq!(game.state(), replay.state());
     assert!(!view(&game).own_unit(unit).unwrap().has_pending_operation());
     assert_eq!(
-        view(&game).own_unit(other).unwrap().standing_order,
-        StandingOrder::Sleep
+        view(&game).own_unit(other).unwrap().orders,
+        UnitOrders::SLEEP
     );
 }
 

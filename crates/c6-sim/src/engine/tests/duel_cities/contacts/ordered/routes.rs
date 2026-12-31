@@ -64,11 +64,11 @@ fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
             let mut branch = replay(&sim);
             assert_eq!(leg(&mut branch, Command::Movement(order)), [expected]);
             assert_eq!(
-                branch.state.units().get(unit).unwrap().standing_order,
-                StandingOrder::MoveTo {
+                branch.state.units().get(unit).unwrap().orders,
+                UnitOrders::active(crate::state::UnitOperation::MoveTo {
                     destination,
                     allow_attack: false
-                }
+                })
             );
         }
     }
@@ -157,8 +157,8 @@ fn a_continuing_order_discards_a_still_legal_detour_after_a_checkpoint() {
     for id in [unit, guard] {
         let u = sim.state.units().get(id).unwrap();
         assert_eq!(
-            (u.plot, u.movement, u.standing_order),
-            (destination, MovementPoints::ONE, StandingOrder::None)
+            (u.plot, u.movement, u.orders),
+            (destination, MovementPoints::ONE, UnitOrders::IDLE)
         );
     }
 }
@@ -229,8 +229,8 @@ fn attack_into_fog_checks_a_new_encampment() {
     );
     let scout = sim.state.units().get(unit).unwrap();
     assert_eq!(
-        (scout.plot, scout.movement, scout.standing_order),
-        (start, before, StandingOrder::None)
+        (scout.plot, scout.movement, scout.orders),
+        (start, before, UnitOrders::IDLE)
     );
 }
 
@@ -486,7 +486,7 @@ fn blocked_transit_keeps_movement_spent_and_new_sight_when_returning() {
                 .contains(stop.index())
         );
         if blocked {
-            assert_eq!(scout.standing_order, StandingOrder::None);
+            assert_eq!(scout.orders, UnitOrders::IDLE);
         }
     }
 }
@@ -546,7 +546,7 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
                 (member.plot, member.movement, member.moved_into_zoc),
                 (stop, MovementPoints::ONE, !river)
             );
-            assert_eq!(member.standing_order, StandingOrder::None);
+            assert_eq!(member.orders, UnitOrders::IDLE);
         }
         assert_eq!(sim.state.units().get(stationary).unwrap().plot, transit);
         assert!(visible(&sim, blocker));
@@ -692,7 +692,7 @@ fn swap_from_a_crowded_plot_moves_only_the_issuer() {
     let first = spawn_unit(&mut w, ROME, UnitKind::Slinger, start, None);
     let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
     let second = spawn_unit(&mut w, ROME, UnitKind::Warrior, jungle, None);
-    w.set_unit_standing_order(second, StandingOrder::Skip);
+    w.set_unit_orders(second, UnitOrders::SKIP);
     let balance = sim.state.units().get(second).unwrap().movement;
     assert_eq!(
         leg(
@@ -713,8 +713,8 @@ fn swap_from_a_crowded_plot_moves_only_the_issuer() {
     );
     let partner = units.get(second).unwrap();
     assert_eq!(
-        (partner.plot, partner.movement, partner.standing_order),
-        (jungle, balance, StandingOrder::None)
+        (partner.plot, partner.movement, partner.orders),
+        (jungle, balance, UnitOrders::IDLE)
     );
     assert_eq!(
         leg(
@@ -948,12 +948,12 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
     }
     let builder = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
     let settler = spawn_unit(&mut w, MOHENJO, UnitKind::Settler, next, None);
-    w.set_unit_standing_order(
+    w.set_unit_orders(
         builder,
-        StandingOrder::MoveTo {
+        UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination,
             allow_attack: false,
-        },
+        }),
     );
     w.set_unit_avoid_capture(builder, true);
     w.set_unit_has_moved(builder, true);
@@ -998,12 +998,12 @@ fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
             shift(start, 3)
         };
         let guard = spawn_unit(&mut w, MOHENJO, UnitKind::Warrior, source, None);
-        w.set_unit_standing_order(
+        w.set_unit_orders(
             builder,
-            StandingOrder::MoveTo {
+            UnitOrders::active(crate::state::UnitOperation::MoveTo {
                 destination,
                 allow_attack: false,
-            },
+            }),
         );
         w.set_unit_avoid_capture(builder, true);
         w.set_unit_has_moved(builder, true);
@@ -1068,12 +1068,12 @@ fn rejoin_civilian_route(rough: bool) {
         UnitKind::GreatProphet
     };
     let civilian = spawn_unit(&mut w, MOHENJO, kind, start, None);
-    w.set_unit_standing_order(
+    w.set_unit_orders(
         civilian,
-        StandingOrder::MoveTo {
+        UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination,
             allow_attack: false,
-        },
+        }),
     );
     w.set_unit_avoid_capture(civilian, true);
     w.set_unit_has_moved(civilian, true);
@@ -1105,12 +1105,12 @@ fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
     w.set_route(next, RouteTier::None);
     w.set_terrain(next, Terrain::Grassland, true);
     let id = spawn_unit(&mut w, MOHENJO, UnitKind::GreatProphet, start, None);
-    w.set_unit_standing_order(
+    w.set_unit_orders(
         id,
-        StandingOrder::MoveTo {
+        UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination,
             allow_attack: false,
-        },
+        }),
     );
     w.set_unit_avoid_capture(id, true);
     w.set_unit_has_moved(id, true);
@@ -1175,12 +1175,12 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
             w.set_terrain(next, Terrain::Grassland, true);
         }
         let id = spawn_unit(&mut w, MOHENJO, kind, start, None);
-        w.set_unit_standing_order(
+        w.set_unit_orders(
             id,
-            StandingOrder::MoveTo {
+            UnitOrders::active(crate::state::UnitOperation::MoveTo {
                 destination,
                 allow_attack: false,
-            },
+            }),
         );
         w.set_unit_avoid_capture(id, civilian);
         w.set_unit_has_moved(id, true);
@@ -1230,12 +1230,12 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
         w.set_feature(next, Feature::Woods);
         let waiting = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
         let other = spawn_unit(&mut w, MOHENJO, incoming, east, None);
-        w.set_unit_standing_order(
+        w.set_unit_orders(
             waiting,
-            StandingOrder::MoveTo {
+            UnitOrders::active(crate::state::UnitOperation::MoveTo {
                 destination,
                 allow_attack: false,
-            },
+            }),
         );
         w.set_unit_avoid_capture(waiting, true);
         w.set_unit_has_moved(waiting, true);
@@ -1279,8 +1279,8 @@ fn swap_with_an_unaffordable_first_step_wakes_both_units_in_place() {
     let second = spawn_unit(&mut w, ROME, UnitKind::Warrior, marsh, None);
     w.set_unit_movement(first, MovementPoints::ONE);
     w.set_unit_has_moved(first, true);
-    w.set_unit_standing_order(first, StandingOrder::Skip);
-    w.set_unit_standing_order(second, StandingOrder::Skip);
+    w.set_unit_orders(first, UnitOrders::SKIP);
+    w.set_unit_orders(second, UnitOrders::SKIP);
     let full = sim.state.units().get(second).unwrap().movement;
     assert!(
         leg(
@@ -1295,8 +1295,8 @@ fn swap_with_an_unaffordable_first_step_wakes_both_units_in_place() {
     for (id, plot, moves) in [(first, start, MovementPoints::ONE), (second, marsh, full)] {
         let u = sim.state.units().get(id).unwrap();
         assert_eq!(
-            (u.plot, u.movement, u.standing_order),
-            (plot, moves, StandingOrder::None)
+            (u.plot, u.movement, u.orders),
+            (plot, moves, UnitOrders::IDLE)
         );
     }
 }
@@ -1314,13 +1314,16 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
     let guard = spawn_unit(&mut w, ROME, UnitKind::Warrior, hill, None);
     w.link_escort(second, guard);
     w.set_unit_movement(guard, MovementPoints::ZERO);
-    w.set_unit_standing_order(guard, StandingOrder::Fortify);
-    w.set_unit_standing_order(
+    w.set_unit_orders(
+        guard,
+        UnitOrders::active(crate::state::UnitOperation::Fortify),
+    );
+    w.set_unit_orders(
         second,
-        StandingOrder::MoveTo {
+        UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination: shift(start, 2),
             allow_attack: false,
-        },
+        }),
     );
     let balance = sim.state.units().get(second).unwrap().movement;
     assert!(crate::movement::prepare_swap(sim.state(), ROME, first, hill).is_err());
@@ -1341,8 +1344,8 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
     ] {
         let u = sim.state.units().get(id).unwrap();
         assert_eq!(
-            (u.plot, u.movement, u.standing_order),
-            (hill, moves, StandingOrder::None)
+            (u.plot, u.movement, u.orders),
+            (hill, moves, UnitOrders::IDLE)
         );
     }
 }
@@ -1363,12 +1366,12 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
             w.set_route(blocked, RouteTier::None);
             w.set_terrain(blocked, Terrain::Grassland, true);
         }
-        w.set_unit_standing_order(
+        w.set_unit_orders(
             id,
-            StandingOrder::MoveTo {
+            UnitOrders::active(crate::state::UnitOperation::MoveTo {
                 destination,
                 allow_attack: false,
-            },
+            }),
         );
         w.set_unit_has_moved(id, true);
         sim.runtime.changes = Default::default();
@@ -1402,12 +1405,12 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
     let unit = spawn_unit(&mut w, ROME, UnitKind::Missionary, start, None);
     w.set_unit_movement(unit, MovementPoints::ONE);
     w.set_unit_has_moved(unit, true);
-    w.set_unit_standing_order(
+    w.set_unit_orders(
         unit,
-        StandingOrder::MoveTo {
+        UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination,
             allow_attack: false,
-        },
+        }),
     );
     let turn = sim.state.turn();
     let mut direct = replay(&sim);
@@ -1513,12 +1516,12 @@ fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
     w.set_feature(destination, Feature::Rainforest);
     spawn_unit(&mut w, MOHENJO, UnitKind::Settler, stack, None);
     let builder = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
-    w.set_unit_standing_order(
+    w.set_unit_orders(
         builder,
-        StandingOrder::MoveTo {
+        UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination,
             allow_attack: false,
-        },
+        }),
     );
     w.set_unit_avoid_capture(builder, true);
     w.set_unit_has_moved(builder, true);

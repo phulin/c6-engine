@@ -211,15 +211,14 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
     world.merge_unit_training(id, training);
     crate::combat::history::trained(world, id);
     {
-        use crate::state::StandingOrder as Order;
-        world.set_unit_standing_order(
+        use crate::state::UnitOrders as Order;
+        world.set_unit_orders(
             id,
-            match old.standing_order {
-                Order::AlertSentry | Order::Sentry => Order::Sentry,
-                Order::Fortify if old.is_waiting() => Order::Sentry,
-                Order::Sleep => Order::Sleep,
-                _ if old.is_waiting() => Order::Skip,
-                _ => Order::None,
+            match old.orders {
+                Order::ALERT_SENTRY | Order::SENTRY => Order::SENTRY,
+                Order::SLEEP => Order::SLEEP,
+                _ if old.is_waiting() => Order::SKIP,
+                _ => Order::IDLE,
             },
         );
     };

@@ -332,12 +332,12 @@ fn earlier_raid_keeps_the_scout_when_a_report_arrives() {
         let guard = spawn(w, C, UnitKind::Warrior, 10);
         let scout = spawn(w, C, UnitKind::Scout, 16);
         for id in [guard, scout] {
-            w.set_unit_standing_order(
+            w.set_unit_orders(
                 id,
-                StandingOrder::HeldMoveTo {
+                UnitOrders::held(c6_sim::state::UnitOperation::MoveTo {
                     destination: plot(6),
                     allow_attack: false,
-                },
+                }),
             );
         }
         (city, guard, scout)

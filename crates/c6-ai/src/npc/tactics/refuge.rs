@@ -253,7 +253,7 @@ impl MinorSeat {
                 )
             {
                 self.activation.done.push(unit);
-                if !u.is_on_alert() && u.standing_order != StandingOrder::Skip && v.can_skip(unit) {
+                if !u.is_on_alert() && u.orders != UnitOrders::SKIP && v.can_skip(unit) {
                     return Some(Command::Movement(MovementOrder::SkipUnit { unit }));
                 }
             }

@@ -177,8 +177,8 @@ fn bermuda_uses_the_guard_to_validate_the_destination_and_moves_the_whole_format
     // The issuer is the ram. Appending to member zero does not start
     // that member until its own automation pass.
     assert_eq!(
-        sim.state().units().get(guard).unwrap().standing_order,
-        StandingOrder::Teleport
+        sim.state().units().get(guard).unwrap().orders,
+        UnitOrders::active(c6_sim::state::UnitOperation::Teleport)
     );
     assert_eq!(sim.state().units().get(ram).unwrap().plot, plot(5));
     let bytes = bincode::serialize(sim.state()).unwrap();
@@ -229,8 +229,11 @@ fn spent_entry_starts_teleport_before_hold_and_never_draws_a_second_exit() {
     .unwrap();
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!(
-        (u.plot, u.standing_order),
-        (plot(13), StandingOrder::HeldTeleport)
+        (u.plot, u.orders),
+        (
+            plot(13),
+            UnitOrders::held(c6_sim::state::UnitOperation::Teleport)
+        )
     );
     assert_eq!(sim.state().rng().gameplay.call_count(), calls + 1);
     let mut replay = Simulator::from_snapshot(sim.snapshot());
@@ -242,5 +245,5 @@ fn spent_entry_starts_teleport_before_hold_and_never_draws_a_second_exit() {
         assert_eq!(sim.state(), replay.state());
     }
     let u = sim.state().units().get(unit).unwrap();
-    assert_eq!((u.plot, u.standing_order), (plot(13), StandingOrder::None));
+    assert_eq!((u.plot, u.orders), (plot(13), UnitOrders::IDLE));
 }

@@ -3,7 +3,7 @@ use c6_core::GovernmentKind;
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{Terrain, stock_rules};
 use c6_sim::WorldMut;
-use c6_sim::state::{Board, GameState, PlayerKind, StandingOrder, Unit};
+use c6_sim::state::{Board, GameState, PlayerKind, Unit, UnitOrders};
 use c6_sim::{lifecycle, visibility};
 fn plot(x: u32) -> PlotId {
     PlotId::new(3 * 24 + x)
@@ -35,7 +35,7 @@ fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitI
         fortified_turns: 0,
         embarked: false,
         fuel_penalty: 0,
-        standing_order: StandingOrder::None,
+        orders: UnitOrders::IDLE,
         avoid_capture: false,
         acted_this_turn: false,
         eligible_to_heal: true,

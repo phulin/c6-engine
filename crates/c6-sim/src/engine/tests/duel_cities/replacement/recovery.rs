@@ -3,7 +3,7 @@
 use super::*;
 use crate::diplomacy::{conquest, deals::Order};
 use crate::state::{
-    StandingOrder,
+    UnitOrders,
     air::Base,
     diplomacy::{CitySettlement, Terms, WarCause},
 };
@@ -158,7 +158,7 @@ fn a_gift_evacuation_reserves_the_last_base_and_wakes_the_expelled_guard() {
     assert!(s.units().get(lost).is_none());
     let u = s.units().get(guard).unwrap();
     assert_ne!(s.board().city_owner(u.plot), Some(city));
-    assert_eq!(u.standing_order, StandingOrder::None);
+    assert_eq!(u.orders, UnitOrders::IDLE);
     assert_eq!(s.units().get(charge).unwrap().plot, u.plot);
     assert!(s.escort_group(guard).members().any(|id| id == charge));
 }

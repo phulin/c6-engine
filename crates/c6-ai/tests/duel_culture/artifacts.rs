@@ -118,7 +118,7 @@ fn orders(
                     v.actor(),
                     *unit,
                 )
-                && u.standing_order == c6_sim::state::StandingOrder::None
+                && u.orders == c6_sim::state::UnitOrders::IDLE
         })
     {
         return Command::Movement(MovementOrder::AutomateExplore { unit });
