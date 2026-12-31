@@ -816,3 +816,21 @@ fn gandhi_keeps_the_occupation_trigger_after_peace_and_excludes_his_own_grievanc
     tick(&mut w, CHINA);
     assert_eq!(score(&w, Peacekeeper).value, 5);
 }
+
+#[test]
+fn kupe_uses_the_public_environment_ranking_after_ten_turns() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::Kupe));
+    let mut req = w.state().diplomacy().requirements(CHINA, ROME);
+    req.feature_removals = 1;
+    w.set_requirements(CHINA, ROME, req);
+    let met = w.state().diplomacy().get(CHINA, ROME).met_turn;
+    for (elapsed, expected) in [(9, 0), (10, -8)] {
+        w.set_turn(met + elapsed);
+        diplomacy::agendas::environment::start(&mut w, CHINA);
+        assert_eq!(score(&w, Kaitiakitanga).value, expected);
+        assert_eq!(score(&w, Environment).value, 0);
+    }
+}

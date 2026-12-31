@@ -55,7 +55,7 @@ fn exploitation(percent: i32, removals: i32, parks: i32) -> i32 {
     }
 }
 
-fn environment(s: &GameState, owner: PlayerId, subject: PlayerId) -> i32 {
+fn environment(s: &GameState, owner: PlayerId, subject: PlayerId, amount: i32) -> i32 {
     let r = s.rules();
     // Expansion2 replaces the base effect with Kaitiakitanga. The
     // owner and unmet majors count too. Removal and CO2 ties rank
@@ -102,7 +102,6 @@ fn environment(s: &GameState, owner: PlayerId, subject: PlayerId) -> i32 {
         factors += 1;
     }
     let rank = sum / factors;
-    let amount = Environment.def().amount;
     if rank <= (((1.0_f32 - 60.0 * 0.01) * n as f32) as i32).max(1) {
         amount
     } else if rank as f32 >= (1.0_f32 - 40.0 * 0.01) * n as f32 {
@@ -114,32 +113,23 @@ fn environment(s: &GameState, owner: PlayerId, subject: PlayerId) -> i32 {
 
 pub(super) fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kind: Opinion) {
     let s = w.state();
-    let d = s.diplomacy();
-    if !d.has_met(owner, other) || s.turn().saturating_sub(d.get(owner, other).met_turn) < 30 {
+    let delay = if kind == Kaitiakitanga { 10 } else { 30 };
+    if !known(s, owner, other, delay) {
         return;
     }
     let value = match kind {
         Exploitation | Maat => {
-            let stats = d.requirements(owner, other);
+            let stats = s.diplomacy().requirements(owner, other);
             exploitation(
                 improved_percentage(s, other),
                 stats.feature_removals,
                 stats.parks_constructed,
             )
         }
-        Environment => environment(s, owner, other),
+        Environment | Kaitiakitanga => environment(s, owner, other, kind.def().amount),
         _ => return,
     };
-    w.set_opinion(
-        owner,
-        other,
-        kind,
-        OpinionScore {
-            value,
-            active: value != 0,
-            turns_since_change: 0,
-        },
-    );
+    record(w, owner, other, kind, value);
 }
 
 pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
@@ -149,7 +139,9 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
     }
     // Ma'at excludes both random effects and shares Exploitative's
     // thresholds. Its reason is public and occupies neither random slot.
-    let kind = if p.leader == Some(c6_rules::Leader::Ramses) {
+    let kind = if p.leader == Some(Leader::Kupe) {
+        Kaitiakitanga
+    } else if p.leader == Some(Leader::Ramses) {
         Maat
     } else if p
         .random_agendas()
