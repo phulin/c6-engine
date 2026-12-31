@@ -54,6 +54,12 @@ impl Clone for Navigation {
     }
 }
 
+// A source can project both domains. A hostile site stops either domain
+// and also affects units outside the primary layer.
+const LAND: u8 = 1;
+const SEA: u8 = 2;
+const SITE: u8 = 4;
+
 #[derive(Default, Debug, PartialEq)]
 struct Layer {
     // The mover and the player whose sight reveals the other units.
@@ -61,9 +67,7 @@ struct Layer {
     branch: u64,
     tick: u64,
     occupants: Vec<Occupants>,
-    land_zoc: BitSet,
-    sea_zoc: BitSet,
-    site_zoc: BitSet,
+    control: Vec<u8>,
     // A religious source controls units of another faith even at peace.
     religious_zoc: Vec<(PlotId, PlotId, Option<c6_core::ReligionId>)>,
     friendly: BitMask64,
@@ -462,42 +466,19 @@ impl Layer {
         }
         let len = map.plot_count();
         let g = s.board().geometry();
-        let mut dirty = Vec::new();
-        if full {
-            for z in [&mut self.land_zoc, &mut self.sea_zoc, &mut self.site_zoc] {
-                if z.len() != len {
-                    *z = BitSet::new(len)
-                } else {
-                    z.clear()
-                }
-            }
-            self.religious_zoc.clear();
-            self.occupants.clear();
-            self.occupants.resize(len, Occupants::default());
-        } else {
-            dirty.extend(d.changed_plots(self.tick));
-            if dirty.is_empty() {
-                return Some(());
-            }
-            self.religious_zoc
-                .retain(|&(_, source, _)| !dirty.contains(&source));
-            for &p in &dirty {
-                self.occupants[p.index()] = Occupants::default();
-            }
-        }
         // Detection depends on the observer, while hostility and stacking
         // depend on the moving player.
-        let mut project = |u: &crate::state::Unit| {
+        let project = |layer: &mut Self, u: &crate::state::Unit| {
             let i = u.plot.index();
             let def = r.unit(u.kind);
-            let enemy = self.war.contains(u.owner.index());
-            self.occupants[i].add(
+            let enemy = layer.war.contains(u.owner.index());
+            layer.occupants[i].add(
                 def,
                 u.owner == actor,
                 enemy,
                 def.domain == Domain::Air && s.flight(u.id).is_some_and(|f| f.patrol.is_some()),
             );
-            self.occupants[i].embarked_defender |= enemy && u.embarked && def.is_combat();
+            layer.occupants[i].embarked_defender |= enemy && u.embarked && def.is_combat();
             let religious = def.stack_bit() == c6_rules::UnitDef::RELIGIOUS;
             if u.owner == actor
                 || u.hp <= 0
@@ -508,87 +489,95 @@ impl Layer {
             {
                 return;
             }
-            if !religious {
-                self.occupants[i].land_controller |= def.domain == Domain::Land;
-                self.occupants[i].sea_controller |= def.domain == Domain::Sea;
-            }
-            let z = match def.domain {
-                Domain::Sea => &mut self.sea_zoc,
-                Domain::Land => &mut self.land_zoc,
+            let domain = match def.domain {
+                Domain::Sea => SEA,
+                Domain::Land => LAND,
                 Domain::Air => return,
             };
+            if !religious {
+                layer.occupants[i].controllers |= domain;
+                if !full {
+                    return;
+                }
+            }
             let city = map.tile(u.plot).city();
             for (dir, n) in g.neighbors_raw(u.plot).into_iter().enumerate() {
                 if n.is_some() && zoc::crosses(city, map.tile(n).river((dir + 3) % 6)) {
                     if religious {
-                        self.religious_zoc.push((n, u.plot, u.religion));
+                        layer.religious_zoc.push((n, u.plot, u.religion));
                     } else {
-                        z.insert(n.index());
+                        layer.control[n.index()] |= domain;
                     }
                 }
             }
         };
         if !full {
+            let mut dirty = d.changed_plots(self.tick).peekable();
+            if dirty.peek().is_none() {
+                return Some(());
+            }
+            self.religious_zoc
+                .retain(|&(_, source, _)| d.tile_tick[source.index()] <= self.tick);
             let player = observer.and_then(|id| s.players().get(id));
-            for &p in &dirty {
+            let mut affected = BitSet::new(len);
+            for p in dirty {
+                self.occupants[p.index()] = Occupants::default();
                 for u in s.units_at(p).filter_map(|id| s.units().get(id)) {
                     if player.is_none_or(|pl| {
                         pl.visible.contains(p.index()) && crate::visibility::sees_unit(r, s, pl, u)
                     }) {
-                        project(u);
+                        project(self, u);
+                    }
+                }
+                affected.insert(p.index());
+                for n in g.neighbors_raw(p) {
+                    if n.is_some() {
+                        affected.insert(n.index());
                     }
                 }
             }
-            // Several sources can cover the same target. Recompute the union
-            // from the six adjacent controllers when a source leaves.
-            for &p in &dirty {
-                for target in
-                    std::iter::once(p).chain(g.neighbors_raw(p).into_iter().filter(|x| x.is_some()))
-                {
-                    let i = target.index();
-                    let here = map.site(target);
-                    let hostile =
-                        |site: Site| site.owner.is_some_and(|o| self.war.contains(o.index()));
-                    let mut site = here.tile && hostile(here);
-                    let (mut land, mut sea) = (false, false);
-                    for (dir, n) in g.neighbors_raw(target).into_iter().enumerate() {
-                        if n.is_none() {
-                            continue;
-                        }
-                        let near = map.site(n);
-                        site |= near.adjacent && hostile(near);
-                        if zoc::crosses(map.tile(n).city(), map.tile(target).river(dir)) {
-                            land |= self.occupants[n.index()].land_controller;
-                            sea |= self.occupants[n.index()].sea_controller;
-                        }
+            // All controllers are current. Rebuild each overlapping zone once,
+            // including any coverage left behind when a source moves away.
+            let hostile = |site: Site| site.owner.is_some_and(|o| self.war.contains(o.index()));
+            for i in affected.iter_ones() {
+                let target = PlotId::from_index(i);
+                let here = map.site(target);
+                let mut control = if here.tile && hostile(here) { SITE } else { 0 };
+                for (dir, n) in g.neighbors_raw(target).into_iter().enumerate() {
+                    if n.is_none() {
+                        continue;
                     }
-                    for (set, on) in [
-                        (&mut self.land_zoc, site || land),
-                        (&mut self.sea_zoc, site || sea),
-                        (&mut self.site_zoc, site),
-                    ] {
-                        if on {
-                            set.insert(i);
-                        } else {
-                            set.remove(i);
-                        }
+                    let near = map.site(n);
+                    if near.adjacent && hostile(near) {
+                        control |= SITE;
+                    }
+                    if zoc::crosses(map.tile(n).city(), map.tile(target).river(dir)) {
+                        control |= self.occupants[n.index()].controllers;
                     }
                 }
+                self.control[i] = control;
             }
             return Some(());
-        } else if let Some(id) = observer {
+        }
+        // On a full build project directly from the sparse set of sources.
+        self.religious_zoc.clear();
+        self.occupants.clear();
+        self.occupants.resize(len, Occupants::default());
+        self.control.clear();
+        self.control.resize(len, 0);
+        if let Some(id) = observer {
             let player = s.players().get(id)?;
             for u in s
                 .visible_units(&player.visible)
                 .filter_map(|id| s.units().get(id))
             {
                 if crate::visibility::sees_unit(r, s, player, u) {
-                    project(u);
+                    project(self, u);
                 }
             }
         } else {
             for (_, u) in s.units().iter() {
-                project(u);
+                project(self, u);
             }
         }
         // IsInEnemyZOC tests districts and improvements without consulting
@@ -599,15 +588,13 @@ impl Layer {
             if !site.owner.is_some_and(|id| self.war.contains(id.index())) {
                 continue;
             }
-            for z in [&mut self.land_zoc, &mut self.sea_zoc, &mut self.site_zoc] {
-                if site.tile {
-                    z.insert(p.index());
-                }
-                if site.adjacent {
-                    for n in g.neighbors_raw(p) {
-                        if n.is_some() {
-                            z.insert(n.index());
-                        }
+            if site.tile {
+                self.control[p.index()] |= SITE;
+            }
+            if site.adjacent {
+                for n in g.neighbors_raw(p) {
+                    if n.is_some() {
+                        self.control[n.index()] |= SITE;
                     }
                 }
             }
@@ -813,7 +800,7 @@ impl<'a> Nav<'a> {
         let layer = self.layer;
         let hostile = |site: Site| site.owner.is_some_and(|id| layer.war.contains(id.index()));
         let here = self.map.site(to);
-        if layer.site_zoc.contains(to.index())
+        if layer.control[to.index()] & SITE != 0
             && (here.tile && hostile(here)
                 || geom
                     .neighbors_raw(to)
@@ -837,11 +824,7 @@ impl<'a> Nav<'a> {
             || profile.partners().any(|m| m.domain == Domain::Sea);
         let source = layer.occupants[goal.index()];
         if profile.lead.stack & c6_rules::UnitDef::PRIMARY != 0 {
-            if sea {
-                source.sea_controller
-            } else {
-                source.land_controller
-            }
+            source.controllers & (if sea { SEA } else { LAND }) != 0
         } else {
             !sea && profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
                 && layer.religious_zoc.iter().any(|&(p, src, faith)| {
@@ -864,17 +847,15 @@ impl<'a> Nav<'a> {
             || profile.partners().any(|m| m.domain == Domain::Sea);
         profile.zoc
             && if profile.lead.stack & c6_rules::UnitDef::PRIMARY == 0 {
-                layer.site_zoc.contains(i)
+                layer.control[i] & SITE != 0
                     || (!sea
                         && profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
                         && layer
                             .religious_zoc
                             .iter()
                             .any(|&(p, _, faith)| p == to && faith != profile.lead.religion))
-            } else if sea {
-                layer.sea_zoc.contains(i)
             } else {
-                layer.land_zoc.contains(i)
+                layer.control[i] & (SITE | if sea { SEA } else { LAND }) != 0
             }
     }
 }

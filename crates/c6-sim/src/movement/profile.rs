@@ -199,8 +199,7 @@ pub(super) struct Occupants {
     hostile: u8,
     pub capturable: bool,
     pub embarked_defender: bool,
-    pub land_controller: bool,
-    pub sea_controller: bool,
+    pub controllers: u8,
 }
 impl Occupants {
     pub fn add(&mut self, def: &UnitDef, friendly: bool, war: bool, intercepting: bool) {
