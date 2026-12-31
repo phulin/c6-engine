@@ -642,18 +642,50 @@ fn duel_scout_retreats_after_the_first_attack_and_is_lost_in_the_opening() {
     })
     .unwrap();
     let mut runner = c6_ai::stock_heuristic_runner(sim);
-    for (turn, plot, hp) in [(6, 624, 100), (7, 625, 50)] {
-        runner.run_until(turn).unwrap();
-        let state = runner.sim.state();
-        let camp = &state.tribes()[0];
-        assert_eq!(camp.camp, PlotId::new(762));
-        let scout = state.units().get(camp.scout).unwrap();
-        assert_eq!((scout.plot, scout.hp), (PlotId::new(plot), hp));
-        assert!(camp.report.is_none());
-    }
-    runner.run_until(10).unwrap();
+    runner.run_until(1).unwrap();
     let camp = &runner.sim.state().tribes()[0];
-    assert!(camp.scout.is_none() && camp.report.is_none());
+    assert_eq!(camp.camp, PlotId::new(762));
+    let scout = camp.scout;
+    // On turn five, 713 reveals five tiles but the Warrior on 667
+    // threatens it. The best safe endpoint reveals three. The Warrior
+    // moves away before the scout crosses 713 on the next turn.
+    for (turn, plot) in [(5, 757), (6, 668)] {
+        runner.run_until(turn).unwrap();
+        let s = runner.sim.state();
+        let u = s.units().get(scout).unwrap();
+        assert_eq!((u.plot, u.hp), (PlotId::new(plot), 100));
+        assert!(s.tribes()[0].report.is_none());
+    }
+    let mut retreated = false;
+    while let Some((actor, kind, d, _)) = runner.next_decision(24).unwrap() {
+        let s = runner.sim.state();
+        let Some(u) = s.units().get(scout) else {
+            assert!(retreated);
+            assert!(s.tribes()[0].report.is_none());
+            return;
+        };
+        if !retreated && kind == PlayerKind::Barbarian && u.hp < 100 {
+            // Homeland::PlotMoveToSafety checks current influence and a
+            // quarter of maximum HP in damage before exploring again.
+            assert!(u.hp * 4 <= 3 * c6_sim::state::Unit::MAX_HP);
+            let view = PlayerView::from_simulator(&runner.sim, actor).unwrap();
+            let danger = view
+                .spatial_queries(Default::default())
+                .observed_influence();
+            assert!(danger[u.plot.index()] > 0);
+            if let Command::Movement(MovementOrder::MoveTo { unit, destination }) = d.command()
+                && *unit == scout
+            {
+                assert_ne!(*destination, u.plot);
+                assert_eq!(danger[destination.index()], 0);
+                retreated = true;
+            } else {
+                assert_ne!(d.command(), &Command::EndTurn);
+            }
+        }
+        runner.sim.execute_decision(actor, d).unwrap();
+    }
+    panic!("original scout survived the opening");
 }
 
 #[test]
@@ -682,9 +714,8 @@ fn duel_opening_camps_raise_defenders_but_only_the_land_messenger_launches_a_rai
         turn += 1;
         runner.run_until(turn).unwrap();
         if turn == 6 {
-            // In the unmodified opening this scout gets badly wounded
-            // before spotting Qin. Stage it northwest of the capital
-            // while healthy. All sightings, reports and raids remain live.
+            // Stage the first scout northwest of Qin. Let both camps
+            // handle sightings, replacements, reports and raids.
             let mut state = runner.sim.snapshot();
             let scout = state.tribes()[0].scout;
             let approach = PlotId::new(537);

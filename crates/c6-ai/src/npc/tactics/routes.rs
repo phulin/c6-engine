@@ -64,13 +64,12 @@ impl Routes {
                 }
             }
         }
-        let goal = hint.last().copied().unwrap_or(goal);
-        let path = q.operation_path(u.id, goal, retry, policy, hint)?;
-        let row = Route::record(v, u, formation, path);
+        let path = q.operation_path(u.id, goal, retry, policy, hint);
         if let Some(i) = slot {
             self.0.swap_remove(i);
         }
-        if let Some(row) = row {
+        let path = path?;
+        if let Some(row) = Route::record(v, u, formation, path) {
             self.0.push(row);
         }
         Some(path)
