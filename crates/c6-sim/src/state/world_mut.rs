@@ -69,6 +69,7 @@ pub(crate) struct Changes {
 pub struct WorldMut<'a> {
     state: &'a mut GameState,
     runtime: &'a mut SimRuntime,
+    pub(crate) applying_goody: BitMask64,
     patron_transitions: Vec<(PlayerId, Option<PlayerId>)>,
 }
 
@@ -78,6 +79,7 @@ impl<'a> WorldMut<'a> {
         Self {
             state,
             runtime,
+            applying_goody: BitMask64::EMPTY,
             patron_transitions: Vec::new(),
         }
     }

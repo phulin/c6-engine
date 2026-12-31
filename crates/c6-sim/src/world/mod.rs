@@ -93,17 +93,9 @@ pub(crate) fn activate_site(
         if !barbarians::disperse(world, owner, plot, unit) {
             return false;
         }
-    } else if board.has_meteor(plot) {
-        let trigger = unit.and_then(|id| world.state().units().get(id).copied());
-        return crate::movement::villages::meteor(world, plot, owner, trigger);
     } else {
-        let claimed = match unit {
-            None => crate::movement::villages::annex(world, plot, owner),
-            Some(id) => crate::movement::villages::enter(world, plot, id),
-        };
-        if !claimed {
-            return false;
-        }
+        let trigger = unit.and_then(|id| world.units().get(id).copied());
+        return crate::movement::villages::activate(world, plot, owner, trigger);
     }
     true
 }

@@ -105,17 +105,7 @@ pub(crate) fn enter(w: &mut WorldMut<'_>, plot: PlotId, mover: UnitId) -> bool {
     let Some(u) = super::activating_unit(s, mover) else {
         return false;
     };
-    // Meteor claims have their own site report. The return value is
-    // reserved for the movement/combat VillageClaimed event.
-    if s.board().has_meteor(plot) {
-        meteor(w, plot, u.owner, Some(*u));
-        return false;
-    }
     activate(w, plot, u.owner, Some(*u))
-}
-
-pub(crate) fn annex(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId) -> bool {
-    activate(w, plot, owner, None)
 }
 
 pub(crate) fn activate(
@@ -125,25 +115,49 @@ pub(crate) fn activate(
     unit: Option<Unit>,
 ) -> bool {
     let r = w.rules();
-    let s = w.state();
-    let p = s.players().get(owner).unwrap();
-    if p.kind != PlayerKind::Major {
-        return false;
-    }
     let Some(table) = &r.villages else {
         return false;
     };
-    let resource = strategic(s, p, table);
-    let visit = Visit {
-        state: s,
-        player: p,
-        unit: unit.as_ref(),
-        plot,
-        resource,
-    };
-    let groups = visit.candidates(table);
+    let meteor = w.board().has_meteor(plot);
+    if meteor && !r.content.maya_gran_colombia
+        || !w
+            .players()
+            .get(owner)
+            .is_some_and(|p| p.kind == PlayerKind::Major)
+        || !w.applying_goody.insert(owner.index())
+    {
+        return false;
+    }
+    let s = w.state();
+    let p = s.players().get(owner).unwrap();
     let human = p.human_difficulty.is_some();
-    if !groups.is_empty() {
+    if meteor {
+        let city = match unit {
+            Some(u) => (!p.cities.is_empty()).then(|| nearest(s, &u)),
+            None => s.board().city_owner(plot),
+        };
+        let category = Category::Meteor;
+        let weight = category.weight(p.village_history.count(category), r.content);
+        w.draw_gameplay_index(weight as usize);
+        w.draw_gameplay_index(100);
+        w.record_village_reward(owner, category);
+        if let Some(id) = city {
+            construction::grant_meteor_unit(w, id);
+        }
+    } else {
+        let resource = strategic(s, p, table);
+        let visit = Visit {
+            state: s,
+            player: p,
+            unit: unit.as_ref(),
+            plot,
+            resource,
+        };
+        let groups = visit.candidates(table);
+        if groups.is_empty() {
+            w.applying_goody.remove(owner.index());
+            return w.take_goody(plot);
+        }
         let (category, _, choices) = &groups[weighted(w, &groups, |g| g.1)];
         let reward = choices[weighted(w, choices, |c| c.weight)].reward;
         w.record_village_reward(owner, *category);
@@ -156,14 +170,13 @@ pub(crate) fn activate(
             None,
         );
         apply(w, owner, unit.as_ref(), resource, reward);
-        // OnUnitTriggerGoodyHut resolves the reward (including city
-        // creation callbacks for free units) before the Scout earns XP.
-        if let Some(u) = unit
-            && human
-        {
-            experience::recon(w, u.id, table.recon_experience);
-        }
     }
+    if let Some(u) = unit
+        && human
+    {
+        experience::recon(w, u.id, table.recon_experience);
+    }
+    w.applying_goody.remove(owner.index());
     w.take_goody(plot)
 }
 
@@ -325,48 +338,3 @@ fn boosts<K>(
 
 #[cfg(test)]
 mod tests;
-
-/// Meteor sites use a separate improvement and a single eligible subtype.
-/// The two weighted draws still advance the shared gameplay stream.
-pub(crate) fn meteor(
-    w: &mut WorldMut<'_>,
-    plot: PlotId,
-    owner: PlayerId,
-    unit: Option<Unit>,
-) -> bool {
-    let r = w.rules();
-    let s = w.state();
-    let Some(p) = s
-        .players()
-        .get(owner)
-        .filter(|p| p.kind == PlayerKind::Major)
-    else {
-        return false;
-    };
-    let Some(table) = r.villages.as_ref().filter(|_| r.content.maya_gran_colombia) else {
-        return false;
-    };
-    let city = match unit {
-        Some(u) => (!p.cities.is_empty()).then(|| nearest(s, &u)),
-        None => s.board().city_owner(plot),
-    };
-    let human = p.human_difficulty.is_some();
-    let category = Category::Meteor;
-    let weight = category.weight(p.village_history.count(category), r.content);
-    w.draw_gameplay_index(weight as usize);
-    w.draw_gameplay_index(100);
-    w.record_village_reward(owner, category);
-    // The granted unit can itself land on this plot during placement.
-    // Consume before the creation callback to prevent a second draw.
-    w.take_goody(plot);
-    if let Some(id) = city {
-        construction::grant_meteor_unit(w, id);
-    }
-    if let Some(u) = unit
-        && human
-    {
-        experience::recon(w, u.id, table.recon_experience);
-    }
-
-    true
-}
