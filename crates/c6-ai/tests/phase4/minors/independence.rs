@@ -295,6 +295,7 @@ fn rejecting_a_rejoin_rebuilds_only_that_garrison_and_keeps_the_other_claim() {
         found(w, A, 22);
         let home = found(w, B, 10);
         let neighbor = found(w, B, 18);
+        w.set_human_difficulty(C, Some(c6_rules::Difficulty::Prince));
         let pressure = found(w, C, 6);
         w.set_city_population(pressure, 20);
         found(w, rival, 14);
@@ -477,6 +478,7 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
     for transfer in [false, true] {
         let (mut sim, home) = scenario(&[CityState, FreeCities, Major, Major], |w| {
             found(w, A, 21);
+            w.set_human_difficulty(C, Some(c6_rules::Difficulty::Prince));
             let pressure = found(w, C, 6);
             found(w, PlayerId::new(3), 17);
             if !transfer {
@@ -535,7 +537,18 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
         let p = sim.state().players().get(B).unwrap();
         assert!(p.research_reports.is_empty());
         assert!(p.tech_queue().eq([queues.0]) && p.civic_queue().eq([queues.1]));
-        assert_eq!(sim.state().pending_capture().map(|c| c.city), home);
+        assert!(sim.state().pending_capture().is_none());
+        if let Some(id) = home {
+            assert!(
+                sim.state()
+                    .cities()
+                    .get(id)
+                    .unwrap()
+                    .identity
+                    .rebelled_from
+                    .is_none()
+            );
+        }
     }
 }
 

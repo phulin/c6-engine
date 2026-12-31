@@ -27,7 +27,7 @@ fn field_privateer_moves_offshore_and_rechecks_the_visible_defender_before_raidi
         found(w, B, 21);
         w.claim_plot_for_city(city, plot(9));
         w.set_improvement(plot(9), ImprovementKind::Mine);
-        for x in 10..=11 {
+        for x in 10..=19 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         w.set_active_player(C);
@@ -95,7 +95,7 @@ fn wounded_corsair_uses_free_raid_then_shelters_outside_the_archers_range() {
         found(w, B, 21);
         w.claim_plot_for_city(city, plot(9));
         w.set_improvement(plot(9), ImprovementKind::Mine);
-        for x in 10..=15 {
+        for x in 10..=19 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         spawn(w, A, UnitKind::Archer, 8);
@@ -165,7 +165,7 @@ fn district_precedes_earlier_mine_and_arrival_rechecks_pillage() {
 }
 
 #[test]
-fn field_pillager_does_not_learn_an_unseen_mine_was_destroyed_but_revalidates_on_arrival() {
+fn field_pillager_checks_live_damage_on_a_revealed_mine_in_fog() {
     let (sim, unit) = scenario(BARBS, |w| {
         let city = found(w, A, 4);
         found(w, B, 21);
@@ -184,7 +184,16 @@ fn field_pillager_does_not_learn_an_unseen_mine_was_destroyed_but_revalidates_on
         }
         let mut hidden = Simulator::from_snapshot(s);
         let mut ai = NpcDriver::new();
+        let view = PlayerView::from_simulator(&hidden, C).unwrap();
+        assert_eq!(view.npc_improvement_target(plot(9)), !destroyed);
         let cmd = replay(&hidden, &mut ai);
+        if destroyed {
+            assert_ne!(
+                cmd,
+                Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) })
+            );
+            continue;
+        }
         assert_eq!(
             cmd,
             Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) })
@@ -292,7 +301,7 @@ fn coastal_radius_includes_target_one_beyond_last_second_turn_stop() {
         found(w, B, 21);
         w.claim_plot_for_city(city, plot(9));
         w.set_improvement(plot(9), ImprovementKind::Mine);
-        for x in 10..=18 {
+        for x in 10..=19 {
             w.set_terrain(plot(x), Terrain::Coast, false);
         }
         for x in [9, 12, 15] {

@@ -765,6 +765,7 @@ impl UnitMoveProfile {
         let mut land = *self;
         land.escort.fill(None);
         land.zoc = true;
+        land.path_base = [Mp::MAX; 2];
         let mut indices = [0; CAPACITY];
         let mut n = 0;
         for (i, m) in std::iter::once(self.lead)
@@ -783,6 +784,9 @@ impl UnitMoveProfile {
             land.zoc &= !m.ignores_zoc;
             indices[n] = i;
             land.allowances[n] = self.allowances[i];
+            for (moves, base) in land.path_base.iter_mut().zip(land.allowances[n].base) {
+                *moves = (*moves).min(base);
+            }
 
             n += 1;
         }

@@ -275,23 +275,13 @@ impl Query<'_> {
             // An unaffordable move advances the turn with no movement left.
             Mp::ZERO
         } else {
-            let refill = if SOLO || edge.from.water() != edge.to.water() {
-                self.profile.path_base(if slowed {
-                    edge.from.water()
-                } else {
-                    edge.to.water()
-                })
-            } else if self.planning() && !slowed {
-                self.allowance::<SOLO>(
-                    a.plot,
-                    self.water::<SOLO>(to, cross.step.next_embarked),
-                    cross.detached(),
-                )
-            } else if cross.split {
-                self.allowance::<SOLO>(a.plot, !edge.from.land(), true)
+            // PathInitialize takes the minimum base moves in the priced domain.
+            // Unit refills and ordinary reachability still use the live allowance.
+            let refill = cross.active.path_base(if slowed {
+                edge.from.water()
             } else {
-                self.refill::<SOLO>(a)
-            };
+                edge.to.water()
+            });
             if refill.is_zero() && !(self.planning() && edge.guarded == Some(true)) {
                 return None;
             }

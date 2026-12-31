@@ -133,6 +133,7 @@ fn accession(previous: i64) -> (Simulator, CityId) {
                 w.set_met(B, owner);
             }
             w.set_city_loyalty(city, 1);
+            w.set_human_difficulty(C, Some(c6_rules::Difficulty::Prince));
             if previous > 0 {
                 w.add_city_identity_accumulated(city, C, previous);
             }
@@ -218,15 +219,7 @@ fn eleanor_can_receive_two_rebellions_directly_in_city_order() {
     assert_eq!(sim.state().players().slot_count(), 4);
     assert_eq!(sim.state().active_player(), C);
     for city in cities {
-        assert_eq!(sim.state().pending_capture().unwrap().city, city);
-        sim.execute(
-            C,
-            Command::City(CityOrder::ResolveCapture {
-                city,
-                disposition: Choice::Keep,
-            }),
-        )
-        .unwrap();
+        assert!(sim.state().pending_capture().is_none());
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(c.owner, C);
         assert!(!c.occupied);

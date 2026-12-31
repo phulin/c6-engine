@@ -245,6 +245,7 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
     assert_eq!(c.owner, free);
     assert_eq!(c.identity.accumulated.len(), 1);
     assert_eq!(c.identity.accumulated[0].0, CHINA);
+    w.set_human_difficulty(CHINA, Some(c6_rules::Difficulty::Prince));
     ownership::rebel(&mut w, city, target).unwrap();
     assert!(
         defenders

@@ -341,7 +341,7 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
 }
 
 #[test]
-fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
+fn harbor_waives_shore_surcharge_only_when_the_source_has_a_district() {
     for entering in [true, false] {
         for active in [true, false] {
             let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -365,11 +365,21 @@ fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
             });
             let dest = plot(if entering { 5 } else { 4 });
             let step = prepare_step(sim.world(), A, unit, dest).unwrap();
-            assert_eq!(step.cost, MovementPoints::ONE);
+            assert_eq!(
+                step.cost,
+                MovementPoints::from_whole(if entering { 3 } else { 1 })
+            );
             let v = PlayerView::from_simulator(&sim, A).unwrap();
             let mut q = v.spatial_queries(Default::default());
             let arrival = q.reach(unit, 1).iter().find(|a| a.plot == dest).unwrap();
-            assert_eq!(arrival.remaining, MovementPoints::ONE);
+            assert_eq!(
+                arrival.remaining,
+                if entering {
+                    MovementPoints::ZERO
+                } else {
+                    MovementPoints::ONE
+                }
+            );
             assert_eq!(arrival.embarked, entering);
         }
     }

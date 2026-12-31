@@ -127,7 +127,7 @@ fn peaceful_theological_destination_checks_the_carried_faith() {
 }
 
 #[test]
-fn stacked_emergency_refill_matches_individual_formation_and_shared_reach() {
+fn stacked_emergencies_apply_to_live_reach_but_ordered_paths_refill_base_moves() {
     let r = stock_rules();
     for escort in [false, true] {
         let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -186,7 +186,7 @@ fn stacked_emergency_refill_matches_individual_formation_and_shared_reach() {
                 .last()
                 .unwrap()
                 .turn,
-            1
+            2
         );
     }
 }

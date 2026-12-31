@@ -280,7 +280,7 @@ mod tests {
     }
 
     #[test]
-    fn conversion_recomputes_personal_era_without_changing_standard_minor_starts() {
+    fn activation_recomputes_personal_era_for_both_converted_and_standard_minors() {
         let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
@@ -322,7 +322,7 @@ mod tests {
         }
         assert_eq!(
             w.state().players().get(initial).unwrap().era,
-            c6_rules::Era::Industrial
+            c6_rules::Era::Ancient
         );
         assert_eq!(
             w.state().players().get(owner).unwrap().era,

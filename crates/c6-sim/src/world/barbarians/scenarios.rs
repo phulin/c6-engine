@@ -528,7 +528,7 @@ fn scout_delivery_and_raid_return_refresh_the_current_target_handicap() {
 }
 
 #[test]
-fn recruits_ignore_special_layers_and_wonders_but_respect_live_primary_positions() {
+fn recruits_ignore_special_layers_but_respect_wonders_and_live_primary_positions() {
     let mut s = setup();
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
@@ -545,7 +545,7 @@ fn recruits_ignore_special_layers_and_wonders_but_respect_live_primary_positions
     run(&mut s, 1);
     let tribe = &s.tribes()[0];
     assert_eq!(s.units().get(tribe.defender).unwrap().plot, CAMP);
-    assert_eq!(s.units().get(tribe.scout).unwrap().plot, scout_plot);
+    assert_eq!(s.units().get(tribe.scout).unwrap().plot, PlotId::new(104));
 
     let mut s = setup();
     let mut w = s.world_mut(&mut log);

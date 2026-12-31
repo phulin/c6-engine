@@ -688,7 +688,11 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
     };
     let def = rules.unit(kind);
     let mp = crate::movement::initial_movement(rules, world.state(), actor, def);
-    let depleted = !matches!(method, Recruitment::Points);
+    let depleted = match method {
+        Recruitment::Points => false,
+        Recruitment::Free => class == Class::Prophet,
+        Recruitment::Gold { .. } | Recruitment::Faith { .. } => true,
+    };
     // Works are tracked by the global creation list. A writer with two
     // unpublished works still has zero action charges.
     let charges = {
@@ -734,8 +738,7 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
         eligible_to_heal: false,
         religion: None,
     });
-    // Free grants and patronage exhaust movement before initialization
-    // listeners. Standard 46, 251704 finishes the new Stonehenge prophet
+    // Standard 46, 251704 finishes the new Stonehenge prophet
     // during a builder action, after the owner has refreshed its units.
     if depleted {
         crate::movement::finish_unit_moves(world, unit);

@@ -103,13 +103,12 @@ impl Simulator {
                 .techs
                 .get(k.index())
                 .ok_or_else(|| CommandError::Rule("unknown tech".into()))?;
-            if def.era == c6_rules::Era::Future && self.state.research().is_none() {
+            if player.has_tech(*k) && !def.repeatable
+                || def.era == c6_rules::Era::Future && self.state.research().is_none()
+            {
                 return Err(CommandError::Rule("unavailable tech".into()));
             }
-            return Ok(
-                (!player.tech_queue().eq([*k]) && (!player.has_tech(*k) || def.repeatable))
-                    .then(|| vec![*k]),
-            );
+            return Ok((!player.tech_queue().eq([*k])).then(|| vec![*k]));
         }
         prepare(
             player.tech_queue(),
@@ -157,12 +156,12 @@ impl Simulator {
                 .civics
                 .get(k.index())
                 .ok_or_else(|| CommandError::Rule("unknown civic".into()))?;
-            if def.era == c6_rules::Era::Future && self.state.research().is_none() {
+            if player.has_civic(*k) && !def.repeatable
+                || def.era == c6_rules::Era::Future && self.state.research().is_none()
+            {
                 return Err(CommandError::Rule("unavailable civic".into()));
             }
-            return Ok((!player.civic_queue().eq([*k])
-                && (!player.has_civic(*k) || def.repeatable))
-                .then(|| vec![*k]));
+            return Ok((!player.civic_queue().eq([*k])).then(|| vec![*k]));
         }
         prepare(
             player.civic_queue(),
