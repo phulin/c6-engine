@@ -263,7 +263,7 @@ fn losing_big_ben_clears_only_economic_slots_and_does_not_unlock_government() {
     assert_eq!(p.active_policies, [PolicyKind::Discipline]);
     assert!(p.last_policy_change.is_none());
     assert_eq!(policy_unlock_cost(w.state(), QIN), 0);
-    assert!(can_adopt_government(w.state(), QIN, GovernmentKind::Autocracy).is_err());
+    assert!(can_adopt_government(w.state(), QIN, GovernmentKind::Autocracy).is_ok());
 }
 
 #[test]

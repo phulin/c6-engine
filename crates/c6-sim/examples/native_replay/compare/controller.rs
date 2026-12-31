@@ -228,9 +228,6 @@ impl Recorded {
     }
 }
 impl Controller for Recorded {
-    fn supplies_research(&self, _actor: PlayerId) -> bool {
-        true
-    }
     fn captured_city(
         &self,
         s: &GameState,

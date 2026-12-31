@@ -228,8 +228,8 @@ mod tests {
             assert_eq!(q.barbarian_scout_regional_stop(guard), None);
             let stop = q.barbarian_scout_regional_stop(scout).unwrap();
             let goal = if current_region { plot(21) } else { plot(11) };
-            assert!(v.distance(stop, goal) < v.distance(plot(14), goal));
-            assert!(v.is_discovered(stop));
+            assert_eq!(stop, goal);
+            assert!(!v.is_discovered(stop));
             let major = PlayerView::from_simulator(&sim, PlayerId::new(0)).unwrap();
             assert_eq!(
                 major
@@ -241,7 +241,7 @@ mod tests {
     }
 
     #[test]
-    fn scout_regional_path_does_not_publish_its_hidden_goal() {
+    fn scout_reserves_the_hidden_regional_goal() {
         let (mut state, _, _) = position();
         let scout = state.tribes()[0].scout;
         let tribe = state.units().get(scout).unwrap().tribe.unwrap();
@@ -256,8 +256,11 @@ mod tests {
         let v = PlayerView::from_simulator(&sim, BARB).unwrap();
         let mut q = v.spatial_queries(Default::default());
         assert!(!v.is_discovered(plot(6)));
-        assert_eq!(q.barbarian_scout_regional_stop(scout), Some(plot(5)));
-        assert!(q.take_path_to(scout, plot(6)).is_none());
+        assert_eq!(q.barbarian_scout_regional_stop(scout), Some(plot(6)));
+        assert_eq!(
+            q.take_path_to(scout, plot(6)).unwrap().last().unwrap().plot,
+            plot(6)
+        );
     }
 
     #[test]

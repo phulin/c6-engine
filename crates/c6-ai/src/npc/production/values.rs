@@ -785,7 +785,10 @@ mod assaults {
                 },
                 |eval| {
                     let ram = c6_core::UnitKind::BatteringRam;
-                    assert_eq!(eval.assault_bid(ram, 8000), valid.then_some(8000));
+                    assert_eq!(
+                        eval.assault_bid(ram, 8000),
+                        valid.then(|| 8000.max(eval.unit(ram).unwrap()))
+                    );
                     let mut military = eval.military.clone();
                     military.defensive = true;
                     let defense = Evaluation::new(

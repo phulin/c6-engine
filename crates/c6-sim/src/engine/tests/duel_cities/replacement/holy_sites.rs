@@ -338,7 +338,7 @@ fn theological_strength_uses_the_local_majority_and_recovery_uses_the_new_owner(
             i32::from(r.unit(UnitKind::Missionary).religious_strength)
                 + 15
                 - 10 // 99 damage rounds to a ten-point penalty.
-                + faith
+                // XP2 uses the last AllowsHolyCity row (Lavra) for strength.
                 + if turns == 5 { 10 } else { 0 }
         );
         replay(

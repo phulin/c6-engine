@@ -396,7 +396,7 @@ mod appeal_tests {
             );
             assert_eq!(
                 value(science.kind),
-                3 * ONE + normalize(science.yields) + appeal * ONE / 2
+                4 * ONE + yield_value(&v, science.yields) + appeal * ONE / 2
             );
 
             // Forecasts use the current plot even before Flight. A Colossal

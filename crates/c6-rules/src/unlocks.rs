@@ -164,8 +164,10 @@ mod tests {
                     .collect()
             };
         }
+        let mut units = r.units.iter().collect::<Vec<_>>();
+        units.sort_unstable_by_key(|u| u.collection_index);
         ResearchUnlocks {
-            units: ids!(units, r.units.iter()),
+            units: ids!(units, units.into_iter()),
             buildings: ids!(buildings, r.available_buildings()),
             wonders: ids!(wonders, r.wonders.iter()),
             districts: ids!(districts, r.available_districts()),

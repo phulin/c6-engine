@@ -146,12 +146,13 @@ impl MinorSeat {
                 goal
             };
             let levels = danger.get(q);
-            let guard_strength = v
-                .observed_weapon(guard, AttackMode::Melee)
-                .unwrap_or(0)
-                .max(0) as u16;
+            let guard_strength = [AttackMode::Melee, AttackMode::Ranged]
+                .into_iter()
+                .filter_map(|mode| v.observed_weapon(guard, mode))
+                .max()
+                .unwrap_or(0);
             let policy = if !linked && mover.id == charge
-                || linked && guard_strength < levels[goal.index()]
+                || linked && guard_strength < resistance(v, goal)
             {
                 MovePolicy::KNOWN.avoiding(levels)
             } else if v.rules().unit(mover.kind).domain == c6_rules::Domain::Land
@@ -172,4 +173,28 @@ impl MinorSeat {
         }
         None
     }
+}
+
+// Operation::UpdateTarget uses two turns of army knowledge within three
+// tiles. An unnamed enemy adds the first defended city's melee reserve.
+fn resistance(v: &PlayerView<'_>, goal: PlotId) -> i32 {
+    let mut total = 0;
+    for r in v.player().espionage.armies() {
+        if r.age <= 2 && v.is_at_war(r.owner) && v.distance(goal, r.plot) <= 3 {
+            total +=
+                crate::npc::homeland::military_strength(v, r.kind, r.owner, r.formation, r.damage);
+        }
+    }
+    let mut reserve = true;
+    for (_, _, plot, defense, peak) in v.retaliation_defenses() {
+        if v.distance(goal, plot) > 3 {
+            continue;
+        }
+        total += defense;
+        if reserve && defense > 0 {
+            total += peak;
+            reserve = false;
+        }
+    }
+    total
 }

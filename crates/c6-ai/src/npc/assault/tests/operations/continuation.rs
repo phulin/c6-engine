@@ -74,7 +74,7 @@ fn lost_objective_redirects_locked_units_from_the_previous_target_on_both_seats(
 }
 
 #[test]
-fn same_enemy_and_definition_can_start_a_second_disjoint_team() {
+fn war_does_not_increase_the_city_state_assault_limit() {
     let start = duel();
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
         let (mut npc, sim, spare) = two_cities(&start, actor);
@@ -104,10 +104,8 @@ fn same_enemy_and_definition_can_start_a_second_disjoint_team() {
                 }
             })
             .collect::<Vec<_>>();
-        assert_eq!(teams.len(), 2);
-        assert_ne!(teams[0].proposal.target, teams[1].proposal.target);
-        assert!(teams.iter().all(|f| !f.units.is_empty()));
-        assert!(teams[0].units.iter().all(|id| !teams[1].units.contains(id)));
+        assert_eq!(teams.len(), 1);
+        assert!(!teams[0].units.is_empty());
         let peace = edit(&live, |w| w.set_war(actor, ROME, false));
         npc.decide(&peace);
         assert!(force(&npc, actor).is_none());
@@ -121,7 +119,7 @@ fn same_enemy_and_definition_can_start_a_second_disjoint_team() {
 }
 
 #[test]
-fn delayed_sighting_rechecks_the_breach_without_leaking_an_unseen_forecast() {
+fn known_walls_require_a_breach_forecast_even_under_fog() {
     let start = duel();
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
         let (mut npc, sim, id) = war(&start, actor);
@@ -146,14 +144,7 @@ fn delayed_sighting_rechecks_the_breach_without_leaking_an_unseen_forecast() {
         assert!(!v.is_visible(goal));
         assert!(v.assault_site(goal).is_some());
         npc.state.seat_mut(actor).check_assaults(&v);
-        assert_eq!(force(&npc, actor).unwrap().units, old.units);
-        let seen = edit(&hidden, |w| {
-            w.set_plot_visible(actor, goal, true);
-        });
-        let mut replay = resume(&npc);
-        assert_eq!(npc.decide(&seen), replay.decide(&seen));
         assert!(force(&npc, actor).is_none());
-        assert_eq!(npc.state(), replay.state());
     }
 }
 

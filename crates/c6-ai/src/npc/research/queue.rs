@@ -45,15 +45,17 @@ impl MinorSeat {
         {
             return None;
         }
-        let rows = v
-            .player()
-            .research_ballot
+        let rows = self
+            .pending_research
             .as_ref()
+            .or(v.player().research_ballot.as_ref())
             .map_or(&[][..], |b| b.techs.as_slice());
         let mut legal = v.iter_available_techs().collect::<Vec<_>>();
         legal.sort_by_key(|&t| v.rules().tech(t).collection_index);
         let result = self.queue_tech(v, rng, best(rows, true), legal);
-        if self.research_target != v.player().research_ballot.as_ref().and_then(|b| b.target) {
+        if self.pending_research.is_none()
+            && self.research_target != v.player().research_ballot.as_ref().and_then(|b| b.target)
+        {
             self.pending_research = v.player().research_ballot.clone();
         }
         result

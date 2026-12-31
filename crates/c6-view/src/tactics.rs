@@ -109,7 +109,7 @@ impl<'a> PlayerView<'a> {
             .map(|v| v.1)
     }
 
-    /// Free Cities resolve the owner of each revealed defensive district
+    /// NPC operations resolve the owner of each revealed defensive district
     /// independently of the city center's visibility.
     pub fn retaliation_defenses(
         &self,
@@ -121,7 +121,7 @@ impl<'a> PlayerView<'a> {
             .flat_map(|(_, p)| p.cities_in_slot_order())
             .filter_map(move |id| {
                 let c = s.cities().get(id)?;
-                if self.player.kind != PlayerKind::FreeCities || !self.is_at_war(c.owner) {
+                if self.player.kind == PlayerKind::Major || !self.is_at_war(c.owner) {
                     return None;
                 }
                 let defense = c

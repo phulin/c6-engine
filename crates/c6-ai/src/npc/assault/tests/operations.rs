@@ -202,7 +202,7 @@ fn priority_four_capital_defense_can_recall_locked_troops_before_reinforcement()
 }
 
 #[test]
-fn ready_army_reaches_the_center_and_uses_the_normal_attack_command() {
+fn ready_army_reaches_the_center_and_issues_the_final_attack_move() {
     let actor = PlayerId::new(2);
     let (mut npc, sim, id) = war(&duel(), actor);
     allocate(&mut npc, &sim, &[]);
@@ -233,8 +233,14 @@ fn ready_army_reaches_the_center_and_uses_the_normal_attack_command() {
     for _ in 0..65 {
         let decision = npc.decide(&sim);
         let cmd = decision.command().clone();
-        if let Command::Combat(c6_sim::CombatOrder::Attack { plot, attacker, .. }) = &cmd
+        if let Command::Movement(MovementOrder::AttackMove {
+            destination: plot,
+            unit: attacker,
+        }) = &cmd
             && *plot == goal
+            && sim.state().units().get(*attacker).is_some_and(|u| {
+                !u.movement.is_zero() && sim.state().board().geometry().distance(u.plot, goal) == 1
+            })
         {
             let team = force(&npc, actor).unwrap();
             assert_eq!(team.stage, AssaultStage::Attack);

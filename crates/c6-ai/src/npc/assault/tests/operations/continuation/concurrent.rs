@@ -19,6 +19,17 @@ fn concurrent(start: &Simulator, actor: PlayerId) -> (NpcDriver, Simulator, Unit
     let (mut npc, sim, _) = two_cities(start, actor);
     let next = edit(&sim, |w| w.set_turn(sim.state().turn() + 1));
     observe(&mut npc, &next);
+    // Explicitly seed a second controller to exercise the loan and refit
+    // logic. A stock city-state cannot start two assaults on its own.
+    let seat = npc.state.seat_mut(actor);
+    let i = seat
+        .operations
+        .iter()
+        .position(|op| matches!(op, NpcOperation::Assault(_)))
+        .unwrap();
+    let first = seat.operations.remove(i);
+    seat.start_assault(&PlayerView::from_simulator(&next, actor).unwrap());
+    seat.operations.insert(i, first);
     allocate(&mut npc, &next, &[]);
     let forces = teams(&npc, actor);
     assert_eq!(forces.len(), 2);
@@ -423,7 +434,10 @@ fn attack_pass_revalidates_after_a_visible_march_to_a_second_objective() {
             if cmd == Command::EndTurn {
                 break;
             }
-            if let Command::Combat(c6_sim::CombatOrder::Attack { plot, attacker, .. }) = cmd
+            if let Command::Movement(MovementOrder::AttackMove {
+                unit: attacker,
+                destination: plot,
+            }) = cmd
                 && plot == target
             {
                 assert!(first.units.contains(&attacker));

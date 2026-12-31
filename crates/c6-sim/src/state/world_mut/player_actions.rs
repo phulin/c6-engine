@@ -1835,11 +1835,7 @@ impl WorldMut<'_> {
     }
     fn votes(&self, id: PlayerId) -> bool {
         use crate::state::PlayerKind::*;
-        !self
-            .runtime()
-            .controller
-            .as_ref()
-            .is_some_and(|c| c.supplies_research(id))
+        !self.state.external_controller(id)
             && self.state.players.get(id).is_some_and(|p| {
                 p.alive && (p.kind == FreeCities || p.kind == CityState && !p.cities.is_empty())
             })

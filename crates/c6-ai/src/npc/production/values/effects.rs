@@ -588,7 +588,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn inland_forecast_rejects_ships_but_air_without_a_base_gets_only_normal_income() {
+    fn inland_forecast_rejects_ships_and_zeros_air_without_aluminum_surplus() {
         with_city(
             |w, actor, city| {
                 let center = w.state().cities().get(city).unwrap().plot;
@@ -608,11 +608,7 @@ pub(super) mod tests {
                     None
                 );
                 let d = v.rules().unit(c6_core::UnitKind::Bomber);
-                let expected = (eval.military.efficiencies(v, d).1
-                    + 128 * i32::from(d.melee > v.player().highest_melee_strength)
-                    + 512 * i32::from(d.flags.wmd_capable))
-                    * 3;
-                assert_eq!(eval.military.unit_income(v, c, d), Some(expected));
+                assert_eq!(eval.military.unit_income(v, c, d), Some(0));
                 for u in v
                     .rules()
                     .units

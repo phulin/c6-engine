@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Triggers {
-    research: u64,
+    research: Option<u64>,
     replacement: Option<Replacement>,
 }
 
@@ -67,8 +67,17 @@ impl MinorSeat {
             }
             self.activation.done.push(id);
         }
-        let current = v.player().research_gains;
-        let previous = std::mem::replace(&mut self.savings.refits.research, current);
+        // Direct grants also trigger refits after the controller attaches.
+        let p = v.player();
+        let current = u64::from(p.techs.count() + p.civics.count())
+            + u64::from(p.repeated_techs)
+            + u64::from(p.repeated_civics);
+        let previous = self
+            .savings
+            .refits
+            .research
+            .replace(current)
+            .unwrap_or_else(|| current.saturating_sub(p.research_gains));
         for _ in previous..current {
             let slot = self.controllers.create();
             self.controllers.refits.push(slot);
