@@ -166,7 +166,8 @@ pub(super) fn check_item(
             if let Some((k, product)) = rules.industry.as_ref().and_then(|mode| mode.product(kind))
             {
                 products::eligible(state, city, k, product)?;
-            } else if !projects::district_available(state, city, player, def.district) {
+            }
+            if !projects::district_available(state, city, player, def.district) {
                 return Err("missing required district for project");
             }
             if kind == c6_core::ProjectKind::CourtFestival

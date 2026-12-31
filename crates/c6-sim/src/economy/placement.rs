@@ -300,7 +300,6 @@ pub fn can_train_naval(s: &GameState, c: &crate::state::City) -> bool {
                 d.completed
                     && !d.pillaged
                     && r.district(d.kind).role == DistrictRole::Harbor
-                    && s.fallout(d.plot) == 0
                     && !super::wonder_sites::occupied(s, c.owner, d.plot)
             })
 }

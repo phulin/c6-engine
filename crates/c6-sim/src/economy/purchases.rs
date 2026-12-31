@@ -70,7 +70,8 @@ fn district(
     plot: PlotId,
     gold: bool,
 ) -> Option<i64> {
-    let owner = s.cities().get(city)?.owner;
+    let c = s.cities().get(city)?;
+    let owner = c.owner;
     let (promotion, channel) = if gold {
         (
             GovernorPromotion::Contractor,
@@ -90,7 +91,30 @@ fn district(
     {
         return None;
     }
-    can_produce(s, city, ProductionItem::District { kind, plot }).ok()?;
+    let first = c
+        .districts
+        .iter()
+        .filter_map(|&id| s.districts().get(id))
+        .find(|d| d.kind == kind);
+    if gold && first.is_some_and(|d| d.pillaged) {
+        return None;
+    }
+    // Divine Architect checks the damaged site's zoning eligibility but
+    // purchases the district itself. It does not issue a repair order.
+    let site = s
+        .board()
+        .district(plot)
+        .and_then(|id| s.districts().get(id));
+    let check = if !gold
+        && let Some(d) =
+            site.filter(|d| d.city == city && d.kind == kind && d.pillaged && d.completed)
+        && s.rules().district(kind).role != c6_rules::DistrictRole::Center
+    {
+        ProductionItem::RepairDistrict(d.id)
+    } else {
+        ProductionItem::District { kind, plot }
+    };
+    can_produce(s, city, check).ok()?;
     let discount = Evaluation::for_city(s, owner, city).sum_i32(TargetKind::City, channel);
     Some(price(
         district_cost::current(s, owner, kind) * if gold { 4 } else { 2 },

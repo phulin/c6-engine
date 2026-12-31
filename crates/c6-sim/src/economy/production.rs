@@ -141,7 +141,14 @@ fn production_scale(
     } else {
         ONE
     };
-    let mut riverside = ONE;
+    let riverside = if matches!(
+        channel,
+        Channel::DistrictProductionPercent | Channel::WonderProductionPercent
+    ) {
+        factor(Channel::RiversideProductionPercent)
+    } else {
+        ONE
+    };
     if channel == Channel::WonderProductionPercent {
         use c6_rules::{ModifierOp, Predicate};
         // Heartbeat of Steam combines its era range with a Golden Age
@@ -159,7 +166,6 @@ fn production_scale(
             };
             let slot = match m.def.predicate {
                 ref predicate if era_bonus(predicate) => &mut building,
-                Predicate::ProducingNearRiver => &mut riverside,
                 _ => &mut scale,
             };
             *slot += (i64::from(pct) * ONE).div_euclid(100);
@@ -229,7 +235,9 @@ fn production_scale(
         Calculation::Invest if matches!(item, ProductionItem::Wonder { .. }) => {
             scale * riverside / ONE * adjacent / ONE * (government * building / ONE) / ONE
         }
-        Calculation::Invest => scale * government / ONE * adjacent / ONE * river / ONE,
+        Calculation::Invest => {
+            scale * government / ONE * riverside / ONE * adjacent / ONE * river / ONE
+        }
         Calculation::TurnsLeft { rate, extra } => match item {
             ProductionItem::Unit(_) | ProductionItem::Formation { .. } => {
                 rate * (scale + extra) / ONE
@@ -241,7 +249,7 @@ fn production_scale(
             // GetTurnsLeft(district) treats a nonzero extra modifier
             // as a factor after the district multiplier. Zero skips it.
             ProductionItem::District { .. } | ProductionItem::RepairDistrict(_) => {
-                let base = rate * adjacent / ONE * river / ONE * scale / ONE;
+                let base = rate * adjacent / ONE * river / ONE * riverside / ONE * scale / ONE;
                 if extra == 0 { base } else { base * extra / ONE }
             }
             ProductionItem::Building(_) | ProductionItem::RepairBuilding(_) => unreachable!(),

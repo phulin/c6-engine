@@ -85,7 +85,9 @@ pub(super) fn check(
     {
         return Err("unit is obsolete");
     }
-    if def.population_cost > 0 && city.population <= def.population_cost as u16 {
+    if city.population <= u16::from(def.population_cost)
+        || (kind == UnitKind::SuleimanJanissary && city.population < 2)
+    {
         return Err("city population too low");
     }
     if !stockpile::can_start(state, player, city, item, check) {

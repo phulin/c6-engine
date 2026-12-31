@@ -243,6 +243,7 @@ fn tile<const NATURAL: bool>(
     }
 
     if !NATURAL
+        && b.owner(plot).is_some()
         && let Some(imp) = b.improvement(plot)
         && !b.is_improvement_pillaged(plot)
     {

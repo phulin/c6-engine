@@ -382,10 +382,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             player(FavorPerWildcard, 1),
         ],
         C::Greece => vec![player(WildcardSlots, 1)],
-        C::Egypt => vec![
-            city(DistrictProductionPercent, ProducingNearRiver, 15),
-            city(WonderProductionPercent, ProducingNearRiver, 15),
-        ],
+        C::Egypt => vec![city(RiversideProductionPercent, ProducingNearRiver, 15)],
         C::France => vec![
             city(WonderTourismPercent, Always, 100),
             city(
