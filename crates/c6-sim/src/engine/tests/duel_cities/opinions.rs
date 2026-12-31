@@ -668,3 +668,70 @@ fn curtin_distinguishes_occupation_from_liberation_of_a_known_minor() {
     opinion::incident(&mut w, minor, ROME, LiberatedCity);
     assert_eq!(score(&w, CurtinLiberation).value, 15);
 }
+
+#[test]
+fn roosevelt_checks_continent_attacks_on_declaration_and_peace_on_settlement() {
+    use crate::state::diplomacy::WarCause;
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::TeddyRoosevelt));
+    for owner in [ROME, CHINA] {
+        let city = capital(w.state(), owner);
+        let plot = w.state().cities().get(city).unwrap().plot;
+        w.set_continent(plot, 1);
+        w.relocate_original_capital(owner, city);
+    }
+    w.begin_war(ROME, CHINA, WarCause::Formal);
+    assert_eq!(score(&w, ContinentAttacked).value, -12);
+    w.set_turn(w.state().turn() + 10);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, ContinentPeaceful).value, 0);
+    w.end_war(ROME, CHINA, false);
+    assert_eq!(score(&w, ContinentPeaceful).value, 8);
+    w.begin_war(ROME, CHINA, WarCause::Emergency);
+    assert_eq!(score(&w, ContinentAttacked).value, 0);
+}
+
+#[test]
+fn scotland_checks_the_subjects_neighboring_cities_when_war_changes() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::RobertTheBruce));
+    let c = w
+        .state()
+        .cities()
+        .get(capital(w.state(), CHINA))
+        .unwrap()
+        .plot;
+    for _ in 0..2 {
+        let b = w.state().board();
+        let site = b
+            .geometry()
+            .neighborhood(c, 10)
+            .find(|&p| {
+                b.is_passable_land(p)
+                    && b.owner(p).is_none()
+                    && w.state()
+                        .cities()
+                        .iter()
+                        .all(|(_, city)| b.geometry().distance(city.plot, p) >= 4)
+            })
+            .unwrap();
+        let unit = spawn_unit(&mut w, ROME, UnitKind::Settler, site, None);
+        lifecycle::apply_found_city(&mut w, ROME, unit, site, String::new());
+    }
+    w.set_turn(w.state().turn() + 10);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, NeighborPeace).value, 2);
+    w.set_war(CHINA, ROME, true);
+    assert_eq!(score(&w, NeighborPeace).value, 0);
+    for _ in 0..3 {
+        w.advance_opinions(CHINA);
+    }
+    assert_eq!(score(&w, NeighborWar).value, -3);
+    w.set_war(CHINA, ROME, false);
+    assert_eq!(score(&w, NeighborWar).value, 0);
+    assert_eq!(score(&w, NeighborPeace).value, 2);
+}

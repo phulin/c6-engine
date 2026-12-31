@@ -39,6 +39,7 @@ pub enum Opinion {
     Ayyubid, ReligionReceived, ReligionMissing, CounterReformerSame, CounterReformerConverted, IntolerantSame, IntolerantConverted,
     ArchipelagicState, EthiopianHighlands, RavenBanner, CanadianExpeditionary,
     ShortLifeGlory, Opportunist, TrieuDefender, CurtinOccupation, CurtinLiberation,
+    NeighborWar, NeighborPeace, ContinentAttacked, ContinentPeaceful,
 }
 }
 
@@ -77,6 +78,8 @@ impl OpinionDef {
             MauryaNeighbor => (10, -25),
             MauryaDistant => (5, 15),
             TomyrisFriend => (10, 12),
+            NeighborWar => (3, -10),
+            NeighborPeace => (10, 10),
             TrieuDefender if *value < 0 => (5, -12),
             TrieuDefender => (10, 8),
             _ => return,
@@ -137,6 +140,8 @@ impl crate::Leader {
     /// Agendas that compare city locations on founding, occupation and destruction.
     pub const fn geography_opinions(self) -> Option<[Opinion; 2]> {
         match self {
+            Self::RobertTheBruce => Some([NeighborWar, NeighborPeace]),
+            Self::TeddyRoosevelt => Some([ContinentAttacked, ContinentPeaceful]),
             Self::Dido => Some([HighCoastal, LowCoastal]),
             Self::Pachacuti => Some([HighMountain, LowMountain]),
             Self::Victoria => Some([SharedHome, OverseasCities]),
@@ -328,6 +333,10 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(TrieuDefender, 1, 0),
     row(CurtinOccupation, -2, 0),
     row(CurtinLiberation, 15, 10),
+    row(NeighborWar, -2, 0),
+    row(NeighborPeace, 2, 0),
+    row(ContinentAttacked, -12, 0),
+    row(ContinentPeaceful, 8, 0),
 ];
 
 const _: () = {

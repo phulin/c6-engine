@@ -1015,6 +1015,7 @@ impl<'a> WorldMut<'a> {
                 self.age_opinion(major, minor);
                 crate::diplomacy::agendas::strength::ambiorix(self, major, minor);
                 crate::diplomacy::agendas::curtin_liberation(self, major, minor);
+                crate::diplomacy::neighbors::contact(self, major, minor);
                 if self
                     .state
                     .players

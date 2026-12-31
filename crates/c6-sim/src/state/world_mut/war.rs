@@ -362,6 +362,7 @@ impl WorldMut<'_> {
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
         self.contact_changed(a, b);
+        crate::diplomacy::neighbors::war_changed(self, a, b);
         self.state.player_trade(a);
         self.state.player_trade(b);
     }
@@ -431,6 +432,7 @@ impl WorldMut<'_> {
             .changes
             .diplomacy_changed(&mut self.state.derived, a, b);
         self.contact_changed(a, b);
+        crate::diplomacy::neighbors::war_changed(self, a, b);
         self.state.player_trade(a);
         self.state.player_trade(b);
     }
