@@ -1021,6 +1021,12 @@ impl Run {
                 }
                 self.issue(actor, Command::Movement(MovementOrder::Cancel { unit }))
             }
+            "denounce" if a["flag"] == 1 => self.issue(
+                actor,
+                Command::Diplomacy(DiplomacyOrder::Denounce {
+                    target: seat(number(a, "choice")?),
+                }),
+            ),
             "declare_war" => {
                 use c6_sim::state::diplomacy::WarCause::*;
                 // Types.Hash in the Windows gameplay database (KIND_WAR).
