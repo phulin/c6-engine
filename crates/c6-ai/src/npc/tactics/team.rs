@@ -266,8 +266,14 @@ fn contacts(
         return true;
     }
     v.plots_within(u.plot, radius).any(|(p, _)| {
-        if !v.is_visible(p) {
-            return false;
+        if targets.foreign_religious.contains(&p)
+            && !targets.traders.contains(&p)
+            && !targets.foreign_primary.contains(&p)
+            && targets.lone_foreign(v, p, c6_rules::UnitDef::RELIGIOUS)
+            && let Some(id) = v.foreign_missionary(p)
+            && visit(p, Some(id))
+        {
+            return true;
         }
         let Some(m) = v.remembered_plot(p) else {
             return false;
@@ -379,13 +385,15 @@ pub(super) fn midpoint(
     if enemies.is_empty() {
         return None;
     }
-    let n = enemies.len() as i32;
+    let n = enemies.len() as u32;
     let (x, y) = enemies
         .into_iter()
         .map(|(p, _)| axial(v.map_width(), p))
         .fold((0, 0), |(x, y), (a, b)| (x + a, y + b));
     // Each side gets equal weight after separately truncating its center.
-    Some(((ours.0 / count + x / n) / 2, (ours.1 / count + y / n) / 2))
+    // XP2 divides enemy coordinates by the unsigned vector size.
+    let mid = |own: i32, other: i32| (own / count).wrapping_add((other as u32 / n) as i32) / 2;
+    Some((mid(ours.0, x), mid(ours.1, y)))
 }
 
 pub(super) fn ahead(width: u16, (x, y): Hex, goal: PlotId, target: PlotId) -> bool {

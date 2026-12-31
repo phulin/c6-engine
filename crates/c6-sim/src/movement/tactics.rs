@@ -331,7 +331,7 @@ impl<'a> SpatialQueries<'a> {
             return false;
         }
         let distance = geom.distance(self.state.formation_plot(u), end);
-        if distance as usize != hint.len() {
+        if goal.is_none() && distance as usize != hint.len() {
             return false;
         }
         if goal.is_none() {

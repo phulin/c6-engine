@@ -19,6 +19,7 @@ struct CityDefense {
     teams: Vec<(Vec<UnitId>, bool)>,
     fortify: bool,
     stationed: bool,
+    released: Vec<UnitId>,
     districts: usize,
 }
 
@@ -239,6 +240,7 @@ impl MinorSeat {
                 teams: Vec::new(),
                 fortify: true,
                 stationed: false,
+                released: Vec::new(),
                 districts: 0,
             };
             for domain in [Domain::Land, Domain::Sea] {
@@ -396,7 +398,12 @@ impl MinorSeat {
                 self.operations.retain(|op| !matches!(op,NpcOperation::Relief{home_plot,..}|NpcOperation::Garrison{home_plot,..} if *home_plot==home));
                 self.activation.volley = Default::default();
             }
-            self.activation.defense.cities.pop();
+            let city = self.activation.defense.cities.pop().unwrap();
+            for op in &mut self.operations {
+                if let NpcOperation::Relief { units, .. } = op {
+                    units.retain(|id| !city.released.contains(id));
+                }
+            }
             self.activation.defense.movement = Default::default();
         }
         self.controllers.finish_defenses();
@@ -483,10 +490,7 @@ impl MinorSeat {
                     if v.rules().unit(u.kind).domain != domain || !self.activation.available(unit) {
                         continue;
                     }
-                    if previous.contains(&unit)
-                        && team::in_area(v, targets, u)
-                        && protection::endangered(v, targets, u, q)
-                    {
+                    if team::in_area(v, targets, u) && protection::endangered(v, targets, u, q) {
                         self.activation.defense.work.push(Task {
                             home,
                             unit,
@@ -515,8 +519,16 @@ impl MinorSeat {
         naval: bool,
         home: PlotId,
         members: &[UnitId],
+        previous: &[UnitId],
     ) {
         let group = Group::Patrol(naval);
+        if !previous.iter().filter_map(|&id| v.own_unit(id)).any(|u| {
+            wounded(u, group)
+                || team::in_area(v, targets, u) && protection::endangered(v, targets, u, q)
+                || unescorted_land(v, u) && targets.influence.get(q)[u.plot.index()] > 0
+        }) {
+            return;
+        }
         let mut recovery = Vec::new();
         let start = self.activation.defense.work.len();
         for &unit in members {
@@ -594,6 +606,12 @@ impl MinorSeat {
             if let Group::Patrol(naval) = group {
                 if let Some(team) = &mut self.patrols[naval as usize] {
                     team.members.retain(|&id| id != unit);
+                }
+                return None;
+            }
+            if group == Group::Relief {
+                if let Some(city) = self.activation.defense.cities.last_mut() {
+                    city.released.push(unit);
                 }
                 return None;
             }

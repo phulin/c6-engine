@@ -59,17 +59,8 @@ impl MinorSeat {
                     continue;
                 }
                 if def.domain == Domain::Sea {
-                    if !self.activation.done.contains(&unit)
-                        && let Some(cmd) = self.activation.evacuate(
-                            v,
-                            u,
-                            e.target.plot,
-                            &self.operations,
-                            q,
-                            danger,
-                        )
-                    {
-                        return Some(cmd);
+                    if !e.assault && !self.activation.done.contains(&unit) {
+                        recovery = Some(Command::Raid(c6_sim::RaidOrder::ReleaseShip { unit }));
                     }
                 } else if v.pillage_amount(unit).is_some_and(|amount| amount > 0) {
                     // The protection node doesn't finish a barbarian's

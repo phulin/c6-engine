@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RaidOrder {
+    ReleaseShip {
+        unit: UnitId,
+    },
     ReturnScout {
         scout: UnitId,
     },
@@ -49,6 +52,32 @@ impl Dispatch<'_> {
         let s = self.state();
 
         match *command {
+            RaidOrder::ReleaseShip { unit } => {
+                let u = s
+                    .units()
+                    .get(unit)
+                    .filter(|u| {
+                        u.owner == actor && s.rules().unit(u.kind).domain == c6_rules::Domain::Sea
+                    })
+                    .ok_or("not an owned ship")?;
+                let tribe = u
+                    .tribe
+                    .filter(|id| {
+                        s.tribes().get(id.index()).is_some_and(|t| {
+                            t.expedition
+                                .as_ref()
+                                .is_some_and(|e| !e.assault && e.members.contains(&unit))
+                                && t.protects_raider(s.turn(), s.game_speed(), u)
+                        })
+                    })
+                    .ok_or("ship is not recovering from a raid")?;
+                let turn = s.turn();
+                if let Some(w) = &mut self.world() {
+                    w.remove_tribe_expedition_member(tribe, unit, turn);
+                }
+                Ok(())
+            }
+
             RaidOrder::EndEscort { captor, civilian } => {
                 if !(s
                     .players()

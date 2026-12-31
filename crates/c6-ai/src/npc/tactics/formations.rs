@@ -124,6 +124,12 @@ impl MinorSeat {
                     for (other_id, other) in v.units_in_slot_order() {
                         if v.rules().unit(other.kind).domain != d.domain
                             || self.defense_reserved(v, other_id)
+                            || self.controllers.refit_owner(other_id).is_some()
+                            || self
+                                .patrols
+                                .iter()
+                                .flatten()
+                                .any(|t| t.members.contains(&other_id))
                             || matches!(
                                 TacticalOrder::for_unit(v, &self.operations, other_id),
                                 Some(CityAssault(_))

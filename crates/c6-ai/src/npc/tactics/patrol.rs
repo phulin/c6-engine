@@ -209,7 +209,7 @@ impl Patrol {
         let mut offers = Vec::new();
         for (id, u) in v.units_in_slot_order() {
             let d = v.rules().unit(u.kind);
-            if d.domain != domain
+            if (d.domain != domain && (naval || d.promotion_class != UnitClass::AirBomber))
                 || !d.is_combat()
                 || d.flags.explorer
                 || v.player().unit_obsolete(d)
@@ -250,6 +250,9 @@ impl Patrol {
             && let Some(i) = choices.iter().position(|&id| melee(unit(id).kind))
         {
             self.members.push(choices.remove(i));
+        }
+        if !self.members.iter().any(|&id| melee(unit(id).kind)) {
+            choices.clear();
         }
         let mut strength = self.strength(v);
         let bonus = if self.stage == Stage::Recruit {
@@ -420,8 +423,10 @@ impl Patrol {
             self.orders.push(Step::Nearby);
         }
         if !arrived && self.stage != Stage::Attack && (!naval || pursue) {
-            self.orders
-                .extend(self.members.iter().copied().map(Step::Move));
+            let goal = if march { self.goal } else { self.rally };
+            let mut order = self.members.clone();
+            order.sort_by_key(|&id| v.distance(v.own_unit(id).unwrap().plot, goal));
+            self.orders.extend(order.into_iter().map(Step::Move));
         }
         if self.stage == Stage::Attack {
             for phase in [Step::Approach, Step::Position, Step::Ranged] {
@@ -433,8 +438,12 @@ impl Patrol {
                 .extend(self.members.iter().copied().map(Step::Attack));
         }
         if naval && march {
-            self.orders
-                .extend(self.members.iter().copied().map(Step::Explore));
+            self.orders.extend(
+                v.player()
+                    .units_in_slot_order()
+                    .filter(|id| self.members.contains(id))
+                    .map(Step::Explore),
+            );
         }
         self.orders.reverse();
         true
@@ -453,12 +462,21 @@ impl MinorSeat {
         let mut team = self.patrols[index].take()?;
         targets.observe(v);
         if team.updated != Some(v.turn()) {
+            let previous = team.members.clone();
             if !team.update(self, v, targets, naval) {
                 self.review_training(v);
                 return None;
             }
             let mut q = v.spatial_queries(std::mem::take(scratch));
-            self.prepare_patrol_protection(v, targets, &mut q, naval, team.goal, &team.members);
+            self.prepare_patrol_protection(
+                v,
+                targets,
+                &mut q,
+                naval,
+                team.goal,
+                &team.members,
+                &previous,
+            );
             *scratch = q.into_scratch(None);
         }
         self.patrols[index] = Some(team);
@@ -627,7 +645,37 @@ impl MinorSeat {
                             })
                             .unwrap_or(goal)
                     };
-                    if let Some(path) = q.ordered(id, station, MovementPolicy::PREVIEW)
+                    if def.flags.paradrop
+                        && u.escort.is_none()
+                        && !self.activation.stops(id).is_empty()
+                        && !q.planner_can_reach(id, goal, 2, radius, true)
+                    {
+                        self.activation.done.push(id);
+                        if let Some(to) = v
+                            .iter_paradrop_targets(id)
+                            .min_by_key(|&p| v.distance(p, station))
+                        {
+                            return Some(Command::Movement(MovementOrder::Paradrop {
+                                unit: id,
+                                to,
+                            }));
+                        }
+                        continue;
+                    }
+                    let policy = if def.domain == Domain::Land
+                        && !v
+                            .formation_members(id)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|m| v.own_unit(m))
+                            .any(|u| {
+                                v.rules().unit(u.kind).formation == c6_rules::FormationClass::Naval
+                            }) {
+                        MovementPolicy::KNOWN.avoiding_water(targets.influence.get(q))
+                    } else {
+                        MovementPolicy::KNOWN
+                    };
+                    if let Some(path) = self.routes.ordered(v, q, u, station, policy)
                         && let Some(cmd) = movement(v, u, path)
                     {
                         return Some(cmd);

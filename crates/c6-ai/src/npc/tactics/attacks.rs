@@ -187,6 +187,7 @@ fn evaluate(
     attack: Prediction,
     target_hp: i16,
     defense: bool,
+    camp: bool,
 ) -> Option<Shot> {
     let guard = matches!(order, Some(Garrison { .. }))
         || v.player().kind == PlayerKind::CityState && matches!(order, Some(DefendHome { .. }))
@@ -210,20 +211,16 @@ fn evaluate(
         {
             return None;
         }
-        if let Some(CityAssault(f)) = order
-            && t.unit.owner != f.proposal.enemy
-            && v.rules().unit(t.unit.kind).formation != c6_rules::FormationClass::Civilian
-        {
-            return None;
-        }
         barbarian = t.barbarian;
         let priority = if support::is_support(v, t.unit.kind) {
             // Ordinary field entries use the movement planner. Expedition
             // attacks keep their own mission handling.
-            if !matches!(
-                order,
-                Some(RaidCity { .. } | FreeCityAssault { .. } | CityAssault(_))
-            ) {
+            if !camp
+                && !matches!(
+                    order,
+                    Some(RaidCity { .. } | FreeCityAssault { .. } | CityAssault(_))
+                )
+            {
                 return None;
             }
             if v.player().kind == PlayerKind::Barbarian {
@@ -235,10 +232,12 @@ fn evaluate(
             attack.priority?
         };
         if matches!(priority, Priority::Capture | Priority::BarbarianCapture) {
-            if !matches!(
-                order,
-                Some(RaidCity { .. } | FreeCityAssault { .. } | CityAssault(_))
-            ) || !melee
+            if !camp
+                && !matches!(
+                    order,
+                    Some(RaidCity { .. } | FreeCityAssault { .. } | CityAssault(_))
+                )
+                || !melee
                 || v.player().kind == PlayerKind::FreeCities
                 || targets.traders.contains(&t.unit.plot)
             {
@@ -251,6 +250,11 @@ fn evaluate(
             if melee
                 && v.rules().unit(u.kind).range == 0
                 && v.rules().unit(u.kind).bombard == 0
+                && !camp
+                && !matches!(
+                    order,
+                    Some(CityAssault(_) | RaidCity { .. } | FreeCityAssault { .. } | Relief { .. })
+                )
                 && v.in_defensible_district(u.id)
             {
                 return None;
@@ -275,7 +279,7 @@ fn evaluate(
                     .is_none(),
                 _ => true,
             };
-            if !defense && equal_required && loss > damage + attack.reply_cost
+            if !defense && !camp && equal_required && loss > damage + attack.reply_cost
                 || loss > i32::from(u.hp)
             {
                 return None;
@@ -327,7 +331,7 @@ fn evaluate(
     }
     (damage > 0).then_some(Shot {
         attack_turn: attack.turn,
-        enter: false,
+        enter: camp && priority == Priority::Capture,
         guard,
         max_hp,
         start: u.plot,
@@ -488,6 +492,7 @@ impl MinorSeat {
                 || u.attacks_remaining == 0
                 || u.escort.is_some()
                 || !self.activation.available(id)
+                || !defense && target.is_none() && v.rules().unit(u.kind).bombard > 0
                 || defense && !self.defense_reserved(v, id)
                 || !v.rules().unit(u.kind).is_combat()
             {
@@ -515,11 +520,11 @@ impl MinorSeat {
                 &mut shots,
                 &mut tier,
                 if let Some(target) = target {
-                    volley::Scope::Patrol(target)
+                    volley::Scope::Patrol(target, members)
                 } else if defense {
                     volley::Scope::Defense(members)
                 } else {
-                    volley::Scope::Assault(members)
+                    volley::Scope::Camp(members)
                 },
             );
         }

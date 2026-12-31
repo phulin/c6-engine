@@ -258,14 +258,14 @@ impl MinorSeat {
                         && (!previous.contains(&id) || team::in_area(v, targets, u))
                 })
             }) {
-                // Battle lines use the roster before new recruits join. Keep
+                // Recruitment refreshes battle lines. Keep
                 // the center fixed through earlier attacks in this same pass.
                 let center =
                     if matches!(before, AssaultStage::Assemble | AssaultStage::SiegeWait(_))
                         && f.stage != AssaultStage::Assemble
                         && f.proposal.operation.siege()
                     {
-                        team::midpoint(v, targets, &previous, domain)
+                        team::midpoint(v, targets, &f.units, domain)
                     } else {
                         None
                     };

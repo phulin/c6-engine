@@ -889,6 +889,18 @@ impl PlayerView<'_> {
 
     /// Current wall batteries in range of an owned unit. A prediction
     /// for the next attack ignores line of fire and spent shots.
+    pub fn foreign_missionary(&self, p: PlotId) -> Option<UnitId> {
+        let s = self.sim.state();
+        self.visible_units_on(p)
+            .find(|e| {
+                e.owner != self.actor
+                    && self.rules().unit(e.kind).class == c6_rules::UnitClass::Religious
+                    && s.units()
+                        .get(e.id)
+                        .is_some_and(|u| u.religion != self.player.religion)
+            })
+            .map(|e| e.id)
+    }
     pub fn threatening_batteries(&self, id: UnitId) -> impl Iterator<Item = i32> + '_ {
         self.own_unit(id)
             .into_iter()
@@ -902,8 +914,20 @@ impl PlayerView<'_> {
             })
             .filter_map(|(p, _)| {
                 let site = self.assault_site(p)?;
-                site.armed.then_some(site.strike_strength)
+                if !site.armed {
+                    return None;
+                }
+                let duplicate = self.remembered_plot(p).is_some_and(|m| {
+                    m.district_kind.is_some()
+                        && self.rules().district(m.district_kind).specialty
+                        && m.navigation & c6_sim::state::RememberedPlot::DISTRICT_ACTIVE != 0
+                });
+                Some(std::iter::repeat_n(
+                    site.strike_strength,
+                    1 + usize::from(duplicate),
+                ))
             })
+            .flatten()
     }
 
     /// Base moves in the current domain, before individual speed modifiers.

@@ -9,7 +9,8 @@ pub(super) type Hex = (i32, i32);
 // Twice the axial inner product. The common factor cancels in the
 // projection. Keep the two truncations separate before converting to rows.
 pub(super) fn dot((x, y): Hex, (u, v): Hex) -> i32 {
-    x * (2 * u + v) + y * (2 * v + u)
+    x.wrapping_mul(u.wrapping_mul(2).wrapping_add(v))
+        .wrapping_add(y.wrapping_mul(v.wrapping_mul(2).wrapping_add(u)))
 }
 
 pub(super) fn advance(

@@ -87,7 +87,8 @@ pub(super) enum Scope<'a> {
     Assault(&'a [UnitId]),
     Districts,
     DefendCity(PlotId),
-    Patrol(CombatTarget),
+    Patrol(CombatTarget, &'a [UnitId]),
+    Camp(&'a [UnitId]),
 }
 
 pub(super) fn collect(
@@ -102,18 +103,19 @@ pub(super) fn collect(
 ) {
     let defense = matches!(
         scope,
-        Scope::Defense(_) | Scope::Patrol(_) | Scope::DefendCity(_)
+        Scope::Defense(_) | Scope::Patrol(..) | Scope::DefendCity(_)
     );
     let units_only = matches!(
         scope,
-        Scope::Nearby | Scope::March(_) | Scope::Defense(_) | Scope::Assault(_)
+        Scope::Camp(_) | Scope::Nearby | Scope::March(_) | Scope::Defense(_) | Scope::Assault(_)
     );
     let role = TacticalOrder::for_unit(v, ops, u.id);
     let order = role.as_ref();
     let objective = assault::objective(order, u, v).filter(|_| !units_only);
     let raid = matches!(order, Some(RaidCity { .. }));
-    let full_team = raid || matches!(order, Some(CityAssault(_) | FreeCityAssault { .. }));
-    let patrol = matches!(scope, Scope::Patrol(_) | Scope::DefendCity(_));
+    let camp = matches!(scope, Scope::Camp(_));
+    let full_team = camp || raid || matches!(order, Some(CityAssault(_) | FreeCityAssault { .. }));
+    let patrol = matches!(scope, Scope::Patrol(..) | Scope::DefendCity(_));
     let cities_only = !patrol
         && (matches!(scope, Scope::Districts)
             || !units_only
@@ -128,18 +130,20 @@ pub(super) fn collect(
         let target = attack.target;
         let unit = matches!(target, CombatTarget::Unit(_));
         if matches!(scope,Scope::DefendCity(home) if unit || v.distance(home,p)>3)
-            || matches!(scope, Scope::Patrol(t) if t!=target)
+            || matches!(scope, Scope::Patrol(t,_) if t!=target)
             || unit && cities_only
             || !patrol
                 && !unit
                 && (units_only || objective.is_none_or(|site| v.distance(site, p) > 3))
-            || attack.priority == Some(Priority::Capture) && !matches!(order, Some(CityAssault(_)))
+            || !camp
+                && attack.priority == Some(Priority::Capture)
+                && !matches!(order, Some(CityAssault(_)))
             || attack.turn == 1 && origin != u.plot && u.has_moved
             || !v.rules().unit(u.kind).supports_attack_mode(attack.mode)
         {
             continue;
         }
-        if let Scope::Defense(team) | Scope::Assault(team) = &scope
+        if let Scope::Camp(team) | Scope::Defense(team) | Scope::Assault(team) = &scope
             && !super::defense_nearby(v, team, p)
         {
             continue;
@@ -178,7 +182,7 @@ pub(super) fn collect(
             };
             hp
         };
-        let Some(shot) = evaluate(v, targets, u, order, attack, hp, defense) else {
+        let Some(shot) = evaluate(v, targets, u, order, attack, hp, defense, camp) else {
             continue;
         };
         if !full_team && shot.priority > *tier
@@ -194,7 +198,10 @@ pub(super) fn collect(
         let Some(occupant) = occupant(v, targets, u, origin) else {
             continue;
         };
-        if occupant.is_some_and(|id| !same_controller(v, ops, u.id, id)) {
+        if occupant.is_some_and(|id| match scope {
+            Scope::Patrol(_, members) | Scope::Camp(members) => !members.contains(&id),
+            _ => !same_controller(v, ops, u.id, id),
+        }) {
             continue;
         }
         shots.push(shot);
