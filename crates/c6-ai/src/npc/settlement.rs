@@ -104,9 +104,15 @@ impl Activation {
                     if v.own_unit(unit)
                         .is_some_and(|u| !u.movement.is_zero() && u.plot != destination) =>
                 {
-                    return Some(Command::Movement(MovementOrder::MoveTo {
-                        unit,
-                        destination,
+                    return Some(Command::Movement(if v.player().cities.is_empty() {
+                        MovementOrder::MoveTo { unit, destination }
+                    } else {
+                        MovementOrder::ProjectedMove {
+                            unit,
+                            destination,
+                            known_only: false,
+                            avoid_land_danger: false,
+                        }
                     }));
                 }
                 _ => {}
@@ -128,10 +134,9 @@ fn fallback(
     for at in stops {
         let p = at.plot;
         if at.turn == 0 {
-            let m = v.remembered_plot(p)?;
             choices.push((
                 p,
-                v.distance(start, p) * if m.owner().is_none() { 5 } else { 1 },
+                v.distance(start, p) * if v.minor_unclaimed(p) { 5 } else { 1 },
             ));
         } else if v.observed_found_site(p) {
             if !distant {

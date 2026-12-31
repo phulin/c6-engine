@@ -209,12 +209,12 @@ impl<'a> TacticalOrder<'a> {
                 });
         };
         let t = v.own_tribe(tribe)?;
-        if t.scout == id && (t.alive || t.report.is_some()) {
+        if t.explorers.contains(&id) && (t.alive || t.scout == id && t.report.is_some()) {
             return Some(Scout {
                 tribe,
                 unit: id,
                 camp: t.camp,
-                report: t.report.map(|r| (r.city, r.plot)),
+                report: t.report.filter(|_| t.scout == id).map(|r| (r.city, r.plot)),
             });
         }
         t.alive.then_some(DefendHome {

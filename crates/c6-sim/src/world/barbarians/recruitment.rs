@@ -239,7 +239,7 @@ impl Activation<'_, '_> {
         let mut military_turns = tribe.military_turns + 1;
         let mut military_count = tribe.military_count;
         let mut needed = tribe.needed;
-        let mut scout = tribe.scout;
+        let replace_scout = tribe.scout_count < 1;
         let mut scout_turns = tribe.scout_turns;
         let name = tribe.name;
         let (interval, tags) = tribe.recruitment(self.world.state().game_speed());
@@ -259,25 +259,17 @@ impl Activation<'_, '_> {
                     military_count += 1;
                 }
             }
-        } else if scout.is_none() {
+        } else if replace_scout {
             scout_turns += 1;
             if scout_turns > 4 {
                 scout_turns = 0;
-                scout = self
-                    .spawn(id, name.kind.scout(), 2, true)
-                    .unwrap_or(UnitId::NONE);
+                if let Some(scout) = self.spawn(id, name.kind.scout(), 2, true) {
+                    self.world.set_tribe_scout(id, scout);
+                }
             }
         }
         let w = &mut *self.world;
-        w.set_tribe_recruitment_state(
-            id,
-            needed,
-            scout,
-            scout_turns,
-            military_count,
-            military_turns,
-            2,
-        );
+        w.set_tribe_recruitment_state(id, needed, scout_turns, military_count, military_turns, 2);
         super::raids::activate_queue(w, id);
     }
 }

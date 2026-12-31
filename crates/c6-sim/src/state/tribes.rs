@@ -51,7 +51,10 @@ pub struct Tribe {
     #[serde(default)]
     pub rampage_target: Option<PlayerId>,
     pub defender: UnitId,
+    /// Current messenger. Explore AI and the spawn counter are independent.
     pub scout: UnitId,
+    pub explorers: Vec<UnitId>,
+    pub scout_count: i32,
     pub boldness: i32,
     pub military_count: i32,
     pub military_turns: u16,

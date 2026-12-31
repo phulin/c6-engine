@@ -55,6 +55,7 @@ pub(in crate::npc) struct QueuedStep {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Travel {
+    Swap,
     Step,
     // A tunnel may be a Via command with no intervening hexes.
     Via(Vec<PlotId>),

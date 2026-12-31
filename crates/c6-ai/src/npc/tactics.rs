@@ -382,6 +382,14 @@ impl MinorSeat {
             ) {
                 self.activation.direct(unit);
             }
+            if travel == Travel::Swap {
+                if v.swap_partner_at(unit, to)
+                    .is_some_and(|other| v.can_swap_units(unit, other))
+                {
+                    return Some(Command::Movement(MovementOrder::SwapUnits { unit, to }));
+                }
+                continue;
+            }
             if travel == Travel::Paradrop {
                 self.activation.done.push(unit);
                 if let Some(to) = v

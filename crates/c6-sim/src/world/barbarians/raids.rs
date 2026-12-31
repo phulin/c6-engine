@@ -6,7 +6,13 @@ use c6_core::{PlayerId, PlotId, TribeId, UnitId};
 
 /// An earlier sighting in the same step can already have claimed the report
 /// or started the target owner's cooldown.
-pub(crate) fn sighting(w: &mut WorldMut<'_>, id: TribeId, plot: PlotId, owner: PlayerId) {
+pub(crate) fn sighting(
+    w: &mut WorldMut<'_>,
+    id: TribeId,
+    unit: UnitId,
+    plot: PlotId,
+    owner: PlayerId,
+) {
     let s = w.state();
     let Some(player) = s.players().get(owner) else {
         return;
@@ -25,8 +31,9 @@ pub(crate) fn sighting(w: &mut WorldMut<'_>, id: TribeId, plot: PlotId, owner: P
             .and_then(|cid| s.cities().get(cid))
         && city.owner == owner
     {
-        w.set_tribe_report(
+        w.start_scout_report(
             id,
+            unit,
             Some(ScoutReport {
                 city: city.id,
                 plot: city.plot,
@@ -246,54 +253,29 @@ pub(crate) fn muster(
         let slot = role(uid)?;
         needed[slot] = needed[slot].checked_sub(1)?;
     }
-    // A normal raid cannot bid for another controller's guard. The
-    // outpost still counts guards against unfilled roles when ordering
-    // troops. Standard 43 turns 32–35: one horseman guards a builder,
-    // so a second horseman leaves only a horse archer outstanding.
+    // XP2 starts the loan pass with empty role vectors. Only a
+    // complete second team can replace the first pass and its deficits.
     let mut guards = Vec::new();
     if !assault && needed != [0; 4] && !captures.is_empty() {
-        // Standard 46 turns 38–41. The pair still has a march order.
-        // Either member can lead it while the other's request is held.
-        let marching = |uid| {
-            s.units().get(uid).is_some_and(|u| {
-                matches!(
-                    u.orders,
-                    crate::state::UnitOrders {
-                        operation: Some(crate::state::Operation::Active(
-                            crate::state::UnitOperation::MoveTo { .. }
-                        )),
-                        ..
-                    } | crate::state::UnitOrders {
-                        operation: Some(crate::state::Operation::Held(
-                            crate::state::UnitOperation::MoveTo { .. }
-                        )),
-                        ..
-                    } | crate::state::UnitOrders {
-                        operation: Some(crate::state::Operation::Pending(
-                            crate::state::UnitOperation::MoveTo { .. }
-                        )),
-                        ..
-                    }
-                )
-            })
-        };
+        let mut unfilled = force.slots.map(|(_, n)| n);
         for uid in player.units_in_slot_order() {
-            if captures
-                .iter()
-                .any(|e| e.captor == uid && !marching(uid) && !marching(e.civilian))
+            if captures.iter().any(|e| e.captor == uid)
                 && let Some(slot) = role(uid)
-                && needed[slot] != 0
+                && unfilled[slot] != 0
             {
                 guards.push(uid);
-                needed[slot] -= 1;
+                unfilled[slot] -= 1;
             }
+        }
+        if unfilled == [0; 4] {
+            return Some((unfilled, guards));
         }
     }
     // GetMyUnits enumerates the winning team in player slot order.
     let members = if needed == [0; 4] {
         player
             .units_in_slot_order()
-            .filter(|id| recruits.contains(id) || guards.contains(id))
+            .filter(|id| recruits.contains(id))
             .collect()
     } else {
         Vec::new()

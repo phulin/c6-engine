@@ -235,6 +235,8 @@ impl WorldMut<'_> {
             rampage_target: None,
             defender: UnitId::NONE,
             scout: UnitId::NONE,
+            explorers: Vec::new(),
+            scout_count: 0,
             boldness: 0,
             military_count: 0,
             military_turns: 0,
@@ -316,6 +318,7 @@ impl WorldMut<'_> {
         let Some(t) = self.state.tribes.get_mut(id.index()) else {
             return;
         };
+        t.explorers.retain(|&id| id != unit);
         if t.scout == unit {
             t.report = None;
         }
@@ -345,7 +348,15 @@ impl WorldMut<'_> {
 impl WorldMut<'_> {
     pub fn set_tribe_scout(&mut self, id: TribeId, scout: UnitId) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
-            t.scout = scout;
+            if scout.is_some() {
+                if !t.explorers.contains(&scout) {
+                    t.explorers.push(scout);
+                }
+                t.scout_count += 1;
+            }
+            if t.report.is_none() {
+                t.scout = scout;
+            }
         }
     }
     pub fn set_tribe_defender(&mut self, id: TribeId, defender: UnitId) {
@@ -381,6 +392,15 @@ impl WorldMut<'_> {
     }
     pub(crate) fn start_scout_return(&mut self, id: TribeId) {
         self.state.tribes[id.index()].returning = true;
+    }
+    pub(crate) fn start_scout_report(
+        &mut self,
+        id: TribeId,
+        unit: UnitId,
+        report: Option<ScoutReport>,
+    ) {
+        self.state.tribes[id.index()].scout = unit;
+        self.set_tribe_report(id, report);
     }
     pub fn set_tribe_report(&mut self, id: TribeId, report: Option<ScoutReport>) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
@@ -600,9 +620,12 @@ impl WorldMut<'_> {
     }
     pub fn record_tribe_member_lost(&mut self, id: TribeId, loser: UnitId, support: bool) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
-            if t.scout == loser {
-                t.report = None;
-                t.scout = UnitId::NONE;
+            if t.explorers.contains(&loser) || t.scout == loser {
+                t.scout_count -= 1;
+                if t.scout == loser {
+                    t.report = None;
+                    t.scout = UnitId::NONE;
+                }
                 t.scout_turns = 0;
                 t.boldness -= 5;
             } else {
@@ -620,7 +643,6 @@ impl WorldMut<'_> {
         &mut self,
         id: TribeId,
         needed: [u8; 4],
-        scout: UnitId,
         scout_turns: u8,
         military_count: i32,
         military_turns: u16,
@@ -629,7 +651,6 @@ impl WorldMut<'_> {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
             t.boldness += boldness_delta;
             t.needed = needed;
-            t.scout = scout;
             t.scout_turns = scout_turns;
             t.military_count = military_count;
             t.military_turns = military_turns;

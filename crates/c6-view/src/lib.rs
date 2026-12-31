@@ -479,6 +479,11 @@ impl<'a> PlayerView<'a> {
     }
 
     /// Hypothetical site based on remembered terrain and known city centers.
+    /// Minor Homeland uses live ownership to weight the planner's stops.
+    pub fn minor_unclaimed(&self, plot: PlotId) -> bool {
+        self.player.kind == c6_sim::state::PlayerKind::CityState
+            && self.sim.state().board().owner(plot).is_none()
+    }
     pub fn observed_found_site(&self, plot: PlotId) -> bool {
         lifecycle::observed_found_site(self.sim.state(), self.actor, plot)
     }

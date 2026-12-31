@@ -22,7 +22,15 @@ impl WorldMut<'_> {
         if plot.is_some() {
             self.state.units.get_mut(id).unwrap().plot = plot;
             self.state.placements.arrive(id);
-            self.unit_placed(id, None, plot, scout);
+            // Placement dispatches sight with the default AI. CreateScouts
+            // assigns Explore to combat ships only after this callback.
+            use c6_core::UnitKind::*;
+            let u = self.unit(id);
+            let explore = matches!(u.kind, Scout | Ranger | Skirmisher | SpecOps | CreeOkihtcitaw | IncaWarakaq | ScottishHighlander | Naturalist);
+            if let Some(tribe) = u.tribe && (explore || scout) {
+                self.state.tribes[tribe.index()].explorers.push(id);
+            }
+            self.unit_placed(id, None, plot, explore);
         }
         // GDR_VETERAN_NAME sets the level once. It neither grants XP nor
         // emits a promotion-earned signal.
@@ -109,7 +117,7 @@ impl WorldMut<'_> {
             // Resolve the scout role while its tribe still owns this unit.
             let scout = tribe
                 .and_then(|t| self.state.tribes.get(t.index()))
-                .is_some_and(|t| t.scout == id);
+                .is_some_and(|t| t.explorers.contains(&id));
             self.unit_placed(id, Some(from), to, scout);
         }
     }

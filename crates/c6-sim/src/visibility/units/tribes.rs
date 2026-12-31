@@ -19,10 +19,7 @@ pub(super) fn observe(
         return;
     }
     let tribe = ch.tribe;
-    // The scout role is known at placement. In Standard 43, turn 54, a scout
-    // reports a city from its spawn tile before it can move.
-    let scout = tribe
-        .filter(|id| ch.scout || (ch.before.is_none() && s.tribes()[id.index()].scout == unit));
+    let scout = tribe.filter(|_| ch.scout);
     let clans = s.clan_claim_counter().is_some();
     let owner = s.board().owner(plot);
     if clans {
@@ -54,6 +51,6 @@ pub(super) fn observe(
             || w.state().city_at_plot(plot).is_some()
             || crate::state::reports::SightImprovement::read(w.board(), plot).present())
     {
-        crate::world::barbarians::raids::sighting(w, id, plot, owner);
+        crate::world::barbarians::raids::sighting(w, id, unit, plot, owner);
     }
 }

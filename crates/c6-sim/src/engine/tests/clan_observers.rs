@@ -266,7 +266,7 @@ fn arrivals_before_a_camp_or_its_first_tribe_receive_no_retroactive_credit() {
 }
 
 #[test]
-fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
+fn scouts_report_on_placement_before_role_assignment() {
     for assigned in [false, true] {
         let Frontier {
             state,
@@ -309,11 +309,8 @@ fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
                 .contains(farm.index())
         );
         let report = s.tribes()[two.index()].report;
-        assert_eq!(report.map(|r| r.city), assigned.then_some(city));
-        assert_eq!(
-            s.raid_allowed_turn(payer),
-            if assigned { s.turn() + 9 } else { 0 }
-        );
+        assert_eq!(report.map(|r| r.city), Some(city));
+        assert_eq!(s.raid_allowed_turn(payer), s.turn() + 9);
     }
 }
 

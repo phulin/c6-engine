@@ -520,7 +520,7 @@ fn opening_computer_handicap_affects_scout_throttle_but_initial_report_uses_prin
     let target = PlotId::new(153);
     let settler = crate::world::spawn_unit(&mut w, owner, UnitKind::Settler, target, None);
     crate::lifecycle::apply_found_city(&mut w, owner, settler, target, "City".into());
-    super::raids::sighting(&mut w, ID, target, owner);
+    super::raids::sighting(&mut w, ID, UnitId::NONE, target, owner);
     let s = w.state();
     assert_eq!(s.raid_allowed_turn(owner), s.turn() + 3);
     assert_eq!(s.tribes()[0].report.unwrap().difficulty, Prince);

@@ -103,9 +103,27 @@ impl MinorSeat {
                 .reach(u.id, 1)
                 .iter()
                 .find(|a| {
-                    a.can_stop && v.distance(a.plot, target) == 1 && !reserved.contains(&a.plot)
+                    (a.can_stop
+                        || v.swap_partner_at(u.id, a.plot)
+                            .is_some_and(|other| v.can_swap_units(u.id, other)))
+                        && v.distance(a.plot, target) == 1
+                        && !reserved.contains(&a.plot)
                 })
                 .map(|a| a.plot);
+            if let Some(to) = station
+                && v.swap_partner_at(u.id, to)
+                    .is_some_and(|other| v.can_swap_units(u.id, other))
+            {
+                self.activation.steps().push(QueuedStep {
+                    unit: u.id,
+                    from: u.plot,
+                    to,
+                    assignment: TacticalOrder::for_unit(v, &[], u.id).and_then(|o| o.key()),
+                    travel: Travel::Swap,
+                });
+                reserved.push(to);
+                continue;
+            }
             // MoveUnitNode keeps the actual camp as the distant goal.
             // As with Operation Move, its 0x1000 request can project past
             // blockers on later turns. Only issue legal stops this turn.

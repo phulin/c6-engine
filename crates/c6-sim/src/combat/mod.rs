@@ -646,11 +646,7 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
             if def_remaining_hp <= 0 {
                 crate::world::barbarians::combat_loss(world, plan.attacker, def_id);
             } else if atk_remaining_hp <= 0 {
-                crate::world::barbarians::combat_loss(
-                    world,
-                    exchange.support_kill.unwrap_or(def_id),
-                    plan.attacker,
-                );
+                crate::world::barbarians::combat_loss(world, def_id, plan.attacker);
             }
             // Post-combat strength rewards use the primary combat pair, even
             // when the lethal damage came from an interceptor.

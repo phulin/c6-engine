@@ -5,7 +5,11 @@ use c6_core::BitSet;
 use c6_rules::{DistrictRole, Feature};
 
 pub fn observed_found_site(s: &GameState, actor: PlayerId, plot: PlotId) -> bool {
-    site(s, actor, plot, true).is_ok()
+    let minor = s
+        .players()
+        .get(actor)
+        .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState);
+    site(s, actor, plot, !minor).is_ok()
 }
 
 pub(crate) fn site(
