@@ -78,6 +78,7 @@ fn minor(seat: &Value) -> Result<Option<CityState>, String> {
     let civ = seat["civ"].as_str().ok_or("missing city-state")?;
     let name = match civ {
         "JAKARTA" => "BANDAR_BRUNEI",
+        "PALENQUE" => "Mitla",
         "LISBON" => "Mogadishu",
         "ANTIOCH" => "Venice",
         "BABYLON" => "Anshan",
