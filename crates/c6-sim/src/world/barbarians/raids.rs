@@ -62,13 +62,14 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
             if !crate::state::Tribe::protect_reporter(u, d)
                 || q.observed_influence()[u.plot.index()] == 0
             {
-                if if t.returning {
-                    d <= 1 || q.planner_can_reach(t.scout, t.camp, 1, 1, false)
+                let ready = if t.returning {
+                    d == 1 || q.planner_can_reach(t.scout, t.camp, 1, 1, false)
                 } else {
                     d == 0 || q.planner_can_reach(t.scout, t.camp, 1, 0, true)
-                } {
+                };
+                if ready {
                     deliver(w, id);
-                } else if !t.returning {
+                } else if !t.returning && q.blocked_scout_report(t.scout).is_none() {
                     w.start_scout_return(id);
                 }
             }

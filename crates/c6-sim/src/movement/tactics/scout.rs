@@ -14,6 +14,7 @@ impl<'a> SpatialQueries<'a> {
             || !tribe.alive
             || tribe.scout != scout
             || tribe.report.is_none()
+            || tribe.returning
             || self.planner_can_reach(scout, tribe.camp, 1, 0, false)
         {
             return None;

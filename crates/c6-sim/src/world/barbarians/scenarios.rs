@@ -336,6 +336,54 @@ fn civilians_join_the_capturing_tribe_on_both_entry_paths() {
     }
 }
 
+#[test]
+fn closing_the_route_only_disqualifies_an_unselected_messenger() {
+    for selected in [false, true] {
+        let mut s = setup();
+        let mut runtime = SimRuntime::setup();
+        let mut w = s.world_mut(&mut runtime);
+        let id = w
+            .start_tribe(
+                CAMP,
+                TribeName {
+                    kind: TribeKind::Melee,
+                    number: 1,
+                },
+            )
+            .unwrap();
+        let scout = crate::world::spawn_unit(&mut w, BARB, UnitKind::Scout, PlotId::new(112), None);
+        w.set_unit_tribe(scout, Some(id));
+        w.set_tribe_scout(id, scout);
+        w.set_tribe_report(
+            id,
+            Some(crate::state::ScoutReport {
+                owner: PlayerId::new(1),
+                city: c6_core::CityId::new(0),
+                plot: PlotId::new(114),
+                difficulty: c6_rules::Difficulty::Prince,
+            }),
+        );
+        for i in 0..240 {
+            let p = PlotId::new(i);
+            w.set_plot_discovered(BARB, p, true);
+            w.set_plot_visible(BARB, p, true);
+        }
+        if selected {
+            super::raids::activate(&mut w, BARB);
+            assert!(w.state().tribes()[id.index()].returning);
+        }
+        for y in 0..12 {
+            w.set_terrain(PlotId::new(y * 20 + 8), Terrain::Mountain, false);
+        }
+        super::raids::activate(&mut w, BARB);
+        let t = &w.state().tribes()[id.index()];
+        assert!(t.report.is_some());
+        assert_eq!(t.returning, selected);
+        let mut q = crate::movement::SpatialQueries::new(w.state(), BARB);
+        assert_eq!(q.blocked_scout_report(scout), (!selected).then_some(id));
+    }
+}
+
 fn reported(difficulty: c6_rules::Difficulty) -> GameState {
     reported_at_speed(difficulty, c6_rules::GameSpeed::Standard)
 }
