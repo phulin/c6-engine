@@ -105,7 +105,7 @@ pub(crate) fn destination(
             || forbidden.contains(&p)
             || !player.discovered.contains(p.index())
             || danger[p.index()] != 0
-            || s.active_storms_at(p).next().is_some()
+            || s.active_storms_at(p, player).next().is_some()
             || s.units_at(p)
                 .filter_map(|id| s.units().get(id))
                 .any(|other| r.unit(other.kind).on_primary_layer())

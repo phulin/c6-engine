@@ -28,7 +28,8 @@ pub(super) fn target(
                 && attacker.is_none_or(|a| a.religion != u.religion)
                 && crate::visibility::sees_unit(s, observer, u)
         })
-        .min_by_key(|u| std::cmp::Reverse(r.unit(u.kind).religious_strength))
+        // Without an attacker XP2 leaves both strengths at zero, so arrival order wins.
+        .min_by_key(|u| std::cmp::Reverse(attacker.map(|_| r.unit(u.kind).religious_strength)))
         .map(|u| super::CombatTarget::Unit(u.id))
 }
 

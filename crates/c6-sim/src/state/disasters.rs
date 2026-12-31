@@ -141,7 +141,11 @@ impl crate::state::GameState {
     /// ClimateData::GetActiveStormAtPlot checks the live footprint in storm
     /// registration order. First hits along the track do not mark a plot
     /// as occupied after the storm has moved on.
-    pub fn active_storms_at(&self, plot: PlotId) -> impl Iterator<Item = &Occurrence> {
+    pub fn active_storms_at<'a>(
+        &'a self,
+        plot: PlotId,
+        observer: &'a crate::state::Player,
+    ) -> impl Iterator<Item = &'a Occurrence> {
         let ds = &self.climate().disasters;
         let g = self.board().geometry();
         ds.storms.iter().filter(|s| s.active).filter_map(move |s| {
@@ -150,7 +154,7 @@ impl crate::state::GameState {
             if center.is_none() || plot.index() >= self.board().plot_count() {
                 return None;
             }
-            if center == plot {
+            if center == plot && observer.discovered.contains(plot.index()) {
                 return Some(event);
             }
             let row = c6_rules::weather::STORMS
@@ -158,16 +162,22 @@ impl crate::state::GameState {
                 .find(|w| w.source == event.source && w.severity == event.severity)?;
             // Membership only. Damage traversal visits the center twice
             // in the radius-two list, but the storm occurs only once here.
-            let covered = match row.hexes {
-                3 => {
-                    let ring = g.neighbors_raw(center);
-                    plot == ring[0] || plot == ring[5]
-                }
-                7 => g.is_adjacent(center, plot),
-                19 => g.distance(center, plot) <= 2,
-                _ => false,
-            };
-            covered.then_some(event)
+            let covered = center == plot
+                || match row.hexes {
+                    3 => {
+                        let ring = g.neighbors_raw(center);
+                        plot == ring[0] || plot == ring[5]
+                    }
+                    7 => g.is_adjacent(center, plot),
+                    19 => g.distance(center, plot) <= 2,
+                    _ => false,
+                };
+            (covered
+                && (observer.discovered.contains(plot.index())
+                    || crate::disasters::storm_footprint(self.board(), center, row.hexes)
+                        .iter()
+                        .any(|p| observer.discovered.contains(p.index()))))
+            .then_some(event)
         })
     }
 

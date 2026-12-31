@@ -236,13 +236,32 @@ fn known_exploration_regions_refresh_on_activation_and_remain_fixed_midturn() {
 }
 
 #[test]
-fn explorer_sees_overlapping_storm_edges_on_discovered_ground_only() {
+fn one_discovered_tile_reveals_each_overlapping_weather_footprint() {
     use c6_rules::disasters::{Severity, Source};
     use c6_sim::state::disasters::{Occurrence, Storm};
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         human(w);
         spawn(w, A, UnitKind::Scout, 4);
         w.set_plot_discovered(A, c6_core::PlotId::new((3 * 24 + 12) as u32), true);
+        let history = w.add_disaster_history(Occurrence::new(
+            1,
+            Source::Drought,
+            Severity::Major,
+            plot(11),
+        ));
+        w.add_drought_record(c6_sim::state::disasters::Drought {
+            history,
+            active: true,
+            plots: [
+                plot(11),
+                plot(12),
+                plot(10),
+                plot(9),
+                plot(8),
+                plot(14),
+                plot(15),
+            ],
+        });
         for (source, x) in [(Source::Hurricane, 11), (Source::Blizzard, 13)] {
             let mut event = Occurrence::new(1, source, Severity::Major, plot(x));
             event.end_turn = 4;
@@ -264,6 +283,8 @@ fn explorer_sees_overlapping_storm_edges_on_discovered_ground_only() {
             [Source::Hurricane, Source::Blizzard]
         );
         assert!(!v.is_discovered(plot(11)));
-        assert_eq!(v.storms_at(plot(11)).count(), 0);
+        assert!(v.storms_at(plot(11)).any(|e| e.0 == Source::Hurricane));
+        assert!(v.drought_at(plot(11)));
+        assert!(!v.drought_at(plot(16)));
     }
 }

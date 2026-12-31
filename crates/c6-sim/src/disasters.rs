@@ -12,6 +12,7 @@ use c6_core::{DistrictId, PlotId};
 use c6_rules::{DistrictRole, GovernorPromotion};
 pub(crate) use events::advance;
 pub(crate) use weather::drought_penalty;
+pub(crate) use weather::footprint as storm_footprint;
 
 pub(crate) fn pillage_district(world: &mut WorldMut<'_>, id: DistrictId) {
     let rules = world.rules();

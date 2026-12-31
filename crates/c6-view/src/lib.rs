@@ -386,9 +386,7 @@ impl<'a> PlayerView<'a> {
         let state = self.sim.state();
         state.units_at(plot).filter_map(move |id| {
             let u = state.units().get(id)?;
-            (u.owner == self.actor
-                || self.is_visible(plot) && c6_sim::visibility::sees_unit(state, self.player, u))
-            .then_some(VisibleUnit::at(u, plot))
+            c6_sim::visibility::sees_unit(state, self.player, u).then_some(VisibleUnit::at(u, plot))
         })
     }
     pub fn visible_city_at(&self, plot: PlotId) -> Option<(CityId, PlayerId)> {

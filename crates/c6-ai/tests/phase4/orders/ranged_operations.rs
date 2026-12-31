@@ -26,6 +26,7 @@ fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
     let v = view(&sim);
     assert!(c6_sim::combat::plot_order(sim.world(), v.actor(), unit, plot(7), false).is_ok());
     assert!(!v.can_attack(unit, AttackMode::Ranged, plot(7)));
+    assert!(v.ranged_orders(unit).any(|p| p == plot(7)));
     assert!(!c6_sim::combat::plot_order(sim.world(), B, unit, plot(7), false).is_ok());
     sim.execute(A, fire(unit)).unwrap();
     assert_eq!(sim.state().units().get(target).unwrap().hp, 100);

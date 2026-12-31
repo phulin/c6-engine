@@ -391,6 +391,24 @@ impl<'a> PlayerView<'a> {
             .then(|| combat::attack_range(self.sim.world(), u, mode))
     }
 
+    /// Plot orders can be queued without movement. Immediate attack previews
+    /// still require the unit to be able to fire this turn.
+    pub fn ranged_orders(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
+        self.own_unit(unit).into_iter().flat_map(move |u| {
+            let radius = [AttackMode::Ranged, AttackMode::Bombard]
+                .into_iter()
+                .filter_map(|mode| self.attack_range(unit, mode))
+                .max()
+                .unwrap_or(0);
+            self.plots_within(u.plot, radius)
+                .map(|(p, _)| p)
+                .filter(move |&p| {
+                    self.is_visible(p)
+                        && combat::plot_order(self.sim.world(), self.actor, unit, p, false).is_ok()
+                })
+        })
+    }
+
     pub fn iter_legal_attacks(&self, unit: UnitId) -> impl Iterator<Item = AttackOption> + '_ {
         self.iter_attacks_matching(unit, |_| true)
     }

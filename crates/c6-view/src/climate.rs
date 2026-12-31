@@ -6,9 +6,7 @@ impl PlayerView<'_> {
             .then(|| self.sim.state().board().lowland(plot))
             .flatten()
     }
-    /// Active storms covering this plot. XP2 reveals a storm as soon as
-    /// any plot in its current footprint has been discovered. Restrict the
-    /// query to discovered plots, including those now under fog.
+    /// Discovering any part of a storm reveals its current footprint.
     pub fn storms_at(
         &self,
         plot: PlotId,
@@ -21,9 +19,26 @@ impl PlayerView<'_> {
     > + '_ {
         self.sim
             .state()
-            .active_storms_at(plot)
-            .filter(move |_| self.is_discovered(plot))
+            .active_storms_at(plot, self.player)
             .map(|event| (event.source, event.severity, event.direction))
+    }
+
+    pub fn drought_at(&self, plot: PlotId) -> bool {
+        plot.index() < self.plot_count()
+            && self
+                .sim
+                .state()
+                .climate()
+                .disasters
+                .droughts
+                .iter()
+                .any(|d| {
+                    d.active
+                        && d.plots.contains(&plot)
+                        && d.plots
+                            .iter()
+                            .any(|&p| p.is_some() && self.is_discovered(p))
+                })
     }
 
     pub fn submerged(&self, plot: PlotId) -> Option<bool> {
