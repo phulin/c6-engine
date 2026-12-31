@@ -144,6 +144,9 @@ impl WorldMut<'_> {
             });
         if !rivers[idx].banks.contains(&plot) {
             rivers[idx].banks.push(plot);
+            let banks = &mut self.state.climate.disasters.banks;
+            let end = banks.partition_point(|&(p, _)| p <= plot);
+            banks.insert(end, (plot, river));
         }
     }
 
@@ -163,8 +166,14 @@ impl WorldMut<'_> {
             draws += 1;
         }
         if self.state.board.has_any_river(plot) {
-            for river in &mut sites.rivers {
-                if !river.named && river.banks.contains(&plot) {
+            let start = sites.banks.partition_point(|&(p, _)| p < plot);
+            for &(p, id) in &sites.banks[start..] {
+                if p != plot {
+                    break;
+                }
+                let i = sites.rivers.binary_search_by_key(&id, |r| r.id).unwrap();
+                let river = &mut sites.rivers[i];
+                if !river.named {
                     river.named = true;
                     draws += 1;
                 }

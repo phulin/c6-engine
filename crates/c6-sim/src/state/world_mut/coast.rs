@@ -71,7 +71,7 @@ impl WorldMut<'_> {
 
     pub fn set_route_pillaged(&mut self, plot: PlotId, value: bool) {
         let board = &mut self.state.board;
-        if board.route_tier(plot) == RouteTier::None {
+        if board.is_route_pillaged(plot) == value {
             return;
         }
         if value {

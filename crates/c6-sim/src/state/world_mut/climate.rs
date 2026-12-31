@@ -107,18 +107,6 @@ impl WorldMut<'_> {
         self.state.climate.melting_ice = schedule;
     }
 
-    pub fn melt_ice(&mut self, phase: u8) -> Vec<PlotId> {
-        let c = &mut self.state.climate;
-        let mut melt = Vec::new();
-        c.melting_ice.retain(|&(plot, loss)| {
-            if phase == loss {
-                melt.push(plot);
-            }
-            phase != loss
-        });
-        melt
-    }
-
     pub fn age_reactors(&mut self) {
         for reactor in &mut self.state.climate.disasters.reactors {
             reactor.age += 1;

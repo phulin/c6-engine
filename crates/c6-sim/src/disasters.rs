@@ -58,13 +58,14 @@ pub(crate) fn damage_structures(world: &mut WorldMut<'_>, plot: PlotId) {
     {
         return;
     }
-    if board.improvement(plot).is_some() {
-        world.damage_improvement(plot);
-        crate::economy::site_supply_changed(world, plot);
-    } else if let Some(id) = board.district(plot)
+    if let Some(id) = board.district(plot)
         && board.wonder_site(plot).is_none()
     {
         pillage_district(world, id);
+    }
+    if world.board().improvement(plot).is_some() {
+        world.damage_improvement(plot);
+        crate::economy::site_supply_changed(world, plot);
     }
 }
 
@@ -84,9 +85,7 @@ pub(crate) fn breach_dam(world: &mut WorldMut<'_>, id: DistrictId) {
     let affected: Vec<_> = s
         .climate()
         .disasters
-        .rivers
-        .iter()
-        .filter(|river| river.banks.contains(&plot))
+        .rivers_at(plot)
         .flat_map(|river| events::floodplains(s, river))
         .collect();
     for plot in affected {

@@ -185,7 +185,12 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
             .unwrap()
             .has_building(BuildingKind::Library)
     );
-    assert!(sim.state().climate().melting_ice.is_empty());
+    let ice = &sim.state().climate().melting_ice;
+    assert_eq!(ice.len(), 260);
+    assert!(
+        ice.iter()
+            .all(|&(plot, _)| sim.state().board().feature(plot) != c6_rules::Feature::Ice)
+    );
     let mut w = protected.state.world_mut(&mut protected.runtime);
     economy::complete_item(&mut w, city, ProductionItem::Building(barrier));
     assert!(!w.state().board().is_flooded(farm));

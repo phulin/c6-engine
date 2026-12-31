@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 pub struct Disasters {
     pub intensity: Intensity,
     pub rivers: Vec<River>,
+    /// Plot-sorted, preserving registration order at each confluence.
+    pub(crate) banks: Vec<(PlotId, u32)>,
     pub volcanoes: Vec<Volcano>,
     pub history: Vec<Occurrence>,
     /// Droughts, fires and meteor showers freeze a location at onset.
@@ -277,6 +279,14 @@ impl Disasters {
                 self.fertility.push(delta);
             }
         }
+    }
+
+    pub(crate) fn rivers_at(&self, plot: PlotId) -> impl Iterator<Item = &River> {
+        let start = self.banks.partition_point(|&(p, _)| p < plot);
+        self.banks[start..]
+            .iter()
+            .take_while(move |&&(p, _)| p == plot)
+            .filter_map(|&(_, id)| self.river(id))
     }
 
     pub fn river(&self, id: u32) -> Option<&River> {
