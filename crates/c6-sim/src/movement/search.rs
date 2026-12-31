@@ -605,13 +605,7 @@ impl Query<'_> {
             return;
         }
         let edge = self.nav.edge_tiles(a.plot, from, destination, to, dir);
-        self.traverse::<SINGLE, SOLO, false>(a, label.parent == NONE, to, edge, |next, _| {
-            s.insert::<SOLO>(self, next, id)
-        });
-    }
-
-    fn ignore_future(&self) -> bool {
-        self.projection.is_some_and(|p| p.policy.ignore_future)
+        self.traverse::<SINGLE, SOLO>(s, id, label, to, edge);
     }
 }
 

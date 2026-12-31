@@ -1,13 +1,116 @@
 use super::*;
+use crate::movement::profile::TerrainStep;
+
+/// A legal directed step before deciding which turn pays for it.
+struct Crossing<'a> {
+    from: Arrival,
+    to: PlotId,
+    edge: Edge,
+    active: &'a UnitMoveProfile,
+    step: TerrainStep,
+    split: bool,
+    can_stop: bool,
+    after_first: bool,
+}
+
+impl Crossing<'_> {
+    fn detached(&self) -> bool {
+        self.split || self.from.land_remaining.is_none()
+    }
+    fn available(&self) -> Mp {
+        if self.split {
+            self.from.land_remaining.unwrap()
+        } else {
+            self.from.remaining
+        }
+    }
+    fn affordable(&self, q: &Query<'_>, initial: bool, available: Mp) -> bool {
+        let full = initial && if self.split { q.landing_start } else { q.fresh };
+        (!self.split || !self.from.remaining.is_zero())
+            && !available.is_zero()
+            && (available >= self.step.cost + self.from.exit_cost || full)
+    }
+
+    #[inline]
+    fn arrive<const SOLO: bool>(
+        &self,
+        q: &Query<'_>,
+        turn: u32,
+        mp: Mp,
+        cost: Mp,
+        lock: bool,
+        exhaust: bool,
+    ) -> Arrival {
+        let (a, to, edge, step) = (self.from, self.to, self.edge, self.step);
+        let remaining = if lock || exhaust { Mp::ZERO } else { mp - cost };
+        let exit_cost = if !remaining.is_zero()
+            && edge.from.water() != edge.to.water()
+            && q.water::<SOLO>(a.plot, a.embarked) != q.water::<SOLO>(to, step.next_embarked)
+        {
+            mp - q.profile.path_base(edge.to.water())
+        } else {
+            Mp::ZERO
+        };
+        Arrival {
+            plot: to,
+            turn,
+            remaining,
+            unit_remaining: if self.split && q.profile.naval_lead() {
+                None
+            } else {
+                a.unit_remaining.map(|balance| {
+                    let pool = if turn == a.turn {
+                        balance
+                    } else {
+                        q.lead_refill(a)
+                    };
+                    // Path timing retains the exit charge, but placement
+                    // caps the member before paying the live step.
+                    let pool = if a.embarked != step.next_embarked {
+                        pool.min(q.lead_refill(Arrival {
+                            plot: to,
+                            embarked: step.next_embarked,
+                            ..a
+                        }))
+                    } else {
+                        pool
+                    };
+                    // MoveTo prices the step again. A parent's exit
+                    // cost affects path timing but never personal MP.
+                    pool - if exhaust {
+                        step.cost.max(mp)
+                    } else {
+                        step.cost
+                    }
+                })
+            },
+            exit_cost,
+            embarked: step.next_embarked,
+            tunnel: edge.dir == 6,
+            can_stop: self.can_stop
+                || turn > 0 && q.projection.is_some_and(|p| p.policy.ignore_future),
+            land_remaining: if self.detached() {
+                None
+            } else {
+                let land = if turn == a.turn {
+                    a.land_remaining.unwrap()
+                } else {
+                    q.allowance::<SOLO>(a.plot, q.water::<SOLO>(a.plot, a.embarked), true)
+                };
+                Some(if lock { Mp::ZERO } else { land - cost })
+            },
+        }
+    }
+}
+
 impl Query<'_> {
-    pub(super) fn traverse<const SINGLE: bool, const SOLO: bool, const ORDERED: bool>(
+    #[inline]
+    fn crossing<const SOLO: bool>(
         &self,
         a: Arrival,
-        initial: bool,
         to: PlotId,
         mut edge: Edge,
-        mut accept: impl FnMut(Arrival, Mp),
-    ) {
+    ) -> Option<Crossing<'_>> {
         // Formation movement checks the *parent's* turn. This includes
         // the edge out of a first-turn stop that requires a refill.
         if a.turn == 0
@@ -15,9 +118,9 @@ impl Query<'_> {
                 risk.levels[to.index()] != 0 && (!risk.water_only || edge.to.water())
             })
         {
-            return;
+            return None;
         }
-        if SINGLE && self.ranged_influence {
+        if self.ranged_influence {
             edge.occupants = Default::default();
         }
         let tunnel = edge.dir == 6;
@@ -25,7 +128,7 @@ impl Query<'_> {
         if !SOLO && tunnel && a.land_remaining.is_some()
             || split && self.attack_reach && self.profile.naval_lead()
         {
-            return;
+            return None;
         }
         // Attacking is resolved before an ordinary step could detach a ship.
         if split
@@ -33,7 +136,7 @@ impl Query<'_> {
             && self.goal == Some(to)
             && (edge.guarded == Some(true) || edge.occupants.enemy(self.profile.formations))
         {
-            return;
+            return None;
         }
         let detached = SOLO || a.land_remaining.is_none() || split;
         let active = if !SOLO && detached {
@@ -47,14 +150,15 @@ impl Query<'_> {
                 .nav
                 .occupied(self.profile.formations & !active.formations, a.plot)
         {
-            return;
+            return None;
         }
         let embarked = if split { !edge.from.land() } else { a.embarked };
-        let can_stop = ORDERED && self.planning() || !edge.occupants.conflict(active.formations);
+        let can_stop = self.planning() || !edge.occupants.conflict(active.formations);
         if !can_stop && self.projection.is_none() && self.goal == Some(to) {
-            return;
+            return None;
         }
-        let Some((step, after_first)) = (if SOLO
+        let mut after_first = false;
+        let step = if SOLO
             && !tunnel
             && edge.guarded.is_none()
             && edge.occupants == Default::default()
@@ -64,88 +168,64 @@ impl Query<'_> {
             && let Some(costs) = &self.costs
         {
             if active.lead.denied(edge) {
-                return;
+                return None;
             }
             let raw = costs[a.plot.index()][edge.dir];
             if raw == u16::MAX {
-                return;
+                return None;
             }
-            Some((
-                super::super::profile::TerrainStep {
-                    cost: Mp::from_q8(raw.into()),
-                    next_embarked: active.lead.embarked_at(edge.to),
-                },
-                false,
-            ))
-        } else {
-            match self.projection {
-                Some(policy) => policy.step::<SOLO>(self, active, a, to, edge, embarked),
-                None if SOLO => active
-                    .lead
-                    .step(edge, embarked, true)
-                    .ok()
-                    .map(|step| (step, false)),
-                None => active.step(edge, embarked).map(|step| (step, false)),
+            TerrainStep {
+                cost: Mp::from_q8(raw.into()),
+                next_embarked: active.lead.embarked_at(edge.to),
             }
-        }) else {
-            return;
-        };
-        // Orders test control in the starting domain, even after a crossing.
-        // Planning uses it only for refills and restricting the next child.
-        let initial_water = self.profile.lead.started_embarked;
-        let slowed = if ORDERED {
-            (self.nav.explored(a.plot) || self.nav.explored(to))
-                && self.nav.in_control_zone(&self.profile, to, initial_water)
         } else {
-            self.nav.in_control_zone(active, to, step.next_embarked)
+            if let Some(policy) = &self.projection {
+                after_first = policy.project_blockers(self, active, a, to, &mut edge)?;
+            }
+            if SOLO {
+                active.lead.step(edge, embarked, true).ok()?
+            } else {
+                active.step(edge, embarked)?
+            }
         };
-        let lock = slowed
-            && !(ORDERED
-                && (self.planning()
-                    || self.goal.is_some_and(|goal| {
-                        self.nav.destination_exempts(
-                            self.geom,
-                            &self.profile,
-                            to,
-                            initial_water,
-                            goal,
-                        )
-                    })));
-        // On a crossing, ordinary reach prices the step before placement
-        // but applies the movement lock in the arrival domain.
-        let exhaust = (if !ORDERED && embarked != step.next_embarked {
-            self.nav.in_control_zone(active, to, embarked)
-        } else {
-            lock
-        }) && !active.moving_members().any(|m| m.projects_attack);
-        // The first landing detaches ships before charging the edge.
-        let fresh = if split && initial {
-            self.landing_start
-        } else {
-            self.fresh
-        };
-        let full = initial && fresh;
-        let mut available = if split {
-            a.land_remaining.unwrap()
-        } else {
-            a.remaining
-        };
+
+        Some(Crossing {
+            from: a,
+            to,
+            edge,
+            active,
+            step,
+            split,
+            can_stop,
+            after_first,
+        })
+    }
+
+    /// Ordered routes put voluntary waits in the queue. Each edge has
+    /// only one arrival and charges the parent's exit cost even after a wait.
+    #[inline]
+    pub(super) fn ordered_step<const SOLO: bool>(
+        &self,
+        order: &Projection<'_>,
+        a: Arrival,
+        initial: bool,
+        to: PlotId,
+        edge: Edge,
+    ) -> Option<(Arrival, Mp)> {
+        let cross = self.crossing::<SOLO>(a, to, edge)?;
+        let mut available = cross.available();
         // TestAttackInto uses the ordered member. The node's arrival
         // turn still comes from CalculateMovementPoints for the formation.
         // A personal action cannot pay for a missing formation step.
-        let attack = ORDERED
-            && self.projection.is_some_and(|p| p.can_attack())
+        let attack = order.can_attack()
             && self.goal == Some(to)
-            && !tunnel
+            && edge.dir != 6
             && (edge.guarded == Some(true)
-                || edge.occupants.defender(active.formations)
-                || active.lead.stack == c6_rules::UnitDef::RELIGIOUS
+                || edge.occupants.defender(cross.active.formations)
+                || cross.active.lead.stack == c6_rules::UnitDef::RELIGIOUS
                     && edge.occupants.foreign_religious());
-        // XP2 charges the parent's exit cost only inside this search.
-        // MoveTo prices actual placement independently, even on cached paths.
-        let cost = step.cost + a.exit_cost;
+        let cost = cross.step.cost + a.exit_cost;
         if attack {
-            let order = self.projection.as_ref().unwrap();
             if initial && available.is_zero() {
                 // A new operation in ZoC can still test the adjacent
                 // attack node. Never unlock an ordinary departure.
@@ -161,154 +241,152 @@ impl Query<'_> {
             }
             let fresh = a.unit_remaining.is_some_and(Mp::is_zero);
             if !order.valid_attack(a, to, fresh.then(|| self.lead_refill(a))) {
-                return;
+                return None;
             }
             if fresh && !available.is_zero() {
-                return;
+                return None;
             }
         }
-        let now = (!split || !a.remaining.is_zero())
-            && !available.is_zero()
-            && (available >= cost || full);
-        // Formation movement checks the arrival turn for the blocker
-        // exemption, unlike the departure turn used by danger checks.
-        if after_first && now && a.turn == 0 {
+
+        let now = cross.affordable(self, initial, available);
+        if now {
+            if cross.after_first && a.turn == 0 {
+                return None;
+            }
+        } else if !a.can_stop || self.bound.is_some_and(|n| a.turn + 1 >= n) {
+            return None;
+        }
+
+        // Orders check the starting domain even after crossing a shore.
+        let water = self.profile.lead.started_embarked;
+        let slowed = (order.revealed.contains(a.plot.index())
+            || order.revealed.contains(to.index()))
+            && self.nav.in_control_zone(&self.profile, to, water);
+        let lock = slowed
+            && !self.planning()
+            && !self.goal.is_some_and(|goal| {
+                self.nav
+                    .destination_exempts(self.geom, &self.profile, to, water, goal)
+            });
+        let exhaust = lock && !cross.active.moving_members().any(|m| m.projects_attack);
+        let mp = if now {
+            available
+        } else if !available.is_zero() {
+            // An unaffordable move advances the turn with no movement left.
+            Mp::ZERO
+        } else {
+            let refill = if edge.from.water() != edge.to.water() {
+                self.profile.path_base(if slowed {
+                    edge.from.water()
+                } else {
+                    edge.to.water()
+                })
+            } else if self.planning() && !slowed {
+                self.allowance::<SOLO>(
+                    a.plot,
+                    self.water::<SOLO>(to, cross.step.next_embarked),
+                    cross.detached(),
+                )
+            } else if cross.split {
+                self.allowance::<SOLO>(a.plot, !edge.from.land(), true)
+            } else {
+                self.refill::<SOLO>(a)
+            };
+            if refill.is_zero() && !(self.planning() && edge.guarded == Some(true)) {
+                return None;
+            }
+            refill
+        };
+        let price = if !now && !available.is_zero() {
+            cost
+        } else if lock {
+            mp
+        } else {
+            cost.min(mp)
+        };
+        let next = cross.arrive::<SOLO>(self, a.turn + u32::from(!now), mp, cost, lock, exhaust);
+        // A blocked first-turn goal ends the order. Later occupied
+        // intermediates still participate in queue tie breaking.
+        (now || next.can_stop
+            || self.goal != Some(to)
+            || available.is_zero() && next.remaining > next.exit_cost)
+            .then_some((next, price))
+    }
+
+    /// Reach and A* can keep both an immediate move and a later,
+    /// better funded departure from the same plot.
+    #[inline]
+    pub(super) fn traverse<const SINGLE: bool, const SOLO: bool>(
+        &self,
+        s: &mut PathScratch,
+        id: u32,
+        label: Label,
+        to: PlotId,
+        edge: Edge,
+    ) {
+        let a = label.at;
+        let Some(cross) = self.crossing::<SOLO>(a, to, edge) else {
+            return;
+        };
+        let available = cross.available();
+        let now = cross.affordable(self, label.parent == NONE, available);
+        if SINGLE && !now {
             return;
         }
-        let can_stop = can_stop || self.ignore_future() && a.turn > 0;
-        let arrive = |turn: u32, mp: Mp, cost: Mp| {
-            let remaining = if lock || exhaust { Mp::ZERO } else { mp - cost };
-            let exit_cost = if !remaining.is_zero()
-                && edge.from.water() != edge.to.water()
-                && self.water::<SOLO>(a.plot, a.embarked)
-                    != self.water::<SOLO>(to, step.next_embarked)
-            {
-                mp - self.profile.path_base(edge.to.water())
-            } else {
-                Mp::ZERO
-            };
-            Arrival {
-                plot: to,
-                turn,
-                remaining,
-                unit_remaining: if split && self.profile.naval_lead() {
-                    None
-                } else {
-                    a.unit_remaining.map(|balance| {
-                        let pool = if turn == a.turn {
-                            balance
-                        } else {
-                            self.lead_refill(a)
-                        };
-                        // Path timing retains the exit charge, but placement
-                        // caps the member before paying the live step.
-                        let pool = if a.embarked != step.next_embarked {
-                            pool.min(self.lead_refill(Arrival {
-                                plot: to,
-                                embarked: step.next_embarked,
-                                ..a
-                            }))
-                        } else {
-                            pool
-                        };
-                        // MoveTo prices the step again. A parent's exit
-                        // cost affects path timing but never personal MP.
-                        pool - if exhaust {
-                            step.cost.max(mp)
-                        } else {
-                            step.cost
-                        }
-                    })
-                },
-                exit_cost,
-                embarked: step.next_embarked,
-                tunnel,
-                can_stop: can_stop || self.ignore_future() && turn > 0,
-                land_remaining: if detached {
-                    None
-                } else {
-                    let land = if turn == a.turn {
-                        a.land_remaining.unwrap()
-                    } else {
-                        self.allowance::<SOLO>(a.plot, self.water::<SOLO>(a.plot, a.embarked), true)
-                    };
-                    Some(if lock { Mp::ZERO } else { land - cost })
-                },
-            }
+        // Charge the pre-placement domain and lock the arrival domain.
+        let embarked = if cross.split {
+            !edge.from.land()
+        } else {
+            a.embarked
         };
-        // XP2 adds occupied intermediate tiles even on a later turn
-        // (Standard 73663). They participate in tie breaking but cannot
-        // be used to refill or end the order.
-        let ordered = ORDERED && !self.planning();
-        let intermediate = ordered && self.goal != Some(to);
+        let step = cross.step;
+        let lock = self
+            .nav
+            .in_control_zone(cross.active, to, step.next_embarked);
+        let exhaust = (if embarked != step.next_embarked {
+            self.nav.in_control_zone(cross.active, to, embarked)
+        } else {
+            lock
+        }) && !cross.active.moving_members().any(|m| m.projects_attack);
         if now {
-            let next = arrive(a.turn, available, cost);
-            // Ranged influence needs formation MP after paying the edge
-            // (Standard 44, 131174). Check before a zone of control locks
-            // movement: the escort can still fire (Standard 43, 209780).
+            let cost = step.cost + a.exit_cost;
             if SINGLE && self.ranged_influence && cost >= available {
                 return;
             }
-            // A last formation MP can still leave the attacker ready.
+            let next = cross.arrive::<SOLO>(self, a.turn, available, cost, lock, exhaust);
             if SINGLE && self.attack_reach && next.unit_remaining.is_none_or(Mp::is_zero) {
                 return;
             }
-            // PathValid checks an intermediate stack when leaving
-            // it. Keep a blocked first-turn arrival in the search so a
-            // slower detour cannot replace it with a future arrival.
-            // It can neither refill here nor complete a move here.
-            // Report blocked goals too so the ordered search can stop.
-            if can_stop || next.remaining > next.exit_cost || ordered {
-                accept(next, if lock { available } else { cost.min(available) });
+            if next.can_stop || next.remaining > next.exit_cost {
+                s.insert::<SOLO>(self, next, id);
             }
         }
-        if SINGLE || ORDERED && now || !a.can_stop || self.bound.is_some_and(|n| a.turn + 1 >= n) {
+        if SINGLE || !a.can_stop || self.bound.is_some_and(|n| a.turn + 1 >= n) {
             return;
         }
-        if ORDERED && !available.is_zero() {
-            // An unaffordable step increments the arrival turn with
-            // zero MP. A voluntary end instead uses the partial node.
-            let next = arrive(a.turn + 1, Mp::ZERO, cost);
-            if next.can_stop || intermediate {
-                accept(next, cost);
-            }
-            return;
-        }
-        let refill = if ORDERED && edge.from.water() != edge.to.water() {
-            // CalculateMovementPoints refills in the destination domain,
-            // except when a control zone slows this crossing.
-            self.profile.path_base(if slowed {
-                edge.from.water()
-            } else {
-                edge.to.water()
-            })
-        } else if ORDERED && self.planning() && !slowed {
-            self.allowance::<SOLO>(a.plot, self.water::<SOLO>(to, step.next_embarked), detached)
-        } else if split {
+        let refill = if cross.split {
             self.allowance::<SOLO>(a.plot, embarked, true)
         } else {
             self.refill::<SOLO>(a)
         };
-        // CalculateMovementPoints keeps the child on the next turn
-        // even if a ship has no land allowance at a hostile city.
-        if refill.is_zero() && !(ORDERED && self.planning() && edge.guarded == Some(true)) {
+        if refill.is_zero() {
             return;
         }
-        // A voluntary wait can be essential before a friendly stack, or if
-        // crossing to a slower domain would otherwise waste a larger refill.
+        // Waiting can improve a crossing or avoid stranding a unit on a friendly stack.
         if now
-            && can_stop
+            && cross.can_stop
             && refill - step.cost
-                <= self.allowance::<SOLO>(to, self.water::<SOLO>(to, step.next_embarked), detached)
+                <= self.allowance::<SOLO>(
+                    to,
+                    self.water::<SOLO>(to, step.next_embarked),
+                    cross.detached(),
+                )
         {
             return;
         }
-        // XP2 partial nodes copy the parent's exit cost. A new
-        // activation's independent tactical query has no parent.
-        let price = if ORDERED { cost } else { step.cost };
-        let next = arrive(a.turn + 1, refill, price);
-        if next.can_stop || next.remaining > next.exit_cost || intermediate {
-            accept(next, if lock { refill } else { price.min(refill) });
+        let next = cross.arrive::<SOLO>(self, a.turn + 1, refill, step.cost, lock, exhaust);
+        if next.can_stop || next.remaining > next.exit_cost {
+            s.insert::<SOLO>(self, next, id);
         }
     }
 }

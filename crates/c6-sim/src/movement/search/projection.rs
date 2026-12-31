@@ -1,7 +1,6 @@
 //! Formation movement permits projected obstructions after turn one
 //! (0x1000) or an attackable opponent on the final edge (0x10).
 use super::*;
-use crate::movement::profile::TerrainStep;
 
 #[derive(Clone, Copy)]
 pub(super) struct Projection<'a> {
@@ -76,29 +75,20 @@ impl Projection<'_> {
         )
         .is_ok()
     }
-}
-impl Projection<'_> {
-    pub fn step<const SOLO: bool>(
+    /// Project hostile blockers for this entry. A true result requires
+    /// arrival on a future turn.
+    pub fn project_blockers(
         &self,
         q: &Query<'_>,
         profile: &UnitMoveProfile,
         from: Arrival,
         to: PlotId,
-        mut edge: Edge,
-        embarked: bool,
-    ) -> Option<(TerrainStep, bool)> {
-        let ordinary = || {
-            let step = if SOLO {
-                profile.lead.step(edge, embarked, true).ok()?
-            } else {
-                profile.step(edge, embarked)?
-            };
-            Some((step, false))
-        };
+        edge: &mut Edge,
+    ) -> Option<bool> {
         // BreadthFirstPathValid forces a combat stop at an enemy
         // district even outside current sight. Use the remembered site.
         if !self.visible.contains(to.index()) && !(q.planning() && edge.guarded == Some(true)) {
-            return ordinary();
+            return Some(false);
         }
         let district = edge.guarded == Some(true);
         let theology = self.can_attack()
@@ -106,7 +96,7 @@ impl Projection<'_> {
             && profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
             && edge.occupants.foreign_religious();
         if !district && !theology && !edge.occupants.enemy(profile.formations) {
-            return ordinary();
+            return Some(false);
         }
         // TestAttackInto can fail against an exposed civilian. MoveTo
         // still tries normal entry when IsEnemyAt finds no defender.
@@ -116,7 +106,7 @@ impl Projection<'_> {
             && !theology
             && !edge.occupants.defender(profile.formations)
         {
-            return ordinary();
+            return Some(false);
         }
         // IsValidLocation with ALLOW_ATTACK still rejects a ranged-
         // dominant member at a defensible site and embarked duels.
@@ -142,7 +132,6 @@ impl Projection<'_> {
             edge.occupants.clear_religious();
         }
         edge.occupants.without_enemy();
-        let step = profile.step(edge, embarked)?;
-        Some((step, !self.can_attack() && !q.planning()))
+        Some(!self.can_attack() && !q.planning())
     }
 }

@@ -319,77 +319,69 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                     _ => {}
                 }
             }
-            let mut blocked_goal = false;
-            q.traverse::<false, SOLO, true>(
-                node.at,
-                node.parent == NONE,
-                to,
-                edge,
-                |mut at, mut cost| {
-                    if water_stop {
-                        at.remaining = Mp::ZERO;
-                    }
-                    if planning {
-                        if defended {
-                            cost = cost + at.remaining;
-                            at.remaining = Mp::ZERO;
-                            at.exit_cost = Mp::ZERO;
-                        }
-                        s.visits.push(Visit {
-                            at,
-                            parent: p,
-                            first: slot.0 != s.generation,
-                            defended,
-                        });
-                        if dominated {
-                            return;
-                        }
-                    }
-                    if Some(to) == q.goal && !at.can_stop {
-                        // Standard 206994. A settler blocks a builder's
-                        // arrival this turn. The search ends here instead
-                        // of detouring to use the future-stack exemption.
-                        blocked_goal = true;
-                        return;
-                    }
-                    if PROBE && (slot.0 == s.generation || !at.can_stop) {
-                        return;
-                    }
-                    let known = if PROBE {
-                        q.goal.map_or(0, |g| q.geom.distance(to, g))
-                    } else {
-                        add(node.known, edge_score(q, mode, at, cost))
-                    };
-                    let child = Node {
-                        at,
-                        parent: id,
-                        known,
-                        total: known,
-                        open: true,
-                        water_stop,
-                    };
-                    if slot.0 == s.generation {
-                        let prior = queue.nodes[slot.1 as usize];
-                        if known < prior.known {
-                            queue.improve(slot.1, child);
-                        }
-                        return;
-                    }
-                    *slot = (s.generation, queue.push(child));
-                    if !PROBE
-                        && (!planning || mode.policy.exploring())
-                        && !at.remaining.is_zero()
-                        && Some(to) != q.goal
-                    {
-                        let mut partial = child;
-                        partial.known = add(known, at.remaining.q8().saturating_mul(1000));
-                        partial.at.remaining = Mp::ZERO;
-                        queue.push(partial);
-                    }
-                },
-            );
-            if blocked_goal {
+            let Some((mut at, mut cost)) =
+                q.ordered_step::<SOLO>(mode, node.at, node.parent == NONE, to, edge)
+            else {
+                continue;
+            };
+            if water_stop {
+                at.remaining = Mp::ZERO;
+            }
+            if planning {
+                if defended {
+                    cost = cost + at.remaining;
+                    at.remaining = Mp::ZERO;
+                    at.exit_cost = Mp::ZERO;
+                }
+                s.visits.push(Visit {
+                    at,
+                    parent: p,
+                    first: slot.0 != s.generation,
+                    defended,
+                });
+                if dominated {
+                    continue;
+                }
+            }
+            if Some(to) == q.goal && !at.can_stop {
+                // Standard 206994. A settler blocks a builder's
+                // arrival this turn. The search ends here instead
+                // of detouring to use the future-stack exemption.
                 return false;
+            }
+            if PROBE && (slot.0 == s.generation || !at.can_stop) {
+                continue;
+            }
+            let known = if PROBE {
+                q.goal.map_or(0, |g| q.geom.distance(to, g))
+            } else {
+                add(node.known, edge_score(q, mode, at, cost))
+            };
+            let child = Node {
+                at,
+                parent: id,
+                known,
+                total: known,
+                open: true,
+                water_stop,
+            };
+            if slot.0 == s.generation {
+                let prior = queue.nodes[slot.1 as usize];
+                if known < prior.known {
+                    queue.improve(slot.1, child);
+                }
+                continue;
+            }
+            *slot = (s.generation, queue.push(child));
+            if !PROBE
+                && (!planning || mode.policy.exploring())
+                && !at.remaining.is_zero()
+                && Some(to) != q.goal
+            {
+                let mut partial = child;
+                partial.known = add(known, at.remaining.q8().saturating_mul(1000));
+                partial.at.remaining = Mp::ZERO;
+                queue.push(partial);
             }
         }
     }
