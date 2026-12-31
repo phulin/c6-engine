@@ -14,6 +14,7 @@ pub(in crate::npc) enum EconomicActivation {
         need: i64,
         pending: Vec<Purchase>,
     },
+    Balance(i64),
     Maintenance(i64),
     Trade(Vec<UnitId>),
     Cities {
@@ -233,8 +234,17 @@ impl MinorSeat {
                         }
                         continue;
                     }
-                    // Three turns of losses are compared to the treasury
-                    // after accepted requests have actually been paid.
+                    *step = Balance(*need);
+                    if v.owned_cities().any(|(_, city)| {
+                        self.reviews.get(city).and_then(|r| r.priority()).is_some()
+                    }) && let Some(order) = v.npc_defensive_bribe()
+                    {
+                        return Some(Command::Combat(order));
+                    }
+                    continue;
+                }
+                Balance(need) => {
+                    // Use the balance after contracts and the single bribe attempt.
                     Maintenance(Savings::maintenance_needed(
                         *need,
                         v.player().gold_precise() / TICK,

@@ -31,6 +31,16 @@ impl<'a> PlayerView<'a> {
             .then_some(candidate)
     }
 
+    pub fn npc_defensive_bribe(&self) -> Option<c6_sim::CombatOrder> {
+        if self.player.kind != PlayerKind::CityState {
+            return None;
+        }
+        Some(c6_sim::CombatOrder::ClanDeal {
+            camp: c6_sim::world::defensive_bribe(self.sim.state(), self.actor)?,
+            deal: c6_rules::barbarians::ClanDeal::Bribe,
+        })
+    }
+
     pub fn npc_raid_coast(&self, plot: PlotId) -> bool {
         self.player.kind != PlayerKind::Major
             && self.is_discovered(plot)

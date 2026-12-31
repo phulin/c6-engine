@@ -193,6 +193,22 @@ fn plans(
     Some(out)
 }
 
+/// Economic::PayOffTribes checks the first active attack, then the first
+/// raid. A queued report has no operation yet. The camp need not be visible.
+pub fn defensive_bribe(s: &GameState, actor: PlayerId) -> Option<PlotId> {
+    s.clan_claim_counter()?;
+    [true, false].into_iter().find_map(|attack| {
+        let tribe = s.tribes().iter().find(|t| {
+            t.muster
+                .map(|m| (m.assault, m.target.owner))
+                .or_else(|| t.expedition.as_ref().map(|e| (e.assault, e.target.owner)))
+                == Some((attack, actor))
+        })?;
+        prepare(s, actor, tribe.camp, ClanDeal::Bribe)?;
+        Some(tribe.camp)
+    })
+}
+
 pub fn clan_offers(s: &GameState, actor: PlayerId, camp: PlotId) -> Vec<ClanOffer> {
     // Player operations take a plot index directly. Only enumerate offers
     // for a camp in the player's current or last observed map.
@@ -602,13 +618,16 @@ mod tests {
             w.set_tribe_scout(id, scout);
             w.set_tribe_report(id, Some(target));
             w.add_tribe_incite_target(id, actor);
-            w.begin_tribe_muster(id, target, 180, assault);
             w.set_treasury(actor, 50000, 0);
+            assert_eq!(defensive_bribe(w.state(), actor), None);
+            w.begin_tribe_muster(id, target, 180, assault);
+            assert_eq!(defensive_bribe(w.state(), actor), Some(CAMP));
             prepare(w.state(), actor, CAMP, ClanDeal::Bribe)
                 .unwrap()
                 .apply(&mut w);
             let t = &w.state().tribes()[id.index()];
             assert!(t.muster.is_none());
+            assert_eq!(defensive_bribe(w.state(), actor), None);
             assert_eq!(t.incite_targets, [(actor, 1)]);
             assert_eq!(raids::delivery(w.state(), BARB, scout), Some(id));
             raids::deliver(&mut w, id);
