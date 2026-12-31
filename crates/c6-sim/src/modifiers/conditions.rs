@@ -361,6 +361,7 @@ impl Evaluation<'_> {
             WonderEraAtMost(era) => {
                 matches!(production()?,Item::Wonder {kind,..} if rules.wonder(kind).era <= *era)
             }
+            ProducingBuilding(kind) => production()? == Item::Building(*kind),
             ProducingBuildingIn(role) => {
                 matches!(production()?, Item::Building(k) if rules.district(rules.building(k).district).role == *role)
             }

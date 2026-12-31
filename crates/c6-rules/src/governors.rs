@@ -99,7 +99,7 @@ pub(crate) fn install(rules: &mut crate::Ruleset) {
     add(
         City,
         UnitProductionPercent,
-        All(vec![EstablishedGovernor(Ibrahim), CombatUnit]),
+        All(vec![EstablishedGovernor(Ibrahim), MilitaryUnit]),
         AddPercent(20),
     );
     add(City, CombatStrength, EstablishedGovernor(Victor), Add(5));

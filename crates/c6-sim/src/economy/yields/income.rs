@@ -28,11 +28,17 @@ impl IncomeQ8 {
             faith: ticks(y.faith),
         }
     }
-    pub(crate) fn modify(&mut self, pct: Yields, common: i32) {
+    pub(crate) fn modify(&mut self, pct: Yields, common: i32, faith_conversion: bool) {
+        // Menelik converts calculated Faith into the destination base.
+        self.faith = rate(self.faith, pct.faith + common);
+        if faith_conversion && self.faith > 0 {
+            let offset = self.faith * 15 / 100;
+            self.science += offset;
+            self.culture += offset;
+        }
         self.gold = rate(self.gold, pct.gold + common);
         self.science = rate(self.science, pct.science + common);
         self.culture = rate(self.culture, pct.culture + common);
-        self.faith = rate(self.faith, pct.faith + common);
     }
     pub(super) fn hundredths(self, other: Yields) -> Yields {
         Yields {

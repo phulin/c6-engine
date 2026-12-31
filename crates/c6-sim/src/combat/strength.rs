@@ -416,6 +416,7 @@ pub(super) fn observed_strength_q8(
         && let Some(owner) = state.cities().get(city).map(|c| c.owner)
         && state.players().get(owner).is_some_and(|p| {
             p.has_established_promotion(city, c6_rules::GovernorPromotion::GarrisonCommander)
+                || p.has_established_promotion(city, c6_rules::GovernorPromotion::HeadFalconer)
         })
         && (owner == unit.owner
             || crate::diplomacy::war::teams_friendly(state, owner, unit.owner)
@@ -474,12 +475,6 @@ pub(super) fn observed_strength_q8(
         && player.leader == Some(c6_rules::Leader::Suleiman)
     {
         let posting = player.governor_assignments[c6_rules::GovernorKind::Ibrahim as usize];
-        if posting.is_some()
-            && state.board().city_owner(unit_plot) == Some(posting)
-            && player.has_established_promotion(posting, c6_rules::GovernorPromotion::HeadFalconer)
-        {
-            total += 5;
-        }
         if attacking
             && opp_is_site
             && player.has_established_promotion(posting, c6_rules::GovernorPromotion::Serasker)

@@ -91,6 +91,7 @@ pub enum Predicate {
     EstablishedPromotion(crate::GovernorPromotion),
     SpecialtyDistricts(u8),
     ProducingWalls,
+    ProducingBuilding(BuildingKind),
     ProducingBuildingIn(crate::DistrictRole),
     ProducingWeaponProject,
     HasGarrison,

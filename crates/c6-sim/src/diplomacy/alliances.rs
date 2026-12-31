@@ -234,7 +234,7 @@ pub(crate) fn add_yields(
     // XP2 converts the share to a percentage of the already modified
     // attribute, then adds that percentage to the original modifier.
     let base = total.culture;
-    total.modify(pct, 0);
+    total.modify(pct, 0, false);
     if share > 0 && total.culture > 0 {
         let extra = share * 100 * 256 / total.culture;
         total.culture = base + ((base * (i64::from(pct.culture) * 256 + extra)) >> 8) / 100;

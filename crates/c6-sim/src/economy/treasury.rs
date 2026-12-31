@@ -225,7 +225,7 @@ pub(crate) fn science_rate_q8(state: &GameState, actor: PlayerId) -> i64 {
         return 0;
     }
     let (mut total, pct) = base_income(state, actor, |_, _| {});
-    total.modify(pct, 0);
+    total.modify(pct, 0, false);
     total.science
 }
 
@@ -273,7 +273,7 @@ pub(crate) fn agreement_changed(world: &mut WorldMut<'_>, parties: [PlayerId; 2]
         } else {
             let (mut total, pct) = base_income(s, actor, |_, _| {});
             total.gold += empire_gold(s, actor, incoming);
-            total.modify(pct, 0);
+            total.modify(pct, 0, false);
             total.gold
         };
         let mut sample = p.treasury_income;

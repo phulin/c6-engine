@@ -271,7 +271,11 @@ fn project_building(
     local.production +=
         super::production_kind_percent(&ctx, order, schedule.production_q8(c, production));
     let mut income = super::IncomeQ8::flat(y);
-    income.modify(local, pct);
+    income.modify(
+        local,
+        pct,
+        owner.leader == Some(c6_rules::Leader::MenelikII) && s.board().is_hills(c.plot),
+    );
     y.food = (super::rate(super::ticks(y.food), local.food) * 100 / 256) as i32;
     // Use the live city's signed Q8 adjustment before converting to hundredths.
     let production = super::rate(super::ticks(y.production), pct + local.production);

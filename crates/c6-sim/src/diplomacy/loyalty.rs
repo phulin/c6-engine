@@ -232,10 +232,12 @@ fn pressure_for_owner(
                 || !p.alive
                 || state.same_team(owner, other)
                 || state.players().get(owner).is_some_and(|us| {
-                    us.has_established_promotion(
-                        p.capital,
-                        c6_rules::GovernorPromotion::GrandVisier,
-                    )
+                    let posting = us.governor_assignments[GovernorKind::Ibrahim as usize];
+                    us.has_established_promotion(posting, c6_rules::GovernorPromotion::GrandVisier)
+                        && state
+                            .cities()
+                            .get(posting)
+                            .is_some_and(|c| c.owner == other)
                 })
                 || !state.diplomacy().has_met(other, owner)
                 || liberator == Some(other)

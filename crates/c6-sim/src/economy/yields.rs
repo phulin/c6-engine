@@ -802,12 +802,11 @@ fn finish(
     income.culture +=
         project(Culture) + i64::from(routes.culture) + ticks(i32::from(city.population) * 30);
     income.faith += project(Faith) + i64::from(routes.faith);
-    income.modify(extra, non_food_pct);
-    if ethiopia && state.board().is_hills(city.plot) {
-        let conversion = income.faith * 15 / 100;
-        income.science += conversion;
-        income.culture += conversion;
-    }
+    income.modify(
+        extra,
+        non_food_pct,
+        ethiopia && state.board().is_hills(city.plot),
+    );
     y = income.hundredths(y);
     let food_q8 = rate(ticks(y.food) + i64::from(routes.food), extra.food);
     y.food = (food_q8 * 100 / 256) as i32;

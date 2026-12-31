@@ -365,6 +365,16 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                 ),
             )
         })
+        .chain([
+            ModifierDef::flag(
+                crate::RuleFlag::FaithUnit,
+                UnitType(UnitKind::Archaeologist),
+            ),
+            ModifierDef::flag(
+                crate::RuleFlag::FaithBuilding,
+                ProducingBuilding(BuildingKind::MuseumArtifact),
+            ),
+        ])
         .collect(),
         C::America => vec![
             player(AllDiplomaticToWildcard, 1),
@@ -947,7 +957,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                 ..Y::ZERO
             }),
         )],
-        Leader::MenelikII => vec![combat(CombatOnHills, 4)],
+        Leader::MenelikII => vec![combat(All(vec![CombatUnit, Hills]), 4)],
         Leader::Magnificence => vec![plot(FestivalLuxury, culture + culture)],
         Leader::Amanitore => vec![
             city(DistrictProductionPercent, Always, 20),
