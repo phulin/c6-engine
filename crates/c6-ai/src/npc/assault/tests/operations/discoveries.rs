@@ -3,9 +3,8 @@ use c6_core::{CivicKind, TechKind};
 use c6_sim::state::{
     income::CENT,
     quests::{Assignment, Quest},
-    reports::ResearchCompletion,
 };
-use c6_sim::{CityOrder, ProgressionOrder, UnitOrder, progression};
+use c6_sim::{CityOrder, UnitOrder, progression};
 
 const A: PlayerId = PlayerId::new(2);
 const B: PlayerId = PlayerId::new(3);
@@ -138,26 +137,15 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
                 .has_civic(CivicKind::Craftsmanship)
         );
         let p = sim.state().players().get(actor).unwrap();
-        assert_eq!(p.current_tech, Some(TechKind::Mining));
+        assert!(p.current_tech.is_some());
+        assert_eq!(p.tech_queue().count(), 1);
         assert_eq!(p.current_civic, Some(CivicKind::ForeignTrade));
-        let decision = npc.decide(&sim);
-        let first = decision.command().clone();
-        assert!(matches!(
-            first,
-            Command::Progression(ProgressionOrder::ChooseTech { .. })
-        ));
+        assert_eq!(p.civic_queue().count(), 2);
+        npc.state
+            .seat_mut(actor)
+            .observe_refits(&PlayerView::from_simulator(&sim, actor).unwrap());
         let slots = npc.state.seat_mut(actor).controllers.refits.clone();
         assert_eq!(slots.len(), 2);
-        sim.execute_decision(actor, decision).unwrap();
-        assert_eq!(
-            sim.state()
-                .players()
-                .get(actor)
-                .unwrap()
-                .tech_queue()
-                .count(),
-            1
-        );
         let checkpoint = crate::MatchSnapshot {
             state: sim.snapshot(),
             npc_ai: npc.state().clone(),
@@ -193,21 +181,6 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
             sim.execute_decision(actor, decision.clone()).unwrap();
             replay.sim.execute_decision(actor, decision).unwrap();
             assert_eq!(sim.state(), replay.sim.state());
-            if log.is_empty() {
-                assert!(matches!(
-                    cmd,
-                    Command::Progression(ProgressionOrder::QueueCivic { .. })
-                ));
-                let queue: Vec<_> = sim
-                    .state()
-                    .players()
-                    .get(actor)
-                    .unwrap()
-                    .civic_queue()
-                    .collect();
-                assert_eq!(queue.len(), 2);
-                assert_eq!(queue[0], CivicKind::ForeignTrade);
-            }
             if cmd == Command::EndTurn {
                 break;
             }
@@ -231,7 +204,7 @@ fn boosted_off_queue_civic_precedes_tech_even_with_both_fronts_intact() {
     let start = duel();
     for actor in [A, B] {
         let (sim, mut npc, _) = copied(&start, actor, false);
-        let mut sim = edit(&sim, |w| {
+        let sim = edit(&sim, |w| {
             w.set_active_player(actor);
             w.set_tech_queue(actor, &[TechKind::Mining, TechKind::Pottery]);
             w.set_current_civic(actor, Some(CivicKind::ForeignTrade));
@@ -240,36 +213,13 @@ fn boosted_off_queue_civic_precedes_tech_even_with_both_fronts_intact() {
             assert!(progression::boost_tech(w, actor, TechKind::Archery));
         });
         let p = sim.state().players().get(actor).unwrap();
-        assert_eq!(
-            p.research_reports
-                .iter()
-                .map(|r| r.completion)
-                .collect::<Vec<_>>(),
-            [
-                ResearchCompletion::Civic {
-                    player: actor,
-                    civic: CivicKind::Craftsmanship
-                },
-                ResearchCompletion::Technology {
-                    player: actor,
-                    tech: TechKind::Archery
-                }
-            ]
-        );
-        let decision = npc.decide(&sim);
-        let cmd = decision.command().clone();
-        assert!(matches!(
-            cmd,
-            Command::Progression(ProgressionOrder::QueueCivic { .. })
-        ));
-        sim.execute_decision(actor, decision).unwrap();
-        let decision = npc.decide(&sim);
-        let cmd = decision.command().clone();
-        assert!(matches!(
-            cmd,
-            Command::Progression(ProgressionOrder::ChooseTech { .. })
-        ));
-        sim.execute_decision(actor, decision).unwrap();
+        assert_eq!(p.civic_queue().count(), 2);
+        assert_eq!(p.current_civic, Some(CivicKind::ForeignTrade));
+        assert_eq!(p.tech_queue().count(), 1);
+        assert!(p.research_reports.is_empty());
+        npc.state
+            .seat_mut(actor)
+            .observe_refits(&PlayerView::from_simulator(&sim, actor).unwrap());
         assert_eq!(npc.state.seat_mut(actor).controllers.refits.len(), 2);
     }
 }

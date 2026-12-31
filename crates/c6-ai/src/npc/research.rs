@@ -2,14 +2,16 @@
 //! The chosen technology goal survives an activation and a checkpoint.
 use super::{MinorSeat, development::Research};
 
-use c6_core::{BitMask128, CivicKind, TechKind};
+#[cfg(test)]
+use c6_core::BitMask128;
+use c6_core::{CivicKind, TechKind};
 use c6_sim::ProgressionOrder;
 use c6_view::PlayerView;
 mod effects;
 pub(super) use effects::Analyses;
 mod preferences;
 mod queue;
-pub(super) use queue::Pending;
+
 pub(super) use queue::barbarian;
 mod previews;
 mod scores;
@@ -25,78 +27,7 @@ pub(super) enum Track {
     Complete,
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Entry {
-    id: usize,
-    next: usize,
-    turns: i32,
-    index: u16,
-    prereqs: BitMask128,
-    solo: i32,
-    full: i32,
-    leaf: bool,
-}
-
-fn aggregate(rows: &mut [Entry], known: BitMask128, tech: bool) {
-    let mut referenced = 0;
-    for row in rows.iter() {
-        referenced |= row.prereqs.0
-    }
-    for i in 0..rows.len() {
-        rows[i].leaf = !BitMask128(referenced).contains(i);
-        if rows[i].turns <= 0 {
-            continue;
-        }
-        // A tech retains its own negative score outside the time
-        // horizon. Civics instead clamp each layer, including the goal.
-        let mut total = if tech {
-            rows[i].solo
-        } else {
-            rows[i].solo.max(0)
-        };
-        let mut layer = rows[i].prereqs;
-        for _ in 1..3 {
-            if tech {
-                layer.0 &= !known.0
-            }
-            let mut next = BitMask128::EMPTY;
-            for j in layer.iter_ones() {
-                total += rows[j].solo.max(0);
-                next.0 |= rows[j].prereqs.0
-            }
-            layer = next;
-        }
-        rows[i].full = total;
-    }
-}
-
-fn better(incumbent: Entry, other: Entry, tech: bool) -> bool {
-    if tech {
-        if incumbent.next == other.next && (incumbent.turns.signum() != other.turns.signum()) {
-            return other.turns > incumbent.turns;
-        }
-        if incumbent.leaf != other.leaf {
-            if incumbent.leaf && incumbent.id == incumbent.next && other.id != other.next {
-                return false;
-            }
-            if other.leaf && other.id == other.next && incumbent.id != incumbent.next {
-                return true;
-            }
-        }
-    } else if incumbent.turns.signum() != other.turns.signum() {
-        return other.turns > incumbent.turns;
-    }
-    other.full > incumbent.full
-}
-
-fn best(rows: &[Entry], tech: bool) -> Option<Entry> {
-    let mut choices = rows.iter().filter(|r| r.turns != 0).collect::<Vec<_>>();
-    choices.sort_unstable_by_key(|r| (r.index, r.id));
-    choices
-        .into_iter()
-        .copied()
-        .reduce(|a, b| if better(a, b, tech) { b } else { a })
-}
+use c6_sim::state::research::{Entry, aggregate, best};
 impl MinorSeat {
     fn requests(&self, v: &PlayerView<'_>) -> Vec<(Option<TechKind>, Option<CivicKind>, i32)> {
         let mut requests: Vec<_> = self.development.order_goals(v).collect();
@@ -239,7 +170,25 @@ impl MinorSeat {
                     }
                 }
             }
-            self.pending_research.record(v, &rows, science);
+            let ballot = self
+                .pending_research
+                .get_or_insert_with(|| p.research_ballot.clone().unwrap_or_default());
+            if science {
+                ballot.techs = rows.clone();
+                ballot.favored = r
+                    .techs
+                    .iter()
+                    .filter(|t| self.preferences.favors(t.kind))
+                    .map(|t| t.kind)
+                    .collect();
+                ballot.contracts = requests
+                    .iter()
+                    .filter_map(|&(tech, _, value)| Some((tech?, value)))
+                    .collect();
+            } else {
+                ballot.civics = rows.clone();
+            }
+
             if !science && p.current_civic.is_some() {
                 return None;
             }
@@ -265,11 +214,11 @@ impl MinorSeat {
                         continue;
                     }
                 }
-                if let Some(order) = self.queue_tech(v, rng, candidate, legal, None) {
+                if let Some(order) = self.queue_tech(v, rng, candidate, legal) {
                     return Some(order);
                 }
             } else {
-                return self.queue_civic(v, rng, candidate, None);
+                return self.queue_civic(v, rng, candidate);
             }
         }
         None

@@ -7,6 +7,7 @@ use c6_core::{PlayerId, StockRng};
 pub struct Decision {
     command: Command,
     advance: Option<Advance>,
+    ballot: Option<Box<crate::state::research::Ballot>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,6 +23,7 @@ impl From<Command> for Decision {
         Self {
             command,
             advance: None,
+            ballot: None,
         }
     }
 }
@@ -40,6 +42,10 @@ impl DecisionDraws {
 }
 
 impl Decision {
+    pub fn with_research(mut self, ballot: Box<crate::state::research::Ballot>) -> Self {
+        self.ballot = Some(ballot);
+        self
+    }
     pub fn command(&self) -> &Command {
         &self.command
     }
@@ -68,7 +74,11 @@ impl Decision {
             start,
             end: rng.0,
         });
-        Self { command, advance }
+        Self {
+            command,
+            advance,
+            ballot: None,
+        }
     }
 
     fn cursor(&self, state: &GameState, actor: PlayerId) -> Result<Option<StockRng>, CommandError> {
@@ -107,6 +117,6 @@ impl Simulator {
         decision: Decision,
     ) -> Result<(), CommandError> {
         let cursor = decision.cursor(&self.state, actor)?;
-        self.execute_with_draws(actor, decision.command, cursor)
+        self.execute_with_draws(actor, decision.command, cursor, decision.ballot)
     }
 }

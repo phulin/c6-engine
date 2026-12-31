@@ -112,7 +112,8 @@ pub struct MinorSeat {
     previews: research::Previews,
     preferences: research::Preferences,
     named_veterans: Vec<c6_core::UnitId>,
-    pending_research: research::Pending,
+    #[serde(skip)]
+    pending_research: Option<Box<c6_sim::state::research::Ballot>>,
     pub research_target: Option<c6_core::TechKind>,
     defenses: Vec<homeland::KnownCity>,
     reviews: homeland::Reviews,

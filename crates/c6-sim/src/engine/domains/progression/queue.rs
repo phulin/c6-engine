@@ -9,11 +9,6 @@ pub enum ResearchMode {
     Exclusive,
     Append,
     Prepend,
-    /// CultureAi pushes a single choice even when it duplicates a queued
-    /// one. The report identifies the tree before any chained grants.
-    CivicCompletion {
-        report: usize,
-    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,9 +42,6 @@ fn prepare<K: Copy + Eq>(
         return Ok(None);
     }
     match mode {
-        ResearchMode::CivicCompletion { .. } => {
-            return Err(CommandError::Rule("expected civic completion".into()));
-        }
         ResearchMode::Exclusive => return Ok(Some(incoming.to_vec())),
         ResearchMode::Append => {
             let mut append = incoming
@@ -98,26 +90,6 @@ impl crate::state::GameState {
         selection: &ResearchSelection<CivicKind>,
         mode: ResearchMode,
     ) -> Result<Option<Vec<CivicKind>>, CommandError> {
-        if let ResearchMode::CivicCompletion { report } = mode {
-            let Some(signal) = player.research_reports.get(report) else {
-                return Err(CommandError::Rule("missing discovery".into()));
-            };
-            let ResearchSelection::Single(item) = *selection else {
-                return Err(CommandError::Rule("expected a single civic".into()));
-            };
-            if !matches!(
-                signal.completion,
-                crate::state::reports::ResearchCompletion::Civic { .. }
-            ) || player.current_civic.is_none()
-                || !self.rules().civics.get(item.index()).is_some_and(|d| {
-                    self.civic_node(d).available(signal.known, d.repeatable)
-                        && (d.era != c6_rules::Era::Future || self.research().is_some())
-                })
-            {
-                return Err(CommandError::Rule("civic unavailable at discovery".into()));
-            }
-            return Ok(Some(player.civic_queue().chain([item]).collect()));
-        }
         prepare(player.civic_queue(), selection, mode, |kind, path| {
             self.rules().civics.get(kind.index()).is_some_and(|d| {
                 (path || d.repeatable || !player.has_civic(kind))

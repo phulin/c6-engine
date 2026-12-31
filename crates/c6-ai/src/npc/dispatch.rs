@@ -76,17 +76,29 @@ impl Review {
 // a review from the interrupted work.
 enum Decision {
     Issue(Command),
-    Completion(c6_sim::ProgressionOrder),
     FollowThrough(Command),
 }
 
 impl NpcDriver {
     pub fn decide_from_view(&mut self, v: &PlayerView<'_>) -> c6_sim::Decision {
-        v.preview_decision(|rng| self.dispatch_command(v, rng))
+        let decision = v
+            .preview_decision(|rng| self.dispatch_command(v, rng))
             .unwrap_or_else(|| {
                 self.finish_major(v);
                 Command::EndTurn.into()
-            })
+            });
+        if !matches!(
+            v.player().kind,
+            PlayerKind::CityState | PlayerKind::FreeCities
+        ) {
+            return decision;
+        }
+        let seat = self.state.seat_mut(v.actor());
+        if let Some(mut ballot) = seat.pending_research.take() {
+            ballot.target = seat.research_target;
+            return decision.with_research(ballot);
+        }
+        decision
     }
 
     fn dispatch_command(&mut self, v: &PlayerView<'_>, rng: &mut c6_sim::DecisionDraws) -> Command {
@@ -104,6 +116,7 @@ impl NpcDriver {
         } else {
             &mut self.spatial
         };
+        seat.research_target = v.player().research_ballot.as_ref().and_then(|b| b.target);
         let opening = seat.activation.turn != Some(v.turn());
         if opening {
             seat.activation = Activation::new(v.turn());
@@ -126,8 +139,12 @@ impl NpcDriver {
                 seat.activation.city_activations.reverse();
             }
             seat.collect_operation_targets(v, &mut self.targets, scratch, opening);
-            for tech in seat.pending_research.prior_tech_proposals() {
-                seat.activation.efficiency_techs.insert(tech.index());
+            if let Some(b) = &v.player().research_ballot {
+                for row in &b.techs {
+                    if row.turns > 0 {
+                        seat.activation.efficiency_techs.insert(row.id);
+                    }
+                }
             }
         }
         if matches!(
@@ -154,14 +171,13 @@ impl NpcDriver {
             seat.activation.review = Review::Field;
         }
         let decision = seat
-            .interrupt(v, rng, scratch, &mut self.targets)
+            .interrupt(v, scratch, &mut self.targets)
             .unwrap_or_else(|| Decision::Issue(seat.dispatch(v, rng, scratch, &mut self.targets)));
         let (command, review) = match decision {
             Decision::Issue(cmd) => {
                 let review = Review::issued(&cmd);
                 (cmd, review)
             }
-            Decision::Completion(order) => (Command::Progression(order), seat.activation.review),
             // A retreat can end with Skip or Fortify. Review the entire move.
             Decision::FollowThrough(cmd) => (cmd, Review::Field),
         };
@@ -183,7 +199,6 @@ impl MinorSeat {
     fn interrupt(
         &mut self,
         v: &PlayerView<'_>,
-        rng: &mut c6_sim::DecisionDraws,
         scratch: &mut SpatialScratch,
         targets: &mut tactics::Targets,
     ) -> Option<Decision> {
@@ -193,9 +208,6 @@ impl MinorSeat {
                 city,
                 disposition: c6_sim::CaptureDisposition::Keep,
             })));
-        }
-        if let Some(order) = self.after_completion(v, rng) {
-            return Some(Decision::Completion(order));
         }
         // OnUnitEnterBarbarianCamp prefers dispersal within eight tiles
         // of home, without a city, or when a repeat raid is unavailable.

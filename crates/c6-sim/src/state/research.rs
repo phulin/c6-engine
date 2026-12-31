@@ -123,3 +123,131 @@ mod words {
         Ok(BitMask128(u128::from(lo) | (u128::from(hi) << 64)))
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entry {
+    pub id: usize,
+    pub next: usize,
+    pub turns: i32,
+    pub index: u16,
+    #[serde(with = "words")]
+    pub prereqs: BitMask128,
+    pub solo: i32,
+    pub full: i32,
+    pub leaf: bool,
+}
+
+pub fn aggregate(rows: &mut [Entry], known: BitMask128, tech: bool) {
+    let mut referenced = 0;
+    for row in rows.iter() {
+        referenced |= row.prereqs.0
+    }
+    for i in 0..rows.len() {
+        rows[i].leaf = !BitMask128(referenced).contains(i);
+        if rows[i].turns <= 0 {
+            continue;
+        }
+        // A tech retains its own negative score outside the time
+        // horizon. Civics instead clamp each layer, including the goal.
+        let mut total = if tech {
+            rows[i].solo
+        } else {
+            rows[i].solo.max(0)
+        };
+        total += ancestors(rows, i, known, tech);
+        rows[i].full = total;
+    }
+}
+
+fn better(incumbent: Entry, other: Entry, tech: bool) -> bool {
+    if tech {
+        if incumbent.next == other.next && (incumbent.turns.signum() != other.turns.signum()) {
+            return other.turns > incumbent.turns;
+        }
+        if incumbent.leaf != other.leaf {
+            if incumbent.leaf && incumbent.id == incumbent.next && other.id != other.next {
+                return false;
+            }
+            if other.leaf && other.id == other.next && incumbent.id != incumbent.next {
+                return true;
+            }
+        }
+    } else if incumbent.turns.signum() != other.turns.signum() {
+        return other.turns > incumbent.turns;
+    }
+    other.full > incumbent.full
+}
+
+pub fn best(rows: &[Entry], tech: bool) -> Option<Entry> {
+    winner(rows, tech, None)
+}
+fn winner(rows: &[Entry], tech: bool, done: Option<usize>) -> Option<Entry> {
+    let alternative = rows.iter().any(|r| r.turns != 0 && Some(r.next) != done);
+
+    let mut choices = rows
+        .iter()
+        .filter(|r| r.turns != 0 && (!alternative || Some(r.next) != done))
+        .collect::<Vec<_>>();
+    choices.sort_unstable_by_key(|r| (r.index, r.id));
+    choices
+        .into_iter()
+        .copied()
+        .reduce(|a, b| if better(a, b, tech) { b } else { a })
+}
+
+fn ancestors(rows: &[Entry], i: usize, known: BitMask128, tech: bool) -> i32 {
+    let mut total = 0;
+    let mut layer = rows[i].prereqs;
+    for _ in 1..3 {
+        if tech {
+            layer.0 &= !known.0
+        }
+        let mut next = BitMask128::EMPTY;
+        for j in layer.iter_ones() {
+            total += rows[j].solo.max(0);
+            next.0 |= rows[j].prereqs.0
+        }
+        layer = next;
+    }
+    total
+}
+
+/// Standing research instructions supplied by an NPC at analysis time.
+/// A grant resolves the existing ballot before subsequent boosts can fire.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ballot {
+    pub techs: Vec<Entry>,
+    pub civics: Vec<Entry>,
+    pub target: Option<TechKind>,
+    pub favored: Vec<TechKind>,
+    pub contracts: Vec<(TechKind, i32)>,
+}
+
+impl Ballot {
+    pub(crate) fn technology(&mut self, known: BitMask128, done: TechKind) -> Option<Entry> {
+        for i in 0..self.techs.len() {
+            if self.techs[i].turns <= 0 {
+                continue;
+            }
+            let bonus = ancestors(&self.techs, i, known, true);
+            let row = &mut self.techs[i];
+            row.full += bonus;
+            if self.favored.iter().any(|t| t.index() == i) {
+                row.full = row.full * 3 >> 1;
+            }
+        }
+        for &(t, value) in &self.contracts {
+            if !known.contains(t.index())
+                && let Some(row) = self.techs.get_mut(t.index())
+                && row.turns != 0
+                && row.full >= 0
+            {
+                row.full += value / 256 * 256;
+            }
+        }
+        let entry = winner(&self.techs, true, Some(done.index())).filter(|e| e.turns > 0)?;
+        Some(entry)
+    }
+    pub(crate) fn civic(&self, done: CivicKind) -> Option<usize> {
+        winner(&self.civics, false, Some(done.index())).map(|e| e.next)
+    }
+}

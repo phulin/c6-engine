@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Triggers {
-    research: Option<u64>,
+    research: u64,
     replacement: Option<Replacement>,
 }
 
@@ -24,13 +24,6 @@ struct Replacement {
     plot: PlotId,
     target: c6_core::UnitKind,
     last_id: UnitId,
-}
-
-fn completed(v: &PlayerView<'_>) -> u64 {
-    let p = v.player();
-    u64::from(p.techs.count() + p.civics.count())
-        + u64::from(p.repeated_techs)
-        + u64::from(p.repeated_civics)
 }
 
 impl MinorSeat {
@@ -74,15 +67,8 @@ impl MinorSeat {
             }
             self.activation.done.push(id);
         }
-        let current = completed(v);
-        // A driver can first attach after the opening income dispatch.
-        // Initial grants lack reports and do not start Upgrade Units.
-        let previous = self
-            .savings
-            .refits
-            .research
-            .replace(current)
-            .unwrap_or_else(|| current.saturating_sub(v.player().research_reports.len() as u64));
+        let current = v.player().research_gains;
+        let previous = std::mem::replace(&mut self.savings.refits.research, current);
         for _ in previous..current {
             let slot = self.controllers.create();
             self.controllers.refits.push(slot);

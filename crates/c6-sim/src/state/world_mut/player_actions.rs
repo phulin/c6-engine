@@ -497,6 +497,7 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(id) {
             crate::progression::record_tech(p, def);
             p.district_discounts = None;
+            self.vote_tech(id, def.kind);
             self.apply_unlocks(id, self.state.rules().unlocks.tech(def.kind));
         }
     }
@@ -504,6 +505,7 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(id) {
             crate::progression::record_civic(p, def);
             p.district_discounts = None;
+            self.vote_civic(id, def.kind);
             self.civic_effects(id, def.kind);
         }
     }
@@ -1452,7 +1454,9 @@ impl WorldMut<'_> {
             .players
             .get_mut(id)
             .expect("live player")
-            .complete_tech(value);
+            .add_researched_tech(value);
+        self.vote_tech(id, value);
+        self.state.players.get_mut(id).unwrap().finish_tech(value);
         self.apply_unlocks(id, self.state.rules().unlocks.tech(value));
     }
     pub fn complete_civic(&mut self, id: PlayerId, value: CivicKind) {
@@ -1460,7 +1464,9 @@ impl WorldMut<'_> {
             .players
             .get_mut(id)
             .expect("live player")
-            .complete_civic(value);
+            .add_researched_civic(value, 0);
+        self.vote_civic(id, value);
+        self.state.players.get_mut(id).unwrap().finish_civic(value);
         self.civic_effects(id, value);
     }
 
@@ -1813,5 +1819,110 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(player) {
             p.arsenal.city_hits += hits;
         }
+    }
+}
+
+impl WorldMut<'_> {
+    pub fn set_research_ballot(
+        &mut self,
+        id: PlayerId,
+        ballot: Box<crate::state::research::Ballot>,
+    ) {
+        if let Some(p) = self.state.players.get_mut(id) {
+            p.research_ballot = Some(ballot);
+            self.state.touch_player(id);
+        }
+    }
+    fn votes(&self, id: PlayerId) -> bool {
+        use crate::state::PlayerKind::*;
+        !self
+            .runtime()
+            .controller
+            .as_ref()
+            .is_some_and(|c| c.supplies_research(id))
+            && self.state.players.get(id).is_some_and(|p| {
+                p.alive && (p.kind == FreeCities || p.kind == CityState && !p.cities.is_empty())
+            })
+    }
+
+    fn vote_tech(&mut self, id: PlayerId, done: TechKind) {
+        if !self.votes(id) {
+            return;
+        }
+        let p = self.state.players.get_mut(id).unwrap();
+        let known = p.techs;
+        let mut ballot = p.research_ballot.take();
+        let r = self.state.rules();
+        let legal = |d: &c6_rules::TechDef| {
+            (d.era != c6_rules::Era::Future || self.state.research().is_some())
+                && self.state.technology_node(d).available(known, d.repeatable)
+        };
+        let mut next = None;
+        if let Some(b) = &mut ballot {
+            if let Some(e) = b.technology(known, done)
+                && let Some(d) = r.techs.get(e.next).filter(|d| legal(d))
+            {
+                b.target = Some(r.techs[e.id].kind);
+                next = Some(d.kind);
+            }
+        }
+        if next.is_none()
+            && ballot
+                .as_ref()
+                .and_then(|b| b.target)
+                .is_none_or(|t| known.contains(t.index()))
+        {
+            let mut choices = r
+                .techs
+                .iter()
+                .filter(|d| legal(d) && !known.contains(d.kind.index()))
+                .collect::<Vec<_>>();
+            choices.sort_unstable_by_key(|d| d.collection_index);
+            if !choices.is_empty() {
+                next = Some(choices[self.draw_gameplay_index(choices.len())].kind);
+                if let Some(b) = &mut ballot {
+                    b.target = None;
+                }
+            }
+        }
+        self.state.players.get_mut(id).unwrap().research_ballot = ballot;
+        if next.is_some() {
+            self.set_current_tech(id, next);
+        }
+    }
+    fn vote_civic(&mut self, id: PlayerId, done: CivicKind) {
+        if !self.votes(id) {
+            return;
+        }
+        let p = self.state.players.get(id).unwrap();
+        let known = p.civics;
+        let r = self.state.rules();
+        let legal = |d: &c6_rules::CivicDef| {
+            (d.era != c6_rules::Era::Future || self.state.research().is_some())
+                && self.state.civic_node(d).available(known, d.repeatable)
+        };
+        let mut queue = p.civic_queue().collect::<Vec<_>>();
+        let next = if let Some(d) = p
+            .research_ballot
+            .as_ref()
+            .and_then(|b| b.civic(done))
+            .and_then(|i| r.civics.get(i))
+            .filter(|d| legal(d))
+        {
+            d.kind
+        } else {
+            let mut choices = r
+                .civics
+                .iter()
+                .filter(|d| legal(d) && !known.contains(d.kind.index()))
+                .collect::<Vec<_>>();
+            if choices.is_empty() {
+                return;
+            }
+            choices.sort_unstable_by_key(|d| d.collection_index);
+            choices[self.draw_gameplay_index(choices.len())].kind
+        };
+        queue.push(next);
+        self.set_civic_queue(id, &queue);
     }
 }

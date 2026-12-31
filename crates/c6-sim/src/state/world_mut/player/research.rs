@@ -23,12 +23,12 @@ impl Player {
     }
 
     fn capture_research(&mut self, item: ResearchCompletion) {
+        if self.alive && self.kind == crate::state::PlayerKind::CityState {
+            self.research_gains += 1;
+        }
         if self.alive
-            && (matches!(
-                self.kind,
-                crate::state::PlayerKind::CityState | crate::state::PlayerKind::FreeCities
-            ) || (self.kind == crate::state::PlayerKind::Barbarian
-                && matches!(item, ResearchCompletion::Technology { .. })))
+            && self.kind == crate::state::PlayerKind::Barbarian
+            && matches!(item, ResearchCompletion::Technology { .. })
         {
             let known = match item {
                 ResearchCompletion::Technology { .. } => self.facts.techs,

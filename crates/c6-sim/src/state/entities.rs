@@ -287,7 +287,9 @@ pub struct Player {
     pub last_policy_change: Option<u32>,
     pub tech_boosts: BitMask128,
     pub nalanda_reward: NalandaReward,
-    /// Minor discoveries in grant order since last deactivation.
+    /// Discoveries that trigger Upgrade Units, excluding initial grants.
+    pub research_gains: u64,
+    pub research_ballot: Option<Box<crate::state::research::Ballot>>,
     pub research_reports: Vec<crate::state::research::Report>,
     pub repeated_techs: u32,
     pub repeated_civics: u32,
@@ -538,6 +540,8 @@ impl super::GameState {
             last_policy_change: None,
             tech_boosts: BitMask128::EMPTY,
             nalanda_reward: NalandaReward::default(),
+            research_gains: 0,
+            research_ballot: None,
             research_reports: Vec::new(),
             repeated_techs: 0,
             repeated_civics: 0,

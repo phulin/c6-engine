@@ -54,7 +54,7 @@ impl Simulator {
     /// Validate the order before applying it.
     /// An error leaves the simulation unchanged.
     pub fn execute(&mut self, actor: PlayerId, command: Command) -> Result<(), CommandError> {
-        self.execute_with_draws(actor, command, None)
+        self.execute_with_draws(actor, command, None, None)
     }
 
     pub(super) fn execute_with_draws(
@@ -62,15 +62,16 @@ impl Simulator {
         actor: PlayerId,
         command: Command,
         cursor: Option<c6_core::StockRng>,
+        ballot: Option<Box<crate::state::research::Ballot>>,
     ) -> Result<(), CommandError> {
-        self.apply_step(actor, command, cursor)?;
+        self.apply_step(actor, command, cursor, ballot)?;
         self.advance_to_decisions()
     }
 
     /// Execute one command, stopping at the handoff before the next player's
     /// opening. Use `activate_selected` when the phase is `Starting`.
     pub fn step(&mut self, actor: PlayerId, command: Command) -> Result<(), CommandError> {
-        self.apply_step(actor, command, None).map(drop)
+        self.apply_step(actor, command, None, None).map(drop)
     }
 
     /// Submit a replace request and report whether the operation started.
@@ -83,7 +84,7 @@ impl Simulator {
         if command.operation(self.state()).is_none() {
             return Err("expected unit operation".into());
         }
-        self.apply_step(actor, command, None)
+        self.apply_step(actor, command, None, None)
     }
 
     fn apply_step(
@@ -91,11 +92,12 @@ impl Simulator {
         actor: PlayerId,
         command: Command,
         cursor: Option<c6_core::StockRng>,
+        ballot: Option<Box<crate::state::research::Ballot>>,
     ) -> Result<bool, CommandError> {
         let started = Dispatch {
             actor,
             command: &command,
-            access: Access::Run(self, cursor),
+            access: Access::Run(self, cursor, ballot),
         }
         .order()?;
         // Turn changes and voting perform their own victory and roster checks.
@@ -139,7 +141,11 @@ pub(super) struct Dispatch<'a> {
 enum Access<'a> {
     Check(&'a crate::state::GameState),
     Nested(crate::WorldMut<'a>),
-    Run(&'a mut Simulator, Option<c6_core::StockRng>),
+    Run(
+        &'a mut Simulator,
+        Option<c6_core::StockRng>,
+        Option<Box<crate::state::research::Ballot>>,
+    ),
 }
 
 impl<'a> Dispatch<'a> {
@@ -171,10 +177,13 @@ impl<'a> Dispatch<'a> {
 
     // Turn changes and votes are top-level actions.
     pub(super) fn commit(self) -> Option<&'a mut Simulator> {
-        let Access::Run(sim, cursor) = self.access else {
+        let Access::Run(sim, cursor, ballot) = self.access else {
             return None;
         };
         sim.runtime.changes = Default::default();
+        if let Some(ballot) = ballot {
+            sim.world_mut().set_research_ballot(self.actor, ballot);
+        }
         if let Some(cursor) = cursor {
             sim.world_mut().set_gameplay_rng(cursor);
         }

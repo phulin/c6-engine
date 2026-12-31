@@ -57,6 +57,11 @@ pub enum Signal {
 
 /// Synchronous computer-player choices. Human players decide during their turn.
 pub trait Controller: std::fmt::Debug + Send + Sync {
+    /// An external controller may supply its own votes through react.
+    fn supplies_research(&self, _actor: PlayerId) -> bool {
+        false
+    }
+
     fn react(&self, _actor: PlayerId, _signal: Signal, _actions: &mut Actions<'_>) {}
 
     fn captured_city(
