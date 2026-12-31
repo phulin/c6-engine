@@ -150,7 +150,7 @@ impl WorldMut<'_> {
         }
     }
 
-    pub(crate) fn discover_hazards(&mut self, actor: c6_core::PlayerId, plot: PlotId) {
+    pub fn discover_hazards(&mut self, actor: c6_core::PlayerId, plot: PlotId) {
         use crate::world::geography::choose_name;
         use c6_rules::NamePool;
         if self.board().feature(plot) == Feature::Volcano

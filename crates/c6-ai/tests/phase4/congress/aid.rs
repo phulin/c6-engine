@@ -326,7 +326,7 @@ fn flood_qualification_counts_damage_per_owner_and_allows_later_contacts_to_vote
                 w.set_river(plot(x), Direction::East);
                 w.set_floodplain(plot(x), 1, Direction::East.bit());
                 w.set_feature(plot(x), c6_rules::Feature::Floodplains);
-                w.discover_hazards(plot(x));
+                w.discover_hazards(A, plot(x));
                 w.set_improvement(plot(x), c6_core::ImprovementKind::Farm);
             }
             w.set_met(A, B);

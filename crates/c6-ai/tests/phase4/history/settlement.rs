@@ -30,7 +30,7 @@ fn city_founding_distinguishes_once_only_repeatable_and_discovery_conditions() {
         w.set_terrain(plot(9), Terrain::Tundra, false);
         for x in [2, 6] {
             w.set_feature(plot(x), Feature::Volcano);
-            w.discover_hazards(plot(x));
+            w.discover_hazards(A, plot(x));
         }
         w.set_floodplain(plot(0), 1, 0);
         w.set_floodplain(plot(4), 2, 0);

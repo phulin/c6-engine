@@ -34,7 +34,7 @@ fn floodplain(w: &mut WorldMut<'_>, x: u32) {
     w.set_river(plot(x), Direction::East);
     w.set_floodplain(plot(x), 1, Direction::East.bit());
     w.set_feature(plot(x), Feature::Floodplains);
-    w.discover_hazards(plot(x));
+    w.discover_hazards(A, plot(x));
 }
 
 // Select a deterministic stream for a weighted interval. Only the round
