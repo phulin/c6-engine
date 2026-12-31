@@ -90,7 +90,7 @@ fn overlapping_archer_reach_contributes_once_and_defensible_home_is_safe() {
 }
 
 #[test]
-fn support_before_promotion_and_formation_after_promotion() {
+fn unassigned_ram_does_not_preempt_a_promotion() {
     let r = stock_rules();
     let (mut sim, (guard, charge)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
@@ -111,12 +111,7 @@ fn support_before_promotion_and_formation_after_promotion() {
     });
     let mut ai = NpcDriver::new();
     let cmd = tactical(&mut sim, &mut ai);
-    assert_eq!(
-        cmd,
-        Command::Movement(MovementOrder::Escort { guard, charge })
-    );
-    sim.execute(C, cmd).unwrap();
-    let cmd = tactical(&mut sim, &mut ai);
+    assert!(sim.state().units().get(charge).unwrap().escort.is_none());
     assert!(
         matches!(cmd,Command::Unit(UnitOrder::PromoteUnit{unit,..}) if unit==guard),
         "{cmd:?}"

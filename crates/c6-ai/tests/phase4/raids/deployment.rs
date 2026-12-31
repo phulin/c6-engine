@@ -256,6 +256,9 @@ fn report_steps_reuse_the_visible_route_after_a_controller_change() {
         assert!(!view.is_visible(plot(x)));
     }
     let mut ai = NpcDriver::new();
+    let decode = choose(&sim, &mut ai);
+    assert_eq!(decode, Command::Raid(RaidOrder::ReturnScout { scout }));
+    sim.execute(C, decode).unwrap();
     let cmd = choose(&sim, &mut ai);
     assert_eq!(
         cmd,
@@ -278,6 +281,9 @@ fn report_steps_reuse_the_visible_route_after_a_controller_change() {
     w.set_tribe_report(to, Some(report(city)));
     w.set_unit_tribe(scout, Some(to));
     let mut sim = resume(s);
+    let decode = choose(&sim, &mut restored);
+    assert_eq!(decode, Command::Raid(RaidOrder::ReturnScout { scout }));
+    sim.execute(C, decode).unwrap();
     let cmd = choose(&sim, &mut restored);
     assert_eq!(
         cmd,

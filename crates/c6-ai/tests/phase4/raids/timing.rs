@@ -51,7 +51,16 @@ fn recruitment_deadline_scales_and_still_permits_a_final_success() {
             assert!(sim.validate(C, &command).is_err());
             let t = &sim.state().tribes()[id.index()];
             assert_eq!(t.muster.is_some(), turn <= limit);
-            assert_eq!(t.expedition.is_some(), complete && turn > limit);
+            assert_eq!(
+                t.expedition.is_some(),
+                (complete || assault) && turn > limit
+            );
+            if assault && !complete && turn > limit {
+                let fallback = t.expedition.as_ref().unwrap();
+                assert!(fallback.members.is_empty());
+                assert_eq!(fallback.progress, ExpeditionProgress::Recruited);
+                assert!(!t.can_launch(turn + 1));
+            }
         }
     }
 }

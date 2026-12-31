@@ -196,7 +196,7 @@ fn river_or_water_breaks_exposed_flank_coverage() {
 }
 
 #[test]
-fn medieval_walls_admit_the_tower_but_skip_the_ram_before_the_siege_volley() {
+fn medieval_walls_inhibit_both_support_approaches_before_the_siege_volley() {
     for support in [UnitKind::BatteringRam, UnitKind::SiegeTower] {
         let (mut sim, (city, unit, attacker)) = scenario(BARBS, |w| {
             let city = walled(w);
@@ -214,17 +214,10 @@ fn medieval_walls_admit_the_tower_but_skip_the_ram_before_the_siege_volley() {
         });
         let mut ai = assault(&mut sim, city, vec![attacker, unit]);
         let cmd = npc_order(&sim, &mut ai);
-        if support == UnitKind::SiegeTower {
-            assert!(
-                matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit:id,..}|MovementOrder::MoveVia{unit:id,..}) if id==unit),
-                "{cmd:?}"
-            );
-        } else {
-            assert!(
-                matches!(cmd,Command::Combat(CombatOrder::Attack{attacker:id,..}) if id==attacker),
-                "{cmd:?}"
-            );
-        }
+        assert!(
+            matches!(cmd,Command::Combat(CombatOrder::Attack{attacker:id,..}) if id==attacker),
+            "{cmd:?}"
+        );
         sim.execute(C, cmd).unwrap();
     }
 }

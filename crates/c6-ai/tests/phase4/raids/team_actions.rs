@@ -30,6 +30,52 @@ fn mission(w: &mut WorldMut<'_>, assault: bool, members: &[UnitId]) -> TribeId {
     tribe
 }
 
+#[test]
+fn raiders_enter_and_occupy_exposed_noncombat_layers() {
+    use c6_sim::combat::occupation::Action;
+    for (kind, action) in [
+        (UnitKind::Trader, Action::Plunder),
+        (UnitKind::Missionary, Action::Condemn),
+    ] {
+        let (mut sim, (unit, target)) = scenario(PLAYERS, |w| {
+            let unit = spawn(w, C, UnitKind::Warrior, 11);
+            mission(w, false, &[unit]);
+            let home = w.state().players().get(A).unwrap().capital;
+            let away = w.state().players().get(B).unwrap().capital;
+            let target = spawn(w, A, kind, 10);
+            if kind == UnitKind::Trader {
+                w.add_trade_route(c6_sim::state::TradeRoute {
+                    owner: A,
+                    origin: home,
+                    destination: away,
+                    trader_unit: target,
+                    path: Vec::new(),
+                    started_turn: 1,
+                    turns_remaining: 5,
+                });
+            } else {
+                let faith = crate::layers::religion(w, A, home);
+                w.set_unit_religion(target, Some(faith));
+            }
+            (unit, target)
+        });
+        let mut ai = NpcDriver::new();
+        let order = choose(&sim, &mut ai);
+        assert_eq!(
+            order,
+            Command::Movement(MovementOrder::AttackMove {
+                unit,
+                destination: plot(10)
+            })
+        );
+        sim.execute(C, order).unwrap();
+        let order = choose(&sim, &mut restore(&ai));
+        assert_eq!(order, Command::Combat(CombatOrder::Occupy(unit, action)));
+        sim.execute(C, order).unwrap();
+        assert!(sim.state().units().get(target).is_none());
+    }
+}
+
 fn restore(ai: &NpcDriver) -> NpcDriver {
     NpcDriver::from_state(bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap())
 }
@@ -142,6 +188,9 @@ fn scout_returns_along_known_corridor_with_a_future_blocker() {
         scout
     });
     let mut ai = NpcDriver::new();
+    let decode = choose(&sim, &mut ai);
+    assert_eq!(decode, Command::Raid(RaidOrder::ReturnScout { scout }));
+    sim.execute(C, decode).unwrap();
     let cmd = choose(&sim, &mut ai);
     assert_eq!(
         cmd,

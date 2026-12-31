@@ -170,7 +170,10 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
             assert!(sim.state().tribes()[0].muster.is_none());
             assert!(sim.state().tribes()[0].delivered.is_empty());
         } else {
-            assert!(sim.state().tribes()[0].report.is_none());
+            // The death callback loses the scout, not the tree slot.
+            let tribe = &sim.state().tribes()[0];
+            assert!(tribe.scout.is_none());
+            assert!(!tribe.can_report());
             assert!(!matches!(
                 cmd,
                 Command::Raid(RaidOrder::DeliverScoutReport { .. })

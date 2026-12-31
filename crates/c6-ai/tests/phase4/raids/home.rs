@@ -32,6 +32,9 @@ fn threatened_reporter_shelters_at_quarter_damage_before_delivery() {
             assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
             continue;
         }
+        assert_eq!(cmd, Command::Raid(RaidOrder::ReturnScout { scout }));
+        sim.execute(C, cmd).unwrap();
+        let cmd = choose(&sim, &mut ai);
         assert!(
             matches!(cmd,Command::Movement(MovementOrder::MoveVia{unit,..}|MovementOrder::MoveUnit{unit,..}) if unit==scout),
             "{cmd:?}"
@@ -354,6 +357,12 @@ fn field_step_interrupt_keeps_the_activation_danger_map_for_reports() {
         (first, first_id, second, second_id, city, mover)
     });
     let mut ai = NpcDriver::new();
+    let decode = choose(&sim, &mut ai);
+    assert_eq!(
+        decode,
+        Command::Raid(RaidOrder::ReturnScout { scout: mover })
+    );
+    sim.execute(C, decode).unwrap();
     let cmd = choose(&sim, &mut ai);
     assert!(
         matches!(cmd, Command::Movement(MovementOrder::MoveUnit { .. })),
@@ -394,7 +403,7 @@ fn field_step_interrupt_keeps_the_activation_danger_map_for_reports() {
 }
 
 #[test]
-fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
+fn courier_travel_precedes_field_reaction_to_newly_revealed_sites() {
     for (site_x, civilian) in [(9, true), (9, false), (12, false)] {
         let (mut sim, (scout, horse)) = scenario(PLAYERS, |w| {
             let city = found(w, A, 3);
@@ -423,6 +432,9 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
         });
         let mut driver = NpcDriver::new();
 
+        let decode = choose(&sim, &mut driver);
+        assert_eq!(decode, Command::Raid(RaidOrder::ReturnScout { scout }));
+        sim.execute(C, decode).unwrap();
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(view.is_visible(plot(site_x)), site_x == 12);
         let decision = driver.decide_from_view(&view);
@@ -444,27 +456,17 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
         assert_eq!(decision, cold.decide(&copy));
         let reaction = decision.command().clone();
         assert_eq!(driver.state(), cold.state());
-        if civilian {
-            // RevealedPlot updates district knowledge. This sighting cannot
-            // add a civilian to the activation's PlotCivilianAttackMoves.
-            assert_eq!(
-                reaction,
-                Command::Movement(MovementOrder::MoveUnit {
-                    unit: scout,
-                    to: plot(10)
-                })
-            );
-            sim.execute_decision(C, decision).unwrap();
-            assert_eq!(sim.state().units().get(horse).unwrap().plot, plot(13));
-            continue;
-        } else {
-            assert!(
-                matches!(reaction,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==horse),
-                "{site_x} {civilian} {reaction:?}"
-            );
-        }
+        // Priority-three travel finishes before the priority-one field
+        // review, even when the first step reveals an improvement.
+        assert_eq!(
+            reaction,
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: scout,
+                to: plot(10)
+            })
+        );
         sim.execute_decision(C, decision).unwrap();
-        assert_eq!(sim.state().units().get(horse).unwrap().plot, plot(site_x));
+        assert_eq!(sim.state().units().get(horse).unwrap().plot, plot(13));
     }
 }
 

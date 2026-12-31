@@ -2,6 +2,26 @@ use super::*;
 use c6_core::UnitKind;
 use c6_sim::combat::occupation::Action as Occupation;
 
+#[test]
+fn wounded_support_is_a_strict_melee_kill_with_two_exchanges() {
+    let (sim, (unit, target)) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        w.set_active_player(C);
+        let target = spawn(w, A, UnitKind::BatteringRam, 9);
+        w.set_unit_hp(target, 60);
+        (spawn(w, C, UnitKind::Warrior, 10), target)
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    let first = v
+        .projected_attack(unit, AttackMode::Melee, plot(9))
+        .unwrap();
+    assert_eq!(first.forecast.defender_damage, 100);
+    assert_eq!(first.forecast.attacker_damage, 1);
+    let reply = v.forecast_return_at(unit, target, plot(10)).unwrap();
+    assert_eq!(reply.defender_damage, 1);
+}
+
 fn resume(ai: &NpcDriver) -> NpcDriver {
     NpcDriver::from_state(bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap())
 }

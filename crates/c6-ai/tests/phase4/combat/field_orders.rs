@@ -44,14 +44,10 @@ fn medieval_defenses_grant_fortification_on_arrival_and_charge_tracks_it() {
             .and_then(|u| v.forecast_return_at(guard, knight, u.plot))
             .unwrap();
         let expected = v.forecast_return_at(guard, knight, plot(7)).unwrap();
-        assert_eq!(
-            expected.attacker_strength,
-            before.attacker_strength - if turns == 0 { 10 } else { 0 }
-        );
-        assert_eq!(
-            expected.defender_strength,
-            before.defender_strength - 3 + bonus + 3 * i32::from(turns)
-        );
+        // The hypothetical exchange changes terrain but keeps the
+        // defender's current fortification, even for the Charge predicate.
+        assert_eq!(expected.attacker_strength, before.attacker_strength);
+        assert_eq!(expected.defender_strength, before.defender_strength + bonus);
         sim.execute(
             A,
             Command::Movement(MoveUnit {
@@ -62,16 +58,21 @@ fn medieval_defenses_grant_fortification_on_arrival_and_charge_tracks_it() {
         .unwrap();
         let saved = resume(&sim);
         assert_eq!(view(&saved).own_unit(guard).unwrap().fortified_turns, turns);
+        let actual = view(&saved)
+            .forecast_return_at(guard, knight, plot(7))
+            .unwrap();
         assert_eq!(
-            view(&saved)
-                .own_unit(guard)
-                .and_then(|u| view(&saved).forecast_return_at(guard, knight, u.plot)),
-            Some(expected)
+            actual.attacker_strength,
+            before.attacker_strength - if turns == 0 { 10 } else { 0 }
+        );
+        assert_eq!(
+            actual.defender_strength,
+            before.defender_strength - 3 + bonus + 3 * i32::from(turns)
         );
         let b = PlayerView::from_simulator(&saved, B).unwrap();
         assert_eq!(
             b.projected_attack(knight, Melee, plot(7)).unwrap().forecast,
-            expected
+            actual
         );
     }
 }

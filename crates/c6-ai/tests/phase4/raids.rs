@@ -230,7 +230,7 @@ fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
 }
 
 #[test]
-fn target_transfer_cancels_sightings_and_deliveries_but_keeps_musters() {
+fn target_transfer_keeps_the_courier_and_muster_but_invalidates_the_city_reference() {
     let (sim, (first, second)) = scenario(PLAYERS, |w| {
         let first = found(w, A, 3);
         let second = found(w, B, 21);
@@ -258,7 +258,10 @@ fn target_transfer_cancels_sightings_and_deliveries_but_keeps_musters() {
     let mut context = c6_sim::SimRuntime::setup();
     s.world_mut(&mut context).transfer_city(first, B);
     let t = &s.tribes()[0];
-    assert!(t.report.is_none());
+    let pending = t.report.unwrap();
+    assert!(pending.city.is_none());
+    assert_eq!(pending.owner, A);
+    assert!(!t.can_report());
     assert_eq!(t.muster.unwrap().target.city, first);
     // Cancelled records keep their LIFO position until OnTurnActivate.
     assert_eq!(

@@ -73,7 +73,7 @@ fn duel_opening_replays_both_city_states_after_founding() {
 }
 
 #[test]
-fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
+fn contract_recruits_builder_before_garrison_fortifies_and_rechecks_repair() {
     let (mut sim, (guard, builder)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
@@ -111,7 +111,8 @@ fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
             Command::Unit(UnitOrder::ImproveTile {
                 builder,
                 improvement: ImprovementKind::Plantation
-            })
+            }),
+            Command::Movement(MovementOrder::FortifyUnit { unit: guard })
         ]
     );
     let order = npc_order(&sim, &mut ai);
@@ -124,10 +125,13 @@ fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
     let mut sim = Simulator::from_snapshot(state);
     assert_eq!(
         replay(&mut sim, &mut ai, C),
-        [Command::Unit(UnitOrder::BuilderAction {
-            builder,
-            action: BuilderAction::RepairImprovement
-        })]
+        [
+            Command::Unit(UnitOrder::BuilderAction {
+                builder,
+                action: BuilderAction::RepairImprovement
+            }),
+            Command::Movement(MovementOrder::FortifyUnit { unit: guard })
+        ]
     );
     assert_eq!(sim.state().units().get(builder).unwrap().charges, 3);
     assert_eq!(sim.state().units().get(guard).unwrap().plot, plot(10));
