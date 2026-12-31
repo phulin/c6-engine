@@ -112,6 +112,18 @@ fn completed_turn_does_not_carry_over_spent_units() {
         Command::Movement(MovementOrder::SkipUnit { unit: guard })
     );
     let mut restored = checkpoint(&ai);
+    // Research::DoTurnDeactivate retries missing research even for a
+    // city-state with no city. The empty ballot uses one random choice.
+    // Keep the board fixed to isolate the controller's spent-unit set.
+    let research = restored.decide(&sim);
+    assert_eq!(research, ai.decide(&sim));
+    assert_eq!(research.draw_count(), 1);
+    assert_eq!(
+        research.command(),
+        &Command::Progression(ProgressionOrder::ChooseTech {
+            tech: TechKind::Pottery
+        })
+    );
     assert_eq!(choose(&mut restored, &sim, C), Command::EndTurn);
     let later = for_seat(&sim, C, 1);
     assert_eq!(choose(&mut restored, &later, C), cmd);
