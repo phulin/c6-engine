@@ -99,6 +99,16 @@ pub fn unit(sim: &Simulator, unit: UnitId, request: &Value) -> Option<Command> {
                         improvement,
                     }
                 }
+                "UNITCOMMAND_PROMOTE" => {
+                    let name = key(p["item"].as_str()?);
+                    let promotion = sim
+                        .rules()
+                        .promotions
+                        .iter()
+                        .find(|d| d.key.eq_ignore_ascii_case(name))?
+                        .kind;
+                    U::PromoteUnit { unit, promotion }
+                }
                 "UNITCOMMAND_UPGRADE" => U::UpgradeUnit { unit },
                 _ => U::BuilderAction {
                     builder: unit,

@@ -4,7 +4,7 @@ use crate::{opening, rows};
 use c6_core::CityId;
 use c6_sim::{
     CityOrder, Command,
-    state::{ProductionItem, QueuePlacement},
+    state::{FocusDirective, FocusYield, ProductionItem, QueuePlacement},
 };
 use std::path::Path;
 
@@ -193,6 +193,115 @@ impl Run {
         }
         Ok(())
     }
+    fn extra(&self, f: &Frame) -> Result<()> {
+        let s = self.sim.state();
+        for sample in &f.units {
+            let Some(&(xp, level, stored, _, _, ref earned)) = sample.experience.as_ref() else {
+                return Err("missing experience record".into());
+            };
+            let Some(&id) = self.units.get(&(seat(sample.owner), sample.id)) else {
+                return Err("unbound unit".into());
+            };
+            let u = s.units().get(id).ok_or("unit missing at checkpoint")?;
+            let got = (u.xp, u.level, s.unit_grants(id).stored_promotions);
+            if got != (xp, level, stored) {
+                return Err(format!(
+                    "unit {}/{} (XP,level,stored) expected {:?}, got {got:?}",
+                    sample.owner,
+                    sample.id,
+                    (xp, level, stored)
+                )
+                .into());
+            }
+            let mut actual: Vec<_> = u
+                .promotions
+                .iter_ones()
+                .map(|i| s.rules().promotions[i].key.clone())
+                .collect();
+            let mut want: Vec<_> = earned.iter().map(|k| key(k).to_ascii_lowercase()).collect();
+            actual.sort();
+            want.sort();
+            if actual != want {
+                return Err(format!(
+                    "unit {}/{} promotions expected {want:?}, got {actual:?}",
+                    sample.owner, sample.id
+                )
+                .into());
+            }
+        }
+        let mut balances = BTreeMap::new();
+        for (raw, city, item, q8) in f
+            .production
+            .as_deref()
+            .ok_or("missing production inventory")?
+        {
+            balances.insert(
+                (*raw, *city, key(item).to_ascii_lowercase()),
+                i64::from(*q8) * 25,
+            );
+        }
+        for &(_, _, raw, _, native, ..) in &f.cities {
+            let id = self.cities[&(seat(raw), native)];
+            let c = s.cities().get(id).ok_or("lost city")?;
+            use ProductionItem::*;
+            let r = s.rules();
+            for order in c
+                .queue
+                .iter()
+                .chain(&c.suspended)
+                .filter(|o| o.has_balance())
+            {
+                let item = match order.item {
+                    Unit(k) | Formation { kind: k, .. } => &r.unit(k).key,
+                    Building(k) | RepairBuilding(k) => &r.building(k).key,
+                    Wonder { kind, .. } => &r.wonder(kind).key,
+                    Project(k) => &r.project(k).key,
+                    District { kind, .. } => &r.district(kind).key,
+                    RepairDistrict(d) => {
+                        &r.district(s.districts().get(d).ok_or("lost district")?.kind)
+                            .key
+                    }
+                };
+                let expected = balances
+                    .remove(&(raw, native, item.clone()))
+                    .unwrap_or_default();
+                let got = i64::from(order.progress) * 64 + i64::from(order.fraction);
+                if expected != got {
+                    return Err(format!(
+                        "production {raw}/{native} {item} expected {expected}/6400 got {got}/6400"
+                    )
+                    .into());
+                }
+            }
+            let (_, _, favor, avoid) = f
+                .focus
+                .iter()
+                .find(|r| r.0 == raw && r.1 == native)
+                .copied()
+                .unwrap_or_default();
+            for y in [
+                FocusYield::Food,
+                FocusYield::Production,
+                FocusYield::Gold,
+                FocusYield::Science,
+                FocusYield::Culture,
+                FocusYield::Faith,
+            ] {
+                for (directive, mask) in [
+                    (FocusDirective::Favor(y), favor),
+                    (FocusDirective::Disfavor(y), avoid),
+                ] {
+                    if c.citizen_focus.contains(directive) != (mask & (1 << y as u8) != 0) {
+                        return Err(format!("city {raw}/{native} {directive:?}").into());
+                    }
+                }
+            }
+        }
+        if !balances.is_empty() {
+            return Err(format!("missing production {balances:?}").into());
+        }
+        Ok(())
+    }
     fn step(&mut self, a: &Value) -> Result<()> {
         // EndTurn includes the following activation. Native saves can
         // land between the requests, before the next player's income.
@@ -244,6 +353,26 @@ impl Run {
                 return Err("expected native operation to retire".into());
             }
             return self.check(id, &serde_json::from_value(a["after"].clone())?);
+        }
+        if a["kind"] == "unlock" {
+            let actor = seat(number(a, "owner")?);
+            let player = self.sim.state().players().get(actor).unwrap();
+            let r = self.sim.rules();
+            let name = key(a["type_key"].as_str().ok_or("missing discovery")?);
+            let got = if a["name"] == "civic_completed" {
+                r.civics
+                    .iter()
+                    .any(|d| d.key.eq_ignore_ascii_case(name) && player.has_civic(d.kind))
+            } else {
+                r.techs
+                    .iter()
+                    .any(|d| d.key.eq_ignore_ascii_case(name) && player.has_tech(d.kind))
+            };
+            return if got {
+                Ok(())
+            } else {
+                Err(format!("missing discovery {name}").into())
+            };
         }
         if a["kind"] != "action" {
             return Err(format!("unhandled {}", a["kind"]).into());
@@ -308,6 +437,45 @@ impl Run {
                 }
                 Ok(())
             }
+            "city_command" if a["type_key"] == "CITYCOMMAND_SET_FOCUS" => {
+                let city = *self
+                    .cities
+                    .get(&(actor, number(a, "city")?))
+                    .ok_or("unknown focus city")?;
+                // SetFocus v1, zero modifiers, directive Favor, yield Food.
+                let enabled = match a["parameters"]["wire"].as_str() {
+                    Some("0100000000000000000000000000000001") => true,
+                    Some("0100000000000000000000000000000000") => false,
+                    _ => return Err("unknown focus parameters".into()),
+                };
+                self.issue(
+                    actor,
+                    Command::City(CityOrder::SetCitizenFocus {
+                        city,
+                        directive: FocusDirective::Favor(FocusYield::Food),
+                        enabled,
+                    }),
+                )
+            }
+            "slot_policy" => {
+                let positions = c6_sim::progression::government::policy_positions(s, player);
+                let position = *positions
+                    .get(number(a, "arg")? as usize)
+                    .ok_or("missing card slot")?;
+                let name = key(a["key"].as_str().ok_or("missing policy input")?);
+                let policy = s
+                    .rules()
+                    .policies
+                    .iter()
+                    .find(|d| d.key.eq_ignore_ascii_case(name))
+                    .ok_or("unknown policy")?
+                    .kind;
+                let order = c6_sim::ProgressionOrder::EditPolicySlots {
+                    clear: vec![],
+                    add: vec![c6_sim::state::PolicyPlacement { policy, position }],
+                };
+                self.issue(actor, Command::Progression(order))
+            }
             "production_clear" => {
                 let city = *self
                     .cities
@@ -362,6 +530,14 @@ impl Run {
                         .get(id)
                         .unwrap()
                         .has_pending_operation()
+                {
+                    self.retired = true;
+                    return Ok(());
+                }
+                if a["type_key"] == "UNITOPERATION_FORTIFY"
+                    && a["before"]["fortify"] == 2
+                    && a["before"]["activity"] == "d0aed661"
+                    && a["before"]["queue"] == 0
                 {
                     self.retired = true;
                     return Ok(());
@@ -439,6 +615,21 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
     let header = rows.next().ok_or("no header")??;
     let start = rows.next().ok_or("no opening")??;
     opening::validate(&header, &start)?;
+    let boundary = args
+        .next()
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| Path::new(&path).join("boundaries.jsonl"));
+    let mut saves = crate::rows::<Value>(&boundary)?;
+    if saves.next().ok_or("missing boundary header")?? != header {
+        return Err("wrong boundary header".into());
+    }
+    let mut checkpoint = |seen: &Value, run: &Run| -> Result<()> {
+        let f: Frame = serde_json::from_value(saves.next().ok_or("missing boundary")??)?;
+        if seen["event_index"] != f.event_index || seen["file"] != f.file {
+            return Err("wrong save".into());
+        }
+        run.extra(&f)
+    };
     let mut run = Run {
         sim: opening::load(&header, &start),
         units: HashMap::new(),
@@ -456,6 +647,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         return Err("opening roster mismatch".into());
     }
     let mut calls = crate::rows::<Call>(&Path::new(&path).join("units.jsonl"))?.peekable();
+    checkpoint(&start, &run)?;
     for (i, row) in rows.enumerate() {
         let a = row?;
         let kind = a["type_key"]
@@ -482,7 +674,13 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
                 return Err(format!("missing unit log for {}", a["action"]).into());
             }
         }
-        if let Err(e) = run.step(&a) {
+        if let Err(e) = run.step(&a).and_then(|()| {
+            if a["kind"] == "frame" {
+                checkpoint(&a, &run)
+            } else {
+                Ok(())
+            }
+        }) {
             return Err(format!(
                 "seed {} after {i} rows, turn {} step {} event {} {kind}: {e}",
                 header["seed"], a["turn"], a["step"], a["event_index"]

@@ -108,6 +108,68 @@ def ages(data, names):
     return [era, struct.unpack_from("<I", data, start + 8)[0], [gold - dark for gold, dark in flags]]
 
 
+def focus(data, names, cities_at):
+    # Citizens v2 serializes working and locked plots before two arrays
+    # of six yield flags. The working plot arrays have variable offsets.
+    food = next(k for k, v in names.items() if v == "YIELD_FOOD")
+    tag = struct.pack("<I", 6) + food
+    result = []
+    for p, owner, city in cities_at:
+        pos = data.find(tag, p, p + 8000)
+        while pos >= 0 and not data.startswith(tag, pos + 34):
+            pos = data.find(tag, pos + 1, p + 8000)
+        if pos == -1:
+            raise ValueError(f"missing citizen yields for {owner}/{city}")
+        masks = []
+        for start in (pos, pos+34):
+            flags = data[start+8:start+34:5]
+            if max(flags) > 1:
+                raise ValueError("invalid citizen directive")
+            masks.append(sum(flag << i for i, flag in enumerate(flags)))
+        if any(masks):
+            result.append([owner, city, *masks])
+    return result
+
+
+def experience(data, names, units):
+    # Experience v7 appears exactly once per Unit v28 in roster order.
+    first = next(k for k, v in names.items() if v == "PROMOTION_RANGER")
+    tag = re.escape(struct.pack("<I", 140) + first)
+    for unit, m in zip(units, re.finditer(tag, data), strict=True):
+        pos = m.start()
+        version, _, _, xp, level, stored, keep_moves, modifier = struct.unpack_from(
+            "<IBBiiiii", data, pos - 26
+        )
+        if version != 7 or level < 1 or xp < 0 or stored < 0:
+            raise ValueError(f"invalid experience for {unit['id']}")
+        earned = [names[data[i - 4:i]] for i in range(pos + 8, pos + 704, 5) if data[i]]
+        unit["experience"] = [xp, level - 1, stored, keep_moves, modifier, earned]
+
+
+def production(data, names, cities_at):
+    # BuildQueue stores Q8 investment even after a queue cancellation.
+    monument = next(k for k, v in names.items() if v == "BUILDING_MONUMENT")
+    tag = struct.pack("<I", 109) + monument
+    rows = []
+    for p, owner, city in cities_at:
+        start = data.find(tag, p, p + 14000)
+        while start >= 0 and not data.startswith(tag, start + 876):
+            start = data.find(tag, start + 1, p + 14000)
+        if start < 0:
+            raise ValueError(f"missing build queue for {owner}/{city}")
+        at = start
+        for prefix in ("BUILDING_", "UNIT_", "DISTRICT_", "PROJECT_"):
+            n, = struct.unpack_from("<I", data, at)
+            if not 0 < n < 512 or not names[data[at+4:at+8]].startswith(prefix):
+                raise ValueError(f"invalid {prefix} queue at {at}")
+            end = at + 4 + 8*n
+            for key, value in struct.iter_unpack("<4si", data[at+4:end]):
+                if value:
+                    rows.append([owner, city, names[key], value])
+            at = end + (658 if prefix == "BUILDING_" else 0)
+    return rows
+
+
 def buildings(data, names, cities_at):
     # CityBuildings writes 109 entries each for completed sites, damage,
     # construction eras and repairs. The separate production arrays include
@@ -247,6 +309,7 @@ def decode(data, header, frame, names, unit_types):
         raise ValueError("save digest mismatch")
     players = [p["owner"] for p in header["seats"]]
     units = read_roster(data, players, unit_types, frame["units"])
+    experience(data, names, units)
     if len(units) != frame["unit_count"]:
         raise ValueError("roster count differs")
     tiles = read_tiles(data, names, details=True)
@@ -283,6 +346,8 @@ def decode(data, header, frame, names, unit_types):
         "units": units,
         "cities": roster,
         "buildings": buildings(data, names, offsets),
+        "focus": focus(data, names, offsets),
+        "production": production(data, names, offsets),
         "ages": ages(data, names),
         "land": land,
         "roads": roads,
