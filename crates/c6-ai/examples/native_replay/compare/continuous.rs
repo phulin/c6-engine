@@ -36,6 +36,25 @@ struct Run {
 }
 
 impl Run {
+    // A newly founded city can receive a clear before its first build.
+    fn city(&mut self, actor: PlayerId, local: u32) -> Result<CityId> {
+        if let Some(&id) = self.cities.get(&(actor, local)) {
+            return Ok(id);
+        }
+        let mut new = self
+            .sim
+            .state()
+            .cities()
+            .iter()
+            .filter(|(id, c)| c.owner == actor && !self.cities.values().any(|v| v == id));
+        let (id, _) = new.next().ok_or("missing city")?;
+        if new.next().is_some() {
+            return Err("ambiguous city".into());
+        }
+        self.cities.insert((actor, local), id);
+        Ok(id)
+    }
+
     fn sample(&mut self, b: &Value, kind: &str) -> Result<UnitId> {
         let actor = seat(number(b, "owner")?);
         let local = number(b, "id")?;
@@ -372,6 +391,32 @@ impl Run {
             let c = s.cities().get(id).ok_or("lost city")?;
             use ProductionItem::*;
             let r = s.rules();
+            let mut check = |item: &String, got: i64| -> Result<()> {
+                let expected = balances
+                    .remove(&(raw, native, item.clone()))
+                    .unwrap_or_default();
+                if expected != got {
+                    return Err(format!(
+                        "production {raw}/{native} {item} expected {expected}/6400 got {got}/6400"
+                    )
+                    .into());
+                }
+                Ok(())
+            };
+            // Windows stores an account per type, including automatic
+            // repair credits and work suspended on the district itself.
+            for d in &r.districts {
+                check(
+                    &d.key,
+                    c6_sim::economy::district_progress_q8(s, c, d.kind) * 25,
+                )?;
+            }
+            for b in &r.buildings {
+                check(
+                    &b.key,
+                    c6_sim::economy::building_progress_q8(s, c, b.kind) * 25,
+                )?;
+            }
             for order in c
                 .queue
                 .iter()
@@ -380,25 +425,16 @@ impl Run {
             {
                 let item = match order.item {
                     Unit(k) | Formation { kind: k, .. } => &r.unit(k).key,
-                    Building(k) | RepairBuilding(k) => &r.building(k).key,
                     Wonder { kind, .. } => &r.wonder(kind).key,
                     Project(k) => &r.project(k).key,
-                    District { kind, .. } => &r.district(kind).key,
-                    RepairDistrict(d) => {
-                        &r.district(s.districts().get(d).ok_or("lost district")?.kind)
-                            .key
+                    Building(_) | RepairBuilding(_) | District { .. } | RepairDistrict(_) => {
+                        continue;
                     }
                 };
-                let expected = balances
-                    .remove(&(raw, native, item.clone()))
-                    .unwrap_or_default();
-                let got = i64::from(order.progress) * 64 + i64::from(order.fraction);
-                if expected != got {
-                    return Err(format!(
-                        "production {raw}/{native} {item} expected {expected}/6400 got {got}/6400"
-                    )
-                    .into());
-                }
+                check(
+                    item,
+                    i64::from(order.progress) * 64 + i64::from(order.fraction),
+                )?;
             }
             let (_, _, favor, avoid) = f
                 .focus
@@ -969,10 +1005,8 @@ impl Run {
             ),
             "slot_policy" | "government" => self.issue(actor, policy_command(s, actor, a)?),
             "production_clear" => {
-                let city = *self
-                    .cities
-                    .get(&(actor, number(a, "city")?))
-                    .ok_or("unknown city")?;
+                let city = self.city(actor, number(a, "city")?)?;
+                let s = self.sim.state();
                 for index in (0..s.cities().get(city).ok_or("lost city")?.queue.len()).rev() {
                     self.issue(
                         actor,
@@ -1085,21 +1119,7 @@ impl Run {
                 if a["type_key"] == "CITYOPERATION_BUILD"
                     || a["type_key"] == "CITYCOMMAND_PURCHASE" =>
             {
-                let local = number(a, "city")?;
-                let city = match self.cities.get(&(actor, local)) {
-                    Some(&id) => id,
-                    None => {
-                        let mut new = s.cities().iter().filter(|(id, c)| {
-                            c.owner == actor && !self.cities.values().any(|v| v == id)
-                        });
-                        let (id, _) = new.next().ok_or("missing city")?;
-                        if new.next().is_some() {
-                            return Err("ambiguous city".into());
-                        }
-                        self.cities.insert((actor, local), id);
-                        id
-                    }
-                };
+                let city = self.city(actor, number(a, "city")?)?;
                 let name = a["parameters"]["item"].as_str().ok_or("unknown build")?;
                 let r = self.sim.rules();
                 let item = if name.starts_with("UNIT_") {
@@ -1131,18 +1151,40 @@ impl Run {
                         .iter()
                         .find(|d| d.key.eq_ignore_ascii_case(key(name)))
                         .ok_or("unknown district")?;
-                    ProductionItem::District {
-                        kind: district.kind,
-                        plot: crate::plot(&a["parameters"]),
+                    let plot = crate::plot(&a["parameters"]);
+                    let s = self.sim.state();
+                    if let Some(id) = s.board().district(plot)
+                        && let Some(d) = s.districts().get(id)
+                        && d.city == city
+                        && d.kind == district.kind
+                        && d.pillaged
+                    {
+                        ProductionItem::RepairDistrict(id)
+                    } else {
+                        ProductionItem::District {
+                            kind: district.kind,
+                            plot,
+                        }
                     }
                 } else {
-                    ProductionItem::Building(
-                        r.buildings
-                            .iter()
-                            .find(|d| d.key.eq_ignore_ascii_case(key(name)))
-                            .ok_or("building")?
-                            .kind,
-                    )
+                    let b = r
+                        .buildings
+                        .iter()
+                        .find(|d| d.key.eq_ignore_ascii_case(key(name)))
+                        .ok_or_else(|| format!("unknown building {name}"))?;
+                    if self
+                        .sim
+                        .state()
+                        .cities()
+                        .get(city)
+                        .unwrap()
+                        .pillaged_buildings
+                        .contains(b.kind.index())
+                    {
+                        ProductionItem::RepairBuilding(b.kind)
+                    } else {
+                        ProductionItem::Building(b.kind)
+                    }
                 };
                 let order = if a["type_key"] == "CITYCOMMAND_PURCHASE" {
                     use c6_sim::economy::Currency;
