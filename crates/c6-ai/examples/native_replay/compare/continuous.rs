@@ -1186,8 +1186,6 @@ impl Run {
                     && before["y"] == -9999
                     && before["damage"] == 100
                     && before["moves"] == 0
-                    && before["queue"] == 0
-                    && before["front"] == -1
                     && a["handler"] == 19
                     && a["append"] == 0
                 {
@@ -1207,8 +1205,11 @@ impl Run {
                     {
                         return Err(format!("unexpected delayed unit {kind:?} with {hp} HP").into());
                     }
-                    if !self.delayed_moves.insert(id) {
-                        return Err("duplicate move on a delayed casualty".into());
+                    let replacing = !self.delayed_moves.insert(id);
+                    if before["queue"] != usize::from(replacing)
+                        || before["front"] != if replacing { 19 } else { -1 }
+                    {
+                        return Err("unexpected prior order on a delayed casualty".into());
                     }
                     let mut expected = before.clone();
                     expected["queue"] = json!(1);
