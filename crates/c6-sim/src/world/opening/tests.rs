@@ -248,3 +248,36 @@ fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
 }
 
 mod gaul;
+
+#[test]
+fn automatic_city_names_use_leader_capitals_and_reserve_supplied_keys() {
+    let mut state = field(GameSpeed::Standard);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    participants(
+        &mut w,
+        StockSetup {
+            leaders: &[Leader::Gorgo],
+            ..Default::default()
+        },
+        1,
+        &[Akkad],
+        &[at(0, 4), at(6, 4)],
+    );
+    let rng = c6_core::StockRng::from_seed(0);
+    w.set_gameplay_rng(rng);
+    assert_eq!(w.founding_name(A, String::new()), "LOC_CITY_NAME_SPARTA");
+    let supplied = "LOC_CITY_NAME_ATHENS";
+    assert_eq!(w.founding_name(A, supplied.into()), supplied);
+    assert_eq!(w.state().rng().gameplay, rng);
+    // The reserved capital cannot be reused. Seed zero selects the first remaining name.
+    assert_eq!(w.founding_name(A, String::new()), "LOC_CITY_NAME_CORINTH");
+    assert_eq!(w.state().rng().gameplay.call_count(), 1);
+    let minor = PlayerId::new(1);
+    assert_eq!(w.founding_name(minor, String::new()), "LOC_CITY_NAME_AKKAD");
+    assert_eq!(
+        w.founding_name(minor, String::new()),
+        "LOC_CITY_NAME_WASHINGTON"
+    );
+    assert_eq!(w.state().rng().gameplay.call_count(), 1);
+}

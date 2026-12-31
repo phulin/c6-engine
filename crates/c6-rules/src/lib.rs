@@ -12,6 +12,7 @@ pub mod boosts;
 mod calendar;
 pub use calendar::Calendar;
 mod catalog;
+pub mod city_names;
 mod city_states;
 pub mod resources;
 pub use city_states::{CityState, CityStateCategory, EnvoyBuilding};

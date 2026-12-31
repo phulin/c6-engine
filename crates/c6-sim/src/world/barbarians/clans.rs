@@ -139,7 +139,7 @@ pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
         placement::expel_from_camp(w, unit);
     }
     w.remove_camp(plot);
-    lifecycle::create_city(w, owner, None, plot, identity.name().to_owned());
+    lifecycle::create_city(w, owner, None, plot, String::new());
     for unit in members {
         ownership::change(w, unit, owner, ownership::Source::Clan);
     }

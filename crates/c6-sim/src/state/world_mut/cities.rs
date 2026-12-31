@@ -4,6 +4,73 @@ use crate::state::entities::{CityIdentity, FreeCity, LoyaltyTrend, Retaliation};
 use c6_core::{BitMask128, BitMask192, BuildingKind, DistrictKind, ReligionId};
 
 impl WorldMut<'_> {
+    pub(crate) fn founding_name(&mut self, owner: PlayerId, name: String) -> String {
+        use c6_rules::city_names::{NAMES, POOLS};
+
+        let used = &self.state.used_city_names;
+        if !name.is_empty() {
+            if let Some(id) = NAMES.iter().position(|&key| key == name)
+                && !used.contains(&(id as u16))
+            {
+                self.state.used_city_names.push(id as u16);
+            }
+            return name;
+        }
+
+        let p = self.state.players.get(owner).unwrap();
+        let civ = self.rules().leader(p.leader).map(|l| l.civilization);
+        let available = |id: &u16| !used.contains(id);
+        let pool = POOLS.iter().find(|pool| {
+            civ.is_some() && pool.major == civ
+                || p.city_state.is_some() && pool.minor == p.city_state
+        });
+        let capital = pool
+            .filter(|_| p.cities.is_empty())
+            .and_then(|pool| pool.capital(p.leader))
+            .filter(available);
+        let selected = capital
+            .or_else(|| {
+                let pool = pool?;
+                let depth = if pool.minor.is_some() { 1 } else { 10 };
+                let names: Vec<_> = pool.names().filter(available).take(depth).collect();
+                let n = names.len();
+                if n == 0 {
+                    return None;
+                }
+                let mut roll = self.state.rng.gameplay.draw_index(n * (n + 1) / 2);
+                for (id, weight) in names.into_iter().zip((1..=n).rev()) {
+                    if roll < weight {
+                        return Some(id);
+                    }
+                    roll -= weight;
+                }
+                unreachable!()
+            })
+            .or_else(|| {
+                // Include eliminated majors when excluding civilizations from the fallback.
+                POOLS
+                    .iter()
+                    .filter(|pool| {
+                        pool.major.is_none_or(|civ| {
+                            !self.state.players.iter().any(|(_, p)| {
+                                self.rules()
+                                    .leader(p.leader)
+                                    .is_some_and(|l| l.civilization == civ)
+                            })
+                        })
+                    })
+                    .flat_map(|pool| pool.names())
+                    .find(available)
+            })
+            .or_else(|| (0..NAMES.len() as u16).find(available));
+
+        let Some(id) = selected else {
+            return "LOC_CITY_NAME_BLANK".into();
+        };
+        self.state.used_city_names.push(id);
+        NAMES[id as usize].to_owned()
+    }
+
     pub fn set_city_population(&mut self, id: CityId, population: u16) {
         if let Some(city) = self.state.cities.get_mut(id) {
             let majority = city.majority_religion();

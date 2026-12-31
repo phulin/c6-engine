@@ -279,6 +279,9 @@ pub struct GameState {
     pub(in crate::state) victory_order: crate::state::victory::VictoryOrder,
     pub(in crate::state) had_units: BitMask64,
     pub(in crate::state) had_cities: BitMask64,
+    // Stock name reservations survive renaming and razing.
+    #[serde(default)]
+    pub(in crate::state) used_city_names: Vec<u16>,
     #[serde(default)]
     pub(in crate::state) fallout: Vec<(PlotId, u32)>,
     #[serde(default)]
@@ -420,6 +423,7 @@ impl GameState {
             victory_order: crate::state::victory::VictoryOrder::default(),
             had_units: BitMask64::EMPTY,
             had_cities: BitMask64::EMPTY,
+            used_city_names: Vec::new(),
             fallout: Vec::new(),
             fired_silos: Vec::new(),
             parks: Vec::new(),
