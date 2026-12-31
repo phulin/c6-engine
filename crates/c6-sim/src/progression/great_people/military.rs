@@ -197,6 +197,9 @@ pub(super) fn reinforce(
     let player = w.state().players().get(owner).unwrap();
     let def = w.rules().unit(player.unit_replacement(w.rules(), kind));
     let new = world::spawn_unit(w, owner, def.kind, plot, None);
+    // GrantUnitWithExperience exhausts the new unit before placement
+    // (Windows 54, Themistocles activation 332197, FinishMoves 332203).
+    crate::movement::finish_unit_moves(w, new);
     crate::progression::unit_created(w, new);
     let embarked =
         def.domain == c6_rules::Domain::Land && w.state().board().is_navigable_water(plot);
