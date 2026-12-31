@@ -116,43 +116,45 @@ struct Activation<'a, 's> {
     owner: PlayerId,
 }
 
-fn prepare(
-    world: &WorldMut,
+fn recruit(
+    world: &mut WorldMut<'_>,
     owner: PlayerId,
     tribe: TribeId,
     tag: RecruitTag,
     range: u16,
-) -> Option<crate::state::Unit> {
+    scout: bool,
+    active: bool,
+) -> Option<UnitId> {
     let rules = world.rules();
     let state = world.state();
-    let unit = rules.unit(super::clans::live::best(state, owner, tribe, tag)?);
+    let kind = super::clans::live::best(state, owner, tribe, tag)?;
+    let water = rules.unit(kind).domain == Domain::Sea;
     let camp = state.tribes()[tribe.index()].camp;
-    let board = state.board();
-    // CreateUnits checks the primary layer and district before asking
-    // Placement for a legal destination. Wonders occupy internal districts.
-    let mut recruit = super::super::fresh_unit(state, owner, unit.kind, camp, Some(tribe));
-    recruit.plot = board
-        .geometry()
-        .neighborhood(camp, range)
-        .find_map(|plot| {
-            let passable = match unit.domain {
-                Domain::Sea => board.is_navigable_water(plot),
-                Domain::Land => board.is_passable_land(plot),
-                Domain::Air => false,
-            };
-            if !passable
-                || board.has_structure(plot)
-                || world
-                    .state()
-                    .units_at(plot)
-                    .any(|id| rules.unit(world.unit(id).kind).on_primary_layer())
-            {
-                return None;
-            }
-            recruit.plot = plot;
-            crate::movement::placement::recruit_location(state, &recruit)
-        })?;
-    Some(recruit)
+    let geometry = state.board().geometry().clone();
+    for plot in geometry.neighborhood(camp, range) {
+        let s = world.state();
+        let b = s.board();
+        if b.is_impassable(plot)
+            || b.terrain(plot).is_water() != water
+            || b.has_structure(plot)
+            || s.units_at(plot)
+                .any(|id| rules.unit(world.unit(id).kind).on_primary_layer())
+        {
+            continue;
+        }
+        let mut unit = super::super::fresh_unit(s, owner, kind, plot, Some(tribe));
+        if active {
+            unit.acted_this_turn = true;
+            unit.movement = c6_core::MovementPoints::ZERO;
+        }
+        unit.id = world.spawn_unplaced(unit);
+        if let Some(to) = crate::movement::placement::recruit_location(world.state(), &unit) {
+            world.place_recruit(unit.id, to, scout);
+            return Some(unit.id);
+        }
+        world.delay_unit_death(unit.id);
+    }
+    None
 }
 
 /// Changing the improvement owner removes and restores the outpost before
@@ -182,11 +184,8 @@ pub(super) fn transfer_camp(world: &mut WorldMut<'_>, plot: PlotId) {
     let kind = classify(world.state().board(), plot, rules);
     let name = name_tribe(world, kind).unwrap();
     let id = world.start_tribe(plot, name).unwrap();
-    if let Some(guard) = prepare(world, owner, id, RecruitTag::AntiCavalry, 0) {
-        world.spawn_unit(guard);
-    }
-    if let Some(unit) = prepare(world, owner, id, kind.scout(), 3) {
-        let scout = world.spawn_recruit(unit, true);
+    recruit(world, owner, id, RecruitTag::AntiCavalry, 0, false, false);
+    if let Some(scout) = recruit(world, owner, id, kind.scout(), 3, true, false) {
         world.set_tribe_scout(id, scout);
     }
 }
@@ -199,12 +198,7 @@ impl Activation<'_, '_> {
         range: u16,
         scout: bool,
     ) -> Option<UnitId> {
-        let mut recruit = prepare(self.world, self.owner, tribe, tag, range)?;
-        // AI Control::OnUnitCreated marks new units processed and finishes moves
-        // during their owner's active turn. Recruitment skips processed units.
-        recruit.acted_this_turn = true;
-        recruit.movement = c6_core::MovementPoints::ZERO;
-        Some(self.world.spawn_recruit(recruit, scout))
+        recruit(self.world, self.owner, tribe, tag, range, scout, true)
     }
 
     fn defender(&mut self, id: TribeId) -> Option<UnitId> {
@@ -343,9 +337,8 @@ pub(crate) fn activate(world: &mut WorldMut, owner: PlayerId) {
         }
         w.place_camp(plot, w.state().turn());
         turn.initialize(plot);
-        if !turn.world.state().board().has_camp(plot) {
-            continue;
-        }
+        // XP2 announces the placement even if a failed clan name draw
+        // already removed the improvement.
         announce(turn.world, plot);
     }
     turn.world.runtime_mut().camp_map = Some(map);

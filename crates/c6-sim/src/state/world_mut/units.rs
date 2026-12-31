@@ -10,29 +10,38 @@ impl WorldMut<'_> {
 
     /// A tribe scout observes the plots revealed by its very first placement.
     pub(crate) fn spawn_recruit(&mut self, unit: Unit, scout: bool) -> UnitId {
-        let def = self.state.rules().unit(unit.kind);
+        let plot = unit.plot;
+        let id = self.insert_unit(unit);
+        self.place_recruit(id, plot, scout);
+        id
+    }
+
+    pub(crate) fn place_recruit(&mut self, id: UnitId, plot: PlotId, scout: bool) {
+        let def = self.state.rules().unit(self.unit(id).kind);
         self.state.placements.register(def.layer_mask());
-        let id = self.insert_unit(unit, scout);
+        if plot.is_some() {
+            self.state.units.get_mut(id).unwrap().plot = plot;
+            self.state.placements.arrive(id);
+            self.unit_placed(id, None, plot, scout);
+        }
         // GDR_VETERAN_NAME sets the level once. It neither grants XP nor
         // emits a promotion-earned signal.
         if def.flags.ability_tags.matches(c6_rules::AbilityTags::ROBOT) {
             self.set_unit_level(id, self.unit(id).level.saturating_add(2));
         }
-        id
     }
 
-    /// An ownership replacement can fail validation after initialization.
-    /// It occupies a roster slot until killed, but never enters a map layer.
+    /// Failed placement still consumes an ID and a roster slot, without
+    /// entering a map layer or revealing any tiles.
     pub fn spawn_unplaced(&mut self, mut unit: Unit) -> UnitId {
         unit.plot = PlotId::NONE;
-        self.insert_unit(unit, false)
+        self.insert_unit(unit)
     }
 
-    fn insert_unit(&mut self, mut unit: Unit, scout: bool) -> UnitId {
+    fn insert_unit(&mut self, mut unit: Unit) -> UnitId {
         let id = UnitId::from_index(self.state.units.slot_count());
         unit.id = id;
         let owner = unit.owner;
-        let plot = unit.plot;
         let inserted = self.state.units.insert(unit);
         debug_assert_eq!(id, inserted);
         if let Some(p) = self.state.players.get_mut(owner) {
@@ -40,10 +49,6 @@ impl WorldMut<'_> {
             self.state.had_units.insert(owner.index());
         }
         self.state.unit_tables(id);
-        if plot.is_some() {
-            self.state.placements.arrive(id);
-            self.unit_placed(id, None, plot, scout);
-        }
         id
     }
 
