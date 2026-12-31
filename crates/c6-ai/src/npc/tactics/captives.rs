@@ -32,7 +32,6 @@ impl MinorSeat {
                 event,
                 detached: false,
             });
-            self.activation.replan();
         }
         for task in self.captives.iter_mut().filter(|c| c.event == event) {
             let guard = task.event.captor;
@@ -41,7 +40,6 @@ impl MinorSeat {
             let c = v.own_unit(charge)?;
             let linked = v.formation_members(guard)?.any(|id| id == charge);
             let Some(camp) = task.destination(v) else {
-                self.activation.replan();
                 if linked {
                     return Some(Command::Movement(MovementOrder::BreakEscort {
                         unit: charge,
@@ -72,7 +70,6 @@ impl MinorSeat {
                 {
                     task.detached = true;
                     self.activation.done.retain(|&id| id != charge);
-                    self.activation.replan();
                     return Some(Command::Movement(MovementOrder::BreakEscort {
                         unit: charge,
                     }));
@@ -101,7 +98,6 @@ impl MinorSeat {
                 if 100 * (Unit::MAX_HP - g.hp) >= 33 * Unit::MAX_HP
                     && v.pillage_amount(guard).is_some_and(|amount| amount > 0)
                 {
-                    self.activation.replan();
                     return Some(Command::Combat(CombatOrder::Pillage { unit: guard }));
                 }
             }
@@ -142,7 +138,7 @@ impl MinorSeat {
             };
             let cmd = self
                 .routes
-                .ordered(q, mover, station, MovePolicy::KNOWN)
+                .ordered(v, q, mover, station, MovePolicy::KNOWN)
                 .and_then(|path| movement(v, mover, path));
 
             if cmd.is_some() {

@@ -248,7 +248,7 @@ mod tests {
             .unwrap();
         let mut a = Activation::default();
         a.queue(PendingStep::ScoutShelter(unit));
-        a.replan();
+        a.finish_tribe_pass();
         let mut restored: Activation =
             bincode::deserialize(&bincode::serialize(&a).unwrap()).unwrap();
         let mut targets = Targets::default();

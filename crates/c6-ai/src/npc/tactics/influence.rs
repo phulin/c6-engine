@@ -354,10 +354,7 @@ mod tests {
             let mut driver = NpcDriver::new();
             let a = &mut driver.state.seat_mut(BARB).activation;
             *a = Activation::new(v.turn());
-            a.progress = Progress::Fortify {
-                cursor: 1,
-                reposition: false,
-            };
+            a.progress = Progress::Fortify { cursor: 1 };
             a.review = Review::Field;
             a.queue(step);
             let decision = driver.decide_from_view(&v);
@@ -386,10 +383,7 @@ mod tests {
             ));
             assert!(matches!(
                 restored.state().seats[BARB.index()].activation.progress,
-                Progress::Fortify {
-                    cursor: 1,
-                    reposition: true
-                }
+                Progress::Fortify { cursor: 1 }
             ));
         }
     }
@@ -459,7 +453,15 @@ mod tests {
             stale.activation.phase(),
             crate::npc::ActivationPhase::Exploration
         );
-        assert!(stale.activation.movement().orders.is_none());
-        assert!(resume(&stale).activation.can_reposition());
+        assert!(
+            stale
+                .activation
+                .movement()
+                .orders
+                .as_ref()
+                .unwrap()
+                .is_empty()
+        );
+        assert!(!resume(&stale).activation.can_reposition());
     }
 }

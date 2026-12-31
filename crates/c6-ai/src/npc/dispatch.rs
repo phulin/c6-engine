@@ -376,23 +376,17 @@ impl MinorSeat {
                     if let Some(cmd) = self.travel(v, rng, scratch, targets) {
                         return cmd;
                     }
-                    Fortify {
-                        cursor: 0,
-                        reposition: false,
-                    }
+                    Fortify { cursor: 0 }
                 }
-                Fortify { reposition, .. } => {
-                    let reposition = *reposition;
+                Fortify { .. } => {
                     if let Some(cmd) = self.fortify(v) {
                         return cmd;
                     }
                     Workers {
                         pass: Default::default(),
-                        reposition,
                     }
                 }
-                Workers { reposition, .. } => {
-                    let reposition = *reposition;
+                Workers { .. } => {
                     targets.observe(v);
                     if kind == PlayerKind::CityState {
                         if let Some(cmd) = self.recruit_homeland(v) {
@@ -417,14 +411,17 @@ impl MinorSeat {
                     if kind != PlayerKind::Barbarian {
                         homeland::observe(v, &mut self.observations);
                     }
-                    self.activation.progress = End { reposition };
+                    self.activation.progress = End;
                     if v.needs_dispersion() {
                         return Command::Movement(MovementOrder::DisperseStacks);
                     }
                     return Command::EndTurn;
                 }
-                End { .. } => return Command::EndTurn,
-            }
+                End => return Command::EndTurn,
+            };
+            // A tactical list is exhausted. Commands that suspended it
+            // returned above and retain the remaining choices.
+            self.activation.finish_tactical_pass();
         }
     }
 }

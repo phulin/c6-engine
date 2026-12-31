@@ -283,10 +283,10 @@ fn contacts(
 /// The XP2 Raid City, Barbarian City Attack and Free Cities Assault rows
 /// all set Nearby. It takes precedence even when Along March is also set.
 pub(super) fn nearby(v: &PlayerView<'_>, units: &[UnitId], target: PlotId) -> bool {
-    units.iter().filter_map(|&id| v.own_unit(id)).any(|member| {
-        attacks::assault_fighter(v, member)
-            && v.distance(member.plot, target) <= (member.movement.q8() / 256).max(2)
-    })
+    units
+        .iter()
+        .filter_map(|&id| v.own_unit(id))
+        .any(|member| v.distance(member.plot, target) <= (member.movement.q8() / 256).max(2))
 }
 
 /// FindBattleLinesAgainst counts every enemy once per team, even when

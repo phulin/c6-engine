@@ -477,10 +477,7 @@ mod tests {
         let mut driver = NpcDriver::new();
         let seat = driver.state.seat_mut(me);
         seat.activation = Activation::new(v.turn());
-        seat.activation.progress = Progress::Fortify {
-            cursor: 4,
-            reposition: false,
-        };
+        seat.activation.progress = Progress::Fortify { cursor: 4 };
         seat.activation.review = Review::Field;
         let mut before = seat.activation.clone();
         before.research_reports_read = 1;

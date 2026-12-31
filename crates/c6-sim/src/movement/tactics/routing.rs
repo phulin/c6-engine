@@ -197,6 +197,40 @@ impl<'a> SpatialQueries<'a> {
         self.route_with_policy(unit, Target::Ring(center, range))
     }
 
+    /// Regenerate a flagged leg before falling back to the requested goal.
+    pub fn operation_path(
+        &mut self,
+        unit: UnitId,
+        goal: PlotId,
+        retry: Option<PlotId>,
+        policy: Option<MovementPolicy<'_>>,
+        hint: &[PlotId],
+    ) -> Option<&[Arrival]> {
+        if let Some(end) = retry.filter(|&end| end != goal) {
+            let found = match policy {
+                Some(p) => self.ordered(unit, end, p),
+                None => self.route(unit, end),
+            }
+            .is_some();
+            if found {
+                return Some(&self.scratch.paths.results);
+            }
+        }
+        match policy {
+            None => self.route_with_hint(unit, Some(goal), hint),
+            Some(p) => {
+                if p == MovementPolicy::KNOWN
+                    && hint.last() == Some(&goal)
+                    && self.valid_suffix(self.own(unit)?, Some(goal), goal, hint)
+                {
+                    self.cached = CachedSearch::Path(unit);
+                    return Some(&self.scratch.paths.results);
+                }
+                self.ordered(unit, goal, p)
+            }
+        }
+    }
+
     /// Resolve live risk once, before entering the weighted formation search.
     pub fn ordered(
         &mut self,

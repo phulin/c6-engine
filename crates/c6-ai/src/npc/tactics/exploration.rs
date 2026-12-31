@@ -37,7 +37,7 @@ fn destination(
         return Some(stop);
     }
     best.or_else(|| if pass.pass == 0 { fallback } else { None })
-        .and_then(|goal| routes.ordered(q, u, goal, MovePolicy::explore(v.turn() < 1, false)))
+        .and_then(|goal| routes.ordered(v, q, u, goal, MovePolicy::explore(v.turn() < 1, false)))
         .and_then(|path| {
             path.iter()
                 .rev()

@@ -104,9 +104,6 @@ impl Activation {
         let retain = u.can_promote() && (Unit::MAX_HP - u.hp) * 100 >= 33 * Unit::MAX_HP;
         let to = workers::safest_towards(v, u, self.stops(u.id), power, &[], Some(target), retain)?;
         let cmd = movement(v, u, q.ordered(id, to, MovePolicy::MOVE)?)?;
-        // A prior route or volley may include this unit or its old
-        // neighbors. Recompute against the post-move board next step.
-        self.replan();
         self.queue(PendingStep::FinishAt {
             unit: PendingActor::for_unit(v, operations, id),
             to,

@@ -363,15 +363,8 @@ impl MinorSeat {
             if TacticalOrder::for_unit(v, &self.operations, unit).and_then(|o| o.key())
                 != assignment
             {
-                if matches!(
-                    self.activation.progress,
-                    Progress::Economy(_) | Progress::Combat(_) | Progress::Strike
-                ) {
-                    // Operation Move keeps the other members' orders.
-                    continue;
-                }
-                self.activation.replan();
-                return None;
+                // A reassignment invalidates just this actor's orders.
+                continue;
             }
             if self.activation.done.contains(&unit)
                 || !v
@@ -604,7 +597,7 @@ fn approach(
         .filter(|p| p.is_some() && v.is_discovered(*p))
         .find_map(|p| {
             routes
-                .path(q, u, Some(p))?
+                .search(v, q, u, p, None)?
                 .iter()
                 .rev()
                 .find(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))

@@ -102,7 +102,7 @@ impl MinorSeat {
             self.activation.pending_march = None;
             self.activation.active = None;
             self.activation.recruit_detach.clear();
-            self.activation.replan();
+            self.activation.finish_tribe_pass();
         }
         // On a field change check exposed couriers before notification.
         // A locked assault retains its priority over those reports.
@@ -159,7 +159,7 @@ impl MinorSeat {
             self.activation.pending_march = None;
             self.activation.active = None;
             if running {
-                self.activation.replan();
+                self.activation.finish_tribe_pass();
             }
         }
     }
@@ -205,7 +205,7 @@ impl MinorSeat {
                     && v.distance(u.plot, t.camp) <= 1
                     && (!vulnerable || targets.influence.get(q)[u.plot.index()] == 0)
                 {
-                    self.activation.replan();
+                    self.activation.finish_tribe_pass();
                     return Some(Command::Raid(RaidOrder::DeliverScoutReport { scout }));
                 }
                 // During a courier's journey new sightings can enable a
@@ -246,7 +246,7 @@ impl MinorSeat {
                             .filter(|&unit| v.own_unit(unit).is_some_and(|u| u.escort.is_some()))
                             .collect();
                     }
-                    self.activation.replan();
+                    self.activation.finish_tribe_pass();
                     return Some(Command::Raid(RaidOrder::MusterRaid {
                         tribe: id,
                         recruits,
@@ -286,7 +286,7 @@ impl MinorSeat {
                     }
                     self.activation.marched.clear();
                     self.activation.pending_march = None;
-                    self.activation.replan();
+                    self.activation.finish_tribe_pass();
                 }
                 // An approach may itself satisfy the next movement
                 // objective. Finish this node before advancing the tree.
@@ -334,7 +334,7 @@ impl MinorSeat {
                     if let Some(cancel) = clear_orders(v, id, e) {
                         return Some(cancel);
                     }
-                    self.activation.replan();
+                    self.activation.finish_tribe_pass();
                     return Some(cmd);
                 }
                 if !running {
@@ -351,7 +351,7 @@ impl MinorSeat {
                         || t.can_finish_pillage(v.turn(), v.game_speed()))
                     && q.expedition_advance(id).is_some()
                 {
-                    self.activation.replan();
+                    self.activation.finish_tribe_pass();
                     // Update succeeds on projected reach, but Execute
                     // only skips travel for an army already in position.
                     // Preserve this node across the progress command.

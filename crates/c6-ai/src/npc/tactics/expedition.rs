@@ -126,7 +126,7 @@ impl MinorSeat {
                 );
             }
             for goal in goals {
-                if let Some(path) = self.routes.ordered(q, u, goal, MovePolicy::KNOWN)
+                if let Some(path) = self.routes.ordered(v, q, u, goal, MovePolicy::KNOWN)
                     && let Some(stop) = path
                         .iter()
                         .rposition(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
@@ -391,7 +391,7 @@ impl Activation {
             } else {
                 MovePolicy::KNOWN
             };
-            let Some(path) = routes.ordered(q, u, to, policy) else {
+            let Some(path) = routes.ordered(v, q, u, to, policy) else {
                 continue;
             };
             if let Some(i) = path
@@ -435,7 +435,6 @@ impl MinorSeat {
             });
 
         let (unit, cmd) = result?;
-        self.activation.replan();
         self.activation.done.push(unit);
         self.activation.queue(PendingStep::ScoutShelter(unit));
         Some(cmd)

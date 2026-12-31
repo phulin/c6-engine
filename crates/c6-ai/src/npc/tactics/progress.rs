@@ -21,17 +21,9 @@ pub(in crate::npc) enum Progress {
     Rampage(usize),
     Combat(attacks::CampPass),
     Movement(MovementBatch),
-    Fortify {
-        cursor: usize,
-        reposition: bool,
-    },
-    Workers {
-        pass: HomelandPass,
-        reposition: bool,
-    },
-    End {
-        reposition: bool,
-    },
+    Fortify { cursor: usize },
+    Workers { pass: HomelandPass },
+    End,
 }
 
 impl Default for Progress {
@@ -87,7 +79,7 @@ impl Activation {
             Movement(_) => ActivationPhase::Movement,
             Fortify { .. } => ActivationPhase::Fortify,
             Workers { .. } => ActivationPhase::Workers,
-            End { .. } => ActivationPhase::End,
+            End => ActivationPhase::End,
         }
     }
 
@@ -98,29 +90,24 @@ impl Activation {
         }
     }
 
-    // Replanning after movement permits tactical repositioning in a
-    // reaction, without restarting travel, exploration or fortification.
-    pub(in crate::npc) fn replan(&mut self) {
-        use Progress::*;
-        match &mut self.progress {
-            Movement(batch) => batch.orders = None,
-            Tribe => self.tribal_moves.orders = None,
-            Fortify { reposition, .. } | Workers { reposition, .. } | End { reposition } => {
-                *reposition = true
-            }
-            _ => {}
+    // A tribe job owns its own movement and attack scratch. Interrupting
+    // another pass never throws away that pass's remaining orders.
+    pub(in crate::npc) fn finish_tribe_pass(&mut self) {
+        self.tribal_moves = Default::default();
+        if matches!(self.progress, Progress::Tribe) {
+            self.volley = Default::default();
         }
+    }
+
+    pub(in crate::npc) fn finish_tactical_pass(&mut self) {
         self.volley = Default::default();
     }
 
     pub(super) fn can_reposition(&self) -> bool {
-        use Progress::*;
         match &self.progress {
-            Movement(batch) => batch.orders.is_none(),
-            Tribe => self.tribal_moves.orders.is_none(),
-            Fortify { reposition, .. } | Workers { reposition, .. } | End { reposition } => {
-                *reposition
-            }
+            Progress::Movement(batch) => batch.orders.is_none(),
+            Progress::Tribe => self.tribal_moves.orders.is_none(),
+            Progress::Fortify { .. } | Progress::Workers { .. } | Progress::End => false,
             _ => true,
         }
     }
