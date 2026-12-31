@@ -288,13 +288,21 @@ impl WorldMut<'_> {
         if t.scout == unit {
             t.scout = UnitId::NONE;
         }
-        if let Some(e) = t.expedition.as_mut() {
+        if let Some(e) = t.expedition.as_mut()
+            && e.members.contains(&unit)
+        {
             e.members.retain(|&u| u != unit);
             e.recruits.retain(|&u| u != unit);
             if e.members.is_empty() && (e.assault || e.progress != ExpeditionProgress::Recruited) {
                 t.expedition = None;
                 t.last_recruit = Some(self.state.turn);
-                t.lost_army = true;
+                // Only a loss between activations leaves a tree waiting to
+                // fail after the next OnTurnActivate queue lookup.
+                t.lost_army = self
+                    .state
+                    .players
+                    .get(self.state.active_player)
+                    .is_some_and(|p| p.kind != crate::state::PlayerKind::Barbarian);
             }
         }
     }
@@ -588,6 +596,7 @@ impl WorldMut<'_> {
         let t = self.state.tribes.get_mut(id.index())?;
         t.queue_checked = Some(turn);
         if std::mem::take(&mut t.lost_army) {
+            t.last_recruit = Some(turn);
             return None;
         }
         let assault = t.queued_assault()?;

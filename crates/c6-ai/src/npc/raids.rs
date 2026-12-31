@@ -171,6 +171,8 @@ impl MinorSeat {
                         unit: scout,
                     }));
                 }
+                let distance = v.distance(u.plot, t.camp);
+                let vulnerable = Tribe::protect_reporter(u, distance);
                 if !t.returning {
                     if q.blocked_scout_report(scout).is_some() {
                         return running
@@ -178,9 +180,18 @@ impl MinorSeat {
                     }
                     self.activation.courier_ready =
                         Some(u.plot == t.camp || q.planner_can_reach(scout, t.camp, 1, 0, true));
-                    return running.then_some(Command::Raid(RaidOrder::ReturnScout { scout }));
+                    // Decode and notification can finish in the same update.
+                    // Only persist a return branch that has to keep running.
+                    if distance > 1
+                        || self.activation.courier_ready != Some(true)
+                        || vulnerable && targets.influence.get(q)[u.plot.index()] != 0
+                        || t.expedition
+                            .as_ref()
+                            .is_some_and(|e| e.members.contains(&scout))
+                    {
+                        return running.then_some(Command::Raid(RaidOrder::ReturnScout { scout }));
+                    }
                 }
-                let vulnerable = Tribe::protect_reporter(u, v.distance(u.plot, t.camp));
                 if vulnerable
                     && !u.movement.is_zero()
                     && self.activation.available(scout)
@@ -194,7 +205,7 @@ impl MinorSeat {
                 // concurrent notification once the scout is in the ring.
                 if self.activation.courier_ready != Some(false)
                     && t.last_delivery != Some(v.turn())
-                    && v.distance(u.plot, t.camp) <= 1
+                    && distance <= 1
                     && (!vulnerable || targets.influence.get(q)[u.plot.index()] == 0)
                 {
                     self.activation.finish_tribe_pass();

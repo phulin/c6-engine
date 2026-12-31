@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Job {
-    Report(TribeId, UnitId, CityId, u64),
+    Report(TribeId, UnitId, u64),
     Expedition(TribeId, CityId, bool, Option<u64>),
     Escort(BarbarianCapture),
 }
@@ -56,10 +56,8 @@ impl Schedule {
         // Triggered trees already exist before OnTurnActivate visits
         // tribes. Recover them first when attaching to a running game.
         for (id, t) in v.own_tribes() {
-            if let Some(report) = t.report
-                && v.own_unit(t.scout).is_some_and(|u| u.tribe == Some(id))
-            {
-                live.push(Job::Report(id, t.scout, report.city, t.report_sequence));
+            if t.report.is_some() && v.own_unit(t.scout).is_some_and(|u| u.tribe == Some(id)) {
+                live.push(Job::Report(id, t.scout, t.report_sequence));
             }
             if let Some((city, assault)) = t
                 .expedition
@@ -85,7 +83,7 @@ impl Schedule {
         // camp reported one. Recover the original trigger order, including
         // captures from the intervening major activations.
         live.sort_by_key(|job| match *job {
-            Job::Report(_, _, _, n) => n,
+            Job::Report(_, _, n) => n,
             Job::Expedition(_, _, _, n) => n.unwrap(),
             Job::Escort(event) => event.sequence,
         });

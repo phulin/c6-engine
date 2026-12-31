@@ -96,8 +96,14 @@ impl MinorSeat {
                     target_city,
                     phase,
                     units,
+                    tribe,
                     ..
-                } if (phase.pillages() || phase==RaidPhase::Return && units.first().and_then(|&id|v.own_unit(id)?.tribe).and_then(|id|v.own_tribe(id)).is_some_and(|t|t.raid_score<10 && t.expedition.as_ref().is_some_and(|e|matches!(e.progress,c6_sim::state::ExpeditionProgress::AtTarget{since} if v.turn()-since==11.max(v.game_speed().adjust(10) as u32))))) && matches!(phase, RaidPhase::Siege) == siege => {
+                } if matches!(phase, RaidPhase::Siege) == siege
+                    && (phase.pillages()
+                        || phase == RaidPhase::Return
+                            && v.own_tribe(tribe)
+                                .is_some_and(|t| t.final_pillage(v.turn(), v.game_speed()))) =>
+                {
                     (target_city, units)
                 }
                 CityAssault(f) if self.activation.assaults.owns(op) && f.locked() => {

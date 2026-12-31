@@ -208,6 +208,16 @@ impl Tribe {
         })
     }
 
+    /// The timeout decorator still runs the active pillage child on its last tick.
+    pub fn final_pillage(&self, turn: u32, speed: c6_rules::GameSpeed) -> bool {
+        self.raid_score < 10
+            && self.expedition.as_ref().is_some_and(|e| {
+                !e.assault
+                    && matches!(e.progress,ExpeditionProgress::AtTarget{since}
+                if turn.saturating_sub(since) == 11.max(speed.adjust(10) as u32))
+            })
+    }
+
     /// Once the minimum has passed, the pillage branch can also finish
     /// through Operation Move. An active Attack City keeps it running.
     pub fn can_finish_pillage(&self, turn: u32, speed: c6_rules::GameSpeed) -> bool {
@@ -298,7 +308,7 @@ impl Tribe {
     }
 
     pub fn raid_target(&self, turn: u32) -> Option<ScoutReport> {
-        if self.expedition.is_some() || self.last_recruit == Some(turn) {
+        if self.lost_army || self.expedition.is_some() || self.last_recruit == Some(turn) {
             return None;
         }
         if let Some(m) = self.muster {
