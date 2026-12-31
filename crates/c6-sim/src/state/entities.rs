@@ -252,6 +252,10 @@ pub struct Player {
     pub territorial_war_turn: Option<u32>,
     #[serde(default)]
     pub liberation_war_turn: Option<u32>,
+    /// Major-to-major declarations only. Defensive participation doesn't add to these totals.
+    pub wars_declared: u32,
+    pub surprise_wars_declared: u32,
+    pub war_initiated_turn: u32,
     pub surprise_war_turn: Option<u32>,
     pub war_received_turn: Option<u32>,
     pub city_liberated_turn: Option<u32>,
@@ -506,6 +510,9 @@ impl Player {
             revived_players: BitMask64::EMPTY,
             territorial_war_turn: None,
             liberation_war_turn: None,
+            wars_declared: 0,
+            surprise_wars_declared: 0,
+            war_initiated_turn: 0,
             surprise_war_turn: None,
             war_received_turn: None,
             city_liberated_turn: None,

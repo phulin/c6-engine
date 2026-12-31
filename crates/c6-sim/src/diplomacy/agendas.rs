@@ -105,6 +105,11 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     let p = w.state().players().get(owner).unwrap();
     let agendas = p.random_agendas();
     match p.leader {
+        Some(leader @ (Leader::Alexander | Leader::Cyrus | Leader::LadyTrieu))
+            if known(w.state(), owner, other, 10) =>
+        {
+            war_agenda(w, owner, other, leader)
+        }
         Some(Leader::MenelikII) => {
             let score = super::neighbors::highlands(w.state(), owner, other);
             record(w, owner, other, EthiopianHighlands, score)
@@ -167,6 +172,50 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     for agenda in agendas.into_iter().flatten() {
         sample(w, owner, other, agenda);
     }
+}
+
+fn war_agenda(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, leader: Leader) {
+    let s = w.state();
+    let p = s.players().get(other).unwrap();
+    let since = |turn| s.turn().saturating_sub(turn) as i32;
+    let (kind, value) = match leader {
+        Leader::Alexander => {
+            let at_war = s.players().iter().any(|(id, enemy)| {
+                enemy.alive && enemy.kind == PlayerKind::Major && s.is_at_war(other, id)
+            });
+            let value = if at_war {
+                ShortLifeGlory.def().amount + p.wars_declared.min(5) as i32
+            } else {
+                let last = p.war_initiated_turn.max(p.war_received_turn.unwrap_or(0));
+                -6 - since(last) / 40
+            };
+            (ShortLifeGlory, value)
+        }
+        Leader::Cyrus => {
+            let value = match p.surprise_war_turn {
+                None => -6,
+                Some(turn) => {
+                    p.surprise_wars_declared as i32
+                        + (Opportunist.def().amount - since(turn) / 3).max(0)
+                }
+            };
+            (Opportunist, value)
+        }
+        Leader::LadyTrieu => {
+            let sign = if s.is_at_war(owner, other) { -1 } else { 1 };
+            if s.diplomacy()
+                .opinion(owner, other, TrieuDefender)
+                .value
+                .signum()
+                == sign
+            {
+                return;
+            }
+            (TrieuDefender, sign)
+        }
+        _ => unreachable!(),
+    };
+    record(w, owner, other, kind, value);
 }
 
 fn promotion_score(ours: i32, theirs: i32) -> i32 {

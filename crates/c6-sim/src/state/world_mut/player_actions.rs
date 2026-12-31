@@ -1358,30 +1358,6 @@ impl WorldMut<'_> {
             self.state.touch_player(id);
         }
     }
-    pub fn set_surprise_war_turn(&mut self, id: PlayerId, turn: Option<u32>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.surprise_war_turn = turn;
-            self.state.touch_player(id);
-        }
-    }
-    pub fn set_war_received_turn(&mut self, id: PlayerId, turn: Option<u32>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.war_received_turn = turn;
-            self.state.touch_player(id);
-        }
-    }
-    pub fn set_territorial_war_turn(&mut self, id: PlayerId, turn: Option<u32>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.territorial_war_turn = turn;
-            self.state.touch_player(id);
-        }
-    }
-    pub fn set_liberation_war_turn(&mut self, id: PlayerId, turn: Option<u32>) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            p.liberation_war_turn = turn;
-            self.state.touch_player(id);
-        }
-    }
 }
 
 impl WorldMut<'_> {

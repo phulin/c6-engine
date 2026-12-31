@@ -604,3 +604,44 @@ fn matthias_ranks_levy_costs_but_laurier_rewards_any_participation() {
         assert_eq!(score(&w, kind).value, value);
     }
 }
+
+#[test]
+fn war_agendas_distinguish_receiving_war_declaring_it_and_surprise() {
+    use crate::state::diplomacy::WarCause;
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    let met = w.state().diplomacy().get(CHINA, ROME).met_turn;
+    w.set_turn(met + 10);
+    w.set_leader(CHINA, Some(Leader::Alexander));
+    w.begin_war(CHINA, ROME, WarCause::Formal);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, ShortLifeGlory).value, 5);
+    w.end_war(CHINA, ROME, false);
+    w.set_turn(met + 50);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, ShortLifeGlory).value, -7);
+    w.begin_war(ROME, CHINA, WarCause::Surprise);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, ShortLifeGlory).value, 6);
+    w.set_leader(CHINA, Some(Leader::Cyrus));
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, Opportunist).value, 16);
+    w.end_war(ROME, CHINA, false);
+    w.set_turn(met + 53);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, Opportunist).value, 15);
+    w.begin_war(ROME, CHINA, WarCause::Surprise);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, Opportunist).value, 17);
+    w.set_leader(CHINA, Some(Leader::LadyTrieu));
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, TrieuDefender).value, -1);
+    for _ in 0..5 {
+        w.advance_opinions(CHINA);
+    }
+    assert_eq!(score(&w, TrieuDefender).value, -2);
+    w.end_war(ROME, CHINA, false);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, TrieuDefender).value, 1);
+}

@@ -306,14 +306,6 @@ fn individual(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
     if matches!(cause, WarCause::DefensivePact | WarCause::Emergency) {
         return;
     }
-    if !matches!(cause, WarCause::Surprise | WarCause::Formal) {
-        let turn = w.state().turn();
-        match cause {
-            WarCause::Liberation => w.set_liberation_war_turn(a, Some(turn)),
-            WarCause::Territorial => w.set_territorial_war_turn(a, Some(turn)),
-            _ => {}
-        }
-    }
     let amount = warmonger_percent(w.state(), a, cause);
     let patron = minor.then(|| w.state().suzerain(b)).flatten();
     // Each OnWarDeclared listener handles its own defensive pact before

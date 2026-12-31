@@ -397,10 +397,21 @@ impl WorldMut<'_> {
                 .is_some_and(|p| p.kind == crate::state::PlayerKind::Major)
         }) {
             let turn = self.state.turn;
-            if cause == WarCause::Surprise {
-                self.set_surprise_war_turn(a, Some(turn));
+            let declarer = self.state.players.get_mut(a).unwrap();
+            declarer.war_initiated_turn = turn;
+            declarer.wars_declared += 1;
+            match cause {
+                WarCause::Surprise => {
+                    declarer.surprise_wars_declared += 1;
+                    declarer.surprise_war_turn = Some(turn);
+                }
+                WarCause::Territorial => declarer.territorial_war_turn = Some(turn),
+                WarCause::Liberation => declarer.liberation_war_turn = Some(turn),
+                _ => {}
             }
-            self.set_war_received_turn(b, Some(turn));
+            self.state.players.get_mut(b).unwrap().war_received_turn = Some(turn);
+            self.state.touch_player(a);
+            self.state.touch_player(b);
         }
         // The attacked City-State blocks influence from the aggressor.
         if self

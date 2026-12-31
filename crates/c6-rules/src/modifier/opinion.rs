@@ -38,6 +38,7 @@ pub enum Opinion {
     JoaoLeading, JoaoLagging, ExplorerLeading, ExplorerLagging, HighPopulation, LowPopulation, PromotedUnits,
     Ayyubid, ReligionReceived, ReligionMissing, CounterReformerSame, CounterReformerConverted, IntolerantSame, IntolerantConverted,
     ArchipelagicState, EthiopianHighlands, RavenBanner, CanadianExpeditionary,
+    ShortLifeGlory, Opportunist, TrieuDefender,
 }
 }
 
@@ -76,6 +77,8 @@ impl OpinionDef {
             MauryaNeighbor => (10, -25),
             MauryaDistant => (5, 15),
             TomyrisFriend => (10, 12),
+            TrieuDefender if *value < 0 => (5, -12),
+            TrieuDefender => (10, 8),
             _ => return,
         };
         if *value != limit {
@@ -320,6 +323,9 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(EthiopianHighlands, 3, 0),
     row(RavenBanner, 8, 0),
     row(CanadianExpeditionary, 8, 0),
+    row(ShortLifeGlory, 5, 0),
+    row(Opportunist, 15, 0),
+    row(TrieuDefender, 1, 0),
 ];
 
 const _: () = {
