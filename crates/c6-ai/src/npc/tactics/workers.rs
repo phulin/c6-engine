@@ -9,7 +9,7 @@ use c6_sim::BuilderAction;
 
 mod forecast;
 use forecast::Task;
-pub(in crate::npc) use forecast::{resource, resource_at};
+pub(in crate::npc) use forecast::{best_purchase, resource, resource_at};
 
 fn outside(v: &PlayerView<'_>, u: &Unit) -> Option<PlotId> {
     v.neighborhood(u.plot, 10).find(|&p| {

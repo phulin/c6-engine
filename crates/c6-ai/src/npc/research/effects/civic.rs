@@ -24,12 +24,12 @@ impl Effects<'_> {
         };
         match (&m.channel, &m.op) {
             (OuterDefenseStrength, Add(n)) => {
-                cities().filter(|o| o.city.outer_max_hp > 0).count() as i32 * n
+                cities().filter(|o| o.city.outer_max_hp > 0).count() as i32 * n * ONE
             }
             (RangedStrikeStrength, Add(n)) => cities()
                 .filter(|o| o.city.outer_max_hp > 0)
                 .filter_map(|o| v.own_ranged_strength(o.city.id))
-                .map(|s| s.max(0) * n / 100)
+                .map(|s| s.max(0) * n / 100 * ONE)
                 .sum(),
             (InfluencePercent, AddPercent(n)) => whole(
                 self.stream(
@@ -42,7 +42,9 @@ impl Effects<'_> {
                     h,
                 ),
             ),
-            (_, SetFlag(c6_rules::RuleFlag::CityStateOpenBorders)) => v.npc_open_borders_value(),
+            (_, SetFlag(c6_rules::RuleFlag::CityStateOpenBorders)) => {
+                v.npc_open_borders_value() * ONE
+            }
             (UpgradeGoldDiscount, AddPercent(n)) => v
                 .units_in_slot_order()
                 .filter_map(|(id, _)| v.upgrade_terms(id))
@@ -77,7 +79,7 @@ impl Effects<'_> {
                     .take(51)
                     .filter_map(|(id, u)| {
                         let moves = v.movement_allowance(id)?.q8() as i32;
-                        let eff = army.efficiencies(v, r.unit(u.kind)).0;
+                        let eff = army.efficiencies(v, r.unit(u.kind)).1;
                         Some(whole(self.stream((eff * n * 256).checked_div(moves)?, h)))
                     })
                     .sum()
@@ -111,16 +113,19 @@ impl Effects<'_> {
                 }
                 cities()
                     .filter_map(|o| {
-                        v.city_radius(o.city.id)
-                            .filter(|&p| {
-                                v.remembered_plot(p)
-                                    .is_some_and(|m| m.resource.is_some() && m.owner().is_none())
-                            })
-                            .find_map(|p| v.npc_plot_price(o.city.id, p))
-                    })
-                    .map(|cost| {
-                        (cost as f32 / (1. + self.discount as f32 / 256.).powi(cost / income))
-                            as i32
+                        let plot = self
+                            .prices
+                            .iter()
+                            .find(|p| {
+                                p.city == o.city.id && p.generation == o.city.ownership_generation
+                            })?
+                            .best_purchase?;
+                        let cost = v.npc_plot_price(o.city.id, plot)?;
+                        let delay = cost / income;
+                        let discounted = (cost as f32
+                            / (1. + self.discount as f32 / 256.).powf(delay as f32))
+                            as i32;
+                        Some(value::gold(v, discounted * ONE))
                     })
                     .sum()
             }
@@ -155,10 +160,22 @@ impl Effects<'_> {
             (SpaceProductionPercent, AddPercent(n)) => cities()
                 .filter(|o| self.applies(o, &m.predicate))
                 .map(|o| {
-                    r.projects
-                        .iter()
+                    r.available_projects()
                         .filter(|p| p.space.is_some())
                         .filter_map(|p| {
+                            let space = &v.player().space;
+                            let advanced = match p.space? {
+                                c6_rules::SpaceProject::LagrangeLaser(_) => {
+                                    space.lagrange_lasers > 0
+                                }
+                                c6_rules::SpaceProject::TerrestrialLaser => {
+                                    v.owned_cities().any(|(_, c)| c.terrestrial_lasers > 0)
+                                }
+                                stage => space.space_stage > stage.required_stage(),
+                            };
+                            if advanced {
+                                return Some(100 * ONE);
+                            }
                             let item = ProductionItem::Project(p.kind);
                             let base = o.forecast.estimate(item, 0)?;
                             let boosted = o.forecast.estimate(item, *n as u8)?;

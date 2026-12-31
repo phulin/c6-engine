@@ -281,6 +281,44 @@ impl<'a> Budget<'a> {
     }
 }
 
+// CityBuild::AnalyzeCityPlots seeds the first resource without setting
+// bestAdjacency. Later candidates compete against zero until one replaces it.
+pub(in crate::npc) fn best_purchase(
+    v: &PlayerView<'_>,
+    military: &Military,
+    city: CityId,
+) -> Option<PlotId> {
+    let mut best = None;
+    let mut value = 0;
+    let mut budget = None;
+    for p in v.city_radius(city) {
+        let Some(m) = v.remembered_plot(p) else {
+            continue;
+        };
+        if m.resource.is_none() || m.owner().is_some() || v.npc_plot_price(city, p).is_none() {
+            continue;
+        }
+        if let Some((_, feature)) = best {
+            let kind = v.rules().resource(m.resource).improvement_on(m.terrain);
+            let next = if kind.is_some() && v.rules().content.improvement_enabled(kind) {
+                budget
+                    .get_or_insert_with(|| Budget::new(v, military, city))
+                    .as_ref()
+                    .and_then(|b| b.task(v, p, kind, None))
+                    .map_or(0, |t| t.value.max(0))
+            } else {
+                0
+            };
+            if !(feature && m.feature == c6_rules::Feature::None) && next <= value {
+                continue;
+            }
+            value = next;
+        }
+        best = Some((p, m.feature != c6_rules::Feature::None));
+    }
+    best.map(|(p, _)| p)
+}
+
 /// AnalyzeTerrain chooses a type before GetBestLocationFor selects the
 /// actual work site. An unlocked winner excludes all later locked types.
 pub(super) fn plan(

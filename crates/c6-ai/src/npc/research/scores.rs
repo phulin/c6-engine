@@ -131,14 +131,6 @@ impl<'a> Scores<'a> {
         let mut sum = 0;
         for &k in &v.rules().unlocks.tech(tech).projects {
             let project = v.rules().project(k);
-            if k == c6_core::ProjectKind::EarthSatellite {
-                for n in [
-                    v.plot_count() - v.player().discovered.iter_ones().count(),
-                    (v.plot_count() - v.player().visible.iter_ones().count()) / 2,
-                ] {
-                    sum += value::fixed(n as i32 * ONE, self.discount, turns);
-                }
-            }
             let amount = if project.space.is_some() {
                 let mut depth = 1;
                 let mut parent = project.prerequisite;

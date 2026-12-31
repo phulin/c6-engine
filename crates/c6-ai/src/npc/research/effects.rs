@@ -31,6 +31,7 @@ struct Output<'a> {
 pub(super) struct Effects<'a> {
     view: &'a PlayerView<'a>,
     cities: Vec<Output<'a>>,
+    pub(super) prices: &'a [crate::npc::production::CityBids],
     pub(super) combat: i32,
     discount: i32,
     memory: &'a [Sighting],
@@ -66,6 +67,7 @@ impl<'a> Effects<'a> {
             memory,
             contracts,
             cities,
+            prices: &[],
             combat: ONE,
             discount: view.game_speed().inverse_q8(2 * ONE),
         }

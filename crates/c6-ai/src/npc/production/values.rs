@@ -15,8 +15,9 @@ use crate::npc::development::Research;
 // Off-turn prices survive save/resume and changes to labor and the live roster.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(in crate::npc) struct CityBids {
-    city: CityId,
-    generation: u32,
+    pub(in crate::npc) city: CityId,
+    pub(in crate::npc) generation: u32,
+    pub(in crate::npc) best_purchase: Option<PlotId>,
     pub(super) curve: Vec<value::Boundary>,
     buildings: BuildingBids,
     items: Vec<(ProductionItem, i32)>,
@@ -108,6 +109,11 @@ impl<'a> Evaluation<'a> {
         });
         CityBids {
             city: self.c.id,
+            best_purchase: crate::npc::tactics::workers::best_purchase(
+                self.v,
+                &self.military,
+                self.c.id,
+            ),
             generation: self.c.ownership_generation,
             curve: value::Housing::forecast(self.v, self.forecast).boundaries(),
             buildings,
@@ -255,9 +261,9 @@ impl<'a> Evaluation<'a> {
                         d.domain == c6_rules::Domain::Land && d.is_combat()
                     })
                     .filter_map(|(id, _)| self.v.current_unit_cost(id))
+                    .map(|cost| (0.33_f32 * cost as f32) as i32 * 256)
                     .max()
                     .unwrap_or(0)
-                    * 84
             } else {
                 0
             };
@@ -746,6 +752,15 @@ impl<'a> Evaluation<'a> {
         }
         points += 50 * 256 * (1 + v.player().era as i32) * emergencies;
         let mut pv = value::fixed(points, self.discount, turn);
+        if k == ProjectKind::EarthSatellite {
+            // ExploreMapEffect rounds the two discounted amounts separately.
+            for ticks in [
+                (v.plot_count() - v.player().discovered.iter_ones().count()) as i32 * 256,
+                (v.plot_count() - v.player().visible.iter_ones().count()) as i32 * 128,
+            ] {
+                pv += c6_core::Q8::floor_whole(value::fixed(ticks, self.discount, turn));
+            }
+        }
         if def.citizen_pressure_q8 != 0 && v.current_loyalty_rate_q8(self.c.id)? < 0 {
             let rate = i32::from(def.citizen_pressure_q8) * i32::from(self.c.population);
             pv += value::income(rate, self.discount, turn) - value::income(rate, self.discount, 0);

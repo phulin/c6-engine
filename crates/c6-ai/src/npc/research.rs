@@ -145,6 +145,7 @@ impl MinorSeat {
                 let mut effects =
                     effects::Effects::new(v, &self.observations, &self.development, &outputs);
                 effects.combat = scores.combat;
+                effects.prices = &self.prices;
                 self.values
                     .research
                     .refresh(&effects, &mut self.previews, |c| rows[c.index()].solo);

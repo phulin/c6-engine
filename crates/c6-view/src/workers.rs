@@ -328,7 +328,7 @@ impl PlayerView<'_> {
     }
 
     pub fn improvement_base_yields(&self, p: PlotId, k: ImprovementKind) -> Option<Yields> {
-        if !self.visible_site(p) {
+        if !self.visible_site(p) && !self.district_expansion_site(p) {
             return None;
         }
         if !self.rules().content.improvement_enabled(k) {
