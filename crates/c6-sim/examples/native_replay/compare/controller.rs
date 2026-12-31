@@ -114,6 +114,7 @@ impl Recorded {
             .into());
         }
         let scope = number(&begin, "scope")?;
+        let mut cards = Vec::new();
         loop {
             let row = self.input()?;
             if row["scope"] != scope {
@@ -122,6 +123,28 @@ impl Recorded {
                     row["event_index"], row["name"]
                 )
                 .into());
+            }
+            // PurchaseAndSlotPolicies sends one message per changed slot.
+            // Keep consecutive assignments in this review in request order
+            // and consume the policy change once for the whole edit.
+            if matches!(
+                signal,
+                Signal::CivicCompleted(_) | Signal::GovernmentSlotsChanged
+            ) && row["name"] == "slot_policy"
+                && seat(number(&row, "owner")?) == actor
+            {
+                cards.push(placement(actions.state(), actor, &row)?);
+                continue;
+            }
+            if !cards.is_empty() {
+                actions
+                    .issue(Command::Progression(
+                        c6_sim::ProgressionOrder::EditPolicySlots {
+                            clear: vec![],
+                            add: std::mem::take(&mut cards),
+                        },
+                    ))
+                    .map_err(|e| format!("policy review {scope}: {e:?}"))?;
             }
             if row["kind"] == "draw" && row["source"] == "controller" {
                 let cursor = actions.state().rng().gameplay;
