@@ -213,9 +213,9 @@ pub(super) struct Flood {
     open: Vec<(u32, PlotId)>,
     closed: BitSet,
     /// Rejected plots that a destination on either axis would allow.
-    hazards: Vec<PlotId>,
+    hazards: Vec<(PlotId, u32)>,
     /// Districts left without refueling, except on the way to their city.
-    stations: Vec<CityId>,
+    stations: Vec<(CityId, u32)>,
 }
 
 impl Flood {
@@ -249,11 +249,21 @@ impl Flood {
     fn depends_on(&self, map: &Map<'_>, destination: CityId, goal: PlotId) -> bool {
         let g = map.state.board().geometry();
         let to = g.coord(goal);
-        self.stations.contains(&destination)
-            || self.hazards.iter().any(|&p| {
-                let at = g.coord(p);
-                at.x == to.x || at.y == to.y
-            })
+        // Only expansions cheaper than the goal could change its path.
+        // In particular, leaving the destination center never matters.
+        // An unreachable goal retains MAX and checks the entire flood.
+        let limit = self.labels[goal.index()].cost;
+        self.stations
+            .iter()
+            .any(|&(id, cost)| id == destination && cost < limit)
+            || self
+                .hazards
+                .iter()
+                .take_while(|&&(_, cost)| cost < limit)
+                .any(|&(p, _)| {
+                    let at = g.coord(p);
+                    at.x == to.x || at.y == to.y
+                })
     }
 
     /// Expand until the goal is final. With a destination its own rules
@@ -303,7 +313,7 @@ impl Flood {
             let Some(dst) = map.tile(n) else { continue };
             if dst.hazardous {
                 if destination.is_none() {
-                    self.hazards.push(n);
+                    self.hazards.push((n, prev.cost));
                     continue;
                 }
                 let (to, target) = (g.coord(n), g.coord(goal));
@@ -330,8 +340,8 @@ impl Flood {
                 if destination == Some(id) {
                     3
                 } else {
-                    if destination.is_none() && !self.stations.contains(&id) {
-                        self.stations.push(id);
+                    if destination.is_none() && !self.stations.iter().any(|&(city, _)| city == id) {
+                        self.stations.push((id, prev.cost));
                     }
                     0
                 }

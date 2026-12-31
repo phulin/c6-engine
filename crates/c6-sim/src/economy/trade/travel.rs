@@ -171,10 +171,12 @@ pub(crate) fn refresh_itineraries(world: &mut WorldMut<'_>, actor: PlayerId) {
             origins.push(city);
         }
     }
+    if origins.is_empty() {
+        return;
+    }
+    let mut search = Search::new(rules, s, actor);
+    let mut replacements = Vec::new();
     for origin in origins {
-        let s = world.state();
-        let mut search = Search::new(rules, s, actor);
-        let mut replacements = Vec::new();
         for (_, p) in s.players().iter().filter(|(_, p)| p.alive) {
             for dest in p.cities_in_slot_order() {
                 if origin == dest
@@ -189,13 +191,13 @@ pub(crate) fn refresh_itineraries(world: &mut WorldMut<'_>, actor: PlayerId) {
                         .fresh(origin, dest, c.plot)
                         .ok()
                         .map(|route| route.plots());
-                    replacements.push((dest, path));
+                    replacements.push((origin, dest, path));
                 }
             }
         }
-        for (destination, path) in replacements {
-            world.refresh_trade_edge(origin, destination, path);
-        }
+    }
+    for (origin, destination, path) in replacements {
+        world.refresh_trade_edge(origin, destination, path);
     }
 }
 
