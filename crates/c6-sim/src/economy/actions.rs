@@ -84,6 +84,25 @@ pub fn prepare_upgrade(
     Ok(plan)
 }
 
+/// CanUpgrade with exclusionTest only looks up the replacement. The
+/// economic preview still needs the current formation and levy price.
+pub fn upgrade_preview(state: &GameState, unit: &Unit) -> Option<(UnitKind, i64, i32)> {
+    let player = state.players().get(unit.owner)?;
+    if player.kind == crate::state::PlayerKind::Barbarian {
+        return None;
+    }
+    let next = super::successors::available_upgrade(state.rules(), player, unit.kind)?;
+    let (price, rate) = upgrade_cost(
+        state,
+        unit.owner,
+        unit.kind,
+        next,
+        unit.formation.resource_multiplier(),
+        state.diplomacy().is_levied(unit.id),
+    );
+    Some((next, price, rate))
+}
+
 /// Upgrade manager before the command adds its remaining movement test.
 pub fn upgrade_terms(
     state: &GameState,
@@ -111,17 +130,9 @@ pub fn upgrade_terms(
     if player.kind == crate::state::PlayerKind::Barbarian {
         return Err("barbarians cannot upgrade units");
     }
-    let next_kind = super::successors::available_upgrade(rules, player, unit.kind)
-        .ok_or("upgrade unavailable")?;
+    let (next_kind, gold_cost, levy_rate) =
+        upgrade_preview(state, unit).ok_or("upgrade unavailable")?;
     let new_def = rules.unit(next_kind);
-    let (gold_cost, levy_rate) = upgrade_cost(
-        state,
-        actor,
-        unit.kind,
-        next_kind,
-        unit.formation.resource_multiplier(),
-        state.diplomacy().is_levied(unit_id),
-    );
     if player.gold < gold_cost {
         return Err("insufficient gold to upgrade");
     }

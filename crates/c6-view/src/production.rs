@@ -234,6 +234,14 @@ impl<'a> PlayerView<'a> {
         economy::available_upgrade(self.rules(), self.player(), u.kind)
     }
 
+    pub fn upgrade_price(&self, unit: UnitId) -> Option<i64> {
+        Some(economy::actions::upgrade_preview(self.sim.state(), self.own_unit(unit)?)?.1)
+    }
+
+    pub fn influence_per_turn(&self) -> i32 {
+        c6_sim::diplomacy::influence_per_turn(self.sim.state(), self.actor).unwrap_or_default()
+    }
+
     /// The economic controller evaluates affordability before the command
     /// manager rejects a spent unit. Only return terms for the acting seat.
     pub fn upgrade_terms(&self, unit: UnitId) -> Option<i64> {

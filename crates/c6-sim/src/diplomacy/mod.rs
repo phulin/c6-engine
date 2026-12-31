@@ -146,23 +146,31 @@ pub fn settle_influence(world: &mut WorldMut<'_>, actor: PlayerId) {
 }
 
 pub(crate) fn influence_income(world: &mut WorldMut<'_>, actor: PlayerId) {
-    let rules = world.rules();
     levy::provider_turn(world, actor);
-    let state = world.state();
-    let Some(p) = state
+    if world
+        .state()
         .players()
         .get(actor)
-        .filter(|p| p.kind == PlayerKind::Major)
-    else {
-        return;
-    };
-    let gov = rules.governments.get(p.government.index());
-    let bonus = crate::modifiers::Evaluation::for_player(state, actor).sum_i32(
+        .is_some_and(|p| p.kind == PlayerKind::Major)
+        && let Some(rate) = influence_per_turn(world.state(), actor)
+    {
+        world.change_influence_points(actor, rate);
+        check_envoys(world, actor);
+    }
+}
+
+/// Hundredths, including the current government and alliance modifiers.
+pub fn influence_per_turn(state: &crate::state::GameState, actor: PlayerId) -> Option<i32> {
+    let p = state.players().get(actor)?;
+    let ctx = crate::modifiers::Evaluation::for_player(state, actor);
+    if p.cities.is_empty() || ctx.has_flag(c6_rules::RuleFlag::DisableInfluence) {
+        return None;
+    }
+    let gov = state.rules().governments.get(p.government.index());
+    let bonus = ctx.sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::InfluencePerTurn,
     );
-    let ctx = crate::modifiers::Evaluation::for_player(state, actor);
-    let disabled = ctx.has_flag(c6_rules::RuleFlag::DisableInfluence);
     let ally_bonus = state
         .ally_at_level(actor, c6_rules::Alliance::Economic, 2)
         .map_or(0, |ally| {
@@ -176,9 +184,6 @@ pub(crate) fn influence_income(world: &mut WorldMut<'_>, actor: PlayerId) {
                 })
                 .count() as i32
         });
-    if disabled || p.cities.is_empty() {
-        return;
-    }
     let points = gov.map_or(0, |g| g.influence as i32) + bonus + ally_bonus;
     // Monarchy also multiplies policy, building and alliance influence.
     // Keep the half point in the same hundredths account as the threshold.
@@ -186,8 +191,7 @@ pub(crate) fn influence_income(world: &mut WorldMut<'_>, actor: PlayerId) {
         c6_rules::TargetKind::Player,
         c6_rules::Channel::InfluencePercent,
     );
-    world.change_influence_points(actor, points * (100 + percent));
-    check_envoys(world, actor);
+    Some(points * (100 + percent))
 }
 
 pub(crate) fn check_envoys(world: &mut WorldMut<'_>, actor: PlayerId) {

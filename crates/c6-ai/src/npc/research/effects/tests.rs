@@ -44,6 +44,41 @@ fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitI
 }
 
 #[test]
+fn upgrade_savings_include_units_outside_borders_without_gold() {
+    let r = stock_rules();
+    let mut s = GameState::new(
+        Board::new(24, 8, false, Terrain::Grassland),
+        Default::default(),
+    );
+    let mut context = c6_sim::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    let me = w.add_player(
+        "Minor".into(),
+        PlayerKind::CityState,
+        GovernmentKind::Chiefdom,
+    );
+    lifecycle::apply_found_city(&mut w, me, UnitId::NONE, plot(6), "Home".into());
+    w.set_gold(me, 0);
+    w.grant_tech(me, c6_core::TechKind::IronWorking);
+    let unit = spawn(&mut w, me, UnitKind::Warrior, 14);
+    let sim = c6_sim::Simulator::from_snapshot(s);
+    let v = PlayerView::from_simulator(&sim, me).unwrap();
+    assert!(v.upgrade_terms(unit).is_none());
+    let price = v.upgrade_price(unit).unwrap() as i32;
+    let contracts = Contracts::default();
+    let preview = Effects::new(&v, &[], &contracts, &v.income_and_production().1);
+    let mods = &r
+        .policies
+        .iter()
+        .find(|p| p.key == "professional_army")
+        .unwrap()
+        .modifiers;
+    let savings = whole(value::gold(&v, q8(price) / 2) * 3 / 4);
+    assert!(savings > 0);
+    assert_eq!(preview.policy(mods, 20), savings);
+}
+
+#[test]
 fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately() {
     let r = stock_rules();
     let mut s = GameState::new(

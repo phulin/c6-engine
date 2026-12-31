@@ -31,23 +31,15 @@ impl Effects<'_> {
                 .filter_map(|o| v.own_ranged_strength(o.city.id))
                 .map(|s| s.max(0) * n / 100 * ONE)
                 .sum(),
-            (InfluencePercent, AddPercent(n)) => whole(
-                self.stream(
-                    r.governments
-                        .get(v.player().government.index())
-                        .map_or(0, |g| i32::from(g.influence))
-                        * 128
-                        * n
-                        / 100,
-                    h,
-                ),
-            ),
+            (InfluencePercent, AddPercent(n)) => {
+                whole(self.stream((q8(v.influence_per_turn()) * n / 100) / 2, h))
+            }
             (_, SetFlag(c6_rules::RuleFlag::CityStateOpenBorders)) => {
                 v.npc_open_borders_value() * ONE
             }
             (UpgradeGoldDiscount, AddPercent(n)) => v
                 .units_in_slot_order()
-                .filter_map(|(id, _)| v.upgrade_terms(id))
+                .filter_map(|(id, _)| v.upgrade_price(id))
                 .map(|price| whole(value::gold(v, q8(price as i32) * n / 100) * 3 / 4))
                 .sum(),
             (ExperiencePercent, AddPercent(n)) => v
