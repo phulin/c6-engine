@@ -10,7 +10,7 @@ pub(super) fn guard_plot(state: &GameState, city: CityId, mission: Mission) -> O
         Mission::GuardDistrict(id) => state
             .districts()
             .get(id)
-            .filter(|d| d.city == city && d.completed)
+            .filter(|d| d.city == city)
             .map(|d| d.plot),
         _ => None,
     }
@@ -60,20 +60,9 @@ pub(super) fn mission_allowed(
         let Some(plot) = guard_plot(state, city.id, mission) else {
             return false;
         };
-        let contaminated = match mission {
-            Mission::GuardDistrict(id) => {
-                let kind = state.districts().get(id).unwrap().kind;
-                city.districts
-                    .iter()
-                    .filter_map(|&id| state.districts().get(id))
-                    .any(|d| d.kind == kind && state.fallout(d.plot) > 0)
-            }
-            _ => state.fallout(plot) > 0,
-        };
         return player.kind != PlayerKind::CityState
             && state.board().wonder_site(plot).is_none()
-            && !contaminated
-            && !underway.any(|m| guard_plot(state, city.id, m) == Some(plot));
+            && !state.board().is_impassable(plot);
     }
     // XP1 handlers check the same operation at the target plot. Different
     // operations can share a city center. Breach Dam has no such exclusion.

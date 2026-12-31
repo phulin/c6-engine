@@ -68,7 +68,8 @@ fn promotion_and_cancel_preserve_the_local_post_and_spend_only_one_spys_moves() 
         run(&mut sim, actor, promote);
         check(&sim, actor, travel, false);
         run(&mut sim, actor, center);
-        check(&sim, actor, guard, false);
+        assert!(!view(&sim, actor).can_order_spy(guard));
+        assert!(sim.validate(actor, &Command::Espionage(guard)).is_ok());
         run(&mut sim, actor, CANCEL);
         check(&sim, actor, travel, false);
         run(&mut sim, actor, guard);
@@ -205,7 +206,12 @@ fn unavailable_orders_do_not_disclose_hidden_cities_or_foreign_agents() {
         let release = |spy| Order::Release { owner: host, spy };
         assert_eq!(error(release(0)), error(release(u16::MAX)));
         let travel = |city| Order::Dispatch { spy: 0, city };
-        assert_eq!(error(travel(city)), error(travel(CityId::NONE)));
+        assert!(!view(&sim, actor).can_order_spy(travel(city)));
+        assert!(
+            sim.validate(actor, &Command::Espionage(travel(city)))
+                .is_ok()
+        );
+        check(&sim, actor, travel(CityId::NONE), false);
     }
 }
 

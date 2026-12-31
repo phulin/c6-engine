@@ -11,8 +11,8 @@ pub(crate) use placement::{mission_site, post_plot};
 mod briefing;
 mod resolution;
 pub use briefing::{
-    MissionBriefing, MissionChances, MissionDetail, TravelTime, district_assignment, guarding_spy,
-    mission_briefing, pursuing_spy, travel_time,
+    MissionBriefing, MissionChances, MissionDetail, TravelTime, destination_visible,
+    district_assignment, guarding_spy, mission_briefing, pursuing_spy, travel_time,
 };
 mod sabotage;
 pub(crate) use sabotage::best_boost;
@@ -177,11 +177,8 @@ pub fn validate(state: &GameState, actor: PlayerId, order: Order) -> Result<(), 
         }
         Order::Dispatch { city, .. } => {
             let target = state.cities().get(city).ok_or("unavailable destination")?;
-            // The XP2 destination chooser tests IsRevealed on the live
-            // city's coordinates. It does not require a remembered banner.
             if target.owner != actor
-                && (!player.discovered.contains(target.plot.index())
-                    || !state.diplomacy().has_met(actor, target.owner)
+                && (state.board().is_impassable(target.plot)
                     || state.same_team(actor, target.owner)
                     || state.diplomacy().get(actor, target.owner).alliance
                     || !state.players().get(target.owner).is_some_and(|p| {

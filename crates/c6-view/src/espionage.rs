@@ -12,5 +12,6 @@ impl PlayerView<'_> {
         self.sim
             .validate(self.actor, &Command::Espionage(order))
             .is_ok()
+            && c6_sim::espionage::destination_visible(self.sim.state(), self.actor, order)
     }
 }

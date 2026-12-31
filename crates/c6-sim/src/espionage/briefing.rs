@@ -9,13 +9,76 @@ pub struct TravelTime {
     pub establish: u32,
 }
 
+/// Filtering for the destination picker is stricter than validating a supplied plot.
+pub fn destination_visible(state: &GameState, actor: PlayerId, order: Order) -> bool {
+    let Some(player) = state.players().get(actor) else {
+        return false;
+    };
+    match order {
+        Order::Dispatch { city, .. } => state.cities().get(city).is_some_and(|target| {
+            target.owner == actor
+                || (player.discovered.contains(target.plot.index())
+                    && state.diplomacy().has_met(actor, target.owner))
+        }),
+        Order::Operate {
+            spy,
+            mission: mission @ (Mission::GuardDistrict(_) | Mission::Counterspy),
+        } => {
+            let Some(station) = player
+                .espionage
+                .spies
+                .get(usize::from(spy))
+                .copied()
+                .flatten()
+                .and_then(|agent| agent.station)
+            else {
+                return false;
+            };
+            let Some(plot) = placement::guard_plot(state, station.city, mission) else {
+                return false;
+            };
+            let Some(post) = state
+                .board()
+                .district(plot)
+                .and_then(|id| state.districts().get(id))
+            else {
+                return false;
+            };
+            post.completed
+                && state.cities().get(station.city).is_some_and(|city| {
+                    !city
+                        .districts
+                        .iter()
+                        .filter_map(|&id| state.districts().get(id))
+                        .any(|d| d.kind == post.kind && state.fallout(d.plot) > 0)
+                })
+                && !player
+                    .espionage
+                    .spies
+                    .iter()
+                    .flatten()
+                    .filter_map(|agent| agent.station)
+                    .filter(|s| s.city == station.city)
+                    .filter_map(|s| s.assignment)
+                    .any(|job| {
+                        placement::guard_plot(state, station.city, job.mission) == Some(plot)
+                    })
+        }
+        _ => true,
+    }
+}
+
 pub fn travel_time(
     state: &GameState,
     actor: PlayerId,
     spy: u16,
     city: CityId,
 ) -> Option<TravelTime> {
-    validate(state, actor, Order::Dispatch { spy, city }).ok()?;
+    let order = Order::Dispatch { spy, city };
+    validate(state, actor, order).ok()?;
+    if !destination_visible(state, actor, order) {
+        return None;
+    }
     let agent = state.players().get(actor)?.espionage.spies[usize::from(spy)]?;
     Some(journey(state, actor, agent, state.cities().get(city)?))
 }
@@ -155,7 +218,11 @@ pub fn mission_briefing(
     spy: u16,
     mission: Mission,
 ) -> Option<MissionBriefing> {
-    validate(state, actor, Order::Operate { spy, mission }).ok()?;
+    let order = Order::Operate { spy, mission };
+    validate(state, actor, order).ok()?;
+    if !destination_visible(state, actor, order) {
+        return None;
+    }
     let agent = state.players().get(actor)?.espionage.spies[usize::from(spy)]?;
     let city = state.cities().get(agent.station?.city)?;
     // BuildOperationConfirmationText uses the current location (the
