@@ -166,6 +166,7 @@ fn assault_recruitment_precedes_a_report_and_the_messenger_exits_formation_first
         let (id, scout) = camp(w, 10, 11);
         w.set_tribe_report(id, Some(target(city)));
         let worker = spawn(w, C, UnitKind::Builder, 11);
+        w.record_barbarian_capture(worker, scout);
         w.link_escort(scout, worker);
         let (assault, _) = camp(w, 16, 17);
         w.set_tribe_boldness(assault, 25);

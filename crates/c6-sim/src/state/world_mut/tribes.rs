@@ -20,11 +20,10 @@ impl WorldMut<'_> {
             return;
         }
         let origin = u.plot;
-        // The capture trigger assigns both actors, even if the captor
-        // already had a controller. Tribe affiliation and the army roster
-        // are distinct. Losing the last member closes the old operation.
+        // The escort takes the guard from its army. A scout's separate
+        // reporting tree still owns the sighting and can finish delivery.
         if let Some(tribe) = self.state.units.get(captor).and_then(|g| g.tribe) {
-            self.leave_tribe(tribe, captor);
+            self.remove_tribe_expedition_member(tribe, captor, self.state.turn);
         }
         self.forget_capture(captor);
         self.state.placements.barbarian_sequence += 1;
