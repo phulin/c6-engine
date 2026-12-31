@@ -15,12 +15,12 @@ fn exploration_region_history_follows_city_radius_chokes_and_ownership_even_afte
         w.set_linked_regions(labels, vec![true; 4], vec![[1, 2], [2, 3], [3, 4]]);
         let city = found(w, A, 5);
         let check = |s: &GameState, actor| {
-            let (primary, secondary) = s.exploration_regions(actor);
-            assert_eq!(primary, &[1, 2]);
-            assert_eq!(secondary, &[1, 3]);
+            let [primary, secondary, _] = s.exploration_regions(actor);
+            assert!(primary.iter_ones().eq([1, 2]));
+            assert!(secondary.iter_ones().eq([1, 3]));
         };
         check(w.state(), A);
-        assert!(w.state().exploration_regions(B).0.is_empty());
+        assert_eq!(w.state().exploration_regions(B)[0].count_ones(), 0);
         w.transfer_city(city, B);
         check(w.state(), A);
         check(w.state(), B);
@@ -34,7 +34,11 @@ fn exploration_region_history_follows_city_radius_chokes_and_ownership_even_afte
         saved.state().exploration_regions(B),
         sim.state().exploration_regions(B)
     );
-    assert_eq!(saved.state().exploration_regions(A).0, &[1, 2]);
+    assert!(
+        saved.state().exploration_regions(A)[0]
+            .iter_ones()
+            .eq([1, 2])
+    );
 }
 
 #[test]
@@ -219,13 +223,17 @@ fn known_exploration_regions_refresh_on_activation_and_remain_fixed_midturn() {
         spawn(w, A, UnitKind::Warrior, 5)
     });
     next(&mut sim);
-    assert_eq!(sim.state().known_exploration_regions(A), &[1]);
+    assert!(sim.state().exploration_regions(A)[2].iter_ones().eq([1]));
     issue(&mut sim, MoveUnit { unit, to: plot(6) });
     assert!(view(&sim).is_discovered(plot(8)));
     let mut saved = restore(&sim);
-    assert_eq!(saved.state().known_exploration_regions(A), &[1]);
+    assert!(saved.state().exploration_regions(A)[2].iter_ones().eq([1]));
     next(&mut saved);
-    assert_eq!(saved.state().known_exploration_regions(A), &[1, 2]);
+    assert!(
+        saved.state().exploration_regions(A)[2]
+            .iter_ones()
+            .eq([1, 2])
+    );
 }
 
 #[test]

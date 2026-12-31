@@ -8,7 +8,7 @@ use crate::state::{
     world_mut::WorldMut,
 };
 use c6_core::{
-    BitMask64, CityId, DistrictId, EntityStore, PlayerId, PlotId, ReligionId, RngStreams,
+    BitMask64, BitSet, CityId, DistrictId, EntityStore, PlayerId, PlotId, ReligionId, RngStreams,
     TradeRouteId, UnitId, WonderKind,
 };
 use c6_rules::Era;
@@ -28,12 +28,12 @@ pub struct Waypoint {
 /// record since a city radius can include unknown land.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::state) struct ExplorationRegions {
-    pub primary: Vec<u16>,
-    pub secondary: Vec<u16>,
-    pub known: Vec<u16>,
+    pub primary: BitSet,
+    pub secondary: BitSet,
+    pub known: BitSet,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 406;
+pub const SNAPSHOT_VERSION: u32 = 407;
 
 /// The first government enacted at a tier, even after changing within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -512,13 +512,10 @@ impl GameState {
         BitMask64(((1 << 24) - 1) & !self.created_relics.0)
     }
 
-    pub fn exploration_regions(&self, owner: PlayerId) -> (&[u16], &[u16]) {
+    /// Search in order of city history, linked regions, then regions known at activation.
+    pub fn exploration_regions(&self, owner: PlayerId) -> [&BitSet; 3] {
         let regions = &self.exploration[owner.index()];
-        (&regions.primary, &regions.secondary)
-    }
-
-    pub fn known_exploration_regions(&self, owner: PlayerId) -> &[u16] {
-        &self.exploration[owner.index()].known
+        [&regions.primary, &regions.secondary, &regions.known]
     }
 
     pub fn government_moments(&self, player: PlayerId) -> impl Iterator<Item = &GovernmentMoment> {

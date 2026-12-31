@@ -53,7 +53,7 @@ impl WorldMut<'_> {
         self.state.board.camp_eligible = camp_eligible;
     }
 
-    /// Targets collects known regions once at activation. A later discovery
+    /// Collect known regions once at activation. A later discovery
     /// cannot redirect another unit's tertiary search in that activation.
     pub fn collect_exploration_regions(&mut self, owner: PlayerId) {
         let board = &self.state.board;
@@ -64,17 +64,14 @@ impl WorldMut<'_> {
         let Some(player) = self.state.players.get(owner) else {
             return;
         };
-        let mut seen = c6_core::BitSet::new(board.camp_eligible.len() + 1);
-        let mut known = Vec::new();
+        let known = &mut self.state.exploration[owner.index()].known;
+        known.grow(board.camp_eligible.len() + 1);
+        known.clear();
         for i in player.discovered.iter_ones() {
             let id = labels[i];
-            if id != 0 && seen.insert(usize::from(id)) {
-                known.push(id);
+            if id != 0 {
+                known.insert(usize::from(id));
             }
-        }
-        let regions = &mut self.state.exploration[owner.index()];
-        if known != regions.known {
-            regions.known = known;
         }
     }
 
@@ -92,13 +89,14 @@ impl WorldMut<'_> {
             return;
         }
         let history = &mut self.state.exploration[owner.index()];
+        history.primary.grow(board.camp_eligible.len() + 1);
+        history.secondary.grow(board.camp_eligible.len() + 1);
         let origin = board.camp_regions[center.index()];
         let mut add = |region| {
-            if history.primary.contains(&region) {
+            if !history.primary.insert(usize::from(region)) {
                 return;
             }
-            history.primary.push(region);
-            history.secondary.retain(|&r| r != region);
+            history.secondary.remove(usize::from(region));
             for &[a, b] in &board.choke_links {
                 let next = if region == a {
                     b
@@ -109,9 +107,7 @@ impl WorldMut<'_> {
                 };
                 // A later primary may add an older primary back as a
                 // secondary. Only duplicates in the latter are suppressed.
-                if !history.secondary.contains(&next) {
-                    history.secondary.push(next);
-                }
+                history.secondary.insert(usize::from(next));
             }
         };
         add(origin);

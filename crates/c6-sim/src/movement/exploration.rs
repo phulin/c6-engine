@@ -166,15 +166,9 @@ pub(super) fn regional_goal(
     let labels = b.camp_regions();
     let region = |p: PlotId| labels.get(p.index()).copied().unwrap_or(0);
     let here = region(u.plot);
-    let (primary, secondary) = s.exploration_regions(u.owner);
-    for pass in 0..4 {
-        let group = match pass {
-            0 => std::slice::from_ref(&here),
-            1 => primary,
-            2 => secondary,
-            _ => s.known_exploration_regions(u.owner),
-        };
-        if group.is_empty() {
+    let groups = s.exploration_regions(u.owner).into_iter().map(Some);
+    for group in std::iter::once(None).chain(groups) {
+        if group.is_some_and(|regions| regions.count_ones() == 0) {
             continue;
         }
         let mut closest = None;
@@ -184,21 +178,19 @@ pub(super) fn regional_goal(
                 continue;
             }
             let p = PlotId::from_index(i);
-            if pass == 0 && here == 0 {
-                if !current_area
+            let in_region = match group {
+                Some(regions) => regions.contains(usize::from(region(p))),
+                None if here == 0 => current_area
                     .get_or_insert_with(|| area(b, u.plot))
-                    .contains(i)
-                {
-                    continue;
-                }
-            } else if !group.contains(&region(p)) {
+                    .contains(i),
+                None => region(p) == here,
+            };
+            if !in_region {
                 continue;
             }
             let dist = b.geometry().distance(u.plot, p);
             if dist >= distance
-                || world
-                    .state
-                    .units_at(p)
+                || s.units_at(p)
                     .filter_map(|id| s.units().get(id))
                     .any(|other| {
                         player.kind == crate::state::PlayerKind::Barbarian

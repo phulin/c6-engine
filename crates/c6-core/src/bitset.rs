@@ -216,6 +216,14 @@ impl BitSet {
         self.len
     }
 
+    /// Extend the range without changing membership.
+    pub fn grow(&mut self, len: usize) {
+        if len > self.len {
+            self.words.resize(len.div_ceil(64), 0);
+            self.len = len;
+        }
+    }
+
     /// False for sets over different ranges.
     pub fn is_subset(&self, of: &Self) -> bool {
         self.len == of.len && self.words.iter().zip(&of.words).all(|(a, b)| a & !b == 0)
