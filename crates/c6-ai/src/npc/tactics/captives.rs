@@ -93,7 +93,13 @@ impl MinorSeat {
                 if !linked && v.can_escort(guard, charge) {
                     return Some(Command::Movement(MovementOrder::Escort { guard, charge }));
                 }
-                if linked && v.distance(c.plot, camp) <= 1 {
+                // Escort Worker To Camp validates new recruits. Its first
+                // Operation Move succeeds on a planned stop in the ring
+                // only if the formation will have movement left.
+                if linked
+                    && (v.distance(c.plot, camp) <= 1
+                        || q.planner_can_reach(guard, camp, 1, 1, true))
+                {
                     task.detached = true;
                     self.activation.done.retain(|&id| id != charge);
                     self.activation.replan();

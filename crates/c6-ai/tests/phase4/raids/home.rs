@@ -253,6 +253,41 @@ fn capture_guard_survives_relocation_without_rebinding_to_a_colocated_warrior() 
 }
 
 #[test]
+fn escort_detaches_on_planned_arrival_only_with_movement_left() {
+    let (sim, guard, charge) = capture();
+    for start in [9, 10] {
+        let mut s = sim.snapshot();
+        let mut context = c6_sim::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
+        for unit in [guard, charge] {
+            w.move_unit(unit, plot(start));
+            w.set_unit_movement(unit, MovementPoints::from_whole(2));
+            w.set_unit_has_moved(unit, false);
+            w.set_unit_acted(unit, false);
+        }
+        w.link_escort(guard, charge);
+        let sim = resume(s);
+        let mut ai = NpcDriver::new();
+        let step = choose(&sim, &mut ai);
+        if start == 9 {
+            assert_eq!(
+                step,
+                Command::Movement(MovementOrder::MoveVia {
+                    unit: guard,
+                    via: vec![plot(10)],
+                    destination: plot(11)
+                })
+            );
+        } else {
+            assert_eq!(
+                step,
+                Command::Movement(MovementOrder::BreakEscort { unit: charge })
+            );
+        }
+    }
+}
+
+#[test]
 fn capture_pair_marches_then_breaks_formation_at_camp_ring_after_restore() {
     let (sim, guard, charge) = capture();
     let mut ai = NpcDriver::new();
