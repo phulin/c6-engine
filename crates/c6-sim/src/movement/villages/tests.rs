@@ -28,17 +28,7 @@ fn setup_speed(kind: UnitKind, cities: &[u32], speed: c6_rules::GameSpeed) -> (G
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for role in [PlayerKind::Major, PlayerKind::CityState, PlayerKind::Major] {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            role,
-            240,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            c6_core::GovernmentKind::Chiefdom,
-        ));
+        w.add_player(String::new(), role, c6_core::GovernmentKind::Chiefdom);
     }
     for &i in cities {
         let plot = PlotId::new(i);

@@ -1,5 +1,5 @@
 use super::*;
-use crate::state::{Board, Player, PlayerKind};
+use crate::state::{Board, PlayerKind};
 use crate::{economy::plot_yields, lifecycle::apply_found_city};
 use c6_core::NaturalWonderKind;
 use c6_core::UnitKind;
@@ -16,17 +16,11 @@ fn america(width: u16, height: u16, wrap: bool) -> (GameState, PlayerId) {
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
-    let player = w.add_player(Player::new(
-        PlayerId::NONE,
+    let player = w.add_player(
         "America".into(),
         PlayerKind::Major,
-        usize::from(width) * usize::from(height),
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
-    ));
+    );
     w.set_leader(player, Some(Leader::BullMoose));
     (game, player)
 }

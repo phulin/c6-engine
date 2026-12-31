@@ -281,7 +281,7 @@ pub(super) mod tests {
     use super::*;
     use c6_core::{PlayerId, UnitId};
     use c6_rules::{Terrain, stock_rules};
-    use c6_sim::state::{Board, GameState, Player};
+    use c6_sim::state::{Board, GameState};
     use c6_sim::{lifecycle, visibility};
 
     fn fixture(test: impl FnOnce(&Evaluation<'_>)) {
@@ -301,17 +301,11 @@ pub(super) mod tests {
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let actor = w.add_player(Player::new(
-            PlayerId::NONE,
+        let actor = w.add_player(
             "Minor".into(),
             PlayerKind::CityState,
-            100,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
-        ));
+        );
         let center = PlotId::new(55);
         let city = lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, "Minor".into());
         let [a, b, c, d, e, f] = w.state().board().geometry().neighbors_raw(center);

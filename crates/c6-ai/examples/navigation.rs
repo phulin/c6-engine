@@ -2,7 +2,7 @@
 use c6_core::UnitKind;
 use c6_core::{MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
 use c6_rules::{Feature, Terrain, stock_rules};
-use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
+use c6_sim::state::{Board, GameState, PlayerKind, StandingOrder, Unit};
 use c6_sim::{SimRuntime, movement};
 use std::{hint::black_box, time::Instant};
 
@@ -31,17 +31,11 @@ fn main() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for i in 0..2 {
-        w.add_player(Player::new(
-            PlayerId::NONE,
+        w.add_player(
             i.to_string(),
             PlayerKind::Major,
-            84 * 54,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
-        ));
+        );
     }
     let plot = |x, y| PlotId::new(y * 84 + x);
     for y in 0..54 {

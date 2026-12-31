@@ -3,7 +3,7 @@ use c6_core::GovernmentKind;
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{Terrain, stock_rules};
 use c6_sim::WorldMut;
-use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
+use c6_sim::state::{Board, GameState, PlayerKind, StandingOrder, Unit};
 use c6_sim::{lifecycle, visibility};
 fn plot(x: u32) -> PlotId {
     PlotId::new(3 * 24 + x)
@@ -60,19 +60,7 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
         PlayerKind::Major,
         PlayerKind::Barbarian,
     ]
-    .map(|kind| {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            format!("{kind:?}"),
-            kind,
-            192,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            GovernmentKind::Chiefdom,
-        ))
-    });
+    .map(|kind| w.add_player(format!("{kind:?}"), kind, GovernmentKind::Chiefdom));
     lifecycle::apply_found_city(&mut w, me, UnitId::NONE, plot(6), "Home".into());
     w.set_trade_capacity(me, 2);
     w.set_war(me, rival, true);
@@ -177,17 +165,11 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let me = w.add_player(Player::new(
-        PlayerId::NONE,
+    let me = w.add_player(
         "Minor".into(),
         PlayerKind::CityState,
-        192,
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
         GovernmentKind::Chiefdom,
-    ));
+    );
     let city = lifecycle::apply_found_city(&mut w, me, UnitId::NONE, plot(6), "Port".into());
     let worked = w.state().board().geometry().neighbors_raw(plot(6));
     w.set_city_population(city, 6);

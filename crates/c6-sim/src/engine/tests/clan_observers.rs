@@ -1,7 +1,7 @@
 //! Same scout and stacked Builder as the phase4 clan movement control.
 //! Check what a scout observes before forced relocation or removal.
 use super::*;
-use crate::state::{Board, Player};
+use crate::state::Board;
 use crate::{movement::placement, world::spawn_unit};
 use c6_core::UnitKind;
 use c6_core::{CityId, ImprovementKind, PlotId, TribeId};
@@ -35,20 +35,8 @@ fn frontier() -> Frontier {
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let [payer, trader, barb] =
-        [PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian].map(|kind| {
-            w.add_player(Player::new(
-                PlayerId::NONE,
-                String::new(),
-                kind,
-                240,
-                r.techs.len(),
-                r.civics.len(),
-                r.units.len(),
-                r.resources.len(),
-                c6_core::GovernmentKind::Chiefdom,
-            ))
-        });
+    let [payer, trader, barb] = [PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian]
+        .map(|kind| w.add_player(String::new(), kind, c6_core::GovernmentKind::Chiefdom));
     let at = PlotId::new(108);
     let farm = PlotId::new(105);
     let city = crate::lifecycle::apply_found_city(

@@ -1,6 +1,6 @@
-use c6_core::{PlayerId, PlotId};
+use c6_core::PlotId;
 use c6_rules::{Terrain, stock_rules};
-use c6_sim::state::{Board, GameState, Player, PlayerKind};
+use c6_sim::state::{Board, GameState, PlayerKind};
 use c6_sim::visibility;
 use c6_view::PlayerView;
 
@@ -17,17 +17,11 @@ fn camp_memory_is_separate_from_live_sight() {
     let mut context = c6_sim::SimRuntime::setup();
     let plot = PlotId::new(31);
     let mut w = s.world_mut(&mut context);
-    let major = w.add_player(Player::new(
-        PlayerId::NONE,
+    let major = w.add_player(
         String::new(),
         PlayerKind::Major,
-        64,
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
-    ));
+    );
     w.place_camp(plot, 1);
     let check = |s: &GameState, known, visible| {
         let sim = c6_sim::Simulator::from_snapshot(s.clone());

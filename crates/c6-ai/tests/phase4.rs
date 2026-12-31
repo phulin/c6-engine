@@ -93,21 +93,10 @@ fn scenario_with_content<T>(
         content,
         speed,
     );
-    let rules = state.rules();
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     for &kind in players {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            format!("{kind:?}"),
-            kind,
-            192,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
-            GovernmentKind::Chiefdom,
-        ));
+        w.add_player(format!("{kind:?}"), kind, GovernmentKind::Chiefdom);
     }
     let out = setup(&mut w);
     c6_sim::visibility::refresh_all(&mut w);

@@ -1,6 +1,6 @@
 use super::*;
 use crate::state::{
-    Board, Player, ProductionItem, Religion,
+    Board, ProductionItem, Religion,
     diplomacy::{Deal, Terms},
 };
 use crate::{economy, progression, world::spawn_unit};
@@ -26,21 +26,10 @@ fn setup_with_content(seed: u64, content: c6_rules::Content) -> GameState {
         Board::new(20, 12, false, Terrain::Grassland),
         content,
     );
-    let r = s.rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for kind in [PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState] {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            kind,
-            240,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            c6_core::GovernmentKind::Chiefdom,
-        ));
+        w.add_player(String::new(), kind, c6_core::GovernmentKind::Chiefdom);
     }
     for (id, plot) in [(A, HOME), (B, PlotId::new(43)), (M, CAPITAL)] {
         let settler = spawn_unit(&mut w, id, UnitKind::Settler, plot, None);

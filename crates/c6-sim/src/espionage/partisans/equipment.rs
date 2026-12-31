@@ -136,24 +136,18 @@ pub(crate) fn partisan_equipment(state: &GameState, p: &Player) -> PartisanEquip
 fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     use crate::state::{Board, PlayerKind};
     use crate::{economy, lifecycle, world};
-    use c6_core::{PlayerId, PlotId, UnitId};
+    use c6_core::{PlotId, UnitId};
     use c6_rules::{Terrain, stock_rules};
     let r = stock_rules();
     let board = Board::new(12, 10, true, Terrain::Grassland);
     let mut s = GameState::new(1, 1, 500, board, r.content);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let a = w.add_player(Player::new(
-        PlayerId::NONE,
+    let a = w.add_player(
         String::new(),
         PlayerKind::Major,
-        120,
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
-    ));
+    );
     lifecycle::apply_found_city(&mut w, a, UnitId::NONE, PlotId::new(50), String::new());
     let well = PlotId::new(51);
     w.set_resource(well, ResourceKind::Oil);

@@ -320,7 +320,7 @@ mod tests {
     use crate::npc::NpcDriver;
     use c6_core::{PlayerId, PlotId, UnitId};
     use c6_rules::{Terrain, stock_rules};
-    use c6_sim::state::{Board, GameState, Player, PlayerKind};
+    use c6_sim::state::{Board, GameState, PlayerKind};
     use c6_sim::{Command, Simulator, lifecycle};
 
     mod barbarian_opening;
@@ -337,17 +337,11 @@ mod tests {
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let me = w.add_player(Player::new(
-            PlayerId::NONE,
+        let me = w.add_player(
             "Minor".into(),
             PlayerKind::CityState,
-            144,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
-        ));
+        );
         lifecycle::apply_found_city(&mut w, me, UnitId::NONE, PlotId::new(78), "City".into());
         w.set_active_player(me);
         w.complete_tech(me, c6_core::TechKind::Pottery);

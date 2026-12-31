@@ -46,7 +46,7 @@ pub struct MapOptions {
     pub sea_level: SeaLevel,
 }
 
-use crate::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
+use crate::state::{Board, GameState, PlayerKind, StandingOrder, Unit};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Feature, Terrain};
 
@@ -433,23 +433,15 @@ fn populate(
     roster: &[c6_rules::CityState],
     start_plots: &[PlotId],
 ) {
-    let rules = world.rules();
-    let plot_count = world.state().board().plot_count();
     opening::participants(world, setup, cfg.major_players, roster, start_plots);
 
     // The first camp draw belongs to the first barbarian activation.
     if cfg.barbarians {
-        let barbarian = world.add_player(Player::new(
-            PlayerId::NONE,
+        let barbarian = world.add_player(
             "Barbarians".into(),
             PlayerKind::Barbarian,
-            plot_count,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
             c6_core::GovernmentKind::NONE,
-        ));
+        );
         world.set_computer_difficulty(barbarian, Some(setup.difficulty));
         opening::previous_research(world, barbarian);
     }
@@ -457,17 +449,11 @@ fn populate(
     // Resolver::FREE_CITIES takes the last unused seat after NO_BARBARIANS.
     // The hidden computer seat has no starting plot or units.
     if world.state().players().slot_count() < 64 {
-        let free = world.add_player(Player::new(
-            PlayerId::NONE,
+        let free = world.add_player(
             "Free Cities".into(),
             PlayerKind::FreeCities,
-            plot_count,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
             c6_core::GovernmentKind::NONE,
-        ));
+        );
         opening::previous_research(world, free);
         crate::visibility::survey_world(world, free);
         // InitializeAISystems establishes surprise wars only against majors.

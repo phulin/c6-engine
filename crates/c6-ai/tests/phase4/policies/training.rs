@@ -153,17 +153,11 @@ fn era_less_training_uses_start_chronology_but_forge_checks_prerequisites() {
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.add_player(Player::new(
-            PlayerId::NONE,
+        w.add_player(
             "Major".into(),
             PlayerKind::Major,
-            192,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
-        ));
+        );
         let city = found(&mut w, A, 4);
         for (card, n) in [("agoge", agoge), ("feudal_contract", contract)] {
             equip(&mut w, card);

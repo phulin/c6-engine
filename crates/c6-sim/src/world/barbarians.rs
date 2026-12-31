@@ -193,7 +193,7 @@ pub(super) fn disperse(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{Board, GameState, Player};
+    use crate::state::{Board, GameState};
     use c6_rules::{Terrain, stock_rules};
 
     #[test]
@@ -292,19 +292,7 @@ mod tests {
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        let mut add = |kind| {
-            w.add_player(Player::new(
-                PlayerId::NONE,
-                String::new(),
-                kind,
-                64,
-                r.techs.len(),
-                r.civics.len(),
-                r.units.len(),
-                r.resources.len(),
-                c6_core::GovernmentKind::Chiefdom,
-            ))
-        };
+        let mut add = |kind| w.add_player(String::new(), kind, c6_core::GovernmentKind::Chiefdom);
         let barb = add(PlayerKind::Barbarian);
         let a = add(PlayerKind::Major);
         let b = add(PlayerKind::Major);

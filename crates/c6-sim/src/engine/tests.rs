@@ -103,28 +103,8 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
     let mut context = crate::SimRuntime::setup();
     let (p0, p1, u0, u1, p_atk, p_def) = {
         let mut w = state.world_mut(&mut context);
-        let p0 = w.add_player(crate::state::Player::new(
-            PlayerId::NONE,
-            "A".into(),
-            PlayerKind::Major,
-            80,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
-            GovernmentKind::Chiefdom,
-        ));
-        let p1 = w.add_player(crate::state::Player::new(
-            PlayerId::NONE,
-            "B".into(),
-            PlayerKind::Major,
-            80,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
-            GovernmentKind::Chiefdom,
-        ));
+        let p0 = w.add_player("A".into(), PlayerKind::Major, GovernmentKind::Chiefdom);
+        let p1 = w.add_player("B".into(), PlayerKind::Major, GovernmentKind::Chiefdom);
         w.set_war(p0, p1, true);
         let p_atk = w.state().board().geometry().plot_at(4, 4).unwrap();
         let p_def = w

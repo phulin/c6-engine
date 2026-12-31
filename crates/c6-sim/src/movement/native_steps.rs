@@ -4,7 +4,7 @@
 use super::*;
 use crate::SimRuntime;
 use crate::movement::search::MovementPolicy as Policy;
-use crate::state::{Board, Player, PlayerKind};
+use crate::state::{Board, PlayerKind};
 use crate::{Command, MovementOrder, Simulator, world::spawn_unit};
 use c6_core::{Direction, MovementPoints as Mp, UnitKind};
 use c6_core::{DistrictKind, GovernmentKind, TechKind};
@@ -29,17 +29,7 @@ fn replay(turn: u32, (kind, from, to, a, b, start, end): Probe, bonus: i32) {
     let mut w = s.world_mut(&mut context);
     let actor = PlayerId::new(0);
     for _ in 0..2 {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            PlayerKind::Major,
-            74 * 46,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            GovernmentKind::Chiefdom,
-        ));
+        w.add_player(String::new(), PlayerKind::Major, GovernmentKind::Chiefdom);
     }
     w.set_turn(turn);
     let mut set = |(x, y): Hex, (terrain, hills, feature, rivers): Tile| {
@@ -296,17 +286,7 @@ fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let actor = w.add_player(Player::new(
-        PlayerId::NONE,
-        String::new(),
-        PlayerKind::Major,
-        48,
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
-        GovernmentKind::Chiefdom,
-    ));
+    let actor = w.add_player(String::new(), PlayerKind::Major, GovernmentKind::Chiefdom);
     let reef = PlotId::new(18);
     w.set_feature(reef, Feature::Reef);
     let first = spawn_unit(&mut w, actor, UnitKind::Galley, reef, None);
@@ -337,17 +317,7 @@ fn city_state_warrior_continues_past_first_sight_of_an_enemy() {
         PlayerKind::Barbarian,
         PlayerKind::Major,
     ] {
-        world.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            role,
-            108,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
-            GovernmentKind::Chiefdom,
-        ));
+        world.add_player(String::new(), role, GovernmentKind::Chiefdom);
     }
     let actor = PlayerId::new(0);
     let barb = PlayerId::new(1);
@@ -494,17 +464,7 @@ fn tactical_board() -> GameState {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for role in [PlayerKind::Major, PlayerKind::Barbarian, PlayerKind::Major] {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            role,
-            108,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            GovernmentKind::Chiefdom,
-        ));
+        w.add_player(String::new(), role, GovernmentKind::Chiefdom);
     }
     state
 }

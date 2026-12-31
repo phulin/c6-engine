@@ -27,17 +27,11 @@ fn world(seed: u32) -> (GameState, Vec<CityId>) {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for _ in 0..2 {
-        w.add_player(Player::new(
-            PlayerId::NONE,
+        w.add_player(
             String::new(),
             PlayerKind::Major,
-            SIZE as usize,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
-        ));
+        );
     }
     for i in 0..SIZE {
         let p = PlotId::new(i);

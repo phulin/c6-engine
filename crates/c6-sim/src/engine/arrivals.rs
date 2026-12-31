@@ -146,7 +146,7 @@ impl Simulator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{Board, GameState, Player, PlayerKind};
+    use crate::state::{Board, GameState, PlayerKind};
     use c6_core::{NaturalWonderKind, PlayerId};
     use c6_rules::{Terrain, natural::SITES, stock_rules, training::Training};
 
@@ -168,21 +168,15 @@ mod tests {
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         for actor in [A, B] {
-            let mut p = Player::new(
-                actor,
+            let mut p = w.state().new_player(
                 format!("{actor:?}"),
                 PlayerKind::Major,
-                96,
-                rules.techs.len(),
-                rules.civics.len(),
-                rules.units.len(),
-                rules.resources.len(),
                 c6_core::GovernmentKind::Chiefdom,
             );
             p.setup_facts()
                 .techs
                 .insert(rules.ocean_tech.unwrap().index());
-            w.add_player(p);
+            w.insert_player(p);
         }
         // A single legal Bermuda exit, adjacent to Lysefjord.
         w.set_terrain(START, Terrain::Coast, false);

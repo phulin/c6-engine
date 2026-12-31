@@ -435,20 +435,19 @@ impl Player {
     pub fn can_recruit_assault(&self, d: &c6_rules::UnitDef) -> bool {
         d.is_combat() && d.class != c6_rules::UnitClass::Recon && !self.unit_obsolete(d)
     }
+}
 
-    pub fn new(
-        id: PlayerId,
+impl super::GameState {
+    pub(crate) fn new_player(
+        &self,
         name: String,
         kind: PlayerKind,
-        plot_count: usize,
-        tech_count: usize,
-        civic_count: usize,
-        unit_count: usize,
-        resource_count: usize,
         default_gov: GovernmentKind,
-    ) -> Self {
-        Self {
-            id,
+    ) -> Player {
+        let rules = self.rules();
+        let plot_count = self.board().plot_count();
+        Player {
+            id: PlayerId::new(self.players().slot_count() as u32),
             facts: PlayerFacts {
                 capital: CityId::NONE,
                 era: Era::Ancient,
@@ -484,8 +483,8 @@ impl Player {
             gold: 0,
             treasury_income: Default::default(),
             income_fractions: crate::state::income::Fractions {
-                tech: vec![0; tech_count],
-                civic: vec![0; civic_count],
+                tech: vec![0; rules.techs.len()],
+                civic: vec![0; rules.civics.len()],
                 ..Default::default()
             },
             bankruptcy_amenities: 0,
@@ -542,12 +541,12 @@ impl Player {
             repeated_civics: 0,
             current_tech: None,
             queued_techs: Vec::new(),
-            tech_progress: vec![0; tech_count],
+            tech_progress: vec![0; rules.techs.len()],
             science_overflow: 0,
             civic_boosts: BitMask128::EMPTY,
             current_civic: None,
             queued_civics: Vec::new(),
-            civic_progress: vec![0; civic_count],
+            civic_progress: vec![0; rules.civics.len()],
             culture_overflow: 0,
             opening_agenda: None,
             civic_agenda: None,
@@ -558,12 +557,12 @@ impl Player {
             unique_districts: BitMask64::EMPTY,
             district_discounts: None,
             unique_buildings: BitMask128::EMPTY,
-            unit_counts: vec![0; unit_count],
+            unit_counts: vec![0; rules.units.len()],
             unit_production_rounding: Vec::new(),
             extracted_resources: Vec::new(),
             unit_demand: Vec::new(),
             power_fuel: Vec::new(),
-            strategic_stock: vec![0; resource_count],
+            strategic_stock: vec![0; rules.resources.len()],
             strategic_reservations: Vec::new(),
             shortages: BitMask64::EMPTY,
             // Ancient EraStartRows initialize the trained strength records.
@@ -622,7 +621,9 @@ impl Player {
             score_turn: None,
         }
     }
+}
 
+impl Player {
     #[inline]
     pub fn sees_resource(&self, res: &c6_rules::ResourceDef) -> bool {
         self.resource_knowledge().sees_resource(res)

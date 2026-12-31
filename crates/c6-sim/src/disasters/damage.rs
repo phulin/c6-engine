@@ -543,7 +543,7 @@ mod survival;
 
 #[test]
 fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
-    use crate::state::{Board, Player, PlayerKind, intelligence::Contact};
+    use crate::state::{Board, PlayerKind, intelligence::Contact};
     use c6_rules::{Terrain, stock_rules, weather::DROUGHTS};
     let r = stock_rules();
     let mut state = GameState::new(
@@ -556,19 +556,7 @@ fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let [actor, observer, minor] = [PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState]
-        .map(|kind| {
-            w.add_player(Player::new(
-                PlayerId::NONE,
-                String::new(),
-                kind,
-                96,
-                r.techs.len(),
-                r.civics.len(),
-                r.units.len(),
-                r.resources.len(),
-                c6_core::GovernmentKind::Chiefdom,
-            ))
-        });
+        .map(|kind| w.add_player(String::new(), kind, c6_core::GovernmentKind::Chiefdom));
     for id in [observer, minor] {
         w.set_plot_discovered(id, c6_core::PlotId::new((41) as u32), true);
     }

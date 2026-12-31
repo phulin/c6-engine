@@ -448,17 +448,11 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.add_player(Player::new(
-            A,
+        w.add_player(
             "Test".to_owned(),
             PlayerKind::Major,
-            192,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
             GovernmentKind::Chiefdom,
-        ));
+        );
         let city = found(&mut w, A, 10);
         w.set_world_era(Future);
         w.set_era(A, Future);
@@ -569,18 +563,12 @@ fn advanced_start_replacement_city_keeps_first_settlement_bonuses_through_captur
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    for id in [A, B] {
-        w.add_player(Player::new(
-            id,
+    for _ in 0..2 {
+        w.add_player(
             "Test".to_owned(),
             PlayerKind::Major,
-            192,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
             GovernmentKind::Chiefdom,
-        ));
+        );
     }
     let original = found(&mut w, A, 2);
     found(&mut w, B, 20);

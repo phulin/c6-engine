@@ -285,7 +285,7 @@ impl LiveMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{Board, Player, PlayerKind};
+    use crate::state::{Board, PlayerKind};
     use crate::{SimRuntime, world::spawn_unit};
     use c6_core::{PlayerId, RouteTier};
     use c6_rules::{Feature, GameSpeed, Terrain, stock_rules};
@@ -301,17 +301,11 @@ mod tests {
             GameSpeed::Standard,
         );
         let mut context = crate::SimRuntime::setup();
-        s.world_mut(&mut context).add_player(Player::new(
-            PlayerId::NONE,
+        s.world_mut(&mut context).add_player(
             String::new(),
             PlayerKind::Major,
-            108,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
-        ));
+        );
         s
     }
 

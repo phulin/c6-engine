@@ -1,10 +1,10 @@
-use crate::state::{Board, GameState, Player, PlayerKind, ProductionItem};
+use crate::state::{Board, GameState, PlayerKind, ProductionItem};
 use crate::{
     combat::strikes::{self, Site},
     economy, lifecycle, traits, world,
 };
+use c6_core::PlotId;
 use c6_core::{DistrictKind, UnitKind};
-use c6_core::{PlayerId, PlotId};
 use c6_rules::{Leader, Terrain, stock_rules};
 
 #[test]
@@ -25,17 +25,11 @@ fn capture(breached_camp: bool) {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let [owner, defender] = [0, 1].map(|_| {
-        w.add_player(Player::new(
-            PlayerId::NONE,
+        w.add_player(
             String::new(),
             PlayerKind::Major,
-            74 * 46,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
-        ))
+        )
     });
     let leader = r.leader(Some(Leader::Shaka)).unwrap();
     traits::initialize(&mut w, owner, leader);

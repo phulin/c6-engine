@@ -145,7 +145,7 @@ fn rejected_command_mutates_zero_state_and_fog_redacts_unseen_enemies() {
 fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     use c6_core::{MovementPoints, UnitId};
     use c6_rules::{GovernorKind, Terrain, stock_rules};
-    use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
+    use c6_sim::state::{Board, GameState, PlayerKind, StandingOrder, Unit};
 
     let rules = stock_rules();
     let mut state = GameState::new(
@@ -158,28 +158,8 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
     let mut context = c6_sim::SimRuntime::setup();
     let (p0, p1, u_warrior, u_pillager) = {
         let mut w = state.world_mut(&mut context);
-        let p0 = w.add_player(Player::new(
-            PlayerId::NONE,
-            "Rome".into(),
-            PlayerKind::Major,
-            96,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
-            GovernmentKind::Chiefdom,
-        ));
-        let p1 = w.add_player(Player::new(
-            PlayerId::NONE,
-            "Greece".into(),
-            PlayerKind::Major,
-            96,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
-            GovernmentKind::Chiefdom,
-        ));
+        let p0 = w.add_player("Rome".into(), PlayerKind::Major, GovernmentKind::Chiefdom);
+        let p1 = w.add_player("Greece".into(), PlayerKind::Major, GovernmentKind::Chiefdom);
         // Give p0 faith for pantheon, iron working + gold + iron for warrior->swordsman upgrade, and a governor title.
         w.grant_tech(p0, c6_core::TechKind::IronWorking);
         {
@@ -327,9 +307,7 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
 fn phase3_trade_routes_religion_and_religious_victory() {
     use c6_core::{MovementPoints, UnitId};
     use c6_rules::{Terrain, stock_rules};
-    use c6_sim::state::{
-        Board, District, GameState, Player, PlayerKind, StandingOrder, Unit, VictoryKind,
-    };
+    use c6_sim::state::{Board, District, GameState, PlayerKind, StandingOrder, Unit, VictoryKind};
 
     let rules = stock_rules();
     let mut state = GameState::new(
@@ -342,28 +320,8 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     let mut context = c6_sim::SimRuntime::setup();
     let (p0, p1, trader, prophet, city1) = {
         let mut w = state.world_mut(&mut context);
-        let p0 = w.add_player(Player::new(
-            PlayerId::NONE,
-            "Spain".into(),
-            PlayerKind::Major,
-            112,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
-            GovernmentKind::Chiefdom,
-        ));
-        let p1 = w.add_player(Player::new(
-            PlayerId::NONE,
-            "France".into(),
-            PlayerKind::Major,
-            112,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
-            GovernmentKind::Chiefdom,
-        ));
+        let p0 = w.add_player("Spain".into(), PlayerKind::Major, GovernmentKind::Chiefdom);
+        let p1 = w.add_player("France".into(), PlayerKind::Major, GovernmentKind::Chiefdom);
         {
             w.set_trade_capacity(p0, 1);
             w.set_faith(p0, 30_000);

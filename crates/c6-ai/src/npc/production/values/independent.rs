@@ -4,7 +4,7 @@ use crate::npc::homeland::Reviews;
 use c6_core::{BuildingKind, DistrictKind, TechKind};
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{Era, Terrain, stock_rules};
-use c6_sim::state::{Board, GameState, Player};
+use c6_sim::state::{Board, GameState};
 use c6_sim::{lifecycle, visibility};
 
 fn independent(
@@ -21,19 +21,7 @@ fn independent(
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut add = |kind| {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            kind,
-            200,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            c6_core::GovernmentKind::Chiefdom,
-        ))
-    };
+    let mut add = |kind| w.add_player(String::new(), kind, c6_core::GovernmentKind::Chiefdom);
     let major = add(PlayerKind::Major);
     let actor = add(PlayerKind::FreeCities);
     let mut found =

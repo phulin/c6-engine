@@ -191,17 +191,11 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        w.add_player(Player::new(
-            A,
+        w.add_player(
             "A".into(),
             PlayerKind::Major,
-            192,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
-        ));
+        );
         let city = found(&mut w, A, 3);
         w.set_turn(2);
         w.set_climate_map_size(Some(MapSize::Duel));

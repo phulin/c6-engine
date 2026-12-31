@@ -1,6 +1,6 @@
 use super::{activate, combat_loss, recruitment::classify};
 use crate::SimRuntime;
-use crate::state::{Board, GameState, Player, PlayerKind};
+use crate::state::{Board, GameState, PlayerKind};
 use c6_core::{GovernmentKind, ResourceKind, UnitKind};
 use c6_core::{PlayerId, PlotId, TribeId, UnitId};
 use c6_rules::{
@@ -30,17 +30,7 @@ fn setup_speed(speed: c6_rules::GameSpeed) -> GameState {
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     for kind in [PlayerKind::Barbarian, PlayerKind::Major] {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            kind,
-            240,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            GovernmentKind::Chiefdom,
-        ));
+        w.add_player(String::new(), kind, GovernmentKind::Chiefdom);
     }
     // Isolate recruitment from placement. No additional land is hidden.
     for i in 0..240 {
@@ -597,7 +587,6 @@ fn a_blocked_naval_spawn_uses_only_revealed_alternatives_within_two_hexes() {
 #[test]
 fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() {
     use crate::state::RememberedPlot;
-    let r = stock_rules();
     let mut s = setup();
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
@@ -609,19 +598,7 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
         navigation: RememberedPlot::DISTRICT_ACTIVE | RememberedPlot::NO_GARRISON | 0xace,
         ..Default::default()
     };
-    let mut add = |kind| {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            kind,
-            240,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            GovernmentKind::Chiefdom,
-        ))
-    };
+    let mut add = |kind| w.add_player(String::new(), kind, GovernmentKind::Chiefdom);
     let unknowing = add(PlayerKind::Major);
     let dead = add(PlayerKind::Major);
     let minor = add(PlayerKind::CityState);

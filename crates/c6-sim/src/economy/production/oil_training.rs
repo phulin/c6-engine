@@ -1,5 +1,5 @@
 //! GOTM 222 supplies unit types and well locations, not the active army or orders.
-use crate::state::{Board, GameState, Player, PlayerKind, ProductionItem, ProductionOrder};
+use crate::state::{Board, GameState, PlayerKind, ProductionItem, ProductionOrder};
 use crate::{economy, lifecycle, traits, world};
 use c6_core::ResourceKind;
 use c6_core::{PlayerId, PlotId};
@@ -7,17 +7,11 @@ use c6_rules::{Leader, MilitaryFormation, Terrain, stock_rules};
 
 fn shaka_city(w: &mut crate::WorldMut<'_>, center: PlotId) -> (PlayerId, c6_core::CityId) {
     let r = stock_rules();
-    let owner = w.add_player(Player::new(
-        PlayerId::NONE,
+    let owner = w.add_player(
         String::new(),
         PlayerKind::Major,
-        74 * 46,
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
-    ));
+    );
     traits::initialize(w, owner, r.leader(Some(Leader::Shaka)).unwrap());
     let settler = world::spawn_unit(w, owner, c6_core::UnitKind::Settler, center, None);
     let city = lifecycle::apply_found_city(w, owner, settler, center, String::new());

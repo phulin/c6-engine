@@ -39,7 +39,7 @@ pub(super) fn location(eval: Evaluation<'_>, pred: &Predicate) -> bool {
 mod tests {
     use super::*;
     use crate::economy::{city_yields, plot_yields};
-    use crate::state::{Board, Player};
+    use crate::state::Board;
     use c6_rules::{Leader, Terrain, stock_rules};
 
     #[test]
@@ -54,17 +54,11 @@ mod tests {
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = game.world_mut(&mut context);
-        let actor = w.add_player(Player::new(
-            PlayerId::NONE,
+        let actor = w.add_player(
             "Russia".into(),
             PlayerKind::Major,
-            144,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
             c6_core::GovernmentKind::Chiefdom,
-        ));
+        );
         let city = crate::lifecycle::apply_found_city(
             &mut w,
             actor,

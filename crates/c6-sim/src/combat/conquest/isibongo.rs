@@ -1,9 +1,9 @@
 //! Isolate the post-combat handoff. A save pair identifies the acquired
 //! city and its population, but does not identify the attacker or its civics.
-use crate::state::{Board, GameState, Player, PlayerKind};
+use crate::state::{Board, GameState, PlayerKind};
 use crate::{diplomacy::loyalty::loyalty_per_turn, lifecycle, traits, world};
 use c6_core::{BuildingKind, DistrictKind, GovernmentKind, UnitKind};
-use c6_core::{Direction, PlayerId, PlotId};
+use c6_core::{Direction, PlotId};
 use c6_rules::{
     Feature, Leader,
     MilitaryFormation::{self, *},
@@ -30,19 +30,8 @@ impl Site {
         let mut s = GameState::new(1, 1, 500, board, r.content);
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let mut player = || {
-            w.add_player(Player::new(
-                PlayerId::NONE,
-                String::new(),
-                PlayerKind::Major,
-                usize::from(self.width) * usize::from(self.height),
-                r.techs.len(),
-                r.civics.len(),
-                r.units.len(),
-                r.resources.len(),
-                GovernmentKind::Chiefdom,
-            ))
-        };
+        let mut player =
+            || w.add_player(String::new(), PlayerKind::Major, GovernmentKind::Chiefdom);
         let owner = player();
         let defender = player();
         traits::initialize(&mut w, owner, r.leader(Some(leader)).unwrap());
@@ -117,19 +106,8 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
         let mut s = GameState::new(1, 1, 500, board, r.content);
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let [owner, defender] = [0, 1].map(|_| {
-            w.add_player(Player::new(
-                PlayerId::NONE,
-                String::new(),
-                PlayerKind::Major,
-                74 * 46,
-                r.techs.len(),
-                r.civics.len(),
-                r.units.len(),
-                r.resources.len(),
-                GovernmentKind::Chiefdom,
-            ))
-        });
+        let [owner, defender] = [0, 1]
+            .map(|_| w.add_player(String::new(), PlayerKind::Major, GovernmentKind::Chiefdom));
         let recipient = r.leader(Some(leader)).unwrap();
         traits::initialize(&mut w, owner, recipient);
         let settler = world::spawn_unit(&mut w, defender, UnitKind::Settler, center, None);
@@ -208,19 +186,8 @@ fn captured_capital_pressure_and_surviving_buildings() {
     let mut s = GameState::new(1, 1, 500, board, r.content);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let [owner, defender] = [0, 1].map(|_| {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            PlayerKind::Major,
-            74 * 46,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            GovernmentKind::Chiefdom,
-        ))
-    });
+    let [owner, defender] =
+        [0, 1].map(|_| w.add_player(String::new(), PlayerKind::Major, GovernmentKind::Chiefdom));
     traits::initialize(&mut w, owner, r.leader(Some(Leader::Shaka)).unwrap());
     let mut found = |player, index, pop| {
         let plot = PlotId::new(index);

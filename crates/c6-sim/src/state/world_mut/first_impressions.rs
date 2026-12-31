@@ -49,7 +49,7 @@ impl GameState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::{Board, Player};
+    use crate::state::Board;
     use c6_core::GovernmentKind;
     use c6_rules::Terrain;
 
@@ -69,19 +69,8 @@ mod tests {
         assert_eq!(w.state().rng().gameplay.call_count(), 768);
         assert_eq!(w.state().rng().gameplay.seed(), 4258001662);
         use PlayerKind::*;
-        let ids = [Major, Major, CityState, CityState, Barbarian, FreeCities].map(|kind| {
-            w.add_player(Player::new(
-                PlayerId::NONE,
-                String::new(),
-                kind,
-                16,
-                0,
-                0,
-                0,
-                0,
-                GovernmentKind::NONE,
-            ))
-        });
+        let ids = [Major, Major, CityState, CityState, Barbarian, FreeCities]
+            .map(|kind| w.add_player(String::new(), kind, GovernmentKind::NONE));
         // Simulator appends the Free Cities player after barbarians.
         let expected = [
             [59, 21, 67, 91, 50, 36],

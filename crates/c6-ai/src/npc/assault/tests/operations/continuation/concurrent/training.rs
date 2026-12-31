@@ -113,7 +113,6 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
 
 #[test]
 fn both_minor_seats_resume_mixed_raid_defense_after_a_loss_and_enemy_relocation() {
-    use c6_sim::state::Player;
     let start = duel();
     let s = start.state();
     let barb = s
@@ -122,7 +121,6 @@ fn both_minor_seats_resume_mixed_raid_defense_after_a_loss_and_enemy_relocation(
         .find(|(_, p)| p.kind == PlayerKind::Barbarian)
         .unwrap()
         .0;
-    let rules = start.rules();
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
         let home = s
             .cities()
@@ -142,17 +140,11 @@ fn both_minor_seats_resume_mixed_raid_defense_after_a_loss_and_enemy_relocation(
             .collect::<Vec<_>>();
         let mut intruder = UnitId::NONE;
         let mut sim = edit(&start, |w| {
-            let free = w.add_player(Player::new(
-                PlayerId::NONE,
+            let free = w.add_player(
                 "Independent".into(),
                 PlayerKind::FreeCities,
-                b.plot_count(),
-                rules.techs.len(),
-                rules.civics.len(),
-                rules.units.len(),
-                rules.resources.len(),
                 c6_core::GovernmentKind::Chiefdom,
-            ));
+            );
             w.set_active_player(actor);
             w.set_war(actor, free, true);
             let mut troop = *s

@@ -37,7 +37,7 @@ mod tests {
     use c6_rules::barbarians::{TribeKind, TribeName};
     use c6_rules::{Terrain, stock_rules};
     use c6_sim::WorldMut;
-    use c6_sim::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
+    use c6_sim::state::{Board, GameState, PlayerKind, StandingOrder, Unit};
     use c6_sim::{RaidOrder, Simulator};
     use c6_sim::{lifecycle, visibility};
     fn plot(x: u32) -> PlotId {
@@ -91,19 +91,7 @@ mod tests {
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         let [enemy, barb, rival] = [PlayerKind::Major, PlayerKind::Barbarian, PlayerKind::Major]
-            .map(|kind| {
-                w.add_player(Player::new(
-                    PlayerId::NONE,
-                    format!("{kind:?}"),
-                    kind,
-                    192,
-                    r.techs.len(),
-                    r.civics.len(),
-                    r.units.len(),
-                    r.resources.len(),
-                    c6_core::GovernmentKind::Chiefdom,
-                ))
-            });
+            .map(|kind| w.add_player(format!("{kind:?}"), kind, c6_core::GovernmentKind::Chiefdom));
         lifecycle::apply_found_city(&mut w, rival, UnitId::NONE, plot(23), "Other".into());
         w.set_active_player(barb);
         let city =

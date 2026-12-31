@@ -252,9 +252,17 @@ impl<'a> WorldMut<'a> {
 
     // --- Players ---
 
-    pub fn add_player(&mut self, mut player: Player) -> PlayerId {
-        let id = PlayerId::from_index(self.state.players.slot_count());
-        player.id = id;
+    pub fn add_player(
+        &mut self,
+        name: String,
+        kind: super::PlayerKind,
+        government: c6_core::GovernmentKind,
+    ) -> PlayerId {
+        self.insert_player(self.state.new_player(name, kind, government))
+    }
+
+    pub(crate) fn insert_player(&mut self, mut player: Player) -> PlayerId {
+        let id = player.id;
         for i in 0..player.espionage.spies.len() {
             player.place_spy_instance(i, 0);
         }

@@ -180,13 +180,12 @@ impl CampMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::Player;
+
     use crate::world::barbarians::scenarios::{BARB, CAMP, run, setup};
     use c6_core::PlayerId;
     use c6_rules::{
         Terrain,
         barbarians::{TribeKind, TribeName},
-        stock_rules,
     };
 
     #[test]
@@ -277,22 +276,15 @@ mod tests {
     #[test]
     fn skipped_island_preserves_region_draw_order_and_random_stream() {
         let draw = |full: bool| {
-            let r = stock_rules();
             let mut s = setup();
             let mut context = crate::SimRuntime::setup();
             let mut w = s.world_mut(&mut context);
             w.remove_camp(CAMP);
-            w.add_player(Player::new(
-                PlayerId::NONE,
+            w.add_player(
                 String::new(),
                 PlayerKind::Major,
-                240,
-                r.techs.len(),
-                r.civics.len(),
-                r.units.len(),
-                r.resources.len(),
                 c6_core::GovernmentKind::Chiefdom,
-            ));
+            );
             w.clear_visible(PlayerId::new(1));
             let mut labels = vec![1; 240];
             labels[100..110].fill(if full { 2 } else { 0 });
@@ -325,24 +317,17 @@ mod tests {
 
     #[test]
     fn visibility_is_a_live_veto_and_first_wave_draws_each_region_only_once() {
-        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.remove_camp(CAMP);
         w.clear_visible(PlayerId::new(1));
         for _ in 0..5 {
-            w.add_player(Player::new(
-                PlayerId::NONE,
+            w.add_player(
                 String::new(),
                 PlayerKind::Major,
-                240,
-                r.techs.len(),
-                r.civics.len(),
-                r.units.len(),
-                r.resources.len(),
                 c6_core::GovernmentKind::Chiefdom,
-            ));
+            );
         }
         for i in 0..240 {
             w.set_plot_visible(BARB, c6_core::PlotId::new((i) as u32), true);

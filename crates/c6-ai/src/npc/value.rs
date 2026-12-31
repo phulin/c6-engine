@@ -302,9 +302,9 @@ mod tests {
 #[cfg(test)]
 mod appeal_tests {
     use super::*;
-    use c6_core::{PlayerId, UnitId};
+    use c6_core::UnitId;
     use c6_rules::{Era, Terrain, stock_rules};
-    use c6_sim::state::{Board, GameState, Player, PlayerKind};
+    use c6_sim::state::{Board, GameState, PlayerKind};
     use c6_sim::{lifecycle, visibility};
 
     #[test]
@@ -343,17 +343,7 @@ mod appeal_tests {
             );
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = s.world_mut(&mut context);
-            let actor = w.add_player(Player::new(
-                PlayerId::NONE,
-                String::new(),
-                kind,
-                100,
-                r.techs.len(),
-                r.civics.len(),
-                r.units.len(),
-                r.resources.len(),
-                c6_core::GovernmentKind::Chiefdom,
-            ));
+            let actor = w.add_player(String::new(), kind, c6_core::GovernmentKind::Chiefdom);
             let center = PlotId::new(55);
             let city =
                 lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, center, String::new());

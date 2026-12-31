@@ -2,7 +2,7 @@
 //! anti-cavalry units under identical conditions on a controlled board.
 use super::*;
 
-use crate::state::{Board, Player};
+use crate::state::Board;
 use crate::{traits, world};
 use c6_core::Direction;
 use c6_core::{GovernmentKind, UnitKind};
@@ -21,19 +21,7 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
     let mut s = GameState::new(1, 1, 500, board, r.content);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut player = || {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            PlayerKind::Major,
-            80,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            GovernmentKind::Chiefdom,
-        ))
-    };
+    let mut player = || w.add_player(String::new(), PlayerKind::Major, GovernmentKind::Chiefdom);
     let owner = player();
     let rival = player();
     traits::initialize(&mut w, owner, r.leader(Some(Leader::Shaka)).unwrap());
@@ -112,19 +100,8 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let [owner, rival] = [0, 1].map(|_| {
-            w.add_player(Player::new(
-                PlayerId::NONE,
-                String::new(),
-                PlayerKind::Major,
-                80,
-                r.techs.len(),
-                r.civics.len(),
-                r.units.len(),
-                r.resources.len(),
-                GovernmentKind::Chiefdom,
-            ))
-        });
+        let [owner, rival] = [0, 1]
+            .map(|_| w.add_player(String::new(), PlayerKind::Major, GovernmentKind::Chiefdom));
         traits::initialize(&mut w, owner, r.leader(Some(Leader::Shaka)).unwrap());
         let center = PlotId::new(42);
         let target_plot = PlotId::new(47);

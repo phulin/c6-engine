@@ -158,9 +158,9 @@ impl Previews {
 mod tests {
     use super::super::{Goal, Research, Scores, effects::Effects, preferences::Preferences};
     use super::*;
-    use c6_core::{PlayerId, PlotId, UnitId};
+    use c6_core::{PlotId, UnitId};
     use c6_rules::{Terrain, stock_rules};
-    use c6_sim::state::{Board, GameState, Player, PlayerKind};
+    use c6_sim::state::{Board, GameState, PlayerKind};
     use c6_sim::{lifecycle, visibility};
 
     fn fixture(island: bool, test: impl FnOnce(&PlayerView<'_>)) {
@@ -178,21 +178,15 @@ mod tests {
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let me = w.add_player(Player::new(
-            PlayerId::NONE,
+        let me = w.add_player(
             "Minor".into(),
             kind,
-            144,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
             if kind == PlayerKind::FreeCities {
                 GovernmentKind::NONE
             } else {
                 GovernmentKind::Chiefdom
             },
-        ));
+        );
         let center = PlotId::new(78);
         if island {
             for p in w.state().board().geometry().neighbors_raw(center) {

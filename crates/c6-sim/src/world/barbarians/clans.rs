@@ -1,7 +1,7 @@
 //! Barbarian Clans activation and conversion.
 pub(super) mod live;
 use crate::WorldMut;
-use crate::state::{Player, PlayerKind};
+use crate::state::PlayerKind;
 use crate::{
     lifecycle,
     movement::{ownership, placement},
@@ -97,15 +97,9 @@ pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
     w.set_clan_seats(rest.to_vec());
     // SetStartingEra precedes city placement. No normal start package,
     // government, founder, prior discoveries or inherited barbarian techs.
-    let mut p = Player::new(
-        PlayerId::NONE,
+    let mut p = w.state().new_player(
         identity.name().to_owned(),
         PlayerKind::CityState,
-        w.state().board().plot_count(),
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
         GovernmentKind::NONE,
     );
     p.city_state = Some(identity);
@@ -119,7 +113,7 @@ pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
         p.highest_ranged_strength = p.highest_ranged_strength.max(u.ranged);
         p.highest_bombard_strength = p.highest_bombard_strength.max(u.bombard);
     }
-    let owner = w.add_player(p);
+    let owner = w.insert_player(p);
     w.set_era(owner, starting_era);
     // SetStartingEra dispatches even for an Ancient start. This signal
     // precedes founding and the first activation's research-based update.
@@ -164,7 +158,6 @@ mod tests {
     use c6_rules::{
         CityState, Difficulty, Terrain,
         barbarians::{TribeKind, TribeName},
-        stock_rules,
     };
 
     #[test]
@@ -280,24 +273,17 @@ mod tests {
 
     #[test]
     fn activation_recomputes_personal_era_for_both_converted_and_standard_minors() {
-        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_world_era(c6_rules::Era::Modern);
-        let mut regular = Player::new(
-            PlayerId::NONE,
+        let mut regular = w.state().new_player(
             String::new(),
             PlayerKind::CityState,
-            240,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
             GovernmentKind::Chiefdom,
         );
         regular.setup_facts().era = c6_rules::Era::Industrial;
-        let initial = w.add_player(regular);
+        let initial = w.insert_player(regular);
         let id = w
             .start_tribe(
                 CAMP,

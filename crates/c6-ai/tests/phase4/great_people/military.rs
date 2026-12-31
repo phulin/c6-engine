@@ -724,18 +724,11 @@ fn nihang_uses_current_owner_era_for_commanders() {
 }
 
 fn add_raiders(w: &mut WorldMut<'_>) {
-    let r = stock_rules();
-    w.add_player(Player::new(
-        PlayerId::NONE,
+    w.add_player(
         "Raiders".into(),
         PlayerKind::Barbarian,
-        192,
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
         c6_core::GovernmentKind::Chiefdom,
-    ));
+    );
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! Unit destruction and replacement across movement, combat and settlement.
 use super::*;
-use crate::state::{Board, Player, VictoryKind, intelligence::Contact};
+use crate::state::{Board, VictoryKind, intelligence::Contact};
 use crate::{MovementOrder, lifecycle, movement, world::spawn_unit};
 use c6_core::PlotId;
 use c6_core::{TechKind, UnitKind};
@@ -38,17 +38,7 @@ fn field() -> GameState {
         (MINOR, PlayerKind::CityState, None),
         (BARB, PlayerKind::Barbarian, None),
     ] {
-        w.add_player(Player::new(
-            owner,
-            format!("{kind:?}"),
-            kind,
-            96,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            c6_core::GovernmentKind::Chiefdom,
-        ));
+        w.add_player(format!("{kind:?}"), kind, c6_core::GovernmentKind::Chiefdom);
         w.set_leader(owner, leader);
     }
     let plot = PlotId::new(13);

@@ -71,16 +71,10 @@ pub(super) fn participants(
         let seat = setup.seats.get(index).copied().unwrap_or_default();
         let difficulty = seat.difficulty.unwrap_or(setup.difficulty);
         let human = seat.human && minor.is_none();
-        let mut player = Player::new(
-            PlayerId::NONE,
+        // StartingGovernments.Change requests a review, not an adoption.
+        let mut player = w.state().new_player(
             name,
             kind,
-            count,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            // StartingGovernments.Change requests a review, not an adoption.
             if era >= Era::Medieval {
                 GovernmentKind::NONE
             } else {
@@ -119,7 +113,7 @@ pub(super) fn participants(
                 |len| w.draw_gameplay_index(len),
             );
         }
-        let owner = w.add_player(player);
+        let owner = w.insert_player(player);
         w.set_era(owner, era);
         if human {
             w.set_human_difficulty(owner, Some(difficulty));
