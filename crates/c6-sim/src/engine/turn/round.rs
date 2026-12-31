@@ -48,6 +48,7 @@ impl Simulator {
         diplomacy::award_favor(&mut w);
         diplomacy::congress::advance(&mut w);
         crate::economy::luxuries::monopolies::record(&mut w);
+        diplomacy::congress::emergency::score_round(&mut w);
 
         self.finish_action();
     }

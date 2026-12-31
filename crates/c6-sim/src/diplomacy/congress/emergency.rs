@@ -374,15 +374,19 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
         }
         signal(w, Some(key), &entrants, false);
     }
+}
+
+/// OnGameTurnStarted runs after Congress and the economic update. A goal
+/// reached now is resolved when emergencies settle next round.
+pub(crate) fn score_round(w: &mut WorldMut<'_>) {
     let s = w.state();
+    let turn = s.turn();
     let mut updates = Vec::new();
     let mut religious = Vec::new();
     for (i, e) in s.congress().emergencies.iter().enumerate() {
         if e.stage != Stage::Active {
             continue;
         }
-        // OnGameTurnStarted follows DoBeginTurn. A new goal or forced
-        // loss is consumed at the next emergency settlement.
         if e.key.kind == Kind::Religious
             && turn > e.start + 1
             && let Some((_, city)) = e.objective.and_then(|plot| s.city_at_plot(plot))
