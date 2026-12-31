@@ -80,7 +80,6 @@ impl Simulator {
 
     pub(in crate::engine) fn finish_unit_orders(&mut self, actor: PlayerId) {
         let mut cursor = 0;
-        let mut surveyed = false;
         while let Some((slot, instance)) = self.next_instance(actor, cursor) {
             cursor = slot + 1;
             // DoAutomation walks one live roster. A Trader's new road
@@ -117,12 +116,12 @@ impl Simulator {
                 }
             }
             if u.hp > 0 && u.has_pending_operation() && !u.movement.is_zero() {
-                self.continue_order(actor, id, &mut surveyed);
+                self.continue_order(actor, id);
             }
         }
     }
 
-    fn continue_order(&mut self, actor: PlayerId, id: UnitId, surveyed: &mut bool) {
+    fn continue_order(&mut self, actor: PlayerId, id: UnitId) {
         let u = self.state.units().get(id).unwrap();
         // A failed request made after moving stays at the front. Closing
         // automation cannot start it just because the unit has fractional MP.
@@ -156,20 +155,6 @@ impl Simulator {
         // refresh (117750, then Start at 122757).
         if self.automation_after_orders(actor) && matches!(u.orders.kind(), Some(MoveTo { .. })) {
             let active = matches!(u.orders.operation, Some(Active(_)));
-            let avoid_capture = u.avoids_capture();
-            // Standard 44, 284097. Closing automation sees the
-            // route through the archer's vacated post. Keep the
-            // activation threats as well (Standard 43, 143946).
-            if avoid_capture
-                && !*surveyed
-                && self.state.active_player() == actor
-                && let Some(mut initial) = self.state.initial_danger.take()
-            {
-                let mut q = movement::SpatialQueries::new(&self.state, actor);
-                initial.extend_capture(&mut q);
-                self.state.initial_danger = Some(initial);
-                *surveyed = true;
-            }
             // Continue starts a new path search with the modifiers
             // stored by the issuing operation. A held first leg is intact.
             if active {

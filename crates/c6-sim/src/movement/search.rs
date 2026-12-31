@@ -482,6 +482,17 @@ pub(super) enum Target<'a> {
     ExhaustiveFrontier,
 }
 
+impl Target<'_> {
+    // Scout reach and military influence use the moving player's map.
+    // The observer can see the attacker without knowing the ground behind it.
+    pub(super) fn view_for(&self, u: &Unit, observer: c6_core::PlayerId) -> NavView {
+        NavView::Observed(match self {
+            Self::MilitaryInfluence { .. } | Self::ScoutCaptureReach => u.owner,
+            _ => observer,
+        })
+    }
+}
+
 struct Query<'a> {
     costs: Option<&'a [[u16; 6]]>,
     hazard_sight: Option<(&'a c6_core::BitSet, Option<PlotId>)>,

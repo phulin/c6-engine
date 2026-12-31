@@ -36,21 +36,6 @@ impl Threat {
     }
 }
 
-impl CivilianDanger {
-    pub(crate) fn extend_capture(&mut self, q: &mut SpatialQueries<'_>) {
-        let mut current = Vec::new();
-        q.project_influence(&mut current, Influence::Capture);
-        // The requested destination retains a guard from activation
-        // even if that unit has since moved.
-        for &p in &self.guarded {
-            current[p.index()] = 0;
-        }
-        for (level, extra) in self.levels.iter_mut().zip(current) {
-            *level = (*level).max(extra);
-        }
-    }
-}
-
 impl SpatialQueries<'_> {
     /// One contribution per visible hostile, even for overlapping firing arcs.
     pub fn observed_influence(&mut self) -> Vec<u16> {
@@ -192,7 +177,8 @@ impl SpatialQueries<'_> {
             // held by an allied scout. Neither is a legal firing stop.
             // Standard 46, 197438. The scout threatens a third flat step
             // even with the first two steps in enemy zones of control.
-            let target = if capture && range == 0 && d.flags.explorer && u.escort.is_none() {
+            let scout = capture && range == 0 && d.flags.explorer && u.escort.is_none();
+            let target = if scout {
                 Target::ScoutCaptureReach
             } else if capture {
                 Target::Reach(1)
@@ -217,6 +203,7 @@ impl SpatialQueries<'_> {
                 }
                 e.remove(&mut map.sum);
             }
+            let view = target.view_for(&u, actor);
             let mobile = d.domain != Domain::Air && self.threat_origins(&u, true, target);
             let sets_one = exposure || capture && range > 0;
             let mut tiles = Vec::new();
@@ -264,7 +251,7 @@ impl SpatialQueries<'_> {
                     tiles.push(p);
                 };
                 let melee = if capture && range == 0 && mobile {
-                    super::super::profile::Melee::in_view(s, &u, NavView::Observed(actor))
+                    super::super::profile::Melee::in_view(s, &u, view)
                 } else {
                     None
                 };
@@ -332,7 +319,7 @@ impl SpatialQueries<'_> {
                         let nav = self
                             .scratch
                             .nav
-                            .view(s, u.owner, NavView::Observed(actor))
+                            .view(s, u.owner, view)
                             .expect("observing player");
                         for (dir, p) in g.neighbors_raw(from).into_iter().enumerate() {
                             if p.is_none() || !player.discovered.contains(p.index()) {
@@ -400,6 +387,12 @@ impl SpatialQueries<'_> {
                         }
                     }
                 }
+            }
+            // A defender outside the scout's sight may also have appeared
+            // as an empty movement stop. Keep its projected transit risk
+            // without double-counting it as a capturable destination.
+            if !guarded.is_empty() {
+                tiles.retain(|p| !guarded.contains(p));
             }
             tiles.sort_unstable();
             tiles.dedup();

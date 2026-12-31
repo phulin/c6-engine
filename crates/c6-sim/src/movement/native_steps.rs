@@ -1081,6 +1081,13 @@ fn ordinary_order_prices_city_entry_and_known_river_on_return() {
         w.set_plot_discovered(actor, middle, false);
         w.set_plot_visible(actor, middle, false);
         let unit = w.state().units().get(scout).unwrap();
+        // A neutral city is blocked by the AI's live destination check.
+        // The player's path prices the hidden tile from the observed map.
+        if city {
+            assert!(search::move_to(w.state(), &mut rt, unit, middle).is_none());
+            w.set_human_difficulty(actor, Some(c6_rules::Difficulty::Prince));
+        }
+        let unit = w.state().units().get(scout).unwrap();
         let target = if city { middle } else { goal };
         let path = search::move_to(w.state(), &mut rt, unit, target).unwrap();
         assert_eq!(
@@ -1366,7 +1373,7 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
 // Standard 44, 284097. The archer moves before the builder's pending
 // order runs. A horseman can now reach one tile beyond that post.
 #[test]
-fn closing_capture_risk_extends_beyond_a_vacated_guard() {
+fn activation_risk_stays_fixed_when_a_guard_moves() {
     let actor = PlayerId::new(0);
     let post = PlotId::new(52);
     let behind = PlotId::new(53);
@@ -1391,14 +1398,14 @@ fn closing_capture_risk_extends_beyond_a_vacated_guard() {
     crate::visibility::survey_world(&mut w, actor);
     crate::visibility::refresh_all(&mut w);
     let mut q = SpatialQueries::new(w.state(), actor);
-    let mut risk = q.civilian_danger();
+    let risk = q.civilian_danger();
     assert_eq!(risk.levels[behind.index()], 0);
     assert!(risk.for_goal(behind)[post.index()] > 0);
     w.move_unit(guard, start);
     crate::visibility::refresh_all(&mut w);
     let mut q = SpatialQueries::new(w.state(), actor);
-    risk.extend_capture(&mut q);
-    assert!(risk.levels[behind.index()] > 0);
+    assert!(q.civilian_danger().levels[behind.index()] > 0);
+    assert_eq!(risk.levels[behind.index()], 0);
     assert_eq!(risk.for_goal(post)[post.index()], 0);
     assert!(risk.for_goal(behind)[post.index()] > 0);
 }
@@ -1454,11 +1461,6 @@ fn a_vacated_post_protects_only_the_requested_destination() {
         )
         .is_none()
     );
-    {
-        let mut closing = initial.clone();
-        closing.extend_capture(&mut q);
-        assert_eq!(closing.for_goal(attacker), initial.for_goal(attacker));
-    }
     let refreshed = q.civilian_danger();
     assert!(
         q.ordered(
@@ -1592,6 +1594,7 @@ fn civilian_capture_after_control_checks_the_final_edge_cost() {
             PlotId::new(50),
             None,
         );
+        crate::visibility::survey_world(&mut w, PlayerId::new(1));
         crate::visibility::survey_world(&mut w, actor);
         crate::visibility::refresh_all(&mut w);
         let mut q = SpatialQueries::new(w.state(), actor);
@@ -1625,6 +1628,7 @@ fn guarded_intermediate_step_checks_the_attackers_remaining_movement() {
             PlotId::new(50),
             None,
         );
+        crate::visibility::survey_world(&mut w, PlayerId::new(1));
         crate::visibility::survey_world(&mut w, actor);
         crate::visibility::refresh_all(&mut w);
         let mut q = SpatialQueries::new(w.state(), actor);
@@ -1660,6 +1664,7 @@ fn military_influence_includes_the_coast_beyond_an_exhausted_raider() {
         w.set_leader(enemy, raider.then_some(c6_rules::Leader::Harald));
         spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(49), None);
         spawn_unit(&mut w, enemy, UnitKind::Galley, PlotId::new(50), None);
+        crate::visibility::survey_world(&mut w, enemy);
         crate::visibility::survey_world(&mut w, actor);
         crate::visibility::refresh_all(&mut w);
         w.set_plot_discovered(actor, PlotId::new(54), false);

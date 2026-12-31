@@ -326,12 +326,12 @@ impl crate::WorldMut<'_> {
             movement::search::move_to(state, runtime, cursor, goal)
         } else {
             query = movement::SpatialQueries::new(state, actor);
+            // PathValid reads the player's influence map even on replans.
+            // Revealing a hostile or moving again does not refresh it.
             let initial = state
                 .initial_danger
                 .as_ref()
-                .filter(|_| {
-                    state.active_player() == actor && order.avoids_capture() && !cursor.has_moved
-                })
+                .filter(|_| state.active_player() == actor && order.avoids_capture())
                 .map(|risk| risk.for_goal(goal));
             let order = initial
                 .as_deref()
