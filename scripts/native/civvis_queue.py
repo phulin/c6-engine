@@ -91,8 +91,8 @@ def main():
         with gzip.open(repo / "docs" / filename, "rt", encoding="utf-8") as stream:
             cases.extend(read_controls(map(json.loads, stream), FrameBoundary(), run, controls))
     subprocess.run(
-        ["cargo", "test", "-p", "c6-sim", "--lib", "civvis_queue::recorded",
-         "--", "--ignored", "--nocapture"],
+        ["cargo", "nextest", "run", "--locked", "-p", "c6-sim", "--lib",
+         "--run-ignored", "only", "--no-capture", "civvis_queue::recorded"],
         cwd=ROOT, check=True, env=dict(os.environ, CIVVIS_QUEUE=json.dumps(cases)),
     )
 

@@ -50,8 +50,8 @@ def main():
         with gzip.open(path, "rt", encoding="utf-8") as stream:
             cases.append(polls(stream, FrameBoundary(), run))
     subprocess.run(
-        ["cargo", "test", "-p", "c6-sim", "--lib", "civvis_policy::recorded",
-         "--", "--ignored", "--nocapture"],
+        ["cargo", "nextest", "run", "--locked", "-p", "c6-sim", "--lib",
+         "--run-ignored", "only", "--no-capture", "civvis_policy::recorded"],
         cwd=ROOT, check=True, env=dict(os.environ, CIVVIS_POLICY=json.dumps(cases)),
     )
 

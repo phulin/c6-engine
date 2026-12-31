@@ -90,8 +90,8 @@ def main():
         with gzip.open(repo / "docs" / filename, "rt", encoding="utf-8") as stream:
             cases.append(opening(map(json.loads, stream), FrameBoundary(), run))
     subprocess.run(
-        ["cargo", "test", "-p", "c6-sim", "--lib", "civvis_sight::recorded",
-         "--", "--ignored", "--nocapture"],
+        ["cargo", "nextest", "run", "--locked", "-p", "c6-sim", "--lib",
+         "--run-ignored", "only", "--no-capture", "civvis_sight::recorded"],
         cwd=ROOT, check=True, env=dict(os.environ, CIVVIS_SIGHT=json.dumps(cases)),
     )
 

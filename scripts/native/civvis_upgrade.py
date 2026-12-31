@@ -90,8 +90,8 @@ def main():
         json.dump(rows, stream)
         stream.flush()
         subprocess.run(
-            ["cargo", "test", "-p", "c6-sim", "--lib", "civvis_upgrade::recorded",
-             "--", "--ignored", "--nocapture"],
+            ["cargo", "nextest", "run", "--locked", "-p", "c6-sim", "--lib",
+             "--run-ignored", "only", "--no-capture", "civvis_upgrade::recorded"],
             cwd=ROOT, check=True, env=dict(os.environ, CIVVIS_UPGRADE=stream.name),
         )
 
