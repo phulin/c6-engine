@@ -188,3 +188,121 @@ fn occupation_reopens_an_incident_cancelled_at_exactly_zero() {
         assert_eq!(net(w), 0);
     });
 }
+
+#[test]
+fn robot_tags_distinguish_the_maya_and_gorgo() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 4);
+        let robot = spawn(w, A, UnitKind::GiantDeathRobot, 6);
+        let strength = |w: &WorldMut<'_>| {
+            c6_sim::combat::evaluate_unit_strength(
+                w.as_world(),
+                robot,
+                true,
+                AttackMode::Melee,
+                None,
+                plot(6),
+                plot(7),
+            )
+        };
+        let base = strength(w);
+        w.set_leader(A, Some(Leader::Gorgo));
+        w.set_active_policies(A, vec![PolicyKind::Agoge]);
+        assert_eq!(strength(w), base);
+        w.set_leader(A, Some(Leader::LadySixSky));
+        assert_eq!(strength(w), base + 5);
+    });
+}
+
+#[test]
+fn terrain_bonuses_follow_civic_and_world_era_changes() {
+    scenario(&[PlayerKind::Major], |w| {
+        let r = w.rules();
+        found(w, A, 5);
+        w.set_leader(A, Some(Leader::Laurier));
+        w.set_terrain(plot(6), Terrain::Tundra, true);
+        let farm = |w: &WorldMut<'_>| {
+            economy::construction::improvement_site(r, w.state(), A, plot(6), I::Farm)
+        };
+        assert!(farm(w).is_err());
+        w.grant_civic(A, CivicKind::CivilEngineering);
+        assert!(farm(w).is_ok());
+        w.set_leader(A, Some(Leader::Kupe));
+        w.set_feature(plot(6), c6_rules::Feature::Woods);
+        let production =
+            |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), plot(6), Some(A)).production;
+        let ordinary = production(w);
+        w.grant_civic(A, CivicKind::Mercantilism);
+        assert_eq!(production(w), ordinary + 100);
+        w.grant_civic(A, CivicKind::Conservation);
+        assert_eq!(production(w), ordinary + 300);
+        w.set_leader(A, Some(Leader::Pachacuti));
+        w.set_terrain(plot(4), Terrain::Mountain, false);
+        w.set_world_era(Era::Industrial);
+        assert_eq!(
+            economy::plot_yields(r, w.state(), plot(4), Some(A)).production,
+            300
+        );
+    });
+}
+
+#[test]
+fn suleiman_gets_sole_access_to_ibrahim_and_a_title_at_gunpowder() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_leader(A, Some(Leader::Suleiman));
+        found(w, A, 5);
+        found(w, B, 15);
+        w.set_governor_titles(B, 1);
+        let before = w.state().players().get(A).unwrap().governor_titles;
+        w.set_current_tech(A, Some(TechKind::Gunpowder));
+        assert_eq!(
+            c6_sim::progression::credit_science(w, A, 1_000_000),
+            Some(TechKind::Gunpowder)
+        );
+        assert_eq!(
+            w.state().players().get(A).unwrap().governor_titles,
+            before + 1
+        );
+        for id in [A, B] {
+            assert_eq!(
+                w.state()
+                    .players()
+                    .get(id)
+                    .unwrap()
+                    .can_appoint_governor(c6_rules::GovernorKind::Ibrahim),
+                id == A
+            );
+        }
+    });
+}
+
+#[test]
+fn last_turn_land_contact_can_be_pursued_but_not_attacked_through_fog() {
+    let (sim, (hunter, guard)) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
+        found(w, A, 3);
+        found(w, B, 16);
+        w.set_met(A, B);
+        w.set_war(A, B, true);
+        w.set_active_player(B);
+        let hunter = spawn(w, B, UnitKind::Horseman, 9);
+        let guard = spawn(w, A, UnitKind::Warrior, 8);
+        (hunter, guard)
+    });
+    let mut state = sim.snapshot();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    w.observe_armies(B, &[guard], false);
+    w.move_unit(hunter, plot(10));
+    w.move_unit(guard, plot(7));
+    w.observe_armies(B, &[], true);
+    c6_sim::visibility::refresh_all(&mut w);
+    let sim = Simulator::from_snapshot(state);
+    let v = PlayerView::from_simulator(&sim, B).unwrap();
+    assert!(v.is_discovered(plot(7)) && !v.is_visible(plot(7)));
+    assert!(c6_sim::visibility::recent_enemies(sim.state(), v.player()).any(|u| u.id == guard));
+    assert!(v.visible_target(AttackMode::Melee, plot(7)).is_none());
+    let mut q = v.spatial_queries(Default::default());
+    let mut seen = false;
+    q.pursuit_attacks(hunter, |c| seen |= c.unit == guard && c.plot == plot(7));
+    assert!(seen);
+}

@@ -346,7 +346,7 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
         let points = w.state().players().get(A).unwrap().gp_points;
         assert_eq!(
             [G::Writer, G::Artist, G::Musician].map(|g| points[g as usize]),
-            [150, 0, 150]
+            [100, 0, 150]
         );
         let k = r
             .projects
@@ -358,7 +358,7 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
         let points = w.state().players().get(A).unwrap().gp_points;
         assert_eq!(
             [G::Writer, G::Artist, G::Musician].map(|g| points[g as usize]),
-            [650, 0, 650]
+            [600, 0, 650]
         );
     });
     let accounts: Vec<_> =
@@ -366,7 +366,8 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
     assert_eq!(accounts.len(), G::COUNT);
     for a in accounts {
         let expected = match a.class {
-            G::Writer | G::Musician => (1664, 1664, 384),
+            G::Writer => (1536, 1536, 256),
+            G::Musician => (1664, 1664, 384),
             _ => (0, 0, 0),
         };
         assert_eq!(

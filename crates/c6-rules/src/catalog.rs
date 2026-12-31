@@ -286,6 +286,17 @@ fn compile(content: Content) -> CompiledRules {
     crate::great_people::actions::install(&mut r);
     crate::opening::install(&mut r);
     industries::install(&mut r);
+    r.projects.push(ProjectDef {
+        progress_target_percent: Some(1500),
+        collection_index: 38,
+        ..projects::base(
+            r.projects.len(),
+            "court_festival",
+            "Court Festival",
+            DistrictKind::TheaterSquare,
+            65,
+        )
+    });
     CompiledRules::new(r)
 }
 

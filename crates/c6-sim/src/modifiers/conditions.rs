@@ -294,6 +294,21 @@ impl Evaluation<'_, '_> {
                 plots::location(*self, pred)
             }
             EcstaticCity => crate::economy::city_net_amenities(rules, state, city?.id) >= 5,
+            FestivalLuxury => {
+                let p = plot?;
+                b.resource(p)
+                    .is_some_and(|k| rules.resource(k).class == c6_rules::ResourceClass::Luxury)
+                    && b.geometry()
+                        .neighbors_raw(p)
+                        .into_iter()
+                        .filter_map(c6_core::PlotId::into_option)
+                        .any(|n| {
+                            b.improvement(n) == Some(c6_core::ImprovementKind::Chateau)
+                                || b.district(n)
+                                    .and_then(|id| state.districts().get(id))
+                                    .is_some_and(|d| d.kind == c6_core::DistrictKind::TheaterSquare)
+                        })
+            }
             AdjacentPyramid => b
                 .geometry()
                 .neighbors_raw(city?.plot)

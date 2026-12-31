@@ -231,6 +231,20 @@ pub(super) fn siege_support(
         AttackMode::Theological => unreachable!(),
         AttackMode::Melee => {}
     }
+    if matches!(
+        rules.unit(attacker.kind).promotion_class,
+        UnitClass::LightCavalry | UnitClass::HeavyCavalry
+    ) && let Some(player) = state.players().get(attacker.owner)
+        && player.leader == Some(c6_rules::Leader::BasilII)
+        && let Some(city) = state
+            .board()
+            .district(plot)
+            .and_then(|id| state.districts().get(id))
+            .and_then(|d| state.cities().get(d.city))
+        && city.majority_religion() == player.religion
+    {
+        return (false, 100);
+    }
     if capacity <= 0
         || !matches!(
             rules.unit(attacker.kind).promotion_class,

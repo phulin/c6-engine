@@ -57,36 +57,44 @@ impl LocalResources {
     }
 }
 
-/// CountLocalResourceTypes uses visible resources assigned to this city in
-/// its three rings. Any intact improvement qualifies. Districts do not count.
+/// CountLocalResourceTypes accepts any intact improvement, excluding districts.
+fn improved<'a>(
+    rules: &'a CompiledRules,
+    state: &'a GameState,
+    city: &'a City,
+) -> impl Iterator<Item = c6_core::ResourceKind> + 'a {
+    let b = state.board();
+    let owner = state.players().get(city.owner).unwrap();
+    resource_plots(state, city).filter_map(move |p| {
+        let k = b.resource(p)?;
+        (b.improvement(p).is_some()
+            && !b.is_improvement_pillaged(p)
+            && state.sees_resource(owner, rules.resource(k)))
+        .then_some(k)
+    })
+}
+
 pub(crate) fn improved_types(
     ctx: &super::Evaluation,
-    class: Option<c6_rules::ResourceClass>,
+    class: Option<ResourceClass>,
 ) -> c6_core::BitMask64 {
-    let (rules, state) = (ctx.rules, ctx.state);
-    let Some(city) = ctx.city else {
-        return c6_core::BitMask64::EMPTY;
-    };
-    let Some(owner) = state.players().get(city.owner) else {
-        return c6_core::BitMask64::EMPTY;
-    };
-    let board = state.board();
-    let mut counted = c6_core::BitMask64::default();
-    for p in resource_plots(state, city) {
-        let Some(kind) = board.resource(p) else {
-            continue;
-        };
-        let resource = rules.resource(kind);
-        if class.is_none_or(|k| resource.class == k)
-            && !counted.contains(kind.index())
-            && state.sees_resource(owner, resource)
-            && board.improvement(p).is_some()
-            && !board.is_improvement_pillaged(p)
-        {
-            counted.insert(kind.index());
+    let mut counted = c6_core::BitMask64::EMPTY;
+    if let Some(city) = ctx.city {
+        for k in improved(ctx.rules, ctx.state, city) {
+            if class.is_none_or(|c| ctx.rules.resource(k).class == c) {
+                counted.insert(k.index());
+            }
         }
     }
     counted
+}
+
+pub(crate) fn resource_faith(r: &CompiledRules, s: &GameState, city: &City) -> i32 {
+    let mut counts = [0i32; 64];
+    for k in improved(r, s, city) {
+        counts[k.index()] += 1;
+    }
+    counts.iter().map(|n| n * n).sum()
 }
 
 pub(super) fn industry(

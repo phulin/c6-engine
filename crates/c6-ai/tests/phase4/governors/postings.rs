@@ -23,7 +23,8 @@ fn each_tree_spends_six_titles_and_a_rejected_promotion_spends_none() {
             found(w, A, 2);
             found(w, B, 10);
             found(w, C, 18);
-            w.set_governor_titles(A, 42);
+            w.set_leader(A, Some(c6_rules::Leader::Suleiman));
+            w.set_governor_titles(A, G::TITLE_LIMIT);
             w.set_governor_titles(C, 1);
         },
     );
@@ -60,7 +61,7 @@ fn each_tree_spends_six_titles_and_a_rejected_promotion_spends_none() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_governor_titles(A, 20);
-    assert_eq!(state.players().get(A).unwrap().governor_titles, 6);
+    assert_eq!(state.players().get(A).unwrap().governor_titles, 0);
 }
 
 #[test]

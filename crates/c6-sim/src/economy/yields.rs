@@ -784,6 +784,13 @@ fn finish(
     let ctx = Evaluation::for_city(rules, state, city.owner, city_id);
     let routes = state.derived().trade.total(city.id);
     let mut y = parts.fixed + state.derived().regional[city_id.index()] + parts.worked;
+    let ethiopia = state
+        .players()
+        .get(city.owner)
+        .is_some_and(|p| p.leader == Some(c6_rules::Leader::MenelikII));
+    if ethiopia {
+        y.faith += 100 * crate::modifiers::resource_faith(rules, state, city);
+    }
     let idle = usize::from(city.population).saturating_sub(city.worked_plots.len());
     y.gold += idle as i32 * 50;
     let order = item.or_else(|| city.active_order().map(|o| o.item));
@@ -836,6 +843,11 @@ fn finish(
         project(Culture) + i64::from(routes.culture) + ticks(i32::from(city.population) * 30);
     income.faith += project(Faith) + i64::from(routes.faith);
     income.modify(extra, non_food_pct);
+    if ethiopia && state.board().is_hills(city.plot) {
+        let conversion = income.faith * 15 / 100;
+        income.science += conversion;
+        income.culture += conversion;
+    }
     y = income.hundredths(y);
     let food_q8 = rate(ticks(y.food) + i64::from(routes.food), extra.food);
     y.food = (food_q8 * 100 / 256) as i32;

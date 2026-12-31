@@ -16,7 +16,7 @@ pub(crate) use tables::{Effects, UnitEffects};
 mod evaluation;
 pub use evaluation::Evaluation;
 
-pub(crate) use resources::{LocalResources, improved_types, specialties};
+pub(crate) use resources::{LocalResources, improved_types, resource_faith, specialties};
 
 #[derive(Clone, Copy, Debug)]
 pub struct CombatEvalFacts<'r> {

@@ -79,6 +79,46 @@ pub(super) fn finish(
     // PostCreateProject increments the owner's count before dispatching
     // completion effects, including on repeated advances and free grants.
     world.record_project(owner, kind);
+    if kind == ProjectKind::CourtFestival {
+        let s = world.state();
+        let p = s.players().get(owner).unwrap();
+        let copies = crate::economy::luxuries::inventory(rules, s, p);
+        let excess: i32 = rules
+            .resources
+            .iter()
+            .filter(|r| {
+                r.class == c6_rules::ResourceClass::Luxury
+                    && s.congress()
+                        .outcome(crate::state::congress::Target::Luxury(r.kind))
+                        != Some(false)
+            })
+            .map(|r| {
+                let c = copies[r.kind.index()];
+                (c.domestic - c.exported + c.imported - 1).max(0)
+            })
+            .sum();
+        let amount = s.game_speed().adjust(50 * excess);
+        if amount > 0 {
+            crate::progression::instant_culture(world, owner, amount * 100);
+            for i in 0..world.state().players().slot_count() {
+                let other = PlayerId::new(i as u32);
+                if other != owner
+                    && world
+                        .state()
+                        .players()
+                        .get(other)
+                        .is_some_and(|p| p.kind == crate::state::PlayerKind::Major && p.alive)
+                {
+                    crate::progression::culture::credit(
+                        world,
+                        owner,
+                        other,
+                        i64::from(amount) * 256,
+                    );
+                }
+            }
+        }
+    }
     let pdef = rules.project(kind);
     if let Some((_, product)) = rules.industry.as_ref().and_then(|mode| mode.product(kind)) {
         super::products::finish(world, city_id, product);

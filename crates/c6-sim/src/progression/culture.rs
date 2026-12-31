@@ -697,7 +697,7 @@ fn projected_flow(
     )
 }
 
-pub(super) fn credit(world: &mut WorldMut<'_>, actor: PlayerId, id: PlayerId, gain: i64) {
+pub(crate) fn credit(world: &mut WorldMut<'_>, actor: PlayerId, id: PlayerId, gain: i64) {
     let s = world.state();
     let (Some(p), Some(other)) = (s.players().get(actor), s.players().get(id)) else {
         return;

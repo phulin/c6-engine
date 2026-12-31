@@ -176,6 +176,11 @@ pub(super) fn check_item(
             } else if !projects::district_available(rules, state, city, player, def.district) {
                 return Err("missing required district for project");
             }
+            if kind == c6_core::ProjectKind::CourtFestival
+                && player.leader != Some(c6_rules::Leader::Magnificence)
+            {
+                return Err("requires Magnificence Catherine");
+            }
             let moves_capital = leader.and_then(|l| l.move_capital_project) == Some(kind);
             if moves_capital {
                 if player.capital == city_id || city.original_owner != city.owner {

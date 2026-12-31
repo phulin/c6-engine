@@ -62,6 +62,7 @@ pub enum Predicate {
     EcstaticCity,
     DivineWind,
     AdjacentPyramid,
+    FestivalLuxury,
     UnitType(UnitKind),
     GpClass(crate::GreatPersonClass),
     MilitaryAdvisory(bool),

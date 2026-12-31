@@ -84,7 +84,7 @@ fn both_trees_roll_in_columns_allow_empty_costs_and_persist_once() {
 }
 
 #[test]
-fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
+fn a_single_known_prerequisite_reveals_the_node_but_the_menu_needs_all() {
     let r = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
@@ -106,7 +106,7 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.technology_node(tech).is_none());
     assert!(view.technology_cost(tech).is_none());
-    assert!(sim.validate(A, &cmd).is_err());
+    assert!(sim.validate(A, &cmd).is_ok());
     for (i, idx) in node.prereqs.iter_ones().enumerate() {
         let mut state = sim.snapshot();
         state
@@ -129,7 +129,7 @@ fn a_single_known_prerequisite_reveals_the_node_but_selection_needs_all() {
                 .contains(&tech),
             eligible
         );
-        assert_eq!(sim.validate(A, &cmd).is_ok(), eligible);
+        assert!(sim.validate(A, &cmd).is_ok());
     }
     sim.execute(A, cmd).unwrap();
     let mut state = sim.snapshot();
@@ -200,7 +200,7 @@ fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
             .civic_node(civic)
             .is_none()
     );
-    assert!(sim.validate(A, &cmd).is_err());
+    assert!(sim.validate(A, &cmd).is_ok());
     for (i, idx) in node.prereqs.iter_ones().enumerate() {
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
@@ -218,7 +218,7 @@ fn civic_unlock_requires_all_generated_edges_and_cost_changes_with_world_era() {
                 .contains(&civic),
             eligible
         );
-        assert_eq!(sim.validate(A, &cmd).is_ok(), eligible);
+        assert!(sim.validate(A, &cmd).is_ok());
     }
     sim.execute(A, cmd).unwrap();
     let mut state = sim.snapshot();

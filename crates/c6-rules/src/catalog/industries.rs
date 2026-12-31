@@ -19,7 +19,7 @@ pub(super) fn install(r: &mut Ruleset) {
                 .push((kind, res.kind, product));
         }
         r.projects.push(ProjectDef {
-            collection_index: 38 + product as u16,
+            collection_index: 39 + product as u16,
             prerequisite: None,
             aid_score: 0,
             competition: None,

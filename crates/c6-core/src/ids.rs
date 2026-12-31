@@ -1140,6 +1140,7 @@ kinds! {
     CreateCorporationProductOlives = 59 => "create_corporation_product_olives",
     CreateCorporationProductTurtles = 60 => "create_corporation_product_turtles",
     CreateCorporationProductHoney = 61 => "create_corporation_product_honey",
+    CourtFestival = 62 => "court_festival",
 }
 
 kinds! {

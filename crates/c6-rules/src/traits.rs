@@ -345,6 +345,27 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         ],
         C::Germany => vec![city(DistrictCapacity, Always, 1)],
         C::GranColombia => vec![effect(Unit, MovementAllowance, Always, Add(1))],
+        C::Ethiopia => [
+            crate::ResourceClass::Bonus,
+            crate::ResourceClass::Luxury,
+            crate::ResourceClass::Strategic,
+        ]
+        .into_iter()
+        .map(|class| {
+            effect(
+                City,
+                TradeSent,
+                InternationalRoute,
+                PerOriginResource(
+                    class,
+                    Y {
+                        faith: 50,
+                        ..Y::ZERO
+                    },
+                ),
+            )
+        })
+        .collect(),
         C::America => vec![
             player(AllDiplomaticToWildcard, 1),
             player(FavorPerWildcard, 1),
@@ -926,6 +947,8 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                 ..Y::ZERO
             }),
         )],
+        Leader::MenelikII => vec![combat(CombatOnHills, 4)],
+        Leader::Magnificence => vec![plot(FestivalLuxury, culture + culture)],
         Leader::Amanitore => vec![
             city(DistrictProductionPercent, Always, 20),
             city(DistrictProductionPercent, AdjacentPyramid, 20),
