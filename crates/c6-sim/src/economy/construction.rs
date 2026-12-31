@@ -604,6 +604,20 @@ pub(super) fn finish_funded(
                 owner,
                 crate::progression::ages::Moment::Wonder(rules.wonder(kind).era),
             );
+            // The new wonder has already entered this city's ownership. It can
+            // grant envoys for its own completion as well as later local wonders.
+            let envoys: u16 = rules
+                .wonders
+                .iter()
+                .filter(|d| {
+                    d.envoys_per_local_wonder != 0
+                        && world.state().operating_wonder_city(d.kind) == Some(city_id)
+                })
+                .map(|d| d.envoys_per_local_wonder)
+                .sum();
+            if envoys != 0 {
+                world.increase_envoys(owner, envoys);
+            }
         }
         ProductionItem::Project(kind) => {
             projects::finish(world, city_id, owner, kind);

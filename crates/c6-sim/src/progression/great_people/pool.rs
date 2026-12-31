@@ -14,7 +14,7 @@ fn cost(era: Era, world_era: Era, start: Era, speed: c6_rules::GameSpeed) -> i32
     speed.adjust(points) / 5 * 5
 }
 
-fn prophet_limit(s: &GameState) -> usize {
+fn prophet_limit(s: &GameState, ignore_map_cap: bool) -> usize {
     let rules = s.rules();
     let cap = match s.climate().map_size {
         Some(MapSize::Duel) => 2,
@@ -30,7 +30,12 @@ fn prophet_limit(s: &GameState) -> usize {
         .iter()
         .filter(|b| b.kind == BeliefKind::Follower)
         .count();
-    cap.min(followers).min(rules.beliefs.len() - followers)
+    let beliefs = followers.min(rules.beliefs.len() - followers);
+    if ignore_map_cap {
+        beliefs
+    } else {
+        cap.min(beliefs)
+    }
 }
 
 fn past_prophets(s: &GameState) -> usize {
@@ -45,10 +50,10 @@ fn past_prophets(s: &GameState) -> usize {
         .count()
 }
 
-fn draw(w: &mut WorldMut<'_>, class: Class, min: Era, ignore_limit: bool) -> Option<Offer> {
+fn draw(w: &mut WorldMut<'_>, class: Class, min: Era, ignore_map_cap: bool) -> Option<Offer> {
     let rules = w.rules();
     let state = w.state();
-    if class == Class::Prophet && !ignore_limit && past_prophets(state) >= prophet_limit(state) {
+    if class == Class::Prophet && past_prophets(state) >= prophet_limit(state, ignore_map_cap) {
         return None;
     }
     // RollNewPerson scans eras in ascending order and draws once from the
@@ -109,6 +114,11 @@ pub(super) fn replace(w: &mut WorldMut<'_>, offer: Offer, recipient: Option<(Pla
         recipient,
     };
     w.record_great_person_past(entry);
+    // A guaranteed person rolled outside the current timeline goes
+    // straight into the past. There is no present offer to replace.
+    if w.state().great_people().offer(def.class).is_none() {
+        return;
+    }
     w.set_great_person_offer(def.class, None);
     let min = w.state().world_era().max(def.era);
     let next = draw(w, def.class, min, false);
@@ -121,7 +131,7 @@ pub(super) fn check_guarantee(w: &mut WorldMut<'_>) {
     let class = Class::Prophet;
     let s = w.state();
     let offered = s.great_people().offer(class);
-    if offered.is_some() && past_prophets(s) + 1 != prophet_limit(s) {
+    if offered.is_some() && past_prophets(s) + 1 != prophet_limit(s, false) {
         return;
     }
     let Some(actor) = s.players().iter().find_map(|(id, p)| {
@@ -136,12 +146,11 @@ pub(super) fn check_guarantee(w: &mut WorldMut<'_>) {
         return;
     };
     if let Some(offer) = offered {
-        grant(w, actor, offer, Recruitment::Points);
+        grant(w, actor, offer, Recruitment::Free);
     } else if s.start_era() < Era::Industrial
         && let Some(offer) = draw(w, class, Era::Ancient, true)
     {
-        w.set_great_person_offer(class, Some(offer));
-        grant(w, actor, offer, Recruitment::Points);
+        grant(w, actor, offer, Recruitment::Free);
     }
 }
 

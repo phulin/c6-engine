@@ -11,24 +11,17 @@ pub(super) fn reward(world: &mut WorldMut<'_>, city: CityId, kind: WonderKind, p
     if rules.wonder(kind).bridge {
         bridge_approaches(world, plot);
     }
-    // The new wonder has already entered this city's ownership. It can
-    // grant envoys for its own completion as well as later local wonders.
-    let envoys: u16 = rules
-        .wonders
-        .iter()
-        .filter(|d| {
-            d.envoys_per_local_wonder != 0
-                && world.state().operating_wonder_city(d.kind) == Some(city)
-        })
-        .map(|d| d.envoys_per_local_wonder)
-        .sum();
-    if envoys != 0 {
-        world.increase_envoys(owner, envoys);
-    }
     for &reward in &rules.wonder(kind).rewards {
         match reward {
             ProphetOrApostle(apostle) => {
-                if !progression::great_people::free_prophet(world, owner) {
+                progression::great_people::initialize(world);
+                if progression::great_people::can_earn_here(
+                    world.state(),
+                    owner,
+                    c6_rules::GreatPersonClass::Prophet,
+                ) {
+                    progression::great_people::free_prophet(world, owner);
+                } else {
                     super::construction::grant_in_city(world, city, apostle);
                 }
             }

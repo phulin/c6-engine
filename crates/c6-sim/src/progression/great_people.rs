@@ -184,8 +184,8 @@ fn recurring_points(s: &GameState, actor: PlayerId) -> Option<[i32; Class::COUNT
         {
             if p.leader == Some(c6_rules::Leader::Kristina) {
                 match rules.buildings[bi].kind {
-                    c6_core::BuildingKind::University => local[Class::Scientist as usize] += 1,
-                    c6_core::BuildingKind::Factory => local[Class::Engineer as usize] += 1,
+                    c6_core::BuildingKind::University => gains[Class::Scientist as usize] += 256,
+                    c6_core::BuildingKind::Factory => gains[Class::Engineer as usize] += 256,
                     _ => {}
                 }
             }
@@ -212,7 +212,7 @@ fn recurring_points(s: &GameState, actor: PlayerId) -> Option<[i32; Class::COUNT
                             Class::Engineer
                         };
                         let net = crate::economy::city_net_amenities(s, cid);
-                        local[class as usize] += i32::from(net >= 3) + i32::from(net >= 5);
+                        gains[class as usize] += 256 * (i32::from(net >= 3) + i32::from(net >= 5));
                     }
                     _ => {}
                 }
@@ -659,11 +659,6 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
     };
     let def = rules.unit(kind);
     let mp = crate::movement::initial_movement(world.state(), actor, def);
-    let depleted = match method {
-        Recruitment::Points => false,
-        Recruitment::Free => class == Class::Prophet,
-        Recruitment::Gold { .. } | Recruitment::Faith { .. } => true,
-    };
     // Works are tracked by the global creation list. A writer with two
     // unpublished works still has zero action charges.
     let charges = {
@@ -709,9 +704,7 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
         eligible_to_heal: false,
         religion: None,
     });
-    // Standard 46, 251704 finishes the new Stonehenge prophet
-    // during a builder action, after the owner has refreshed its units.
-    if depleted {
+    if matches!(method, Recruitment::Gold { .. } | Recruitment::Faith { .. }) {
         crate::movement::finish_unit_moves(world, unit);
     }
     super::unit_created(world, unit);
