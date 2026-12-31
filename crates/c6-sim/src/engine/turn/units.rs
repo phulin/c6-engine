@@ -155,36 +155,8 @@ impl Simulator {
         // An unreplaced barbarian hold starts here after movement
         // refresh (117750, then Start at 122757).
         if self.automation_after_orders(actor) && matches!(u.orders.kind(), Some(MoveTo { .. })) {
-            // Returning scouts reassess the approach to the occupied
-            // camp after the other teams have moved. One point can be
-            // enough for another step (Online 22186). Ordinary MoveTo
-            // would discard the order because the guard is still there.
-            let returning = u.tribe.is_some_and(|tribe| {
-                let t = &self.state.tribes()[tribe.index()];
-                t.alive
-                    && t.scout == id
-                    && matches!(
-                        u.orders.operation,Some(Active(MoveTo { destination, .. })) if destination == t.camp
-                    )
-            });
-            // Another unit can vacate the next tile after the first
-            // attempt (Standard 51953, 52419, 52873). Recheck known
-            // terrain so the unit cannot detour into the fog.
-            let retry = u.has_moved
-                && !human
-                && matches!(
-                    u.orders,
-                    UnitOrders {
-                        operation: Some(Active(MoveTo {
-                            allow_attack: false,
-                            ..
-                        })),
-                        ..
-                    }
-                );
-            // Do not discard the settler's restriction when
-            // checking again after military moves (Standard 59405).
-            let avoid_capture = u.avoid_capture;
+            let active = matches!(u.orders.operation, Some(Active(_)));
+            let avoid_capture = u.avoids_capture();
             // Standard 44, 284097. Closing automation sees the
             // route through the archer's vacated post. Keep the
             // activation threats as well (Standard 43, 143946).
@@ -198,23 +170,12 @@ impl Simulator {
                 self.state.initial_danger = Some(initial);
                 *surveyed = true;
             }
-            let projection = if returning || retry || avoid_capture {
-                // Plain MoveTo (Standard 40618) and a civilian's
-                // projected move (seed 46, 98345) retain voluntary
-                // stops. Known-only orders without capture avoidance
-                // discard waypoints so they can retry after other units move.
-                if returning {
-                    self.world_mut().take_waypoints(id);
-                }
-                Some(if returning {
-                    crate::movement::search::MovementPolicy::projected(false, false)
-                } else {
-                    crate::movement::search::MovementPolicy::projected(true, avoid_capture)
-                })
-            } else {
-                None
-            };
-            self.continue_move_order(actor, id, projection);
+            // Continue starts a new path search with the modifiers
+            // stored by the issuing operation. A held first leg is intact.
+            if active {
+                self.world_mut().take_waypoints(id);
+            }
+            self.continue_move_order(actor, id);
             return;
         }
         if human && u.is_on_alert() {
@@ -301,19 +262,12 @@ impl Simulator {
         }
     }
 
-    fn continue_move_order(
-        &mut self,
-        actor: PlayerId,
-        id: UnitId,
-        projection: Option<crate::movement::search::MovementPolicy<'static>>,
-    ) {
+    fn continue_move_order(&mut self, actor: PlayerId, id: UnitId) {
         if let Some(kind @ MoveTo { .. }) = self.state.units().get(id).unwrap().orders.kind() {
             self.world_mut()
                 .set_unit_orders(id, UnitOrders::active(kind));
         }
-        self.world_mut()
-            .advance_unit_move_to(actor, id, true, projection);
-        // An attack can finish the route without taking a normal step.
+        self.world_mut().advance_unit_move_to(actor, id, true);
     }
 
     pub(super) fn resume_orders(&mut self, actor: PlayerId) {
@@ -440,7 +394,7 @@ impl Simulator {
                 }
                 Active(MoveTo { .. }) => {
                     if !self.automation_after_orders(actor) {
-                        self.continue_move_order(actor, id, None);
+                        self.continue_move_order(actor, id);
                     }
                 }
                 Active(Explore) => self.world_mut().advance_exploration(actor, id),
@@ -587,7 +541,7 @@ fn a_move_issued_without_movement_survives_the_end_of_the_round() {
         u.orders,
         UnitOrders::pending(MoveTo {
             destination,
-            allow_attack: false
+            mode: crate::state::MoveMode::Ordinary
         })
     );
 }
@@ -616,7 +570,7 @@ fn fortified_builder_holds_its_move_until_the_controller_replaces_it() {
     sim.finish_unit_turn(actor);
     let held = UnitOrders::held(MoveTo {
         destination,
-        allow_attack: false,
+        mode: crate::state::MoveMode::Ordinary,
     });
     assert_eq!(sim.state.units().get(unit).unwrap().orders, held);
     {
@@ -709,7 +663,7 @@ fn closing_automation_preserves_a_future_capture_but_cannot_initiate_it() {
     let target = crate::world::spawn_unit(&mut w, enemy, UnitKind::Builder, destination, None);
     let order = UnitOrders::active(MoveTo {
         destination,
-        allow_attack: true,
+        mode: crate::state::MoveMode::Attack,
     });
     w.set_unit_orders(scout, order);
     w.set_unit_movement(scout, c6_core::MovementPoints::from_whole(2));

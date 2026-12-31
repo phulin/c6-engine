@@ -172,7 +172,6 @@ pub(crate) fn grant_at_origin(
         embarked: false,
         fuel_penalty: 0,
         orders: UnitOrders::IDLE,
-        avoid_capture: false,
         acted_this_turn: false,
         eligible_to_heal: false,
         religion: unit_religion,

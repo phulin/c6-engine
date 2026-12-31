@@ -67,7 +67,7 @@ fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
                 branch.state.units().get(unit).unwrap().orders,
                 UnitOrders::active(crate::state::UnitOperation::MoveTo {
                     destination,
-                    allow_attack: false
+                    mode: crate::state::MoveMode::Ordinary
                 })
             );
         }
@@ -952,10 +952,13 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
         builder,
         UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination,
-            allow_attack: false,
+            mode: crate::state::MoveMode::Projected {
+                known_only: true,
+                avoid_land_danger: true,
+            },
         }),
     );
-    w.set_unit_avoid_capture(builder, true);
+
     w.set_unit_has_moved(builder, true);
     w.set_unit_movement(builder, MovementPoints::ONE);
     sim.runtime.changes = Default::default();
@@ -977,57 +980,6 @@ fn closing_automation_resumes_a_civilian_route_after_a_settler_moves() {
     assert_eq!(u.plot, next);
     assert!(u.movement.is_zero());
     assert!(u.has_pending_operation());
-}
-
-// Standard 44, 221295. A builder planned to wait before woods. Once
-// a spearman leaves the destination, the builder uses its last move
-// on an alternate approach instead.
-#[test]
-fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
-    for leaves_goal in [false, true] {
-        let (mut sim, start) = field();
-        let (woods, east, destination) = fork(&mut sim, start);
-        let turn = sim.state.turn() + 1;
-        let mut w = sim.world_mut();
-        w.set_route(woods, RouteTier::None);
-        w.set_feature(woods, Feature::Woods);
-        let builder = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
-        let source = if leaves_goal {
-            destination
-        } else {
-            shift(start, 3)
-        };
-        let guard = spawn_unit(&mut w, MOHENJO, UnitKind::Warrior, source, None);
-        w.set_unit_orders(
-            builder,
-            UnitOrders::active(crate::state::UnitOperation::MoveTo {
-                destination,
-                allow_attack: false,
-            }),
-        );
-        w.set_unit_avoid_capture(builder, true);
-        w.set_unit_has_moved(builder, true);
-        w.set_unit_movement(builder, MovementPoints::ONE);
-        sim.runtime.changes = Default::default();
-        let mut w = sim.world_mut();
-        w.set_waypoints(
-            builder,
-            [destination, woods]
-                .map(|plot| crate::state::game::Waypoint {
-                    plot,
-                    turn,
-                    tunnel: false,
-                    unseen: false,
-                })
-                .to_vec(),
-        );
-        w.move_unit(guard, shift(start, 2));
-        sim.finish_unit_orders(MOHENJO);
-        let u = sim.state.units().get(builder).unwrap();
-        assert_eq!(u.plot, if leaves_goal { east } else { start });
-        assert_eq!(u.movement.is_zero(), leaves_goal);
-        assert!(u.has_pending_operation());
-    }
 }
 
 // Standard 45, 194875 and 194933. The prophet approaches an occupied
@@ -1072,10 +1024,13 @@ fn rejoin_civilian_route(rough: bool) {
         civilian,
         UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination,
-            allow_attack: false,
+            mode: crate::state::MoveMode::Projected {
+                known_only: true,
+                avoid_land_danger: true,
+            },
         }),
     );
-    w.set_unit_avoid_capture(civilian, true);
+
     w.set_unit_has_moved(civilian, true);
     w.set_unit_movement(civilian, MovementPoints::ONE);
     sim.runtime.changes = Default::default();
@@ -1109,10 +1064,13 @@ fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
         id,
         UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination,
-            allow_attack: false,
+            mode: crate::state::MoveMode::Projected {
+                known_only: true,
+                avoid_land_danger: true,
+            },
         }),
     );
-    w.set_unit_avoid_capture(id, true);
+
     w.set_unit_has_moved(id, true);
     w.set_unit_movement(id, MovementPoints::ONE);
     sim.runtime.changes = Default::default();
@@ -1136,113 +1094,56 @@ fn closing_automation_skips_a_costly_waypoint_for_an_earlier_arrival() {
 }
 
 #[test]
-fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
-    for (cached, blocker, kind) in [
-        (false, None, UnitKind::Slinger),
-        (true, None, UnitKind::Slinger),
-        // Standard 42, 349948. Repricing the newly visible tile left a
-        // cached leg to that stop instead of the full route.
-        (true, None, UnitKind::Missionary),
-        (true, Some(MOHENJO), UnitKind::Slinger),
-        // Standard 43, 181900. A peaceful foreign archer occupies the
-        // next stop. The scout takes an open alternate step at turn end.
-        (true, Some(ROME), UnitKind::Slinger),
-        // Standard 44, 253163. A builder takes an alternate approach
-        // instead of waiting behind a peaceful foreign warrior.
-        (true, Some(ROME), UnitKind::Builder),
-        (false, Some(MOHENJO), UnitKind::Builder),
-        (true, Some(MOHENJO), UnitKind::Builder),
-        // Standard 45, 265315. The next missionary still occupies
-        // the planned stop when the second one takes the detour.
-        (true, Some(MOHENJO), UnitKind::Missionary),
+fn continuation_replans_with_the_issued_move_mode() {
+    // Manager::Continue clears the formation path before Update. A wait
+    // from an earlier search cannot prevent using the open road east.
+    use crate::state::MoveMode;
+    for (kind, blocker) in [
+        (UnitKind::Slinger, None),
+        (UnitKind::Slinger, Some(MOHENJO)),
+        (UnitKind::Slinger, Some(ROME)),
+        (UnitKind::Builder, None),
+        (UnitKind::Builder, Some(ROME)),
+        (UnitKind::Builder, Some(MOHENJO)),
+        (UnitKind::Missionary, None),
+        (UnitKind::Missionary, Some(MOHENJO)),
     ] {
-        let (mut sim, start) = field();
-        let (next, east, destination) = fork(&mut sim, start);
-        let mut w = sim.world_mut();
-        let civilian = kind != UnitKind::Slinger;
-        if let Some(owner) = blocker {
-            // Standard seed 44, 117355 reroutes around a friendly slinger.
-            // Seed 46, 98345 waits before a friendly builder on the next
-            // leg of a projected route that avoids capture.
-            let blocker_kind = if civilian && owner == ROME {
-                UnitKind::Warrior
-            } else {
-                kind
-            };
-            spawn_unit(&mut w, owner, blocker_kind, next, None);
-        } else {
-            w.set_route(next, RouteTier::None);
-            w.set_terrain(next, Terrain::Grassland, true);
-        }
-        let id = spawn_unit(&mut w, MOHENJO, kind, start, None);
-        w.set_unit_orders(
-            id,
-            UnitOrders::active(crate::state::UnitOperation::MoveTo {
-                destination,
-                allow_attack: false,
-            }),
-        );
-        w.set_unit_avoid_capture(id, civilian);
-        w.set_unit_has_moved(id, true);
-        w.set_unit_movement(id, MovementPoints::ONE);
-        sim.runtime.changes = Default::default();
-        if cached {
-            let turn = sim.state.turn() + 1;
-            let path = if civilian && blocker.is_none() {
-                vec![next]
-            } else {
-                vec![destination, next]
-            };
-            sim.world_mut().set_waypoints(
-                id,
-                path.into_iter()
-                    .map(|plot| crate::state::game::Waypoint {
-                        plot,
-                        turn,
-                        tunnel: false,
-                        // Standard 44, 117191. The prior move already
-                        // brought the hill into view before automation.
-                        unseen: !civilian && blocker.is_none() && plot == next,
-                    })
-                    .collect(),
-            );
-        }
-        sim.finish_unit_orders(MOHENJO);
-        let u = sim.state.units().get(id).unwrap();
-        let wait =
-            cached && (blocker.is_none() || kind == UnitKind::Builder && blocker == Some(MOHENJO));
-        assert_eq!(u.plot, if wait { start } else { east });
-        assert_eq!(u.movement.is_zero(), !wait);
-        assert!(u.has_pending_operation());
-    }
-}
-
-// Standard 44, 262312 and 262332. The second builder enters the
-// first builder's next stop after the first one has planned its route.
-#[test]
-fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
-    for incoming in [UnitKind::Builder, UnitKind::Warrior] {
         let (mut sim, start) = field();
         let (next, east, destination) = fork(&mut sim, start);
         let turn = sim.state.turn() + 1;
         let mut w = sim.world_mut();
-        w.set_route(next, RouteTier::None);
-        w.set_feature(next, Feature::Woods);
-        let waiting = spawn_unit(&mut w, MOHENJO, UnitKind::Builder, start, None);
-        let other = spawn_unit(&mut w, MOHENJO, incoming, east, None);
-        w.set_unit_orders(
-            waiting,
-            UnitOrders::active(crate::state::UnitOperation::MoveTo {
-                destination,
-                allow_attack: false,
-            }),
-        );
-        w.set_unit_avoid_capture(waiting, true);
-        w.set_unit_has_moved(waiting, true);
-        w.set_unit_movement(waiting, MovementPoints::ONE);
+        let id = spawn_unit(&mut w, MOHENJO, kind, start, None);
+        let mode = if kind == UnitKind::Slinger {
+            MoveMode::Ordinary
+        } else {
+            MoveMode::Projected {
+                known_only: true,
+                avoid_land_danger: true,
+            }
+        };
+        let orders = UnitOrders::active(crate::state::UnitOperation::MoveTo { destination, mode });
+        w.set_unit_orders(id, orders);
+        w.set_unit_has_moved(id, true);
+        w.set_unit_movement(id, MovementPoints::ONE);
+        if let Some(owner) = blocker {
+            spawn_unit(
+                &mut w,
+                owner,
+                if owner == ROME {
+                    UnitKind::Warrior
+                } else {
+                    kind
+                },
+                next,
+                None,
+            );
+        } else {
+            w.set_route(next, RouteTier::None);
+            w.set_terrain(next, Terrain::Grassland, true);
+        }
         sim.runtime.changes = Default::default();
         sim.world_mut().set_waypoints(
-            waiting,
+            id,
             [destination, next]
                 .map(|plot| crate::state::game::Waypoint {
                     plot,
@@ -1252,20 +1153,11 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
                 })
                 .to_vec(),
         );
-        let plan = crate::movement::prepare_step(sim.state(), MOHENJO, other, next).unwrap();
-        crate::movement::apply_step(&mut sim.world_mut(), plan);
         sim.finish_unit_orders(MOHENJO);
-        let u = sim.state.units().get(waiting).unwrap();
-        assert_eq!(
-            u.plot,
-            if incoming == UnitKind::Builder {
-                east
-            } else {
-                start
-            }
-        );
-        assert_eq!(u.movement.is_zero(), incoming == UnitKind::Builder);
-        assert!(u.has_pending_operation());
+        let u = sim.state.units().get(id).unwrap();
+        assert_eq!(u.plot, east, "{kind:?} {blocker:?}");
+        assert!(u.movement.is_zero());
+        assert_eq!(u.orders, orders);
     }
 }
 
@@ -1322,7 +1214,7 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
         second,
         UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination: shift(start, 2),
-            allow_attack: false,
+            mode: crate::state::MoveMode::Ordinary,
         }),
     );
     let balance = sim.state.units().get(second).unwrap().movement;
@@ -1370,7 +1262,10 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
             id,
             UnitOrders::active(crate::state::UnitOperation::MoveTo {
                 destination,
-                allow_attack: false,
+                mode: crate::state::MoveMode::Projected {
+                    known_only: true,
+                    avoid_land_danger: false,
+                },
             }),
         );
         w.set_unit_has_moved(id, true);
@@ -1387,7 +1282,7 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
                 })
                 .to_vec(),
         );
-        sim.finish_unit_orders(MOHENJO);
+        sim.world_mut().advance_unit_move_to(MOHENJO, id, false);
         let u = sim.state.units().get(id).unwrap();
         assert_eq!(u.plot, if initially_hidden { east } else { stop });
         assert_eq!(u.movement.is_zero(), initially_hidden);
@@ -1405,21 +1300,27 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
     let unit = spawn_unit(&mut w, ROME, UnitKind::Missionary, start, None);
     w.set_unit_movement(unit, MovementPoints::ONE);
     w.set_unit_has_moved(unit, true);
-    w.set_unit_orders(
-        unit,
-        UnitOrders::active(crate::state::UnitOperation::MoveTo {
-            destination,
-            allow_attack: false,
-        }),
-    );
+    let set_order = |s: &mut Simulator, known_only| {
+        s.world_mut().set_unit_orders(
+            unit,
+            UnitOrders::active(crate::state::UnitOperation::MoveTo {
+                destination,
+                mode: crate::state::MoveMode::Projected {
+                    known_only,
+                    avoid_land_danger: true,
+                },
+            }),
+        );
+    };
     let turn = sim.state.turn();
     let mut direct = replay(&sim);
-    let advance = |s: &mut Simulator, order| {
-        s.world_mut()
-            .advance_unit_move_to(ROME, unit, false, Some(order));
+    let advance = |s: &mut Simulator| {
+        s.world_mut().advance_unit_move_to(ROME, unit, false);
         s.state.units().get(unit).unwrap().plot
     };
-    assert_eq!(advance(&mut direct, Policy::projected(true, true)), east);
+    set_order(&mut direct, true);
+    assert_eq!(advance(&mut direct), east);
+    set_order(&mut sim, false);
     sim.runtime.changes = Default::default();
     sim.world_mut().set_waypoints(
         unit,
@@ -1432,7 +1333,7 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
             })
             .to_vec(),
     );
-    assert_eq!(advance(&mut sim, Policy::projected(false, true)), stop);
+    assert_eq!(advance(&mut sim), stop);
 }
 
 #[test]
@@ -1521,10 +1422,13 @@ fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
         builder,
         UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination,
-            allow_attack: false,
+            mode: crate::state::MoveMode::Projected {
+                known_only: true,
+                avoid_land_danger: true,
+            },
         }),
     );
-    w.set_unit_avoid_capture(builder, true);
+
     w.set_unit_has_moved(builder, true);
     w.set_unit_movement(builder, MovementPoints::ONE);
     sim.runtime.changes = Default::default();

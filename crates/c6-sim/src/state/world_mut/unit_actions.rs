@@ -213,12 +213,6 @@ impl WorldMut<'_> {
         }
         let u = self.state.units.get_mut(id).unwrap();
         u.orders = order;
-        if !matches!(
-            order.kind(),
-            Some(crate::state::UnitOperation::MoveTo { .. })
-        ) {
-            u.avoid_capture = false;
-        }
         self.unit_stats_changed(id);
         if old.kind() != order.kind() {
             if order.kind() != Some(crate::state::UnitOperation::Teleport) {
@@ -227,11 +221,6 @@ impl WorldMut<'_> {
             if !self.state.waypoints.is_empty() {
                 self.take_waypoints(id);
             }
-        }
-    }
-    pub fn set_unit_avoid_capture(&mut self, id: UnitId, value: bool) {
-        if let Some(u) = self.state.units.get_mut(id) {
-            u.avoid_capture = value;
         }
     }
     pub fn rest_repair_unit(&mut self, id: UnitId) {

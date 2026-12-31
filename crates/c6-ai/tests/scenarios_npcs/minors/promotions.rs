@@ -194,7 +194,7 @@ fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
     for order in [
         UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
             destination: plot(14),
-            allow_attack: false,
+            mode: c6_sim::state::MoveMode::Ordinary,
         }),
         UnitOrders::active(c6_sim::state::UnitOperation::Fortify),
         UnitOrders::active(c6_sim::state::UnitOperation::Alert),
@@ -265,7 +265,7 @@ fn homeland_promotions_do_not_issue_a_tactical_cancel() {
             id,
             UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                 destination: plot(15),
-                allow_attack: false,
+                mode: c6_sim::state::MoveMode::Ordinary,
             }),
         );
         id

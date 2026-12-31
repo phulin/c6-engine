@@ -180,7 +180,7 @@ fn a_builder_operation_replaces_its_route_without_waking_the_escort() {
             unit,
             UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                 destination: plot(6),
-                allow_attack: false,
+                mode: c6_sim::state::MoveMode::Ordinary,
             }),
         );
         w.set_unit_orders(other, UnitOrders::SLEEP);

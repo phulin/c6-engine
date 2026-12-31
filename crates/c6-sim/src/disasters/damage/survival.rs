@@ -99,7 +99,7 @@ fn river_clears_shared_path_without_cancelling_the_surviving_builders_destinatio
     let destination = PlotId::new(385);
     let order = UnitOrders::active(crate::state::UnitOperation::MoveTo {
         destination,
-        allow_attack: false,
+        mode: crate::state::MoveMode::Ordinary,
     });
     for id in [soldier, builder] {
         w.set_unit_orders(id, order);

@@ -1,7 +1,7 @@
 use crate::engine::CommandError;
 use crate::engine::dispatch::Dispatch;
 use crate::movement;
-use crate::movement::search::MovementPolicy;
+use crate::state::MoveMode;
 use crate::state::UnitOrders;
 use c6_core::{PlayerId, PlotId, UnitId};
 use serde::{Deserialize, Serialize};
@@ -127,6 +127,27 @@ pub enum MovementOrder {
 }
 
 impl MovementOrder {
+    pub(in crate::engine) fn move_mode(&self) -> MoveMode {
+        match *self {
+            Self::ExploreTo {
+                ignore_future_blockers,
+                ..
+            } => MoveMode::Explore {
+                ignore_future_blockers,
+            },
+            Self::ProjectedMove {
+                known_only,
+                avoid_land_danger,
+                ..
+            } => MoveMode::Projected {
+                known_only,
+                avoid_land_danger,
+            },
+            Self::AttackMove { .. } => MoveMode::Attack,
+            _ => MoveMode::Ordinary,
+        }
+    }
+
     pub(in crate::engine) fn is_unit_order(&self) -> bool {
         !matches!(
             self,
@@ -278,45 +299,27 @@ impl Dispatch<'_> {
                     }
                     steps.reverse();
                 }
-                let projection = match command {
-                    MovementOrder::ExploreTo {
-                        ignore_future_blockers,
-                        ..
-                    } => Some(MovementPolicy::explore(false, *ignore_future_blockers)),
-                    MovementOrder::ProjectedMove {
-                        known_only,
-                        avoid_land_danger,
-                        ..
-                    } => Some(MovementPolicy::projected(*known_only, *avoid_land_danger)),
-                    _ => None,
-                };
-                let allow_attack = matches!(command, MovementOrder::AttackMove { .. })
-                    && s.players()
+                let mut mode = command.move_mode();
+                if mode == MoveMode::Attack
+                    && !s
+                        .players()
                         .get(actor)
                         .unwrap()
                         .visible
-                        .contains(destination.index());
+                        .contains(destination.index())
+                {
+                    mode = MoveMode::Ordinary;
+                }
                 if let Some(mut world) = self.world() {
-                    world.set_unit_avoid_capture(
-                        unit,
-                        projection.is_some_and(MovementPolicy::avoids_capture),
-                    );
-                    world.set_unit_orders(
-                        unit,
-                        if world.unit(unit).movement.is_zero() {
-                            UnitOrders::held(crate::state::UnitOperation::MoveTo {
-                                destination,
-                                allow_attack,
-                            })
-                        } else {
-                            UnitOrders::active(crate::state::UnitOperation::MoveTo {
-                                destination,
-                                allow_attack,
-                            })
-                        },
-                    );
+                    let op = crate::state::UnitOperation::MoveTo { destination, mode };
+                    let orders = if world.unit(unit).movement.is_zero() {
+                        UnitOrders::held(op)
+                    } else {
+                        UnitOrders::active(op)
+                    };
+                    world.set_unit_orders(unit, orders);
                     world.set_waypoints(unit, steps);
-                    world.advance_unit_move_to(actor, unit, false, projection);
+                    world.advance_unit_move_to(actor, unit, false);
                 }
                 return Ok(());
             }

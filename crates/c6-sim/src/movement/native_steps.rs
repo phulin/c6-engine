@@ -1896,7 +1896,11 @@ fn civilian_capture_risk_distinguishes_a_withdrawal_from_an_attack() {
     let order = |allow_attack| {
         crate::state::UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination: PlotId::new(56),
-            allow_attack,
+            mode: if allow_attack {
+                crate::state::MoveMode::Attack
+            } else {
+                crate::state::MoveMode::Ordinary
+            },
         })
     };
     for (hp, activity, threatens) in [
@@ -1937,7 +1941,7 @@ fn wounded_explorer_on_the_move_still_threatens_a_builder() {
         scout,
         crate::state::UnitOrders::active(crate::state::UnitOperation::MoveTo {
             destination: PlotId::new(56),
-            allow_attack: false,
+            mode: crate::state::MoveMode::Ordinary,
         }),
     );
     spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(54), None);

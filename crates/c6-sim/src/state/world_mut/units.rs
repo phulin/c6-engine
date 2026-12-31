@@ -106,7 +106,7 @@ impl WorldMut<'_> {
                             .state
                             .units
                             .get(*unit)
-                            .is_some_and(|u| u.owner == owner && u.avoid_capture)
+                            .is_some_and(|u| u.owner == owner && u.avoids_capture())
                     {
                         return false;
                     }

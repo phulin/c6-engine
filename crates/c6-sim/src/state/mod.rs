@@ -29,7 +29,8 @@ pub mod intelligence;
 mod orders;
 pub use instances::{UnitInstance, UnitTurnEnd};
 pub use orders::{
-    Activity, ConstructionRequest, Operation, PreviousProduction, QueuePlacement, UnitOperation,
+    Activity, ConstructionRequest, MoveMode, Operation, PreviousProduction, QueuePlacement,
+    UnitOperation,
 };
 pub mod quests;
 mod religion;

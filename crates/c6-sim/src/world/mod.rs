@@ -530,7 +530,6 @@ pub fn fresh_unit(
         embarked: false,
         fuel_penalty: 0,
         orders: UnitOrders::IDLE,
-        avoid_capture: false,
         acted_this_turn: false,
         eligible_to_heal: false,
         religion: None,

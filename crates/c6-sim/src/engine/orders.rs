@@ -2,7 +2,7 @@
 //! Validate one legal stop at a time, including every intervening friendly stack.
 
 use crate::movement::{self, MoveError, StepPlan};
-use crate::state::{Unit, UnitOrders, game::Waypoint};
+use crate::state::{MoveMode, Unit, UnitOrders, game::Waypoint};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::AttackMode;
 
@@ -74,7 +74,7 @@ impl crate::WorldMut<'_> {
                 operation:
                     Some(crate::state::Operation::Active(crate::state::UnitOperation::MoveTo {
                         destination,
-                        allow_attack,
+                        mode,
                     })),
                 ..
             } = unit.orders
@@ -90,7 +90,7 @@ impl crate::WorldMut<'_> {
                 {
                     return None;
                 }
-                if (!allow_attack || to != destination)
+                if (mode != MoveMode::Attack || to != destination)
                     && self.state().rules().unit(unit.kind).on_primary_layer()
                     && self.state().units_at(to).any(|id| {
                         self.state().units().get(id).is_some_and(|other| {
@@ -141,13 +141,7 @@ impl crate::WorldMut<'_> {
             })
     }
 
-    pub(super) fn advance_unit_move_to(
-        &mut self,
-        actor: PlayerId,
-        unit: UnitId,
-        resumed: bool,
-        projection: Option<MovementPolicy<'static>>,
-    ) {
+    pub(super) fn advance_unit_move_to(&mut self, actor: PlayerId, unit: UnitId, resumed: bool) {
         let Some(u) = self.state().units().get(unit) else {
             return;
         };
@@ -155,7 +149,7 @@ impl crate::WorldMut<'_> {
             operation:
                 Some(crate::state::Operation::Active(crate::state::UnitOperation::MoveTo {
                     destination,
-                    allow_attack,
+                    mode,
                 })),
             ..
         } = u.orders
@@ -176,8 +170,16 @@ impl crate::WorldMut<'_> {
             }
         }
 
-        let projection =
-            projection.or_else(|| u.avoid_capture.then_some(MovementPolicy::KNOWN_SAFE));
+        let projection = match mode {
+            MoveMode::Explore {
+                ignore_future_blockers,
+            } => Some(MovementPolicy::explore(false, ignore_future_blockers)),
+            MoveMode::Projected {
+                known_only,
+                avoid_land_danger,
+            } => Some(MovementPolicy::projected(known_only, avoid_land_danger)),
+            MoveMode::Ordinary | MoveMode::Attack => None,
+        };
         let player = self.state().players().get(actor).unwrap();
         let visible = player.visible.contains(destination.index());
         let in_fog = player.discovered.contains(destination.index()) && !visible;
@@ -187,8 +189,10 @@ impl crate::WorldMut<'_> {
         // including attack orders downgraded because the target is out of
         // sight (Standard 43386, 144907).
         let tactical = projection.is_some_and(|p| p.route.tactical());
-        let ordinary =
-            projection.is_none() && !allow_attack && player.human_difficulty.is_none() && !visible;
+        let ordinary = projection.is_none()
+            && mode != MoveMode::Attack
+            && player.human_difficulty.is_none()
+            && !visible;
         // A foreign military unit only blocks orders on its own layer.
         // Standard 45, 222728 sends a missionary to an archer's tile.
         if (tactical || ordinary)
@@ -214,7 +218,7 @@ impl crate::WorldMut<'_> {
         }
         let order = if let Some(projection) = projection {
             projection
-        } else if allow_attack {
+        } else if mode == MoveMode::Attack {
             if resumed && visible && self.move_attack_target(&u, destination) {
                 // Closing automation cannot initiate combat. A route
                 // waiting on costly terrain has no attack to cancel yet.
@@ -325,7 +329,9 @@ impl crate::WorldMut<'_> {
             let initial = state
                 .initial_danger
                 .as_ref()
-                .filter(|_| state.active_player() == actor && order.avoids_capture())
+                .filter(|_| {
+                    state.active_player() == actor && order.avoids_capture() && !cursor.has_moved
+                })
                 .map(|risk| risk.for_goal(goal));
             let order = initial
                 .as_deref()
@@ -353,7 +359,6 @@ impl crate::WorldMut<'_> {
             fallback: None,
             retry: false,
         };
-        self.recheck_wait(&mut route);
         let mut end = self.with_route_buffers(|sim, buffers| {
             loop {
                 let Some(&cursor) = sim.state().units().get(route.unit) else {
@@ -412,117 +417,6 @@ impl crate::WorldMut<'_> {
         ) {
             world.complete_operation(unit);
             self.advance_teleports(unit);
-        }
-    }
-    fn recheck_wait(&mut self, route: &mut Route) {
-        let Route {
-            unit,
-            actor,
-            destination,
-            order,
-            ..
-        } = *route;
-        let steps = &mut route.steps;
-        // Repricing a newly visible stop can replace a civilian's path
-        // with just the leg to that stop. Retain tomorrow's leg during
-        // closing automation (Standard 42, 349948). Replacing the order
-        // or refreshing movement already invalidates its waypoints.
-        let deferred_stop = order.route.known_only()
-            && order.avoids_capture()
-            && steps.last().is_some_and(|p| p.turn > self.state().turn());
-        if !deferred_stop && steps.first().is_some_and(|p| p.plot != destination) {
-            steps.clear();
-        }
-        // A tactical AI move can continue past newly sighted enemies.
-        // A newly visible defender on the goal still blocks a normal move.
-        let player = self.state().players().get(actor).unwrap();
-        // During closing automation a voluntary stop before a friendly
-        // stack can still leave a legal alternative this turn (Standard
-        // seed 44, 117355). A visible foreign archer at peace blocks the
-        // same stop (Standard 43, 181900). Even a civilian replans around
-        // a visible foreign unit (Standard 44, 253163 and 253239).
-        if order.route.known_only()
-            && let Some(next) = steps.last()
-            && next.turn > self.state().turn()
-            && let Some(u) = self.state().units().get(unit)
-            && self.state().units_at(next.plot).any(|other| {
-                let Some(v) = self.state().units().get(other) else {
-                    return false;
-                };
-                other != unit
-                    && movement::orders::friendly_slot(self.state(), u, v)
-                    && if actor == v.owner {
-                        // Standard 45, 265315. A missionary blocked by another
-                        // missionary detours on closing even if the new path
-                        // does not pass through the occupied tile next turn.
-                        !order.avoids_capture()
-                            || self.state().rules().unit(u.kind).class
-                                == c6_rules::UnitClass::Religious
-                    } else {
-                        crate::visibility::sees_unit(self.state(), player, v)
-                    }
-            })
-        {
-            steps.clear();
-        }
-        // A civilian waits behind its own stack (Standard 46, 98345),
-        // but can continue once it moves away (124152, then 124165).
-        // Recheck the route with capture avoidance before spending the move.
-        if order.route.known_only()
-            && order.avoids_capture()
-            && let Some(next) = steps.last()
-            && next.turn > self.state().turn()
-            && self
-                .state()
-                .players()
-                .get(actor)
-                .unwrap()
-                .visible
-                .contains(next.plot.index())
-            && let Some(&cursor) = self.state().units().get(unit)
-        {
-            match movement::prepare_step(self.state(), actor, unit, next.plot) {
-                Ok(_) => steps.clear(),
-                Err(
-                    reason @ (MoveError::BlockedByFriendlyStack | MoveError::InsufficientMovement),
-                ) => {
-                    // Standard 45, 194875. A prophet can use its last move to
-                    // approach a builder from another side and still pass
-                    // through its tile tomorrow. The same applies to a builder
-                    // approaching rainforest (Standard 46, 185360). The prophet
-                    // at 268365 skips the blocked step entirely to arrive two
-                    // turns earlier. Compare full routes only, since the old
-                    // path can be a leg to an intermediate stop.
-                    let mut alternate = Vec::new();
-                    self.route_to(&cursor, destination, order, &mut alternate);
-                    let faster = alternate
-                        .first()
-                        .zip(steps.first())
-                        .is_some_and(|(new, old)| old.plot == destination && new.turn < old.turn);
-                    let rejoins = |step: &Waypoint| {
-                        alternate
-                            .iter()
-                            .any(|p| p.plot == step.plot && p.turn <= step.turn)
-                    };
-                    // Standard 43, 246005. If rough terrain takes the whole
-                    // next turn, a builder can bypass that stop by returning
-                    // to its city and rejoining the following leg on time.
-                    let bypass = reason == MoveError::InsufficientMovement
-                        && steps
-                            .iter()
-                            .rev()
-                            .nth(1)
-                            .is_some_and(|after| after.turn > next.turn && rejoins(after));
-                    if alternate
-                        .last()
-                        .is_some_and(|p| p.turn == self.state().turn())
-                        && (faster || rejoins(next) || bypass)
-                    {
-                        *steps = alternate;
-                    }
-                }
-                Err(_) => {}
-            }
         }
     }
     fn next_leg(
@@ -625,20 +519,15 @@ impl crate::WorldMut<'_> {
         // At the old visibility boundary try this turn's stop, then
         // fall back to the original goal if that stop became illegal.
         let visible = &self.state().players().get(actor).unwrap().visible;
-        // A newly visible step reachable this turn still uses the
-        // planned stop first (Standard 42, 300831). Recheck the full
-        // route on known terrain only for a future waypoint.
-        if order.avoids_capture()
-            && !order.route.known_only()
-            && steps.last().is_some_and(|p| {
-                p.unseen && p.turn > self.state().turn() && visible.contains(p.plot.index())
-            })
-        {
-            steps.clear();
-            self.route_to(cursor, destination, MovementPolicy::KNOWN_SAFE, steps);
-        } else if steps
-            .first()
-            .is_some_and(|p| p.unseen && visible.contains(p.plot.index()))
+        // GetTurnDest(1) is our current tile when the next unseen step
+        // belongs to a later turn. A path to ourselves fails, so XP2
+        // searches again for the original goal with the same flags.
+        if steps
+            .last()
+            .is_some_and(|p| p.unseen && p.turn > self.state().turn())
+            || steps
+                .first()
+                .is_some_and(|p| p.unseen && visible.contains(p.plot.index()))
         {
             steps.clear();
         } else if steps
@@ -707,7 +596,6 @@ impl crate::WorldMut<'_> {
         } = *route;
         let mut unit = route.unit;
         let steps = &mut route.steps;
-        let attacking = order.route.attacking();
         let exploring = order.route.automated_exploration();
         let player = self.state().players().get(actor).unwrap();
         let halt_on_contact = !exploring && player.kind != crate::state::PlayerKind::Barbarian;
@@ -724,7 +612,10 @@ impl crate::WorldMut<'_> {
                     unit,
                     UnitOrders::active(crate::state::UnitOperation::MoveTo {
                         destination,
-                        allow_attack: attacking,
+                        mode: match cursor.orders.kind() {
+                            Some(crate::state::UnitOperation::MoveTo { mode, .. }) => mode,
+                            _ => MoveMode::Ordinary,
+                        },
                     }),
                 );
             }

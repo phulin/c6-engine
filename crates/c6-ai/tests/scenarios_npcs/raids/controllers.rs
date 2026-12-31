@@ -434,7 +434,7 @@ fn a_captive_guard_cannot_complete_a_partial_idle_team() {
                 leader,
                 c6_sim::state::UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                     destination: plot(12),
-                    allow_attack: false,
+                    mode: c6_sim::state::MoveMode::Ordinary,
                 }),
             );
         let mut marching = resume(state);

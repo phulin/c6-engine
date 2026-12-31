@@ -17,7 +17,7 @@ impl Command {
     pub(super) fn operation(&self, s: &GameState) -> Option<(UnitId, Op)> {
         Some(match *self {
             Self::Movement(
-                M::MoveTo { unit, destination }
+                ref movement @ (M::MoveTo { unit, destination }
                 | M::MoveVia {
                     unit, destination, ..
                 }
@@ -27,12 +27,12 @@ impl Command {
                 | M::ExploreTo {
                     unit, destination, ..
                 }
-                | M::AttackMove { unit, destination },
+                | M::AttackMove { unit, destination }),
             ) => (
                 unit,
                 Op::MoveTo {
                     destination,
-                    allow_attack: matches!(self, Self::Movement(M::AttackMove { .. })),
+                    mode: movement.move_mode(),
                 },
             ),
             Self::Movement(M::FortifyUnit { unit }) => (unit, Op::Fortify),

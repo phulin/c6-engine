@@ -138,12 +138,12 @@ impl SpatialQueries<'_> {
                     crate::state::UnitOrders {
                         operation: Some(crate::state::Operation::Active(
                             crate::state::UnitOperation::MoveTo {
-                                allow_attack: false,
+                                mode,
                                 ..
                             }
                         )),
                         ..
-                    }
+                    } if mode!=crate::state::MoveMode::Attack
                 )
             {
                 continue;

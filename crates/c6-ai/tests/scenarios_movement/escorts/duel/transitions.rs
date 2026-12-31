@@ -277,7 +277,7 @@ fn shared_path_reassignment_only_invalidates_when_a_participant_clears_an_order(
                         id,
                         UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                             destination: plot(6),
-                            allow_attack: false,
+                            mode: c6_sim::state::MoveMode::Ordinary,
                         }),
                     );
                 }

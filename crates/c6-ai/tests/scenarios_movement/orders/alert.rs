@@ -151,7 +151,7 @@ fn ranged_hit_interrupts_operations_and_sentry_but_preserves_other_activities() 
         (
             UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                 destination: plot(3),
-                allow_attack: false,
+                mode: c6_sim::state::MoveMode::Ordinary,
             }),
             UnitOrders::IDLE,
         ),

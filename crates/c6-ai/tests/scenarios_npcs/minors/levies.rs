@@ -105,7 +105,7 @@ fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_aft
             old,
             UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                 destination: plot(9),
-                allow_attack: false,
+                mode: c6_sim::state::MoveMode::Ordinary,
             }),
         );
         w.set_waypoints(

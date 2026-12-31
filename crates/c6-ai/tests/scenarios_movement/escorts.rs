@@ -708,7 +708,7 @@ fn promotion_requires_no_queued_movement_operation() {
             id,
             UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                 destination: plot(11),
-                allow_attack: false,
+                mode: c6_sim::state::MoveMode::Ordinary,
             }),
         );
         id

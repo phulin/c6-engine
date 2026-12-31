@@ -64,7 +64,6 @@ pub(crate) fn spawn_at(
         embarked: false,
         fuel_penalty: 0,
         orders: UnitOrders::IDLE,
-        avoid_capture: false,
         acted_this_turn: false,
         eligible_to_heal: true,
         religion: None,

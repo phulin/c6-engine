@@ -34,7 +34,7 @@ fn swapping_linked_stacks_wakes_both_queues_and_pays_each_city_route_cap() {
                 partner,
                 UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                     destination: plot(9),
-                    allow_attack: false,
+                    mode: c6_sim::state::MoveMode::Ordinary,
                 }),
             );
             w.set_waypoints(

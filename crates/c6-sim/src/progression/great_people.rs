@@ -711,7 +711,6 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
         embarked: false,
         fuel_penalty: 0,
         orders: UnitOrders::IDLE,
-        avoid_capture: false,
         acted_this_turn: false,
         eligible_to_heal: false,
         religion: None,

@@ -41,7 +41,6 @@ impl WorldMut<'_> {
             self.state.teleport_exits.remove(i);
         }
         self.take_waypoints(unit);
-        self.set_unit_avoid_capture(unit, false);
         let next = if self.teleport_exit(unit).is_some() {
             UnitOrders::active(UnitOperation::Teleport)
         } else {
@@ -79,7 +78,7 @@ impl WorldMut<'_> {
             if steps.last().is_some_and(|step| step.plot == incoming.plot)
                 && let Some(u) = self.state.units.get(*unit)
                 && u.owner == incoming.owner
-                && u.avoid_capture
+                && u.avoids_capture()
                 && rules
                     .unit(u.kind)
                     .shares_stack_slot(rules.unit(incoming.kind))

@@ -61,7 +61,7 @@ fn automatic_continuation_does_not_attack_a_visible_target() {
         u.orders,
         UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
             destination: plot(7),
-            allow_attack: true
+            mode: c6_sim::state::MoveMode::Attack
         })
     );
     let mut restored = restore(&sim);
@@ -96,7 +96,7 @@ fn unknown_destination_drops_attack_permission_before_a_held_order_is_saved() {
         view(&game).own_unit(unit).unwrap().orders,
         UnitOrders::held(c6_sim::state::UnitOperation::MoveTo {
             destination,
-            allow_attack: false
+            mode: c6_sim::state::MoveMode::Ordinary
         })
     );
     let mut resumed = restore(&game);

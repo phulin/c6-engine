@@ -24,10 +24,35 @@ pub enum Activity {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MoveMode {
+    Ordinary,
+    Attack,
+    Projected {
+        known_only: bool,
+        avoid_land_danger: bool,
+    },
+    Explore {
+        ignore_future_blockers: bool,
+    },
+}
+
+impl MoveMode {
+    pub(crate) fn avoids_capture(self) -> bool {
+        matches!(
+            self,
+            Self::Projected {
+                avoid_land_danger: true,
+                ..
+            }
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UnitOperation {
     MoveTo {
         destination: PlotId,
-        allow_attack: bool,
+        mode: MoveMode,
     },
     Fortify,
     Heal,
@@ -178,6 +203,10 @@ impl UnitOrders {
 
 impl Unit {
     pub const MAX_FORTIFY_TURNS: u8 = 2;
+    pub(crate) fn avoids_capture(&self) -> bool {
+        matches!(self.orders.kind(), Some(UnitOperation::MoveTo {mode,..}) if mode.avoids_capture())
+    }
+
     pub fn is_on_alert(&self) -> bool {
         self.orders.kind() == Some(UnitOperation::Alert)
     }

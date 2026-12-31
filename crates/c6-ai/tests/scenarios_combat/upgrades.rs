@@ -61,7 +61,7 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                     old,
                     UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                         destination: plot(5),
-                        allow_attack: false,
+                        mode: c6_sim::state::MoveMode::Ordinary,
                     }),
                 );
                 w.set_waypoints(

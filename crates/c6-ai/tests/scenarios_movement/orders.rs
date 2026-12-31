@@ -55,7 +55,6 @@ fn cancel_removes_the_path_without_restore_spending_or_revealing() {
         view(&game).own_unit(unit),
         Some(&Unit {
             orders: UnitOrders::IDLE,
-            avoid_capture: false,
             ..before
         })
     );
@@ -209,7 +208,7 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
                 unit,
                 UnitOrders::active(c6_sim::state::UnitOperation::MoveTo {
                     destination: plot(x),
-                    allow_attack: false,
+                    mode: c6_sim::state::MoveMode::Ordinary,
                 }),
             );
             w.set_waypoints(
