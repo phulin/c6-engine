@@ -129,8 +129,8 @@ def records(trace, origins, draws, civics, limit=None):
     mission = None
     for i, line in enumerate(trace, 1):
         if limit and b'"kind":"frame"' in line and json.loads(line)["turn"] > limit:
-            if mission is not None:
-                raise ValueError("outstanding mission at checkpoint")
+            if mission is not None or stack:
+                raise ValueError("outstanding controller call at checkpoint")
             return
         if call is not None and call["event_index"] < i:
             raise ValueError(f"out of order origin {call}")

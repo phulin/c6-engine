@@ -118,6 +118,10 @@ then compares the turn, winner, victory and shared unit fields.
   entry to AI activation. `policy_review` records the triggering civic
   (−1 for a review without a civic). `next_civic` records CultureAi's
   selection immediately before the queue write, including random fallback.
+  [observe.h](observe.h) opens a numbered `scope` for each policy review,
+  technology addition, religion creation and belief choice. `parent` gives
+  the enclosing scope, with zero at the top level. `reaction_end` closes
+  each call, including calls that issued no orders.
   `offer_delegation` and `offer_embassy` precede the host AI's decision.
   `mission_reply` gives the host, sender and response (1 accepts, 2 declines).
   This file leaves the original event numbering and save stream intact.
@@ -147,7 +151,9 @@ then compares the turn, winner, victory and shared unit fields.
 
 ## Import saves
 
-Version 2 needs a capture with `origins.jsonl`. The converter also reads the
+Version 2 needs `origins.jsonl` with explicit reaction boundaries. Older
+captures without those probes need a new native recording pass. Running
+`game.py` alone cannot recover the call boundaries. The converter reads the
 local XP2 sources under `../c6-decomp/src/GameCore` to classify draw descriptions.
 The compiled simulation and replay reader have no source-tree dependency.
 

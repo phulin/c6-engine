@@ -53,6 +53,35 @@ class CanceledOrders(unittest.TestCase):
 
 
 class Timeline(unittest.TestCase):
+    def test_nested_slot_review_returns_before_outer_policy(self):
+        trace = [b'{"event_index":1,"step":8,"turn":4,"kind":"action","name":"government"}',
+                 b'{"event_index":2,"step":8,"turn":4,"kind":"action","name":"slot_policy"}',
+                 b'{"event_index":3,"step":8,"turn":4,"kind":"event"}']
+        calls = [
+            dict(event_index=1, name="policy_review", owner=2, civic=0, scope=1, parent=0),
+            dict(event_index=1, name="government", scope=1, callers=[]),
+            dict(event_index=2, name="policy_review", owner=2, civic=-1, scope=2, parent=1),
+            dict(event_index=2, name="reaction_end", owner=2, scope=2),
+            dict(event_index=2, name="slot_policy", scope=1, callers=[]),
+            dict(event_index=3, name="reaction_end", owner=2, scope=1),
+        ]
+        def project(items):
+            return [a for _, _, a in records(trace, map(json.dumps, items), iter(()), ["A"]) if a]
+
+        self.assertEqual([r["scope"] for r in project(calls)], [1, 1, 2, 2, 1, 1])
+        for bad in (calls[:-1], calls[:3] + calls[4:], calls[:2] + [dict(calls[2], parent=0)] + calls[3:]):
+            with self.assertRaises(ValueError):
+                project(bad)
+
+    def test_belief_input_belongs_to_the_call_that_selected_it(self):
+        trace = [b'{"event_index":1,"step":8,"turn":4,"kind":"event","hash":"486d648e"}',
+                 b'{"event_index":2,"step":8,"turn":4,"kind":"event"}']
+        calls = [dict(event_index=1, name="belief_earned", owner=2, scope=1, parent=0),
+                 dict(event_index=2, name="reaction_end", owner=2, scope=1)]
+        rows = [r for _, _, r in records(trace, map(json.dumps, calls), iter(()), []) if r]
+        self.assertEqual([r["name"] for r in rows], ["belief_earned", "add_belief", "reaction_end"])
+        self.assertEqual((rows[1]["owner"], rows[1]["scope"]), (2, 1))
+
     def test_checkpoint_after_selection_before_income(self):
         def phase(name, player=0):
             return dict(kind="phase", name=name, owner=player, event_index=1)

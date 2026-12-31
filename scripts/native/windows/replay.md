@@ -11,7 +11,11 @@ callbacks run in a normal game.
 city-states, starting locations and synchronized random cursor. It follows
 the request stream in order and stops on the first unsupported request,
 command error or checked difference. It compares unit samples and save
-boundaries against the running game. This mode is under development.
+boundaries against the running game. Windows can retain dead or spent units
+off the map until roster cleanup. A previously bound departing unit must
+already be absent from the simulation. Spent units also require a prior
+binding. Spies have a separate lifecycle.
+
 Passing a prefix establishes agreement only for the fields checked there.
 
 ## Reading the version 2 timeline
@@ -60,10 +64,14 @@ The runner requires that exact input and checks that no operation started,
 the queue stayed empty and the unit counters stayed unchanged. Other unknown
 requests still stop continuous comparison.
 
-Clearing a queued trade dispatch spends the trader's movement even when the
-old operation never started. The runner issues `FinishMoves` before trying
-the replacement and checks the returned queue. A concert request away from
-the band's current tile cannot perform a concert at the current location.
+The runner submits each replacement once through `submit_operation`.
+The simulator deactivates the previous operation, including the movement
+cost of clearing a trader's dispatch. An accepted request can start,
+stay pending or be discarded. The runner compares the simulator's start
+flag to the recorded Start calls. If nothing started, it also compares
+the queue length and front handler. A unit can remain on sentry duty
+after its operation completes. Appended requests are unsupported and stop
+continuous comparison.
 
 Spies use player-local agent slots in the simulator. The runner binds a
 native ID at an unambiguous post, retires IDs as units disappear, and
@@ -82,28 +90,36 @@ specified source even if an earlier transfer changed its slot.
 `offer_delegation` and `offer_embassy` record the sender's proposal.
 The host answers with `mission_reply` before the sender's treasury check.
 The reply belongs to the host even though the sender is still active.
-Both records can share an event index. The runner submits the two orders
-separately. The later `delegation` or `embassy` effect checks the resulting
-relationship. A refusal produces no setter call.
+Both records can share an event index. The simulator asks the host's
+controller for the reply while processing the offer. The later
+`delegation` or `embassy` effect checks the resulting relationship.
+A refusal produces no setter call. Captures likewise request a disposition
+from the recorded controller during the capturing action.
 
-A `review` records the actual policy callback and its civic argument.
-The caller of `government` and `slot_policy` identifies a `civic` or
-`slots` trigger. A `next_civic` input can accompany a discovery.
-The runner supplies the decisions to a synchronous controller during the
-enclosing operation. It includes world processing between the last seat
-closing and the next selection. Only the simulation grants the civic.
-The new government determines physical card positions. Its nested slot
-notification returns immediately while CultureAi changes government.
-`unlock` checks the discovery and `selection` records a progress
-notification, which can also come from an inspiration. A save's civic
-queues and camp requests are never sent back as controller inputs.
+The driver and recorded controller read one chronological stream.
+`review` opens a policy call for a civic or a change in government slots.
+`reaction` opens a `tech_added`, `religion_created` or `belief_earned` call.
+The converter checks parentage and pairs each opening with `reaction_end`,
+including empty calls. A simulation signal must match the recorded
+player, turn and trigger. The controller issues each command immediately.
+A command can enter a nested call before its parent resumes. Observations
+encountered along the way are checked when control returns to the driver.
+An unconsumed callback stops continuous comparison.
+
+Only the simulation grants research and governor titles in continuous
+comparison. A government change determines physical card positions for
+subsequent `slot_policy` commands. `next_civic` can accompany a discovery.
+`unlock` checks discovery and `selection` records a progress notification,
+which can also come from an inspiration. A save's civic queues and camp
+requests are never sent back as controller inputs.
 
 Each `draw` retains the purpose, pre-draw seed, count, bound and callers.
 The converter looks up the purpose in the local GameCore sources and
 rejects missing or ambiguous ownership. The runner advances controller
 draws and checks the gameplay cursor. Cursor agreement alone cannot
 establish that the simulation used the same bounds. The barbarian
-research fallback already runs in the simulator and is checked separately.
+research fallback runs in the simulator. The recorded controller checks
+the roll count and chosen technology during the callback.
 
 ## Independent interval diagnostics
 
@@ -116,7 +132,8 @@ starts a new interval.
 
 The runner replays supported requests through ordinary commands, with
 the recorded actor, turn, unit input and synchronized random cursor.
-It keeps the simulation across requests within the interval. A unit's
+The same recorded controller handles nested calls inside supported unit
+requests. The runner keeps the simulation across requests within the interval. A unit's
 next recorded input can correct its own state after a prior discrepancy.
 Predictions for the next save come from executed operations. Results,
 future saves and copied native paths are only used for comparisons.
@@ -151,6 +168,8 @@ One command can differ in several fields and still counts once.
 | `recording` | Cross-check matching unit results in the two input logs. |
 | `unit_calls` | Reset movement or attacks using the supplied maximum, finish movement or apply requested damage. Compare the affected counter. These checks do not establish how the maximum or combat roll was chosen. |
 | `commands`, `command_rng` | Compare the acting unit after an accepted request and the actual draws consumed by that command. |
+| `operation_start` | Compare whether a submitted operation started, including requests with no recorded Start. |
+| `controller` | Report mismatched or unconsumed inputs inside a unit request. |
 | `routes` | Compare independently planned paths with native copies before executing the order. |
 | `unit_save` | Compare the last available predictions for position, moves, attacks, damage, embarkation and fortification. Unsupported top-level calls clear predictions. |
 | `research_save` | Compare the resulting queue after the last accepted selection per player and research tree. |

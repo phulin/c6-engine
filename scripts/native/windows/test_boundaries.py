@@ -45,6 +45,35 @@ class BoundaryTest(unittest.TestCase):
         os.getenv("C6_STANDARD_47") and os.getenv("C6_NATIVE_REPLAY"),
         "private Standard seed 47 and native_replay binary",
     )
+    def test_continuous_replay_detects_wrong_callback_return(self):
+        import json
+        import subprocess
+        import tempfile
+
+        run = Path(os.environ["C6_STANDARD_47"])
+        with tempfile.TemporaryDirectory() as tmp:
+            with (run / "game.jsonl").open() as src, (Path(tmp) / "game.jsonl").open("w") as dst:
+                for line in src:
+                    row = json.loads(line)
+                    if row["kind"] == "reaction_end":
+                        scope = row["scope"]
+                        row["scope"] += 1
+                        print(json.dumps(row), file=dst)
+                        break
+                    dst.write(line)
+                else:
+                    self.fail("missing controller reactions")
+            result = subprocess.run(
+                [os.environ["C6_NATIVE_REPLAY"], "--from-start", tmp, run / "boundaries.jsonl"],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(f"expected reaction {scope} at", result.stderr)
+
+    @unittest.skipUnless(
+        os.getenv("C6_STANDARD_47") and os.getenv("C6_NATIVE_REPLAY"),
+        "private Standard seed 47 and native_replay binary",
+    )
     def test_replay_resynchronizes(self):
         import itertools
         import json
@@ -95,6 +124,7 @@ class BoundaryTest(unittest.TestCase):
             self.assertIn((25, "moves"), fields)
             self.assertIn((saves[2]["event_index"], "population"), fields)
             self.assertEqual(summary["intervals"], 4)
+            self.assertGreater(summary["counts"]["operation_start"]["compared"], 0)
             self.assertFalse(any(d["event"] == saves[4]["event_index"] for d in diffs))
             self.assertEqual(summary["counts"]["save_fields"]["divergent"], 0)
             # An unreadable save invalidates its two neighbors. No bridging.

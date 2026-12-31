@@ -5,11 +5,11 @@ use super::{
     import::{Frame, key},
     seat,
 };
-use c6_core::{GovernmentKind, PolicyKind};
+use c6_core::PolicyKind;
 use c6_rules::{CompiledRules, PolicySlotKind as Slot};
 use c6_sim::{
-    Command, ProgressionOrder as Order, Simulator, WorldMut,
-    progression::government::{placements, policy_positions},
+    Simulator, WorldMut,
+    progression::government::placements,
     state::{PolicyPlacement, PolicyPosition},
 };
 use serde_json::Value;
@@ -100,66 +100,6 @@ pub fn unlock(sim: &mut Simulator, a: &Value) -> Result<()> {
         w.finish_tech(actor, t);
     }
     Ok(())
-}
-
-pub fn request(sim: &mut Simulator, report: &mut Report, actions: &[Value]) -> Result<usize> {
-    let a = &actions[0];
-    let raw = a["owner"].as_u64().ok_or("policy owner")?;
-    let actor = seat(raw as u32);
-    let event = a["event_index"].as_u64().ok_or("policy event")?;
-    let mut w = sim.world_mut();
-    w.set_turn(a["turn"].as_u64().ok_or("policy turn")? as u32);
-    w.set_active_player(actor);
-    let mut len = 1;
-    let order = if a["name"] == "government" {
-        let government =
-            GovernmentKind::new(a["choice"].as_u64().ok_or("government id")?.try_into()?);
-        Order::SetGovernment { government }
-    } else {
-        let state = sim.state();
-        let slots = policy_positions(state, state.players().get(actor).unwrap());
-        let mut add = Vec::new();
-        for v in actions.iter().take_while(|v| {
-            v["name"] == "slot_policy" && v["owner"] == raw && v["step"] == a["step"]
-        }) {
-            let index = v["arg"].as_u64().ok_or("policy index")? as usize;
-            let Some(&position) = slots.get(index) else {
-                if !add.is_empty() {
-                    break;
-                }
-                report.check(
-                    "government_orders",
-                    event,
-                    &format!("player/{raw}"),
-                    "slot_available",
-                    true,
-                    false,
-                );
-                return Ok(1);
-            };
-            add.push(PolicyPlacement {
-                position,
-                policy: card(sim.rules(), v["key"].as_str().ok_or("missing policy")?)?,
-            });
-        }
-        len = add.len();
-        Order::EditPolicySlots { clear: vec![], add }
-    };
-    let error = sim
-        .execute(actor, Command::Progression(order))
-        .err()
-        .map(|e| format!("{e:?}"));
-    for v in &actions[..len] {
-        report.check(
-            "government_orders",
-            v["event_index"].as_u64().unwrap(),
-            &format!("player/{raw}"),
-            "rejection",
-            None,
-            error.clone(),
-        );
-    }
-    Ok(len)
 }
 
 pub fn check(sim: &Simulator, report: &mut Report, f: &Frame) -> Result<()> {

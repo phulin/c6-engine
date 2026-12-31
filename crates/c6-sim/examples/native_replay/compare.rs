@@ -1,15 +1,14 @@
 #[path = "compare/continuous.rs"]
 pub mod continuous;
+#[path = "compare/controller.rs"]
+mod controller;
 use super::{
     Frame, Result,
     import::{Sample, Snapshot, coordinate, key},
     orders, seat,
 };
 use c6_core::{MovementPoints as Mp, PlayerId, UnitId};
-use c6_sim::{
-    SimRuntime, Simulator, WorldMut,
-    state::{Unit, UnitOrders},
-};
+use c6_sim::{SimRuntime, Simulator, WorldMut, state::Unit};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -84,7 +83,7 @@ impl Report {
         println!(
             "{}",
             json!({"seed":self.seed,"turn":self.turn,"step":self.step,"event":event,
-            "conditional":matches!(scope,"commands"|"command_rng"|"routes"|"unit_save"|"research_save"|"city_save"|"governor_save"|"governor_orders"|"governor_calls"|"government_orders"|"government_save"),
+            "conditional":matches!(scope,"commands"|"operation_start"|"controller"|"command_rng"|"routes"|"unit_save"|"research_save"|"city_save"|"governor_save"|"governor_orders"|"governor_calls"|"government_orders"|"government_save"),
             "scope":scope,"entity":entity,"field":field,"expected":expected,"actual":actual})
         );
     }
@@ -345,7 +344,8 @@ pub fn interval(
     }
     let results: HashMap<_, _> = actions
         .iter()
-        .filter_map(|a| Some((a["action"].as_u64()?, a)))
+        .enumerate()
+        .filter_map(|(i, a)| Some((a["action"].as_u64()?, i)))
         .collect();
     let mut predicted = HashMap::new();
     let mut research = BTreeSet::new();
@@ -405,7 +405,22 @@ pub fn interval(
             );
         }
         if matches!(name, "government" | "slot_policy") {
-            consumed = i + super::government::request(&mut sim, report, &actions[i..])?;
+            let raw = a["owner"].as_u64().ok_or("policy owner")? as u32;
+            let actor = seat(raw);
+            sim.world_mut().set_turn(report.turn);
+            sim.world_mut().set_active_player(actor);
+            let error = controller::policy_command(sim.state(), actor, a)
+                .and_then(|cmd| sim.step(actor, cmd).map_err(|e| format!("{e:?}").into()))
+                .err()
+                .map(|e| e.to_string());
+            report.check(
+                "government_orders",
+                event,
+                &format!("player/{raw}"),
+                "rejection",
+                None,
+                error,
+            );
             continue;
         }
         if name == "activate"
@@ -426,7 +441,7 @@ pub fn interval(
             continue;
         }
         let choice = matches!(name, "research" | "civic" | "next_civic");
-        if call.is_none() && !choice {
+        if (call.is_none() && !choice) || (name == "unit_operation" && a["append"] != 0) {
             report.count("commands").unsupported += 1;
             *report.unsupported.entry(kind.into()).or_default() += 1;
             continue;
@@ -437,13 +452,15 @@ pub fn interval(
         world.set_turn(report.turn);
         world.set_active_player(actor);
         world.set_gameplay_rng(rng);
+        let end = results.get(&event).copied().filter(|_| call.is_some());
+        let returned = end.map(|index| &actions[index]);
         let mut bound = None;
         let command = if let Some(c) = call {
             if c.owner != raw || a["unit"] != c.unit {
                 return Err(format!("wrong unit at {event}").into());
             }
-            if let Some(result) = results.get(&event) {
-                if result["event_index"] != c.result_index {
+            if let Some(result) = returned {
+                if result["event_index"] != c.result_index || end.is_some_and(|index| index <= i) {
                     return Err(format!("wrong result at {event}").into());
                 }
                 if let Some(after) = &c.after {
@@ -462,7 +479,6 @@ pub fn interval(
                 report.count("commands").unknown += 1;
                 continue;
             };
-            world.set_unit_orders(id, UnitOrders::IDLE);
             world.set_unit_movement_start(id, Mp::from_whole(c.before.max_moves));
             world.set_unit_has_moved(id, c.before.unit.moves < c.before.max_moves * 256);
             world.set_unit_acted(id, false);
@@ -481,7 +497,46 @@ pub fn interval(
             *report.unsupported.entry(kind.into()).or_default() += 1;
             continue;
         };
-        if let Err(e) = sim.execute(actor, cmd) {
+        // Only command-local reactions are driven in this diagnostic mode.
+        // Phase grants come from the interval's independent observations.
+        let controller = end.map(|end| {
+            consumed = end + 1;
+            let nested = actions[i + 1..end].to_vec();
+            controller::Recorded::new(nested.into_iter().map(Ok))
+        });
+        if let Some(c) = &controller {
+            sim.runtime_mut().controller = Some(c.clone());
+        }
+        let result = if name == "unit_operation" {
+            sim.submit_operation(actor, cmd).map(|started| {
+                if let Some(starts) = returned.and_then(|r| r["starts"].as_array()) {
+                    report.check(
+                        "operation_start",
+                        event,
+                        kind,
+                        "started",
+                        !starts.is_empty(),
+                        started,
+                    );
+                } else {
+                    report.count("operation_start").unknown += 1;
+                }
+            })
+        } else {
+            sim.step(actor, cmd)
+        };
+        if let Some(c) = controller {
+            sim.runtime_mut().controller = None;
+            report.check(
+                "controller",
+                event,
+                kind,
+                "reaction",
+                None,
+                c.finish_request().err().map(|e| e.to_string()),
+            );
+        }
+        if let Err(e) = result {
             report.count("commands").unknown += 1;
             *report.rejected.entry(format!("{kind}/{e:?}")).or_default() += 1;
             continue;
@@ -514,7 +569,7 @@ pub fn interval(
         order.divergent += u64::from(bad);
         report.count("commands").compared += 1;
         report.count("commands").divergent += u64::from(bad);
-        if let Some(n) = results.get(&event).and_then(|r| r["calls"].as_u64()) {
+        if let Some(n) = returned.and_then(|r| r["calls"].as_u64()) {
             report.check(
                 "command_rng",
                 event,
