@@ -202,7 +202,7 @@ impl MinorSeat {
             }
             let Some(slot) = self.activation.assaults.slots.as_mut()?.pop() else {
                 self.review_training(v);
-                self.controllers.finish(&self.operations);
+                self.controllers.finish(&self.operations, &self.patrols);
                 self.activation.assaults.retiring.clear();
                 return None;
             };

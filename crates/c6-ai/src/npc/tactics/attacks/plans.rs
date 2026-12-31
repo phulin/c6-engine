@@ -99,6 +99,32 @@ pub(super) struct Entry {
 }
 
 impl Plans {
+    pub(in crate::npc::tactics) fn naval_target(
+        &self,
+        id: UnitId,
+        ranged: bool,
+    ) -> Option<CombatTarget> {
+        self.attacks(id)
+            .iter()
+            .find(|a| !matches!(a.target, CombatTarget::Unit(_)))
+            .map(|a| a.target)
+            .or_else(|| {
+                ranged
+                    .then(|| {
+                        self.targets
+                            .iter()
+                            .find(|t| {
+                                matches!(
+                                    t.priority,
+                                    Some(Priority::Low | Priority::Medium | Priority::High)
+                                )
+                            })
+                            .map(|t| CombatTarget::Unit(t.id))
+                    })
+                    .flatten()
+            })
+    }
+
     pub(super) fn attacks(&self, id: UnitId) -> &[Prediction] {
         self.sources
             .iter()

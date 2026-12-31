@@ -156,16 +156,17 @@ mod tests {
         let mut seat = MinorSeat::default();
         let mut targets = Targets::default();
         let mut scratch = SpatialScratch::default();
-        assert_eq!(
-            seat.patrol(&v, &mut targets, &mut scratch, false),
-            Some(Command::Movement(MovementOrder::AttackMove {
-                unit: warrior,
-                destination: plot(15)
-            }))
-        );
-        assert_eq!(v.npc_naval_objective().unwrap().2, 100);
-        seat.patrol(&v, &mut targets, &mut scratch, true);
+        seat.city_targets.camps.push(plot(15));
+        seat.start_assault(&v);
+        seat.patrol(&v, &mut targets, &mut scratch, false);
         assert_eq!(seat.patrols[0].as_ref().unwrap().members, [warrior]);
+        assert!(seat.patrols[1].is_none());
+        assert_eq!(v.npc_naval_objective().unwrap().2, 100);
+        let mut next = restore(sim.state().clone());
+        next.world_mut().set_turn(v.turn() + 1);
+        let v = PlayerView::from_simulator(&next, minor).unwrap();
+        seat.start_assault(&v);
+        seat.patrol(&v, &mut targets, &mut scratch, true);
         assert_eq!(seat.patrols[1].as_ref().unwrap().members, [galley]);
     }
 

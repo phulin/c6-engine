@@ -157,7 +157,7 @@ impl Controllers {
                         })
                 })
         });
-        self.finish(ops);
+        self.finish(ops,&[]);
     }
 
     pub(super) fn incident_slots(&mut self, events: &[u64]) -> &[(u64, usize)] {
@@ -172,11 +172,16 @@ impl Controllers {
         &self.incidents
     }
 
-    pub(in crate::npc) fn finish(&mut self, ops: &[NpcOperation]) {
+    pub(in crate::npc) fn finish(
+        &mut self,
+        ops: &[NpcOperation],
+        patrols: &[Option<crate::npc::tactics::Patrol>],
+    ) {
         self.refitting
             .retain(|(slot, _)| self.refits.contains(slot));
         for slot in 0..self.count {
-            if !self.free.contains(&slot)
+            if !patrols.iter().flatten().any(|p| p.slot == slot)
+                && !self.free.contains(&slot)
                 && !self.ending_defenses.contains(&slot)
                 && !self.refits.contains(&slot)
                 && !self.events.iter().any(|&(i, _)| i == slot)
@@ -504,7 +509,7 @@ mod tests {
         for m in [&mut manager, &mut saved] {
             m.finish_defenses();
             assert_eq!(m.create(), defense_b);
-            m.finish(&[]);
+            m.finish(&[], &[]);
             m.finish_events(&[Event::Worker(b)]);
             assert_eq!(m.create(), 5);
             assert_eq!(m.create(), 3);

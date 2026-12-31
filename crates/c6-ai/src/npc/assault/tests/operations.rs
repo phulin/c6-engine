@@ -126,7 +126,7 @@ fn allocate(npc: &mut NpcDriver, sim: &Simulator, blocked: &[UnitId]) {
     for slot in seat.schedule_assaults(&v) {
         seat.muster(&v, slot);
     }
-    seat.controllers.finish(&seat.operations);
+    seat.controllers.finish(&seat.operations, &seat.patrols);
 }
 
 #[test]

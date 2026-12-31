@@ -92,6 +92,7 @@ pub(super) enum Scope<'a> {
     Defense(&'a [UnitId]),
     Assault(&'a [UnitId]),
     Districts,
+    Patrol(CombatTarget),
 }
 
 pub(super) fn collect(
@@ -104,7 +105,7 @@ pub(super) fn collect(
     tier: &mut Priority,
     scope: Scope<'_>,
 ) {
-    let defense = matches!(scope, Scope::Defense(_));
+    let defense = matches!(scope, Scope::Defense(_) | Scope::Patrol(_));
     let units_only = matches!(
         scope,
         Scope::Nearby | Scope::March(_) | Scope::Defense(_) | Scope::Assault(_)
@@ -114,10 +115,12 @@ pub(super) fn collect(
     let objective = assault::objective(order, u, v).filter(|_| !units_only);
     let raid = matches!(order, Some(RaidCity { .. }));
     let full_team = raid || matches!(order, Some(CityAssault(_) | FreeCityAssault { .. }));
-    let cities_only = matches!(scope, Scope::Districts)
-        || !units_only
-            && (order.and_then(nearby_group).is_some()
-                || order.is_some_and(|o| !battle.engaged(o)));
+    let patrol = matches!(scope, Scope::Patrol(_));
+    let cities_only = !patrol
+        && (matches!(scope, Scope::Districts)
+            || !units_only
+                && (order.and_then(nearby_group).is_some()
+                    || order.is_some_and(|o| !battle.engaged(o))));
     if cities_only && objective.is_none() {
         return;
     }
@@ -126,8 +129,11 @@ pub(super) fn collect(
         let origin = attack.origin;
         let target = attack.target;
         let unit = matches!(target, CombatTarget::Unit(_));
-        if unit && cities_only
-            || !unit && (units_only || objective.is_none_or(|site| v.distance(site, p) > 3))
+        if matches!(scope, Scope::Patrol(t) if t!=target)
+            || unit && cities_only
+            || !patrol
+                && !unit
+                && (units_only || objective.is_none_or(|site| v.distance(site, p) > 3))
             || attack.priority == Some(Priority::Capture) && !matches!(order, Some(CityAssault(_)))
             || attack.turn == 1 && origin != u.plot && u.has_moved
             || !v.rules().unit(u.kind).supports_attack_mode(attack.mode)
@@ -151,7 +157,7 @@ pub(super) fn collect(
             {
                 continue;
             }
-        } else if !eligible(v, battle, u, order, target, p) {
+        } else if !patrol && !eligible(v, battle, u, order, target, p) {
             continue;
         }
         let hp = if let Some(hp) = attack.tracked_hp {

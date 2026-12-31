@@ -12,7 +12,16 @@ impl PlayerView<'_> {
         let mut best = None;
         let mut size = 0;
         for (id, c) in self.cities_in_slot_order() {
-            if c.population <= size || !self.can_train_naval(id) {
+            if c.population <= size
+                || !self.coastal_city(id)
+                    && !c.districts.iter().any(|&d| {
+                        self.own_district(d).is_some_and(|d| {
+                            d.completed
+                                && self.rules().district(d.kind).role
+                                    == c6_rules::DistrictRole::Harbor
+                        })
+                    })
+            {
                 continue;
             }
             if let Some((p, _)) = self

@@ -396,7 +396,7 @@ impl MinorSeat {
             return Some(cmd);
         }
         while let Some((team, contact)) = self.activation.defense.cities.last_mut()?.teams.pop() {
-            if contact && let Some(cmd) = self.team_volley(v, targets, q, &team, true) {
+            if contact && let Some(cmd) = self.team_volley(v, targets, q, &team, true, None) {
                 return Some(cmd);
             }
         }

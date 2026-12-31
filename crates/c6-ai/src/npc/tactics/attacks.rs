@@ -440,6 +440,7 @@ impl MinorSeat {
         q: &mut SpatialQueries<'_>,
         members: &[UnitId],
         defense: bool,
+        target: Option<CombatTarget>,
     ) -> Option<Command> {
         let mut shots = Vec::new();
         for &id in members {
@@ -474,14 +475,18 @@ impl MinorSeat {
                 &self.operations,
                 &mut shots,
                 &mut tier,
-                if defense {
+                if let Some(target) = target {
+                    volley::Scope::Patrol(target)
+                } else if defense {
                     volley::Scope::Defense(members)
                 } else {
                     volley::Scope::Assault(members)
                 },
             );
         }
-        self.activation.battle.retain_targets(v, &mut shots);
+        if target.is_none() {
+            self.activation.battle.retain_targets(v, &mut shots);
+        }
         shots.retain(|s| s.origin == s.start || !self.standing.contains(s.unit));
         self.activation.volley.plan_raid(v, shots);
         self.fire(v, targets, q)

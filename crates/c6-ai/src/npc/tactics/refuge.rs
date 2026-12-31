@@ -238,15 +238,18 @@ impl MinorSeat {
             }
         }
         if self.activation.phase() != crate::npc::ActivationPhase::Setup
-            && let Some(cmd) = self
-                .development
-                .choose_worker(&mut self.activation, v, scratch)
+            && let Some(cmd) = self.development.choose_worker(
+                &mut self.activation,
+                v,
+                scratch,
+                &mut targets.influence,
+            )
         {
             return Some(cmd);
         }
-        if let Some(cmd) = self
-            .development
-            .outside_order(&mut self.activation, v, scratch)
+        if let Some(cmd) =
+            self.development
+                .outside_order(&mut self.activation, v, scratch, &mut targets.influence)
         {
             return Some(cmd);
         }

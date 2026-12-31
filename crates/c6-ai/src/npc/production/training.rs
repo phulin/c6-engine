@@ -358,6 +358,7 @@ impl MinorSeat {
         let active = &mut self.development;
         active.review_cities(v);
         active.assaults.retain(|r| {
+            self.patrols.iter().flatten().any(|p| p.slot == r.slot && p.request == Some(r.kind)) ||
             self.operations.iter().any(|op| {
                 matches!(op, NpcOperation::Assault(f) if f.slot == r.slot && (r.airstrike.is_some() || f.request == Some(r.kind)))
             })
@@ -413,6 +414,15 @@ impl MinorSeat {
                         if a.airstrike.is_none() {
                             f.request = None;
                         }
+                    } else if let Some(p) =
+                        self.patrols.iter_mut().flatten().find(|p| p.slot == a.slot)
+                    {
+                        if let Some(id) = unit
+                            && !p.members.contains(&id)
+                        {
+                            p.members.push(id);
+                        }
+                        p.request = None;
                     }
                 }
                 Source::Worker(owner, plot) => {

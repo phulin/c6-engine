@@ -424,6 +424,7 @@ impl Contracts {
         activation: &mut Activation,
         v: &PlayerView<'_>,
         scratch: &mut SpatialScratch,
+        influence: &mut Influence,
     ) -> Option<Command> {
         self.workers.retain_mut(|contract| contract.refresh(v));
         let builders: Vec<_> = v
@@ -439,7 +440,7 @@ impl Contracts {
             return None;
         }
         let mut q = v.spatial_queries(std::mem::take(scratch));
-        let result = self.assign(activation, v, &builders, &mut q);
+        let result = self.assign(activation, v, &builders, &mut q, influence);
         *scratch = q.into_scratch(None);
         result
     }
@@ -450,8 +451,8 @@ impl Contracts {
         v: &PlayerView<'_>,
         builders: &[&Unit],
         q: &mut SpatialQueries<'_>,
+        influence: &mut Influence,
     ) -> Option<Command> {
-        let mut influence = None;
         for city in v.player().cities_in_slot_order() {
             let Some(index) = self.workers.iter().position(|c| c.city == city) else {
                 continue;
@@ -511,7 +512,7 @@ impl Contracts {
                 contract.action = None;
                 order
             } else {
-                let levels = influence.get_or_insert_with(|| q.observed_influence());
+                let levels = influence.get(q);
                 if bound.is_none()
                     && levels[destination.index()] != 0
                     && !q.planner_can_reach(u.id, destination, 1, 0, false)
@@ -550,11 +551,12 @@ impl Contracts {
         activation: &mut Activation,
         v: &PlayerView<'_>,
         scratch: &mut SpatialScratch,
+        influence: &mut Influence,
     ) -> Option<Command> {
         if activation.homeland_pass().outside.is_none() {
             let mut orders = Vec::new();
             let mut q = v.spatial_queries(std::mem::take(scratch));
-            let danger = q.observed_influence();
+            let danger = influence.get(&mut q);
             for (unit, u) in v.units_in_slot_order() {
                 if u.charges == 0
                     || !v.rules().unit(u.kind).build_charges
@@ -567,7 +569,7 @@ impl Contracts {
                 let order = if plot == u.plot {
                     None
                 } else {
-                    q.route_avoiding(unit, plot, &danger, false)
+                    q.route_avoiding(unit, plot, danger, false)
                         .and_then(|path| movement(v, u, path))
                 };
                 orders.push((unit, plot, order));

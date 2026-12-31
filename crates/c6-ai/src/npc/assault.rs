@@ -79,6 +79,7 @@ pub struct CityTargets {
     started: Option<u32>,
     turn: Option<u32>,
     reports: Vec<Report>,
+    pub(super) camps: Vec<PlotId>,
     paths: Vec<Connections>,
     proposal: Option<AssaultProposal>,
 }
@@ -107,6 +108,15 @@ impl NpcDriver {
             return;
         }
         targets.turn = Some(s.turn());
+        // CivKnowledge retains discovery order. Revealed camp locations
+        // are checked against the map even after they leave sight.
+        targets.camps.retain(|&p| s.board().has_camp(p));
+        for index in v.player().discovered.iter_ones() {
+            let p = PlotId::new(index as u32);
+            if s.board().has_camp(p) && !targets.camps.contains(&p) {
+                targets.camps.push(p);
+            }
+        }
         targets.survey(sim, v);
         targets.connect(sim, v);
         targets.proposal = None;
@@ -149,6 +159,33 @@ impl NpcDriver {
 }
 
 impl CityTargets {
+    pub(super) fn local_resistance(
+        &self,
+        v: &PlayerView<'_>,
+        plot: PlotId,
+        memory: &[Sighting],
+    ) -> i32 {
+        let mut strength: i32 = memory
+            .iter()
+            .filter(|s| s.age <= 2 && v.is_at_war(s.owner) && v.distance(s.plot, plot) <= 3)
+            .map(|s| homeland::strength(v, s))
+            .sum();
+        let mut defended = false;
+        for city in self
+            .reports
+            .iter()
+            .filter(|r| v.is_at_war(r.key.owner) && v.distance(r.plot, plot) <= 3)
+        {
+            let defense = city.defense(false);
+            strength += defense;
+            if !defended && defense > 0 {
+                strength += city.peak;
+                defended = true;
+            }
+        }
+        strength
+    }
+
     pub fn proposal(&self) -> Option<AssaultProposal> {
         self.proposal
     }

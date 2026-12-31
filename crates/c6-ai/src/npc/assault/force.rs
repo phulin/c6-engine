@@ -498,9 +498,14 @@ impl MinorSeat {
             .iter()
             .filter(|op| matches!(op, Assault(_)))
             .count();
-        if self.city_targets.turn == Some(v.turn())
-            && let Some(p) = self.city_targets.proposal()
-            && active == 0
+        let bid = self
+            .city_targets
+            .proposal()
+            .filter(|_| self.city_targets.turn == Some(v.turn()) && active == 0);
+        if self.start_patrol(v, bid.map(|p| p.odds())) {
+            return;
+        }
+        if let Some(p) = bid
             && !self
                 .operations
                 .iter()
