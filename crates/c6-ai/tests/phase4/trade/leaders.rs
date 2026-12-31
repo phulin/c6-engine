@@ -208,8 +208,11 @@ fn foreign_foundings_use_the_latest_researched_melee_even_without_resources_and_
             plot(18),
         )
     };
+    w.set_continent(plot(18), 3);
     let foreign = strength(w.state());
     w.set_continent(plot(17), 1);
+    assert_eq!(strength(w.state()), foreign);
+    w.set_continent(plot(18), 1);
     assert_eq!(foreign - strength(w.state()), 10);
 }
 

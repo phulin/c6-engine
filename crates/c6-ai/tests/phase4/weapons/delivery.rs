@@ -224,7 +224,7 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
 }
 
 #[test]
-fn fog_does_not_disclose_a_protected_occupant_in_the_target_picker() {
+fn hidden_protected_occupant_vetoes_the_target_picker_and_launch() {
     let (mut sim, strike) = scenario(&[PlayerKind::Major; 2], |w| {
         let strike = silo(w);
         found(w, B, 18);
@@ -248,7 +248,7 @@ fn fog_does_not_disclose_a_protected_occupant_in_the_target_picker() {
     let targets: Vec<_> =
         c6_sim::combat::weapons::projected_targets(sim.world(), A, strike.launcher, strike.device)
             .collect();
-    assert!(targets.contains(&strike.target));
+    assert!(!targets.contains(&strike.target));
     assert!(!targets.contains(&plot(5)));
     assert!(c6_sim::combat::weapons::project(sim.world(), A, strike).is_none());
     assert!(sim.execute(A, Command::Launch(strike)).is_err());
