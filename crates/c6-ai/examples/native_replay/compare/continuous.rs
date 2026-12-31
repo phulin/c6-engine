@@ -1255,9 +1255,30 @@ impl Run {
                 } else if let Some(wonder) = r.wonders.iter().find(|w| {
                     w.key.eq_ignore_ascii_case(key(name)) && name.starts_with("BUILDING_")
                 }) {
+                    let p = &a["parameters"];
+                    let plot = if p["x"] == -9999 && p["y"] == -9999 {
+                        None
+                    } else {
+                        Some(coordinate(number(p, "x")?, number(p, "y")?)?)
+                    };
+                    if a["type_key"] == "CITYOPERATION_BUILD" {
+                        // The proposed plot need not be the existing construction site.
+                        let request = c6_sim::state::ConstructionRequest::Wonder {
+                            kind: wonder.kind,
+                            plot,
+                        };
+                        return self.issue(
+                            actor,
+                            Command::City(CityOrder::Construct {
+                                city,
+                                request,
+                                placement: QueuePlacement::Exclusive,
+                            }),
+                        );
+                    }
                     ProductionItem::Wonder {
                         kind: wonder.kind,
-                        plot: crate::plot(&a["parameters"]),
+                        plot: plot.ok_or("missing purchase plot")?,
                     }
                 } else if name.starts_with("DISTRICT_") {
                     let district = r
