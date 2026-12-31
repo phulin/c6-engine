@@ -18,41 +18,45 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
         };
         let unlock = project(WeaponProject::Unlock(device));
         let build = project(WeaponProject::Produce(device, ResourceKind::Uranium));
-        let (mut sim, (city, inside, outside, engineer)) = scenario(&[PlayerKind::Major; 2], |w| {
-            let home = found(w, A, 3);
-            let city = found(w, B, 10);
-            w.set_war(A, B, true);
-            w.grant_tech(A, c6_core::TechKind::Rocketry);
-            w.grant_tech(A, unlock.prereq_tech.unwrap());
-            let program = ProductionItem::Project(unlock.kind);
-            let item = ProductionItem::Project(build.kind);
-            assert!(economy::can_produce(w.state(), home, item).is_err());
-            if device == Device::Thermonuclear {
+        let (mut sim, (home, city, inside, outside, engineer)) =
+            scenario(&[PlayerKind::Major; 2], |w| {
+                let home = found(w, A, 3);
+                let city = found(w, B, 10);
+                w.set_war(A, B, true);
+                w.grant_tech(A, c6_core::TechKind::Rocketry);
+                w.grant_tech(A, unlock.prereq_tech.unwrap());
+                let program = ProductionItem::Project(unlock.kind);
+                let item = ProductionItem::Project(build.kind);
+                assert!(economy::can_produce(w.state(), home, item).is_err());
+                if device == Device::Thermonuclear {
+                    assert!(economy::can_produce(w.state(), home, program).is_err());
+                    w.set_weapon_program(A, Device::Nuclear, true);
+                }
+                assert!(economy::can_produce(w.state(), home, program).is_ok());
+                economy::complete_item(w, home, program);
                 assert!(economy::can_produce(w.state(), home, program).is_err());
-                w.set_weapon_program(A, Device::Nuclear, true);
-            }
-            assert!(economy::can_produce(w.state(), home, program).is_ok());
-            economy::complete_item(w, home, program);
-            assert!(economy::can_produce(w.state(), home, program).is_err());
-            assert!(economy::can_produce(w.state(), home, item).is_err());
-            w.set_strategic_stock(A, ResourceKind::Uranium, device.cost());
-            assert!(economy::can_produce(w.state(), home, item).is_ok());
-            economy::complete_item(w, home, item);
-            let p = w.state().players().get(A).unwrap();
-            assert_eq!(p.strategic_amount(ResourceKind::Uranium), 0);
-            assert_eq!(maintenance(p), device.upkeep());
-            assert_eq!(p.ages.era_score, 2);
-            w.set_city_population(city, 10);
-            w.set_city_worked_plots(city, vec![plot(9), plot(11)]);
-            let engineer = spawn(w, A, UnitKind::MilitaryEngineer, 4);
-            spawn(w, A, UnitKind::Scout, 8);
-            let inside = spawn(w, B, UnitKind::Warrior, 10 + device.radius());
-            let outside = spawn(w, B, UnitKind::Warrior, 11 + device.radius());
-            (city, inside, outside, engineer)
-        });
+                assert!(economy::can_produce(w.state(), home, item).is_err());
+                w.set_strategic_stock(A, ResourceKind::Uranium, device.cost());
+                assert!(economy::can_produce(w.state(), home, item).is_ok());
+                economy::complete_item(w, home, item);
+                let p = w.state().players().get(A).unwrap();
+                assert_eq!(p.strategic_amount(ResourceKind::Uranium), 0);
+                assert_eq!(maintenance(p), device.upkeep());
+                assert_eq!(p.ages.era_score, 2);
+                w.set_city_population(city, 10);
+                w.set_city_worked_plots(city, vec![plot(9), plot(11)]);
+                let engineer = spawn(w, A, UnitKind::MilitaryEngineer, 4);
+                spawn(w, A, UnitKind::Scout, 8);
+                let inside = spawn(w, B, UnitKind::Warrior, 10 + device.radius());
+                let outside = spawn(w, B, UnitKind::Warrior, 11 + device.radius());
+                (home, city, inside, outside, engineer)
+            });
         let order = Command::Launch(Strike {
             device,
-            launcher: Launcher::Silo(plot(4)),
+            launcher: Launcher::Silo {
+                city: home,
+                plot: plot(4),
+            },
             target: plot(10),
         });
         let before = sim.snapshot();
@@ -104,12 +108,15 @@ fn arm(w: &mut WorldMut<'_>) {
     }
 }
 fn silo(w: &mut WorldMut<'_>) -> Strike {
-    found(w, A, 3);
+    let home = found(w, A, 3);
     arm(w);
     w.set_improvement(plot(4), ImprovementKind::MissileSilo);
     Strike {
         device: Device::Nuclear,
-        launcher: Launcher::Silo(plot(4)),
+        launcher: Launcher::Silo {
+            city: home,
+            plot: plot(4),
+        },
         target: plot(10),
     }
 }

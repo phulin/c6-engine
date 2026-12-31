@@ -43,7 +43,7 @@ pub fn project(world: crate::World<'_>, actor: PlayerId, strike: Strike) -> Opti
     {
         return None;
     }
-    permitted(world, actor, strike, true).ok()?;
+    permitted(world, actor, strike).ok()?;
     let observer = air::Projection {
         viewer: actor,
         primary: UnitId::NONE,
@@ -93,7 +93,7 @@ fn simulate(
     let state = world.state;
     let source = match strike.launcher {
         Launcher::Unit(id) => CombatTarget::Unit(id),
-        Launcher::Silo(plot) => CombatTarget::City(state.board().city_owner(plot).unwrap()),
+        Launcher::Silo { city, .. } => CombatTarget::City(city),
     };
     let target = strike.target;
     let support = air::select(world, source, target, None, projection);
@@ -178,7 +178,7 @@ pub(super) fn resolve(world: &mut WorldMut<'_>, actor: PlayerId, strike: Strike)
     world.set_gameplay_rng(rng);
     world.consume_weapon(actor, strike.device);
     match strike.launcher {
-        Launcher::Silo(plot) => {
+        Launcher::Silo { plot, .. } => {
             if !world.state().silo_fired(plot) {
                 world.fire_silo(plot)
             }

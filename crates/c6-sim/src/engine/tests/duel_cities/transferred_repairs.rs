@@ -65,7 +65,10 @@ fn strike(w: &mut WorldMut<'_>, target: PlotId) {
     w.set_plot_discovered(CHINA, target, true);
     let rt = SimRuntime::rebuild(w.state());
     let attack = Strike {
-        launcher: Launcher::Silo(plot),
+        launcher: Launcher::Silo {
+            city: origin,
+            plot: plot,
+        },
         target,
         device: Device::Nuclear,
     };

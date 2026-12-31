@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Launcher {
     Unit(UnitId),
-    Silo(PlotId),
+    Silo { city: c6_core::CityId, plot: PlotId },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,7 +38,7 @@ pub fn validate(
     strike: Strike,
 ) -> Result<(), &'static str> {
     check_range(world, actor, strike)?;
-    permitted(world, actor, strike, false)
+    permitted(world, actor, strike)
 }
 
 fn check_range(
@@ -104,17 +104,13 @@ fn source(
                 (unit.plot, device.range())
             }
         }
-        Launcher::Silo(plot) => {
+        Launcher::Silo { city, plot } => {
             if plot.index() >= b.plot_count()
-                || b.owner(plot) != Some(actor)
+                || !state.cities().get(city).is_some_and(|c| c.owner == actor)
                 || b.is_improvement_pillaged(plot)
                 || !b
                     .improvement(plot)
                     .is_some_and(|k| rules.improvement(k).silo)
-                || !b
-                    .city_owner(plot)
-                    .and_then(|id| state.cities().get(id))
-                    .is_some_and(|c| c.owner == actor)
             {
                 return Err("silo unavailable");
             }
@@ -124,8 +120,8 @@ fn source(
     Ok((origin, range))
 }
 
-/// Target highlights use the last surveyed borders in fog and only detected
-/// occupants. Execution checks the actual map again, including hidden units.
+/// The center must be revealed. Diplomatic vetoes use live ownership
+/// and primary-layer units, including those hidden from the launcher.
 pub fn projected_targets<'a>(
     world: crate::World<'a>,
     actor: PlayerId,
@@ -152,7 +148,6 @@ pub fn projected_targets<'a>(
                                 device,
                                 target,
                             },
-                            true,
                         )
                         .is_ok())
                     .then_some(target)
@@ -160,16 +155,10 @@ pub fn projected_targets<'a>(
         })
 }
 
-fn permitted(
-    world: crate::World<'_>,
-    actor: PlayerId,
-    strike: Strike,
-    observed: bool,
-) -> Result<(), &'static str> {
+fn permitted(world: crate::World<'_>, actor: PlayerId, strike: Strike) -> Result<(), &'static str> {
     let rules = world.rules();
     let state = world.state;
     let b = state.board();
-    let p = state.players().get(actor).unwrap();
     // XP2 checks only the center and the perimeter. The eventual blast
     // also reaches the intervening ring of a thermonuclear device.
     let can_hit = |owner| {
@@ -189,24 +178,13 @@ fn permitted(
         if dist != 0 && dist != strike.device.radius() {
             continue;
         }
-        let owner = if observed && !p.visible.contains(plot.index()) {
-            p.discovered
-                .contains(plot.index())
-                .then(|| p.remembered[plot.index()].owner())
-                .flatten()
-        } else {
-            b.owner(plot)
-        };
+        let owner = b.owner(plot);
         let mut occupants = world
             .state
             .units_at(plot)
             .filter_map(|id| state.units().get(id))
             .filter(|u| rules.unit(u.kind).on_primary_layer());
-        if owner.is_some_and(|owner| !can_hit(owner))
-            || occupants.any(|u| {
-                (!observed || crate::visibility::sees_unit(state, p, u)) && !can_hit(u.owner)
-            })
-        {
+        if owner.is_some_and(|owner| !can_hit(owner)) || occupants.any(|u| !can_hit(u.owner)) {
             return Err("strike would violate diplomatic restrictions");
         }
     }

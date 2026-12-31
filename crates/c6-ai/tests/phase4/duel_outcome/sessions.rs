@@ -254,7 +254,10 @@ fn detonation_and_foreign_holy_city_conversion_each_lack_a_second_member() {
             w.set_plot_discovered(A, target, true);
             Command::Launch(Strike {
                 device: Device::Nuclear,
-                launcher: Launcher::Silo(site),
+                launcher: Launcher::Silo {
+                    city: home,
+                    plot: site,
+                },
                 target,
             })
         } else {

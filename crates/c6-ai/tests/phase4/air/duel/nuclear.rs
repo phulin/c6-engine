@@ -283,7 +283,10 @@ fn battery_stops_silo_and_supports_the_patrol_against_a_bomber_before_war() {
         (
             Strike {
                 device: Device::Nuclear,
-                launcher: Launcher::Silo(site),
+                launcher: Launcher::Silo {
+                    city: rome,
+                    plot: site,
+                },
                 target,
             },
             bomber,

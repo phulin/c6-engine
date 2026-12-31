@@ -23,23 +23,15 @@ pub(super) fn damage(w: &mut WorldMut<'_>, id: UnitId, hits: i16) {
     }
 }
 
-fn district(w: &mut WorldMut<'_>, id: DistrictId) {
-    let rules = w.rules();
-    let s = w.state();
-    let d = *s.districts().get(id).unwrap();
-    let (city, kind, complete) = (d.city, d.kind, d.completed);
-    let c = s.cities().get(city).unwrap();
-    let capacity = c.outer_max_hp;
-    let def = rules.district(kind);
-    let here = |k| k == kind || def.replaces == Some(k);
-    let center = def.role == DistrictRole::Center;
-    let buildings: Vec<_> = c
-        .buildings
-        .iter_ones()
-        .map(|i| &rules.buildings[i])
-        .filter(|b| here(b.district) && c.building_plot(b.kind).is_none_or(|p| p == d.plot))
-        .map(|b| b.kind)
+fn buildings(w: &mut WorldMut<'_>, city: CityId, plot: PlotId) {
+    let c = w.state().cities().get(city).unwrap();
+    let mut buildings: Vec<_> = c
+        .building_plots
+        .iter()
+        .filter(|&&(kind, p)| p == plot && c.has_building(kind))
+        .map(|&(kind, _)| kind)
         .collect();
+    buildings.sort_unstable_by_key(|&kind| w.rules().building(kind).collection_index);
     // Each RemoveBuilding and RemoveProject promotes its successor
     // immediately. In particular a new front may claim a site or reserve
     // resources before the center clears the rest of the queue.
@@ -51,7 +43,14 @@ fn district(w: &mut WorldMut<'_>, id: DistrictId) {
             ProductionItem::RepairBuilding(kind) | ProductionItem::Building(kind) if kind == k)
         });
     }
-    if complete {
+}
+
+fn district(w: &mut WorldMut<'_>, id: DistrictId) {
+    let rules = w.rules();
+    let d = *w.state().districts().get(id).unwrap();
+    let (city, kind) = (d.city, d.kind);
+    if d.completed {
+        let capacity = w.state().cities().get(city).unwrap().outer_max_hp;
         w.pillage_district_from_blast(id, capacity);
         economy::site_supply_changed(w, d.plot);
         for project in rules.available_projects() {
@@ -61,7 +60,7 @@ fn district(w: &mut WorldMut<'_>, id: DistrictId) {
                 });
             }
         }
-        if center {
+        if rules.district(kind).role == DistrictRole::Center {
             economy::stockpile::remove_front(w, city);
             let orders = w.destroy_city_from_blast(city);
             for order in orders {
@@ -90,39 +89,9 @@ fn erase(w: &mut WorldMut<'_>, city: CityId, matches: impl Fn(ProductionItem) ->
     }
 }
 
-fn spies(w: &mut WorldMut<'_>, actor: PlayerId, plots: &[PlotId]) {
-    let s = w.state();
-    let mut changes = Vec::new();
-    for (id, p) in s.players().iter() {
-        for (i, entry) in p.espionage.spies.iter().enumerate() {
-            let Some(mut spy) = *entry else { continue };
-            let Some(post) = spy.station else { continue };
-            if !crate::espionage::post_plot(s, post).is_some_and(|plot| plots.contains(&plot)) {
-                continue;
-            }
-            let saved =
-                (id == actor || s.diplomacy().get(id, actor).alliance) && !p.capital.is_none();
-            spy.escape = None;
-            spy.station = Some(Station {
-                city: p.capital,
-                owner: id,
-                assignment: Some(Assignment {
-                    mission: Mission::Travel,
-                    completes: s.turn() + 1,
-                    siphon: 0,
-                }),
-            });
-            changes.push((id, i, saved.then_some(spy)));
-        }
-    }
-    for (owner, i, spy) in changes {
-        if let Some(spy) = spy {
-            w.set_spy_escape(owner, i, None);
-            w.set_spy_station(owner, i, spy.station);
-        } else {
-            w.remove_spy(owner, i);
-        }
-    }
+enum Casualty {
+    Unit(UnitId),
+    Spy(PlayerId, usize),
 }
 
 pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
@@ -134,33 +103,38 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
         .in_radius(strike.target, strike.device.radius())
         .map(|(p, _)| p)
         .collect();
-    // Capture assignments before pillage or contamination can move workers.
+    let mut targets = Vec::new();
+    let mut saved = Vec::new();
     let mut population: Vec<(CityId, u16)> = Vec::new();
     let mut city_hits = 0;
     let mut victims = BitMask64::EMPTY;
-    for &p in &plots {
+    for p in plots {
+        let s = w.state();
         if let Some(owner) = s.board().owner(p) {
             victims.insert(owner.index());
             if owner != actor && !s.same_team(actor, owner) && s.city_at_plot(p).is_some() {
                 city_hits += 1;
             }
         }
+        // A previous plot's pillage can already have reassigned this worker.
         if let Some(id) = s.board().city_owner(p)
-            && !population.iter().any(|&(city, _)| city == id)
             && let Some(c) = s.cities().get(id)
+            && c.worked_plots.contains(&p)
+            && economy::citizens::can_work(s, c, p)
         {
-            let count = c
-                .worked_plots
-                .iter()
-                .filter(|&&p| plots.contains(&p) && economy::citizens::can_work(s, c, p))
-                .count();
-            population.push((id, count as u16));
+            if let Some((_, count)) = population.iter_mut().find(|(city, _)| *city == id) {
+                *count += 1;
+            } else {
+                population.push((id, 1));
+            }
         }
-    }
-    if city_hits > 0 {
-        w.add_nuclear_city_hits(actor, city_hits);
-    }
-    for &p in &plots {
+        if let Some(city) = s
+            .board()
+            .city_owner(p)
+            .filter(|&city| s.cities().get(city).is_some())
+        {
+            buildings(w, city, p);
+        }
         // AffectBuildings runs before the internal district exclusion.
         // An unfinished wonder has no building at this location.
         if let Some(kind) = w.state().board().wonder(p)
@@ -186,6 +160,38 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
         }
         w.set_route_pillaged(p, true);
         w.set_fallout(p, strike.device.duration().max(w.state().fallout(p)));
+
+        // Native layer order is primary, trade, espionage, religious.
+        let s = w.state();
+        let start = targets.len();
+        targets.extend(s.units_at(p).map(Casualty::Unit));
+        for (owner, player) in s.players().iter() {
+            for (i, spy) in player.espionage.spies.iter().enumerate() {
+                let Some(post) = spy.as_ref().and_then(|spy| spy.station) else {
+                    continue;
+                };
+                if crate::espionage::post_plot(s, post) != Some(p) {
+                    continue;
+                }
+                if (owner == actor || s.diplomacy().get(owner, actor).alliance)
+                    && !player.capital.is_none()
+                {
+                    saved.push((owner, i, player.capital));
+                } else {
+                    targets.push(Casualty::Spy(owner, i));
+                }
+            }
+        }
+        targets[start..].sort_by_key(|target| match *target {
+            Casualty::Unit(id) => (
+                rules.unit(s.units().get(id).unwrap().kind).layer_mask(),
+                s.arrival_order(id),
+            ),
+            Casualty::Spy(..) => (c6_rules::UnitDef::SPY, 0),
+        });
+    }
+    if city_hits > 0 {
+        w.add_nuclear_city_hits(actor, city_hits);
     }
     for (id, count) in population {
         // ChangePopulation rejects an adjustment that would leave zero citizens.
@@ -203,14 +209,14 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
         }
         economy::reassign_citizens(w, id);
     }
-    let targets: Vec<_> = w
-        .state()
-        .units()
-        .iter()
-        .filter(|(_, u)| plots.contains(&u.plot))
-        .map(|(id, _)| id)
-        .collect();
-    for id in targets {
+    for target in targets {
+        let id = match target {
+            Casualty::Unit(id) => id,
+            Casualty::Spy(owner, i) => {
+                w.remove_spy(owner, i);
+                continue;
+            }
+        };
         let Some(u) = w.state().units().get(id) else {
             continue;
         };
@@ -220,7 +226,22 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
         }
         damage(w, id, hits(100, def.blast_resistance));
     }
-    spies(w, actor, &plots);
+    for (owner, i, city) in saved {
+        w.set_spy_escape(owner, i, None);
+        w.set_spy_station(
+            owner,
+            i,
+            Some(Station {
+                city,
+                owner,
+                assignment: Some(Assignment {
+                    mission: Mission::Travel,
+                    completes: w.state().turn() + 1,
+                    siphon: 0,
+                }),
+            }),
+        );
+    }
     w.record_detonation(actor);
     diplomacy::congress::emergency::hostile::nuclear(w, actor);
     for i in victims.iter_ones() {

@@ -28,13 +28,11 @@ impl Battle {
         units: [bool; 2],
         wmd: bool,
     ) -> Option<Self> {
-        if a == d
-            || [a, d].into_iter().any(|owner| {
-                s.players()
-                    .get(owner)
-                    .is_none_or(|p| p.kind != PlayerKind::Major)
-            })
-        {
+        if [a, d].into_iter().any(|owner| {
+            s.players()
+                .get(owner)
+                .is_none_or(|p| p.kind != PlayerKind::Major)
+        }) {
             return None;
         }
         Some(Self {
