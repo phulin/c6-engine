@@ -183,7 +183,7 @@ pub(crate) fn contact(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
 pub(crate) fn war_changed(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
     for i in 0..w.state().players().slot_count() {
         let owner = PlayerId::from_index(i);
-        let Some(leader @ (Leader::RobertTheBruce | Leader::TeddyRoosevelt)) = w
+        let Some(leader @ (Leader::RobertTheBruce | Leader::TeddyRoosevelt | Leader::Gandhi)) = w
             .state()
             .players()
             .get(owner)
@@ -192,6 +192,24 @@ pub(crate) fn war_changed(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
         else {
             continue;
         };
+        if leader == Leader::Gandhi {
+            let s = w.state();
+            if s.diplomacy().at_war(a, b) {
+                let shared = s
+                    .congress()
+                    .emergencies
+                    .iter()
+                    .find(|e| e.key.target == b && e.stage.current(e.start, e.end, s.turn()))
+                    .is_some_and(|e| e.score(a).is_some() && e.score(owner).is_some());
+                if !shared {
+                    w.warmonger_opinion(owner, a, Some(true));
+                }
+            } else {
+                w.warmonger_opinion(owner, a, Some(false));
+                w.warmonger_opinion(owner, b, Some(false));
+            }
+            continue;
+        }
         for other in [a, b] {
             let s = w.state();
             let d = s.diplomacy();

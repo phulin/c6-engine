@@ -141,6 +141,14 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
         {
             luxury_opinion(w, owner, other)
         }
+        Some(Leader::Gandhi) if known(w.state(), owner, other, 10) => {
+            let mut req = w.state().diplomacy().requirements(owner, other);
+            if !req.peacekeeper_contact_mature {
+                req.peacekeeper_contact_mature = true;
+                w.set_requirements(owner, other, req);
+                peacekeeper(w, owner, other);
+            }
+        }
         Some(Leader::Gorgo) if known(w.state(), owner, other, 10) => {
             let value = w.shield_score(owner, other);
             record(w, owner, other, WithYourShield, value);
@@ -303,6 +311,35 @@ pub(crate) fn luxuries_changed(w: &mut WorldMut<'_>, changed: &[PlayerId]) {
             {
                 luxury_opinion(w, owner, other);
             }
+        }
+    }
+}
+
+// PlayerIsNotWarmonger tests the signed balance of every met major,
+// including the opposite direction. It listens to the subject's turn.
+fn peacekeeper(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    let s = w.state();
+    let d = s.diplomacy();
+    let clear = s.players().iter().all(|(id, p)| {
+        !p.alive
+            || p.kind != PlayerKind::Major
+            || !d.has_met(owner, id)
+            || d.get(id, other).grievances == d.get(other, id).grievances
+    });
+    record(
+        w,
+        owner,
+        other,
+        Peacekeeper,
+        if clear { Peacekeeper.def().amount } else { 0 },
+    );
+}
+
+pub(super) fn peacekeeper_turn(w: &mut WorldMut<'_>, other: PlayerId) {
+    for i in 0..w.state().diplomacy().tracked_pairs().len() {
+        let (owner, subject, ref req) = w.state().diplomacy().tracked_pairs()[i];
+        if subject == other && req.peacekeeper_contact_mature {
+            peacekeeper(w, owner, other);
         }
     }
 }

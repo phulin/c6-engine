@@ -797,3 +797,22 @@ fn gorgo_fades_the_long_war_bonus_and_each_paid_peace_separately() {
     tick(&mut w, CHINA);
     assert_eq!(score(&w, WithYourShield).value, -4);
 }
+
+#[test]
+fn gandhi_keeps_the_occupation_trigger_after_peace_and_excludes_his_own_grievances() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::Gandhi));
+    w.set_war(ROME, CHINA, true);
+    assert_eq!(score(&w, Warmonger).value, -8);
+    w.set_occupation_claim(ROME, CHINA, true);
+    w.set_war(ROME, CHINA, false);
+    assert_eq!(score(&w, Warmonger).value, -8);
+    w.set_occupation_claim(ROME, CHINA, false);
+    assert_eq!(score(&w, Warmonger).value, 0);
+    w.add_grievances(ROME, CHINA, 100);
+    w.set_turn(w.state().turn() + 10);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, Peacekeeper).value, 5);
+}

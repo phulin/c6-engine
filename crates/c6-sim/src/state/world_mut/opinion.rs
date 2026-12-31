@@ -243,6 +243,38 @@ impl crate::state::WorldMut<'_> {
         }
     }
 
+    // The declaration trigger watches only the player in the current
+    // signal. A peace involving the subject clears it even in another war.
+    pub(crate) fn warmonger_opinion(
+        &mut self,
+        owner: PlayerId,
+        other: PlayerId,
+        declaration: Option<bool>,
+    ) {
+        let d = &mut self.state.diplomacy;
+        if !d.has_met(owner, other)
+            || !self
+                .state
+                .players
+                .get(other)
+                .is_some_and(|p| p.kind == crate::state::PlayerKind::Major)
+        {
+            return;
+        }
+        let occupied = d.get(other, owner).occupies_original_city;
+        let mut req = d.requirements(owner, other);
+        if let Some(declared) = declaration {
+            req.warmonger_declaration = declared;
+            self.set_requirements(owner, other, req);
+        }
+        self.state.diplomacy.requirement(
+            owner,
+            other,
+            Opinion::Warmonger,
+            occupied || req.warmonger_declaration,
+        );
+    }
+
     pub(crate) fn record_paid_peace(&mut self, other: PlayerId) {
         for (owner, p) in self.state.players.iter() {
             if owner != other && p.leader == Some(c6_rules::Leader::Gorgo) {

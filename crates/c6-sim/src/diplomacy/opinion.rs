@@ -82,6 +82,7 @@ fn connections(s: &GameState, owner: PlayerId, other: PlayerId) -> [(Opinion, i3
 }
 
 pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
+    super::agendas::peacekeeper_turn(w, owner);
     let leader = w.state().players().get(owner).and_then(|p| p.leader);
     let geography = leader.and_then(c6_rules::Leader::geography_opinions);
     // XP2 deletes all three ordinary promise effects. Refusal and breach

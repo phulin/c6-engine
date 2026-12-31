@@ -69,6 +69,8 @@ pub struct PairRequirements {
     pub walls_contact_mature: bool,
     pub religion_contact_mature: bool,
     pub population_contact_mature: bool,
+    pub peacekeeper_contact_mature: bool,
+    pub warmonger_declaration: bool,
     pub same_government: Option<bool>,
     pub liberated_on: Option<u32>,
     pub ignore_border: bool,

@@ -246,6 +246,14 @@ impl WorldMut<'_> {
             self.state
                 .diplomacy
                 .set_occupation_claim(owner, prior, value);
+            if self
+                .state
+                .players
+                .get(prior)
+                .is_some_and(|p| p.leader == Some(c6_rules::Leader::Gandhi))
+            {
+                self.warmonger_opinion(prior, owner, None);
+            }
         }
     }
 
