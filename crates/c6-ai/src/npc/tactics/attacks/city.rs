@@ -8,6 +8,9 @@ enum Node {
     Alpha(Domain),
     Units(Domain),
     Formation,
+    AirApproach,
+    AirAttack,
+    Fort,
     Pillage,
     Siege,
     Attack(Domain),
@@ -51,6 +54,9 @@ impl Pass {
         }
         if before != AssaultStage::Attack && after != AssaultStage::Assemble {
             self.nodes.extend_from_slice(contact);
+            if siege {
+                self.nodes.push(AirApproach);
+            }
             self.nodes.extend([Pillage, Siege, Clear]);
         }
         if after == AssaultStage::Attack {
@@ -58,14 +64,12 @@ impl Pass {
                 self.nodes.extend([Alpha(Domain::Land), Alpha(Domain::Sea)]);
             }
             self.nodes.extend_from_slice(contact);
-            self.nodes.extend([
-                Districts,
-                Siege,
-                Attack(Domain::Land),
-                Attack(Domain::Sea),
-                Pillage,
-                Clear,
-            ]);
+            self.nodes.extend([Districts, Siege, Fort]);
+            if siege {
+                self.nodes.push(AirAttack);
+            }
+            self.nodes
+                .extend([Attack(Domain::Land), Attack(Domain::Sea), Pillage, Clear]);
         }
         self.nodes.push(Move);
         self.nodes.reverse();
@@ -304,6 +308,22 @@ impl MinorSeat {
                     }
                     continue;
                 }
+                AirApproach | AirAttack => {
+                    let pass = &self.activation.assaults;
+                    let CityAssault(f) =
+                        TacticalOrder::for_mission(v, &self.operations, pass.active?)?
+                    else {
+                        return None;
+                    };
+                    self.air_assault(v, f.proposal.plot, node == AirApproach)
+                }
+                Fort => {
+                    self.activation.assaults.nodes.pop();
+                    if let Some(cmd) = self.build_fort(v) {
+                        return Some(cmd);
+                    }
+                    continue;
+                }
                 Formation => self.formation_visits(v, q, self.activation.assaults.active?),
                 Pillage | Districts => self.operation_pillage(v, targets, q, false),
                 Siege => self.activation.volley.siege.next(
@@ -325,6 +345,108 @@ impl MinorSeat {
                 self.activation.volley.siege = Default::default();
             }
             self.activation.assaults.nodes.pop();
+        }
+        None
+    }
+
+    fn build_fort(&self, v: &PlayerView<'_>) -> Option<Command> {
+        let pass = &self.activation.assaults;
+        for d in v
+            .rules()
+            .available_improvements()
+            .filter(|d| d.neutral_site && d.defense_bonus > 0)
+        {
+            if d.prereq_tech.is_some_and(|t| !v.player().has_tech(t)) {
+                continue;
+            }
+            for &builder in &pass.members {
+                let Some(u) = v.own_unit(builder) else {
+                    continue;
+                };
+                if u.build_charges(v.rules()) == 0
+                    || !(d.exclusive_builder == Some(u.kind)
+                        || d.engineer_only && v.rules().unit(u.kind).flags.engineer)
+                    || !TacticalOrder::for_unit(v, &self.operations, builder)
+                        .is_some_and(|o| pass.owns(o))
+                {
+                    continue;
+                }
+                // The node chooses a worker before the operation tests its tile.
+                return v
+                    .legal_improvements(builder)
+                    .contains(&d.kind)
+                    .then_some(Command::Unit(UnitOrder::ImproveTile {
+                        builder,
+                        improvement: d.kind,
+                    }));
+            }
+        }
+        None
+    }
+
+    fn air_assault(&self, v: &PlayerView<'_>, goal: PlotId, approaching: bool) -> Option<Command> {
+        let pass = &self.activation.assaults;
+        let district = v.remembered_plot(goal)?.district_kind;
+        if district.is_none() || !v.rules().district(district).defensible {
+            return None;
+        }
+        let bombers = pass
+            .members
+            .iter()
+            .copied()
+            .chain(v.units_in_slot_order().filter_map(|(id, u)| {
+                (v.rules().unit(u.kind).domain == Domain::Air
+                    && TacticalOrder::for_unit(v, &self.operations, id).is_none()
+                    && v.attack_range(id, AttackMode::Bombard)
+                        .is_some_and(|r| v.distance(u.plot, goal) <= r))
+                .then_some(id)
+            }))
+            .filter(|&id| {
+                v.own_unit(id).is_some_and(|u| {
+                    let def = v.rules().unit(u.kind);
+                    def.domain == Domain::Air
+                        && def.bombard > 0
+                        && !u.movement.is_zero()
+                        && u.attacks_remaining > 0
+                })
+            })
+            .collect::<Vec<_>>();
+        if bombers.is_empty() {
+            return None;
+        }
+        // Siege City Assault nodes 38 and 53 rotate the same three classes.
+        let (combat, passive, improvement) = if approaching { (3, 1, 2) } else { (1, 2, 3) };
+        let mut targets = Vec::new();
+        for (p, _) in v.plots_within(goal, 3) {
+            let Some(m) = v.remembered_plot(p) else {
+                continue;
+            };
+            if !m.owner().is_some_and(|owner| v.is_at_war(owner)) {
+                continue;
+            }
+            let rank = if m.district_kind.is_some() {
+                let d = v.rules().district(m.district_kind);
+                if d.defensible {
+                    combat
+                } else if d.specialty
+                    && m.navigation & c6_sim::state::RememberedPlot::DISTRICT_ACTIVE != 0
+                {
+                    passive
+                } else {
+                    continue;
+                }
+            } else if v.npc_improvement_target(p) {
+                improvement
+            } else {
+                continue;
+            };
+            targets.push((rank, p));
+        }
+        targets.sort_unstable_by_key(|&(rank, p)| (rank, p.index()));
+        for (_, plot) in targets {
+            if let Some(&attacker) = bombers.iter().find(|&&id| v.can_order_air_attack(id, plot)) {
+                return Some(Command::Combat(CombatOrder::AirAttack { attacker, plot }));
+            }
         }
         None
     }
@@ -419,6 +541,69 @@ mod tests {
     use Node::*;
 
     #[test]
+    fn unassigned_bomber_switches_from_improvement_to_center_for_final_assault() {
+        use c6_core::{ImprovementKind, MovementPoints, UnitKind};
+        use c6_sim::{Simulator, lifecycle, state::air::Base};
+        let mut sim = Simulator::new_stock(Default::default());
+        let actor = PlayerId::new(2);
+        let enemy = PlayerId::new(0);
+        let mut w = sim.world_mut();
+        w.set_active_player(actor);
+        let mut plane = *w
+            .state()
+            .units()
+            .iter()
+            .find(|(_, u)| u.kind == UnitKind::Warrior)
+            .unwrap()
+            .1;
+        let home = w.state().players().get(actor).unwrap().units[0];
+        let base = w.unit(home).plot;
+        let g = w.state().board().geometry();
+        let goal = g
+            .neighborhood(base, 5)
+            .find(|&p| g.distance(p, base) >= 4 && w.state().board().is_passable_land(p))
+            .unwrap();
+        let farm = g
+            .neighborhood(goal, 1)
+            .skip(1)
+            .find(|&p| w.state().board().is_passable_land(p))
+            .unwrap();
+        let city = lifecycle::apply_found_city(&mut w, enemy, UnitId::NONE, goal, "Target".into());
+        w.claim_plot_for_city(city, farm);
+        w.set_improvement(farm, ImprovementKind::Farm);
+        let center = lifecycle::apply_found_city(&mut w, actor, UnitId::NONE, base, "Base".into());
+        plane.kind = UnitKind::Bomber;
+        plane.owner = actor;
+        plane.plot = base;
+        plane.movement = MovementPoints::ONE;
+        plane.attacks_remaining = 1;
+        let bomber = w.spawn_unit(plane);
+        w.base_aircraft(bomber, Base::Center(center));
+        w.set_war(actor, enemy, true);
+        for p in [goal, farm] {
+            w.remember_plot(
+                actor,
+                p,
+                c6_sim::visibility::snapshot_plot_for_player(w.state(), actor, p),
+            );
+            w.set_plot_visible(actor, p, true);
+        }
+        let seat = MinorSeat::default();
+        let v = PlayerView::from_simulator(&sim, actor).unwrap();
+        for (approach, plot) in [(true, farm), (false, goal)] {
+            let order = seat.air_assault(&v, goal, approach).unwrap();
+            assert_eq!(
+                order,
+                Command::Combat(CombatOrder::AirAttack {
+                    attacker: bomber,
+                    plot
+                })
+            );
+            sim.validate(actor, &order).unwrap();
+        }
+    }
+
+    #[test]
     fn successful_siege_rally_and_march_keep_their_own_earlier_children() {
         let mut pass = Pass::default();
         pass.schedule(
@@ -436,6 +621,7 @@ mod tests {
                 Formation,
                 Clear,
                 Units(Land),
+                AirApproach,
                 Pillage,
                 Siege,
                 Clear,
@@ -444,6 +630,8 @@ mod tests {
                 Units(Land),
                 Districts,
                 Siege,
+                Fort,
+                AirAttack,
                 Attack(Land),
                 Attack(Sea),
                 Pillage,

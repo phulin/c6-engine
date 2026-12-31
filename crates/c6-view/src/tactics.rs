@@ -10,6 +10,11 @@ impl<'a> PlayerView<'a> {
             && !b.is_improvement_pillaged(plot)
     }
 
+    pub fn can_order_air_attack(&self, unit: UnitId, plot: PlotId) -> bool {
+        self.is_discovered(plot)
+            && combat::plot_order(self.sim.world(), self.actor, unit, plot, true).is_ok()
+    }
+
     // OperationTeam projects on the live map, including water under fog.
     // Only the major-civ settler team uses SafeRallyPoint.
     pub fn npc_rally(&self, candidate: PlotId, target: PlotId, naval: bool) -> Option<PlotId> {
