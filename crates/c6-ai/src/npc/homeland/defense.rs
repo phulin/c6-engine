@@ -157,7 +157,7 @@ impl Controllers {
                         })
                 })
         });
-        self.finish(ops,&[]);
+        self.finish(ops, &[]);
     }
 
     pub(super) fn incident_slots(&mut self, events: &[u64]) -> &[(u64, usize)] {

@@ -586,6 +586,11 @@ impl MinorSeat {
                 .filter_map(|(id, u)| {
                     (self.activation.available(id)
                         && self.controllers.refit_owner(id).is_none()
+                        && !self
+                            .patrols
+                            .iter()
+                            .flatten()
+                            .any(|t| t.members.contains(&id))
                         && !v.player().unit_obsolete(v.rules().unit(u.kind))
                         && !self.operations.iter().any(|op| {
                             !matches!(op, DefendHome { .. }) && op.members().contains(&id)
@@ -610,6 +615,19 @@ impl MinorSeat {
             })
             .flatten()
             .copied()
+            // ReleaseUnits lets a priority-three request borrow ships from
+            // a priority-two fleet. The camp is a peer and must lose on value.
+            .chain(
+                self.patrols
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, t)| {
+                        let t = t.as_ref()?;
+                        (i == 1 || t.value < value).then_some(&t.members)
+                    })
+                    .flatten()
+                    .copied(),
+            )
             // Triggered trees have zero present value and allow recruiting.
             .chain(
                 self.controllers
@@ -751,6 +769,9 @@ impl MinorSeat {
             .refitting
             .retain(|(_, id)| !assigned.contains(id));
         self.standing.release(&assigned);
+        for t in self.patrols.iter_mut().flatten() {
+            t.members.retain(|id| !assigned.contains(id));
+        }
         self.operations.retain_mut(|op| match op {
             Assault(other) if other.slot != slot => {
                 other.units.retain(|id| !assigned.contains(id));

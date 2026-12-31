@@ -26,7 +26,14 @@ struct Task {
     home: PlotId,
     unit: UnitId,
     action: Action,
-    assault: bool,
+    group: Group,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Group {
+    Relief,
+    Assault,
+    Patrol(bool),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,7 +112,8 @@ impl Pass {
         if let Some(ops) = &mut self.previous {
             ops.retain(|op| !op.at_home(home));
         }
-        self.work.retain(|task| task.home != home || task.assault);
+        self.work
+            .retain(|task| task.home != home || task.group != Group::Relief);
     }
 
     pub(super) fn reset_orders(&mut self) {
@@ -136,8 +144,15 @@ fn on_team(ops: &[NpcOperation], home: PlotId, id: UnitId) -> bool {
     })
 }
 
-fn wounded(u: &Unit, assault: bool) -> bool {
-    (Unit::MAX_HP - u.hp) * 100 >= Unit::MAX_HP * if assault { 66 } else { 33 }
+fn wounded(u: &Unit, group: Group) -> bool {
+    (Unit::MAX_HP - u.hp) * 100
+        >= Unit::MAX_HP
+            * match group {
+                Group::Relief => 33,
+                Group::Assault => 66,
+                Group::Patrol(false) => 50,
+                Group::Patrol(true) => 60,
+            }
 }
 
 fn unescorted_land(v: &PlayerView<'_>, u: &Unit) -> bool {
@@ -259,7 +274,7 @@ impl MinorSeat {
                 }
                 if on_team(previous, home, id)
                     && (threatened
-                        || wounded(u, false)
+                        || wounded(u, Group::Relief)
                         || unescorted_land(v, u) && targets.influence.get(q)[u.plot.index()] > 0)
                 {
                     active = true;
@@ -278,7 +293,7 @@ impl MinorSeat {
                                 home,
                                 unit,
                                 action,
-                                assault: false,
+                                group: Group::Relief,
                             });
                         }
                     }
@@ -439,7 +454,7 @@ impl MinorSeat {
             };
             if !self.activation.assaults.owns(CityAssault(f))
                 || !previous.iter().filter_map(|&id| v.own_unit(id)).any(|u| {
-                    wounded(u, true)
+                    wounded(u, Group::Assault)
                         || team::in_area(v, targets, u) && protection::endangered(v, targets, u, q)
                         || unescorted_land(v, u) && targets.influence.get(q)[u.plot.index()] > 0
                 })
@@ -462,14 +477,14 @@ impl MinorSeat {
                             home,
                             unit,
                             action: Action::Retreat,
-                            assault: true,
+                            group: Group::Assault,
                         });
                     }
                     recovery.push(Task {
                         home,
                         unit,
                         action: Action::Recover,
-                        assault: true,
+                        group: Group::Assault,
                     });
                 }
                 self.activation.defense.work.extend(recovery);
@@ -478,14 +493,54 @@ impl MinorSeat {
         self.activation.defense.work.reverse();
     }
 
-    pub(super) fn protect_assaults(
+    pub(super) fn prepare_patrol_protection(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &mut Targets,
+        q: &mut SpatialQueries<'_>,
+        naval: bool,
+        home: PlotId,
+        members: &[UnitId],
+    ) {
+        let group = Group::Patrol(naval);
+        let mut recovery = Vec::new();
+        let start = self.activation.defense.work.len();
+        for &unit in members {
+            let Some(u) = v.own_unit(unit) else { continue };
+            if !self.activation.available(unit) {
+                continue;
+            }
+            if team::in_area(v, targets, u) && protection::endangered(v, targets, u, q) {
+                self.activation.defense.work.push(Task {
+                    home,
+                    unit,
+                    group,
+                    action: Action::Retreat,
+                });
+            }
+            if wounded(u, group)
+                || unescorted_land(v, u) && targets.influence.get(q)[u.plot.index()] > 0
+            {
+                recovery.push(Task {
+                    home,
+                    unit,
+                    group,
+                    action: Action::Recover,
+                });
+            }
+        }
+        self.activation.defense.work.extend(recovery);
+        self.activation.defense.work[start..].reverse();
+    }
+
+    pub(super) fn protect_operations(
         &mut self,
         v: &PlayerView<'_>,
         targets: &mut Targets,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
         while let Some(task) = self.activation.defense.work.pop() {
-            if task.assault
+            if task.group != Group::Relief
                 && let Some(cmd) = self.protect_member(v, targets, scratch, task)
             {
                 return Some(cmd);
@@ -505,10 +560,14 @@ impl MinorSeat {
             home,
             unit,
             action,
-            assault,
+            group,
         } = task;
         let u = v.own_unit(unit)?;
-        let assigned = if assault {
+        let assigned = if let Group::Patrol(naval) = group {
+            self.patrols[naval as usize]
+                .as_ref()
+                .is_some_and(|t| t.members.contains(&unit))
+        } else if group == Group::Assault {
             matches!(TacticalOrder::for_unit(v,&self.operations,unit), Some(CityAssault(f)) if f.proposal.plot==home)
         } else {
             v.owned_cities().any(|(_, c)| c.plot == home) && on_team(&self.operations, home, unit)
@@ -518,12 +577,22 @@ impl MinorSeat {
         }
         // Promotion can spend the ship's last move before the team releases it.
         if action == Action::Release {
+            if let Group::Patrol(naval) = group {
+                if let Some(team) = &mut self.patrols[naval as usize] {
+                    team.members.retain(|&id| id != unit);
+                }
+                return None;
+            }
             for op in &mut self.operations {
                 let members = match op {
                     NpcOperation::Relief {
                         home_plot, units, ..
-                    } if !assault && *home_plot == home => units,
-                    NpcOperation::Assault(f) if assault && f.proposal.plot == home => &mut f.units,
+                    } if group == Group::Relief && *home_plot == home => units,
+                    NpcOperation::Assault(f)
+                        if group == Group::Assault && f.proposal.plot == home =>
+                    {
+                        &mut f.units
+                    }
                     _ => continue,
                 };
                 if members.contains(&unit) {
@@ -539,7 +608,7 @@ impl MinorSeat {
         let d = v.rules().unit(u.kind);
         // Protect Outside Range applies independently at the start of
         // each pass. A retreat can put the unit inside the protected ring.
-        if !assault
+        if group == Group::Relief
             && matches!(action, Action::Retreat | Action::Recover)
             && v.distance(home, u.plot) < 5
         {
@@ -568,7 +637,7 @@ impl MinorSeat {
                 && !v.owned_cities().any(|(_, c)| c.plot == u.plot)
                 && !v.iter_visible_foreign_cities().any(|c| c.plot == u.plot)
             {
-                cmd = step(Some(home), wounded(u, assault) && u.can_promote());
+                cmd = step(Some(home), wounded(u, group) && u.can_promote());
                 self.activation.done.push(unit);
             }
         } else {
@@ -579,7 +648,7 @@ impl MinorSeat {
             let danger = targets.influence.get(&mut q)[u.plot.index()] > 0;
             match action {
                 Action::Recover
-                    if wounded(u, assault) || water && unescorted_land(v, u) && danger =>
+                    if wounded(u, group) || water && unescorted_land(v, u) && danger =>
                 {
                     if let Some(promotion) = self.promotion(v, u) {
                         if self.activation.available(unit) {

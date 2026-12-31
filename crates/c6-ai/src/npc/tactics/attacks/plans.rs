@@ -111,18 +111,29 @@ impl Plans {
             .or_else(|| {
                 ranged
                     .then(|| {
-                        self.targets
+                        self.attacks(id)
                             .iter()
-                            .find(|t| {
+                            .find(|a| {
                                 matches!(
-                                    t.priority,
+                                    a.priority,
                                     Some(Priority::Low | Priority::Medium | Priority::High)
                                 )
                             })
-                            .map(|t| CombatTarget::Unit(t.id))
+                            .map(|a| a.target)
                     })
                     .flatten()
             })
+    }
+
+    // OperationAttackTarget retains the first position at the earliest
+    // attack turn. A position occupied already requires no movement order.
+    pub(in crate::npc::tactics) fn camp_position(&self, u: &Unit, goal: PlotId) -> Option<PlotId> {
+        self.attacks(u.id)
+            .iter()
+            .filter(|a| a.target_plot == goal)
+            .min_by_key(|a| a.turn)
+            .filter(|a| a.turn != 0 && a.origin != u.plot)
+            .map(|a| a.origin)
     }
 
     pub(super) fn attacks(&self, id: UnitId) -> &[Prediction] {

@@ -301,7 +301,7 @@ impl MinorSeat {
         if let Some(cmd) = self.separate_recruits(v, &self.activation.assaults.members) {
             return Some(cmd);
         }
-        if let Some(cmd) = self.protect_assaults(v, targets, scratch) {
+        if let Some(cmd) = self.protect_operations(v, targets, scratch) {
             return Some(cmd);
         }
         let mut q = v.spatial_queries(std::mem::take(scratch));

@@ -16,22 +16,30 @@ pub(in crate::npc) struct Patrol {
     rally: PlotId,
     goal: PlotId,
     backup: Option<PlotId>,
-    value: i32,
+    pub(in crate::npc) value: i32,
     pub(in crate::npc) members: Vec<UnitId>,
     pub(in crate::npc) request: Option<UnitKind>,
     wait: u8,
     updated: Option<u32>,
-    deployed: bool,
-    attacking: bool,
-    pursuit: bool,
+    stage: Stage,
+    detached: Vec<UnitId>,
     orders: Vec<Step>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Stage {
+    Recruit,
+    March,
+    Attack,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Step {
-    Protect(UnitId),
     Nearby,
     Move(UnitId),
+    Approach(UnitId),
+    Position(UnitId),
+    Ranged(UnitId),
     Attack(UnitId),
     Explore(UnitId),
 }
@@ -159,9 +167,8 @@ impl MinorSeat {
             wait: 0,
             updated: None,
             backup: None,
-            deployed: false,
-            attacking: false,
-            pursuit: false,
+            stage: Stage::Recruit,
+            detached: Vec::new(),
             orders: vec![],
         });
         true
@@ -198,26 +205,43 @@ impl Patrol {
             let d = v.rules().unit(unit(id).kind);
             d.ranged > 0 || d.bombard > 0
         };
-        let mut choices: Vec<_> =
-            v.units_in_slot_order()
-                .filter_map(|(id, u)| {
-                    let d = v.rules().unit(u.kind);
-                    (d.domain == domain
-                        && d.is_combat()
-                        && !d.flags.explorer
-                        && !v.player().unit_obsolete(d)
-                        && seat.activation.available(id)
-                        && !self.members.contains(&id)
-                        && !seat.defense_reserved(v, id)
-                        && (!self.attacking || v.distance(u.plot, self.goal) <= 8)
-                        && seat.controllers.refit_owner(id).is_none()
-                        && !seat.operations.iter().any(
-                            |op| matches!(op,NpcOperation::Assault(f) if f.units.contains(&id)),
-                        ))
-                    .then_some(id)
+        let mut choices = Vec::new();
+        let mut offers = Vec::new();
+        for (id, u) in v.units_in_slot_order() {
+            let d = v.rules().unit(u.kind);
+            if d.domain != domain
+                || !d.is_combat()
+                || d.flags.explorer
+                || v.player().unit_obsolete(d)
+                || !seat.activation.available(id)
+                || self.members.contains(&id)
+                || seat.defense_reserved(v, id)
+                || self.stage == Stage::Attack && v.distance(u.plot, self.goal) > 8
+            {
+                continue;
+            }
+            let held = seat
+                .operations
+                .iter()
+                .find_map(|op| match op {
+                    NpcOperation::Assault(f) if f.units.contains(&id) => {
+                        Some((f.locked(), f.proposal.value_q8 >> 8))
+                    }
+                    _ => None,
                 })
-                .collect();
-        choices.sort_by_key(|&id| v.distance(self.rally, unit(id).plot));
+                .or_else(|| seat.controllers.refit_owner(id).map(|_| (false, 0)));
+            match held {
+                None => choices.push(id),
+                Some((false, value)) if !naval && self.value > value && u.escort.is_none() => {
+                    offers.push(id)
+                }
+                _ => {}
+            }
+        }
+        let distance = |&id: &UnitId| v.distance(self.rally, unit(id).plot);
+        choices.sort_by_key(distance);
+        offers.sort_by_key(distance);
+        choices.extend(offers);
         // Simple Early Attack Force fills UNITAI_COMBAT before UNITTYPE_MELEE.
         if !naval && self.members.is_empty() && !choices.is_empty() {
             self.members.push(choices.remove(0));
@@ -228,7 +252,7 @@ impl Patrol {
             self.members.push(choices.remove(i));
         }
         let mut strength = self.strength(v);
-        let bonus = if !self.deployed {
+        let bonus = if self.stage == Stage::Recruit {
             0
         } else if naval {
             3 * i32::from(v.player().highest_melee_strength)
@@ -247,10 +271,20 @@ impl Patrol {
             strength += power(v, unit(id));
         }
         seat.standing.release(&self.members);
+        seat.controllers
+            .refitting
+            .retain(|(_, id)| !self.members.contains(id));
+        for op in &mut seat.operations {
+            if let NpcOperation::Assault(f) = op {
+                f.units.retain(|id| !self.members.contains(id));
+            }
+        }
         if self.members.iter().any(|&id| melee(unit(id).kind)) {
             self.request = None;
-            self.deployed = true;
-        } else if !naval && !self.deployed {
+            if self.stage == Stage::Recruit {
+                self.stage = Stage::March;
+            }
+        } else if !naval && self.stage == Stage::Recruit {
             if let Some(k) = self.request {
                 if seat.development.working(self.slot, k) {
                     self.wait = 0;
@@ -304,18 +338,26 @@ impl Patrol {
                     .iter()
                     .any(|op| matches!(op,NpcOperation::Assault(f) if f.units.contains(&id)))
         });
-        let resistance = seat
+        let mut resistance = seat
             .city_targets
             .local_resistance(v, self.goal, &seat.observations);
         if naval {
             self.value = 100 * v.player().era as i32;
         } else {
             let invalid = !seat.city_targets.camps.contains(&self.goal);
-            let weak = self.deployed && self.strength(v) < resistance;
+            let weak = self.stage == Stage::March && self.strength(v) < resistance;
             if invalid || weak {
                 if let Some(backup) = self.backup.take() {
                     self.goal = backup;
-                    self.attacking = false;
+                    self.stage = if self.stage == Stage::Recruit {
+                        Stage::Recruit
+                    } else {
+                        Stage::March
+                    };
+                    self.detached.clear();
+                    resistance =
+                        seat.city_targets
+                            .local_resistance(v, self.goal, &seat.observations);
                 } else if invalid
                     || self.strength(v)
                         < resistance - 2 * i32::from(v.player().highest_melee_strength)
@@ -324,14 +366,19 @@ impl Patrol {
                 }
             }
         }
+        if !naval {
+            let rally = crate::npc::staging::advance(v, self.rally, self.goal, &self.members, None);
+            if self.rally != rally {
+                self.detached.clear();
+                self.rally = rally;
+            }
+        }
         let old = self.members.len();
         if !self.recruit(seat, v, naval, resistance) {
             return false;
         }
-        if !self.deployed {
-            return true;
-        }
-        if naval {
+        let mut pursue = false;
+        if naval && self.stage != Stage::Recruit {
             let enemy = targets
                 .enemies
                 .iter()
@@ -344,51 +391,48 @@ impl Patrol {
                             || d.on_primary_layer() && !d.flags.is_trader)
                 })
                 .min_by_key(|e| v.distance(self.goal, e.plot));
-            self.pursuit = enemy.is_some();
+            pursue = enemy.is_some();
             if let Some(e) = enemy {
                 self.rally = e.plot;
                 self.goal = e.plot;
             }
         }
-        let radius = if naval { 3 } else { 2 };
-        let established = if old == 0 { self.members.len() } else { old };
-        let mut flock = Vec::new();
-        let near = |id, goal| {
-            v.own_unit(id)
-                .is_some_and(|u| v.distance(u.plot, goal) <= radius)
-        };
-        for &id in &self.members[..established] {
-            if near(id, self.rally) {
-                flock.push(id);
-            }
+        let march = self.stage != Stage::Recruit;
+        let arrived = self.stage != Stage::Attack
+            && (!naval || pursue)
+            && crate::npc::staging::position(
+                v,
+                &self.members,
+                &mut self.detached,
+                old,
+                true,
+                if naval { 3 } else { 2 },
+                [(
+                    if naval { Domain::Sea } else { Domain::Land },
+                    Some(self.rally),
+                )],
+                march.then_some((&seat.activation, self.goal)),
+            );
+        if !naval && march && arrived {
+            self.stage = Stage::Attack;
         }
-        let mut i = 0;
-        while i < flock.len() {
-            let p = v.own_unit(flock[i]).unwrap().plot;
-            for &id in &self.members[..established] {
-                if near(id, p) && !flock.contains(&id) {
-                    flock.push(id);
-                }
-            }
-            i += 1;
-        }
-        if !naval && !self.attacking && flock.len() * 2 > established {
-            self.attacking = true;
-        }
-        self.orders
-            .extend(self.members.iter().copied().map(Step::Protect));
         if !naval {
             self.orders.push(Step::Nearby);
         }
-        if !naval || self.pursuit {
+        if !arrived && self.stage != Stage::Attack && (!naval || pursue) {
             self.orders
                 .extend(self.members.iter().copied().map(Step::Move));
         }
-        if naval || self.attacking {
+        if self.stage == Stage::Attack {
+            for phase in [Step::Approach, Step::Position, Step::Ranged] {
+                self.orders.extend(self.members.iter().copied().map(phase));
+            }
+        }
+        if naval && march || self.stage == Stage::Attack {
             self.orders
                 .extend(self.members.iter().copied().map(Step::Attack));
         }
-        if naval {
+        if naval && march {
             self.orders
                 .extend(self.members.iter().copied().map(Step::Explore));
         }
@@ -408,15 +452,25 @@ impl MinorSeat {
         let index = naval as usize;
         let mut team = self.patrols[index].take()?;
         targets.observe(v);
-        if team.updated != Some(v.turn()) && !team.update(self, v, targets, naval) {
-            self.review_training(v);
-            return None;
+        if team.updated != Some(v.turn()) {
+            if !team.update(self, v, targets, naval) {
+                self.review_training(v);
+                return None;
+            }
+            let mut q = v.spatial_queries(std::mem::take(scratch));
+            self.prepare_patrol_protection(v, targets, &mut q, naval, team.goal, &team.members);
+            *scratch = q.into_scratch(None);
         }
+        self.patrols[index] = Some(team);
+        self.review_training(v);
+        if let Some(cmd) = self.protect_operations(v, targets, scratch) {
+            return Some(cmd);
+        }
+        let mut team = self.patrols[index].take()?;
         let mut q = v.spatial_queries(std::mem::take(scratch));
         let order = self.patrol_order(v, targets, &mut q, &mut team, naval);
         *scratch = q.into_scratch(None);
         self.patrols[index] = Some(team);
-        self.review_training(v);
         order
     }
 
@@ -440,31 +494,20 @@ impl MinorSeat {
                     }
                     continue;
                 }
-                Step::Move(id) | Step::Protect(id) | Step::Attack(id) | Step::Explore(id) => id,
+                Step::Approach(id)
+                | Step::Position(id)
+                | Step::Ranged(id)
+                | Step::Move(id)
+                | Step::Attack(id)
+                | Step::Explore(id) => id,
             };
             let Some(u) = v.own_unit(id) else { continue };
-            if u.movement.is_zero() || !self.activation.available(id) {
+            if u.movement.is_zero() || !team.members.contains(&id) || !self.activation.available(id)
+            {
                 continue;
             }
             let def = v.rules().unit(u.kind);
             match step {
-                Step::Protect(_) => {
-                    let threshold = if naval { 60 } else { 50 };
-                    if def.bombard == 0
-                        && (Unit::MAX_HP - u.hp >= threshold
-                            || protection::endangered(v, targets, u, q))
-                        && let Some(cmd) = self.activation.evacuate(
-                            v,
-                            u,
-                            team.goal,
-                            &self.operations,
-                            q,
-                            &mut targets.influence,
-                        )
-                    {
-                        return Some(cmd);
-                    }
-                }
                 Step::Attack(_) if naval => {
                     let plans = &self.activation.battle.plans;
                     if let Some(target) = plans.naval_target(id, def.range > 0)
@@ -474,14 +517,59 @@ impl MinorSeat {
                         return Some(cmd);
                     }
                 }
+                Step::Approach(_) => {
+                    let range = u32::from(def.range).max(1);
+                    if v.distance(u.plot, team.goal) > range {
+                        let plans = &self.activation.battle.plans;
+                        let destination = plans
+                            .ring(v, u, team.goal, range, false, 2)
+                            .unwrap_or(team.goal);
+                        if v.can_queue_move_to(id, destination) {
+                            return Some(Command::Movement(MovementOrder::AttackMove {
+                                unit: id,
+                                destination,
+                            }));
+                        }
+                    } else if u.plot == team.goal && v.clan_options(id).is_some() {
+                        return Some(Command::Combat(CombatOrder::DisperseClan { unit: id }));
+                    }
+                }
+                Step::Position(_) => {
+                    if let Some(destination) =
+                        self.activation.battle.plans.camp_position(u, team.goal)
+                        && v.can_queue_move_to(id, destination)
+                    {
+                        return Some(Command::Movement(MovementOrder::MoveTo {
+                            unit: id,
+                            destination,
+                        }));
+                    }
+                }
+                Step::Ranged(_) => {
+                    let plot = team.goal;
+                    if def.range == 0 || v.visible_field_target(plot).is_none() {
+                        continue;
+                    }
+                    self.activation.done.push(id);
+                    let mode = if def.bombard > 0 {
+                        AttackMode::Bombard
+                    } else {
+                        AttackMode::Ranged
+                    };
+                    if v.can_attack(id, mode, plot) {
+                        self.activation.queue(PendingStep::FinishMoves(id));
+                        return Some(Command::Combat(CombatOrder::Attack {
+                            attacker: id,
+                            mode,
+                            plot,
+                        }));
+                    }
+                    if v.can_finish_moves(id) {
+                        return Some(Command::Movement(MovementOrder::FinishMoves { unit: id }));
+                    }
+                }
                 Step::Attack(_) => {
                     let goal = team.goal;
-                    if let Some(target) = v.visible_field_target(goal)
-                        && let Some(cmd) =
-                            self.team_volley(v, targets, q, &team.members, false, Some(target))
-                    {
-                        return Some(cmd);
-                    }
                     self.activation.done.push(id);
                     if u.plot != goal
                         && v.can_queue_move_to(id, goal)
@@ -516,7 +604,7 @@ impl MinorSeat {
                     }
                 }
                 Step::Move(_) => {
-                    let goal = if naval || team.attacking {
+                    let goal = if team.stage != Stage::Recruit {
                         team.goal
                     } else {
                         team.rally
