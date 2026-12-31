@@ -204,6 +204,26 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
         );
         let q = s.cities().get(city).unwrap().queue[0];
         assert_eq!(q.progress * 64 + i32::from(q.fraction), 25 * (256 + bonus));
+        if bonus > 0 {
+            let minor = if matches!(item, Wonder { .. }) {
+                C
+            } else {
+                PlayerId::new(3)
+            };
+            let mut lost = s.clone();
+            let mut context = c6_sim::SimRuntime::setup();
+            let mut w = lost.world_mut(&mut context);
+            w.set_met(B, minor);
+            w.add_envoys(B, minor, 2);
+            w.set_envoys_available(B, 1);
+            c6_sim::diplomacy::apply_send_envoy(&mut w, B, minor);
+            economy::credit_production(&mut w, city, 100);
+            let q = w.state().cities().get(city).unwrap().queue[0];
+            assert_eq!(
+                q.progress * 64 + i32::from(q.fraction),
+                25 * (256 + bonus + 255)
+            );
+        }
         if matches!(item, Wonder { .. }) {
             let card = r.policies.iter().find(|d| d.key == "corvee").unwrap().kind;
             let mut context = c6_sim::SimRuntime::setup();

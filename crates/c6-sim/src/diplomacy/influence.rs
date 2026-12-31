@@ -4,12 +4,12 @@ use crate::WorldMut;
 use crate::progression::ages::{Moment, record};
 use crate::state::{GameState, MomentKey, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId};
-use c6_rules::{GovernorKind, GovernorPromotion};
+use c6_rules::{CityState, GovernorKind, GovernorPromotion};
 
 pub(crate) struct Influence {
     minor: PlayerId,
     previous: Option<PlayerId>,
-    district_amenities: Option<(c6_rules::CityState, c6_core::BitMask64)>,
+    prior_bonus: Option<(c6_rules::CityState, c6_core::BitMask64)>,
     tokens: i32,
     sent: u16,
     affluence: bool,
@@ -27,11 +27,19 @@ impl Influence {
     pub(crate) fn before(s: &GameState, minor: PlayerId, actor: PlayerId) -> Self {
         // The requirement remains attached through UpdateSuzerain's
         // imports. The subsequent token signal updates both recipients.
-        let district_amenities = s
+        let prior_bonus = s
             .players()
             .get(minor)
             .and_then(|p| p.city_state)
-            .filter(|&kind| kind == c6_rules::CityState::Muscat)
+            .filter(|kind| {
+                matches!(
+                    kind,
+                    CityState::Muscat
+                        | CityState::Brussels
+                        | CityState::HongKong
+                        | CityState::Mitla
+                )
+            })
             .map(|kind| {
                 let mut recipients = c6_core::BitMask64::EMPTY;
                 if let Some(owner) = s.suzerain(minor) {
@@ -50,7 +58,7 @@ impl Influence {
                 (kind, recipients)
             });
         Self {
-            district_amenities,
+            prior_bonus,
             minor,
             previous: s.suzerain(minor),
             power: crate::economy::power::Cardiff::before(s, minor),
@@ -114,7 +122,7 @@ impl Influence {
         let Self {
             minor,
             previous,
-            district_amenities,
+            prior_bonus,
             tokens,
             sent,
             affluence: copied,
@@ -169,8 +177,7 @@ impl Influence {
             let host = w.state().players().get(minor).unwrap();
             if crate::economy::luxuries::has_imports_for_patron(w.state(), host) {
                 for id in previous.into_iter().chain(patron) {
-                    let prior =
-                        district_amenities.map(|(kind, mask)| (kind, mask.contains(id.index())));
+                    let prior = prior_bonus.map(|(kind, mask)| (kind, mask.contains(id.index())));
                     crate::economy::allocate_with_bonus(w, id, true, prior);
                 }
             }
@@ -179,6 +186,16 @@ impl Influence {
             && patron != previous
         {
             crate::economy::envoys::lost_patronage(w, old, minor);
+        }
+        if let Some((kind, recipients)) = prior_bonus
+            && kind != CityState::Muscat
+        {
+            for i in recipients.iter_ones() {
+                let owner = PlayerId::from_index(i);
+                if !w.state().receives_suzerain_bonus(owner, minor) {
+                    retract_rates(w, owner, kind);
+                }
+            }
         }
         if real_change {
             crate::progression::religion::benefits::on_envoy(w, actor, minor);
@@ -229,6 +246,34 @@ impl Influence {
             if w.state().is_at_war(actor, old) {
                 record(w, actor, Moment::EnemySuzerainOusted);
             }
+        }
+    }
+}
+
+// Each +15% or +20% adjustment and its separately floored negative
+// leave one negative Q8 tick on every affected city when patronage ends.
+fn retract_rates(w: &mut WorldMut<'_>, owner: PlayerId, kind: CityState) {
+    use c6_rules::{Channel, Era, Predicate};
+    for id in w.state().players().get(owner).unwrap().cities.clone() {
+        match kind {
+            CityState::Brussels => w.adjust_wonder_rounding(id, Era::Ancient, Era::Future, -1),
+            CityState::HongKong => {
+                w.adjust_production_rounding(id, Channel::ProjectProductionPercent, -1)
+            }
+            CityState::Mitla => {
+                let s = w.state();
+                let ctx = crate::modifiers::Evaluation::for_city(s, owner, id);
+                if ctx.matches(&Predicate::HasDistrict(c6_core::DistrictKind::Campus))
+                    || s.players()
+                        .get(owner)
+                        .unwrap()
+                        .retained_district_bonuses()
+                        .contains(&(id, kind))
+                {
+                    w.adjust_production_rounding(id, Channel::GrowthPercent, -1);
+                }
+            }
+            _ => {}
         }
     }
 }
