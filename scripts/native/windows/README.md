@@ -1,22 +1,23 @@
 # Six native AIs on Windows XP2
 
 The private recordings under `artifacts/windows-xp2/` use the July 2024
-Windows x64 GameCore XP2 FinalRelease DLL through Wine. Both use seed 42,
+Windows x64 GameCore XP2 FinalRelease DLL through Wine. Standard games use
 Small Pangaea (74 × 46), Prince, hotseat, six AI majors on separate teams,
-nine city-states, free cities and barbarians. The majors in slot order are
-America, Japan, Rome, China, Brazil and Scythia.
+nine city-states, free cities and barbarians. Each game starts with its
+own map, gameplay stream and native player configuration.
 
-| Directory | Winning team | Victory | Turn | Saves | Major requests |
-| --- | --- | --- | ---: | ---: | ---: |
-| online-42 | 4 Brazil | Culture | 238 | 239 | 35,650 |
-| standard-42 | 0 America | Diplomatic | 420 | 420 | 45,108 |
+| Seed | Major civilizations in seat order |
+| --- | --- |
+| 47 | Germany, Egypt, India, Greece, Russia, England |
+| 48 | France, Arabia, Sumeria, Norway, Kongo, Spain |
+| 49 | Phoenicia, Sweden, Mali, Hungary, Inca, Ottomans |
+| 50 | Canada, France, Greece, Japan, Māori, Brazil |
+| 51 | England, China, America, Scythia, Rome, Germany |
 
-The map and starting units come from existing turn-one streams produced
-by the Linux harness in `../c6-six-ai/artifacts/{native-detail,reference}/seed-42/`.
-Only `state-000000.bin.gz` is used from each. The Windows DLL loads that
-opening before the first AI decision, plays every seat through victory and
-writes every recorded save. No Linux engine is launched or later state or
-order imported. The two speeds share an opening scenario.
+The Linux harness in `../c6-six-ai` generates each new game. The Windows
+host loads only the opening save before the first decision. It supplies
+the slots resolved in the native GameCore log, including city-states.
+All recorded decisions, results and comparison saves come from Windows.
 
 ## Reproduce
 
@@ -32,9 +33,20 @@ and `../c6-re/artifacts/rules/run-1/gameplay.sqlite` to resolve names.
 The SHA-256 pins are in `capture.py` and `audit.py`. Use fresh output paths
 and allow several GB per game. Keep game data, logs and saves private.
 
-```sh
-python3 -B scripts/native/windows/capture.py online --output artifacts/windows-xp2/new-online
-python3 -B scripts/native/windows/capture.py standard --output artifacts/windows-xp2/new-standard
+Generate the openings once. This uses a temporary sibling clone of
+`c6-six-ai` to stage the slot lists for its pinned build. Its Linux runs
+are serial. The Windows recordings can then run concurrently.
+
+```bash
+tools=scripts/native/windows
+openings=target/native/openings-xp2
+python3 -B "$tools/openings.py" "$openings"
+for seed in {47..51}; do
+  python3 -B "$tools/capture.py" standard --worker "$((seed-46))" \
+    --opening "$openings/seed-$seed" --routes-through 500 \
+    --output "artifacts/windows-xp2/full-standard/seed-$seed" &
+done
+wait
 ```
 
 The launcher builds a small host against the original bootstrap services.
@@ -43,30 +55,13 @@ runs native jobs synchronously and pumps updates and loopback messages.
 There is no app mod manager, UI, achievements or Hall of Fame. The host
 checks AI status and team IDs and never submits an order or ends a turn.
 The probes observe native method entry and unit returns on the host thread.
-Addresses and layouts are specific to this build. Source lives here and
-in the simulator test module. Build products and the Wine prefix live in
-`target/win-xp2`.
+Addresses and layouts are specific to this build. Build products and
+the Wine prefixes live in `target/win-xp2`.
 
-### Vary the gameplay seed
-
-Use `--seed` on Standard to change the random choices during play. All
-runs start on the same map with the same six leaders. The host starts from
-the pinned opening and advances the new seed by the 2,303 draws already
-made at that point. The audit reconstructs the input and verifies its
-digest. The importer checks the seed and count in each decoded save.
-
-For a short run that stops after turn 55, keep the binary saves. The audit
-requires the last record to be a complete save. No win is inferred.
-
-```sh
-run=artifacts/windows-xp2/standard-43
-python3 -B scripts/native/windows/capture.py standard --seed 43 --routes-through 55 --output "$run"
-python3 -B scripts/native/windows/audit.py --prefix "$run"
-python3 -B scripts/native/windows/game.py "$run"
-```
-
-Omit `--routes-through` to record a complete game and run
-the full audit automatically.
+Use `--routes-through 500` for a complete Standard game with path copies.
+A shorter diagnostic capture stops at the first save past the requested
+turn. Use `audit.py --prefix` on that directory before extracting the
+game stream. A diagnostic prefix cannot establish victory.
 
 ## Save compression
 
@@ -81,14 +76,14 @@ same bytes. The command skips previously converted saves and leaves indexes
 unchanged. Keep active recordings outside the selected directories.
 
 ```sh
-python3 -B scripts/native/windows/saves.py artifacts/windows-xp2/standard-42
+python3 -B scripts/native/windows/saves.py artifacts/windows-xp2/full-standard/seed-47
 python3 -B scripts/native/windows/test_saves.py
 ```
 
 ## Inspect a recording
 
 ```sh
-run=artifacts/windows-xp2/standard-42
+run=artifacts/windows-xp2/full-standard/seed-47
 python3 -B scripts/native/windows/audit.py "$run"
 python3 -B scripts/native/windows/reload.py "$run" -1
 python3 -B scripts/native/windows/formations.py "$run"
@@ -102,9 +97,9 @@ It checks the digest, asks the Windows DLL to load that frame in isolation,
 then compares the turn, winner, victory and shared unit fields.
 
 * `summary.json` lists file hashes, seat and call counts, winner and the
-  ordered frame index. `six.bin.gz` holds the opening. In these initial runs
-  `inputs.json` also inventories a benchmark stream from bootstrap setup.
-  The host reads only `six.bin.gz`.
+  ordered frame index. `six.bin.gz` holds the opening. `seats.tsv` supplies
+  the player configuration. `opening.json` records both seeds and the
+  digest of the uncompressed opening.
 * `state-NNNNNN.bin.gz` holds the full native GameCore stream at each turn
   boundary and at victory. Online reached victory during turn 238, so two
   frames share that turn. Use frame indices to step through a game.
@@ -121,8 +116,6 @@ then compares the turn, winner, victory and shared unit fields.
   operations and commands from owners 0–5. Other players are retained.
   Requests can nest, fail, be previews or leave the unit unchanged.
   Coverage follows the sites in `observe.h` and events in `audit.py`.
-  All 80,758 major requests have a resolved type. The 11 requests with
-  handler -1 and no type were from city-state slot 8.
   Inlined decisions can lack a distinct call. Preserve raw payloads and
   parameter wire bytes when using the decoded names, flags and targets.
 * `units.jsonl` joins unit calls to their returns in return order.
@@ -143,40 +136,26 @@ then compares the turn, winner, victory and shared unit fields.
 
 ## Import saves
 
-The Rust example compares consecutive saves and their intervening requests.
-The [replay design](replay.md) defines the checks and their limitations.
-
-Use the recorded opening for map geometry, seats and rules. Each subsequent
-snapshot is decoded from its own GameCore bytes. Save file and event index
-identify a boundary. Standard 46 has a second save at turn 425. Keep the
-generated JSONL private alongside the recording.
+For continuous comparison, load turn one and replay in order. The first
+difference ends the run. A save is a checkpoint and never resets the
+simulator. See the [comparison design](replay.md) for limitations.
 
 ```sh
-run=artifacts/windows-xp2/full-standard/seed-42
+run=artifacts/windows-xp2/full-standard/seed-47
 python3 -B scripts/native/windows/game.py "$run"
 python3 -B scripts/native/windows/boundaries.py "$run" > "$run/boundaries.jsonl"
-cargo run --release --locked -p c6-sim --example native_replay -- \
-  "$run" "$run/boundaries.jsonl" > "$run/differences.jsonl"
+cargo build --release --locked -p c6-sim --example native_replay
+target/release/examples/native_replay --from-start "$run"
 ```
 
-To compare planned routes, collect a second game with the same seed. Use
-a new output directory. The reader checks the ordered unit requests, the
-draw history and every decoded boundary before associating the new paths
-with the original recording. Inspect the output for error rows.
+For isolated diagnostics, compare consecutive saves separately. Use
+the route copies from the same run so the action indices match. The
+last line of a finished interval comparison contains the summary.
+Differences and incomplete inputs produce a nonzero exit.
 
 ```sh
-detail=target/native/new-detail-42
-python3 -B scripts/native/windows/capture.py standard --seed 42 --routes-through 500 --output "$detail"
-python3 -B scripts/native/windows/boundaries.py "$run" --detail "$detail" "$detail/aligned.jsonl" > "$detail/boundaries.jsonl"
-target/release/examples/native_replay "$run" "$detail/boundaries.jsonl" "$detail/aligned.jsonl" > "$detail/differences.jsonl"
-```
-
-Differences and incomplete inputs produce a nonzero exit. A finished
-comparison writes a final JSON object containing `summary` even if there
-are differences. Run the private resynchronization test after building.
-
-```sh
-C6_STANDARD_42="$run" C6_NATIVE_REPLAY="$PWD/target/release/examples/native_replay" \
+target/release/examples/native_replay "$run" "$run/boundaries.jsonl" "$run/routes.jsonl" > "$run/differences.jsonl"
+C6_STANDARD_47="$run" C6_NATIVE_REPLAY="$PWD/target/release/examples/native_replay" \
   python3 -B -m unittest discover -s scripts/native/windows -p 'test_*.py'
 ```
 

@@ -5,12 +5,21 @@ the simulation. See [recording and import instructions](README.md#import-saves).
 All inputs and reports are private. No replay mode, event queue or verification
 callbacks run in a normal game.
 
-## What a comparison establishes
+## Continuous comparison
+
+`--from-start` initializes the simulator once from the recorded map, leaders,
+city-states, starting locations and synchronized random cursor. It follows
+the request stream in order and stops on the first unsupported request,
+command error or checked difference. It compares unit samples and save
+boundaries against the running game. This mode is under development.
+Passing a prefix establishes agreement only for the fields checked there.
+
+## Independent interval diagnostics
 
 Each interval starts from an independent decode of save N. The runner
 rebuilds handles by owner and full native ID, including the allocation
 serial. It joins the decoded stream to the recording by file, step and
-event index. Two saves can have the same turn, as at the end of seed 46.
+event index. Two saves can share a turn when victory occurs mid-turn.
 An unreadable save breaks the two adjacent intervals. The next good save
 starts a new interval.
 
@@ -33,8 +42,7 @@ cannot apply its damage twice.
 For a separate route capture, the decoder matches unit operations in
 order and checks every input except the local event number. It also
 compares the ordered gameplay draw records independently of event numbers.
-This handles the extra native event on turn 315 of the second seed 43
-capture. The runner uses the first copied plan per request and skips it
+The runner uses the first copied plan per request and skips it
 if its origin, destination or movement budget differs.
 Windows lists nodes backwards. The report gives the first differing
 step as `[plot, turn, remaining Q8 movement]`, with the current turn

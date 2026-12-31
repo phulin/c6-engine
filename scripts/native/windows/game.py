@@ -207,11 +207,11 @@ def volcanoes(data, plots):
 
 
 def rivers(data):
-    # RiverComponent v4. Both pinned openings have eighteen rivers.
-    tag = struct.pack("<4I", 4, 18, 18, 4)
-    if data.count(tag) != 1:
+    data = component(data, b"River")
+    version, count, size = struct.unpack_from("<3I", data)
+    if version != 4 or count != size or size > 3404:
         raise ValueError("unexpected river component")
-    offset = data.index(tag) + 12
+    offset = 12
 
     def read(n):
         nonlocal offset
@@ -226,7 +226,7 @@ def rivers(data):
         return read(count * width)
 
     result = []
-    for n in range(18):
+    for n in range(count):
         version, name, river = read(3)
         banks, flood = vector(), vector()
         read(1)  # civilization that discovered the river

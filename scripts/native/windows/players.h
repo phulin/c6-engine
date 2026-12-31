@@ -1,12 +1,19 @@
-// The host normally supplies these settings separately from a GameCore
-// stream. Both pinned seed-42 openings have this slot order.
-static const char *civs[64] = {
-    "AMERICA",  "JAPAN",   "ROME",  "CHINA", "BRAZIL", "SCYTHIA", "KABUL",    "BRUSSELS",
-    "LISBON",   "PRESLAV", "NAZCA", "FEZ",   "KANDY",  "JAKARTA", "RAPA_NUI", [62] = "FREE_CITIES",
-    "BARBARIAN"};
-static const char *leaders[6] = {"T_ROOSEVELT", "HOJO", "TRAJAN", "QIN", "PEDRO", "TOMYRIS"};
+// The host supplies the seat configuration separately from the GameCore stream.
+static char civs[64][48], leaders[64][48];
 
 static void setup(void) {
+    FILE *slots = fopen("seats.tsv", "r");
+    if (!slots)
+        ExitProcess(114);
+    for (int i = 0; i < 64; i++) {
+        if (i >= 15 && i < 62)
+            continue;
+        int owner;
+        if (fscanf(slots, "%d %47[A-Z0-9_] %47[A-Z0-9_]", &owner, civs[i], leaders[i]) != 3 ||
+            owner != i)
+            ExitProcess(114);
+    }
+    fclose(slots);
     int standard = !strcmp(getenv("C6_SPEED"), "standard");
     void *cfg = PTR(core, 0xb8aa78);
     // Native TypedVariant game keys for hotseat, game speed and max turns.
@@ -17,14 +24,13 @@ static void setup(void) {
     CALL(0x165b40, void, void *, char *)(cfg, "RULESET_EXPANSION_2");
     CALL(0x165b70, void, void *, int)(cfg, 0);
     for (int i = 0; i < 64; i++) {
-        if (!civs[i])
+        if (!*civs[i])
             continue;
         void *p = CALL(0x164d60, void *, void *, int)(cfg, i);
         char name[96];
         sprintf(name, "CIVILIZATION_%s", civs[i]);
         CALL(0x16b280, void, void *, char *)(p, name);
-        sprintf(name, "LEADER_%s%s", i >= 6 && i < 62 ? "MINOR_CIV_" : "",
-                i < 6 ? leaders[i] : civs[i]);
+        sprintf(name, "LEADER_%s", leaders[i]);
         CALL(0x16b660, void, void *, char *)(p, name);
         sprintf(name, "CIVILIZATION_LEVEL_%s",
                 i < 6     ? "FULL_CIV"

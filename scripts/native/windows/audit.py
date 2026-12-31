@@ -10,7 +10,7 @@ import zlib
 from collections import Counter
 from pathlib import Path
 
-from capture import ASSETS, RE, XP2, opening_data
+from capture import ASSETS, RE, XP2
 from context import MovementContext, nearby
 from parameters import annotate, integers, plot_event
 from roster import read_roster, read_tiles
@@ -27,7 +27,6 @@ VICTORIES = (
     "technology",
     "diplomatic",
 )
-MAJORS = ["AMERICA", "JAPAN", "ROME", "CHINA", "BRAZIL", "SCYTHIA"]
 
 
 def check(condition, message):
@@ -193,7 +192,7 @@ def index(run, decisions, transitions, trace, *, prefix=False):
                     "wrong header",
                 )
                 check(
-                    [s["civ"] for s in row["seats"] if s["major"]] == MAJORS
+                    [s["owner"] for s in row["seats"] if s["major"]] == list(range(6))
                     and all(
                         not s["human"] and s["owner"] == s["team"] for s in row["seats"]
                     ),
@@ -206,13 +205,23 @@ def index(run, decisions, transitions, trace, *, prefix=False):
                     == {"online": 251, "standard": 501}[row["speed"]],
                     "unexpected game settings",
                 )
-                seed_file = run / "seed.txt"
-                seed = int(seed_file.read_text()) if seed_file.exists() else 42
-                row["seed"] = seed
                 header = row
-                opening_sha256 = hashlib.sha256(
-                    opening_data(row["speed"], seed)
-                ).hexdigest()
+                manifest = run / "opening.json"
+                if manifest.exists():
+                    opening = json.loads(manifest.read_text())
+                    check(opening["speed"] == row["speed"], "wrong opening speed")
+                    expected = "".join(
+                        f'{s["owner"]}\t{s["civ"]}\t{s["leader"]}\n' for s in row["seats"]
+                    )
+                    check(expected == (run / "seats.tsv").read_text(), "wrong roster")
+                    seed = opening["seed"]
+                    row["map_seed"] = opening["map_seed"]
+                    opening_sha256 = opening["sha256"]
+                else:
+                    check(row["speed"] == "online", "missing opening manifest")
+                    seed = row["map_seed"] = 42
+                    opening_sha256 = "73d9a1e44fe2bf77bf28ecff6cebfc236f48db2ddf42389225ac36ff6c61250b"
+                row["seed"] = seed
                 check(
                     hashlib.sha256(read_save(run / "six.bin")).hexdigest() == opening_sha256,
                     "wrong opening",
@@ -421,7 +430,7 @@ def index(run, decisions, transitions, trace, *, prefix=False):
         "winner_team": footer["winner"],
         "victory_index": footer["victory"],
         "dll": XP2,
-        "winner": MAJORS[footer["winner"]],
+        "winner": header["seats"][footer["winner"]]["civ"],
         "victory": VICTORIES[footer["victory"]],
         "turn": turn,
         "records": i + 1,
@@ -467,12 +476,14 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.prefix:
         import os
-        from contextlib import ExitStack
 
-        with ExitStack() as files:
-            sink = files.enter_context(open(os.devnull, "w"))
-            trace = files.enter_context((args.run / "trace.tmp").open("wb"))
-            index(args.run, sink, sink, trace, prefix=True)
+        with (
+            open(os.devnull, "w") as sink,
+            (args.run / "trace.tmp").open("wb") as trace,
+            (args.run / "units.tmp").open("w") as units,
+        ):
+            index(args.run, sink, units, trace, prefix=True)
+        (args.run / "units.tmp").replace(args.run / "units.jsonl")
         (args.run / "trace.tmp").replace(args.run / "trace.jsonl")
     else:
         audit(args.run)

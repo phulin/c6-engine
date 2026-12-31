@@ -614,7 +614,6 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
     let mut rows = rows::<Value>(&Path::new(&path).join("game.jsonl"))?;
     let header = rows.next().ok_or("no header")??;
     let start = rows.next().ok_or("no opening")??;
-    opening::validate(&header, &start)?;
     let boundary = args
         .next()
         .map(std::path::PathBuf::from)
@@ -631,7 +630,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         run.extra(&f)
     };
     let mut run = Run {
-        sim: opening::load(&header, &start),
+        sim: opening::load(&header, &start)?,
         units: HashMap::new(),
         cities: HashMap::new(),
         pending: None,

@@ -24,40 +24,26 @@ class BoundaryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "digest"):
             decode(b"", {}, {"size": 10}, {}, {})
 
-    @unittest.skipUnless(os.getenv("C6_STANDARD_42"), "private Standard seed 42")
-    def test_turn_200(self):
-        header, save = frames(Path(os.environ["C6_STANDARD_42"]), turn=200)
-        self.assertEqual(header["seed"], 42)
-        self.assertEqual(save["random"], [794569203, 20393])
-        self.assertEqual(len(save["cities"]), 41)
-        self.assertEqual(save["ages"], ["ERA_RENAISSANCE", 177, [1, 1, 0, 0, 0, 0]])
-        self.assertEqual(len(save["buildings"]), 179)
-        self.assertIn([0, 65536, "BUILDING_ALHAMBRA", 1137, False, 3], save["buildings"])
-        government, cards = save["governments"][2]
-        self.assertEqual(government, "GOVERNMENT_OLIGARCHY")
-        self.assertEqual(cards[3], (4, "POLICY_LIMES"))
-        titles, posts = save["governors"][0]
-        self.assertEqual(titles, 7)
-        self.assertEqual(posts[1], [0, 65536, [30, 31, 32], [(0, 65536, 5)], 0])
-        self.assertEqual(len(save["units"]), 121)
-        self.assertEqual(len(save["land"]), 598)
-        self.assertEqual(len(save["districts"]), 142)
-        self.assertEqual(save["tech"][1]["overflow"], 7393)
-        self.assertEqual(save["civic"][0]["queue"], ["CIVIC_MERCANTILISM"])
-        self.assertEqual(len(save["roads"]), 259)
-        self.assertEqual(list(map(len, save["sight"][0])), [1366, 231])
-        self.assertEqual(len(save["contacts"]), 76)
-        self.assertEqual(len(save["named_places"]), 28)
-        self.assertEqual(len(save["named_rivers"]), 18)
-        self.assertEqual(sum(u["builds"] for u in save["units"]), 33)
-        self.assertFalse(save["unknown"])
-        _, next_save = frames(Path(os.environ["C6_STANDARD_42"]), turn=208)
-        moksha = next(p for p in next_save["governors"][3][1] if p[2][0] == 12)
-        self.assertEqual(moksha[4], 7)
+    @unittest.skipUnless(os.getenv("C6_STANDARD_47"), "private Standard seed 47")
+    def test_opening(self):
+        import itertools
+        from openings import LEADERS
+
+        header, start, second = itertools.islice(frames(Path(os.environ["C6_STANDARD_47"])), 3)
+        self.assertEqual((header["seed"], header["map_seed"]), (47, 47))
+        self.assertEqual([s["leader"] for s in header["seats"][:6]], LEADERS[47].split())
+        self.assertEqual(start["random"], [4152150793, 2302])
+        self.assertEqual(len(start["units"]), 39)
+        self.assertEqual(len(start["named_rivers"]), 8)
+        self.assertEqual(second["random"], [2478012296, 2341])
+        self.assertEqual(len(second["cities"]), 15)
+        self.assertEqual(len(second["units"]), 32)
+        self.assertEqual(len(second["land"]), 110)
+        self.assertFalse(start["unknown"] or second["unknown"])
 
     @unittest.skipUnless(
-        os.getenv("C6_STANDARD_42") and os.getenv("C6_NATIVE_REPLAY"),
-        "private Standard seed 42 and native_replay binary",
+        os.getenv("C6_STANDARD_47") and os.getenv("C6_NATIVE_REPLAY"),
+        "private Standard seed 47 and native_replay binary",
     )
     def test_replay_resynchronizes(self):
         import itertools
@@ -65,7 +51,7 @@ class BoundaryTest(unittest.TestCase):
         import subprocess
         import tempfile
 
-        run = Path(os.environ["C6_STANDARD_42"])
+        run = Path(os.environ["C6_STANDARD_47"])
         header, *saves = itertools.islice(frames(run), 6)
         saves[-1]["terminal"] = True
         end = saves[-1]["event_index"]

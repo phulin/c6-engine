@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from audit import XP2, check
-from capture import BUILD, launch
+from capture import BUILD, ONLINE, launch, native_seats
 from saves import read_save, write_save
 
 
@@ -25,8 +25,14 @@ def reload_frame(run, index):
     with TemporaryDirectory(dir=BUILD) as tmp:
         dest = Path(tmp)
         write_save(dest / "six.bin.gz", data)
+        speed = summary["header"]["speed"]
+        seats = run / "seats.tsv"
+        if speed == "online" and not seats.exists():
+            (dest / "seats.tsv").write_text(native_seats(ONLINE))
+        else:
+            (dest / "seats.tsv").write_text(seats.read_text())
         try:
-            launch(dest, summary["header"]["speed"], reload=True)
+            launch(dest, speed, reload=True)
         except Exception:
             if (dest / "err").exists():
                 print((dest / "err").read_text(errors="replace")[-1600:])

@@ -88,13 +88,12 @@ fn main() -> Result<()> {
     let mut index = rows::<Value>(&run.join("game.jsonl"))?;
     let header = index.next().ok_or("missing header")??;
     let mut start = index.next().ok_or("missing opening")??;
-    opening::validate(&header, &start)?;
     let mut saves = BufReader::new(File::open(args.next().ok_or("missing boundaries")?)?).lines();
     if serde_json::from_str::<Value>(&saves.next().ok_or("missing scenario")??)? != header {
         return Err("inconsistent scenario".into());
     }
     let seed = header["seed"].as_u64().ok_or("missing seed")?;
-    let template = Template::new(&header, &start);
+    let template = Template::new(&header, &start)?;
     let mut calls = rows::<Call>(&run.join("units.jsonl"))?.peekable();
     let mut draws = BufReader::new(File::open(run.join("draws.txt"))?)
         .lines()

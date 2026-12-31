@@ -68,7 +68,7 @@ static void six_play(void *context) {
             getenv("C6_SPEED"), end, I(PTR(vm, 0x20), 0));
     for (int i = 0; i < 64; i++) {
         void *p = player(i);
-        if ((p != NULL) != (civs[i] != NULL))
+        if ((p != NULL) != (*civs[i] != 0))
             ExitProcess(103);
         if (!p)
             continue;
@@ -78,8 +78,8 @@ static void six_play(void *context) {
         fprintf(stderr, "SIX owner=%d team=%d major=%d human=%d\n", i, team, major, human);
         if (human || major != (i < 6) || team != i || B(p, 0x288))
             ExitProcess(104);
-        fprintf(trace, "%s{\"owner\":%d,\"team\":%d,\"civ\":\"%s\",\"human\":false,\"major\":%s}",
-                i ? "," : "", i, team, civs[i], major ? "true" : "false");
+        fprintf(trace, "%s{\"owner\":%d,\"team\":%d,\"civ\":\"%s\",\"leader\":\"%s\",\"human\":false,\"major\":%s}",
+                i ? "," : "", i, team, civs[i], leaders[i], major ? "true" : "false");
     }
     fputs("]}\n", trace);
     observe_start();
@@ -96,7 +96,7 @@ static void six_play(void *context) {
             fprintf(stderr, "SIX step %u turn %d winner %d type %d\n", steps, current, winner,
                     victory);
             snapshot(context, winner != -1);
-            if (routes && (current > through || winner != -1)) {
+            if (routes && current > through && winner == -1) {
                 // Intentionally no victory footer on a diagnostic prefix.
                 ExitProcess(depth || fclose(routes) || fclose(deals) || fclose(draws) || fclose(trace) ? 94 : 0);
             }
@@ -107,7 +107,7 @@ static void six_play(void *context) {
                 fprintf(trace, ",\"winner\":%d,\"victory\":%d,\"frames\":%u}\n", winner, victory,
                         frames);
                 int failed = ferror(trace);
-                ExitProcess(fclose(deals) || fclose(draws) || fclose(trace) || failed ? 94 : 0);
+                ExitProcess((routes && fclose(routes)) || fclose(deals) || fclose(draws) || fclose(trace) || failed ? 94 : 0);
             }
             last = current;
             last_step = steps;

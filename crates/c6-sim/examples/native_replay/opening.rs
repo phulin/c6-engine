@@ -1,30 +1,96 @@
-//! Shared XP2 map and stock seat configuration.
+//! Build the simulator from native XP2 starting plots and player slots.
 use super::plot;
 use c6_core::{Direction, NaturalWonderKind, PlotId, StockRng};
-use c6_rules::{CityState::*, Difficulty, Feature, GameSpeed, Leader::*, Terrain};
+use c6_rules::{CityState, Difficulty, Feature, GameSpeed, Leader, Terrain};
 use c6_sim::state::{Board, GameState};
 use c6_sim::{CityStateSelection, GameSettings, MapSize, Roster, Simulator};
 use serde_json::Value;
 
-pub fn load(header: &Value, frame: &Value) -> Simulator {
-    let speed = match header["speed"].as_str().unwrap() {
-        "online" => GameSpeed::Online,
-        "standard" => GameSpeed::Standard,
-        x => panic!("unsupported speed {x}"),
+fn major(seat: &Value) -> Result<Leader, String> {
+    use Leader::*;
+    let civ = seat["civ"].as_str().ok_or("missing civilization")?;
+    let leader = seat["leader"].as_str().ok_or("missing leader")?;
+    Ok(match (civ, leader) {
+        ("AMERICA", "T_ROOSEVELT") => TeddyRoosevelt,
+        ("ARABIA", "SALADIN") => Saladin,
+        ("BRAZIL", "PEDRO") => Pedro,
+        ("CANADA", "LAURIER") => Laurier,
+        ("CHINA", "QIN") => QinShiHuang,
+        ("EGYPT", "CLEOPATRA") => Cleopatra,
+        ("ENGLAND", "ELEANOR_ENGLAND") => EleanorEngland,
+        ("ENGLAND", "VICTORIA") => Victoria,
+        ("FRANCE", "CATHERINE_DE_MEDICI") => Catherine,
+        ("FRANCE", "ELEANOR_FRANCE") => EleanorFrance,
+        ("GERMANY", "BARBAROSSA") => Frederick,
+        ("GREECE", "GORGO") => Gorgo,
+        ("GREECE", "PERICLES") => Pericles,
+        ("HUNGARY", "MATTHIAS_CORVINUS") => Matthias,
+        ("INCA", "PACHACUTI") => Pachacuti,
+        ("INDIA", "GANDHI") => Gandhi,
+        ("JAPAN", "HOJO") => Hojo,
+        ("KONGO", "MVEMBA") => Mvemba,
+        ("MALI", "MANSA_MUSA") => MansaMusa,
+        ("MAORI", "KUPE") => Kupe,
+        ("NORWAY", "HARDRADA") => Harald,
+        ("OTTOMAN", "SULEIMAN") => Suleiman,
+        ("PHOENICIA", "DIDO") => Dido,
+        ("ROME", "TRAJAN") => Trajan,
+        ("RUSSIA", "PETER_GREAT") => Peter,
+        ("SCYTHIA", "TOMYRIS") => Tomyris,
+        ("SPAIN", "PHILIP_II") => Philip,
+        ("SUMERIA", "GILGAMESH") => Gilgamesh,
+        ("SWEDEN", "KRISTINA") => Kristina,
+        _ => return Err(format!("unsupported XP2 leader {civ}/{leader}")),
+    })
+}
+
+fn minor(seat: &Value) -> Result<Option<CityState>, String> {
+    let civ = seat["civ"].as_str().ok_or("missing city-state")?;
+    let name = match civ {
+        "JAKARTA" => "BANDAR_BRUNEI",
+        "LISBON" => "Mogadishu",
+        "ANTIOCH" => "Venice",
+        "BABYLON" => "Anshan",
+        key => key,
     };
-    let leaders = [TeddyRoosevelt, Hojo, Trajan, QinShiHuang, Pedro, Tomyris];
-    let seats = [
-        Kabul,
-        Brussels,
-        Mogadishu,
-        Preslav,
-        Nazca,
-        Fez,
-        Kandy,
-        BandarBrunei,
-        RapaNui,
-    ]
-    .map(Some);
+    CityState::ALL
+        .into_iter()
+        .find(|s| s.name().replace([' ', '-'], "_").eq_ignore_ascii_case(name))
+        .map(Some)
+        .ok_or_else(|| format!("unsupported XP2 city-state {civ}"))
+}
+
+pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
+    let slots = header["seats"].as_array().ok_or("missing participants")?;
+    if header["schema"] != "windows-xp2-six-v1"
+        || slots.len() != 17
+        || slots[15]["civ"] != "FREE_CITIES"
+        || slots[16]["civ"] != "BARBARIAN"
+        || slots.iter().enumerate().any(|(i, p)| {
+            p["human"] != false
+                || p["major"] != (i < 6)
+                || p["owner"] != p["team"]
+                || p["owner"] != if i < 15 { i } else { i + 47 }
+        })
+        || frame["kind"] != "frame"
+        || frame["turn"] != 1
+        || frame["step"] != 0
+    {
+        return Err("unsupported opening or player configuration".into());
+    }
+    let speed = match header["speed"].as_str() {
+        Some("online") => GameSpeed::Online,
+        Some("standard") => GameSpeed::Standard,
+        x => return Err(format!("unsupported speed {x:?}")),
+    };
+    let leaders = slots[..6]
+        .iter()
+        .map(major)
+        .collect::<Result<Vec<_>, _>>()?;
+    let seats = slots[6..15]
+        .iter()
+        .map(minor)
+        .collect::<Result<Vec<_>, _>>()?;
     let roster = Roster {
         major_players: 6,
         city_states: 9,
@@ -41,8 +107,8 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
     let mut state = GameState::new(
         Board::new(74, 46, true, Terrain::Ocean),
         GameSettings {
-            seed: header["seed"].as_u64().unwrap_or(42),
-            map_seed: 42,
+            seed: header["seed"].as_u64().ok_or("missing game seed")?,
+            map_seed: header["map_seed"].as_u64().ok_or("missing map seed")?,
             turn_limit: speed.turn_limit(),
             content: Default::default(),
             speed,
@@ -73,7 +139,7 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
         ) = serde_json::from_value(row.clone()).unwrap();
         regions.push(region);
         w.set_continent(p, c);
-        landscape(&mut w, p, &t, &f).unwrap();
+        landscape(&mut w, p, &t, &f)?;
         if !res.is_empty() {
             let kind = r
                 .resources
@@ -167,46 +233,8 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
             )
         })
         .collect();
-    Simulator::from_map(state, roster, &starts, rng).unwrap()
-}
-
-pub fn validate(header: &Value, frame: &Value) -> Result<(), String> {
-    let expected = [
-        "AMERICA",
-        "JAPAN",
-        "ROME",
-        "CHINA",
-        "BRAZIL",
-        "SCYTHIA",
-        "KABUL",
-        "BRUSSELS",
-        "LISBON",
-        "PRESLAV",
-        "NAZCA",
-        "FEZ",
-        "KANDY",
-        "JAKARTA",
-        "RAPA_NUI",
-        "FREE_CITIES",
-        "BARBARIAN",
-    ];
-    let seats = header["seats"].as_array().ok_or("missing participants")?;
-    if header["schema"] != "windows-xp2-six-v1"
-        || seats.len() != expected.len()
-        || seats.iter().zip(expected).enumerate().any(|(i, (p, key))| {
-            p["civ"] != key
-                || p["human"] != false
-                || p["major"] != (i < 6)
-                || p["owner"] != p["team"]
-                || p["owner"] != if i < 15 { i } else { i + 47 }
-        })
-        || frame["kind"] != "frame"
-        || frame["turn"] != 1
-        || frame["step"] != 0
-    {
-        return Err("unsupported opening or player configuration".into());
-    }
-    Ok(())
+    Simulator::from_map(state, roster, &starts, rng)
+        .map_err(|e| format!("invalid native opening {e:?}"))
 }
 
 pub fn landscape(w: &mut c6_sim::WorldMut<'_>, p: PlotId, t: &str, f: &str) -> Result<(), String> {
@@ -238,10 +266,25 @@ pub fn landscape(w: &mut c6_sim::WorldMut<'_>, p: PlotId, t: &str, f: &str) -> R
         x if x.starts_with("FLOODPLAINS") => Feature::Floodplains,
         x => {
             let order = match x {
+                "BARRIER_REEF" => 0,
+                "CLIFFS_DOVER" => 1,
+                "CRATER_LAKE" => 2,
+                "DEAD_SEA" => 3,
+                "EVEREST" => 4,
+                "GALAPAGOS" => 5,
+                "KILIMANJARO" => 6,
+                "PANTANAL" => 7,
+                "PIOPIOTAHI" => 8,
                 "TORRES_DEL_PAINE" => 9,
+                "TSINGY" => 10,
                 "YOSEMITE" => 11,
+                "CHOCOLATEHILLS" => 24,
+                "DEVILSTOWER" => 25,
+                "GOBUSTAN" => 26,
                 "IKKIL" => 27,
+                "PAMUKKALE" => 28,
                 "VESUVIUS" => 29,
+                "WHITEDESERT" => 30,
                 _ => return Err(format!("unknown landmark {x}")),
             };
             let idx = c6_rules::natural::SITES
@@ -249,7 +292,7 @@ pub fn landscape(w: &mut c6_sim::WorldMut<'_>, p: PlotId, t: &str, f: &str) -> R
                 .position(|(_, d)| d.order == order)
                 .unwrap();
             w.set_natural_wonder(p, NaturalWonderKind::new(idx as u16));
-            if x == "VESUVIUS" {
+            if matches!(x, "VESUVIUS" | "KILIMANJARO") {
                 Feature::Volcano
             } else {
                 Feature::None

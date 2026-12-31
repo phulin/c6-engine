@@ -117,8 +117,8 @@ pub(super) fn key(s: &str) -> &str {
 }
 
 impl Template {
-    pub fn new(header: &Value, start: &Value) -> Self {
-        let sim = opening::load(header, start);
+    pub fn new(header: &Value, start: &Value) -> Result<Self, String> {
+        let sim = opening::load(header, start)?;
         let mut base = sim.snapshot();
         let ids: Vec<_> = base.units().iter().map(|(id, _)| id).collect();
         let mut ctx = SimRuntime::setup();
@@ -131,7 +131,7 @@ impl Template {
             w.take_goody(p);
             w.remove_camp(p);
         }
-        Self {
+        Ok(Self {
             base,
             owners: header["seats"]
                 .as_array()
@@ -139,7 +139,7 @@ impl Template {
                 .iter()
                 .map(|s| s["owner"].as_u64().unwrap() as u32)
                 .collect(),
-        }
+        })
     }
 
     pub fn load(&self, f: &Frame) -> Result<Snapshot, String> {
