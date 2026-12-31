@@ -124,32 +124,48 @@ fn safe_reserve_heals_before_another_unit_wanders() {
 
 #[test]
 fn wounded_naval_team_releases_a_ship_outside_friendly_waters() {
-    let (mut sim, ship) = scenario(&[Major, Major, CityState], |w| {
-        found(w, A, 1);
-        found(w, B, 22);
-        found(w, C, 10);
-        w.set_active_player(C);
-        w.set_war(C, A, true);
-        spawn(w, A, UnitKind::Catapult, 8);
-        for x in 11..=16 {
-            w.set_terrain(plot(x), Terrain::Coast, false);
+    for promote in [false, true] {
+        let (mut sim, ship) = scenario(&[Major, Major, CityState], |w| {
+            found(w, A, 1);
+            found(w, B, 22);
+            found(w, C, 10);
+            w.set_active_player(C);
+            w.set_war(C, A, true);
+            spawn(w, A, UnitKind::Catapult, 8);
+            for x in 11..=16 {
+                w.set_terrain(plot(x), Terrain::Coast, false);
+            }
+            let ship = spawn(w, C, UnitKind::Galley, 15);
+            w.set_unit_hp(ship, 67);
+            if promote {
+                w.set_unit_xp(ship, 15);
+            }
+            ship
+        });
+        let mut ai = continuing(ship);
+        let mut cmd = tactical(&mut sim, &mut ai);
+        if promote {
+            assert!(
+                matches!(cmd, Command::Unit(UnitOrder::PromoteUnit {unit,..}) if unit == ship),
+                "{cmd:?}"
+            );
+            sim.execute(C, cmd).unwrap();
+            ai = NpcDriver::from_state(
+                bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+            );
+            cmd = tactical(&mut sim, &mut ai);
         }
-        let ship = spawn(w, C, UnitKind::Galley, 15);
-        w.set_unit_hp(ship, 67);
-        ship
-    });
-    let mut ai = continuing(ship);
-    let cmd = tactical(&mut sim, &mut ai);
-    assert!(
-        !ai.state().seats[C.index()]
-            .operations
-            .iter()
-            .any(|o| matches!(o,Relief{units,..} if units.contains(&ship)))
-    );
-    assert!(sim.state().units().get(ship).is_some());
-    assert!(
-        !matches!(cmd,Command::Movement(MovementOrder::MoveVia{unit,..}|MovementOrder::MoveUnit{unit,..}) if unit==ship)
-    );
+        assert!(
+            !ai.state().seats[C.index()]
+                .operations
+                .iter()
+                .any(|o| matches!(o,Relief{units,..} if units.contains(&ship)))
+        );
+        assert!(sim.state().units().get(ship).is_some());
+        assert!(
+            !matches!(cmd,Command::Movement(MovementOrder::MoveVia{unit,..}|MovementOrder::MoveUnit{unit,..}) if unit==ship)
+        );
+    }
 }
 
 fn replay(s: MatchSnapshot, actor: PlayerId) -> (MatchSnapshot, Vec<Command>) {

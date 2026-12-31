@@ -33,6 +33,8 @@ struct Task {
 enum Action {
     Retreat,
     Recover,
+    Release,
+    Escape,
     Plunder,
     Shelter,
     Rest,
@@ -511,7 +513,27 @@ impl MinorSeat {
         } else {
             v.owned_cities().any(|(_, c)| c.plot == home) && on_team(&self.operations, home, unit)
         };
-        if u.movement.is_zero() || !assigned {
+        if !assigned {
+            return None;
+        }
+        // Promotion can spend the ship's last move before the team releases it.
+        if action == Action::Release {
+            for op in &mut self.operations {
+                let members = match op {
+                    NpcOperation::Relief {
+                        home_plot, units, ..
+                    } if !assault && *home_plot == home => units,
+                    NpcOperation::Assault(f) if assault && f.proposal.plot == home => &mut f.units,
+                    _ => continue,
+                };
+                if members.contains(&unit) {
+                    members.retain(|&id| id != unit);
+                    break;
+                }
+            }
+            return None;
+        }
+        if u.movement.is_zero() {
             return None;
         }
         let d = v.rules().unit(u.kind);
@@ -539,7 +561,9 @@ impl MinorSeat {
             movement(v, u, q.ordered(unit, to, MovePolicy::MOVE)?)
         };
         let mut cmd = None;
-        if action == Action::Retreat {
+        if action == Action::Escape {
+            cmd = step(Some(home), false);
+        } else if action == Action::Retreat {
             if d.bombard == 0
                 && !v.owned_cities().any(|(_, c)| c.plot == u.plot)
                 && !v.iter_visible_foreign_cities().any(|c| c.plot == u.plot)
@@ -571,38 +595,24 @@ impl MinorSeat {
                         } else {
                             cmd = Some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion }));
                         }
-                    } else if d.bombard == 0 {
+                    }
+                    if d.bombard == 0 {
+                        let work = &mut self.activation.defense.work;
                         if d.domain == Domain::Sea
                             && owner != Some(v.actor())
                             && !owner.is_some_and(|p| v.relation(p).is_some_and(|r| r.alliance))
                         {
-                            for op in &mut self.operations {
-                                match op {
-                                    NpcOperation::Relief { units, .. } if !assault => {
-                                        units.retain(|&id| id != unit)
-                                    }
-                                    NpcOperation::Assault(f) if assault => {
-                                        f.units.retain(|&id| id != unit)
-                                    }
-                                    _ => {}
-                                }
-                            }
+                            // Sea is the last team. Release its ships after
+                            // all its members have chosen recovery actions.
+                            let end = work
+                                .iter()
+                                .position(|t| t.home == home)
+                                .unwrap_or(work.len());
+                            work.insert(end, follow(Action::Release));
                         } else {
-                            self.activation.defense.work.push(follow(Action::Plunder));
+                            work.push(follow(Action::Plunder));
                             if water {
-                                let power = targets.influence.get(&mut q);
-                                cmd = workers::safest_towards(
-                                    v,
-                                    u,
-                                    self.activation.stops(unit),
-                                    power,
-                                    &[],
-                                    Some(home),
-                                    false,
-                                )
-                                .and_then(|to| {
-                                    movement(v, u, q.ordered(unit, to, MovePolicy::MOVE)?)
-                                });
+                                work.push(follow(Action::Escape));
                             }
                         }
                     }
