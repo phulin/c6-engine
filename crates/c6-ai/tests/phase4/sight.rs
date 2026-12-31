@@ -453,3 +453,52 @@ fn contact_eureka_publishes_quest_suzerainty_in_the_same_move() {
     assert!(p.visible.contains(plot(19).index()));
     assert!(p.detection.contains(plot(19).index()));
 }
+
+#[test]
+fn withdrawing_a_detector_rechecks_water_on_its_original_footprint() {
+    let target = plot(6);
+    let detected = |sim: &Simulator| {
+        sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .detection
+            .contains(target.index())
+    };
+    for flooded in [true, false] {
+        let (mut sim, (scout, nearby)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 1);
+            found(w, B, 19);
+            if !flooded {
+                w.set_terrain(target, Terrain::Coast, false);
+            }
+            let scout = spawn(w, A, UnitKind::Scout, 4);
+            let nearby = (!flooded).then(|| spawn(w, A, UnitKind::Warrior, 7));
+            (scout, nearby)
+        });
+        assert!(detected(&sim));
+        sim.world_mut().set_terrain(
+            target,
+            if flooded {
+                Terrain::Coast
+            } else {
+                Terrain::Grassland
+            },
+            false,
+        );
+        let mut restored = Simulator::from_snapshot(sim.snapshot());
+        for game in [&mut sim, &mut restored] {
+            game.world_mut().move_unit(scout, plot(2));
+            // On flooding the land detector no longer withdraws an outer
+            // count. On drainage it spends the nearby warrior's count.
+            assert_eq!(detected(game), flooded);
+            *game = Simulator::from_snapshot(game.snapshot());
+            if let Some(id) = nearby {
+                game.world_mut().move_unit(id, plot(11));
+                game.world_mut().move_unit(id, plot(7));
+                assert!(detected(game));
+            }
+        }
+        assert_eq!(sim.state(), restored.state());
+    }
+}

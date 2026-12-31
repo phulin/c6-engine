@@ -22,6 +22,12 @@ pub(super) fn footprint(w: &WorldMut, player: &Player) -> Vec<(PlotId, bool)> {
         counts[i].visible += 1;
         counts[i].detected += u32::from(d);
     });
+    for &(plot, offset) in &player.direct_detection_offsets {
+        if offset < 0 {
+            counts[plot.index()].detected =
+                counts[plot.index()].detected.saturating_add_signed(offset);
+        }
+    }
     counts
         .into_iter()
         .enumerate()

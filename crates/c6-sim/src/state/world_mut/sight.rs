@@ -203,6 +203,32 @@ impl WorldMut<'_> {
         }
     }
 
+    pub(crate) fn offset_direct_detection(&mut self, owner: PlayerId, plot: PlotId, delta: i32) {
+        offset(
+            &mut self
+                .state
+                .players
+                .get_mut(owner)
+                .unwrap()
+                .direct_detection_offsets,
+            plot,
+            delta,
+        );
+    }
+
+    pub(crate) fn offset_combined_detection(&mut self, viewer: PlayerId, plot: PlotId, delta: i32) {
+        offset(
+            &mut self
+                .state
+                .players
+                .get_mut(viewer)
+                .unwrap()
+                .detection_offsets,
+            plot,
+            delta,
+        );
+    }
+
     pub(crate) fn adjust_detection(
         &mut self,
         player: PlayerId,
@@ -238,17 +264,7 @@ impl WorldMut<'_> {
             }
             missing as i32
         };
-        if correction != 0 {
-            match p.detection_offsets.binary_search_by_key(&plot, |e| e.0) {
-                Ok(i) => {
-                    p.detection_offsets[i].1 += correction;
-                    if p.detection_offsets[i].1 == 0 {
-                        p.detection_offsets.remove(i);
-                    }
-                }
-                Err(i) => p.detection_offsets.insert(i, (plot, correction)),
-            }
-        }
+        offset(&mut p.detection_offsets, plot, correction);
         if was_detected != p.detection.contains(plot.index()) {
             self.state.touch_plot(plot);
         }
@@ -273,5 +289,20 @@ impl WorldMut<'_> {
             memory.terrain = terrain;
             self.set_remembered_plot(player, plot, memory);
         }
+    }
+}
+
+fn offset(counts: &mut Vec<(PlotId, i32)>, plot: PlotId, delta: i32) {
+    if delta == 0 {
+        return;
+    }
+    match counts.binary_search_by_key(&plot, |e| e.0) {
+        Ok(i) => {
+            counts[i].1 += delta;
+            if counts[i].1 == 0 {
+                counts.remove(i);
+            }
+        }
+        Err(i) => counts.insert(i, (plot, delta)),
     }
 }

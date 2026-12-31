@@ -3,7 +3,7 @@ use super::WorldMut;
 use crate::state::espionage::{
     Espionage, Mission, MissionRecord, Outcome, Spy, SpyFact, SpyIntel, Station,
 };
-use c6_core::{CityId, PlayerId, PlotId};
+use c6_core::{CityId, PlayerId};
 
 use crate::state::espionage::Assignment;
 use crate::state::intelligence::CitizenId;
@@ -206,19 +206,6 @@ impl WorldMut<'_> {
         let p = self.state.players.get_mut(player).unwrap();
         let records = &mut p.espionage.stranded;
         records.retain(|&name| name != Some(citizen));
-    }
-
-    pub(crate) fn retain_detection(&mut self, owner: PlayerId, plot: PlotId) {
-        let counts = &mut self
-            .state
-            .players
-            .get_mut(owner)
-            .unwrap()
-            .retained_detection;
-        match counts.binary_search_by_key(&plot, |entry| entry.0) {
-            Ok(i) => counts[i].1 += 1,
-            Err(i) => counts.insert(i, (plot, 1)),
-        }
     }
 
     pub(crate) fn forget_placed_sight(

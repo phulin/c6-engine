@@ -636,9 +636,14 @@ fn rebuild_paths(
     // XP2 copies explicit hidden counts even on plots with zero sight.
     for donor in donors.iter_ones() {
         let source = state.players().get(PlayerId::from_index(donor)).unwrap();
-        for &(plot, count) in &source.retained_detection {
-            paths[plot.index()].detected += count;
-            detection.insert(plot.index());
+        for &(plot, offset) in &source.direct_detection_offsets {
+            let count = &mut paths[plot.index()].detected;
+            *count = count.saturating_add_signed(offset);
+            if *count == 0 {
+                detection.remove(plot.index());
+            } else {
+                detection.insert(plot.index());
+            }
         }
     }
     districts_seen

@@ -117,18 +117,9 @@ pub(crate) fn unit(w: &mut WorldMut, u: crate::state::Unit, arrive: bool, scout:
     let n = w.units().slot_count();
     let index = &mut w.runtime_mut().unit_sight.units;
     index.resize(n, None);
-    let mut before = index[id.index()].take();
-    if let Some(old) = &mut before {
-        w.forget_placed_sight(old.source.owner, UnitInstance::Unit(id));
-        if !arrive && w.rules().unit(old.source.kind).flags.detects_concealed {
-            // Destruction withdraws detection from the inner ring only.
-            for (plot, detected) in &mut old.plots {
-                if *detected && w.board().geometry().distance(old.source.plot, *plot) > 1 {
-                    w.retain_detection(old.source.owner, *plot);
-                    *detected = false;
-                }
-            }
-        }
+    let before = index[id.index()].take();
+    if before.is_some() {
+        w.forget_placed_sight(u.owner, UnitInstance::Unit(id));
     }
     let after = arrive.then(|| Footprint::place(w, Source::resolve(w.state(), &u)));
     let targets = viewers(w, u.owner);
@@ -201,13 +192,22 @@ pub(crate) fn share(
     };
     let mut ch = Change::toggle(footprint, added);
     ch.shared = Some(Shared {
-        retained: p.retained_detection.clone(),
+        retained: p
+            .direct_detection_offsets
+            .iter()
+            .filter_map(|&(plot, n)| (n > 0).then_some((plot, n as u32)))
+            .collect(),
         blocker,
     });
     apply(w, ch, BitMask64::bit(viewer.index()));
 }
 
 fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
+    if ch.member.is_some()
+        && let Some(before) = &mut ch.before
+    {
+        detection::withdraw(world, before, ch.after.as_ref(), viewers);
+    }
     let unit = match ch.member {
         Some(UnitInstance::Unit(id)) => Some(id),
         _ => None,

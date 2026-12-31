@@ -394,9 +394,9 @@ pub struct Player {
     /// Plots where a normally concealed unit can be identified.
     #[serde(default)]
     pub detection: BitSet,
-    /// Direct hidden-layer counts left when detector abilities detach
-    /// before unit removal. They confer no ordinary sight.
-    pub retained_detection: Vec<(PlotId, u32)>,
+    /// Direct detection minus the current footprints. A withdrawal uses the
+    /// current terrain and abilities, even if placement used different ones.
+    pub direct_detection_offsets: Vec<(PlotId, i32)>,
     /// Live combined detection minus the sum of active direct donors.
     /// A blocker changes ordinary sight alone. Keep these differences
     /// private to the viewer, ordered by plot, across simulation resumes.
@@ -605,7 +605,7 @@ impl Player {
             visible: BitSet::new(plot_count),
             surveyed_without_resources: BitSet::new(plot_count),
             detection: BitSet::new(plot_count),
-            retained_detection: Vec::new(),
+            direct_detection_offsets: Vec::new(),
             detection_offsets: Vec::new(),
             remembered: vec![RememberedPlot::default(); plot_count],
             score: 0,
