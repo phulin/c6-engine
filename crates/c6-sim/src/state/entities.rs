@@ -816,8 +816,8 @@ pub struct City {
     pub wonder_districts: Vec<(usize, PlotId)>,
     /// Zoning sites for repeatable districts and center repairs, even at zero progress.
     pub zoning: Vec<DistrictId>,
-    /// Great Person effects attached to this incarnation's Buildings component.
-    pub building_legacies: BitMask64,
+    /// Great Person effects attached to this city's buildings or build queue.
+    pub city_legacies: BitMask64,
     /// Grants erased by CopyBuildings while the policy effects remain attached.
     pub erased_building_cards: BitMask192,
     pub erased_building_percent: Vec<(c6_rules::DistrictRole, i32)>,
@@ -939,7 +939,7 @@ impl City {
             erased_building_cards: Default::default(),
             erased_building_percent: Vec::new(),
             erased_consulate_faith: 0,
-            building_legacies: Default::default(),
+            city_legacies: Default::default(),
             buildings: c6_core::BitMask128::EMPTY,
             pillaged_buildings: c6_core::BitMask128::EMPTY,
             full_cost_repairs: c6_core::BitMask128::EMPTY,

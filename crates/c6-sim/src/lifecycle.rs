@@ -131,7 +131,7 @@ pub(crate) fn create_city(
         outer_max_hp: outer,
         strikes_remaining: u8::from(outer > 0),
         territory,
-        building_legacies: world.state().players().get(actor).unwrap().gp_bonuses,
+        city_legacies: world.state().players().get(actor).unwrap().gp_bonuses,
         ..City::new(actor, plot, world.state().turn())
     });
 

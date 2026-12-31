@@ -354,7 +354,7 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
         sim.state().players().get(A).unwrap().science_overflow,
         70000
     );
-    assert_eq!(tourism(sim.state()), before * 4);
+    assert_eq!(tourism(sim.state()), before * 3);
 }
 
 #[test]

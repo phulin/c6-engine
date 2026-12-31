@@ -473,6 +473,10 @@ fn naval_and_land_legacies_apply_to_their_respective_units() {
     }
     let (mut sim, c, gp) = recruit("dwight_eisenhower", |_, _| {});
     activate(&mut sim, gp);
+    let mut state = sim.snapshot();
+    let later = found(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()), A, 8);
+    let sim = Simulator::from_snapshot(state);
+    assert_eq!(production(&sim, later, UnitKind::Warrior), 0);
     assert_eq!(production(&sim, c, UnitKind::Warrior), 5);
     assert_eq!(production(&sim, c, UnitKind::Builder), 0);
     let (mut sim, _, gp) = recruit("rajendra_chola", |w, _| {

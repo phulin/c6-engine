@@ -168,7 +168,7 @@ pub(super) fn output(
                 Legacy::FactoryProduction,
                 Legacy::AdditionalFactoryProduction,
             ] {
-                if dest.building_legacies.contains(legacy as usize) {
+                if dest.city_legacies.contains(legacy as usize) {
                     y.production += 200;
                 }
             }

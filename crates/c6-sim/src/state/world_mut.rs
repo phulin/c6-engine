@@ -535,7 +535,7 @@ impl<'a> WorldMut<'a> {
                 // owner may receive a post via acquisition effects.
                 city.ownership_generation += 1;
                 city.pending_renewables.clear();
-                city.building_legacies = Default::default();
+                city.city_legacies = Default::default();
                 city.erased_building_cards = Default::default();
                 city.erased_building_percent.clear();
                 city.erased_consulate_faith = 0;

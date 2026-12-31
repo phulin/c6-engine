@@ -20,11 +20,15 @@ impl WorldMut<'_> {
         let Some(p) = self.state.players.get_mut(owner) else {
             return;
         };
-        p.facts.gp_bonuses.insert(bonus as usize);
-        if bonus.changes_building_yield() {
+        // Eisenhower's RunOnce targets existing build queues. Only player
+        // bonuses are inherited when a new city is founded.
+        if bonus != c6_rules::great_people::actions::Legacy::MilitaryProduction {
+            p.facts.gp_bonuses.insert(bonus as usize);
+        }
+        if bonus.applies_to_city() {
             for &city in &p.cities {
                 if let Some(c) = self.state.cities.get_mut(city) {
-                    c.building_legacies.insert(bonus as usize);
+                    c.city_legacies.insert(bonus as usize);
                 }
             }
         }

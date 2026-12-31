@@ -333,10 +333,10 @@ impl Activation {
                                 w.set_city_engineer_happiness_yields(id, true);
                             }
                         }
-                        ScienceCulture(n) => {
+                        CultureScience(n) => {
                             let amount = speed.adjust(n) * 100;
-                            progression::instant_science(w, actor, amount);
                             progression::instant_culture(w, actor, amount);
+                            progression::instant_science(w, actor, amount);
                         }
                         FreeEnvoysHere(n) => {
                             let host = w.state().board().owner(plot).unwrap();

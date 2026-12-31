@@ -56,8 +56,8 @@ impl Evaluation<'_> {
             Any(list) => list.iter().any(|p| self.matches(p)),
 
             // Players
-            Retired(k) if k.changes_building_yield() => {
-                city.is_some_and(|c| c.owner == owner && c.building_legacies.contains(*k as usize))
+            Retired(k) if k.applies_to_city() => {
+                city.is_some_and(|c| c.owner == owner && c.city_legacies.contains(*k as usize))
             }
             Retired(k) => player?.gp_bonuses.contains(*k as usize),
             MajorHandicap { human, min, max } => player.is_some_and(|p| {

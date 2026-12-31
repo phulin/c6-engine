@@ -47,8 +47,8 @@ pub enum Legacy {
 }
 
 impl Legacy {
-    /// Permanent player-city AdjustBuildingYieldChange effects.
-    pub const fn changes_building_yield(self) -> bool {
+    /// Bonuses applied to individual city components.
+    pub const fn applies_to_city(self) -> bool {
         use Legacy::*;
         matches!(
             self,
@@ -59,6 +59,7 @@ impl Legacy {
                 | AdditionalWorkshopCulture
                 | FactoryProduction
                 | AdditionalFactoryProduction
+                | MilitaryProduction
         )
     }
 }
@@ -130,7 +131,7 @@ pub enum Effect {
     Eureka(Technology),
     BoostOrGrant(Technology),
     CampusWelfare,
-    ScienceCulture(i32),
+    CultureScience(i32),
     WonderProduction(i32, i32),
     PurchaseProduction,
     AdjacencyTourism,
@@ -291,18 +292,18 @@ impl super::Individual {
             "shah_jahan" => (Wonder, &[PurchaseProduction]),
             "kenzo_tange" => (Owned, &[AdjacencyTourism]),
             "zhou_daguan" => (PeacefulMinor, &[FreeEnvoysHere(3)]),
-            "ibn_fadlan" => (hub, &[TradeCapacity, Retire(CityStateTradeFaith)]),
+            "ibn_fadlan" => (hub, &[Retire(CityStateTradeFaith), TradeCapacity]),
             "stamford_raffles" => (Suzerainty, &[AbsorbMinor(10)]),
             "zhang_heng" => (
                 campus,
                 &[
-                    BoostOrGrant(Technology::Mathematics),
                     BoostOrGrant(Technology::CelestialNavigation),
                     BoostOrGrant(Technology::Engineering),
+                    BoostOrGrant(Technology::Mathematics),
                 ],
             ),
             "ibn_khaldun" => (campus, &[HousingAmenities(2, 1), CampusWelfare]),
-            "margaret_mead" => (ForeignCampus, &[ScienceCulture(1000)]),
+            "margaret_mead" => (ForeignCampus, &[CultureScience(1000)]),
             "timur" => (
                 Experience,
                 &[Promote, TrainingAbility(crate::training::Training::Timur)],
@@ -428,8 +429,8 @@ impl super::Individual {
             "charles_correa" => (center, &[Appeal(2)]),
             "joseph_paxton" => (Entertainment, &[RegionalEntertainment]),
             "wernher_von_braun" => (District(D::Spaceport), &[Retire(SpaceEngineering)]),
-            "colaeus" => (VisibleLuxury, &[CopyResource, Faith(100)]),
-            "marcus_licinius_crassus" => (Frontier, &[Annex, Gold(60)]),
+            "colaeus" => (VisibleLuxury, &[Faith(100), CopyResource]),
+            "marcus_licinius_crassus" => (Frontier, &[Gold(60), Annex]),
             // EXTRA_TRADE_ROUTE_CAPACITY also precedes FREE and GOLD.
             "zhang_qian" => (hub, &[TradeCapacity, IncomingGold]),
             "marco_polo" => (hub, &[TradeCapacity, Trader, IncomingGold]),
@@ -440,15 +441,15 @@ impl super::Individual {
                 &[Grant(Building::Bank), BankSlots, Grant(Building::Market)],
             ),
             "jakob_fugger" => (hub, &[Gold(200), Envoys(2)]),
-            "raja_todar_mal" => (hub, &[Envoys(1), Retire(DomesticDistrictGold)]),
-            "adam_smith" => (hub, &[GovernorTitle, Gold(500)]),
+            "raja_todar_mal" => (hub, &[Retire(DomesticDistrictGold), Envoys(1)]),
+            "adam_smith" => (hub, &[Gold(500), GovernorTitle]),
             "john_spilsbury" => (hub, &[GrantLuxury(Luxury::Toys, 1)]),
             "john_jacob_astor" => (hub, &[Gold(500), Envoys(2)]),
             "mary_katherine_goddard" => (hub, &[Retire(Journalism)]),
             "john_rockefeller" => (hub, &[Retire(StrategicTradeGold)]),
             "sarah_breedlove" => (hub, &[Retire(TradeTourism)]),
             "helena_rubinstein" => (hub, &[GrantLuxury(Luxury::Cosmetics, 2)]),
-            "melitta_bentz" => (hub, &[Retire(AdditionalTradeTourism), TradeCapacity]),
+            "melitta_bentz" => (hub, &[TradeCapacity, Retire(AdditionalTradeTourism)]),
             "levi_strauss" => (hub, &[GrantLuxury(Luxury::Jeans, 2)]),
             "estee_lauder" => (hub, &[GrantLuxury(Luxury::Perfume, 2)]),
             "masaru_ibuka" => (District(D::IndustrialZone), &[Retire(IndustrialTourism)]),
@@ -466,12 +467,12 @@ impl super::Individual {
                 Any,
                 &[Eurekas(Medieval, Renaissance, 1), Retire(LandHealing)],
             ),
-            "hildegard_of_bingen" => (District(D::HolySite), &[AdjacencyScience, Faith(100)]),
+            "hildegard_of_bingen" => (District(D::HolySite), &[Faith(100), AdjacencyScience]),
             "omar_khayyam" => (
                 campus,
                 &[
-                    Eurekas(Medieval, Renaissance, 2),
                     Inspirations(Medieval, Renaissance, 1),
+                    Eurekas(Medieval, Renaissance, 2),
                 ],
             ),
             "galileo_galilei" => (Near(Mountain), &[SurroundingScience(250)]),
@@ -503,7 +504,7 @@ impl super::Individual {
                 &[Eurekas(Modern, Atomic, 1), Retire(FreePersonPoints)],
             ),
             "janaki_ammal" => (Near(Rainforest), &[SurroundingScience(400)]),
-            "mary_leakey" => (Artifacts, &[Retire(ArtifactTourism), ArtifactScience(350)]),
+            "mary_leakey" => (Artifacts, &[ArtifactScience(350), Retire(ArtifactTourism)]),
             "erwin_schrodinger" => (campus, &[Eurekas(Atomic, Information, 3)]),
             "abdus_salam" => (campus, &[AllEurekas(Information)]),
             "carl_sagan" => (SpaceProject, &[Production(3000)]),
@@ -730,7 +731,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 Retired(ArtifactTourism),
                 Work(crate::WorkKind::Artifact),
             ]),
-            AddPercent(300),
+            AddPercent(200),
         ),
         add(
             Unit,
