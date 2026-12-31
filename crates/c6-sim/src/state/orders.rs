@@ -1,4 +1,4 @@
-//! Distinguish operation queue state from waiting for a new order.
+//! A unit has one operation and a separate activity, such as sleep or sentry.
 use crate::state::{ProductionItem, Unit};
 use c6_core::{PlotId, UnitKind};
 use serde::{Deserialize, Serialize};

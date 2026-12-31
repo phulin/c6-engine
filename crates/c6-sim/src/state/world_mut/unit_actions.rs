@@ -198,9 +198,6 @@ impl WorldMut<'_> {
     }
 
     pub fn set_unit_orders(&mut self, id: UnitId, order: UnitOrders) {
-        self.change_order(id, order, false);
-    }
-    pub(super) fn change_order(&mut self, id: UnitId, order: UnitOrders, advancing: bool) {
         let Some(old) = self.state.units.get(id).map(|u| u.orders) else {
             return;
         };
@@ -224,8 +221,8 @@ impl WorldMut<'_> {
         }
         self.unit_stats_changed(id);
         if old.kind() != order.kind() {
-            if !advancing && order.kind() != Some(crate::state::UnitOperation::Teleport) {
-                self.discard_operations(id);
+            if order.kind() != Some(crate::state::UnitOperation::Teleport) {
+                self.discard_teleports(id);
             }
             if !self.state.waypoints.is_empty() {
                 self.take_waypoints(id);

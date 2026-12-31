@@ -1,136 +1,53 @@
 //! Preserve the issued route across checkpoints, including an unstarted
 //! MoveVia leg. A continuing operation refreshes its path on activation.
 use super::{UnitId, WorldMut};
-use crate::state::game::QueuedOperation;
-use crate::state::{UnitOrders, game::Waypoint};
+use crate::state::{UnitOperation, UnitOrders, game::Waypoint};
 use c6_core::PlotId;
 
 impl WorldMut<'_> {
-    /// Appending never runs the handler. The first request becomes the
-    /// standing order and later requests keep their own flags and path.
-    pub fn append_operation(
-        &mut self,
-        unit: UnitId,
-        order: UnitOrders,
-        avoid_capture: bool,
-        steps: Vec<Waypoint>,
-    ) {
-        let Some(u) = self.state.units.get(unit) else {
-            return;
-        };
-        if matches!(
-            order,
-            UnitOrders::IDLE
-                | UnitOrders {
-                    operation: Some(crate::state::Operation::Held(
-                        crate::state::UnitOperation::Teleport
-                    )),
-                    ..
-                }
-                | UnitOrders {
-                    operation: Some(crate::state::Operation::Active(
-                        crate::state::UnitOperation::Teleport
-                    )),
-                    ..
-                }
-        ) {
-            return;
+    // Bermuda may be crossed more than once on a route. Record the
+    // exits in encounter order without exposing them to the controller.
+    pub(crate) fn record_teleport_exit(&mut self, unit: UnitId, plot: PlotId) {
+        if !self.unit(unit).has_pending_operation() {
+            self.set_unit_orders(unit, UnitOrders::active(UnitOperation::Teleport));
         }
-        if u.has_pending_operation() {
-            self.state.operations.push((
-                unit,
-                QueuedOperation::Order {
-                    order,
-                    avoid_capture,
-                    steps,
-                },
-            ));
-        } else {
-            self.change_order(unit, order, true);
-            self.set_unit_avoid_capture(unit, avoid_capture);
-            self.set_waypoints(unit, steps);
-        }
+        self.state
+            .teleport_exits
+            .push((unit, plot, self.state.turn()));
     }
 
-    pub fn append_teleport(&mut self, unit: UnitId, plot: PlotId) {
-        let Some(u) = self.state.units.get(unit) else {
-            return;
-        };
-        if !u.has_pending_operation() {
-            self.change_order(
-                unit,
-                UnitOrders::active(crate::state::UnitOperation::Teleport),
-                true,
-            );
-        }
-        self.state.operations.push((
-            unit,
-            QueuedOperation::Teleport {
-                plot,
-                pushed: self.state.turn(),
-            },
-        ));
+    pub(crate) fn teleport_exit(&self, unit: UnitId) -> Option<(PlotId, u32)> {
+        self.state
+            .teleport_exits
+            .iter()
+            .find_map(|&(id, plot, turn)| (id == unit).then_some((plot, turn)))
     }
 
-    pub fn front_teleport(&self, unit: UnitId) -> Option<(PlotId, u32)> {
-        let (_, QueuedOperation::Teleport { plot, pushed }) =
-            self.state.operations.iter().find(|(id, _)| *id == unit)?
-        else {
-            return None;
-        };
-        Some((*plot, *pushed))
-    }
-
-    pub(super) fn discard_operations(&mut self, unit: UnitId) {
-        self.state.operations.retain(|(id, _)| *id != unit);
+    pub(super) fn discard_teleports(&mut self, unit: UnitId) {
+        self.state.teleport_exits.retain(|&(id, ..)| id != unit);
     }
 
     pub fn complete_operation(&mut self, unit: UnitId) {
         let Some(u) = self.state.units.get(unit) else {
             return;
         };
-        if matches!(
-            u.orders,
-            UnitOrders {
-                operation: Some(crate::state::Operation::Active(
-                    crate::state::UnitOperation::Teleport
-                )),
-                ..
-            } | UnitOrders {
-                operation: Some(crate::state::Operation::Held(
-                    crate::state::UnitOperation::Teleport
-                )),
-                ..
-            }
-        ) && let Some(i) = self.state.operations.iter().position(|(id, _)| *id == unit)
+        if u.orders.kind() == Some(UnitOperation::Teleport)
+            && let Some(i) = self
+                .state
+                .teleport_exits
+                .iter()
+                .position(|&(id, ..)| id == unit)
         {
-            self.state.operations.remove(i);
+            self.state.teleport_exits.remove(i);
         }
         self.take_waypoints(unit);
         self.set_unit_avoid_capture(unit, false);
-        let Some(i) = self.state.operations.iter().position(|(id, _)| *id == unit) else {
-            self.change_order(unit, UnitOrders::IDLE, true);
-            return;
+        let next = if self.teleport_exit(unit).is_some() {
+            UnitOrders::active(UnitOperation::Teleport)
+        } else {
+            UnitOrders::IDLE
         };
-        if matches!(self.state.operations[i].1, QueuedOperation::Teleport { .. }) {
-            self.change_order(
-                unit,
-                UnitOrders::active(crate::state::UnitOperation::Teleport),
-                true,
-            );
-        } else if let (
-            _,
-            QueuedOperation::Order {
-                order,
-                avoid_capture,
-                steps,
-            },
-        ) = self.state.operations.remove(i)
-        {
-            self.change_order(unit, order, true);
-            self.set_unit_avoid_capture(unit, avoid_capture);
-            self.set_waypoints(unit, steps);
-        }
+        self.set_unit_orders(unit, next);
     }
 
     pub fn take_waypoints(&mut self, unit: UnitId) -> Vec<Waypoint> {

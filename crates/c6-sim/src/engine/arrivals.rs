@@ -94,31 +94,18 @@ pub(crate) fn arrive(
     }
 }
 impl crate::WorldMut<'_> {
-    /// Manager::Activate advances an issuer's queue until an operation
-    /// needs another activation. TeleportTo places in Start, even in HOLD.
+    /// TeleportTo places in Start, even in HOLD. Finish the route first.
     pub(super) fn advance_teleports(&mut self, id: UnitId) {
         use crate::movement::{allowance, placement};
         use crate::state::UnitOrders;
         while let Some(u) = self.state().units().get(id).copied() {
-            if !matches!(
-                u.orders,
-                UnitOrders {
-                    operation: Some(crate::state::Operation::Active(
-                        crate::state::UnitOperation::Teleport
-                    )),
-                    ..
-                } | UnitOrders {
-                    operation: Some(crate::state::Operation::Held(
-                        crate::state::UnitOperation::Teleport
-                    )),
-                    ..
-                }
-            ) || crate::economy::trade::is_active_trader(self.state(), id)
+            if u.orders.kind() != Some(crate::state::UnitOperation::Teleport)
+                || crate::economy::trade::is_active_trader(self.state(), id)
             {
                 break;
             }
             let mut w = self.reborrow();
-            let Some((to, pushed)) = w.front_teleport(id) else {
+            let Some((to, pushed)) = w.teleport_exit(id) else {
                 break;
             };
             if !placement::can_teleport(w.state(), &u, to) {
@@ -267,41 +254,7 @@ mod tests {
     }
 
     #[test]
-    fn completion_promotes_ordinary_orders_in_between_teleports() {
-        use crate::state::UnitOrders;
-        let mut sim = fixture();
-        let id = spawn(&mut sim, ENTRY);
-        let mut w = sim.world_mut();
-        let route = UnitOrders::active(crate::state::UnitOperation::MoveTo {
-            destination: EXIT,
-            allow_attack: false,
-        });
-        w.append_operation(id, route, true, vec![]);
-        w.append_teleport(id, ENTRY);
-        w.append_operation(
-            id,
-            UnitOrders::active(crate::state::UnitOperation::Alert),
-            false,
-            vec![],
-        );
-        w.complete_operation(id);
-        assert_eq!(w.unit(id).orders, route);
-        assert!(w.unit(id).avoid_capture);
-        w.complete_operation(id);
-        assert_eq!(
-            w.unit(id).orders,
-            UnitOrders::active(crate::state::UnitOperation::Teleport)
-        );
-        w.complete_operation(id);
-        assert_eq!(
-            w.unit(id).orders,
-            UnitOrders::active(crate::state::UnitOperation::Alert)
-        );
-        assert!(!w.unit(id).avoid_capture);
-    }
-
-    #[test]
-    fn queued_exits_revalidate_in_order_without_redrawing_and_expire_on_replacement() {
+    fn bermuda_exits_revalidate_in_order_without_redrawing_and_expire_on_replacement() {
         let mut sim = fixture();
         let id = spawn(&mut sim, ENTRY);
 
@@ -309,14 +262,14 @@ mod tests {
         let other = PlotId::new(41);
         let mut w = sim.world_mut();
         w.set_terrain(other, Terrain::Ocean, false);
-        w.append_teleport(id, other);
+        w.record_teleport_exit(id, other);
         w.set_terrain(EXIT, Terrain::Coast, false);
         w.set_turn(5);
         let mut killed = sim.snapshot();
         let mut context = crate::SimRuntime::setup();
         let mut gone = killed.world_mut(&mut context);
         gone.remove_for_replacement(id);
-        assert!(gone.front_teleport(id).is_none());
+        assert!(gone.teleport_exit(id).is_none());
         sim.world_mut().advance_teleports(id);
         let u = sim.state.units().get(id).unwrap();
         assert_eq!(u.plot, other);
@@ -397,7 +350,7 @@ mod tests {
         cancelled
             .execute(A, Command::Movement(MovementOrder::Cancel { unit: ship }))
             .unwrap();
-        assert!(cancelled.world_mut().front_teleport(ship).is_none());
+        assert!(cancelled.world_mut().teleport_exit(ship).is_none());
         let mut restored = Simulator::from_snapshot(sim.snapshot());
         for actor in [A, B] {
             let report = sim.execute(actor, Command::ForceEndTurn).unwrap();

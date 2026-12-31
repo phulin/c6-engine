@@ -150,7 +150,7 @@ impl WorldMut<'_> {
             self.leave_tribe(tribe, id);
         }
         if old_owner != new_owner {
-            self.discard_operations(id);
+            self.discard_teleports(id);
             self.detach_levy(id);
             self.forget_capture(id);
             self.clear_unit_grants(id, old_owner);
@@ -246,7 +246,7 @@ impl WorldMut<'_> {
             self.leave_tribe(tribe, id);
         }
         self.take_waypoints(id);
-        self.discard_operations(id);
+        self.discard_teleports(id);
         if !self.state.flights.is_empty() {
             self.state.flights.retain(|f| f.unit != id);
             self.destroy_base(Base::Carrier(id));

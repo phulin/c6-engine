@@ -32,21 +32,7 @@ pub(in crate::state) struct ExplorationRegions {
     pub known: BitSet,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 411;
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(in crate::state) enum QueuedOperation {
-    Order {
-        order: crate::state::UnitOrders,
-        avoid_capture: bool,
-        steps: Vec<Waypoint>,
-    },
-    // The sampled destination stays private even while the teleport is active.
-    Teleport {
-        plot: PlotId,
-        pushed: u32,
-    },
-}
+pub const SNAPSHOT_VERSION: u32 = 412;
 
 /// The first government enacted at a tier, even after changing within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -321,8 +307,9 @@ game_state! {
     pub(in crate::state) districts: EntityStore<DistrictId, District>,
     #[serde(default)]
     pub(in crate::state) flights: Vec<crate::state::air::Flight>,
+    // Bermuda exits are sampled at entry and remain private until arrival.
     #[serde(default)]
-    pub(in crate::state) operations:Vec<(UnitId,QueuedOperation)>,
+    pub(in crate::state) teleport_exits: Vec<(UnitId, PlotId, u32)>,
     pub(in crate::state) waypoints: Vec<(UnitId, Vec<Waypoint>)>,
     pub(in crate::state) units: EntityStore<UnitId, Unit>,
     pub(in crate::state) placed_sight: Vec<crate::state::reports::PlacedSight>,
@@ -455,7 +442,7 @@ impl GameState {
             cities: EntityStore::new(),
             districts: EntityStore::new(),
             flights: Vec::new(),
-            operations: Vec::new(),
+            teleport_exits: Vec::new(),
             waypoints: Vec::new(),
             units: EntityStore::new(),
             placed_sight: Vec::new(),

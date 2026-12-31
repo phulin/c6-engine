@@ -51,8 +51,8 @@ impl Simulator {
         .map(drop)
     }
 
-    /// Validate the order before applying it.
-    /// An error leaves the simulation unchanged.
+    /// Apply a command. For unit operations, success means the unit accepted
+    /// the request. Use [Self::submit_operation] to check whether it started.
     pub fn execute(&mut self, actor: PlayerId, command: Command) -> Result<(), CommandError> {
         self.execute_with_draws(actor, command, None, None)
     }
@@ -74,8 +74,9 @@ impl Simulator {
         self.apply_step(actor, command, None, None).map(drop)
     }
 
-    /// Submit a replace request and report whether the operation started.
-    /// An accepted request can cancel the old operation even if it cannot start.
+    /// Replace the unit's current operation and report whether the new one
+    /// started. A failed start after spending movement can be retried once
+    /// next turn. Another request replaces that pending operation.
     pub fn submit_operation(
         &mut self,
         actor: PlayerId,

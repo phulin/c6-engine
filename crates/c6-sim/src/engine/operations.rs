@@ -218,7 +218,7 @@ impl WorldMut<'_> {
         kind: Op,
         command: &Command,
     ) -> Result<bool, CommandError> {
-        // Replacing the queue does not itself wake a sentry or a held unit.
+        // Replacing an operation does not itself wake a sentry or a held unit.
         if kind == Op::Fortify && self.unit(id).is_waiting() {
             if self.unit(id).has_pending_operation() {
                 crate::movement::orders::clear(self, id, false);
@@ -262,4 +262,23 @@ impl WorldMut<'_> {
             Err(e) => Err(e),
         }
     }
+}
+
+#[test]
+fn a_failed_start_after_spending_movement_gets_only_one_retry() {
+    let mut sim = crate::Simulator::new_stock(crate::MatchConfig::default()).unwrap();
+    let actor = sim.state().active_player();
+    let id = sim.state().players().get(actor).unwrap().units[0];
+    let target = id; // MoveToUnit requires a different plot.
+    let kind = Op::MoveToUnit { target };
+    let request = Command::Movement(M::MoveToUnit { unit: id, target });
+    sim.world_mut()
+        .set_unit_movement(id, c6_core::MovementPoints::ZERO);
+    assert!(!sim.submit_operation(actor, request).unwrap());
+    let mut w = sim.world_mut();
+    assert_eq!(w.unit(id).orders, UnitOrders::pending(kind));
+    // Still short of full movement when the previous request is retried.
+    w.set_turn(w.state().turn() + 1);
+    w.resume_pending(actor, id, kind);
+    assert_eq!(w.unit(id).orders, UnitOrders::IDLE);
 }

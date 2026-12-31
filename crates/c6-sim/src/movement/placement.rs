@@ -448,7 +448,7 @@ pub(crate) fn queue_teleport(w: &mut WorldMut<'_>, id: UnitId, plot: PlotId) {
         .collect();
     if !candidates.is_empty() {
         let to = candidates[w.draw_gameplay_index(candidates.len())];
-        w.append_teleport(id, to);
+        w.record_teleport_exit(id, to);
     }
 }
 
