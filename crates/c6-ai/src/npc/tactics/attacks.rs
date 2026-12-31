@@ -481,10 +481,8 @@ impl MinorSeat {
     // CanAlphaStrikeCity considers planner positions before the attack
     // node filters unfavorable exchanges. Each member contributes once.
     pub(super) fn alpha_ready(&self, v: &PlayerView<'_>, f: &crate::npc::AssaultForce) -> bool {
-        let Some(city) = v
-            .iter_visible_foreign_cities()
-            .find(|c| c.id == f.proposal.target && c.owner == f.proposal.enemy)
-        else {
+        let target = CombatTarget::City(f.proposal.target);
+        let Some(hp) = v.assault_health(f.proposal.plot, target) else {
             return false;
         };
         let mut total = 0;
@@ -499,12 +497,12 @@ impl MinorSeat {
                 .plans
                 .attacks(id)
                 .iter()
-                .filter(|a| a.target == CombatTarget::City(city.id) && a.target_plot == city.plot)
+                .filter(|a| a.target == target && a.target_plot == f.proposal.plot)
                 .map(|a| a.damage)
                 .max()
                 .unwrap_or(0);
             total += best;
         }
-        total * 2 >= i32::from(city.hp)
+        total * 2 >= i32::from(hp)
     }
 }

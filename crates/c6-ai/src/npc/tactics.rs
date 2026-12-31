@@ -144,6 +144,9 @@ impl Targets {
     fn refresh(&mut self, v: &PlayerView<'_>) {
         self.observed = Some((v.actor(), v.turn()));
         let reset = v.sight_changes(&mut self.sight, &mut self.changed);
+        // Fogged contacts age independently of sight revisions.
+        self.enemies.retain(|u| v.is_visible(u.plot));
+        self.enemies.extend(v.recent_civilians());
         let keep = |p: &PlotId| !reset && !self.changed.contains(p.index());
         self.plots.retain(keep);
         self.cities.retain(|(_, p)| keep(p));
@@ -223,6 +226,9 @@ impl Targets {
 
     fn single_primary_target(&self, v: &PlayerView<'_>, e: &c6_view::VisibleUnit) -> bool {
         let p = e.plot;
+        if !v.is_visible(p) {
+            return v.recent_civilians().any(|u| u.id == e.id && u.plot == p);
+        }
         !self.traders.contains(&p)
             && !v.is_visible_camp(p)
             && !v.is_visible_goody(p)

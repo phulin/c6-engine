@@ -16,6 +16,12 @@ impl<'a> PlayerView<'a> {
             && c6_sim::world::ocean_coast(self.sim.state().board(), plot)
     }
 
+    pub fn recent_civilians(&self) -> impl Iterator<Item = VisibleUnit> + '_ {
+        c6_sim::visibility::recent_enemies(self.sim.state(), self.player)
+            .filter(|u| self.rules().unit(u.kind).melee == 0)
+            .map(|u| VisibleUnit::at(u, u.plot))
+    }
+
     pub fn scout_village(&self, plot: PlotId) -> bool {
         self.player.kind == PlayerKind::Barbarian
             && self.is_discovered(plot)

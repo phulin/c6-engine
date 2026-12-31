@@ -508,6 +508,30 @@ pub(crate) fn alliance_trait(
 }
 
 /// A patrol's base may be in fog while its deployed tile is visible, or vice versa.
+/// CivKnowledge::GetUnseenUnits(1, 2) tracks surviving enemies for one tick.
+/// Only NPC target selection can use this. Attack orders still require live sight.
+pub fn recent_enemies<'a>(
+    s: &'a GameState,
+    p: &'a Player,
+) -> impl Iterator<Item = &'a crate::state::Unit> + 'a {
+    p.espionage.armies().iter().filter_map(move |r| {
+        if p.kind == crate::state::PlayerKind::Major
+            || p.id != s.active_player()
+            || r.age != 1
+            || !s.is_at_war(p.id, r.owner)
+        {
+            return None;
+        }
+        let u = s.units().get(r.unit)?;
+        (u.owner == r.owner
+            && u.kind == r.kind
+            && u.hp > 0
+            && !p.visible.contains(u.plot.index())
+            && s.board().geometry().distance(r.plot, u.plot) <= 2)
+            .then_some(u)
+    })
+}
+
 pub fn observed_units<'a>(
     world: crate::World<'a>,
     player: &'a Player,

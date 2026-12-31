@@ -11,10 +11,12 @@ impl Simulator {
     // Targets refreshes the roster on both boundaries, aging it only
     // on activation. The closing survey includes units seen by scouts.
     pub(super) fn survey_armies(&mut self, actor: PlayerId, activation: bool) {
-        if self.state.players().get(actor).is_some_and(|p| {
-            p.kind == crate::state::PlayerKind::Barbarian
-                || activation && p.kind == crate::state::PlayerKind::Major
-        }) {
+        if self
+            .state
+            .players()
+            .get(actor)
+            .is_some_and(|p| p.kind != crate::state::PlayerKind::Major || activation)
+        {
             crate::espionage::survey(&mut self.world_mut(), actor, activation);
         }
     }

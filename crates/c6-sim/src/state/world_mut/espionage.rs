@@ -79,12 +79,7 @@ impl WorldMut<'_> {
         let Some(p) = self.state.players.get_mut(player) else {
             return;
         };
-        if !p.alive
-            || !matches!(
-                p.kind,
-                crate::state::PlayerKind::Major | crate::state::PlayerKind::Barbarian
-            )
-        {
+        if !p.alive {
             return;
         }
         let reports = &mut p.espionage.armies;

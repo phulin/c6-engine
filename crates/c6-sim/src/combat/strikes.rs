@@ -301,7 +301,7 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: StrikePlan) -> CombatOutcome
     }
 }
 
-/// Query the current defenses for a visible enemy site. District combat
+/// Current defenses for a visible site or a revealed NPC assault objective. District combat
 /// eligibility depends on outer defenses, independently of spent shots.
 #[derive(Clone, Copy, Debug)]
 pub struct AssaultSite {
@@ -320,7 +320,10 @@ pub fn assault_site(
     plot: PlotId,
 ) -> Option<AssaultSite> {
     if plot.index() >= s.board().plot_count()
-        || !s.players().get(actor)?.visible.contains(plot.index())
+        || !s.players().get(actor).is_some_and(|p| {
+            p.visible.contains(plot.index())
+                || p.kind != crate::state::PlayerKind::Major && p.discovered.contains(plot.index())
+        })
     {
         return None;
     }

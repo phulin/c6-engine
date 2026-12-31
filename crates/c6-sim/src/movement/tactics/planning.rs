@@ -146,12 +146,21 @@ impl SpatialQueries<'_> {
         check_occupant: bool,
     ) -> &[PlannedPosition] {
         let Some(u) = self.own(unit) else { return &[] };
-        if target.index() >= self.state.board().plot_count()
-            || !self
-                .state
-                .players()
-                .get(self.actor)
-                .is_some_and(|p| p.visible.contains(target.index()))
+        let Some(player) = self.state.players().get(self.actor) else {
+            return &[];
+        };
+        if target.index() >= self.state.board().plot_count() {
+            return &[];
+        }
+        let fog = !player.visible.contains(target.index());
+        if fog
+            && (check_occupant
+                || self.next_activation
+                || self.actor != self.state.active_player()
+                || combat::strikes::assault_site(self.rules, self.state, self.actor, target)
+                    .is_none()
+                    && !crate::visibility::recent_enemies(self.state, player)
+                        .any(|u| u.plot == target))
             || !self.plan(u)
         {
             return &[];
@@ -223,7 +232,22 @@ impl SpatialQueries<'_> {
             {
                 continue;
             }
-            if !capture {
+            if fog && !capture {
+                if map.distance(plot, target) > 1 {
+                    let mut seen = false;
+                    crate::visibility::projected_sight(
+                        self.rules,
+                        self.state,
+                        self.actor,
+                        u.id,
+                        plot,
+                        |p| seen |= p == target,
+                    );
+                    if !seen {
+                        continue;
+                    }
+                }
+            } else if !capture {
                 let mut preview = *u;
                 preview.plot = plot;
                 preview.embarked = source.embarked;
@@ -266,10 +290,11 @@ impl SpatialQueries<'_> {
     }
 }
 
-/// Activation-time naval melee bids on last turn's combat contacts.
+/// Activation-time combat bids on last turn's combat contacts.
 /// Combat forecasts are against the tracked unit, even in a city. The
 /// eventual MoveTo resolves the actual defender on entering the plot.
-pub struct NavalContact {
+pub struct Pursuit {
+    pub mode: AttackMode,
     pub unit: UnitId,
     pub plot: PlotId,
     pub hp: i16,
@@ -282,41 +307,40 @@ pub struct NavalContact {
 }
 
 impl SpatialQueries<'_> {
-    pub fn naval_contacts(&mut self, unit: UnitId, mut visit: impl FnMut(NavalContact)) {
+    pub fn pursuit_attacks(&mut self, unit: UnitId, mut visit: impl FnMut(Pursuit)) {
         let Some(u) = self.own(unit) else { return };
         let Some(player) = self.state.players().get(self.actor) else {
             return;
         };
         let def = self.rules.unit(u.kind);
-        if player.kind != crate::state::PlayerKind::Barbarian
-            || self.actor != self.state.active_player()
+        if player.kind == crate::state::PlayerKind::Major
             || self.next_activation
-            || def.domain != Domain::Sea
-            || def.range != 0
-            || !def.supports_attack_mode(AttackMode::Melee)
-            || !self.plan(u)
+            || !def.is_combat()
         {
             return;
         }
-        // CivKnowledge::GetUnseenUnits(1, 2) uses the live position of
-        // a surviving contact no farther than two hexes from its report.
         let s = self.state;
-        for report in player.espionage.armies() {
-            if report.age != 1
-                || !s.is_at_war(self.actor, report.owner)
-                || self.rules.unit(report.kind).melee == 0
-            {
+        let rules = self.rules;
+        let actor = self.actor;
+        let world = crate::World::from_parts(rules, s, self.runtime);
+        for enemy in crate::visibility::recent_enemies(s, player) {
+            let p = enemy.plot;
+            let target = rules.unit(enemy.kind);
+            if target.melee == 0 {
                 continue;
             }
-            let Some(enemy) = s.units().get(report.unit) else {
+            let Some(weapon) = [AttackMode::Bombard, AttackMode::Ranged, AttackMode::Melee]
+                .into_iter()
+                .find(|&m| def.supports_attack_mode(m))
+            else {
                 continue;
             };
-            let p = enemy.plot;
-            if enemy.owner != report.owner
-                || enemy.hp <= 0
-                || player.visible.contains(p.index())
-                || s.board().geometry().distance(report.plot, p) > 2
-                || !(s.board().terrain(p).is_water() || s.city_at_plot(p).is_some())
+            if weapon == AttackMode::Melee
+                && match def.domain {
+                    Domain::Sea => !s.board().terrain(p).is_water() && s.city_at_plot(p).is_none(),
+                    Domain::Land => s.board().terrain(p).is_water(),
+                    Domain::Air => true,
+                }
             {
                 continue;
             }
@@ -334,41 +358,31 @@ impl SpatialQueries<'_> {
                 priority: false,
                 defense: Default::default(),
             };
-            let paths = &self.scratch.paths;
             let mut strike = None;
-            for pos in paths
-                .visits
-                .iter()
-                .filter(|a| a.at.plot == p && a.parent != p)
-            {
-                let origin = pos.parent;
+            for pos in self.candidate_positions(unit, weapon, p, false) {
+                let origin = pos.plot;
                 let attack = *strike.get_or_insert_with(|| {
-                    combat::forecast_attack(
-                        crate::World::from_parts(self.rules, s, self.runtime),
-                        forecast(unit, enemy.id, AttackMode::Melee, p),
-                    )
+                    combat::forecast_attack(world, forecast(unit, enemy.id, weapon, p))
                 });
-                let reply = combat::forecast_counter(
-                    crate::World::from_parts(self.rules, s, self.runtime),
-                    forecast(enemy.id, unit, mode, origin),
-                    self.actor,
-                );
-                let def = self.rules.unit(enemy.kind);
+                let reply =
+                    combat::forecast_counter(world, forecast(enemy.id, unit, mode, origin), actor);
+                let def = target;
                 let range = (def.ranged > 0 || def.bombard > 0).then_some(u32::from(def.range));
-                let escort = self.state.units_at(p).any(|id| {
+                let escort = s.units_at(p).any(|id| {
                     s.units().get(id).is_some_and(|other| {
-                        self.rules.unit(other.kind).on_primary_layer()
-                            && !self.rules.unit(other.kind).is_combat()
+                        rules.unit(other.kind).on_primary_layer()
+                            && !rules.unit(other.kind).is_combat()
                     })
                 });
-                visit(NavalContact {
+                visit(Pursuit {
+                    mode: weapon,
                     range,
                     escort,
                     unit: enemy.id,
                     plot: p,
                     hp: enemy.hp,
                     origin,
-                    turn: pos.at.turn + 1,
+                    turn: pos.turn,
                     strike: attack,
                     reply,
                 });

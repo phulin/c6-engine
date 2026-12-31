@@ -317,7 +317,7 @@ impl Plans {
                     source.project(v, &mut q, u, plot, None);
                 }
             }
-            q.naval_contacts(u.id, |c| {
+            q.pursuit_attacks(u.id, |c| {
                 let damage = c.strike.defender_damage;
                 let target = CombatTarget::Unit(c.unit);
                 if source
@@ -336,7 +336,7 @@ impl Plans {
                     target,
                     target_plot: c.plot,
                     origin: c.origin,
-                    mode: AttackMode::Melee,
+                    mode: c.mode,
                     turn: c.turn,
                     damage,
                     kills: damage >= i32::from(c.hp),

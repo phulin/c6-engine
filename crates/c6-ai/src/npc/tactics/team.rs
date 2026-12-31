@@ -110,7 +110,7 @@ impl MinorSeat {
         }));
         let mut sites = Vec::new();
         if released {
-            for index in v.player().visible.iter_ones() {
+            for index in v.player().discovered.iter_ones() {
                 let plot = PlotId::new(index as _);
                 if let Some(m) = v.remembered_plot(plot)
                     && m.district_kind.is_some()

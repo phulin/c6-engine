@@ -42,7 +42,8 @@ impl PlayerView<'_> {
             }
             combat::projected_target(self.sim.world(), u, plot)?
         } else {
-            self.visible_target(mode, plot)?
+            self.visible_target(mode, plot)
+                .or_else(|| self.assault_site(plot).map(|s| s.target))?
         };
         let target_hp = match target {
             combat::CombatTarget::Unit(id) => self.sim.state().units().get(id)?.hp,
