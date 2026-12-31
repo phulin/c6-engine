@@ -416,13 +416,9 @@ fn simulate_units(
 
     let defender = state.units().get(def_id).unwrap();
     let def_def = rules.unit(defender.kind);
-    // A civilian capture has no damage exchange. A support target has
-    // zero base strength, so only its retaliation draws a combat roll.
     let retaliates = !defender.embarked || def_def.flags.fights_embarked;
-    if plan.priority || !def_def.is_combat() && plan.mode != AttackMode::Theological {
-        if !plan.priority && def_def.formation == c6_rules::FormationClass::Support && retaliates {
-            roll();
-        }
+    let support = def_def.formation == c6_rules::FormationClass::Support && !def_def.is_combat();
+    if plan.priority || !support && !def_def.is_combat() && plan.mode != AttackMode::Theological {
         return CombatForecast {
             capture: None,
             pillaged: false,
@@ -448,7 +444,13 @@ fn simulate_units(
         role,
     );
     let def_str = (defense + 128) >> 8;
-    let mut def_dmg = damage::damage_q8(attack, defense, roll(), i32::from(Unit::MAX_HP), 0);
+    // Zero defense takes maximum damage without a draw. A support
+    // defender still retaliates and participates in the double-KO rule.
+    let mut def_dmg = if support && (defense == 0 || plan.mode == AttackMode::Melee) {
+        i32::from(Unit::MAX_HP)
+    } else {
+        damage::damage_q8(attack, defense, roll(), i32::from(Unit::MAX_HP), 0)
+    };
     let mut atk_dmg =
         if plan.mode == AttackMode::Theological || (plan.mode == AttackMode::Melee && retaliates) {
             damage::damage_q8(defense, attack, roll(), i32::from(Unit::MAX_HP), 0)

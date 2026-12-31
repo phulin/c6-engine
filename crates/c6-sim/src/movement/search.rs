@@ -1103,7 +1103,8 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
         }
         let a = label.at;
         if goal == Some(a.plot) && a.can_stop
-            || a.can_stop
+            || !q.military_influence
+                && a.can_stop
                 && frontier.is_some_and(|seen| {
                     q.field
                         .map_or_else(|| borders_fog(geom, seen, a.plot), |f| f.goal(a.plot))

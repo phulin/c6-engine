@@ -212,25 +212,7 @@ fn evaluate(
             return None;
         }
         barbarian = t.barbarian;
-        let priority = if support::is_support(v, t.unit.kind) {
-            // Ordinary field entries use the movement planner. Expedition
-            // attacks keep their own mission handling.
-            if !camp
-                && !matches!(
-                    order,
-                    Some(RaidCity { .. } | FreeCityAssault { .. } | CityAssault(_))
-                )
-            {
-                return None;
-            }
-            if v.player().kind == PlayerKind::Barbarian {
-                Priority::BarbarianCapture
-            } else {
-                Priority::Capture
-            }
-        } else {
-            attack.priority?
-        };
+        let priority = attack.priority?;
         if matches!(priority, Priority::Capture | Priority::BarbarianCapture) {
             if !camp
                 && !matches!(

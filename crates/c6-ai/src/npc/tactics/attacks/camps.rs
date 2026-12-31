@@ -135,56 +135,30 @@ fn select(
                 a.mode == mode && a.target == CombatTarget::Unit(e.id) && a.target_plot == e.plot
             })
             .peekable();
-        let high = if entry {
-            plans.tier(e) == Some(Priority::High)
-        } else {
-            projected
-                .peek()
-                .is_some_and(|a| a.priority == Some(Priority::High))
-        };
-        if !high {
+        if !projected
+            .peek()
+            .is_some_and(|a| a.priority == Some(Priority::High))
+        {
             continue;
         }
-        // Threats count even when the only attack position is late or occupied.
-        if !entry || plans.entries(u.id).iter().any(|a| a.target == e.id) {
-            threats += 1;
-        }
-        if entry {
-            for p in plans
-                .entries(u.id)
-                .iter()
-                .filter(|p| p.target == e.id && p.turn <= 2)
-            {
-                exchanges.push(Exchange {
-                    victim: e.id,
-                    plot: e.plot,
-                    origin: p.origin,
-                    later: p.turn > 1,
-                    damage: p.damage,
-                    received: 0,
-                    incoming: 0,
-                    retaliation: 0,
-                    kills: true,
-                });
-            }
-        } else {
-            for a in projected.filter(|a| {
-                a.turn <= 2
-                    && (a.tracked_hp.is_some()
-                        || v.visible_field_target(e.plot) == Some(CombatTarget::Unit(e.id)))
-            }) {
-                exchanges.push(Exchange {
-                    victim: e.id,
-                    plot: e.plot,
-                    origin: a.origin,
-                    later: a.turn > 1,
-                    damage: a.damage,
-                    received: a.self_damage,
-                    incoming: a.reply,
-                    retaliation: a.reply_cost,
-                    kills: a.kills,
-                });
-            }
+        threats += 1;
+        for a in projected.filter(|a| {
+            a.turn <= 2
+                && (entry
+                    || a.tracked_hp.is_some()
+                    || v.visible_field_target(e.plot) == Some(CombatTarget::Unit(e.id)))
+        }) {
+            exchanges.push(Exchange {
+                victim: e.id,
+                plot: e.plot,
+                origin: a.origin,
+                later: a.turn > 1,
+                damage: a.damage,
+                received: a.self_damage,
+                incoming: a.reply,
+                retaliation: a.reply_cost,
+                kills: a.kills,
+            });
         }
     }
     // Target-list order breaks equal damage. An on-site attack can

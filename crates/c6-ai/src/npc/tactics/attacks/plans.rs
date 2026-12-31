@@ -312,33 +312,11 @@ impl Plans {
                 };
                 if !d.on_primary_layer() {
                     source.entry(v, &mut q, u, e, i32::from(e.hp) * 3 / 2);
-                } else if !d.is_combat() {
-                    if support::is_support(v, e.kind) && v.is_visible(e.plot) {
-                        if def.range > 0 {
-                            let mode = if def.bombard > 0 {
-                                AttackMode::Bombard
-                            } else {
-                                AttackMode::Ranged
-                            };
-                            for p in q.candidate_positions(u.id, mode, e.plot, false) {
-                                source.occupations.push(Entry {
-                                    target: e.id,
-                                    origin: p.plot,
-                                    turn: p.turn,
-                                    damage: 100,
-                                });
-                                source.potential_kill |= e.hp < 100;
-                            }
-                        } else {
-                            source.entry(v, &mut q, u, e, 100);
-                        }
-                    }
+                } else if !d.is_combat()
+                    && !(support::is_support(v, e.kind) && v.is_visible(e.plot))
+                {
                     for p in q.candidate_positions(u.id, AttackMode::Melee, e.plot, true) {
-                        let damage = if support::is_support(v, e.kind) {
-                            i32::from(e.hp)
-                        } else {
-                            150
-                        };
+                        let damage = 150;
                         source.potential_kill |= damage > i32::from(e.hp);
                         source.attacks.push(Prediction {
                             target: CombatTarget::Unit(e.id),

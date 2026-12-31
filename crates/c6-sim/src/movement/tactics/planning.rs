@@ -193,6 +193,15 @@ impl SpatialQueries<'_> {
         {
             return &[];
         }
+        // Planning sees an isolated support unit as a military target.
+        // The actual range request checks the live defender again.
+        let support = !check_occupant
+            && !melee
+            && matches!(
+                combat::resolve_target_on_plot(self.state,self.actor,AttackMode::Melee,target),
+                Some(combat::CombatTarget::Unit(id)) if self.state.units().get(id).is_some_and(|e|
+                    self.state.rules().unit(e.kind).formation == c6_rules::FormationClass::Support)
+            );
         let can_move_fire = combat::can_attack_after_moving(self.state, u);
         let paths = &self.scratch.paths;
         let positions = &mut self.scratch.planned;
@@ -258,7 +267,7 @@ impl SpatialQueries<'_> {
             }
             if !melee
                 && !capture
-                && range > 2
+                && (support || range > 2)
                 && !crate::visibility::clear_shot(self.state, player, plot, target, Some(u))
             {
                 continue;
@@ -288,7 +297,7 @@ impl SpatialQueries<'_> {
                         continue;
                     }
                 }
-            } else if !capture {
+            } else if !capture && !support {
                 let mut preview = *u;
                 preview.plot = plot;
                 preview.embarked = source.embarked;

@@ -486,17 +486,6 @@ impl MinorSeat {
             priority,
             ..
         } = field;
-        if !targets.support.is_empty() && self.activation.can_reposition() {
-            support::collect(
-                v,
-                targets,
-                &self.activation.battle.plans,
-                u,
-                &self.operations,
-                shots,
-                priority,
-            );
-        }
         // XP2 plans turn-one movement only for sources that have not
         // moved. Scouts, home garrisons and aircraft never reposition here.
         if u.attacks_remaining > 0 && def.domain != Domain::Air {

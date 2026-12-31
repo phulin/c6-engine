@@ -152,7 +152,13 @@ pub(super) fn collect(
         {
             continue;
         }
-        if attack.tracked_hp.is_none() && v.visible_target(attack.mode, p) != Some(target) {
+        if attack.tracked_hp.is_none()
+            && v.visible_target(attack.mode, p) != Some(target)
+            && !targets
+                .support
+                .iter()
+                .any(|e| e.plot == p && target == CombatTarget::Unit(e.id))
+        {
             continue;
         }
         if let Scope::March(center) = scope {

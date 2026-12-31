@@ -43,6 +43,17 @@ impl PlayerView<'_> {
             combat::projected_target(self.sim.state(), u, plot)?
         } else {
             self.visible_target(mode, plot)
+                .or_else(|| match self.visible_target(AttackMode::Melee, plot)? {
+                    target @ combat::CombatTarget::Unit(id)
+                        if self.visible_threat(id).is_some_and(|t| {
+                            self.rules().unit(t.unit.kind).formation
+                                == c6_rules::FormationClass::Support
+                        }) =>
+                    {
+                        Some(target)
+                    }
+                    _ => None,
+                })
                 .or_else(|| self.assault_site(plot).map(|s| s.target))?
         };
         let target_hp = match target {
