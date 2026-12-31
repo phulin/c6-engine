@@ -30,14 +30,13 @@ fn setup(
 }
 
 fn check_research_after_shuffle(s: &GameState, count: usize, shuffles: usize) -> u32 {
-    let r = stock_rules();
     let mut control = GameState::new(
         Board::new(8, 6, false, Terrain::Grassland),
         c6_sim::GameSettings {
             seed: 77,
             map_seed: 123,
             turn_limit: 150,
-            content: r.content,
+            content: s.rules().content,
             ..Default::default()
         },
     );
@@ -51,6 +50,23 @@ fn check_research_after_shuffle(s: &GameState, count: usize, shuffles: usize) ->
     let seed = w.state().rng().gameplay.seed();
     c6_sim::progression::research::initialize(&mut w);
     w.initialize_first_impressions(2 + seats(s).len());
+    // Each successful geographic naming during initial sight consumes one
+    // gameplay draw after first impressions, even for leaderless majors.
+    let hazards = &s.climate().disasters;
+    let names = hazards.rivers.iter().filter(|r| r.name.is_named()).count()
+        + hazards
+            .volcanoes
+            .iter()
+            .filter(|v| v.name.is_named())
+            .count()
+        + s.board()
+            .territories()
+            .iter()
+            .filter(|t| t.name.is_some())
+            .count();
+    for _ in 0..names {
+        w.advance_gameplay();
+    }
     assert_eq!(control.research(), s.research());
     assert_eq!(control.rng().gameplay, s.rng().gameplay);
     seed
