@@ -144,6 +144,9 @@ fn known_walls_require_a_breach_forecast_even_under_fog() {
         assert!(!v.is_visible(goal));
         assert!(v.assault_site(goal).is_some());
         npc.state.seat_mut(actor).check_assaults(&v);
+        assert!(force(&npc, actor).is_some());
+        npc.state.seat_mut(actor).start_assault(&v);
+        npc.state.seat_mut(actor).check_assaults(&v);
         assert!(force(&npc, actor).is_none());
     }
 }

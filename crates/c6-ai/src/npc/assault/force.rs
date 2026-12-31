@@ -28,6 +28,8 @@ pub struct AssaultForce {
     pub stage: AssaultStage,
     pub(in crate::npc) request: Option<UnitKind>,
     waiting: u8,
+    recruited_to_ready: bool,
+    pub(in crate::npc) expired: bool,
     detached: Vec<UnitId>,
     pub(super) backup: Option<AssaultProposal>,
     pub(super) last_power: i32,
@@ -58,6 +60,7 @@ struct Roles {
     ranged: usize,
     combat: usize,
     artillery: usize,
+    bomber: usize,
     support: usize,
     siege_all: usize,
     leader: usize,
@@ -66,6 +69,13 @@ struct Roles {
 impl Roles {
     fn of(v: &PlayerView<'_>, kind: UnitKind) -> Self {
         let d = v.rules().unit(kind);
+        if d.promotion_class == UnitClass::AirBomber {
+            return Self {
+                combat: 1,
+                bomber: 1,
+                ..Self::default()
+            };
+        }
         if d.domain != Domain::Land {
             return Self::default();
         }
@@ -77,6 +87,7 @@ impl Roles {
             ranged: usize::from(d.ranged > 0 || artillery),
             combat: usize::from(combat),
             artillery: usize::from(artillery),
+            bomber: 0,
             // City Attack Force caps all siege support together. Medics,
             // convoys, balloons and drones can reinforce but cannot satisfy
             // SIEGE_ALL. Engineers also have the forbidden CIVILIAN role.
@@ -91,6 +102,7 @@ impl Roles {
         self.melee += r.melee;
         self.ranged += r.ranged;
         self.combat += r.combat;
+        self.bomber += r.bomber;
         self.artillery += r.artillery;
         self.support += r.support;
         self.siege_all += r.siege_all;
@@ -100,6 +112,7 @@ impl Roles {
         (r.combat + r.ranged + r.leader > 0 || siege && r.support > 0)
             && (self.combat < 16 || r.combat == 0)
             && (siege || self.ranged < 3 || r.ranged == 0)
+            && (!siege || self.bomber == 0 || r.bomber == 0)
             && (self.artillery < 3 || r.artillery == 0)
             && (self.leader < 1 || r.leader == 0)
             && (self.support < 2 || r.support == 0)
@@ -118,6 +131,11 @@ impl Roles {
 }
 
 fn strength(v: &PlayerView<'_>, id: UnitId) -> i32 {
+    if let Some(d) = v.own_unit(id).map(|u| v.rules().unit(u.kind))
+        && d.domain == Domain::Air
+    {
+        return i32::from(d.melee);
+    }
     [AttackMode::Melee, AttackMode::Ranged]
         .into_iter()
         .filter_map(|m| v.observed_weapon(id, m))
@@ -177,7 +195,8 @@ impl AssaultForce {
         if !self.refresh(v) || reports.report(self.proposal).is_none() {
             return self.change_target(v, reports);
         }
-        if !self.proposal.operation.siege()
+        if reports.started == Some(v.turn())
+            && !self.proposal.operation.siege()
             && self.breach_checked != Some(v.turn())
             && (reports.report(self.proposal).unwrap().walled()
                 || v.iter_visible_foreign_cities()
@@ -259,7 +278,7 @@ impl AssaultForce {
         self.units
             .iter()
             .filter_map(|&id| v.own_unit(id))
-            .filter(|u| v.rules().unit(u.kind).domain == domain)
+            .filter(|u| (v.rules().unit(u.kind).domain == Domain::Sea) == (domain == Domain::Sea))
             .map(|u| strength(v, u.id) - i32::from(Unit::MAX_HP - u.hp) / 10)
             .sum()
     }
@@ -309,7 +328,7 @@ impl AssaultForce {
                 .units
                 .iter()
                 .chain(&selected)
-                .filter(|&&id| v.rules().unit(unit(id).kind).domain == Domain::Land)
+                .filter(|&&id| v.rules().unit(unit(id).kind).domain != Domain::Sea)
                 .map(|&id| strength(v, id))
                 .sum::<i32>();
             choices.retain(|(id, _)| !selected.contains(id));
@@ -526,6 +545,8 @@ impl MinorSeat {
                 stage: AssaultStage::Assemble,
                 request: None,
                 waiting: 0,
+                recruited_to_ready: false,
+                expired: false,
                 detached: Vec::new(),
                 backup: None,
                 last_power: 0,
@@ -542,8 +563,8 @@ impl MinorSeat {
 
     pub(in crate::npc) fn schedule_assaults(&mut self, v: &PlayerView<'_>) -> Vec<usize> {
         use NpcOperation::*;
-        self.check_assaults(v);
         self.start_assault(v);
+        self.check_assaults(v);
 
         // Check surviving teams after higher-priority relief has borrowed
         // its units. A backup search used the previous recorded strength.
@@ -705,7 +726,15 @@ impl MinorSeat {
             if !f.locked() {
                 let paired = !p.operation.siege() || self.activation.match_siege(v, f);
                 let rallied = f.rallied(v, previous);
-                if !ready {
+                // RecruitUnits writes the production request before testing
+                // its persistent RecruitedToReady flag. Only a wiped roster
+                // loses that success when the sequence restarts.
+                if f.recruited_to_ready && f.units.is_empty() {
+                    return false;
+                }
+                f.recruited_to_ready |= ready;
+                ready = f.recruited_to_ready;
+                if !ready || !paired || !rallied {
                     let Some(city) = v
                         .own_city(f.home)
                         .or_else(|| v.owned_cities().next().map(|(_, c)| c))
@@ -719,27 +748,29 @@ impl MinorSeat {
                         self.activation.efficiency_techs,
                     );
                     if !f.request_unit(v, &military, &self.development) {
-                        return false;
-                    }
-                    let k = f.request.unwrap();
-                    let bid =
-                        (p.value_q8 >> 8) * 256 * if v.rules().unit(k).bombard > 0 { 3 } else { 1 };
-                    let requests = &mut self.development.assaults;
-                    requests.retain(|r| r.slot != slot || r.airstrike.is_some() || r.kind == k);
-                    if !requests
-                        .iter()
-                        .any(|r| r.slot == slot && r.airstrike.is_none())
-                    {
-                        requests.push(crate::npc::production::Request {
-                            slot,
-                            kind: k,
-                            bid,
-                            airstrike: None,
-                        });
+                        if !ready {
+                            return false;
+                        }
+                    } else {
+                        let k = f.request.unwrap();
+                        let bid = (p.value_q8 >> 8)
+                            * 256
+                            * if v.rules().unit(k).bombard > 0 { 3 } else { 1 };
+                        let requests = &mut self.development.assaults;
+                        requests.retain(|r| r.slot != slot || r.airstrike.is_some() || r.kind == k);
+                        if !requests
+                            .iter()
+                            .any(|r| r.slot == slot && r.airstrike.is_none())
+                        {
+                            requests.push(crate::npc::production::Request {
+                                slot,
+                                kind: k,
+                                bid,
+                                airstrike: None,
+                            });
+                        }
                     }
                 } else {
-                    // An assembled strength no longer solicits production,
-                    // even while the members are still closing ranks.
                     f.request = None;
                 }
                 if ready && paired && rallied {
@@ -757,7 +788,7 @@ impl MinorSeat {
                     f.stage = AssaultStage::Attack;
                     ongoing(f, &mut self.activation);
                 } else if v.turn().saturating_sub(start) >= v.game_speed().adjust(15) as u32 {
-                    return false;
+                    f.expired = true;
                 }
             }
             f.last_power = f.power(v, Domain::Land) + f.power(v, Domain::Sea);

@@ -27,6 +27,7 @@ pub(in crate::npc::tactics) struct Pass {
     nodes: Vec<Node>,
     members: Vec<UnitId>,
     retiring: Vec<UnitId>,
+    air_started: bool,
     refit: Option<(usize, crate::npc::production::RefitPass)>,
 }
 
@@ -192,6 +193,8 @@ impl MinorSeat {
                         }
                     }
                 }
+                // The final running child executes even when TurnLimit failed.
+                self.operations.retain(|op|!matches!(op,NpcOperation::Assault(f) if f.expired && TacticalOrder::CityAssault(f).key()==Some(key)));
                 self.activation.recruit_detach.clear();
                 self.activation.assaults.members.clear();
                 self.activation.assaults.active = None;
@@ -279,6 +282,21 @@ impl MinorSeat {
             alpha,
             &contact,
         );
+        if attack
+            && before != AssaultStage::Attack
+            && !f.units.iter().filter_map(|&id| v.own_unit(id)).any(|u| {
+                !v.rules().unit(u.kind).flags.paradrop && v.distance(u.plot, f.proposal.plot) <= 2
+            })
+        {
+            // Projected reach completes the node but does not set GoodPosition.
+            if let Some(i) = pass
+                .nodes
+                .windows(2)
+                .position(|nodes| nodes == [Node::Clear, Node::Siege])
+            {
+                pass.nodes[i] = Node::Move;
+            }
+        }
         if protect {
             self.prepare_assault_protection(v, targets, q, &previous);
         }
@@ -366,6 +384,12 @@ impl MinorSeat {
             if cmd.is_some() {
                 return cmd;
             }
+            if matches!(node, AirApproach | AirAttack) {
+                self.activation.assaults.air_started = false;
+            }
+            if node == Move {
+                self.activation.defense.movement = Default::default();
+            }
             if node == Siege {
                 self.activation.volley.siege = Default::default();
             }
@@ -442,6 +466,9 @@ impl MinorSeat {
             })
             .collect::<Vec<_>>();
         if bombers.is_empty() {
+            if pass.air_started {
+                return None;
+            }
             if let Some(Mission::Assault(_, _, _, _, slot)) = pass.active
                 && let Some(f) = self.operations.iter_mut().find_map(|op| match op {
                     NpcOperation::Assault(f) if f.slot == slot => Some(f),
@@ -476,6 +503,7 @@ impl MinorSeat {
             }
             return None;
         }
+        self.activation.assaults.air_started = true;
         // Siege City Assault nodes 38 and 53 rotate the same three classes.
         let (combat, passive, improvement) = if approaching { (3, 1, 2) } else { (1, 2, 3) };
         let mut targets = Vec::new();
@@ -483,23 +511,27 @@ impl MinorSeat {
             let Some(m) = v.remembered_plot(p) else {
                 continue;
             };
-            let rank =
-                if m.district_kind.is_some() && m.owner().is_some_and(|owner| v.is_at_war(owner)) {
-                    let d = v.rules().district(m.district_kind);
+            let rank = if m.district_kind.is_some()
+                && m.owner().is_some_and(|owner| v.is_at_war(owner))
+            {
+                let d = v.rules().district(m.district_kind);
+                if d.specialty && m.navigation & c6_sim::state::RememberedPlot::DISTRICT_ACTIVE != 0
+                {
                     if d.defensible {
-                        combat
-                    } else if d.specialty
-                        && m.navigation & c6_sim::state::RememberedPlot::DISTRICT_ACTIVE != 0
-                    {
-                        passive
+                        passive.min(combat)
                     } else {
-                        continue;
+                        passive
                     }
-                } else if v.npc_improvement_target(p) {
-                    improvement
+                } else if d.defensible {
+                    combat
                 } else {
                     continue;
-                };
+                }
+            } else if v.npc_improvement_target(p) {
+                improvement
+            } else {
+                continue;
+            };
             targets.push((rank, p));
         }
         targets.sort_unstable_by_key(|&(rank, p)| (rank, p.index()));

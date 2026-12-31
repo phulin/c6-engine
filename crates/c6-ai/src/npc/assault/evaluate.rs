@@ -65,6 +65,7 @@ fn work_value(v: &PlayerView<'_>, work: &KnownWork) -> i32 {
         v.game_speed().inverse_q8(512),
         v.game_speed().adjust(100),
     );
+    let price = price - flow;
     if price > 5000 * 256 { 0 } else { price }
 }
 
@@ -130,7 +131,7 @@ impl Report {
         if !self.resources.is_empty() {
             let (_, cities) = v.income_and_production();
             for &k in &self.resources {
-                q8 += workers::resource(v, k, 0, 1, cities.iter().copied());
+                q8 += workers::resource_at(v, k, 0, 1, cities.iter().copied(), 512, 100, None);
             }
         }
         q8

@@ -259,6 +259,7 @@ mod tests {
             for i in 0..192 {
                 let tile = PlotId::new(i);
                 if tile == plot(11) || tile == plot(21) {
+                    w.set_plot_discovered(BARB, tile, false);
                     continue;
                 }
                 let memory = visibility::snapshot_plot_for_player(w.state(), BARB, tile);
@@ -358,6 +359,8 @@ mod tests {
             let mut w = s.world_mut(&mut context);
             w.move_unit(guard, plot(guard_x));
             w.move_unit(worker, plot(worker_x));
+            // The movement flood expands only from plots known to the warrior.
+            w.set_plot_discovered(PlayerId::new(0), plot(9), true);
             let sim = restore(s);
             let v = PlayerView::from_simulator(&sim, BARB).unwrap();
             let expected = v.spatial_queries(Default::default()).observed_influence();

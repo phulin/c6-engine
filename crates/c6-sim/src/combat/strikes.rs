@@ -326,7 +326,7 @@ pub struct AssaultSite {
     pub armed: bool,
     pub strike_strength: i32,
     pub allows_support: bool,
-    pub support: super::formations::SiegeSupport,
+    pub siege_approach: bool,
 }
 
 pub fn assault_site(s: &GameState, actor: PlayerId, plot: PlotId) -> Option<AssaultSite> {
@@ -361,7 +361,11 @@ pub fn assault_site(s: &GameState, actor: PlayerId, plot: PlotId) -> Option<Assa
         armed,
         strike_strength,
         allows_support: support.ram || support.tower,
-        support,
+        siege_approach: if s.players().get(c.owner)?.kind == crate::state::PlayerKind::FreeCities {
+            crate::economy::defenses::urban(s, c) == 0
+        } else {
+            support.ram && support.tower
+        },
     })
 }
 

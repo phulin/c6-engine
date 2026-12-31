@@ -69,7 +69,7 @@ struct Report {
 struct Connections {
     origin: CityId,
     generation: u32,
-    connected: Vec<Key>,
+    connected: Vec<(Key, u32)>,
     failed: Vec<Key>,
 }
 
@@ -191,7 +191,11 @@ impl CityTargets {
     }
 
     fn connected(&self, key: Key) -> bool {
-        self.paths.iter().any(|p| p.connected.contains(&key))
+        self.reports.iter().find(|r| r.key == key).is_some_and(|r| {
+            self.paths
+                .iter()
+                .any(|p| p.connected.contains(&(key, r.generation)))
+        })
     }
 
     // Targets::CityDestroyed retires a city when any of its districts
@@ -211,7 +215,6 @@ impl CityTargets {
                 return true;
             }
             for paths in &mut self.paths {
-                paths.connected.retain(|k| *k != r.key);
                 paths.failed.retain(|k| *k != r.key);
             }
             if self
@@ -308,6 +311,7 @@ impl CityTargets {
             if let Some(k) = wonder {
                 r.wonders.insert(k.index());
             }
+            let Some(d) = district else { continue };
             // A wonder teaches the city vector, but only observing a
             // district reveals its Great Works and improved local resources.
             if r.district_seen != Some(s.turn()) {
@@ -316,8 +320,8 @@ impl CityTargets {
                 r.works.extend(c.works.iter().map(KnownWork::from));
                 r.resources.clear();
                 let visibility = s.resource_visibility(c.owner).unwrap();
-                for &p in &c.territory {
-                    if b.city_owner(p) == Some(id)
+                for p in b.geometry().city_plots(c.plot) {
+                    if v.npc_local_city_match(id, p)
                         && v.distance(p, c.plot) <= economy::CITY_WORK_RADIUS
                         && b.improvement(p).is_some()
                         && !b.is_improvement_pillaged(p)
@@ -329,7 +333,6 @@ impl CityTargets {
                     }
                 }
             }
-            let d = district.unwrap();
             if let Some((garrison_q8, walls, shot)) = combat::district_ratings(s, d.id) {
                 let entry = Defense {
                     id: d.id,
@@ -365,10 +368,9 @@ impl CityTargets {
                     self.paths.len() - 1
                 });
             let paths = &mut self.paths[i];
-            // Reacquisition by the original owner creates another city
-            // component. Never reuse a path to an earlier incarnation.
+            // City trade connections outlive removal of a target. Only failed tests reset.
             let known = |k: &Key| self.reports.iter().any(|r| r.key == *k);
-            paths.connected.retain(known);
+
             paths.failed.retain(known);
             // Trade::City tests all cities on an empty cache. Otherwise
             // PATH_CHECKS_PER_TURN is two. A quiet pass forgets failures.
@@ -377,7 +379,7 @@ impl CityTargets {
             for r in &self.reports {
                 let key = r.key;
                 if key.city == origin
-                    || paths.connected.contains(&key)
+                    || paths.connected.contains(&(key, r.generation))
                     || paths.failed.contains(&key)
                     || !v.is_discovered(r.plot)
                     || !s
@@ -394,7 +396,7 @@ impl CityTargets {
                     }
                 }
                 if search.connected(origin, key.city) {
-                    paths.connected.push(key);
+                    paths.connected.push((key, r.generation));
                 } else {
                     paths.failed.push(key);
                 }

@@ -98,7 +98,7 @@ impl Deployment {
                     .collect::<Vec<_>>();
                 self.pending.push((idx, Task::Volley));
                 self.pending.push((idx, Task::Surround));
-                if site.allows_support {
+                if site.siege_approach {
                     self.pending.extend(
                         members
                             .iter()
@@ -107,7 +107,7 @@ impl Deployment {
                             .filter(|&id| {
                                 v.own_unit(id).is_some_and(|u| {
                                     let flags = v.rules().unit(u.kind).flags;
-                                    site.support.allows(flags)
+                                    flags.ram || flags.siege_tower
                                 })
                             })
                             .map(|id| (idx, Task::Support(id))),
@@ -213,9 +213,7 @@ impl Deployment {
                     continue;
                 }
                 Task::Support(_) => {
-                    if !site.support.allows(v.rules().unit(u.kind).flags)
-                        || v.distance(u.plot, goal) <= 1
-                    {
+                    if !site.siege_approach || v.distance(u.plot, goal) <= 1 {
                         continue;
                     }
                     let Some(stop) = plans.ring(v, u, goal, 1, false, 1) else {
@@ -325,13 +323,12 @@ impl Troop {
             }
         }
     }
-    fn profit(&self, mut n: [i16; 6], i: usize, old: Option<usize>) -> i32 {
+    fn profit(&self, n: &mut [i16; 6], i: usize, old: Option<usize>, incumbent: bool) -> i32 {
         let Some((now, left)) = self.arrival[i] else {
             return 0;
         };
-        let incumbent = old == Some(i);
-        if !incumbent && let Some(prev) = old {
-            self.count(&mut n, prev, -1)
+        if let Some(prev) = old {
+            self.count(n, prev, -1)
         }
         let mut gaps = n.iter().filter(|&&count| count == 0).count();
         if !incumbent && gaps == 0 {
@@ -350,6 +347,10 @@ impl Troop {
                 gaps -= 1;
             }
         }
+        // The fully covered early return above intentionally skips this restore.
+        if let Some(prev) = old {
+            self.count(n, prev, 1);
+        }
         score * (1 + i32::from(now) + i32::from(left))
             + 100 * i32::from(essential || (!incumbent && now && gaps == 0))
     }
@@ -359,6 +360,8 @@ impl Troop {
 // marginal coverage, including all earlier assignments in the same pass.
 fn placements(troops: &[Troop], mut counts: [i16; 6]) -> [Option<usize>; 6] {
     let mut slots = [None; 6];
+    // Setup records every unit, even two layers sharing a single station.
+    let mut assigned: Vec<_> = troops.iter().map(|t| t.start).collect();
     for (idx, t) in troops.iter().enumerate() {
         if let Some(i) = t.start {
             slots[i] = Some(idx);
@@ -373,11 +376,13 @@ fn placements(troops: &[Troop], mut counts: [i16; 6]) -> [Option<usize>; 6] {
             let mut best = None;
             let mut max = 0;
             for (idx, t) in troops.iter().enumerate() {
-                let old = slots.iter().position(|&a| a == Some(idx));
-                let previous = old
-                    .filter(|&j| j != i)
-                    .map_or(0, |j| t.profit(counts, j, old));
-                let profit = t.profit(counts, i, old) - previous;
+                let old = assigned[idx];
+                let profit = if let Some(j) = old.filter(|&j| j != i) {
+                    let bid = t.profit(&mut counts, i, old, slots[i] == Some(idx));
+                    bid - t.profit(&mut counts, j, None, slots[j] == Some(idx))
+                } else {
+                    t.profit(&mut counts, i, None, slots[i] == Some(idx))
+                };
                 if profit > max {
                     best = Some((idx, old));
                     max = profit;
@@ -388,7 +393,9 @@ fn placements(troops: &[Troop], mut counts: [i16; 6]) -> [Option<usize>; 6] {
                 continue;
             }
             let t = &troops[idx];
-            if let Some(j) = old {
+            if let Some(j) = old
+                && slots[j] == Some(idx)
+            {
                 if matches!(t.arrival[j], Some((true, _))) {
                     t.count(&mut counts, j, -1);
                 }
@@ -397,6 +404,10 @@ fn placements(troops: &[Troop], mut counts: [i16; 6]) -> [Option<usize>; 6] {
             if matches!(t.arrival[i], Some((true, _))) {
                 t.count(&mut counts, i, 1);
             }
+            if let Some(displaced) = slots[i] {
+                assigned[displaced] = None;
+            }
+            assigned[idx] = Some(i);
             slots[i] = Some(idx);
             changed = true;
         }

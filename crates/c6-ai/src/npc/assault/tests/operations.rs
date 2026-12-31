@@ -362,7 +362,8 @@ fn interrupted_march_loses_its_orders_on_peace_and_expires_after_fifteen_turns()
         }
         observe(&mut delayed, &later);
         allocate(&mut delayed, &later, &[]);
-        assert_eq!(force(&delayed, actor).is_some(), elapsed < 15);
+        // Even the failing tick runs the march before teardown.
+        assert_eq!(force(&delayed, actor).unwrap().expired, elapsed == 15);
     }
 }
 

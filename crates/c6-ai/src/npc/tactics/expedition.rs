@@ -341,7 +341,13 @@ impl Activation {
             let to = station.filter(|&p| p == u.plot || !reserved.contains(&p));
             let exact = to.filter(|&p| {
                 q.observed_stop(u.id, p).is_some_and(|stop| {
-                    v.deployment_region(stop) != Some(DeploymentRegion::Distinct)
+                    if v.player().kind == c6_sim::state::PlayerKind::CityState {
+                        let region = v.npc_region(goal);
+                        let other = v.npc_region(p);
+                        region == 0 || other == 0 || region == other
+                    } else {
+                        v.deployment_region(stop) != Some(DeploymentRegion::Distinct)
+                    }
                 })
             });
             if exact == Some(u.plot) {
@@ -361,7 +367,9 @@ impl Activation {
                         if !v.allows_deployment_station(&stop) {
                             return None;
                         }
-                        let same = if p == goal {
+                        let same = if v.player().kind == c6_sim::state::PlayerKind::CityState {
+                            v.npc_region(goal) != 0 && v.npc_region(goal) == v.npc_region(p)
+                        } else if p == goal {
                             v.has_observed_region(goal)
                         } else {
                             v.deployment_region(stop) == Some(DeploymentRegion::Same)
