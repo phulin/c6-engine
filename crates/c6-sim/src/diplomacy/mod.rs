@@ -91,10 +91,9 @@ pub(crate) fn give_free_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_st
 }
 
 fn grant_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: PlayerId) {
-    let rules = world.rules();
     let s = world.state();
     let bonus = |s: &GameState, channel| {
-        crate::modifiers::Evaluation::for_player(rules, s, actor)
+        crate::modifiers::Evaluation::for_player(s, actor)
             .sum_i32(c6_rules::TargetKind::Player, channel)
     };
     // XP2 changes the real delegation separately for each applicable
@@ -158,11 +157,11 @@ pub(crate) fn influence_income(world: &mut WorldMut<'_>, actor: PlayerId) {
         return;
     };
     let gov = rules.governments.get(p.government.index());
-    let bonus = crate::modifiers::Evaluation::for_player(rules, state, actor).sum_i32(
+    let bonus = crate::modifiers::Evaluation::for_player(state, actor).sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::InfluencePerTurn,
     );
-    let ctx = crate::modifiers::Evaluation::for_player(rules, state, actor);
+    let ctx = crate::modifiers::Evaluation::for_player(state, actor);
     let disabled = ctx.has_flag(c6_rules::RuleFlag::DisableInfluence);
     let ally_bonus = state
         .ally_at_level(actor, c6_rules::Alliance::Economic, 2)
@@ -210,7 +209,6 @@ pub(crate) fn check_envoys(world: &mut WorldMut<'_>, actor: PlayerId) {
 /// XP2 uses one balance per pair. The player causing the grievances
 /// controls the Cyber Warfare exception. War freezes the whole balance.
 pub fn decay_grievances(world: &mut WorldMut<'_>) {
-    let rules = world.rules();
     let n = world.state().players().slot_count() as u32;
     for i in 0..n {
         for j in i + 1..n {
@@ -237,7 +235,7 @@ pub fn decay_grievances(world: &mut WorldMut<'_>) {
             } else {
                 (b, a)
             };
-            if crate::modifiers::Evaluation::for_player(rules, s, causer)
+            if crate::modifiers::Evaluation::for_player(s, causer)
                 .has_flag(c6_rules::RuleFlag::DisableGrievanceDecay)
             {
                 continue;
@@ -296,7 +294,7 @@ fn favor_income(world: &mut WorldMut<'_>, actor: PlayerId) {
         return;
     };
     let gov = rules.governments.get(p.government.index());
-    let ctx = crate::modifiers::Evaluation::for_player(rules, state, actor);
+    let ctx = crate::modifiers::Evaluation::for_player(state, actor);
     let government_favor = gov.filter(|_| p.anarchy.is_none()).map_or(0, |g| {
         let per_slot = ctx.sum_i32(
             c6_rules::TargetKind::Player,
@@ -316,7 +314,7 @@ fn favor_income(world: &mut WorldMut<'_>, actor: PlayerId) {
             other.alive && other.kind == PlayerKind::CityState && state.suzerain(*id) == Some(actor)
         })
         .count();
-    let favor = 1 + crate::modifiers::Evaluation::for_player(rules, state, actor).sum_i32(
+    let favor = 1 + crate::modifiers::Evaluation::for_player(state, actor).sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::FavorPerSuzerainty,
     );
@@ -329,7 +327,7 @@ fn favor_income(world: &mut WorldMut<'_>, actor: PlayerId) {
         + p.cities
             .iter()
             .map(|&city| {
-                crate::modifiers::Evaluation::for_city(rules, state, actor, city).sum_i32(
+                crate::modifiers::Evaluation::for_city(state, actor, city).sum_i32(
                     c6_rules::TargetKind::City,
                     c6_rules::Channel::DiplomaticFavor,
                 )

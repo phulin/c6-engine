@@ -94,7 +94,7 @@ pub fn district_capacity(
     state: &GameState,
     city: &City,
 ) -> DistrictCapacity {
-    let extra = Evaluation::for_city(rules, state, city.owner, city.id)
+    let extra = Evaluation::for_city(state, city.owner, city.id)
         .sum_i32(TargetKind::City, Channel::DistrictCapacity);
     let cap = usize::from(city.population).div_ceil(3)
         + extra.max(0) as usize

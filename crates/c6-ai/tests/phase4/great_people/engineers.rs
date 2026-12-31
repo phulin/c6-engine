@@ -182,7 +182,7 @@ fn space_engineers_grant_bonuses_and_require_active_projects_for_direct_producti
         let (mut sim, city, unit) = setup(key, Some(role), |_, _| {});
         activate(&mut sim, unit);
         assert_eq!(
-            modifiers::Evaluation::for_city(r, sim.state(), A, city)
+            modifiers::Evaluation::for_city(sim.state(), A, city)
                 .sum_i32(c6_rules::TargetKind::City, Channel::SpaceProductionPercent),
             percent
         );

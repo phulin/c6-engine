@@ -14,10 +14,9 @@ pub(super) fn improvement(
     plot: PlotId,
     origin: PlotId,
 ) {
-    let r = w.rules();
     // Adjacent construction tests the new improvement but triggers
     // DoCultureBombAt at the unit's location.
-    let mut ctx = Evaluation::for_player(r, w.state(), actor);
+    let mut ctx = Evaluation::for_player(w.state(), actor);
     ctx.plot = Some(plot);
     let capture = ctx.has_flag(RuleFlag::ImprovementCultureBombOwned);
     if capture || ctx.has_flag(RuleFlag::ImprovementCultureBombUnowned) {
@@ -36,7 +35,7 @@ pub(super) fn district(w: &mut WorldMut<'_>, city: CityId, plot: PlotId) {
         .district(plot)
         .and_then(|id| s.districts().get(id))
         .map(|d| r.district(d.kind).role);
-    let mut ctx = Evaluation::for_city(r, s, c.owner, city);
+    let mut ctx = Evaluation::for_city(s, c.owner, city);
     ctx.plot = Some(plot);
     let capture = s
         .congress()
@@ -57,13 +56,12 @@ pub(super) fn district(w: &mut WorldMut<'_>, city: CityId, plot: PlotId) {
 }
 
 fn annex(w: &mut WorldMut<'_>, city: CityId, plot: PlotId, capture: bool) {
-    let r = w.rules();
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
     let owner = c.owner;
     let center = c.plot;
-    let mut ctx = Evaluation::for_city(r, w.state(), owner, city);
+    let mut ctx = Evaluation::for_city(w.state(), owner, city);
     ctx.plot = Some(plot);
     let converts = ctx.has_flag(RuleFlag::CultureBombConversion);
     for p in w

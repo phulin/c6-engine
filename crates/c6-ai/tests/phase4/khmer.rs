@@ -160,7 +160,7 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
     let mut state = sim.snapshot();
     let farm = |s: &GameState| economy::plot_yields(r, s, plot(5), Some(A));
     let faith = |s: &GameState| {
-        Evaluation::for_city(r, s, A, city)
+        Evaluation::for_city(s, A, city)
             .sum_yields(TargetKind::City, Channel::YieldFlat)
             .faith
     };
@@ -241,7 +241,7 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .set_city_population(city, pop);
         assert_eq!(tourism(&state) - base, extra);
-        let culture = Evaluation::for_city(r, &state, A, city)
+        let culture = Evaluation::for_city(&state, A, city)
             .sum_yields(TargetKind::City, Channel::YieldFlat)
             .culture;
         assert_eq!(culture, i32::from(pop) * 50);

@@ -19,7 +19,7 @@ pub(super) fn active(
             && p.alive
             && p.kind == PlayerKind::Major
             && (!p.ages.age.is_golden()
-                || Evaluation::for_player(rules, state, actor).has_flag(RuleFlag::GoldenAgeQuests))
+                || Evaluation::for_player(state, actor).has_flag(RuleFlag::GoldenAgeQuests))
     })
 }
 

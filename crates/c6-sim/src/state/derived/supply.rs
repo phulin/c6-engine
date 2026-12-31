@@ -190,7 +190,7 @@ impl GameState {
         let r = self.rules();
         if p.kind == PlayerKind::Major {
             let mut grants = [0; 64];
-            for m in crate::modifiers::Evaluation::for_player(r, self, id).matching(
+            for m in crate::modifiers::Evaluation::for_player(self, id).matching(
                 c6_rules::TargetKind::Player,
                 c6_rules::Channel::LuxuryImport,
             ) {

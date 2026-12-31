@@ -21,7 +21,7 @@ fn upgrade_discount(
     actor: PlayerId,
     channel: c6_rules::Channel,
 ) -> i32 {
-    crate::modifiers::Evaluation::for_player(rules, state, actor)
+    crate::modifiers::Evaluation::for_player(state, actor)
         .sum_i32(c6_rules::TargetKind::Player, channel)
         .clamp(0, 100)
 }
@@ -387,7 +387,7 @@ pub(super) fn prepare_plunder(
     };
     // Standard speed. Apply the policy after truncating the progress bonus.
     let progress = progress_percent(rules, state, actor);
-    let bonus = Evaluation::for_player(rules, state, actor)
+    let bonus = Evaluation::for_player(state, actor)
         .sum_i32(TargetKind::Player, Channel::PillageYieldPercent);
     let scale = |kind, base: i32| {
         let mut amount = i64::from(base);
@@ -400,7 +400,6 @@ pub(super) fn prepare_plunder(
     // Harald's XP2 improvement rewards are each escalated and rounded
     // separately, using the improvement before the pillage flag is set.
     let ctx = Evaluation::for_unit(
-        rules,
         state,
         state.units().get(unit_id).ok_or("unknown unit")?,
         plot,
@@ -543,7 +542,7 @@ pub(super) fn resource_harvest_allowed(
     state: &GameState,
     actor: PlayerId,
 ) -> bool {
-    !crate::modifiers::Evaluation::for_player(rules, state, actor)
+    !crate::modifiers::Evaluation::for_player(state, actor)
         .has_flag(c6_rules::RuleFlag::PreventResourceHarvest)
 }
 
@@ -764,7 +763,7 @@ fn harvest_amount(
     let factor = 100 + 9 * progress_percent(rules, state, actor) as i32;
     // XP2 truncates the progression amount, applies game speed, then
     // rounds down again after applying the local harvest bonus.
-    let bonus = crate::modifiers::Evaluation::for_city(rules, state, actor, city).sum_i32(
+    let bonus = crate::modifiers::Evaluation::for_city(state, actor, city).sum_i32(
         c6_rules::TargetKind::City,
         c6_rules::Channel::HarvestPercent,
     );
@@ -778,7 +777,7 @@ fn harvest_rewards(
     extra_gold: bool,
     yields: &mut c6_core::Yields,
 ) {
-    let pct = crate::modifiers::Evaluation::for_player(rules, state, actor).sum_i32(
+    let pct = crate::modifiers::Evaluation::for_player(state, actor).sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::HarvestFaith,
     );

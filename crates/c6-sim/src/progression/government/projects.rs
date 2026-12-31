@@ -39,7 +39,7 @@ pub(crate) fn expire_dedications(w: &mut WorldMut<'_>, actor: PlayerId) {
         let [age @ Predicate::GoldenDedication(_), effect] = conditions.as_slice() else {
             continue;
         };
-        if !Evaluation::for_player(r, w.state(), actor).matches(age) {
+        if !Evaluation::for_player(w.state(), actor).matches(age) {
             continue;
         }
         let ticks = remainder(row);
@@ -109,7 +109,7 @@ pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef
         let count = w.state().players().get(actor).unwrap().cities.len();
         for i in 0..count {
             let id = w.state().players().get(actor).unwrap().cities[i];
-            if Evaluation::for_city(r, w.state(), actor, id).matches(&row.predicate) {
+            if Evaluation::for_city(w.state(), actor, id).matches(&row.predicate) {
                 w.adjust_production_rounding(id, row.channel, ticks);
             }
         }
@@ -119,7 +119,7 @@ pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef
 // CityHasBuilding is invalidated on pillage and destruction. Integrated
 // Space Cell has one TEST_ANY set, so losing one of two sites does nothing.
 fn space_policy(r: &CompiledRules, s: &GameState, city: CityId) -> i32 {
-    let ctx = Evaluation::for_city(r, s, s.cities().get(city).unwrap().owner, city);
+    let ctx = Evaluation::for_city(s, s.cities().get(city).unwrap().owner, city);
     ctx.matching(TargetKind::City, Channel::SpaceProductionPercent)
         .filter(|m| matches!(m.source, ModifierSource::Policy(_)))
         .map(|m| remainder(&m.def))

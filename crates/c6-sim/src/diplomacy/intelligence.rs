@@ -30,7 +30,7 @@ pub fn sources(
     {
         return active;
     }
-    let mut ctx = Evaluation::for_player(r, s, observer);
+    let mut ctx = Evaluation::for_player(s, observer);
     ctx.foreign_player = s.players().get(target);
     for m in ctx.matching(TargetKind::Player, Channel::DiplomaticVisibility) {
         active.insert(match m.def.predicate {
@@ -193,6 +193,6 @@ pub(crate) fn combat_bonus(
         return 0;
     }
     i32::from(difference)
-        * Evaluation::for_player(rules, state, owner)
+        * Evaluation::for_player(state, owner)
             .sum_i32(TargetKind::Player, Channel::StrengthPerVisibilityLevel)
 }

@@ -502,7 +502,7 @@ pub(crate) fn alliance_trait(
     b: PlayerId,
 ) -> bool {
     [a, b].into_iter().any(|id| {
-        crate::modifiers::Evaluation::for_player(rules, state, id)
+        crate::modifiers::Evaluation::for_player(state, id)
             .has_flag(c6_rules::RuleFlag::ShareAllianceSight)
     })
 }

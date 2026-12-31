@@ -206,7 +206,7 @@ pub(super) fn player_strength(
     // The Military Alliance effect adjusts the player's proposed strength.
     // Its versus-type requirement accepts only unit-on-unit proposals,
     // including religious combat, and excludes both locations and districts.
-    let mut ctx = Evaluation::for_player(r, s, owner);
+    let mut ctx = Evaluation::for_player(s, owner);
     ctx.foreign_player = opposing_unit.and_then(|u| s.players().get(u.owner));
     ctx.sum_i32(TargetKind::Player, Channel::CombatStrength)
 }
@@ -629,7 +629,7 @@ pub(super) fn observed_strength_q8(
             attacker_plot,
             defender_plot,
         }),
-        ..Evaluation::for_unit(rules, state, unit, unit_plot)
+        ..Evaluation::for_unit(state, unit, unit_plot)
     };
     total += eval_ctx.sum_i32(TargetKind::Combat, Channel::CombatStrength);
 
@@ -641,7 +641,7 @@ pub(super) fn observed_strength_q8(
         .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
         && let Some(suzerain) = state.suzerain(unit.owner)
     {
-        total += modifiers::Evaluation::for_player(rules, state, suzerain)
+        total += modifiers::Evaluation::for_player(state, suzerain)
             .sum_i32(TargetKind::Player, Channel::SuzerainUnitStrength);
     }
     let site_penalty = opp_is_site
@@ -857,7 +857,7 @@ pub(crate) fn city_strike_strength(
 
 pub(super) fn strike_bonus(rules: &CompiledRules, state: &GameState, city_id: CityId) -> i32 {
     let city = state.cities().get(city_id).unwrap();
-    Evaluation::for_city(rules, state, city.owner, city_id)
+    Evaluation::for_city(state, city.owner, city_id)
         .sum_i32(TargetKind::City, Channel::RangedStrikeStrength)
 }
 

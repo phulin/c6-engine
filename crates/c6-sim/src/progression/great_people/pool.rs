@@ -132,7 +132,7 @@ pub(super) fn check_guarantee(w: &mut WorldMut<'_>) {
             && p.kind == PlayerKind::Major
             && p.religion.is_none()
             && !s.great_people().received(id, class)
-            && Evaluation::for_player(rules, s, id).has_flag(RuleFlag::LastProphet)
+            && Evaluation::for_player(s, id).has_flag(RuleFlag::LastProphet)
             && spawn_plot(rules, s, id, class).is_some())
         .then_some(id)
     }) else {

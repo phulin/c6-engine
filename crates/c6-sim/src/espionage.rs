@@ -211,7 +211,7 @@ pub fn validate(
 }
 
 fn bonus(rules: &CompiledRules, state: &GameState, actor: PlayerId, channel: Channel) -> i32 {
-    modifiers::Evaluation::for_player(rules, state, actor).sum_i32(TargetKind::Player, channel)
+    modifiers::Evaluation::for_player(state, actor).sum_i32(TargetKind::Player, channel)
 }
 
 fn counter_yield(world: &mut WorldMut<'_>, owner: PlayerId, rank: u8) {
@@ -238,7 +238,7 @@ fn mission_duration(
     if matches!(mission, Mission::Counterspy | Mission::GuardDistrict(_)) {
         return state.game_speed().adjust(16) as u32;
     }
-    let mut ctx = modifiers::Evaluation::for_player(rules, state, actor);
+    let mut ctx = modifiers::Evaluation::for_player(state, actor);
     ctx.plot = agent
         .station
         .and_then(|station| state.cities().get(station.city))

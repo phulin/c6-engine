@@ -200,7 +200,7 @@ fn alliance_military_production_requires_a_major_war_and_promotions_require_leve
     scenario(&[PlayerKind::Major; 3], |w| {
         let (a, _) = pair(w, Alliance::Military, 320);
         let bonus = |w: &WorldMut<'_>, kind| {
-            let mut ctx = Evaluation::for_city(rules, w.state(), A, a);
+            let mut ctx = Evaluation::for_city(w.state(), A, a);
             ctx.target = Some(kind);
             ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent)
         };
@@ -256,7 +256,7 @@ fn alliance_cultural_points_require_an_outgoing_route_and_poundmaker_shares_sigh
         w.set_leader(B, Some(Leader::Poundmaker));
         route(w, a, b);
         let bonus = |actor, city| {
-            Evaluation::for_city(stock_rules(), w.state(), actor, city)
+            Evaluation::for_city(w.state(), actor, city)
                 .sum_i32(TargetKind::Player, Channel::GreatPersonPointsFlat)
         };
         assert_eq!(bonus(A, a), 1);
@@ -280,7 +280,7 @@ fn alliance_science_requires_same_or_already_known_research() {
     scenario(&[PlayerKind::Major; 2], |w| {
         pair(w, Alliance::Research, 960);
         let extra = |w: &WorldMut<'_>, id| {
-            Evaluation::for_player(rules, w.state(), id)
+            Evaluation::for_player(w.state(), id)
                 .sum_yields(TargetKind::Player, Channel::LocalYieldPercent)
                 .science
         };

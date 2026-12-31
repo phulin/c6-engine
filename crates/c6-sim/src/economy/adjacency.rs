@@ -48,7 +48,7 @@ pub(super) fn at_event(
     let unique = def.unique;
     let mut y = Yields::ZERO;
     if let Some(city) = b.city_owner(plot) {
-        let mut ctx = Evaluation::for_city(rules, state, owner, city);
+        let mut ctx = Evaluation::for_city(state, owner, city);
         ctx.plot = Some(plot);
         // GetPlayerYieldFrom indexes dynamic city bonuses by the queried
         // district, including an empty plot before construction begins.
@@ -166,7 +166,7 @@ pub(super) fn at_event(
                     + pools
                     + 2 * i32::from(landmark.is_some());
                 features += i32::from(b.feature(n) == Feature::Woods);
-                let mut ctx = Evaluation::for_player(rules, state, owner);
+                let mut ctx = Evaluation::for_player(state, owner);
                 ctx.plot = Some(n);
                 bonus += ctx.sum_i32(TargetKind::Plot, Channel::HolySiteAdjacency);
             }

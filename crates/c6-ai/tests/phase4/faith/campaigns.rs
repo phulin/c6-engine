@@ -38,8 +38,8 @@ fn check_counts(s: &GameState) {
             .iter()
             .map(|(_, c)| i32::from(c.followers(faith)))
             .sum::<i32>();
-        let income = Evaluation::for_player(stock_rules(), s, actor)
-            .sum_yields(TargetKind::Player, Channel::YieldFlat);
+        let income =
+            Evaluation::for_player(s, actor).sum_yields(TargetKind::Player, Channel::YieldFlat);
         assert_eq!(
             if actor == A {
                 income.culture

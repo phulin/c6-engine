@@ -51,10 +51,10 @@ fn district(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, x: 
     );
 }
 fn flat(w: &WorldMut<'_>, city: CityId, channel: Channel) -> Yields {
-    Evaluation::for_city(stock_rules(), w.state(), A, city).sum_yields(TargetKind::City, channel)
+    Evaluation::for_city(w.state(), A, city).sum_yields(TargetKind::City, channel)
 }
 fn amount(w: &WorldMut<'_>, city: CityId, channel: Channel) -> i32 {
-    Evaluation::for_city(stock_rules(), w.state(), A, city).sum_i32(TargetKind::City, channel)
+    Evaluation::for_city(w.state(), A, city).sum_i32(TargetKind::City, channel)
 }
 #[test]
 fn all_legacy_cards_unlock_only_outside_their_own_government() {
@@ -277,7 +277,7 @@ fn ability_classes_and_attack_roles_are_independent_of_the_legacy_source() {
             assert_eq!(strength(w, warrior, false), defending);
             assert_eq!(strength(w, monk, true), base[1]);
             assert_eq!(
-                Evaluation::for_player(r, w.state(), A)
+                Evaluation::for_player(w.state(), A)
                     .sum_i32(TargetKind::Player, Channel::WearinessPercent),
                 20
             );
@@ -351,7 +351,7 @@ fn future_governments_distinguish_two_district_bonuses_and_pillaged_specialties(
         assert_eq!(amount(w, city, Channel::ProjectProductionPercent), 30);
         assert_eq!(amount(w, city, Channel::CityPower), 3);
         assert_eq!(
-            Evaluation::for_player(r, w.state(), A)
+            Evaluation::for_player(w.state(), A)
                 .sum_i32(TargetKind::Player, Channel::TourismPercent),
             -10
         );

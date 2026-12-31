@@ -1,14 +1,13 @@
 use super::*;
 #[derive(Clone, Copy)]
-pub struct Evaluation<'a, 'r> {
-    pub(crate) rules: &'r CompiledRules,
+pub struct Evaluation<'a> {
     pub(crate) state: &'a GameState,
     pub player: Option<&'a crate::state::Player>,
     pub city: Option<&'a crate::state::City>,
     pub unit: Option<&'a crate::state::Unit>,
     pub plot: Option<PlotId>,
     pub foreign_player: Option<&'a crate::state::Player>,
-    pub combat: Option<CombatEvalFacts<'r>>,
+    pub combat: Option<CombatEvalFacts<'a>>,
     pub great_person: Option<c6_rules::GreatPersonClass>,
     pub work: Option<c6_rules::WorkKind>,
     pub adjacency: i32,
@@ -21,10 +20,9 @@ pub struct Evaluation<'a, 'r> {
     pub(crate) movement: Option<MovementSite>,
     pub(crate) ground: Option<(bool, bool)>,
 }
-impl<'a, 'r> Evaluation<'a, 'r> {
-    pub fn for_player(rules: &'r CompiledRules, state: &'a GameState, id: PlayerId) -> Self {
+impl<'a> Evaluation<'a> {
+    pub fn for_player(state: &'a GameState, id: PlayerId) -> Self {
         Self {
-            rules,
             state,
             player: state.players().get(id),
             city: None,
@@ -44,31 +42,20 @@ impl<'a, 'r> Evaluation<'a, 'r> {
             ground: None,
         }
     }
-    pub fn for_city(
-        rules: &'r CompiledRules,
-        state: &'a GameState,
-        id: PlayerId,
-        city: CityId,
-    ) -> Self {
+    pub fn for_city(state: &'a GameState, id: PlayerId, city: CityId) -> Self {
         Self {
             city: state.cities().get(city),
-            ..Self::for_player(rules, state, id)
+            ..Self::for_player(state, id)
         }
     }
-    pub fn for_unit(
-        rules: &'r CompiledRules,
-        state: &'a GameState,
-        unit: &'a crate::state::Unit,
-        plot: PlotId,
-    ) -> Self {
+    pub fn for_unit(state: &'a GameState, unit: &'a crate::state::Unit, plot: PlotId) -> Self {
         Self {
             unit: Some(unit),
             plot: Some(plot),
-            ..Self::for_player(rules, state, unit.owner)
+            ..Self::for_player(state, unit.owner)
         }
     }
     pub(crate) fn for_trade(
-        rules: &'r CompiledRules,
         state: &'a GameState,
         origin: &'a crate::state::City,
         partner: PlayerId,
@@ -77,7 +64,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
             city: Some(origin),
             foreign_player: state.players().get(partner),
             friendly: Some(origin.owner == partner),
-            ..Self::for_player(rules, state, origin.owner)
+            ..Self::for_player(state, origin.owner)
         }
     }
     pub fn owner(&self) -> PlayerId {
@@ -216,8 +203,8 @@ impl<'a, 'r> Evaluation<'a, 'r> {
         self,
         target: TargetKind,
         channel: Channel,
-    ) -> impl Iterator<Item = &'r CompiledModifier> + use<'a, 'r> {
-        let modifiers = &self.rules.modifiers;
+    ) -> impl Iterator<Item = &'static CompiledModifier> + use<'a> {
+        let modifiers = &self.state.rules().modifiers;
         let grants: &'a [&'static CompiledModifier] = self.grants();
         modifiers
             .slice(target, channel)
@@ -226,7 +213,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
             .chain(
                 grants
                     .iter()
-                    .map(|&m| -> &'r CompiledModifier { m })
+                    .copied()
                     .filter(move |m| m.def.target == target && m.def.channel == channel),
             )
     }
@@ -235,7 +222,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
         self,
         target: TargetKind,
         channel: Channel,
-    ) -> impl Iterator<Item = &'r CompiledModifier> + use<'a, 'r> {
+    ) -> impl Iterator<Item = &'static CompiledModifier> + use<'a> {
         self.catalog(target, channel)
             .filter(move |m| self.active(m))
     }
@@ -270,7 +257,6 @@ mod tests {
         use c6_core::{PromotionKind::*, UnitId};
         use c6_rules::RuleFlag;
         let mut s = crate::Simulator::new_stock(Default::default()).snapshot();
-        let r = s.rules();
         let owner = PlayerId::new(0);
         let id = s.players().get(owner).unwrap().units[1];
         let mut runtime = crate::SimRuntime::setup();
@@ -278,7 +264,7 @@ mod tests {
         let peer = w.spawn_unit(*w.unit(id));
         let read = |s: &GameState, id: UnitId| {
             let u = s.units().get(id).unwrap();
-            let ctx = Evaluation::for_unit(r, s, u, u.plot);
+            let ctx = Evaluation::for_unit(s, u, u.plot);
             let combat = |attacking| {
                 let mut fight = ctx;
                 fight.combat = Some(CombatEvalFacts {
@@ -338,7 +324,7 @@ mod tests {
         w.replace_unit_kind(id, UnitKind::Warrior);
         let read = |s: &GameState| {
             let u = s.units().get(id).unwrap();
-            let ctx = Evaluation::for_unit(s.rules(), s, u, u.plot);
+            let ctx = Evaluation::for_unit(s, u, u.plot);
             let stat = |c| ctx.sum_i32(TargetKind::Unit, c);
             (
                 [
@@ -442,9 +428,9 @@ mod tests {
             w.claim_pantheon(owner, nth(&all.beliefs, step).id);
             let s = w.state();
             for ctx in [
-                Evaluation::for_player(rules, s, owner),
-                Evaluation::for_city(rules, s, owner, city),
-                Evaluation::for_unit(rules, s, s.units().get(uid).unwrap(), plot),
+                Evaluation::for_player(s, owner),
+                Evaluation::for_city(s, owner, city),
+                Evaluation::for_unit(s, s.units().get(uid).unwrap(), plot),
             ] {
                 if ctx.city.is_some() {
                     let mut order = ctx;

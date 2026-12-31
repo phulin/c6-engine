@@ -54,7 +54,7 @@ pub(super) fn journey(
         })
         .unwrap_or(0);
     let reduction = reduction.saturating_add(
-        modifiers::Evaluation::for_player(rules, state, actor)
+        modifiers::Evaluation::for_player(state, actor)
             .sum_i32(TargetKind::Player, Channel::SpyEstablishReduction)
             .clamp(0, 100) as u8,
     );

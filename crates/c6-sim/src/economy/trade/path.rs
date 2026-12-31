@@ -21,7 +21,7 @@ pub(super) fn endpoints_revealed(player: &Player, start: PlotId, goal: PlotId) -
 pub(super) fn water_allowed(rules: &CompiledRules, state: &GameState, player: &Player) -> bool {
     rules.embark_tech.is_some_and(|t| player.has_tech(t))
         || rules.trader_embark_tech.is_some_and(|t| player.has_tech(t))
-        || crate::modifiers::Evaluation::for_player(rules, state, player.id)
+        || crate::modifiers::Evaluation::for_player(state, player.id)
             .has_flag(c6_rules::RuleFlag::TraderEmbark)
 }
 
@@ -437,7 +437,7 @@ impl<'a> Search<'a> {
             .players()
             .get(actor)
             .expect("owner of validated trader");
-        let ctx = crate::modifiers::Evaluation::for_player(rules, state, actor);
+        let ctx = crate::modifiers::Evaluation::for_player(state, actor);
         let restrict_land = ctx.has_flag(c6_rules::RuleFlag::NoForeignLandTrade);
         let sea_range = SEA_TRADE_RANGE.saturating_add_signed(ctx.sum_i32(
             c6_rules::TargetKind::Player,

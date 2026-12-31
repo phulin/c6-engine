@@ -223,7 +223,7 @@ impl PlayerView<'_> {
             .visible_site(p)
             .then(|| self.visible_owning_city(p))??;
         Some(
-            Evaluation::for_city(self.rules(), self.sim.state(), self.actor, city)
+            Evaluation::for_city(self.sim.state(), self.actor, city)
                 .sum_i32(
                     c6_rules::TargetKind::City,
                     c6_rules::Channel::ImprovementTourismPercent,
@@ -268,11 +268,8 @@ impl PlayerView<'_> {
     }
 
     pub fn builder_charge_cost(&self) -> i32 {
-        let extra = economy::trained_builder_bonus(&Evaluation::for_player(
-            self.rules(),
-            self.sim.state(),
-            self.actor,
-        ));
+        let extra =
+            economy::trained_builder_bonus(&Evaluation::for_player(self.sim.state(), self.actor));
         economy::production_cost_hundredths(
             self.rules(),
             self.sim.state(),

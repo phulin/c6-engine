@@ -178,9 +178,8 @@ fn foreign(s: &GameState, owner: PlayerId, plot: PlotId, district: bool) -> bool
 pub(crate) fn wonder(w: &mut WorldMut<'_>, owner: PlayerId, era: Era) {
     use crate::modifiers::Evaluation;
     use c6_rules::{Channel, TargetKind};
-    let rules = w.rules();
     let count = |s: &GameState, channel| {
-        Evaluation::for_player(rules, s, owner)
+        Evaluation::for_player(s, owner)
             .sum_i32(TargetKind::Player, channel)
             .max(0) as u8
     };

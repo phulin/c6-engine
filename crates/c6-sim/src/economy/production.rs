@@ -64,7 +64,7 @@ fn building_factor(
     city: &City,
     kind: c6_core::BuildingKind,
 ) -> i64 {
-    let mut ctx = Evaluation::for_city(rules, state, city.owner, city.id);
+    let mut ctx = Evaluation::for_city(state, city.owner, city.id);
     ctx.production = Some(ProductionItem::Building(kind));
     ONE + i64::from(ctx.production_bonus_q8(Channel::BuildingProductionPercent))
         + ONE * super::congress::plant_percent(state, kind) / 100
@@ -93,7 +93,7 @@ fn production_scale(
     item: ProductionItem,
     calculation: Calculation,
 ) -> i64 {
-    let mut ctx = Evaluation::for_city(rules, state, city.owner, city.id);
+    let mut ctx = Evaluation::for_city(state, city.owner, city.id);
     ctx.production = Some(item);
     ctx.target = item.unit();
     let factor = |channel| ONE + i64::from(ctx.production_bonus_q8(channel));

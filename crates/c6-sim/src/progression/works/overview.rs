@@ -33,7 +33,7 @@ pub fn museum_progress(
             .filter(|w| w.slot.venue == venue && w.slot.index < slots)
     };
     let occupied = visible().count() as u8;
-    let automatic = crate::modifiers::Evaluation::for_player(r, s, city.owner)
+    let automatic = crate::modifiers::Evaluation::for_player(s, city.owner)
         .has_flag(c6_rules::RuleFlag::AutomaticTheme);
     let themed = themed(r, city, venue) || (automatic && auto_eligible(r, city, venue));
     let matching = if automatic || themed || occupied < 2 {

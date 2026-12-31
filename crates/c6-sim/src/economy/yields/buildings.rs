@@ -206,7 +206,7 @@ fn project_building(
 ) -> Option<Yields> {
     let c = s.cities().get(id)?;
     let b = r.buildings.get(kind.index())?;
-    let mut ctx = Evaluation::for_city(r, s, c.owner, id);
+    let mut ctx = Evaluation::for_city(s, c.owner, id);
     let flat = |channel, ctx: &Evaluation| ctx.sum_i32(City, channel);
     let local = ctx.sum_yields(City, LocalYieldPercent);
     let pct = flat(YieldPercent, &ctx) + happiness;

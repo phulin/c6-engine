@@ -26,7 +26,7 @@ pub(crate) fn first_district(
     let s = w.state();
     let def = r.district(kind);
     if def.role == DistrictRole::Center
-        || !Evaluation::for_player(r, s, owner).has_flag(RuleFlag::FirstDistrictReward)
+        || !Evaluation::for_player(s, owner).has_flag(RuleFlag::FirstDistrictReward)
     {
         return;
     }
@@ -242,7 +242,7 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
     };
     for m in rules.modifiers.triggered(leader, hook) {
         let s = w.state();
-        let mut ctx = Evaluation::for_player(rules, s, owner);
+        let mut ctx = Evaluation::for_player(s, owner);
         use Event::*;
         match event {
             NewContinent(id, _) | Conquered(id) | Acquired(id) | Found(id, _) => {

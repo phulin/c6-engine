@@ -186,7 +186,7 @@ fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
         4
     );
     let loyalty = |s: &GameState| {
-        crate::modifiers::Evaluation::for_city(r, s, ROME, second).sum_i32(
+        crate::modifiers::Evaluation::for_city(s, ROME, second).sum_i32(
             c6_rules::TargetKind::City,
             c6_rules::Channel::LoyaltyPerTurn,
         )

@@ -1,5 +1,5 @@
 use super::*;
-impl Evaluation<'_, '_> {
+impl Evaluation<'_> {
     pub fn matches(&self, pred: &Predicate) -> bool {
         self.evaluate(pred).unwrap_or(false)
     }
@@ -7,12 +7,12 @@ impl Evaluation<'_, '_> {
     fn evaluate(&self, pred: &Predicate) -> Option<bool> {
         let Self {
             state,
-            rules,
             player,
             city,
             unit,
             ..
         } = *self;
+        let rules = state.rules();
 
         use crate::state::ProductionItem as Item;
         use Predicate::*;
@@ -661,7 +661,7 @@ impl Evaluation<'_, '_> {
         })
     }
 }
-impl Evaluation<'_, '_> {
+impl Evaluation<'_> {
     fn owner_at(&self, plot: PlotId) -> Option<PlayerId> {
         if let Some(observer) = self.observer {
             observer
@@ -685,12 +685,12 @@ fn completed_districts<'a>(
         .filter(|d| d.completed)
 }
 
-impl Evaluation<'_, '_> {
+impl Evaluation<'_> {
     // Religious combat checks the proposed position, including a projected defender.
     fn religious_target(&self) -> Option<&crate::state::City> {
         self.combat?;
         let plot = self.plot?;
-        let def = self.rules.unit(self.unit?.kind);
+        let def = self.state.rules().unit(self.unit?.kind);
         if def.formation == c6_rules::FormationClass::Support
             || (def.religious_strength != 0 && !def.flags.requires_inquisition)
         {
@@ -722,7 +722,7 @@ impl Evaluation<'_, '_> {
     }
 
     fn combat_district(&self, plot: PlotId, defensible: bool) -> bool {
-        let (rules, state) = (self.rules, self.state);
+        let (rules, state) = (self.state.rules(), self.state);
         // IsDefensible always accepts the city center. The separate
         // PlotHasAnyDistrict and PlotUnitCityHasAnyDistrict requirements
         // default MustBeFunctioning to true, even at a city center.

@@ -95,7 +95,7 @@ pub(crate) fn count(r: &CompiledRules, s: &GameState, p: &Player, bonus: bool) -
     let mut supply = [Supply::default(); 64];
     domestic(r, s, p, bonus, |k, n| supply[k.index()].domestic += n);
     if p.kind == PlayerKind::Major {
-        for m in crate::modifiers::Evaluation::for_player(r, s, p.id).matching(
+        for m in crate::modifiers::Evaluation::for_player(s, p.id).matching(
             c6_rules::TargetKind::Player,
             c6_rules::Channel::LuxuryImport,
         ) {

@@ -257,7 +257,7 @@ impl<'a> PlayerView<'a> {
     }
     pub fn unit_maintenance_discount(&self) -> i32 {
         use c6_sim::modifiers::Evaluation;
-        Evaluation::for_player(self.rules(), self.sim.state(), self.actor).sum_i32(
+        Evaluation::for_player(self.sim.state(), self.actor).sum_i32(
             c6_rules::TargetKind::Player,
             c6_rules::Channel::MaintenanceDiscount,
         )
@@ -669,7 +669,7 @@ impl<'a> PlayerView<'a> {
             None
         };
         let board = self.sim.state().board();
-        let mut ctx = Evaluation::for_city(self.rules(), self.sim.state(), self.actor, city);
+        let mut ctx = Evaluation::for_city(self.sim.state(), self.actor, city);
         Some(
             self.city_radius(city)
                 .filter(|&p| {

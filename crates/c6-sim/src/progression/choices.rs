@@ -26,7 +26,7 @@ pub(crate) fn unlimited(
     owner: PlayerId,
     kind: UnitKind,
 ) -> bool {
-    let mut ctx = Evaluation::for_player(r, s, owner);
+    let mut ctx = Evaluation::for_player(s, owner);
     ctx.target = Some(kind);
     ctx.has_flag(RuleFlag::UnlimitedPromotionChoices)
 }

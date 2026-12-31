@@ -1,5 +1,5 @@
 use super::*;
-pub(super) fn location(eval: Evaluation<'_, '_>, pred: &Predicate) -> bool {
+pub(super) fn location(eval: Evaluation<'_>, pred: &Predicate) -> bool {
     let state = eval.state;
     match pred {
         Predicate::CityCapitalDistance(min, max) => eval.city.is_some_and(|city| {
@@ -89,7 +89,7 @@ mod tests {
             let state = w.state();
             for i in 0..144 {
                 let plot = PlotId::new(i);
-                let mut ctx = Evaluation::for_player(rules, state, actor);
+                let mut ctx = Evaluation::for_player(state, actor);
                 ctx.plot = Some(plot);
                 let expected = ctx.sum_yields(TargetKind::Plot, Channel::YieldFlat);
                 if plot == grain || plot == border {

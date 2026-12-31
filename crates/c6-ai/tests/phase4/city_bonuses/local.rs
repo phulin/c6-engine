@@ -102,7 +102,7 @@ fn mitla_and_muscat_require_functioning_districts() {
         let output = |w: &WorldMut<'_>| {
             (
                 economy::city_net_amenities(r, w.state(), home),
-                Evaluation::for_city(r, w.state(), A, home)
+                Evaluation::for_city(w.state(), A, home)
                     .sum_i32(TargetKind::City, Channel::GrowthPercent),
             )
         };
@@ -200,7 +200,7 @@ fn antananarivo_caps_claimed_people_at_thirty_percent_empire_wide() {
         let home = found(w, A, 3);
         effect(w, C, CityState::Antananarivo);
         let pct = |w: &WorldMut<'_>| {
-            Evaluation::for_player(r, w.state(), A)
+            Evaluation::for_player(w.state(), A)
                 .sum_yields(TargetKind::Player, Channel::LocalYieldPercent)
                 .culture
         };

@@ -6,7 +6,7 @@ use c6_sim::{UnitOrder, modifiers::Evaluation};
 
 fn unit_bonus(w: &WorldMut<'_>, id: CityId, kind: UnitKind) -> i32 {
     let owner = w.state().cities().get(id).unwrap().owner;
-    let mut ctx = Evaluation::for_city(stock_rules(), w.state(), owner, id);
+    let mut ctx = Evaluation::for_city(w.state(), owner, id);
     ctx.target = Some(kind);
     ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent)
 }

@@ -11,7 +11,7 @@ pub(crate) fn eligible(r: &CompiledRules, u: &Unit) -> bool {
 }
 
 pub(crate) fn multiplier_q8(r: &CompiledRules, s: &GameState, u: &Unit, attacking: bool) -> i32 {
-    let ctx = modifiers::Evaluation::for_unit(r, s, u, u.plot);
+    let ctx = modifiers::Evaluation::for_unit(s, u, u.plot);
     let mut multiplier = 256 + ctx.experience_q8();
     if attacking && s.has_city_state_bonus(u.owner, CityState::Kabul) {
         multiplier += 256;

@@ -64,7 +64,7 @@ pub(crate) fn initial_movement(
 ) -> MovementPoints {
     use c6_rules::{ModifierOp, Predicate};
     let leader = s.players().get(owner).and_then(|p| p.leader);
-    let ctx = Evaluation::for_player(r, s, owner);
+    let ctx = Evaluation::for_player(s, owner);
     let bonus = r
         .modifiers
         .traits(leader, TargetKind::Unit, Channel::MovementAllowance)
@@ -149,7 +149,7 @@ fn shares_mobility(r: &CompiledRules, s: &GameState, u: &crate::state::Unit) -> 
 fn embarked_base(r: &CompiledRules, s: &GameState, u: &crate::state::Unit) -> u32 {
     let owner = u.owner;
     let bonus =
-        Evaluation::for_player(r, s, owner).sum_i32(TargetKind::Player, Channel::EmbarkedMovement);
+        Evaluation::for_player(s, owner).sum_i32(TargetKind::Player, Channel::EmbarkedMovement);
     let bonus = bonus + modifiers::unit_bonus(r, s, u, Channel::EmbarkedMovement);
     2 + bonus.max(0) as u32
 }

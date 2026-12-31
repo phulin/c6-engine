@@ -70,7 +70,7 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
                 .outcome(crate::state::congress::Target::Trade(actor))
                 == Some(true),
         )
-        + crate::modifiers::Evaluation::for_player(rules, state, actor)
+        + crate::modifiers::Evaluation::for_player(state, actor)
             .sum_i32(
                 c6_rules::TargetKind::Player,
                 c6_rules::Channel::TradeCapacity,
@@ -80,7 +80,7 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
         let Some(c) = state.cities().get(cid) else {
             continue;
         };
-        cap += crate::modifiers::Evaluation::for_city(rules, state, actor, cid)
+        cap += crate::modifiers::Evaluation::for_city(state, actor, cid)
             .sum_i32(c6_rules::TargetKind::City, c6_rules::Channel::TradeCapacity)
             .max(0) as usize;
         // XP2 CityHasBuilding only reads BuildingType. Its test requires

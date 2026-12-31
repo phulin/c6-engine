@@ -320,7 +320,7 @@ fn eleanor_gets_dockyard_training_and_foreign_base_yields_without_victoria_grant
         assert_eq!(p.trade_capacity, 0);
         assert!(p.units.is_empty());
         let yields = |s: &GameState| {
-            let mut ctx = Evaluation::for_city(r, s, A, city);
+            let mut ctx = Evaluation::for_city(s, A, city);
             ctx.plot = Some(site);
             let loyalty = ctx.sum_i32(TargetKind::City, Channel::LoyaltyPerTurn);
             let gold = ctx

@@ -219,7 +219,7 @@ impl GameState {
             return;
         }
         let u = self.units().get(id).unwrap();
-        let ctx = crate::modifiers::Evaluation::for_unit(self.rules(), self, u, u.plot);
+        let ctx = crate::modifiers::Evaluation::for_unit(self, u, u.plot);
         // Include any independent AA grants, such as the GDR upgrade.
         let strengths =
             [FormationStrength, BombardFormationStrength, AntiAirStrength].map(|channel| {

@@ -115,12 +115,12 @@ pub(super) fn price(
     let (mut base, district_gold, minor_offer, partner) = match dest {
         Destination::Live(city) => {
             let (base, gold, minor) = destination_terms(rules, state, orig, city);
-            let mut eval = Evaluation::for_city(rules, state, orig.owner, orig.id);
+            let mut eval = Evaluation::for_city(state, orig.owner, orig.id);
             eval.plot = Some(city.plot);
             (base + sent(eval, None, |_| true), gold, minor, city.owner)
         }
         Destination::Remembered(m) => {
-            let eval = Evaluation::for_trade(rules, state, orig, m.owner);
+            let eval = Evaluation::for_trade(state, orig, m.owner);
             (
                 m.fixed + sent(eval, Some(m), |private| !private),
                 m.district_gold,
@@ -219,7 +219,7 @@ fn by_partner(
     partner: PlayerId,
     channel: Channel,
 ) -> Yields {
-    let ctx = Evaluation::for_trade(rules, state, orig, partner);
+    let ctx = Evaluation::for_trade(state, orig, partner);
     ctx.sum_yields(c6_rules::TargetKind::City, channel)
 }
 
@@ -306,7 +306,7 @@ impl Rates {
         city: &City,
         international: bool,
     ) -> Self {
-        let eval = Evaluation::for_player(rules, state, city.owner);
+        let eval = Evaluation::for_player(state, city.owner);
         let pct = eval.sum_i32(c6_rules::TargetKind::Player, Channel::TradeYieldPercent);
         let foreign_pct = if international {
             eval.sum_i32(
@@ -389,7 +389,7 @@ pub(super) fn route_modifiers(
     partner: &crate::state::City,
     channel: c6_rules::Channel,
 ) -> Yields {
-    let mut ctx = crate::modifiers::Evaluation::for_city(rules, state, city.owner, city.id);
+    let mut ctx = crate::modifiers::Evaluation::for_city(state, city.owner, city.id);
     ctx.plot = Some(partner.plot);
     ctx.sum_yields(c6_rules::TargetKind::City, channel)
 }

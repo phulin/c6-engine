@@ -5,7 +5,7 @@ use c6_sim::modifiers::Evaluation;
 use c6_sim::state::ProductionItem::{self, Unit as Train};
 
 fn bonus(w: &WorldMut<'_>, city: CityId, item: ProductionItem) -> i32 {
-    let mut ctx = Evaluation::for_city(stock_rules(), w.state(), A, city);
+    let mut ctx = Evaluation::for_city(w.state(), A, city);
     ctx.target = item.unit();
     ctx.production = Some(item);
     ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent)

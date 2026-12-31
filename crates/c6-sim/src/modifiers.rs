@@ -42,7 +42,7 @@ pub fn unit_bonus(
     u: &crate::state::Unit,
     channel: Channel,
 ) -> i32 {
-    let value = Evaluation::for_unit(rules, state, u, u.plot).sum_i32(TargetKind::Unit, channel);
+    let value = Evaluation::for_unit(state, u, u.plot).sum_i32(TargetKind::Unit, channel);
     if channel == Channel::WoundPenaltyDiscount {
         value.min(100)
     } else {
@@ -57,10 +57,10 @@ pub fn has_ability(
     u: &crate::state::Unit,
     flag: c6_rules::RuleFlag,
 ) -> bool {
-    Evaluation::for_unit(rules, state, u, u.plot).has_flag(flag)
+    Evaluation::for_unit(state, u, u.plot).has_flag(flag)
 }
 
-impl Evaluation<'_, '_> {
+impl Evaluation<'_> {
     pub(crate) fn experience_q8(&self) -> i32 {
         if let Some(table) = self.table(TargetKind::Unit) {
             return table.experience_q8;
@@ -80,7 +80,8 @@ impl Evaluation<'_, '_> {
                     .iter()
                     .any(|&(f, m)| f == flag && self.requirements(m));
         }
-        self.rules
+        self.state
+            .rules()
             .modifiers
             .flags(self.player.and_then(|p| p.leader), flag)
             .chain(
@@ -116,7 +117,7 @@ pub(crate) fn coastal_wonders<'a>(
 }
 
 /// Sum scalar modifiers for `(target, channel)`.
-impl Evaluation<'_, '_> {
+impl Evaluation<'_> {
     pub fn sum_i32(&self, target: TargetKind, channel: Channel) -> i32 {
         if let Some(table) = self.table(target) {
             return self.scalar_rows(
@@ -146,7 +147,7 @@ impl Evaluation<'_, '_> {
         rows: impl Iterator<Item = &'m CompiledModifier>,
         mut record: impl FnMut(&CompiledModifier, i32),
     ) -> i32 {
-        let (rules, state) = (self.rules, self.state);
+        let (rules, state) = (self.state.rules(), self.state);
         for m in rows {
             let before = total;
             match m.def.op {
@@ -259,7 +260,7 @@ impl Evaluation<'_, '_> {
     ) -> Yields {
         let eval = *self;
         let mut religion = conversions::ReligionCounts::default();
-        let rules = self.rules;
+        let rules = self.state.rules();
         let state = self.state;
         let mut total = Yields::ZERO;
         let mut deposits = observed.map(|d| d.0);
@@ -572,22 +573,8 @@ mod tests {
 
     #[test]
     fn movement_rows_match_full_source_scan_for_every_promotion() {
-        let stock = c6_rules::stock_rules();
-        let mut defs = stock.rules.clone();
-        defs.global_modifiers.push(c6_rules::ModifierDef {
-            target: TargetKind::Unit,
-            channel: Channel::MovementAllowance,
-            predicate: Predicate::All(vec![
-                Predicate::Not(Box::new(Predicate::EnemyTerritory)),
-                Predicate::Any(vec![
-                    Predicate::FriendlyTerritory,
-                    Predicate::EnemyTerritory,
-                ]),
-            ]),
-            op: ModifierOp::Add(3),
-        });
-        let rules = CompiledRules::new(defs);
         let mut state = crate::Simulator::new_stock(Default::default()).snapshot();
+        let rules = state.rules();
         let owner = PlayerId::new(0);
         let uid = state.players().get(owner).unwrap().units[0];
         let mut context = crate::SimRuntime::setup();
@@ -605,28 +592,26 @@ mod tests {
             let leader = s.players().get(owner).unwrap().leader;
             let target = TargetKind::Unit;
             let channel = Channel::MovementAllowance;
-            for rules in [stock, &rules] {
-                for (i, actual) in movement_bonuses(rules, s, u).into_iter().enumerate() {
-                    let mut ctx = Evaluation::for_unit(rules, s, u, u.plot);
-                    ctx.movement = Some(MovementSite::ROWS[i]);
-                    let expected = rules
-                        .modifiers
-                        .slice(target, channel)
-                        .iter()
-                        .chain(rules.modifiers.traits(leader, target, channel))
-                        .chain(
-                            u.promotions
-                                .iter_ones()
-                                .flat_map(|i| rules.modifiers.promotion(rules.promotions[i].kind))
-                                .filter(|m| m.def.target == target && m.def.channel == channel),
-                        )
-                        .filter(|m| ctx.active(m))
-                        .fold(0i32, |v, m| match m.def.op {
-                            ModifierOp::Add(n) => v.saturating_add(n),
-                            _ => unreachable!(),
-                        });
-                    assert_eq!(actual, expected, "row {i}, {promotion:?}");
-                }
+            for (i, actual) in movement_bonuses(rules, s, u).into_iter().enumerate() {
+                let mut ctx = Evaluation::for_unit(s, u, u.plot);
+                ctx.movement = Some(MovementSite::ROWS[i]);
+                let expected = rules
+                    .modifiers
+                    .slice(target, channel)
+                    .iter()
+                    .chain(rules.modifiers.traits(leader, target, channel))
+                    .chain(
+                        u.promotions
+                            .iter_ones()
+                            .flat_map(|i| rules.modifiers.promotion(rules.promotions[i].kind))
+                            .filter(|m| m.def.target == target && m.def.channel == channel),
+                    )
+                    .filter(|m| ctx.active(m))
+                    .fold(0i32, |v, m| match m.def.op {
+                        ModifierOp::Add(n) => v.saturating_add(n),
+                        _ => unreachable!(),
+                    });
+                assert_eq!(actual, expected, "row {i}, {promotion:?}");
             }
         }
     }

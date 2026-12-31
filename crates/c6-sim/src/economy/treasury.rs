@@ -188,8 +188,7 @@ fn base_income(
 ) -> (economy::IncomeQ8, c6_core::Yields) {
     let player = state.players().get(actor).unwrap();
     let mut total = economy::IncomeQ8::flat(
-        Evaluation::for_player(rules, state, actor)
-            .sum_yields(TargetKind::Player, Channel::YieldFlat),
+        Evaluation::for_player(state, actor).sum_yields(TargetKind::Player, Channel::YieldFlat),
     );
     // TurnManager activates cities in this same order after settling income.
     for cid in player.cities_in_slot_order() {
@@ -215,7 +214,7 @@ fn base_income(
             .count();
         total.faith += 5 * 256 * peaceful as i64;
     }
-    let pct = Evaluation::for_player(rules, state, actor)
+    let pct = Evaluation::for_player(state, actor)
         .sum_yields(TargetKind::Player, Channel::LocalYieldPercent);
     (total, pct)
 }
@@ -342,7 +341,7 @@ pub(crate) fn budget(
             }
         }
     });
-    let unit_disc = Evaluation::for_player(rules, state, actor)
+    let unit_disc = Evaluation::for_player(state, actor)
         .sum_i32(TargetKind::Player, Channel::MaintenanceDiscount);
     let unit_maint: i32 = player
         .units
@@ -368,7 +367,7 @@ pub(crate) fn budget(
                 unit_disc,
             );
 
-    let weapon_discount = Evaluation::for_player(rules, state, actor)
+    let weapon_discount = Evaluation::for_player(state, actor)
         .sum_i32(TargetKind::Player, Channel::WeaponMaintenanceDiscount);
     let weapons = crate::combat::weapons::maintenance(player) * (100 - weapon_discount);
 

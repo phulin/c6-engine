@@ -163,9 +163,7 @@ fn leader_and_civilization_bonuses_compose_and_are_owner_scoped() {
     use c6_rules::{Channel, TargetKind};
     use c6_sim::modifiers::Evaluation;
     let (sim, _) = open(Leader::QinShiHuang);
-    let bonus = |id, ch| {
-        Evaluation::for_player(sim.rules(), sim.state(), id).sum_i32(TargetKind::Player, ch)
-    };
+    let bonus = |id, ch| Evaluation::for_player(sim.state(), id).sum_i32(TargetKind::Player, ch);
     for ch in [Channel::EurekaPercent, Channel::InspirationPercent] {
         assert_eq!(bonus(A, ch) - bonus(B, ch), 10);
     }

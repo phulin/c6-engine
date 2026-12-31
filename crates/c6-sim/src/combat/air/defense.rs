@@ -318,7 +318,7 @@ pub(in crate::combat) fn support_bonus(
             .is_some_and(|c| c.owner == defender.owner)
     {
         bonus = 256
-            * Evaluation::for_city(rules, state, defender.owner, city)
+            * Evaluation::for_city(state, defender.owner, city)
                 .sum_i32(TargetKind::City, Channel::AntiAirStrength);
     }
     let value = |u: &Unit| {

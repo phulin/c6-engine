@@ -304,7 +304,7 @@ fn city_patron_goddess_counts_completed_specialty_districts_even_if_pillaged() {
         found(w, B, 17);
         w.set_pantheon(A, Some(belief("city_patron_goddess")));
         let bonus = |w: &WorldMut<'_>| {
-            Evaluation::for_city(r, w.state(), A, city)
+            Evaluation::for_city(w.state(), A, city)
                 .sum_i32(TargetKind::City, Channel::DistrictProductionPercent)
         };
         assert_eq!(bonus(w), 25);

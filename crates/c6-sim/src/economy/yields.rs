@@ -287,7 +287,7 @@ fn tile<const NATURAL: bool>(
     // CityPlots creates the plot yield effect on acquisition. A prospective
     // owner cannot apply their plot modifiers to a border candidate.
     if !NATURAL && let Some(player) = b.owner(plot) {
-        let mut ctx = Evaluation::for_player(rules, state, player);
+        let mut ctx = Evaluation::for_player(state, player);
         ctx.plot = Some(plot);
         y += ctx.sum_yields(TargetKind::Plot, Channel::YieldFlat);
     }
@@ -428,7 +428,7 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
         }
     }
     // Declarative modifiers (governments, policies, wonders).
-    let ctx = Evaluation::for_city(rules, state, city.owner, city_id);
+    let ctx = Evaluation::for_city(state, city.owner, city_id);
     hundredths += ctx.sum_i32(TargetKind::City, Channel::Housing) * 100;
 
     hundredths.max(0) / 100
@@ -687,7 +687,7 @@ pub(crate) fn build_parts(
         if let Some(d) = state.districts().get(did)
             && d.completed
         {
-            let mut ctx = Evaluation::for_city(rules, state, city.owner, city_id);
+            let mut ctx = Evaluation::for_city(state, city.owner, city_id);
             ctx.plot = Some(d.plot);
             let (raw, adj) = if d.pillaged {
                 (Yields::ZERO, Yields::ZERO)
@@ -736,7 +736,7 @@ pub(crate) fn build_parts(
     }
 
     // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
-    let ctx = Evaluation::for_city(rules, state, city.owner, city_id);
+    let ctx = Evaluation::for_city(state, city.owner, city_id);
     y += ctx.sum_yields(TargetKind::City, Channel::YieldFlat);
     if specialties > 0 {
         y.faith += 100 * specialties * ctx.sum_i32(TargetKind::City, Channel::FaithPerDistrict);
@@ -757,7 +757,7 @@ pub(super) fn food_surplus(
     workers: &[PlotId],
 ) -> i64 {
     let part = parts(s, c);
-    let ctx = Evaluation::for_city(r, s, c.owner, c.id);
+    let ctx = Evaluation::for_city(s, c.owner, c.id);
     let (envoys, kilwa, _) =
         s.derived().envoys[c.owner.index()].yields(r, c, c.active_order().map(|o| o.item));
     let food = part.fixed.food
@@ -779,7 +779,7 @@ fn finish(
     item: Option<crate::state::ProductionItem>,
 ) -> OpeningYields {
     let city_id = city.id;
-    let ctx = Evaluation::for_city(rules, state, city.owner, city_id);
+    let ctx = Evaluation::for_city(state, city.owner, city_id);
     let routes = state.derived().trade.total(city.id);
     let mut y = parts.fixed + state.derived().regional[city_id.index()] + parts.worked;
     let ethiopia = state

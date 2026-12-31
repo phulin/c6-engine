@@ -343,7 +343,7 @@ pub(super) fn warmonger_percent(
     cause: WarCause,
 ) -> i32 {
     let base = cause.warmonger_percent();
-    let limit = crate::modifiers::Evaluation::for_player(r, s, player).sum_i32(
+    let limit = crate::modifiers::Evaluation::for_player(s, player).sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::MaxWarmongerPercent,
     );

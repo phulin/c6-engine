@@ -390,7 +390,7 @@ fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
     let (mut sim, city, unit) = setup("stephanie_kwolek", Some(DistrictRole::Spaceport), |_, _| {});
     activate(&mut sim, unit);
     assert_eq!(
-        modifiers::Evaluation::for_city(r, sim.state(), A, city)
+        modifiers::Evaluation::for_city(sim.state(), A, city)
             .sum_i32(c6_rules::TargetKind::City, Channel::SpaceProductionPercent),
         100
     );
@@ -644,8 +644,7 @@ fn tourism_and_journalism_retirements() {
             (Channel::TradeTourismPercent, 25)
         };
         let bonus = |s: &GameState| {
-            modifiers::Evaluation::for_player(r, s, A)
-                .sum_i32(c6_rules::TargetKind::Player, channel)
+            modifiers::Evaluation::for_player(s, A).sum_i32(c6_rules::TargetKind::Player, channel)
         };
         let before = bonus(sim.state());
         activate(&mut sim, unit);

@@ -11,7 +11,7 @@ pub(super) fn favor(w: &mut WorldMut<'_>, actor: c6_core::PlayerId, base: i32) {
     if base == 0 {
         return;
     }
-    let bonus = crate::modifiers::Evaluation::for_player(w.rules(), w.state(), actor).sum_i32(
+    let bonus = crate::modifiers::Evaluation::for_player(w.state(), actor).sum_i32(
         c6_rules::TargetKind::Player,
         c6_rules::Channel::EmergencyFavorPercent,
     );

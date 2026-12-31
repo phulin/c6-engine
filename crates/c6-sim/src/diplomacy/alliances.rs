@@ -20,7 +20,7 @@ pub fn points_per_turn(rules: &CompiledRules, s: &GameState, a: PlayerId, b: Pla
     let bonus = |channel| {
         [a, b]
             .into_iter()
-            .map(|id| Evaluation::for_player(rules, s, id).sum_i32(TargetKind::Player, channel))
+            .map(|id| Evaluation::for_player(s, id).sum_i32(TargetKind::Player, channel))
             .sum::<i32>()
     };
     let routes = i32::from(has_route(s, a, b)) + i32::from(has_route(s, b, a));

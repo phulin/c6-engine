@@ -56,7 +56,7 @@ fn bonus(sim: &Simulator, id: UnitId, ch: Channel) -> i32 {
 }
 
 fn production(sim: &Simulator, city: CityId, k: UnitKind) -> i32 {
-    let mut ctx = Evaluation::for_city(stock_rules(), sim.state(), A, city);
+    let mut ctx = Evaluation::for_city(sim.state(), A, city);
     ctx.target = Some(k);
     ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent)
 }
@@ -505,7 +505,7 @@ fn naval_and_land_legacies_apply_to_their_respective_units() {
     let (mut sim, _, gp) = recruit("joaquim_marques_lisboa", |_, _| {});
     activate(&mut sim, gp);
     for home in [false, true] {
-        let mut ctx = Evaluation::for_player(r, sim.state(), A);
+        let mut ctx = Evaluation::for_player(sim.state(), A);
         ctx.friendly = Some(home);
         assert_eq!(
             ctx.sum_i32(TargetKind::Player, Channel::WearinessPercent),

@@ -200,7 +200,7 @@ fn pressure_for_owner(
             if state.board().geometry().distance(city.plot, source.plot) > LOYALTY_RADIUS + 1 {
                 continue;
             }
-            let mut ctx = Evaluation::for_city(rules, state, id, site);
+            let mut ctx = Evaluation::for_city(state, id, site);
             ctx.plot = Some(city.plot);
             let raw = ONE * ctx.sum_i32(TargetKind::Plot, Channel::LoyaltyPerTurn);
             if id == owner {
@@ -248,7 +248,7 @@ fn pressure_for_owner(
         {
             continue;
         }
-        let mut ctx = Evaluation::for_player(rules, state, other);
+        let mut ctx = Evaluation::for_player(state, other);
         let rejected = city
             .identity
             .rejected
@@ -323,7 +323,7 @@ fn local(
     let Some(p) = state.players().get(owner) else {
         return 0;
     };
-    let mut ctx = Evaluation::for_city(rules, state, owner, city.id);
+    let mut ctx = Evaluation::for_city(state, owner, city.id);
     ctx.plot = Some(city.plot);
     let preslav = if state.has_city_state_bonus(owner, c6_rules::CityState::Preslav) {
         2 * economy::military_tiers(rules, city)
@@ -474,7 +474,7 @@ pub(crate) fn accumulate(c: &mut City, id: PlayerId, n: i64) {
 }
 
 fn loyalty_floor(rules: &CompiledRules, state: &GameState, city: &City) -> i32 {
-    Evaluation::for_city(rules, state, city.owner, city.id)
+    Evaluation::for_city(state, city.owner, city.id)
         .sum_i32(TargetKind::City, Channel::LoyaltyFloor)
         .clamp(0, 100)
 }
@@ -621,7 +621,7 @@ pub(crate) fn settle(
         if v > most {
             most = v;
             let pid = PlayerId::new(i as u32);
-            target = if Evaluation::for_player(rules, state, pid).has_flag(RuleFlag::SkipFreeCity) {
+            target = if Evaluation::for_player(state, pid).has_flag(RuleFlag::SkipFreeCity) {
                 Rebellion::Join(pid)
             } else {
                 Rebellion::Free

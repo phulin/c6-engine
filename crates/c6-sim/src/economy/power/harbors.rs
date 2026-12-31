@@ -16,7 +16,7 @@ pub(crate) fn building_power(w: &WorldMut<'_>, city: CityId) -> Option<i32> {
         return None;
     }
     Some(
-        Evaluation::for_city(w.rules(), w.state(), c.owner, city)
+        Evaluation::for_city(w.state(), c.owner, city)
             .sum_i32(TargetKind::City, Channel::CityPower),
     )
 }
@@ -78,7 +78,7 @@ impl Cardiff {
                 .unwrap()
                 .cities_in_slot_order()
                 .filter(|&id| {
-                    let ctx = Evaluation::for_city(r, w.state(), actor, id);
+                    let ctx = Evaluation::for_city(w.state(), actor, id);
                     r.modifiers
                         .slice(TargetKind::City, Channel::CityPower)
                         .iter()

@@ -257,7 +257,7 @@ pub(crate) fn founding(w: &mut WorldMut<'_>, city: CityId) {
     let target = match kind {
         PlayerKind::Major => {
             6 + i32::from(s.start_era().opening().extra_tiles)
-                + Evaluation::for_player(w.rules(), s, owner)
+                + Evaluation::for_player(s, owner)
                     .sum_i32(TargetKind::Player, Channel::FoundingTiles)
                     .max(0)
         }
@@ -326,7 +326,7 @@ pub(super) fn activate(w: &mut WorldMut<'_>, city: CityId, owner: PlayerId, cult
         .get(owner)
         .is_some_and(|p| p.kind == PlayerKind::Major)
     {
-        let pct = Evaluation::for_city(w.rules(), s, owner, city)
+        let pct = Evaluation::for_city(s, owner, city)
             .sum_i32(TargetKind::City, Channel::BorderGrowthPercent);
         let c = s.cities().get(city).unwrap();
         let gain = (culture * i64::from(100 + pct) / 100) * TICK;

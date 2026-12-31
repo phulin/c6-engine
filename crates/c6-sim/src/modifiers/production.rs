@@ -1,9 +1,9 @@
 use super::*;
 
-impl Evaluation<'_, '_> {
+impl Evaluation<'_> {
     /// XP2 rounds each production modifier down to Q8, including penalties.
     pub(crate) fn production_bonus_q8(&self, channel: Channel) -> i32 {
-        let (rules, state) = (self.rules, self.state);
+        let (rules, state) = (self.state.rules(), self.state);
         let rounding = if channel == Channel::UnitProductionPercent
             && let Some(kind) = self.target
             && let Some(player) = self.player

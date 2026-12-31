@@ -27,7 +27,7 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
         };
         let titles = |w: &WorldMut<'_>| w.state().players().get(A).unwrap().governor_titles;
         let loyalty = |w: &WorldMut<'_>| {
-            Evaluation::for_city(r, w.state(), A, city)
+            Evaluation::for_city(w.state(), A, city)
                 .sum_i32(TargetKind::City, Channel::LoyaltyPerTurn)
         };
         let base = loyalty(w);
@@ -82,7 +82,7 @@ fn audience_chamber_tracks_established_governors_in_other_cities() {
             (
                 economy::city_housing(r, w.state(), city),
                 economy::city_net_amenities(r, w.state(), city),
-                Evaluation::for_city(r, w.state(), A, city)
+                Evaluation::for_city(w.state(), A, city)
                     .sum_i32(TargetKind::City, Channel::LoyaltyPerTurn),
             )
         };
@@ -192,7 +192,7 @@ fn warlords_throne_uses_the_latest_occupation_inclusive_through_five_turns() {
         Some(8)
     );
     let bonus = |w: &WorldMut<'_>| {
-        Evaluation::for_city(r, w.state(), A, city)
+        Evaluation::for_city(w.state(), A, city)
             .sum_yields(TargetKind::City, Channel::LocalYieldPercent)
             .production
     };
@@ -231,7 +231,7 @@ fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
             },
         );
         assert_eq!(
-            Evaluation::for_player(r, sim.state(), A)
+            Evaluation::for_player(sim.state(), A)
                 .sum_i32(TargetKind::Player, Channel::DiplomaticFavor),
             if active { 3 } else { 0 }
         );

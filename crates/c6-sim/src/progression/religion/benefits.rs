@@ -29,7 +29,7 @@ pub(super) fn player_bonus(
     actor: PlayerId,
     ch: Channel,
 ) -> i32 {
-    Evaluation::for_player(rules, state, actor).sum_i32(TargetKind::Player, ch)
+    Evaluation::for_player(state, actor).sum_i32(TargetKind::Player, ch)
 }
 
 /// The empire vote precedes the new city's addition and may select
@@ -41,7 +41,7 @@ pub(crate) fn colonial_religion(
 ) -> Option<ReligionId> {
     let rel = crate::progression::culture::majority_religion(s, s.players().get(owner)?)?;
     let founder = s.religions().get(rel)?.founder;
-    Evaluation::for_player(rules, s, founder)
+    Evaluation::for_player(s, founder)
         .has_flag(c6_rules::RuleFlag::ConvertNewCities)
         .then_some(rel)
 }
@@ -311,7 +311,7 @@ pub fn building_cost(
     }
     crate::economy::can_produce(rules, state, city, ProductionItem::Building(building))?;
     let b = rules.building(building);
-    let mut ctx = Evaluation::for_city(rules, state, actor, city);
+    let mut ctx = Evaluation::for_city(state, actor, city);
     ctx.production = Some(ProductionItem::Building(building));
     let role = rules.district(b.district).role;
     let mut discount = ctx.sum_i32(TargetKind::City, Channel::FaithPurchaseDiscount);

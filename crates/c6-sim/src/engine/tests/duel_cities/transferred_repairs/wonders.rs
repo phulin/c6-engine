@@ -29,15 +29,14 @@ fn ring(s: &GameState, id: CityId) -> Vec<PlotId> {
 }
 
 fn scientist(s: &GameState, owner: PlayerId) -> bool {
-    let mut ctx = Evaluation::for_player(stock_rules(), s, owner);
+    let mut ctx = Evaluation::for_player(s, owner);
     ctx.great_person = Some(GreatPersonClass::Scientist);
     ctx.has_flag(RuleFlag::ForeignRecruitmentEureka)
 }
 
 fn rate(s: &GameState, city: CityId) -> Yields {
     let c = s.cities().get(city).unwrap();
-    Evaluation::for_city(stock_rules(), s, c.owner, city)
-        .sum_yields(TargetKind::City, Channel::LocalYieldPercent)
+    Evaluation::for_city(s, c.owner, city).sum_yields(TargetKind::City, Channel::LocalYieldPercent)
 }
 
 #[test]
@@ -225,7 +224,7 @@ fn ruhr_eiffel_and_forbidden_city_move_together_and_stop_on_blast() {
     let check = |s: &GameState, owner: PlayerId, on: bool| {
         let n = i32::from(on);
         assert_eq!(rate(s, id).production, 20 + 20 * n);
-        let mut ctx = Evaluation::for_player(r, s, owner);
+        let mut ctx = Evaluation::for_player(s, owner);
         ctx.plot = Some(plots[3]);
         assert_eq!(ctx.sum_i32(TargetKind::Plot, Channel::Appeal), 2 * n);
         assert_eq!(

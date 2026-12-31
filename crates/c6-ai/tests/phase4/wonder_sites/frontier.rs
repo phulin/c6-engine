@@ -115,7 +115,7 @@ fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
         [6, 4, 6, 4, 6, 6, 6].map(plot)
     );
     let bonus = |s: &GameState, owner, city, kind| {
-        let mut ctx = Evaluation::for_city(r, s, owner, city);
+        let mut ctx = Evaluation::for_city(s, owner, city);
         ctx.target = Some(kind);
         ctx.sum_i32(TargetKind::City, Channel::UnitProductionPercent)
     };

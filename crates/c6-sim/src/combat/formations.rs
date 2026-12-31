@@ -54,7 +54,7 @@ pub(super) fn on_conquest(w: &mut WorldMut<'_>, id: UnitId) {
         MilitaryFormation::Corps => MilitaryFormation::Army,
         MilitaryFormation::Army => return,
     };
-    if !Evaluation::for_player(r, s, owner).has_flag(c6_rules::RuleFlag::UpgradeFormationOnConquest)
+    if !Evaluation::for_player(s, owner).has_flag(c6_rules::RuleFlag::UpgradeFormationOnConquest)
         || u.movement.is_zero()
         || s.diplomacy().is_levied(id)
         || !eligible(r, s, u)

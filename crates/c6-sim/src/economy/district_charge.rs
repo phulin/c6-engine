@@ -48,7 +48,7 @@ pub fn prepare(
     {
         return None;
     }
-    let mut percent = Evaluation::for_player(r, s, actor)
+    let mut percent = Evaluation::for_player(s, actor)
         .sum_i32(TargetKind::Player, Channel::DistrictChargePercent);
     if percent <= 0 && r.unit(u.kind).flags.engineer {
         percent = i32::from(d.engineer_charge_percent);
@@ -113,8 +113,8 @@ pub fn prepare_wonder(
     {
         return None;
     }
-    let percent = Evaluation::for_player(r, s, actor)
-        .sum_i32(TargetKind::Player, Channel::WonderChargePercent);
+    let percent =
+        Evaluation::for_player(s, actor).sum_i32(TargetKind::Player, Channel::WonderChargePercent);
     (percent > 0).then(|| Contribution {
         city: city.id,
         unit,
@@ -150,8 +150,8 @@ pub fn prepare_project(
     {
         return None;
     }
-    let per_charge = Evaluation::for_player(r, s, actor)
-        .sum_i32(TargetKind::Player, Channel::ProjectChargePercent);
+    let per_charge =
+        Evaluation::for_player(s, actor).sum_i32(TargetKind::Player, Channel::ProjectChargePercent);
     (per_charge > 0).then(|| Contribution {
         city: city.id,
         unit,

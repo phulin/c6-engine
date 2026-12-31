@@ -33,7 +33,7 @@ pub(crate) fn activated(w: &mut WorldMut<'_>, unit: UnitId) {
     else {
         return;
     };
-    let amount = Evaluation::for_city(w.rules(), s, u.owner, city)
+    let amount = Evaluation::for_city(s, u.owner, city)
         .sum_i32(TargetKind::City, Channel::GreatPersonActivationTiles);
     if amount > 0 {
         crate::economy::borders::acquire(w, city, amount as u32);
@@ -175,7 +175,7 @@ fn recurring_points(
             }
         }
         let mut local = [0; Class::COUNT];
-        let mut ctx = crate::modifiers::Evaluation::for_city(rules, s, actor, cid);
+        let mut ctx = crate::modifiers::Evaluation::for_city(s, actor, cid);
         for m in ctx.matching(
             c6_rules::TargetKind::City,
             c6_rules::Channel::GreatPersonFlat,
@@ -252,7 +252,7 @@ fn recurring_points(
         }
     }
     for class in Class::ALL {
-        let mut ctx = crate::modifiers::Evaluation::for_player(rules, s, actor);
+        let mut ctx = crate::modifiers::Evaluation::for_player(s, actor);
         ctx.great_person = Some(class);
         gains[class as usize] += 256
             * ctx.sum_i32(
@@ -274,8 +274,7 @@ fn recurring_points(
 }
 
 pub(crate) fn project_points(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, points: i32) {
-    let rules = w.rules();
-    let mut ctx = Evaluation::for_player(rules, w.state(), actor);
+    let mut ctx = Evaluation::for_player(w.state(), actor);
     ctx.great_person = Some(class);
     if ctx.has_flag(RuleFlag::DisablePersonPoints) {
         return;
@@ -376,7 +375,7 @@ pub(crate) fn can_earn_class(
     {
         return false;
     }
-    let mut ctx = Evaluation::for_player(rules, s, actor);
+    let mut ctx = Evaluation::for_player(s, actor);
     ctx.great_person = Some(class);
     !ctx.has_flag(RuleFlag::ExcludeGreatPerson)
 }
@@ -413,7 +412,7 @@ fn price(
         Currency::Gold => 200 + 15 * missing.max(0),
         Currency::Faith => {
             let base = 150 + 10 * missing.max(0);
-            let discount = Evaluation::for_player(rules, s, actor)
+            let discount = Evaluation::for_player(s, actor)
                 .sum_i32(TargetKind::Player, Channel::FaithPatronageDiscount)
                 .max(0);
             (base - base * (discount * 256 / 100) / 256).max(1)
@@ -634,10 +633,9 @@ fn recruit(
     method: Recruitment,
     spent: i32,
 ) -> bool {
-    let rules = w.rules();
     // RecruitPerson and PatronizePerson convert the refund on the
     // final offer price to Q8 before adding it to the point debit.
-    let refund_percent = Evaluation::for_player(rules, w.state(), actor)
+    let refund_percent = Evaluation::for_player(w.state(), actor)
         .sum_i32(TargetKind::Player, Channel::GreatPersonRefundPercent)
         .clamp(0, 100);
     let refund_q8 = i64::from(refund_percent) * i64::from(offer.cost) * 256 / 100;
@@ -784,7 +782,7 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
             if id == actor || !p.alive {
                 return None;
             }
-            let mut ctx = Evaluation::for_player(rules, world.state(), id);
+            let mut ctx = Evaluation::for_player(world.state(), id);
             ctx.great_person = Some(class);
             ctx.has_flag(RuleFlag::ForeignRecruitmentEureka)
                 .then_some(id)
@@ -802,8 +800,8 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
             method,
         },
     );
-    let bonus = Evaluation::for_player(rules, world.state(), actor)
-        .sum_i32(TargetKind::Player, Channel::GpFavor);
+    let bonus =
+        Evaluation::for_player(world.state(), actor).sum_i32(TargetKind::Player, Channel::GpFavor);
     if bonus > 0 {
         let bonus = world.state().game_speed().adjust(bonus);
         world.change_diplomatic_favor(actor, bonus);

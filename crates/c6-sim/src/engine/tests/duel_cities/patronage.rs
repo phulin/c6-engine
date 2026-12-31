@@ -38,13 +38,12 @@ fn stage(w: &mut WorldMut<'_>, minor: PlayerId) -> CityId {
 
 #[test]
 fn visiting_informants_protect_the_host_once_and_only_after_establishment() {
-    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let city = stage(&mut w, BOLOGNA);
     let defense = |s: &GameState| {
-        modifiers::Evaluation::for_city(r, s, BOLOGNA, city)
+        modifiers::Evaluation::for_city(s, BOLOGNA, city)
             .sum_i32(TargetKind::City, Channel::SpyDefense)
     };
     let base = defense(w.state());

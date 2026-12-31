@@ -383,7 +383,6 @@ pub(super) fn finish_building_grant(
 // BuildQueue::PostCreateBuilding aggregates all active percentages
 // before applying ScaleByPercentage to the speed-adjusted base cost.
 pub(super) fn completion_yields(world: &mut WorldMut<'_>, city: CityId, base: i32, wonder: bool) {
-    let rules = world.rules();
     let s = world.state();
     let owner = s.cities().get(city).unwrap().owner;
     let channel = if wonder {
@@ -391,8 +390,7 @@ pub(super) fn completion_yields(world: &mut WorldMut<'_>, city: CityId, base: i3
     } else {
         Channel::CultureOnBuildingPercent
     };
-    let mut percent =
-        Evaluation::for_city(rules, s, owner, city).sum_i32(TargetKind::City, channel);
+    let mut percent = Evaluation::for_city(s, owner, city).sum_i32(TargetKind::City, channel);
     if !wonder && s.has_city_state_bonus(owner, c6_rules::CityState::Ayutthaya) {
         percent += 10;
     }
@@ -400,7 +398,7 @@ pub(super) fn completion_yields(world: &mut WorldMut<'_>, city: CityId, base: i3
     // Citadel of God uses the same pre-placement event as Culture.
     // Its 25% grant is exactly representable in hundredths.
     if !wonder {
-        let faith = Evaluation::for_city(rules, s, owner, city)
+        let faith = Evaluation::for_city(s, owner, city)
             .sum_i32(TargetKind::City, Channel::FaithOnBuildingPercent);
         if faith > 0 {
             world.change_faith(owner, i64::from(cost) * i64::from(faith));

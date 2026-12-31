@@ -378,7 +378,7 @@ pub fn founding_site(
             && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
     });
     let wonder = state.board().wonder(u.plot).is_some_and(|kind| {
-        let ctx = Evaluation::for_city(rules, state, actor, city_id);
+        let ctx = Evaluation::for_city(state, actor, city_id);
         rules
             .modifiers
             .flags(p.leader, c6_rules::RuleFlag::ProphetSite)
@@ -554,7 +554,7 @@ pub fn inquisition_cost(
     {
         return Err("cannot launch inquisition");
     }
-    let cost = Evaluation::for_player(rules, state, actor)
+    let cost = Evaluation::for_player(state, actor)
         .sum_i32(TargetKind::Player, Channel::InquisitionCharges) as u8;
     if cost == 0 && u.charges < def.charges {
         return Err("apostle needs full base charges");

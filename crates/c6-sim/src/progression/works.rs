@@ -48,10 +48,10 @@ pub(super) fn split_output(
     if city.works.is_empty() {
         return (Yields::ZERO, 0, 0);
     }
-    let auto = crate::modifiers::Evaluation::for_player(rules, state, city.owner)
+    let auto = crate::modifiers::Evaluation::for_player(state, city.owner)
         .has_flag(c6_rules::RuleFlag::AutomaticTheme);
     let bonus = |channel| {
-        crate::modifiers::Evaluation::for_city(rules, state, city.owner, city.id)
+        crate::modifiers::Evaluation::for_city(state, city.owner, city.id)
             .sum_i32(c6_rules::TargetKind::City, channel)
     };
     output_with_theme(
@@ -65,7 +65,7 @@ pub(super) fn split_output(
         |venue| auto && auto_eligible(rules, city, venue),
         |work| {
             let kind = work.kind;
-            let mut ctx = crate::modifiers::Evaluation::for_city(rules, state, city.owner, city.id);
+            let mut ctx = crate::modifiers::Evaluation::for_city(state, city.owner, city.id);
             ctx.work = Some(kind);
             let extra = ctx.sum_i32(
                 c6_rules::TargetKind::City,
@@ -293,7 +293,7 @@ pub(super) fn automatic_theme(
     venue: Venue,
 ) -> bool {
     auto_eligible(rules, city, venue)
-        && crate::modifiers::Evaluation::for_player(rules, state, city.owner)
+        && crate::modifiers::Evaluation::for_player(state, city.owner)
             .has_flag(c6_rules::RuleFlag::AutomaticTheme)
 }
 

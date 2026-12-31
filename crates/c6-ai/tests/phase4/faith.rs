@@ -561,7 +561,7 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
             add(home, DistrictKind::Campus, 5, true, true)
         });
         let income =
-            |s| Evaluation::for_player(r, s, A).sum_yields(TargetKind::Player, Channel::YieldFlat);
+            |s| Evaluation::for_player(s, A).sum_yields(TargetKind::Player, Channel::YieldFlat);
         assert_eq!(income(sim.state()), expected, "{key}");
         let mut state = sim.snapshot();
         state

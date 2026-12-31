@@ -21,7 +21,7 @@ pub(crate) fn settlement_disabled(
     state: &GameState,
     owner: PlayerId,
 ) -> bool {
-    crate::modifiers::Evaluation::for_player(rules, state, owner)
+    crate::modifiers::Evaluation::for_player(state, owner)
         .has_flag(c6_rules::RuleFlag::SettlementDisabled)
 }
 
@@ -67,7 +67,7 @@ pub(crate) fn placement_population(
             .home_continent
             .is_some_and(|home| home != 0 && home != continent)
     {
-        population += crate::modifiers::Evaluation::for_player(rules, state, actor)
+        population += crate::modifiers::Evaluation::for_player(state, actor)
             .sum_i32(
                 c6_rules::TargetKind::Player,
                 c6_rules::Channel::OverseasPopulation,

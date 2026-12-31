@@ -63,7 +63,7 @@ pub(super) fn justified(
     use WarCause::*;
     let actor = s.players().get(a).unwrap();
     let target = s.players().get(b).unwrap();
-    let flag = |p, f| Evaluation::for_player(r, s, p).has_flag(f);
+    let flag = |p, f| Evaluation::for_player(s, p).has_flag(f);
     if cause == Surprise {
         return matches!(target.kind, PlayerKind::Major | PlayerKind::CityState)
             && !flag(a, RuleFlag::NoSurpriseWar)

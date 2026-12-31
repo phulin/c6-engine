@@ -21,7 +21,7 @@ fn build(w: &mut WorldMut<'_>, city: CityId, key: &str, x: u32) {
 fn pyramids_grant_one_builder_and_transfer_only_the_recurring_bonus() {
     let rules = stock_rules();
     let bonus = |s: &GameState, p| {
-        Evaluation::for_player(rules, s, p).sum_i32(TargetKind::Player, Channel::BuilderCharges)
+        Evaluation::for_player(s, p).sum_i32(TargetKind::Player, Channel::BuilderCharges)
     };
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
@@ -133,7 +133,7 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
         economy::complete_item(w, city, item);
         for (owner, c, faith) in [(A, city, 400), (A, near, 400), (A, far, 0), (B, enemy, 0)] {
             assert_eq!(
-                Evaluation::for_city(r, w.state(), owner, c)
+                Evaluation::for_city(w.state(), owner, c)
                     .sum_yields(TargetKind::City, Channel::YieldFlat)
                     .faith,
                 faith
@@ -261,8 +261,7 @@ fn huey_lake_yields_move_on_capture_but_the_construction_grant_expires() {
 }
 
 fn local_percent(s: &GameState, city: CityId) -> c6_core::Yields {
-    Evaluation::for_city(stock_rules(), s, A, city)
-        .sum_yields(TargetKind::City, Channel::LocalYieldPercent)
+    Evaluation::for_city(s, A, city).sum_yields(TargetKind::City, Channel::LocalYieldPercent)
 }
 
 #[test]

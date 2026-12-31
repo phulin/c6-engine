@@ -165,7 +165,7 @@ pub(super) fn strength(
             let city = state.cities().get(id)?;
             (city.majority_religion()? == unit.religion?).then(|| {
                 city.inherited_religion.combat_strength
-                    + modifiers::Evaluation::for_city(rules, state, city.owner, id)
+                    + modifiers::Evaluation::for_city(state, city.owner, id)
                         .sum_i32(c6_rules::TargetKind::City, Channel::TheologicalStrength)
             })
         })
@@ -189,7 +189,7 @@ pub(super) fn strength(
     } else {
         defender_plot
     };
-    let mut ctx = modifiers::Evaluation::for_unit(rules, state, unit, plot);
+    let mut ctx = modifiers::Evaluation::for_unit(state, unit, plot);
     ctx.observer = viewer;
     ctx.ground = Some(memory.map_or_else(
         || {
@@ -307,12 +307,11 @@ fn spread(
     center: c6_core::PlotId,
     amount: i32,
 ) {
-    let rules = world.rules();
     // ApplyReligiousCombatImpact reads the founder of the losing faith.
     // The dead unit can have a different owner and may already be detached.
     let loss = loser.religion.filter(|&id| {
         world.state().religions().get(id).is_some_and(|faith| {
-            !modifiers::Evaluation::for_player(rules, world.state(), faith.founder)
+            !modifiers::Evaluation::for_player(world.state(), faith.founder)
                 .has_flag(c6_rules::RuleFlag::MonasticIsolation)
         })
     });

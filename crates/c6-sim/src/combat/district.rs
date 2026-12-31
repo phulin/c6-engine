@@ -112,7 +112,7 @@ pub(super) fn defenses(world: crate::World<'_>, target: CombatTarget) -> Defense
             - strength::wound_q8(rules, s, u, i32::from(Unit::MAX_HP - u.hp));
         base = base.max(rating);
     }
-    let ctx = Evaluation::for_city(rules, s, city.owner, city.id);
+    let ctx = Evaluation::for_city(s, city.owner, city.id);
     let mut bonus = 0;
     if outer_hp > 0 {
         let walls = city

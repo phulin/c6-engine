@@ -12,7 +12,7 @@ pub fn tourism_at(r: &CompiledRules, s: &GameState, plot: PlotId) -> i32 {
     let Some(player) = s.players().get(city.owner) else {
         return 0;
     };
-    let ctx = Evaluation::for_city(r, s, city.owner, city.id);
+    let ctx = Evaluation::for_city(s, city.owner, city.id);
     let local = |channel| ctx.sum_i32(TargetKind::City, channel);
     let percent = 100 + bonus(r, s, city.owner, Channel::TourismPercent);
     let scale = |value: i32| value * percent / 100;
@@ -81,7 +81,7 @@ fn district_at(
             r,
             s,
             d,
-            Evaluation::for_city(r, s, city.owner, city.id),
+            Evaluation::for_city(s, city.owner, city.id),
         );
         if value > 0 {
             rows.add(plot, value);

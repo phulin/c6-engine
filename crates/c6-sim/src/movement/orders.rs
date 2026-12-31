@@ -289,7 +289,7 @@ pub fn can_skip(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> bool {
 
 pub(crate) fn healing_blocked(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
     super::borders::territory(s, u.owner, u.plot) != super::borders::Territory::Friendly
-        && crate::modifiers::Evaluation::for_player(r, s, u.owner)
+        && crate::modifiers::Evaluation::for_player(s, u.owner)
             .has_flag(c6_rules::RuleFlag::NoForeignHealing)
 }
 

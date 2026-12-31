@@ -10,7 +10,7 @@ fn effect(w: &mut WorldMut<'_>, pid: PlayerId, identity: CityState) {
     w.add_envoys(A, pid, 3);
 }
 fn science(w: &WorldMut<'_>, city: CityId) -> i32 {
-    Evaluation::for_city(stock_rules(), w.state(), A, city)
+    Evaluation::for_city(w.state(), A, city)
         .sum_yields(TargetKind::City, Channel::LocalYieldPercent)
         .science
 }
@@ -93,7 +93,7 @@ fn vilnius_uses_only_highest_alliance_and_only_theater_adjacency() {
             );
         }
         let pct = |w: &WorldMut<'_>, x| {
-            let mut ctx = Evaluation::for_city(r, w.state(), A, home);
+            let mut ctx = Evaluation::for_city(w.state(), A, home);
             ctx.plot = Some(plot(x));
             ctx.sum_i32(TargetKind::City, Channel::DistrictAdjacencyPercent)
         };
@@ -234,7 +234,7 @@ fn johannesburg_stacks_after_industrialization_and_counts_each_type_once() {
         let city = found(w, A, 4);
         let other = found(w, A, 14);
         let production = |w: &WorldMut<'_>, city| {
-            Evaluation::for_city(r, w.state(), A, city)
+            Evaluation::for_city(w.state(), A, city)
                 .sum_yields(TargetKind::City, Channel::YieldFlat)
                 .production
         };

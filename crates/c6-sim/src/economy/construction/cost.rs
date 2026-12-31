@@ -3,7 +3,7 @@ use super::*;
 use crate::state::congress::UnitCost;
 use c6_rules::MilitaryFormation;
 fn discount(r: &CompiledRules, s: &GameState, city: &crate::state::City, k: UnitKind) -> i32 {
-    let mut ctx = Evaluation::for_city(r, s, city.owner, city.id);
+    let mut ctx = Evaluation::for_city(s, city.owner, city.id);
     ctx.target = Some(k);
     ctx.sum_i32(TargetKind::City, Channel::FormationDiscount)
 }
@@ -346,7 +346,7 @@ pub fn gold_purchase_cost_hundredths(
                 return None;
             }
 
-            let mut ctx = Evaluation::for_city(rules, state, owner, city_id);
+            let mut ctx = Evaluation::for_city(state, owner, city_id);
             let unit_discount = if let Some(k) = item.unit() {
                 ctx.target = Some(k);
                 ctx.sum_i32(TargetKind::City, Channel::UnitPurchaseDiscount)
@@ -428,7 +428,7 @@ pub fn faith_order_cost(
         return Err("missing unit prerequisite building");
     }
     if def.promotion_class == c6_rules::UnitClass::Monk {
-        let mut ctx = Evaluation::for_city(rules, state, city.owner, city_id);
+        let mut ctx = Evaluation::for_city(state, city.owner, city_id);
         ctx.target = Some(unit_kind);
         if !ctx.has_flag(c6_rules::RuleFlag::FaithUnit) {
             return Err("monastery requires Warrior Monks and a Temple");
@@ -438,7 +438,7 @@ pub fn faith_order_cost(
         return Err("insufficient strategic resource");
     }
     if def.faith_cost <= 0 {
-        let mut ctx = Evaluation::for_city(rules, state, city.owner, city_id);
+        let mut ctx = Evaluation::for_city(state, city.owner, city_id);
         ctx.target = Some(unit_kind);
         if !ctx.has_flag(c6_rules::RuleFlag::FaithUnit)
             && !ctx.has_flag(c6_rules::RuleFlag::FaithMilitaryUnit)
@@ -465,9 +465,9 @@ pub fn faith_order_cost(
             "unit purchase origin occupied"
         });
     }
-    let mut ctx = Evaluation::for_city(rules, state, city.owner, city_id);
+    let mut ctx = Evaluation::for_city(state, city.owner, city_id);
     ctx.target = Some(unit_kind);
-    let mut founder_ctx = Evaluation::for_player(rules, state, city.owner);
+    let mut founder_ctx = Evaluation::for_player(state, city.owner);
     founder_ctx.target = Some(unit_kind);
     let discount = ctx.sum_i32(TargetKind::City, Channel::FaithPurchaseDiscount)
         + founder_ctx.sum_i32(TargetKind::Player, Channel::FaithPurchaseDiscount);

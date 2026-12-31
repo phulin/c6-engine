@@ -28,7 +28,7 @@ struct CityTourism {
 }
 
 fn bonus(r: &CompiledRules, s: &GameState, id: PlayerId, channel: Channel) -> i32 {
-    Evaluation::for_player(r, s, id).sum_i32(TargetKind::Player, channel)
+    Evaluation::for_player(s, id).sum_i32(TargetKind::Player, channel)
 }
 
 pub(super) fn religious_tourism_bonus(
@@ -36,7 +36,7 @@ pub(super) fn religious_tourism_bonus(
     s: &GameState,
     city: &crate::state::City,
 ) -> i32 {
-    Evaluation::for_city(r, s, city.owner, city.id)
+    Evaluation::for_city(s, city.owner, city.id)
         .sum_i32(TargetKind::City, Channel::ReligiousTourismPercent)
 }
 
@@ -48,7 +48,7 @@ fn wonder_tourism(
     kind: c6_core::WonderKind,
 ) -> i32 {
     let base = 2 + (player.era as i32 - r.wonder(kind).era as i32).max(0);
-    let extra = Evaluation::for_city(r, s, player.id, id)
+    let extra = Evaluation::for_city(s, player.id, id)
         .sum_i32(TargetKind::City, Channel::WonderTourismPercent);
     base * (100 + extra) / 100
 }
@@ -85,8 +85,7 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Ou
         }
         by_city[city.index()] += amount;
     };
-    let local =
-        |id, channel| Evaluation::for_city(r, s, actor, id).sum_i32(TargetKind::City, channel);
+    let local = |id, channel| Evaluation::for_city(s, actor, id).sum_i32(TargetKind::City, channel);
     for park in s.parks() {
         // Parks are stored north-first here, XP2 identifies them by the southern tile.
         let plot = park.plots[3];
@@ -154,7 +153,7 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Ou
                 .records
                 .collection(s, city, crate::state::works::Venue::Wonder(kind), value);
         }
-        let green = Evaluation::for_city(r, s, actor, id)
+        let green = Evaluation::for_city(s, actor, id)
             .sum_i32(TargetKind::City, Channel::GreenEnergyTourismPercent);
         if green > 0 {
             regular += green * crate::economy::power::free_power(r, s, city).max(0) / 100;
@@ -247,7 +246,7 @@ fn tile_tourism(
     records: &mut locations::Records,
 ) -> i32 {
     let b = s.board();
-    let ctx = Evaluation::for_city(r, s, player.id, city.id);
+    let ctx = Evaluation::for_city(s, player.id, city.id);
     let local = |channel| ctx.sum_i32(TargetKind::City, channel);
     let per_feature = local(Channel::TourismPerFeature).max(0);
     let mut amount = 0;
@@ -441,7 +440,7 @@ fn current_rates<T>(
     };
     let out = output(r, s, p, false);
     let protected = out.religious
-        && Evaluation::for_player(r, s, actor).has_flag(RuleFlag::ProtectReligiousTourism);
+        && Evaluation::for_player(s, actor).has_flag(RuleFlag::ProtectReligiousTourism);
     rivals(s, actor)
         .filter_map(|other| {
             let source = other.id;
@@ -603,7 +602,7 @@ fn apply_output(world: &mut WorldMut<'_>, actor: PlayerId, out: Output) {
         return;
     }
     let protected = out.religious
-        && Evaluation::for_player(r, s, actor).has_flag(RuleFlag::ProtectReligiousTourism);
+        && Evaluation::for_player(s, actor).has_flag(RuleFlag::ProtectReligiousTourism);
     let mut targets = BitMask64::EMPTY;
     for other in rivals(s, actor) {
         targets.insert(other.id.index());

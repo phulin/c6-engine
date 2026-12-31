@@ -177,7 +177,7 @@ pub(super) fn award(
     // visited in player and unit order, replacing only on strictly less distance.
     let Some((source, range)) = at_war()
         .filter_map(|(id, _)| {
-            let range = Evaluation::for_player(r, s, id)
+            let range = Evaluation::for_player(s, id)
                 .sum_i32(TargetKind::Player, Channel::JointWarExperienceRange);
             (range > 0).then_some((id, range as u32))
         })

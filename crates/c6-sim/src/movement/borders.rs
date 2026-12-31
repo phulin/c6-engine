@@ -46,7 +46,7 @@ pub(crate) fn influence_pass(
     patron: Option<PlayerId>,
 ) -> bool {
     patron == Some(guest)
-        || Evaluation::for_player(r, s, guest).has_flag(RuleFlag::CityStateOpenBorders)
+        || Evaluation::for_player(s, guest).has_flag(RuleFlag::CityStateOpenBorders)
 }
 
 /// Enforcement is independent of diplomatic access. Before Early Empire a
@@ -160,7 +160,7 @@ pub(crate) fn policies(w: &mut WorldMut<'_>, actor: PlayerId) {
             minor(w, host, w.state().suzerain(host));
         }
     }
-    if Evaluation::for_player(w.rules(), w.state(), actor).has_flag(RuleFlag::BlockRockBands) {
+    if Evaluation::for_player(w.state(), actor).has_flag(RuleFlag::BlockRockBands) {
         for i in 0..w.state().players().slot_count() {
             let guest = PlayerId::from_index(i);
             if guest != actor {

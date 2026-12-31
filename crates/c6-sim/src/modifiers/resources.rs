@@ -80,8 +80,8 @@ pub(crate) fn improved_types(
 ) -> c6_core::BitMask64 {
     let mut counted = c6_core::BitMask64::EMPTY;
     if let Some(city) = ctx.city {
-        for k in improved(ctx.rules, ctx.state, city) {
-            if class.is_none_or(|c| ctx.rules.resource(k).class == c) {
+        for k in improved(ctx.state.rules(), ctx.state, city) {
+            if class.is_none_or(|c| ctx.state.rules().resource(k).class == c) {
                 counted.insert(k.index());
             }
         }
@@ -98,13 +98,12 @@ pub(crate) fn resource_faith(r: &CompiledRules, s: &GameState, city: &City) -> i
 }
 
 pub(super) fn industry(
-    eval: super::Evaluation<'_, '_>,
+    eval: super::Evaluation<'_>,
     required: Option<c6_rules::IndustryEffect>,
     corporation: bool,
 ) -> bool {
-    let super::Evaluation {
-        state, rules, city, ..
-    } = eval;
+    let super::Evaluation { state, city, .. } = eval;
+    let rules = state.rules();
     let Some(mode) = &rules.industry else {
         return false;
     };

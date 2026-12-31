@@ -23,7 +23,7 @@ pub(super) fn local_pressure(
     };
     let player = player_bonus(rules, s, city.owner, Channel::PressurePercent);
     let local = city.inherited_religion.pressure_percent
-        + Evaluation::for_city(rules, s, city.owner, city.id)
+        + Evaluation::for_city(s, city.owner, city.id)
             .sum_i32(TargetKind::City, Channel::PressurePercent);
     let project = city
         .district_activity(rules)

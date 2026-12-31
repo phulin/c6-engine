@@ -19,12 +19,11 @@ pub(crate) struct Effects {
 
 impl Effects {
     pub(crate) fn refresh_player(&mut self, s: &GameState, id: PlayerId) {
-        let r = s.rules();
-        let ctx = Evaluation::for_player(r, s, id);
+        let ctx = Evaluation::for_player(s, id);
         self.players.resize(s.players().slot_count(), None);
         self.players[id.index()] = Some(Arc::new([
-            Table::build(ctx, TargetKind::Player, r),
-            Table::build(ctx, TargetKind::Plot, r),
+            Table::build(ctx, TargetKind::Player),
+            Table::build(ctx, TargetKind::Plot),
         ]));
     }
 
@@ -50,23 +49,22 @@ impl Effects {
             *slot = None;
             return;
         };
-        let r = s.rules();
-        let city = Evaluation::for_city(r, s, c.owner, id);
-        let mut plot = Evaluation::for_player(r, s, c.owner);
+        let city = Evaluation::for_city(s, c.owner, id);
+        let mut plot = Evaluation::for_player(s, c.owner);
         plot.plot = Some(c.plot);
         *slot = Some(Arc::new([
-            Table::build(city, TargetKind::City, r),
-            Table::build(plot, TargetKind::Plot, r),
+            Table::build(city, TargetKind::City),
+            Table::build(plot, TargetKind::Plot),
         ]));
     }
     pub(crate) fn refresh_unit(&mut self, s: &GameState, id: UnitId) {
         self.units.resize(s.units().slot_count(), None);
         self.units[id.index()] = s.units().get(id).map(|u| {
             let r = s.rules();
-            let ctx = Evaluation::for_unit(r, s, u, u.plot);
+            let ctx = Evaluation::for_unit(s, u, u.plot);
             let mut effects = UnitEffects {
-                unit: Table::build(ctx, TargetKind::Unit, r),
-                combat: Table::build(ctx, TargetKind::Combat, r),
+                unit: Table::build(ctx, TargetKind::Unit),
+                combat: Table::build(ctx, TargetKind::Combat),
                 command: CommandGroup::for_unit(r, s, u),
                 hill_strength: 0,
                 passage: false,
@@ -93,7 +91,7 @@ impl Effects {
 
     pub(crate) fn grant_promotion(&mut self, s: &GameState, id: UnitId, index: usize) {
         let u = s.units().get(id).unwrap();
-        let ctx = Evaluation::for_unit(s.rules(), s, u, u.plot);
+        let ctx = Evaluation::for_unit(s, u, u.plot);
         self.unit_mut(id).grant(&ctx, index);
     }
 }
@@ -134,12 +132,12 @@ impl UnitEffects {
         *hills = *hills - u8::from(old.ignores_hills()) + u8::from(new.ignores_hills());
     }
 
-    fn grant(&mut self, ctx: &Evaluation<'_, 'static>, index: usize) {
-        let Some(p) = ctx.rules.promotions.get(index) else {
+    fn grant(&mut self, ctx: &Evaluation<'_>, index: usize) {
+        let Some(p) = ctx.state.rules().promotions.get(index) else {
             return;
         };
         self.concerts.extend(p.concert);
-        for m in ctx.rules.modifiers.promotion(p.kind) {
+        for m in ctx.state.rules().modifiers.promotion(p.kind) {
             self.grants.push(m);
             let table = if m.def.target == TargetKind::Combat {
                 &mut self.combat
@@ -224,7 +222,8 @@ fn settled(p: &Predicate) -> bool {
 }
 
 impl Table {
-    fn build(ctx: Evaluation, target: TargetKind, rules: &'static CompiledRules) -> Self {
+    fn build(ctx: Evaluation, target: TargetKind) -> Self {
+        let rules = ctx.state.rules();
         let mut t = Self {
             scalars: Box::new([0; Channel::COUNT]),
             yields: Vec::new(),
@@ -315,20 +314,20 @@ impl Table {
             .take_while(move |m| m.def.channel == channel)
     }
 
-    pub fn live<'s, 'a, 'r>(
+    pub fn live<'s, 'a>(
         &'s self,
-        ctx: &'s Evaluation<'a, 'r>,
+        ctx: &'s Evaluation<'a>,
         channel: Channel,
-    ) -> impl Iterator<Item = &'static CompiledModifier> + use<'s, 'a, 'r> {
+    ) -> impl Iterator<Item = &'static CompiledModifier> + use<'s, 'a> {
         self.rows(channel).filter(move |m| ctx.requirements(m))
     }
 }
 
-impl<'a, 'r> Evaluation<'a, 'r> {
+impl<'a> Evaluation<'a> {
     pub(crate) fn city_sources(
         &self,
         channel: Channel,
-    ) -> impl Iterator<Item = &'r CompiledModifier> + '_ {
+    ) -> impl Iterator<Item = &'static CompiledModifier> + '_ {
         // A proposed unit changes requirements, never the city's attachments.
         let table = Self {
             target: None,
@@ -338,7 +337,6 @@ impl<'a, 'r> Evaluation<'a, 'r> {
         table
             .into_iter()
             .flat_map(move |t| t.live(self, channel))
-            .map(|m| -> &'r CompiledModifier { m })
             .chain(
                 table
                     .is_none()
@@ -369,11 +367,9 @@ impl<'a, 'r> Evaluation<'a, 'r> {
         use TargetKind::*;
         let p = self.player?;
         let s = self.state;
-        let r = s.rules();
         // An evaluation can supply hypothetical technology, ownership, or
         // production data. Only canonical holders have reusable totals.
-        if !std::ptr::eq(self.rules, r)
-            || !std::ptr::eq(s.players().get(p.id)?, p)
+        if !std::ptr::eq(s.players().get(p.id)?, p)
             || self.prior_city_state_bonus.is_some()
             || self.target.is_some()
         {

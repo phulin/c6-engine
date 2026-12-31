@@ -543,7 +543,7 @@ pub fn fresh_unit(
         // restores its remaining charges. No city participated in this grant.
         charges: if def.flags.can_improve {
             def.charges.saturating_add(
-                crate::modifiers::Evaluation::for_player(rules, state, owner)
+                crate::modifiers::Evaluation::for_player(state, owner)
                     .sum_i32(
                         c6_rules::TargetKind::Player,
                         c6_rules::Channel::BuilderCharges,

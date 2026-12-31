@@ -151,7 +151,7 @@ pub(super) fn output(
     if regional.powered_yields.production > 0 && powered {
         y += regional.powered_yields;
         y.production += 100
-            * Evaluation::for_city(r, s, dest.owner, dest.id)
+            * Evaluation::for_city(s, dest.owner, dest.id)
                 .sum_i32(TargetKind::City, Channel::PoweredRegionalProduction);
     }
     if local {

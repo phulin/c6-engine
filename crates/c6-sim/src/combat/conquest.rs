@@ -25,7 +25,6 @@ pub(super) fn resolve_lethal(
 }
 
 pub(super) fn take_city(w: &mut WorldMut<'_>, attacker: UnitId, city: CityId) -> Option<CityId> {
-    let rules = w.rules();
     let u = w.state().units().get(attacker)?;
     let owner = u.owner;
     let major = w.state().players().get(owner)?.kind == PlayerKind::Major;
@@ -56,7 +55,7 @@ pub(super) fn take_city(w: &mut WorldMut<'_>, attacker: UnitId, city: CityId) ->
     if major {
         // XP2 truncates the surviving population. Trait overrides set the
         // percentage retained, independent of the city's founder.
-        let retained = crate::modifiers::Evaluation::for_player(rules, w.state(), owner).sum_i32(
+        let retained = crate::modifiers::Evaluation::for_player(w.state(), owner).sum_i32(
             c6_rules::TargetKind::Player,
             c6_rules::Channel::ConquestPopulationPercent,
         );
