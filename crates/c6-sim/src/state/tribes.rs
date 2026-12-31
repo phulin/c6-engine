@@ -63,7 +63,9 @@ pub struct Tribe {
     pub report: Option<ScoutReport>,
     /// Trigger order across all camps, including captive escorts.
     pub report_sequence: u64,
-    pub(crate) returning: bool,
+    pub returning: bool,
+    pub(crate) lost_army: bool,
+    pub spawn_interval: Option<u16>,
     pub expedition_sequence: u64,
     #[serde(default)]
     pub delivered: Vec<ScoutReport>,
@@ -163,22 +165,13 @@ impl Tribe {
         }
     }
 
-    /// Spawn Change takes effect on the first recruitment update. The
-    /// ordinary interval resumes when muster ends, even with requests left.
     pub fn recruitment(&self, speed: c6_rules::GameSpeed) -> (u16, [RecruitTag; 4]) {
         let kind = self.name.kind;
         let force = kind.force(
             self.muster.map(|m| m.target.difficulty).unwrap_or_default(),
             !self.muster.is_some_and(|m| m.assault),
         );
-        let interval = if self
-            .muster
-            .is_some_and(|m| self.last_recruit.is_some_and(|turn| turn >= m.started))
-        {
-            force.interval
-        } else {
-            kind.interval()
-        };
+        let interval = self.spawn_interval.unwrap_or_else(|| kind.interval());
         (
             speed.adjust(i32::from(interval)) as u16,
             force.slots.map(|(tag, _)| tag),

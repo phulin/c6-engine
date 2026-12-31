@@ -369,13 +369,13 @@ fn closing_the_route_only_disqualifies_an_unselected_messenger() {
             w.set_plot_visible(BARB, p, true);
         }
         if selected {
-            super::raids::activate(&mut w, BARB);
+            w.start_scout_return(id);
             assert!(w.state().tribes()[id.index()].returning);
         }
         for y in 0..12 {
             w.set_terrain(PlotId::new(y * 20 + 8), Terrain::Mountain, false);
         }
-        super::raids::activate(&mut w, BARB);
+
         let t = &w.state().tribes()[id.index()];
         assert!(t.report.is_some());
         assert_eq!(t.returning, selected);

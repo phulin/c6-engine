@@ -104,31 +104,13 @@ impl MinorSeat {
             self.activation.recruit_detach.clear();
             self.activation.finish_tribe_pass();
         }
-        // On a field change check exposed couriers before notification.
-        // A locked assault retains its priority over those reports.
-        if matches!(self.activation.active, Some(Job::Report(..))) {
-            for &job in &targets.jobs {
-                if let Job::Report(id, uid, ..) = job
-                    && let Some(t) = v.own_tribe(id)
-                    && v.own_unit(uid).is_some_and(|u| {
-                        u.escort.is_none()
-                            && Tribe::protect_reporter(u, v.distance(u.plot, t.camp))
-                            && !u.movement.is_zero()
-                    })
-                    && self.activation.available(uid)
-                    && let Some(cmd) = self.protect_report(v, &[uid], q, &mut targets.influence)
-                {
-                    return Some(cmd);
-                }
-            }
-        }
         loop {
             let job = self.activation.active.or_else(|| {
-                targets
-                    .jobs
-                    .iter()
-                    .copied()
-                    .find(|job| !self.activation.completed.contains(job))
+                targets.jobs.iter().copied().find(|job| {
+                    !self.activation.completed.contains(job)
+                        && (job.assault()
+                            || self.schedule.slot(*job) >= self.activation.tree_cursor)
+                })
             });
             if job.is_none_or(|job| !job.assault()) {
                 self.schedule.finish(&targets.jobs, true);
@@ -137,6 +119,12 @@ impl MinorSeat {
                 self.schedule.finish(&targets.jobs, false);
                 return None;
             };
+            if self.activation.active.is_none() {
+                self.activation.courier_ready = None;
+                if !job.assault() {
+                    self.activation.tree_cursor = self.schedule.slot(job) + 1;
+                }
+            }
             self.activation.active = Some(job);
             if let Some(cmd) = self.job_command(v, q, targets, job, running) {
                 return Some(cmd);
@@ -182,16 +170,14 @@ impl MinorSeat {
                         unit: scout,
                     }));
                 }
-                if !self.schedule.selected_reports.contains(&t.report_sequence)
-                    && q.blocked_scout_report(scout).is_some()
-                {
-                    // A sighting during Homeland creates a tree. Move Unit
-                    // first tests its destination on the next tribe pass.
-                    return running
-                        .then_some(Command::Raid(RaidOrder::AbandonScoutReport { scout }));
-                }
-                if !self.schedule.selected_reports.contains(&t.report_sequence) {
-                    self.schedule.selected_reports.push(t.report_sequence);
+                if !t.returning {
+                    if q.blocked_scout_report(scout).is_some() {
+                        return running
+                            .then_some(Command::Raid(RaidOrder::AbandonScoutReport { scout }));
+                    }
+                    self.activation.courier_ready =
+                        Some(u.plot == t.camp || q.planner_can_reach(scout, t.camp, 1, 0, true));
+                    return running.then_some(Command::Raid(RaidOrder::ReturnScout { scout }));
                 }
                 let vulnerable = Tribe::protect_reporter(u, v.distance(u.plot, t.camp));
                 if vulnerable
@@ -199,31 +185,19 @@ impl MinorSeat {
                     && self.activation.available(scout)
                     && let Some(cmd) = self.protect_report(v, &[scout], q, &mut targets.influence)
                 {
+                    self.activation.courier_ready = Some(false);
                     return Some(cmd);
                 }
                 // A report can appear after activation, or its escort or
                 // protection task can finish in this pass. Resume the
                 // concurrent notification once the scout is in the ring.
-                if t.last_delivery != Some(v.turn())
+                if self.activation.courier_ready != Some(false)
+                    && t.last_delivery != Some(v.turn())
                     && v.distance(u.plot, t.camp) <= 1
                     && (!vulnerable || targets.influence.get(q)[u.plot.index()] == 0)
                 {
                     self.activation.finish_tribe_pass();
                     return Some(Command::Raid(RaidOrder::DeliverScoutReport { scout }));
-                }
-                // During a courier's journey new sightings can enable a
-                // field action. Only check it after higher teams have run.
-                if running
-                    && self.activation.movement().orders.is_some()
-                    && !targets
-                        .jobs
-                        .iter()
-                        .any(|job| job.army().is_some() && !self.activation.completed.contains(job))
-                {
-                    targets.observe(v);
-                    if let Some(cmd) = self.next_shot(v, targets, q) {
-                        return Some(cmd);
-                    }
                 }
             }
             Job::Expedition(id, _, assault, _) => {

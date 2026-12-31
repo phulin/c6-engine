@@ -47,50 +47,6 @@ pub(crate) fn sighting(
     w.set_raid_cooldown(owner, allowed);
 }
 
-// The first Move Unit node targets the camp. Later turns test a stopping
-// plot on the adjacent ring before issuing a move, even if the move fails.
-pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
-    for i in 0..w.state().tribes().len() {
-        let id = TribeId::new(i as u32);
-        let s = w.state();
-        let t = &s.tribes()[i];
-        if !t.alive {
-            continue;
-        }
-        if t.report.is_some()
-            && t.last_delivery != Some(s.turn())
-            && let Some(u) = s
-                .units()
-                .get(t.scout)
-                .filter(|u| u.owner == actor && u.escort.is_none())
-        {
-            let mut q = crate::movement::SpatialQueries::new(s, actor);
-            let d = s.board().geometry().distance(u.plot, t.camp);
-            if !crate::state::Tribe::protect_reporter(u, d)
-                || q.observed_influence()[u.plot.index()] == 0
-            {
-                let ready = if t.returning {
-                    d == 1 || q.planner_can_reach(t.scout, t.camp, 1, 1, false)
-                } else {
-                    d == 0 || q.planner_can_reach(t.scout, t.camp, 1, 0, true)
-                };
-                if ready {
-                    deliver(w, id);
-                } else if !t.returning && q.blocked_scout_report(t.scout).is_none() {
-                    w.start_scout_return(id);
-                }
-            }
-        }
-        let s = w.state();
-        if s.tribes()[i].raid_target(s.turn()).is_some() {
-            let recruits = raid_bids(s, actor, id);
-            if let Some((needed, members)) = muster(s, actor, id, &recruits) {
-                recruit(w, id, needed, members);
-            }
-        }
-    }
-}
-
 pub(crate) fn delivery(s: &GameState, actor: PlayerId, scout: UnitId) -> Option<TribeId> {
     let u = s.units().get(scout)?;
     let id = u.tribe?;
@@ -179,7 +135,9 @@ pub fn raid_bids(s: &GameState, actor: PlayerId, id: TribeId) -> Vec<UnitId> {
         .available(s.rules(), player.techs, player.civics);
     let mut slots: [Vec<(UnitId, i16)>; 4] = Default::default();
     // A reporting scout is reserved even when it also matches a naval slot.
-    let messenger = (t.report.is_some() || t.last_delivery == Some(s.turn())).then_some(t.scout);
+    let messenger = (t.report.is_some() && (t.returning || !t.assembling_assault(s.turn()))
+        || t.last_delivery == Some(s.turn()))
+    .then_some(t.scout);
     for uid in player.units_in_slot_order() {
         let Some(u) = s.units().get(uid) else {
             continue;
@@ -234,7 +192,9 @@ pub(crate) fn muster(
             || u.tribe != Some(id)
             || u.hp <= 0
             || u.acted_this_turn
-            || t.scout == uid && (t.report.is_some() || t.last_delivery == Some(s.turn()))
+            || t.scout == uid
+                && (t.report.is_some() && (t.returning || !t.assembling_assault(s.turn()))
+                    || t.last_delivery == Some(s.turn()))
         {
             return None;
         }

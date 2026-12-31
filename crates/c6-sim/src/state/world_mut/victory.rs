@@ -17,6 +17,19 @@ impl WorldMut<'_> {
             return;
         }
         self.set_alive(id, false);
+        // Only invasion trees have a bound enemy. External termination
+        // bypasses both Spawn Change reset nodes.
+        for t in self.state.tribes.iter_mut() {
+            if t.muster.is_some_and(|m| m.assault && m.target.owner == id) {
+                t.muster = None;
+            }
+            if t.expedition
+                .as_ref()
+                .is_some_and(|e| e.assault && e.target.owner == id)
+            {
+                t.expedition = None;
+            }
+        }
         if self.runtime.is_live() {
             crate::visibility::refresh_all(self);
         }

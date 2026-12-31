@@ -144,7 +144,7 @@ impl MinorSeat {
                 );
             }
             for goal in goals {
-                if let Some(path) = self.routes.ordered(v, q, u, goal, MovePolicy::KNOWN)
+                if let Some(path) = self.routes.ordered(v, q, u, goal, MovePolicy::PROJECTED)
                     && let Some(stop) = path
                         .iter()
                         .rposition(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))

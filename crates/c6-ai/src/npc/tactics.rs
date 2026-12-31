@@ -59,6 +59,8 @@ pub struct Activation {
     pub(super) marched: Vec<UnitId>,
     pub(super) pending_march: Option<crate::npc::RaidPhase>,
     pub(super) active: Option<super::schedule::Job>,
+    pub(super) tree_cursor: usize,
+    pub(super) courier_ready: Option<bool>,
     pub(super) completed: Vec<super::schedule::Job>,
     pub(super) recruit_detach: Vec<UnitId>,
     // Homeland uses the influence map sampled before AI activation.
@@ -280,7 +282,9 @@ impl MinorSeat {
                             }
                     )
                 )
-                && v.rules().unit(u.kind).is_combat()
+                && (v.rules().unit(u.kind).is_combat()
+                    || v.player().kind == c6_sim::state::PlayerKind::FreeCities
+                        && v.rules().unit(u.kind).flags.can_improve)
                 && (v.player().kind != c6_sim::state::PlayerKind::CityState
                     || refuge::tactical(v, u)
                     || matches!(
@@ -289,6 +293,16 @@ impl MinorSeat {
                     ))
             {
                 self.activation.done.push(unit);
+                if (v.player().kind == c6_sim::state::PlayerKind::FreeCities
+                    && v.rules().unit(u.kind).flags.can_improve
+                    || matches!(
+                        TacticalOrder::for_unit(v, &self.operations, unit),
+                        Some(Scout { .. })
+                    ))
+                    && v.can_skip(unit)
+                {
+                    return Some(Command::Movement(MovementOrder::SkipUnit { unit }));
+                }
                 if let Some(order) = rest(v, u) {
                     return Some(Command::Movement(order));
                 }

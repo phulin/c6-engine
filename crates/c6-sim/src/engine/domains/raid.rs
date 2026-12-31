@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RaidOrder {
+    ReturnScout {
+        scout: UnitId,
+    },
     DeliverScoutReport {
         scout: UnitId,
     },
@@ -76,6 +79,22 @@ impl Dispatch<'_> {
                 }
                 if let Some(w) = &mut self.world() {
                     w.set_city_independent_retaliation_members(city, units.clone());
+                }
+                Ok(())
+            }
+            RaidOrder::ReturnScout { scout } => {
+                let id = s
+                    .units()
+                    .get(scout)
+                    .filter(|u| u.owner == actor)
+                    .and_then(|u| u.tribe)
+                    .filter(|id| {
+                        let t = &s.tribes()[id.index()];
+                        t.scout == scout && t.report.is_some() && !t.returning
+                    })
+                    .ok_or("no pending scout return")?;
+                if let Some(w) = &mut self.world() {
+                    w.start_scout_return(id);
                 }
                 Ok(())
             }

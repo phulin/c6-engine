@@ -243,6 +243,8 @@ impl WorldMut<'_> {
             scout_turns: 0,
             report: None,
             report_sequence: 0,
+            spawn_interval: None,
+            lost_army: false,
             returning: false,
             expedition_sequence: 0,
             delivered: Vec::new(),
@@ -261,43 +263,11 @@ impl WorldMut<'_> {
         Some(tribe)
     }
 
-    pub(super) fn cancel_tribe_targets(&mut self, city: CityId, removed: bool) {
-        let during_activation = self
-            .state
-            .players()
-            .get(self.state.active_player())
-            .is_some_and(|p| p.kind == crate::state::PlayerKind::Barbarian);
+    pub(super) fn cancel_tribe_targets(&mut self, city: CityId) {
         for t in self.state.tribes.iter_mut() {
-            if t.report.is_some_and(|r| r.city == city) {
-                t.report = None;
-                if during_activation || !t.alive {
-                    t.last_delivery = Some(self.state.turn);
-                }
-            }
-            if removed && t.muster.is_some_and(|m| m.target.city == city) {
-                t.muster = None;
-                if during_activation || !t.alive {
-                    t.last_recruit = Some(self.state.turn);
-                }
-            }
-            if removed && t.expedition.as_ref().is_some_and(|e| e.target.city == city) {
-                t.expedition = None;
-                if during_activation || !t.alive {
-                    t.last_recruit = Some(self.state.turn);
-                }
-            }
-            // A selected tree consumes its queue entry on activation,
-            // even if the city is lost before its first recruitment order.
-            if during_activation
-                && t.raid_target(self.state.turn)
-                    .is_some_and(|r| r.city == city)
-            {
-                if t.assembling_assault(self.state.turn) {
-                    t.raided.pop();
-                } else {
-                    t.delivered.pop();
-                }
-                t.last_recruit = Some(self.state.turn);
+            // Running trees retain the original objective until notification.
+            if let Some(report) = t.report.as_mut().filter(|r| r.city == city) {
+                report.city = CityId::NONE;
             }
             // Component IDs include the owner. Invalidate each occurrence
             // permanently, even if the same player later retakes this city.
@@ -311,26 +281,20 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn leave_tribe(&mut self, id: TribeId, unit: UnitId) {
-        let during_activation = self
-            .state
-            .players()
-            .get(self.state.active_player())
-            .is_some_and(|p| p.kind == crate::state::PlayerKind::Barbarian);
         let Some(t) = self.state.tribes.get_mut(id.index()) else {
             return;
         };
         t.explorers.retain(|&id| id != unit);
         if t.scout == unit {
-            t.report = None;
+            t.scout = UnitId::NONE;
         }
         if let Some(e) = t.expedition.as_mut() {
             e.members.retain(|&u| u != unit);
             e.recruits.retain(|&u| u != unit);
             if e.members.is_empty() && (e.assault || e.progress != ExpeditionProgress::Recruited) {
                 t.expedition = None;
-                if during_activation || !t.alive {
-                    t.last_recruit = Some(self.state.turn);
-                }
+                t.last_recruit = Some(self.state.turn);
+                t.lost_army = true;
             }
         }
     }
@@ -398,7 +362,10 @@ impl WorldMut<'_> {
         }
     }
     pub(crate) fn start_scout_return(&mut self, id: TribeId) {
-        self.state.tribes[id.index()].returning = true;
+        let t = &mut self.state.tribes[id.index()];
+        t.returning = true;
+        let scout = t.scout;
+        self.remove_tribe_expedition_member(id, scout, self.state.turn);
     }
     pub(crate) fn start_scout_report(
         &mut self,
@@ -574,6 +541,7 @@ impl WorldMut<'_> {
                 m.started = turn;
             }
             t.last_recruit = Some(turn);
+            t.spawn_interval = None;
             if needed == [0; 4] && !members.is_empty() {
                 t.expedition = Some(Expedition {
                     recruited_turn: turn,
@@ -589,7 +557,19 @@ impl WorldMut<'_> {
                 }
                 let limit = if m.assault { 15 } else { 10 };
                 if turn.saturating_sub(m.started) < speed.adjust(limit) as u32 {
+                    t.spawn_interval =
+                        Some(t.name.kind.force(m.target.difficulty, !m.assault).interval);
                     t.muster = Some(m);
+                } else if m.assault {
+                    // Recruit timeout takes the spawn-reset fallback into Operation Move.
+                    t.expedition = Some(Expedition {
+                        recruited_turn: turn,
+                        recruits: vec![],
+                        target: m.target,
+                        assault: true,
+                        members: vec![],
+                        progress: ExpeditionProgress::Recruited,
+                    });
                 }
             }
         }
@@ -607,6 +587,9 @@ impl WorldMut<'_> {
     ) -> Option<(ScoutReport, bool)> {
         let t = self.state.tribes.get_mut(id.index())?;
         t.queue_checked = Some(turn);
+        if std::mem::take(&mut t.lost_army) {
+            return None;
+        }
         let assault = t.queued_assault()?;
         let idle = t.can_launch(turn);
         let queue = if assault {
@@ -630,7 +613,6 @@ impl WorldMut<'_> {
             if t.explorers.contains(&loser) || t.scout == loser {
                 t.scout_count -= 1;
                 if t.scout == loser {
-                    t.report = None;
                     t.scout = UnitId::NONE;
                 }
                 t.scout_turns = 0;
@@ -658,6 +640,9 @@ impl WorldMut<'_> {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
             if t.report.is_none() {
                 t.report_sequence = 0;
+            } else if t.scout.is_none() {
+                // The dead courier's tree survives the activation lookup.
+                t.report = None;
             }
             t.boldness += boldness_delta;
             t.needed = needed;
