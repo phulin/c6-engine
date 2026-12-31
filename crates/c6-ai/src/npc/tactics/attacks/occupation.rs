@@ -446,9 +446,6 @@ impl MinorSeat {
             if choices.is_empty() {
                 continue;
             }
-            // Restore target-first assignment order, preserving the
-            // responder and parent order inside every plot.
-            choices.sort_by_key(|c| c.order.plot.index());
             // ExecutePlunder takes the first responder directly. Only the
             // religious pass submits bids to PlanCombatMoves.
             let mut selected = if plunder {
@@ -462,15 +459,9 @@ impl MinorSeat {
                     OptionAtPlot::gain,
                 )
             };
-            selected.sort_by_key(|c| {
-                (
-                    v.distance(c.order.start, c.order.destination),
-                    std::cmp::Reverse(c.hp),
-                    c.order.unit.index(),
-                )
+            volley::order_moves(v, &mut selected, |c| {
+                (c.order.start, c.order.destination, c.hp, c.order.unit)
             });
-            let mut selected =
-                volley::vacate_first(selected, |s| s.order.unit, |s| s.order.occupant);
             // Store a real group plan only. A lone final movement uses the
             // activation's ordinary one-shot continuation.
             let mut orders = Vec::new();

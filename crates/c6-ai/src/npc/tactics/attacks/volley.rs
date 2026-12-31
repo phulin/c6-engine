@@ -411,9 +411,6 @@ fn assign(
             });
         }
     }
-    // Within each source, PlanCombatMoves retains the planner's child
-    // notification order. Distance only sorts already assigned orders.
-    shots.sort_by_key(|s| (s.target_plot.index(), s.unit.index()));
     assign_positions(shots, |s| s.unit, |s| s.origin, |s| s.target_plot, value)
 }
 
@@ -477,25 +474,39 @@ pub(super) fn assign_positions<T: Copy>(
             selected.push(shot);
         }
     }
+    selected.sort_by_key(|s| roster.iter().position(|id| *id == unit(s)).unwrap());
     selected
 }
 
-pub(super) fn vacate_first<T>(
-    mut selected: Vec<T>,
-    unit: impl Fn(&T) -> UnitId,
-    occupant: impl Fn(&T) -> Option<UnitId>,
-) -> Vec<T> {
-    // Vacate occupied positions first, retaining distance/wounds/ID
-    // order among ready units. A reciprocal exchange requires one swap.
-    let mut ordered = Vec::new();
-    while !selected.is_empty() {
-        let i = selected
-            .iter()
-            .position(|s| !selected.iter().any(|a| Some(unit(a)) == occupant(s)))
-            .unwrap_or(0);
-        ordered.push(selected.remove(i));
+// XP2 compares each pair directly. Vacating a plot takes precedence
+// over the ordinary distance, damage and unit ID tie breaks. A reciprocal
+// swap keeps recruitment order. This relation can cycle, so use stable
+// insertion here instead of passing it to a total-order sort.
+pub(super) fn order_moves<T>(
+    v: &PlayerView<'_>,
+    orders: &mut [T],
+    facts: impl Fn(&T) -> (PlotId, PlotId, i16, UnitId),
+) {
+    for i in 1..orders.len() {
+        let (from, to, hp, unit) = facts(&orders[i]);
+        let mut j = i;
+        while j > 0 {
+            let (other_from, other_to, other_hp, other) = facts(&orders[j - 1]);
+            if to == other_from
+                || from != other_to
+                    && (v.distance(from, to), Reverse(hp), unit.index())
+                        >= (
+                            v.distance(other_from, other_to),
+                            Reverse(other_hp),
+                            other.index(),
+                        )
+            {
+                break;
+            }
+            j -= 1;
+        }
+        orders[j..=i].rotate_right(1);
     }
-    ordered
 }
 
 impl Volley {
@@ -518,8 +529,7 @@ impl Volley {
     }
 
     fn enqueue(&mut self, v: &PlayerView<'_>, mut selected: Vec<Shot>) {
-        selected.sort_by_key(|s| (v.distance(s.start, s.origin), Reverse(s.hp), s.unit.index()));
-        let mut selected = vacate_first(selected, |s| s.unit, |s| s.occupant);
+        order_moves(v, &mut selected, |s| (s.start, s.origin, s.hp, s.unit));
         self.moves.extend(
             selected
                 .iter()
