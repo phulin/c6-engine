@@ -171,6 +171,21 @@ impl TileNav {
     pub fn city(self) -> bool {
         self.bits & CITY != 0
     }
+    /// A move into shallow water satisfies the shore test by itself.
+    /// Ocean entry needs some other shallow neighbor of the source.
+    pub(super) fn offshore(
+        self,
+        g: &c6_core::HexGeometry,
+        origin: PlotId,
+        tile: impl Fn(PlotId) -> Self,
+    ) -> bool {
+        self.bits & OCEAN != 0
+            && !g
+                .neighbors_raw(origin)
+                .into_iter()
+                .any(|n| n.is_some() && tile(n).bits & (WATER | OCEAN) == WATER)
+    }
+
     pub(super) fn water(self) -> bool {
         self.bits & WATER != 0
     }
@@ -508,7 +523,9 @@ impl Member {
         match self.domain {
             Domain::Air => return Err(MoveError::Impassable),
             Domain::Sea if !to.sea() => return Err(MoveError::Impassable),
-            Domain::Land if water && !self.can_embark => return Err(MoveError::CannotEmbark),
+            Domain::Land if water && (!self.can_embark || (transition && edge.offshore)) => {
+                return Err(MoveError::CannotEmbark);
+            }
             _ => {}
         }
         if water && to.bits & OCEAN != 0 && !self.ocean {
@@ -575,10 +592,9 @@ impl Member {
                 && from.water() != to.water()
                 && !self.exemptions.has(Exemptions::SHORES)
                 && !if from.water() {
-                    // Standard 43, 195004 and 431375 waive the surcharge from claimed water.
                     to.district_shores()
                         .or_else(|| from.district_shores())
-                        .unwrap_or(edge.source_claimed)
+                        .unwrap_or(false)
                 } else {
                     from.district_shores()
                         .is_some_and(|free| to.district_shores().unwrap_or(free))
@@ -612,7 +628,7 @@ pub(crate) struct TerrainStep {
 #[derive(Clone, Copy)]
 pub(super) struct Edge {
     pub from: TileNav,
-    pub source_claimed: bool,
+    pub offshore: bool,
     pub to: TileNav,
     pub dir: usize,
     pub closed: bool,

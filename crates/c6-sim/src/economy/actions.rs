@@ -197,10 +197,20 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
     world.set_unit_embarked(id, old.embarked);
     world.set_unit_hp(id, old.hp);
     crate::combat::formations::set_rank(world, id, old.formation);
+    world.set_unit_level(id, old.level);
+    world.set_unit_xp(id, old.xp);
+    world.set_unit_experience_percent(id, experience_percent);
+    world.replace_levied_unit(plan.unit, id);
+    if let Some(player) = original {
+        world.record_capture(id, player);
+    }
+    world.set_unit_promotion_choices(id, old.promotion_choices);
+    for i in old.promotions.iter_ones() {
+        crate::progression::choices::set(world, id, c6_core::PromotionKind::new(i as u16));
+    }
+    world.merge_unit_training(id, training);
+    crate::combat::history::trained(world, id);
     {
-        world.set_unit_xp(id, old.xp);
-        world.set_unit_level(id, old.level);
-        world.set_unit_promotion_choices(id, old.promotion_choices);
         use crate::state::StandingOrder as Order;
         world.set_unit_standing_order(
             id,
@@ -213,16 +223,6 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
             },
         );
     };
-    for i in old.promotions.iter_ones() {
-        crate::progression::choices::set(world, id, c6_core::PromotionKind::new(i as u16));
-    }
-    world.merge_unit_training(id, training);
-    world.set_unit_experience_percent(id, experience_percent);
-    crate::combat::history::trained(world, id);
-    world.replace_levied_unit(plan.unit, id);
-    if let Some(player) = original {
-        world.record_capture(id, player);
-    }
     if let Some(f) = flight {
         world.base_aircraft(id, f.base);
         if f.patrol.is_some() {

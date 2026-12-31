@@ -3,7 +3,7 @@
 use super::{SpatialQueries, placement, profile::Member};
 use crate::state::{Board, Unit};
 use crate::visibility;
-use c6_core::{BitSet, EntityId, PlayerId, PlotId, RouteTier, UnitId};
+use c6_core::{BitSet, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Domain, FormationClass};
 
 /// Local comparison common to assigned scouts and the explicit human
@@ -95,6 +95,7 @@ pub(crate) fn destination(
     }
     let b = s.board();
     let m = Member::resolve(s, u).ok()?;
+    let range = visibility::sight_range(s, u);
     let mut current_area = None;
     let mut outlook = Outlook::default();
     for a in q.exploration_reach(u.id, &danger) {
@@ -107,7 +108,7 @@ pub(crate) fn destination(
             || s.active_storms_at(p).next().is_some()
             || s.units_at(p)
                 .filter_map(|id| s.units().get(id))
-                .any(|other| visibility::sees_unit(s, player, other))
+                .any(|other| r.unit(other.kind).on_primary_layer())
         {
             continue;
         }
@@ -130,17 +131,7 @@ pub(crate) fn destination(
         if b.has_goody(p) {
             return Some(p);
         }
-        let (mut fresh, mut unseen, mut road) = (0, 0, false);
-        visibility::projected_sight(s, u.owner, u.id, p, |tile| {
-            if !player.discovered.contains(tile.index()) {
-                fresh += 1;
-            } else if b.route_tier(tile) != RouteTier::None {
-                road = true;
-            }
-            if !player.visible.contains(tile.index()) {
-                unseen += 1;
-            }
-        });
+        let (fresh, unseen, road) = visibility::scout_counts(s, player, p, range);
         outlook.consider(p, fresh, unseen, road);
     }
     let (best, fallback) = outlook.choices();
@@ -191,10 +182,7 @@ pub(super) fn regional_goal(
             if dist >= distance
                 || s.units_at(p)
                     .filter_map(|id| s.units().get(id))
-                    .any(|other| {
-                        player.kind == crate::state::PlayerKind::Barbarian
-                            || visibility::sees_unit(s, player, other)
-                    })
+                    .any(|other| s.rules().unit(other.kind).on_primary_layer())
                 || !(b.is_passable_land(p) || b.is_navigable_water(p))
                 || !placement::permitted(s, u, m, p)
             {

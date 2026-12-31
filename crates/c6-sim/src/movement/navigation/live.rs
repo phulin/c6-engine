@@ -80,7 +80,7 @@ impl LiveMap {
                 dir,
                 from,
                 to: self.tile(to),
-                source_claimed: self.site(p).owner.is_some(),
+                offshore: self.tile(to).offshore(g, p, |n| self.tile(n)),
                 closed: false,
                 owner: None,
                 guarded: None,

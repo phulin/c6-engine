@@ -224,11 +224,11 @@ impl Dispatch<'_> {
                     // lock. Reveals from the new sight cannot earn the next level.
                     progression::choices::set(w, unit, promotion);
 
-                    w.set_unit_promotion_choices(unit, None);
-                    w.set_unit_level(unit, w.unit(unit).level.saturating_add(1));
                     if r.unit(w.unit(unit).kind).is_combat() {
                         w.heal_unit(unit, 50);
-                    };
+                    }
+                    w.set_unit_level(unit, w.unit(unit).level.saturating_add(1));
+                    w.set_unit_promotion_choices(unit, None);
                     if matches!(
                         r.promotion(promotion).unit_class,
                         c6_rules::UnitClass::RockBand | c6_rules::UnitClass::Apostle

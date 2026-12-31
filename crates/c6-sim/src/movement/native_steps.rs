@@ -2119,10 +2119,27 @@ fn ranged_influence_uses_occupied_positions_with_movement_left() {
     }
 }
 
-// Standard 43, 195004. The builder reaches the plains with its last move.
-// Standard 42, 358929 spends a full turn leaving unclaimed water for grass.
 #[test]
-fn claimed_water_waives_the_landing_surcharge_only_on_departure() {
+fn ocean_access_does_not_replace_a_shallow_embarkation_site() {
+    let actor = PlayerId::new(0);
+    let mut state = tactical_board();
+    let mut context = SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let [from, ocean, shore] = [51, 52, 50].map(PlotId::new);
+    w.grant_tech(actor, TechKind::Shipbuilding);
+    w.grant_tech(actor, TechKind::Cartography);
+    let unit = spawn_unit(&mut w, actor, UnitKind::Warrior, from, None);
+    w.set_terrain(ocean, Terrain::Ocean, false);
+    assert!(matches!(
+        evaluate_step(w.as_world(), unit, from, ocean, false, false),
+        Err(MoveError::CannotEmbark)
+    ));
+    w.set_terrain(shore, Terrain::Coast, false);
+    assert!(evaluate_step(w.as_world(), unit, from, ocean, false, false).is_ok());
+}
+
+#[test]
+fn water_ownership_does_not_waive_the_landing_surcharge() {
     let actor = PlayerId::new(0);
     let [home, start, coast, land] = [49, 51, 52, 53].map(PlotId::new);
     for claimed in [false, true] {
@@ -2158,13 +2175,9 @@ fn claimed_water_waives_the_landing_surcharge_only_on_departure() {
         )
         .unwrap();
         let u = sim.state().units().get(unit).unwrap();
-        if claimed {
-            assert_eq!((u.plot, u.movement, u.embarked), (land, Mp::ZERO, false));
-            let reverse = evaluate_step(sim.world(), unit, land, coast, false, false).unwrap();
-            assert_eq!(reverse.cost, Mp::from_whole(3));
-        } else {
-            assert_eq!((u.plot, u.movement, u.embarked), (coast, Mp::ONE, true));
-        }
+        assert_eq!((u.plot, u.movement, u.embarked), (coast, Mp::ONE, true));
+        let landing = evaluate_step(sim.world(), unit, coast, land, u.embarked, false).unwrap();
+        assert_eq!(landing.cost, Mp::from_whole(3));
     }
 }
 

@@ -319,10 +319,11 @@ fn movement_edge(
 ) -> profile::Edge {
     use profile::{Edge, TileNav};
     let b = state.board();
+    let destination = TileNav::live(state, to);
     Edge {
         from: TileNav::live(state, from),
-        source_claimed: b.owner(from).is_some(),
-        to: TileNav::live(state, to),
+        offshore: destination.offshore(b.geometry(), from, |p| TileNav::live(state, p)),
+        to: destination,
         dir,
         owner: b.owner(to),
         closed: !borders::can_enter(state, unit.owner, b.owner(to)),
@@ -700,14 +701,7 @@ pub(crate) fn melee_approach(
         return false;
     };
     member.can_attack(
-        navigation::attack_edge(
-            s,
-            viewer,
-            u.owner,
-            navigation::observed_tile(s, viewer, u.plot),
-            target,
-            dir as usize,
-        ),
+        navigation::attack_edge(s, viewer, u.owner, u.plot, target, dir as usize),
         u.embarked,
         parked,
     )
@@ -754,10 +748,11 @@ pub(crate) fn combat_edge(
             occupants.add(r.unit(other.kind), u.owner == other.owner, false, false);
         }
     }
+    let destination = TileNav::live(s, to);
     let edge = Edge {
         from: TileNav::live(s, u.plot),
-        source_claimed: s.board().owner(u.plot).is_some(),
-        to: TileNav::live(s, to),
+        offshore: destination.offshore(s.board().geometry(), u.plot, |p| TileNav::live(s, p)),
+        to: destination,
         dir: s
             .board()
             .geometry()

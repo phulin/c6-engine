@@ -74,7 +74,7 @@ pub(crate) fn scout_counts(
     let mut count = |i: usize| {
         unseen += u32::from(!player.visible.contains(i));
         if player.discovered.contains(i) {
-            road |= player.remembered[i].route != c6_core::RouteTier::None;
+            road |= b.route_tier(PlotId::from_index(i)) != c6_core::RouteTier::None;
         } else {
             fresh += 1;
         }

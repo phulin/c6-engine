@@ -211,7 +211,6 @@ impl SpatialQueries<'_> {
                         }
                     };
                     if let Some(member) = &melee {
-                        let from = nav.tile(origin);
                         for (dir, p) in g.neighbors_raw(origin).into_iter().enumerate() {
                             if p.is_some()
                                 && player.discovered.contains(p.index())
@@ -220,7 +219,7 @@ impl SpatialQueries<'_> {
                                         nav.edge(origin, p, dir)
                                     } else {
                                         crate::movement::navigation::attack_edge(
-                                            self.state, player, u.owner, from, p, dir,
+                                            self.state, player, u.owner, origin, p, dir,
                                         )
                                     },
                                     embarked,

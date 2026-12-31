@@ -78,6 +78,7 @@ struct Layer {
 /// The live map as one player may use it, with one mover's occupancy.
 #[derive(Clone, Copy)]
 pub(crate) struct Nav<'a> {
+    geometry: &'a c6_core::HexGeometry,
     pub(super) map: &'a LiveMap,
     layer: &'a Layer,
     explored: Option<&'a BitSet>,
@@ -413,6 +414,7 @@ fn view_of<'a>(
         .get(view.observer().unwrap_or(actor))?
         .discovered;
     let mut nav = Nav {
+        geometry: s.board().geometry(),
         map: rt.live_map(s),
         layer,
         explored: view.observer().map(|_| exits),
@@ -747,7 +749,7 @@ impl<'a> Nav<'a> {
         let site = self.site(to);
         Edge {
             from,
-            source_claimed: self.owner(origin).is_some(),
+            offshore: destination.offshore(self.geometry, origin, |p| self.tile(p)),
             to: destination,
             dir,
             closed: site
@@ -870,7 +872,7 @@ pub(super) fn attack_edge(
     s: &GameState,
     viewer: &crate::state::Player,
     owner: PlayerId,
-    from: TileNav,
+    origin: PlotId,
     target: PlotId,
     dir: usize,
 ) -> Edge {
@@ -879,11 +881,13 @@ pub(super) fn attack_edge(
     } else {
         Site::default()
     };
+    let to = observed_tile(s, viewer, target);
     Edge {
-        from,
-        // Attack legality calls entry only, without charging movement.
-        source_claimed: false,
-        to: observed_tile(s, viewer, target),
+        from: observed_tile(s, viewer, origin),
+        offshore: to.offshore(s.board().geometry(), origin, |p| {
+            observed_tile(s, viewer, p)
+        }),
+        to,
         dir,
         owner: site.owner,
         closed: site.owner.is_some_and(|host| {

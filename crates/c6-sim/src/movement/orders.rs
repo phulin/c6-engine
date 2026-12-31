@@ -276,7 +276,14 @@ pub fn can_sleep(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> bool {
 pub fn can_skip(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> bool {
     let s = world.state;
     interruptible(s, actor, id).is_some_and(|u| {
-        !human(s, actor) || (u.fortified_turns == 0 && !u.is_waiting() && !crowded(world, u))
+        !human(s, actor)
+            || (u.fortified_turns == 0
+                && (!u.is_waiting()
+                    || matches!(
+                        u.standing_order,
+                        StandingOrder::Sentry | StandingOrder::AlertSentry
+                    ))
+                && !crowded(world, u))
     })
 }
 
