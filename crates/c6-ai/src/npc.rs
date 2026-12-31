@@ -109,6 +109,7 @@ pub struct MinorSeat {
     pub observations: Vec<Sighting>,
     previews: research::Previews,
     preferences: research::Preferences,
+    named_veterans: Vec<c6_core::UnitId>,
     pending_research: research::Pending,
     pub research_target: Option<c6_core::TechKind>,
     defenses: Vec<homeland::KnownCity>,

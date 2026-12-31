@@ -10,7 +10,7 @@ pub(in crate::npc) struct Preferences {
     /// None until a settled area is sufficiently explored. A mainland
     /// verdict ends the checks, while an island verdict can be revoked.
     island: Option<bool>,
-    naval: bool,
+    pub(in crate::npc) naval: bool,
     change_after: u32,
 }
 

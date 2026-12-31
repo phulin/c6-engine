@@ -147,6 +147,7 @@ impl MinorSeat {
             &outputs,
             self.activation.efficiency_techs,
             self.savings.best_trade(v),
+            self.preferences.naval,
         );
         let requests = self.requests(v);
         for science in [true, false] {

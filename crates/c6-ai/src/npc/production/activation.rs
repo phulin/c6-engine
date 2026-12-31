@@ -22,6 +22,7 @@ pub(in crate::npc) enum EconomicActivation {
         stage: Stage,
     },
     Upgrade,
+    Veterans,
     Defense,
     Emergency {
         pending: Vec<CityId>,
@@ -141,13 +142,14 @@ impl MinorSeat {
                 let c = v.own_city(city)?;
                 let (research, outputs) = Research::forecasts(v);
                 let forecast = *outputs.iter().find(|f| f.city().id == city)?;
-                let military = Military::reviewed(
+                let mut military = Military::reviewed(
                     v,
                     c,
                     &self.observations,
                     self.activation.efficiency_techs,
                     &self.reviews,
                 );
+                military.naval = self.preferences.naval;
                 let eval = Evaluation::new(
                     v,
                     forecast,
@@ -178,13 +180,14 @@ impl MinorSeat {
         let (research, outputs) = Research::forecasts(v);
         let forecast = *outputs.iter().find(|f| f.city().id == city)?;
         let c = forecast.city();
-        let military = Military::reviewed(
+        let mut military = Military::reviewed(
             v,
             c,
             &self.observations,
             self.activation.efficiency_techs,
             &self.reviews,
         );
+        military.naval = self.preferences.naval;
         let eval = Evaluation::new(
             v,
             forecast,
@@ -305,8 +308,9 @@ impl MinorSeat {
                                     return Some(command);
                                 }
                             }
-                            let military =
+                            let mut military =
                                 Military::reviewed(v, c, &self.observations, prior, &self.reviews);
+                            military.naval = self.preferences.naval;
                             let eval =
                                 Evaluation::new(
                                     v,
@@ -370,7 +374,7 @@ impl MinorSeat {
                     Upgrade
                 }
                 Upgrade => {
-                    *step = Defense;
+                    *step = Veterans;
                     self.start_assault(v);
                     if let Some(order) =
                         military::upgrade(v, &mut self.savings, &self.observations, prior)
@@ -378,6 +382,34 @@ impl MinorSeat {
                         return Some(Command::Unit(order));
                     }
                     continue;
+                }
+                Veterans => {
+                    // Military::DoTurn names combat veterans after upgrades.
+                    // Stock level 3 is two earned promotions in the sim.
+                    self.named_veterans.retain(|&id| v.own_unit(id).is_some());
+                    for (id, u) in v.units_in_slot_order() {
+                        let d = v.rules().unit(u.kind);
+                        if u.level < 2 || !d.is_combat() || self.named_veterans.contains(&id) {
+                            continue;
+                        }
+                        use c6_rules::{Domain, UnitClass::*};
+                        let (prefix, suffix) = match (d.domain, d.promotion_class) {
+                            (_, Monk) => (26, 26),
+                            (_, GiantDeathRobot) => (15, 16),
+                            (_, RockBand) => (118, 155),
+                            (_, Nihang) => continue,
+                            (Domain::Air, _) => (86, 19),
+                            (Domain::Sea, _) => (86, 23),
+                            (_, Recon) => (86, 18),
+                            (_, Ranged | Siege) => (86, 17),
+                            (_, LightCavalry | HeavyCavalry) => (86, 20),
+                            _ => (86, 81),
+                        };
+                        rng.draw_index(prefix);
+                        rng.draw_index(suffix);
+                        self.named_veterans.push(id);
+                    }
+                    Defense
                 }
                 Defense => {
                     if let Some(cmd) = self

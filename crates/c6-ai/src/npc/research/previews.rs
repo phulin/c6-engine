@@ -218,7 +218,7 @@ mod tests {
                         .contains(&c6_core::TechKind::Mining)
                 );
                 let (research, cities) = Research::forecasts(v);
-                let scores = Scores::new(v, &[], research, &cities, Default::default(), 0);
+                let scores = Scores::new(v, &[], research, &cities, Default::default(), 0, false);
                 let bid =
                     |goal| scores.solo(v, goal, 1, &Previews::default(), &Preferences::default());
                 assert!(bid(Goal::Tech(c6_core::TechKind::Mining)) > 0);
@@ -259,7 +259,7 @@ mod tests {
             expected.sort();
             assert_eq!(preferred, expected);
             let (research, cities) = Research::forecasts(v);
-            let scores = Scores::new(v, &[], research, &cities, Default::default(), 0);
+            let scores = Scores::new(v, &[], research, &cities, Default::default(), 0, false);
             let bid = |tech, prefs: &Preferences| {
                 scores.solo(v, Goal::Tech(tech), 1, &Previews::default(), prefs)
             };

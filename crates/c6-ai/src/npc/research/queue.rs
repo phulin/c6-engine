@@ -409,7 +409,7 @@ mod tests {
             let sim = Simulator::from_snapshot(state);
             let v = PlayerView::from_simulator(&sim, me).unwrap();
             let (research, cities) = Research::forecasts(&v);
-            let scores = Scores::new(&v, &[], research, &cities, BitMask128::EMPTY, 0);
+            let scores = Scores::new(&v, &[], research, &cities, BitMask128::EMPTY, 0, false);
             assert_eq!(
                 scores.solo(
                     &v,
@@ -448,7 +448,7 @@ mod tests {
             if proposed {
                 prior.insert(tech.index());
             }
-            let scores = Scores::new(&v, &[], research, &cities, prior, 0);
+            let scores = Scores::new(&v, &[], research, &cities, prior, 0, false);
             let income = Military::assess(&v, city, &[], prior)
                 .unit_income(&v, city, archer)
                 .unwrap();

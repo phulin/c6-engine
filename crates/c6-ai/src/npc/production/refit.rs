@@ -69,6 +69,9 @@ impl MinorSeat {
                     && *id > r.last_id
             })
         {
+            if let Some(old) = self.named_veterans.iter_mut().find(|id| **id == r.old) {
+                *old = id;
+            }
             self.activation.done.push(id);
         }
         let current = completed(v);

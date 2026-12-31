@@ -21,6 +21,12 @@ pub(super) use military::Military;
 pub use savings::Savings;
 pub(super) use values::{Bids, Evaluation};
 
+// Economic::YieldBonus constructs -0.2 with floor, i.e. -52 Q8.
+fn gold_bonus(v: &PlayerView<'_>) -> i64 {
+    let income = v.player().treasury_income.net / c6_sim::state::income::TICK;
+    ((income.min(0) * -52) >> 8).min(9 * 256)
+}
+
 mod activation;
 pub(super) use activation::EconomicActivation;
 

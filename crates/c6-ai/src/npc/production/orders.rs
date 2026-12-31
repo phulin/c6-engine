@@ -181,9 +181,7 @@ impl Contracts {
         let emergency = match goal.item {
             ProductionItem::Building(k) => {
                 let price = v.purchase_cost(city, goal.item, c6_sim::economy::Currency::Gold)?;
-                // Economic::YieldBonus uses last tax income and Q8(-0.2).
-                let income = v.player().treasury_income.net / c6_sim::state::income::TICK;
-                let bonus = ((-income.min(0) * 51) >> 8).min(9 * 256);
+                let bonus = super::gold_bonus(v);
                 if i64::from(buildings.score(k)?) < price * (256 + bonus) / 800 {
                     return None;
                 }

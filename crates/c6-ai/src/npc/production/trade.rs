@@ -95,7 +95,8 @@ impl Connections {
             };
             let domestic = dest.owner == v.actor();
             let normalized = |q: c6_sim::economy::trade::RouteYieldsQ8| {
-                q.food + q.production + q.gold / 2 + q.science + q.culture + q.faith
+                let gold = (i64::from(q.gold / 2) * (256 + super::gold_bonus(v)) >> 8) as i32;
+                q.food + q.production + gold + q.science + q.culture + q.faith
             };
             let incoming = if domestic {
                 normalized(offer.received_q8)

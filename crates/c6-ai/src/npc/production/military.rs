@@ -15,6 +15,7 @@ pub(in crate::npc) struct Military {
     pub major_wars: i32,
     pub any_threat: bool,
     pub(super) preference: i32,
+    pub(in crate::npc) naval: bool,
     prior_techs: c6_core::BitMask128,
     opponents: Vec<(UnitKind, bool, c6_core::PlayerId)>,
 }
@@ -284,6 +285,7 @@ impl Military {
             defensive,
             any_threat,
             // Free Cities skip CalculateDefendersNeeded.
+            naval: false,
             preference: 256
                 + boost
                 + if p.kind == PlayerKind::FreeCities {
@@ -501,11 +503,19 @@ impl Military {
         {
             return Some(0);
         }
-        // AnalyzeForces only assigns desired naval explorers to majors.
-        // The minor's -1 preference cancels the naval combat pseudo-yield.
+        // The minor's missing naval explorers cancel the baseline. Strategy
+        // adds +150% naval and -90% land independently of that penalty.
         value = match d.domain {
-            Domain::Land => value * self.preference.max(0) >> 8,
-            Domain::Sea => 0,
+            Domain::Land => {
+                value * (self.preference - if self.naval { 231 } else { 0 }).max(0) >> 8
+            }
+            Domain::Sea => {
+                if self.naval {
+                    value * 384 >> 8
+                } else {
+                    0
+                }
+            }
             Domain::Air => value * 3,
         };
         use c6_rules::Difficulty::*;
