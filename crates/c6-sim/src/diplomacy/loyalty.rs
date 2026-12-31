@@ -163,7 +163,7 @@ fn pressure_for_owner(
     // host city's owner. Credit foreign sources for Free City accessions too.
     for (id, p) in state.players().iter() {
         if !p.alive
-            || p.governors.sites.is_empty()
+            || (p.governors.sites.is_empty() && p.leader != Some(c6_rules::Leader::Lautaro))
             || liberator == Some(id)
             || city.identity.rejected.contains(id.index())
             || (id != owner
@@ -171,6 +171,25 @@ fn pressure_for_owner(
                     || state.diplomacy().get(owner, id).alliance_kind == Some(Alliance::Cultural)))
         {
             continue;
+        }
+        // Toqui's pressure is attached to assigned governors, once per city per player.
+        let mut apply = |raw| {
+            if id == owner {
+                result.direct += raw;
+                result.friendly += raw;
+            } else {
+                result.direct -= raw;
+                credit(id, i64::from(raw), Origin::Governor);
+            }
+        };
+        if p.leader == Some(c6_rules::Leader::Lautaro)
+            && p.governor_assignments.iter().any(|&site| {
+                state.cities().get(site).is_some_and(|source| {
+                    state.board().geometry().distance(city.plot, source.plot) <= LOYALTY_RADIUS + 1
+                })
+            })
+        {
+            apply(4 * ONE);
         }
         for &(governor, site, turns) in &p.governors.sites {
             if turns < governor.turns_to_establish()
@@ -187,14 +206,7 @@ fn pressure_for_owner(
             }
             let mut ctx = Evaluation::for_city(state, id, site);
             ctx.plot = Some(city.plot);
-            let raw = ONE * ctx.sum_i32(TargetKind::Plot, Channel::LoyaltyPerTurn);
-            if id == owner {
-                result.direct += raw;
-                result.friendly += raw;
-            } else {
-                result.direct -= raw;
-                credit(id, i64::from(raw), Origin::Governor);
-            }
+            apply(ONE * ctx.sum_i32(TargetKind::Plot, Channel::LoyaltyPerTurn));
         }
     }
 

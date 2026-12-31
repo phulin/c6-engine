@@ -34,7 +34,6 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             percent: 50,
             earlier_era_only: false,
         }],
-        Leader::Tomyris => vec![Heal(CombatTrigger::Kill, 30)],
         _ => vec![],
     };
     use crate::{
@@ -44,6 +43,8 @@ pub(crate) fn populate(def: &mut LeaderDef) {
     use c6_core::Yields as Y;
     let effect = ModifierDef::new;
     let player = |channel, n| effect(Player, channel, Always, crate::Channel::scalar(channel, n));
+    use crate::AbilityTags as Tags;
+    let conventional = Tags::LAND_TRAINING.or(Tags::ADMIRAL).or(Tags::AIRCRAFT);
     let combat = |p, n| effect(Combat, CombatStrength, p, Add(n));
     let city = |channel, p, n| effect(City, channel, p, crate::Channel::scalar(channel, n));
     let plot = |p, y| effect(Plot, YieldFlat, p, AddYields(y));
@@ -741,8 +742,14 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         )],
         Leader::QinShiHuang => vec![player(BuilderCharges, 1), player(WonderChargePercent, 15)],
         Leader::KublaiChina | Leader::KublaiMongolia => vec![player(EconomicSlots, 1)],
-        Leader::RoughRider => vec![combat(HomeContinent, 5)],
-        Leader::TeddyRoosevelt => vec![combat(HomeContinent, 5), city(Appeal, HasNationalPark, 1)],
+        Leader::RoughRider => vec![combat(
+            All(vec![HomeContinent, AbilityTags(conventional)]),
+            5,
+        )],
+        Leader::TeddyRoosevelt => vec![
+            combat(All(vec![HomeContinent, AbilityTags(conventional)]), 5),
+            city(Appeal, HasNationalPark, 1),
+        ],
         Leader::BullMoose => vec![
             city(Appeal, HasNationalPark, 1),
             plot(
@@ -770,17 +777,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         )],
         Leader::Frederick => vec![
             player(MilitarySlots, 1),
-            combat(
-                All(vec![
-                    OpponentMinor,
-                    AbilityTags(
-                        crate::AbilityTags::LAND_TRAINING
-                            .or(crate::AbilityTags::ADMIRAL)
-                            .or(crate::AbilityTags::AIRCRAFT),
-                    ),
-                ]),
-                7,
-            ),
+            combat(All(vec![OpponentMinor, AbilityTags(conventional)]), 7),
         ],
         // Rulers of the Sahara grants 30% on both, then subtracts
         // 15% on ordinary buildings only.
@@ -938,7 +935,18 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         // OpponentIsWounded tests the defending unit. A wounded attacker
         // does not give Scythia a defensive bonus (Windows Standard 17478).
         Leader::Tomyris => vec![
-            combat(All(vec![CombatAttacking, CombatVsWounded]), 5),
+            ModifierDef::grant(
+                Heal(CombatTrigger::Kill, 30),
+                AbilityTags(conventional.or(Tags::RANGED_CAVALRY)),
+            ),
+            combat(
+                All(vec![
+                    CombatAttacking,
+                    CombatVsWounded,
+                    AbilityTags(conventional.or(Tags::RANGED_CAVALRY)),
+                ]),
+                5,
+            ),
             ModifierDef::flag(
                 crate::RuleFlag::DoubleUnitTraining,
                 Any(vec![
@@ -947,7 +955,15 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                 ]),
             ),
         ],
-        Leader::Philip => vec![combat(DifferentReligion, 5)],
+        Leader::Philip => vec![
+            combat(All(vec![DifferentReligion, AbilityTags(conventional)]), 5),
+            effect(
+                Unit,
+                TheologicalStrength,
+                All(vec![DifferentReligion, AbilityTags(Tags::RELIGIOUS_ALL)]),
+                Add(5),
+            ),
+        ],
         Leader::Pericles => vec![effect(
             Player,
             LocalYieldPercent,
@@ -974,9 +990,13 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         ],
 
         Leader::Lautaro => vec![combat(
-            Any(vec![
-                OpponentAge(crate::Age::Golden),
-                OpponentAge(crate::Age::Heroic),
+            All(vec![
+                AbilityTags(Tags::MILITARY),
+                Any(vec![
+                    OpponentAge(crate::Age::Golden),
+                    OpponentAge(crate::Age::Heroic),
+                    OpponentFreeCities,
+                ]),
             ]),
             10,
         )],
@@ -995,8 +1015,13 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         }
         Leader::Matthias => vec![
             player(LeviedUpgradeDiscount, 75),
-            combat(Levied, 5),
-            effect(Unit, MovementAllowance, Levied, Add(2)),
+            combat(All(vec![Levied, AbilityTags(Tags::MILITARY)]), 5),
+            effect(
+                Unit,
+                MovementAllowance,
+                All(vec![Levied, AbilityTags(Tags::MILITARY)]),
+                Add(2),
+            ),
         ],
         Leader::EleanorEngland | Leader::EleanorFrance => vec![
             player(ForeignWorkPressure, 1),

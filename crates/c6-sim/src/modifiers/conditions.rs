@@ -119,7 +119,6 @@ impl Evaluation<'_> {
                     state.board().continent(p) == state.board().continent(c.plot)
                 }),
             DifferentReligion => {
-                combat?;
                 let religion = |p: &crate::state::Player| {
                     p.religion
                         .or_else(|| crate::progression::culture::majority_religion(state, p))
@@ -633,6 +632,7 @@ impl Evaluation<'_> {
                     && (*first..=*last).contains(&d.training_era(state.start_era()))
             }),
             // Combat
+            OpponentFreeCities => self.foreign_player?.kind == crate::state::PlayerKind::FreeCities,
             OpponentAge(age) => self.foreign_player?.ages.age == *age,
             OpponentMinor => self.foreign_player?.kind == PlayerKind::CityState,
             OpponentEraAtLeast(era) => {

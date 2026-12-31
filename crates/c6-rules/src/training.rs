@@ -34,6 +34,8 @@ pub enum Training {
     ArchaeologistPassage = 26,
     Dockyard,
     Himerios,
+    Toqui,
+    ToquiConquered,
 }
 
 impl Training {
@@ -60,6 +62,7 @@ impl Training {
             Self::Himerios | Self::Dockyard | Self::Lighthouse | Self::Shipyard | Self::Seaport => {
                 tags.matches(Tags::ADMIRAL)
             }
+            Self::Toqui | Self::ToquiConquered => tags.matches(Tags::MILITARY),
             Self::Barracks => tags.matches(Tags::BARRACKS),
             Self::Stable => tags.matches(Tags::STABLE),
             Self::Basilikoi => {
@@ -147,6 +150,8 @@ impl TrainingFlags {
             ArchaeologistPassage,
             Dockyard,
             Himerios,
+            Toqui,
+            ToquiConquered,
         ] {
             if self.has(ability) && ability.accepts(unit) {
                 next.insert(ability);
@@ -175,6 +180,8 @@ impl TrainingFlags {
             return 0;
         }
         [
+            (Toqui, 10),
+            (ToquiConquered, 30),
             (Himerios, 25),
             (Timur, 25),
             (Basilikoi, 25),

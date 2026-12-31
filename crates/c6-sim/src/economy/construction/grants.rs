@@ -178,6 +178,22 @@ pub(crate) fn grant_at_origin(
     let unit = world.spawn_unit(recruit);
     let mut training = c6_rules::training::TrainingFlags::default();
     if let Some(c) = world.state().cities().get(city_id) {
+        if let Some(player) = world.state().players().get(owner)
+            && player.leader == Some(c6_rules::Leader::Lautaro)
+            && player
+                .governor_at(city_id)
+                .is_some_and(|g| player.is_established(g))
+        {
+            use c6_rules::training::Training;
+            training.train(
+                if c.original_owner == owner {
+                    Training::Toqui
+                } else {
+                    Training::ToquiConquered
+                },
+                def,
+            );
+        }
         for &id in &c.districts {
             if let Some(d) = world.state().districts().get(id)
                 && d.completed

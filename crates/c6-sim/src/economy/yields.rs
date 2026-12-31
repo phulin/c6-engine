@@ -770,8 +770,14 @@ fn finish(
                 extra.science += bonus;
                 extra.culture += bonus;
             }
-            Some(c6_rules::Leader::Lautaro) if city.original_owner != city.owner => {
-                extra.production += 15
+            Some(c6_rules::Leader::Lautaro) => {
+                let bonus = if city.original_owner == city.owner {
+                    5
+                } else {
+                    15
+                };
+                extra.production += bonus;
+                extra.culture += bonus;
             }
             _ => {}
         }

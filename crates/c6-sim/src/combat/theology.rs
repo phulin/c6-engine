@@ -117,6 +117,7 @@ pub(super) fn strength(
     defender_plot: PlotId,
     attacking: bool,
     observer: Option<c6_core::PlayerId>,
+    opponent: Option<c6_core::PlayerId>,
 ) -> i32 {
     let rules = world.rules();
     let state = world.state;
@@ -189,6 +190,7 @@ pub(super) fn strength(
     };
     let mut ctx = modifiers::Evaluation::for_unit(state, unit, plot);
     ctx.observer = viewer;
+    ctx.foreign_player = opponent.and_then(|p| state.players().get(p));
     ctx.ground = Some(memory.map_or_else(
         || {
             (

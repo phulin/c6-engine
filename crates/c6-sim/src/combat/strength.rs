@@ -335,6 +335,7 @@ pub(super) fn observed_strength_q8(
                 defender_plot,
                 attacking,
                 observer,
+                opp_owner,
             ) + player_bonus
                 + 10 * i32::from(alliance))
             - wound_q8(state, unit, i32::from(Unit::MAX_HP - unit.hp));

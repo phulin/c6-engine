@@ -51,6 +51,7 @@ pub enum Predicate {
     Levied,
     OpponentAge(crate::Age),
     OpponentMinor,
+    OpponentFreeCities,
     OpponentEraAtLeast(Era),
     CombatNearOwned(u16),
     DifferentReligion,

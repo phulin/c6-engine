@@ -522,3 +522,24 @@ fn self_play_governors_fill_vacancies_without_displacing_each_other() {
 
 #[path = "governors/postings.rs"]
 mod postings;
+
+#[test]
+fn toqui_training_survives_reassignment_and_respects_original_ownership() {
+    for (founder, xp) in [(A, 10), (B, 30)] {
+        scenario(&[PlayerKind::Major; 2], |w| {
+            w.set_leader(A, Some(c6_rules::Leader::Lautaro));
+            let city = found(w, A, 6);
+            w.set_city_original_owner(city, founder);
+            establish(w, city, G::Liang, &[], 5);
+            economy::complete_item(w, city, ProductionItem::Unit(UnitKind::Warrior));
+            w.unassign_governor(A, city);
+            let s = w.state();
+            let (id, _) = s
+                .units()
+                .iter()
+                .find(|(_, u)| u.kind == UnitKind::Warrior)
+                .unwrap();
+            assert_eq!(s.unit_grants(id).training.xp_bonus(), xp);
+        });
+    }
+}
