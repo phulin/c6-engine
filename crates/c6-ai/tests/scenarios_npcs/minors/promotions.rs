@@ -211,7 +211,10 @@ fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
         });
         let mut ai = NpcDriver::new();
         let cmd = super::field::tactical(&mut sim, &mut ai);
-        assert_eq!(cmd, Command::Movement(MovementOrder::Cancel { unit }));
+        assert_eq!(
+            cmd,
+            Command::Movement(MovementOrder::ClearForPromotion { unit })
+        );
         let mut saved = NpcDriver::from_state(
             bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
         );
@@ -237,7 +240,14 @@ fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
         assert_eq!(npc_order(&sim, &mut ai), promote);
         assert_eq!(ai.state(), saved.state());
         restored.execute(C, promote).unwrap();
-        assert_eq!(restored.state().units().get(unit).unwrap().level, 1);
+        let promoted = restored.state().units().get(unit).unwrap();
+        assert_eq!(promoted.level, 1);
+        if matches!(
+            order.kind(),
+            Some(c6_sim::state::UnitOperation::MoveTo { .. })
+        ) {
+            assert_eq!(promoted.orders, UnitOrders::OPERATING);
+        }
         assert_eq!(npc_order(&restored, &mut saved), Command::EndTurn);
     }
 }

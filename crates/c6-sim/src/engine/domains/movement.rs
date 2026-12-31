@@ -64,6 +64,9 @@ pub enum MovementOrder {
         unit: UnitId,
         to: PlotId,
     },
+    ClearForPromotion {
+        unit: UnitId,
+    },
     Cancel {
         unit: UnitId,
     },
@@ -314,6 +317,17 @@ impl Dispatch<'_> {
                     );
                     world.set_waypoints(unit, steps);
                     world.advance_unit_move_to(actor, unit, false, projection);
+                }
+                return Ok(());
+            }
+            MovementOrder::ClearForPromotion { unit } => {
+                if !movement::orders::can_cancel(s, actor, unit)
+                    || !s.units().get(unit).unwrap().can_promote()
+                {
+                    return Err("no order to clear for promotion".into());
+                }
+                if let Some(w) = &mut self.world() {
+                    w.set_unit_orders(unit, w.unit(unit).orders.without_operation());
                 }
                 return Ok(());
             }

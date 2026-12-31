@@ -221,26 +221,7 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
     }
     world.merge_unit_training(id, training);
     crate::combat::history::trained(world, id);
-    {
-        use crate::state::UnitOrders as Order;
-        world.set_unit_orders(
-            id,
-            match old.orders {
-                Order::ALERT_SENTRY | Order::SENTRY => Order::SENTRY,
-                Order::SLEEP => Order::SLEEP,
-                Order::OPERATING
-                | Order {
-                    operation:
-                        Some(crate::state::Operation::Active(crate::state::UnitOperation::MoveTo {
-                            ..
-                        })),
-                    ..
-                } => Order::OPERATING,
-                _ if old.is_waiting() => Order::SKIP,
-                _ => Order::IDLE,
-            },
-        );
-    };
+    world.set_unit_orders(id, old.orders.without_operation());
     if let Some(f) = flight {
         world.base_aircraft(id, f.base);
         if f.patrol.is_some() {

@@ -137,7 +137,10 @@ impl UnitOrders {
 
     pub const fn active(kind: UnitOperation) -> Self {
         Self {
-            activity: Activity::Awake,
+            activity: match kind {
+                UnitOperation::MoveTo { .. } => Activity::Operation,
+                _ => Activity::Awake,
+            },
             operation: Some(Operation::Active(kind)),
         }
     }
@@ -151,6 +154,18 @@ impl UnitOrders {
         Self {
             activity: Activity::Awake,
             operation: Some(Operation::Held(kind)),
+        }
+    }
+
+    /// A direct queue clear skips Manager::Deactivate, as does copying
+    /// the current activity to an upgraded unit.
+    pub fn without_operation(self) -> Self {
+        if matches!(self.operation, Some(Operation::Held(_))) {
+            return Self::SKIP;
+        }
+        Self {
+            activity: self.activity,
+            operation: None,
         }
     }
 

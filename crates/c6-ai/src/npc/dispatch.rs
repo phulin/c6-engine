@@ -58,6 +58,7 @@ impl Review {
             Command::Movement(
                 MovementOrder::SkipUnit { .. }
                 | MovementOrder::Cancel { .. }
+                | MovementOrder::ClearForPromotion { .. }
                 | MovementOrder::Wake { .. }
                 | MovementOrder::Escort { .. }
                 | MovementOrder::BreakEscort { .. },

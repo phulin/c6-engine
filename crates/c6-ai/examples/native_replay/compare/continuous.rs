@@ -994,7 +994,10 @@ impl Run {
                         .get(id)
                         .ok_or("missing promotion unit")?;
                     if unit.has_pending_operation() {
-                        self.issue(actor, Command::Movement(MovementOrder::Cancel { unit: id }))?;
+                        self.issue(
+                            actor,
+                            Command::Movement(MovementOrder::ClearForPromotion { unit: id }),
+                        )?;
                     }
                 }
                 // A newly trained escort partner may have no earlier sample.

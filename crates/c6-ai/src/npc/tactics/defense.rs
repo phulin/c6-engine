@@ -689,7 +689,8 @@ impl MinorSeat {
                         if v.can_cancel(unit) {
                             self.activation
                                 .queue(PendingStep::Promote { unit, promotion });
-                            cmd = Some(Command::Movement(MovementOrder::Cancel { unit }));
+                            cmd =
+                                Some(Command::Movement(MovementOrder::ClearForPromotion { unit }));
                         } else {
                             cmd = Some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion }));
                         }

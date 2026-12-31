@@ -279,7 +279,7 @@ impl MinorSeat {
                 unit,
                 promotion: *promotion,
             });
-            return Some(Command::Movement(MovementOrder::Cancel { unit }));
+            return Some(Command::Movement(MovementOrder::ClearForPromotion { unit }));
         }
         if matches!(cmd, Command::Unit(UnitOrder::PromoteUnit { .. }))
             && v.own_unit(unit)?.movement.is_zero()
@@ -567,7 +567,7 @@ mod tests {
         let first = UnitId::new(2);
         let second = UnitId::new(3);
         field.consider(first, Priority::Formation, || Some(Command::EndTurn));
-        let cmd = Command::Movement(MovementOrder::Cancel { unit: second });
+        let cmd = Command::Movement(MovementOrder::ClearForPromotion { unit: second });
         field.consider(second, Priority::Promotion, || Some(cmd.clone()));
         field.consider(first, Priority::Promotion, || panic!("already tied"));
         field.consider(first, Priority::Formation, || panic!("already outranked"));
