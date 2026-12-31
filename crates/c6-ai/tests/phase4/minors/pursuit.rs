@@ -219,3 +219,21 @@ fn civilian_recruitment_uses_railroad_reach_even_outside_the_attack_horizon() {
     s.execute(C, cmd).unwrap();
     assert!(s.state().units().get(target).is_none());
 }
+
+#[test]
+fn attack_planner_keeps_the_first_six_distinct_firing_positions() {
+    let (s, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_war(A, B, true);
+        let u = spawn(w, A, UnitKind::Archer, 6);
+        spawn(w, B, UnitKind::Archer, 8);
+        u
+    });
+    let v = PlayerView::from_simulator(&s, A).unwrap();
+    let mut q = v.spatial_queries(Default::default());
+    let origins = q.candidate_positions(unit, AttackMode::Ranged, plot(8), false);
+    assert_eq!(origins.len(), 6);
+    assert_eq!(origins[0].plot, plot(6));
+    for (i, p) in origins.iter().enumerate() {
+        assert!(!origins[..i].iter().any(|other| other.plot == p.plot));
+    }
+}

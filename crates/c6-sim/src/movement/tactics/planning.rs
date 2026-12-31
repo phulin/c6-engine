@@ -228,6 +228,9 @@ impl SpatialQueries<'_> {
                     at.remaining.is_zero() || at.plot != u.plot && !can_move_fire,
                 )
             };
+            if positions.iter().any(|p| p.plot == plot) {
+                continue;
+            }
             let Some(source) = paths.arrival(plot) else {
                 continue;
             };
@@ -296,6 +299,10 @@ impl SpatialQueries<'_> {
                 turn: at.turn + 1 + u32::from(delay),
                 occupant,
             });
+            // XP2 keeps the first six distinct origins per target in child visit order.
+            if positions.len() == 6 {
+                break;
+            }
         }
         positions
     }
