@@ -10,7 +10,15 @@ use c6_sim::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+#[derive(Deserialize)]
+struct Before {
+    #[serde(flatten)]
+    unit: Sample,
+    max_moves: u32,
+    max_attacks: u8,
+}
 
 #[derive(Deserialize)]
 pub struct Call {
@@ -22,7 +30,7 @@ pub struct Call {
     owner: u32,
     unit: u32,
     unit_key: String,
-    before: Sample,
+    before: Before,
     after: Option<Sample>,
     damage: Option<i16>,
     parent_action: Option<u64>,
@@ -46,6 +54,7 @@ pub struct Report {
     unsupported: BTreeMap<String, u32>,
     rejected: BTreeMap<String, u32>,
     orders: BTreeMap<String, Counts>,
+    research_orders: u64,
     #[serde(skip)]
     turn: u32,
     #[serde(skip)]
@@ -73,7 +82,7 @@ impl Report {
         println!(
             "{}",
             json!({"seed":self.seed,"turn":self.turn,"step":self.step,"event":event,
-            "conditional":matches!(scope,"commands"|"command_rng"|"edges"|"unit_save"|"research_save"|"city_save"),
+            "conditional":matches!(scope,"commands"|"command_rng"|"routes"|"unit_save"|"research_save"|"city_save"),
             "scope":scope,"entity":entity,"field":field,"expected":expected,"actual":actual})
         );
     }
@@ -179,7 +188,7 @@ fn expected(u: &Sample) -> Values {
 // Run nested counter writes on a separate world. Their enclosing command
 // already applies its own effects. Only the last writer can predict a save.
 fn counters(w: &mut WorldMut<'_>, units: &mut Units, c: &Call) -> Result<Option<(usize, i64)>> {
-    let Some(id) = bind(w, units, &c.before)? else {
+    let Some(id) = bind(w, units, &c.before.unit)? else {
         return Ok(None);
     };
     let field = match c.name.as_str() {
@@ -187,7 +196,7 @@ fn counters(w: &mut WorldMut<'_>, units: &mut Units, c: &Call) -> Result<Option<
             w.begin_unit_turn(
                 id,
                 Mp::from_whole(c.before.max_moves),
-                c.before.attacks,
+                c.before.unit.attacks,
                 true,
             );
             1
@@ -201,7 +210,7 @@ fn counters(w: &mut WorldMut<'_>, units: &mut Units, c: &Call) -> Result<Option<
             1
         }
         "damage" => {
-            w.damage_unit(id, c.damage.ok_or("missing damage")? - c.before.damage);
+            w.damage_unit(id, c.damage.ok_or("missing damage")? - c.before.unit.damage);
             3
         }
         _ => unreachable!(),
@@ -209,41 +218,93 @@ fn counters(w: &mut WorldMut<'_>, units: &mut Units, c: &Call) -> Result<Option<
     Ok(Some((field, actual(Some(w.unit(id)))[field])))
 }
 
-fn route(report: &mut Report, sim: &Simulator, c: &Call, id: UnitId, path: &[[i64; 5]]) {
-    // CopyPath stores the origin last. Only check the first edge's cost,
-    // independently of our own route search or the final command result.
-    let Some((origin, rest)) = path.split_last() else {
+/// Compare the first plan, including future turns. Never supply a native
+/// waypoint to the search or use it to correct command execution.
+fn route(
+    report: &mut Report,
+    sim: &Simulator,
+    c: &Call,
+    id: UnitId,
+    order: &c6_sim::Command,
+    path: &[[i64; 5]],
+) {
+    use c6_sim::{
+        Command, MovementOrder as M,
+        movement::{SpatialQueries, search::MovementPolicy as Policy},
+    };
+    let Command::Movement(order) = order else {
         return;
     };
-    let Some(to) = rest.last() else { return };
-    let u = sim.state().units().get(id).unwrap();
-    let dest = coordinate(to[0] as u32, to[1] as u32);
-    if origin[0] + 74 * origin[1] != u.plot.index() as i64
-        || origin[3] != i64::from(c.before.moves)
-        || to[2] != 1
-        || dest.is_err()
+    let state = sim.state();
+    let u = state.units().get(id).unwrap();
+    let (goal, policy) = match *order {
+        M::AttackMove { destination, .. }
+            if state
+                .players()
+                .get(u.owner)
+                .unwrap()
+                .visible
+                .contains(destination.index()) =>
+        {
+            (destination, Policy::ATTACK)
+        }
+        M::MoveTo { destination, .. } | M::AttackMove { destination, .. } => {
+            (destination, Policy::MOVE)
+        }
+        M::ExploreTo {
+            destination,
+            ignore_future_blockers,
+            ..
+        } => (destination, Policy::explore(false, ignore_future_blockers)),
+        M::ProjectedMove {
+            destination,
+            known_only,
+            avoid_land_danger,
+            ..
+        } => (
+            destination,
+            Policy::projected(known_only, avoid_land_danger),
+        ),
+        _ => return,
+    };
+    let Some((origin, steps)) = path.split_last() else {
+        report.count("routes").skipped += 1;
+        return;
+    };
+    let plot = |node: &[i64; 5]| node[0] + 74 * node[1];
+    // A path copied during a later leg or an unrelated operation has
+    // no matching search input at this request boundary.
+    if plot(origin) != u.plot.index() as i64
+        || origin[3] != i64::from(c.before.unit.moves)
+        || steps.first().is_none_or(|p| plot(p) != goal.index() as i64)
     {
-        report.count("edges").skipped += 1;
+        report.count("routes").skipped += 1;
         return;
     }
-    match c6_sim::movement::evaluate_step(sim.state(), id, u.plot, dest.unwrap(), u.embarked, true)
-    {
-        Ok(step) => {
-            let left = if step.triggers_zoc {
-                0
-            } else {
-                c.before.moves.saturating_sub(step.cost.q8())
-            };
-            report.check(
-                "edges",
+    let mut query = SpatialQueries::new(state, u.owner);
+    let got = query.ordered(id, goal, policy).unwrap_or_default();
+    report.count("routes").compared += 1;
+    for n in 0..steps.len().max(got.len()) {
+        let want = steps.iter().rev().nth(n).map(|p| [plot(p), p[2], p[3]]);
+        let found = got.get(n).map(|a| {
+            [
+                a.plot.index() as i64,
+                1 + i64::from(a.turn),
+                i64::from(a.remaining.q8()),
+            ]
+        });
+        if want != found {
+            report.count("routes").divergent += 1;
+            report.diff(
+                "routes",
                 c.event_index,
                 &label((c.owner, c.unit)),
-                "remaining",
-                to[3],
-                i64::from(left),
+                &format!("step/{}", n + 1),
+                want,
+                found,
             );
+            break;
         }
-        Err(_) => report.count("edges").unknown += 1,
     }
 }
 
@@ -267,27 +328,25 @@ pub fn interval(
     } = snapshot;
     let mut scratch = state.clone();
     let mut ids = units.clone();
-    let mut runtime = SimRuntime::setup();
-    let mut w = scratch.world_mut(&mut runtime);
     let mut rng = state.rng().gameplay;
     let mut sim = Simulator::from_snapshot(state);
     let mut by_event = HashMap::new();
     for (i, c) in calls.iter_mut().enumerate() {
         if c.event_index <= left.event_index
             || c.result_index <= c.event_index
-            || (c.owner, c.unit) != (c.before.owner, c.before.id)
+            || (c.owner, c.unit) != (c.before.unit.owner, c.before.unit.id)
             || by_event.insert(c.event_index, i).is_some()
         {
             return Err(format!("invalid unit call {}", c.event_index).into());
         }
-        c.before.unit_key = std::mem::take(&mut c.unit_key);
+        c.before.unit.unit_key = std::mem::take(&mut c.unit_key);
     }
     let results: HashMap<_, _> = actions
         .iter()
         .filter_map(|a| Some((a["action"].as_u64()?, a)))
         .collect();
     let mut predicted = HashMap::new();
-    let mut research = BTreeMap::new();
+    let mut research = BTreeSet::new();
     let mut draws = draws.into_iter().peekable();
     for a in actions.iter().chain(std::iter::once(&Value::Null)) {
         let event = a["event_index"].as_u64().unwrap_or(right.event_index);
@@ -357,19 +416,20 @@ pub fn interval(
                     );
                 }
             }
-            let Some(id) = bind(&mut world, &mut units, &c.before)? else {
+            let Some(id) = bind(&mut world, &mut units, &c.before.unit)? else {
                 report.count("commands").unknown += 1;
                 continue;
             };
             world.set_unit_standing_order(id, StandingOrder::None);
             world.set_unit_movement_start(id, Mp::from_whole(c.before.max_moves));
-            world.set_unit_has_moved(id, c.before.moves < c.before.max_moves * 256);
+            world.set_unit_has_moved(id, c.before.unit.moves < c.before.max_moves * 256);
             world.set_unit_acted(id, false);
-            if let Some(path) = routes.get(&event) {
-                route(report, &sim, c, id, path)
+            let command = orders::unit(&sim, id, a);
+            if let (Some(path), Some(order)) = (routes.get(&event), &command) {
+                route(report, &sim, c, id, order, path)
             }
             bound = Some((c, id));
-            orders::unit(&sim, id, a)
+            command
         } else {
             research.remove(&(raw, name));
             orders::research(&sim, a)
@@ -385,7 +445,8 @@ pub fn interval(
             continue;
         }
         if choice {
-            research.insert((raw, name), event);
+            report.research_orders += 1;
+            research.insert((raw, name));
             continue;
         }
         let (c, id) = bound.unwrap();
@@ -432,6 +493,23 @@ pub fn interval(
         right.random,
         [rng.seed(), rng.call_count()],
     );
+    check_units(report, right, calls, &predicted, &mut scratch, &mut ids)?;
+    check_research(report, right, &sim, research);
+    check_cities(report, right, &sim, &cities);
+    report.intervals += 1;
+    Ok(())
+}
+
+fn check_units(
+    report: &mut Report,
+    right: &Frame,
+    calls: Vec<Call>,
+    predicted: &HashMap<u64, Values>,
+    scratch: &mut c6_sim::state::GameState,
+    ids: &mut Units,
+) -> Result<()> {
+    let mut runtime = SimRuntime::setup();
+    let mut w = scratch.world_mut(&mut runtime);
     let mut pending: BTreeMap<Id, [Option<i64>; 6]> = BTreeMap::new();
     for c in calls {
         report.turn = c.turn;
@@ -442,7 +520,7 @@ pub fn interval(
             c.name.as_str(),
             "restore_moves" | "restore_attacks" | "damage" | "finish_moves"
         ) {
-            if let (Some((i, value)), Some(after)) = (counters(&mut w, &mut ids, &c)?, &c.after) {
+            if let (Some((i, value)), Some(after)) = (counters(&mut w, ids, &c)?, &c.after) {
                 report.check(
                     "unit_calls",
                     c.event_index,
@@ -493,7 +571,17 @@ pub fn interval(
             }
         }
     }
-    for ((raw, name), _) in research {
+    Ok(())
+}
+
+fn check_research(
+    report: &mut Report,
+    right: &Frame,
+    sim: &Simulator,
+    research: BTreeSet<(u32, &str)>,
+) {
+    let event = right.event_index;
+    for (raw, name) in research {
         let p = sim.state().players().get(seat(raw)).unwrap();
         let (account, queue) = if name == "research" {
             (
@@ -532,6 +620,15 @@ pub fn interval(
             report.count("research_save").unknown += 1;
         }
     }
+}
+
+fn check_cities(
+    report: &mut Report,
+    right: &Frame,
+    sim: &Simulator,
+    cities: &HashMap<(PlayerId, u32), c6_core::CityId>,
+) {
+    let event = right.event_index;
     // New cities have no local handle at the left boundary. Their
     // immutable center identifies the founding site across namespaces.
     let mut sites: BTreeMap<_, _> = sim
@@ -587,6 +684,4 @@ pub fn interval(
             true,
         );
     }
-    report.intervals += 1;
-    Ok(())
 }

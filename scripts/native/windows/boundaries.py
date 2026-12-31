@@ -1,11 +1,13 @@
 """Decode independent Windows XP2 GameCore snapshots. Keep this stream private."""
 
 import argparse
+import filecmp
 import hashlib
 import json
 import re
 import sqlite3
 import struct
+from itertools import zip_longest
 from pathlib import Path
 
 from audit import RULES, digest
@@ -116,7 +118,7 @@ def visibility(data, players):
             "<I", data, match.start() - 4
         )[0] != 5:
             raise ValueError("invalid visibility layer")
-        known = data[start:start+n]
+        known = data[start:start + n]
         counts = struct.unpack_from(f"<{n}h", data, match.end())
         if max(known) > 1 or any(c > 0 and not k for c, k in zip(counts, known)):
             raise ValueError("inconsistent plot visibility")
@@ -200,12 +202,31 @@ def decode(data, header, frame, names, unit_types):
     }
 
 
-def frames(run, turn=None):
+def verify_detail(run, detail):
+    """Reject a route capture from another run before binding any paths."""
+
+    def operations(folder):
+        with (folder / "native.jsonl").open("rb") as raw:
+            for line in raw:
+                if b'"name":"unit_operation"' in line:
+                    yield line
+
+    if not filecmp.cmp(run / "draws.txt", detail / "draws.txt", shallow=False):
+        raise ValueError("different gameplay draws in route capture")
+    for i, (original, repeated) in enumerate(zip_longest(operations(run), operations(detail))):
+        if original != repeated:
+            raise ValueError(f"different input at unit operation {i}")
+
+
+def frames(run, turn=None, detail=None):
+    if detail is not None:
+        verify_detail(run, detail)
     names, units, geography = catalog()
     with (run / "game.jsonl").open("rb") as index:
         header = json.loads(next(index))
         yield header
         seen = set()
+        rivers = None
         for line in index:
             if b'"kind":"frame"' not in line:
                 continue
@@ -219,9 +240,21 @@ def frames(run, turn=None):
             try:
                 data = read_save(run / file)
                 row = decode(data, header, f, names, units)
+                if rivers is None:
+                    raise ValueError("missing opening river registry")
                 row.update(labels(data, header, names, geography, rivers))
+                if detail is not None:
+                    # Padding bytes can vary. Bind the new capture to the
+                    # original frame size, roster and all decoded fields.
+                    repeated = read_save(detail / file)
+                    other = decode(repeated, header, dict(
+                        f, sha256=hashlib.sha256(repeated).hexdigest()
+                    ), names, units)
+                    other.update(labels(repeated, header, names, geography, rivers))
+                    if other != row:
+                        raise ValueError("route capture diverged at this boundary")
                 yield row
-            except (ValueError, KeyError, OSError, IndexError, struct.error) as e:
+            except (ValueError, KeyError, OSError, EOFError, IndexError, struct.error) as e:
                 yield dict(kind="error", turn=f["turn"], file=file, error=str(e))
         if turn is None:
             for path in sorted(run.glob("state-*.bin*")):
@@ -233,6 +266,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--turn", type=int)
+    parser.add_argument("--detail", type=Path, help="verify a second run containing routes")
     args = parser.parse_args()
-    for row in frames(args.run, args.turn):
+    for row in frames(args.run, args.turn, args.detail):
         print(json.dumps(row, separators=(",", ":")))

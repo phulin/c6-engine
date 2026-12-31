@@ -354,7 +354,8 @@ impl<'a> MovementPolicy<'a> {
         route: RoutePolicy::MOVE,
         danger: Danger::Ignore,
     };
-    pub(crate) const ATTACK: Self = Self {
+    /// Search for a live attack order on a visible destination.
+    pub const ATTACK: Self = Self {
         route: RoutePolicy {
             attack: AttackPermission::Issued,
             ..RoutePolicy::MOVE
@@ -415,7 +416,7 @@ impl<'a> MovementPolicy<'a> {
         }
     }
 
-    pub(crate) const fn projected(known: bool, capture: bool) -> Self {
+    pub const fn projected(known: bool, capture: bool) -> Self {
         Self {
             route: RoutePolicy {
                 knowledge: if known {

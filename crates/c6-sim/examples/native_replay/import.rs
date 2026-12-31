@@ -59,10 +59,6 @@ pub(super) struct Sample {
     pub(super) attacks: u8,
     pub(super) embarked: u8,
     pub(super) fortify: u8,
-    #[serde(default)]
-    pub(super) max_moves: u32,
-    #[serde(default)]
-    pub(super) max_attacks: u8,
 }
 
 // The closed list of imported fields above is intentional. Storage required by
@@ -495,7 +491,7 @@ impl Sample {
             Some(2) => c6_rules::MilitaryFormation::Army,
             _ => return Err("invalid formation".into()),
         };
-        if d.flags.can_improve
+        if d.build_charges
             && let Some(charges) = self.builds
         {
             u.charges = charges;
@@ -552,7 +548,7 @@ impl Snapshot {
                 || actual.owner != seat(u.owner)
                 || u.rank
                     .is_none_or(|n| n.max(0) as u8 != actual.formation as u8)
-                || (self.state.rules().unit(actual.kind).flags.can_improve
+                || (self.state.rules().unit(actual.kind).build_charges
                     && u.builds != Some(actual.charges))
                 || actual.hp != 100 - u.damage
                 || actual.movement.q8() != u.moves

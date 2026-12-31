@@ -35,6 +35,12 @@ class BoundaryTest(unittest.TestCase):
         self.assertEqual(len(save["districts"]), 142)
         self.assertEqual(save["tech"][1]["overflow"], 7393)
         self.assertEqual(save["civic"][0]["queue"], ["CIVIC_MERCANTILISM"])
+        self.assertEqual(len(save["roads"]), 259)
+        self.assertEqual(list(map(len, save["sight"][0])), [1366, 231])
+        self.assertEqual(len(save["contacts"]), 76)
+        self.assertEqual(len(save["named_places"]), 28)
+        self.assertEqual(len(save["named_rivers"]), 18)
+        self.assertEqual(sum(u["builds"] for u in save["units"]), 33)
         self.assertFalse(save["unknown"])
 
     @unittest.skipUnless(
@@ -91,6 +97,7 @@ class BoundaryTest(unittest.TestCase):
             self.assertIn((25, "moves"), fields)
             self.assertIn((saves[2]["event_index"], "population"), fields)
             self.assertEqual(summary["intervals"], 4)
+            self.assertFalse(any(d["event"] == saves[4]["event_index"] for d in diffs))
             self.assertEqual(summary["counts"]["save_fields"]["divergent"], 0)
             # An unreadable save invalidates its two neighbors. No bridging.
             saves[2] = {"kind": "error", "error": "invalid digest"}
