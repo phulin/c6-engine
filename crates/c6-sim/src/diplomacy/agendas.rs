@@ -77,17 +77,17 @@ pub(crate) use civic::{draw, nationalism};
 // PlayerMilitaryStrengthLead converts signed Q8 arguments to float
 // before multiplication. The product is not truncated to whole strength.
 fn army(a: i32, b: i32) -> Option<AgendaLead> {
-    signed_lead(a, b, 5)
+    signed_lead(a, b, 5, 307)
 }
 
 // PlayerGotGreatPerson uses the same signed ratios with a smaller delta.
-fn signed_lead(a: i32, b: i32, minimum: u32) -> Option<AgendaLead> {
+fn signed_lead(a: i32, b: i32, minimum: u32, ratio_q8: i32) -> Option<AgendaLead> {
     if a.max(b) <= 0 || a.abs_diff(b) < minimum {
         return None;
     }
-    if b as f32 >= a as f32 * (307.0 / 256.0) {
+    if b as f32 >= a as f32 * (ratio_q8 as f32 / 256.0) {
         Some(High)
-    } else if a as f32 >= b as f32 * (308.0 / 256.0) {
+    } else if a as f32 >= b as f32 * ((ratio_q8 + 1) as f32 / 256.0) {
         Some(Low)
     } else {
         None
@@ -113,6 +113,24 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
         Some(Leader::GenghisKhan) if known(w.state(), owner, other, 10) => {
             horse_lord(w, owner, other)
         }
+        Some(Leader::Joao) if known(w.state(), owner, other, 30) => {
+            exploration(w, owner, other, [JoaoLeading, JoaoLagging])
+        }
+        Some(Leader::SimonBolivar) if known(w.state(), owner, other, 10) => {
+            let promoted = |id| {
+                w.state()
+                    .players()
+                    .get(id)
+                    .unwrap()
+                    .units
+                    .iter()
+                    .filter_map(|&uid| w.state().units().get(uid))
+                    .filter(|u| u.level > 0)
+                    .count() as i32
+            };
+            let value = promotion_score(promoted(owner), promoted(other));
+            record(w, owner, other, PromotedUnits, value);
+        }
         Some(Leader::Wilhelmina) if known(w.state(), owner, other, 30) => {
             billionaire(w, owner, other)
         }
@@ -137,6 +155,63 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     }
     for agenda in agendas.into_iter().flatten() {
         sample(w, owner, other, agenda);
+    }
+}
+
+fn promotion_score(ours: i32, theirs: i32) -> i32 {
+    // 10% is truncated to Q8 before multiplying the owner's count.
+    let step = (25 * ours + 128) >> 8;
+    if ours < 5 || step == 0 {
+        0
+    } else {
+        ((theirs - ours) / step).clamp(-4, 4) * PromotedUnits.def().amount
+    }
+}
+
+fn exploration(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kinds: [Opinion; 2]) {
+    let tiles = |id| w.state().players().get(id).unwrap().discovered.count_ones() as i32;
+    apply(
+        w,
+        owner,
+        other,
+        kinds,
+        signed_lead(tiles(owner), tiles(other), 5, 281),
+    );
+}
+
+fn population(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    let total = |id| {
+        w.state()
+            .players()
+            .get(id)
+            .unwrap()
+            .cities
+            .iter()
+            .filter_map(|&id| w.state().cities().get(id))
+            .map(|c| i32::from(c.population))
+            .sum()
+    };
+    apply(
+        w,
+        owner,
+        other,
+        [HighPopulation, LowPopulation],
+        signed_lead(total(owner), total(other), 3, 281),
+    );
+}
+
+// PlayerPopulationLead listens to any city founding or population change.
+pub(crate) fn population_changed(w: &mut WorldMut<'_>) {
+    for i in 0..w.state().diplomacy().tracked_pairs().len() {
+        let s = w.state();
+        let (owner, other, ref req) = s.diplomacy().tracked_pairs()[i];
+        if req.population_contact_mature
+            && [owner, other]
+                .into_iter()
+                .all(|id| s.players().get(id).is_some_and(|p| p.alive))
+        {
+            population(w, owner, other);
+        }
     }
 }
 
@@ -344,6 +419,15 @@ fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: Random
         return;
     }
     match agenda {
+        RandomAgenda::Explorer => exploration(w, owner, other, [ExplorerLeading, ExplorerLagging]),
+        RandomAgenda::Populous => {
+            let mut req = d.requirements(owner, other);
+            if !req.population_contact_mature {
+                req.population_contact_mature = true;
+                w.set_requirements(owner, other, req);
+                population(w, owner, other);
+            }
+        }
         RandomAgenda::Paranoid => record(
             w,
             owner,
@@ -544,4 +628,13 @@ fn standing_army_uses_signed_float_ratios_and_whole_delta() {
     assert_eq!(army(256, 307), Some(High));
     assert_eq!(army(307, 256), None);
     assert_eq!(army(308, 256), Some(Low));
+}
+
+#[test]
+fn bolivar_rounds_the_q8_step_after_multiplication() {
+    assert_eq!(promotion_score(5, 9), 0);
+    assert_eq!(promotion_score(6, 12), 12);
+    assert_eq!(promotion_score(15, 14), -3);
+    assert_eq!(promotion_score(16, 15), 0);
+    assert_eq!(promotion_score(16, 14), -3);
 }

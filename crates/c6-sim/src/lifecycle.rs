@@ -201,6 +201,7 @@ pub(crate) fn create_city(
     crate::diplomacy::agendas::districts::changed(world, actor);
     crate::diplomacy::neighbors::city_changed(world, actor);
     crate::diplomacy::agendas::walls_changed(world, actor);
+    crate::diplomacy::agendas::population_changed(world);
     crate::world::barbarians::deals::city_built(world, actor);
     if new_continent
         && world

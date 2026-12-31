@@ -35,6 +35,7 @@ pub enum Opinion {
     HighCoastal, LowCoastal, HighMountain, LowMountain, SharedHome, OverseasCities,
     HighWalls, LowWalls, ManyAlliances, FewAlliances,
     HornChestLoins, Lawgiver, PatronOfArts, HorseLord, KublaiPax, AngevinEmpire, Zealot, Billionaire, EndToSuffering,
+    JoaoLeading, JoaoLagging, ExplorerLeading, ExplorerLagging, HighPopulation, LowPopulation, PromotedUnits,
 }
 }
 
@@ -296,6 +297,13 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(Zealot, 6, 0),
     row(Billionaire, 3, 0),
     row(EndToSuffering, 8, 0),
+    row(JoaoLeading, 6, 0),
+    row(JoaoLagging, -6, 0),
+    row(ExplorerLeading, -6, 0),
+    row(ExplorerLagging, 6, 0),
+    row(HighPopulation, 6, 0),
+    row(LowPopulation, -6, 0),
+    row(PromotedUnits, 3, 0),
 ];
 
 const _: () = {

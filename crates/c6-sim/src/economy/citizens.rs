@@ -298,6 +298,7 @@ pub(crate) fn population_changed(w: &mut WorldMut<'_>, id: CityId, previous: u16
     let idle = usize::from(previous).saturating_sub(c.worked_plots.len());
     let available = (idle + usize::from(c.population)).checked_sub(usize::from(previous));
     crate::diplomacy::agendas::districts::changed(w, c.owner);
+    crate::diplomacy::agendas::population_changed(w);
     if available != Some(0) {
         assign(w, id, available);
     }

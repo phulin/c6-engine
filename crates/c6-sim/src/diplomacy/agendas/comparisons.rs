@@ -44,8 +44,8 @@ impl Comparison {
         } as i32;
         let (a, b) = (total(owner), total(other));
         let lead = match self {
-            GreatPeople => signed_lead(a, b, 2),
-            Wonders => signed_lead(a, b, 0),
+            GreatPeople => signed_lead(a, b, 2, 307),
+            Wonders => signed_lead(a, b, 0, 307),
             Research if b >= a + 3 => Some(High),
             Research if a >= b + 3 => Some(Low),
             Research => None,
