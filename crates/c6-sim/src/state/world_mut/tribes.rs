@@ -241,6 +241,7 @@ impl WorldMut<'_> {
             scout_turns: 0,
             report: None,
             report_sequence: 0,
+            returning: false,
             expedition_sequence: 0,
             delivered: Vec::new(),
             queue_checked: None,
@@ -378,11 +379,15 @@ impl WorldMut<'_> {
             t.raid_score = t.raid_score.saturating_add(delta);
         }
     }
+    pub(crate) fn start_scout_return(&mut self, id: TribeId) {
+        self.state.tribes[id.index()].returning = true;
+    }
     pub fn set_tribe_report(&mut self, id: TribeId, report: Option<ScoutReport>) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
             if report.is_some() && report != t.report {
                 self.state.placements.barbarian_sequence += 1;
                 t.report_sequence = self.state.placements.barbarian_sequence;
+                t.returning = false;
             }
             t.report = report;
         }

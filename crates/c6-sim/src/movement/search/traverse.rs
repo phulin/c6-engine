@@ -64,14 +64,15 @@ impl Crossing<'_> {
                     } else {
                         q.lead_refill(a)
                     };
-                    // Path timing retains the exit charge, but placement
-                    // caps the member before paying the live step.
+                    // Match live placement, which caps the post-step balance.
                     let pool = if a.embarked != step.next_embarked {
-                        pool.min(q.lead_refill(Arrival {
-                            plot: to,
-                            embarked: step.next_embarked,
-                            ..a
-                        }))
+                        pool.min(
+                            q.lead_refill(Arrival {
+                                plot: to,
+                                embarked: step.next_embarked,
+                                ..a
+                            }) + step.cost,
+                        )
                     } else {
                         pool
                     };

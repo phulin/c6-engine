@@ -60,6 +60,7 @@ pub struct Tribe {
     pub report: Option<ScoutReport>,
     /// Trigger order across all camps, including captive escorts.
     pub report_sequence: u64,
+    pub(crate) returning: bool,
     pub expedition_sequence: u64,
     #[serde(default)]
     pub delivered: Vec<ScoutReport>,

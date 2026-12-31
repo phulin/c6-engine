@@ -587,7 +587,7 @@ fn enter_plot(world: &mut WorldMut<'_>, plan: StepPlan, visit: bool) {
         } else {
             plan.next_embarked
         };
-        placement::change_domain(world, id, embarked);
+        placement::change_domain(world, id, embarked, plan.cost);
         if !world.state().flights().is_empty() {
             crate::combat::air::carrier_moved(world, id, plan.to);
         }

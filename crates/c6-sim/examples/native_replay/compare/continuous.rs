@@ -608,29 +608,6 @@ impl Run {
     }
     // These NPC decisions have no unit request in the Windows stream.
     // Use only the living scouts, sightings and troops in this simulation.
-    fn raids(&mut self) -> Result<()> {
-        use c6_sim::RaidOrder::*;
-        let actor = seat(63);
-        for i in 0..self.sim.state().tribes().len() {
-            let t = &self.sim.state().tribes()[i];
-            if !t.alive {
-                continue;
-            }
-            let tribe = c6_core::TribeId::new(i as u32);
-            if t.report.is_some() {
-                let cmd = Command::Raid(DeliverScoutReport { scout: t.scout });
-                if self.sim.validate(actor, &cmd).is_ok() {
-                    self.issue(actor, cmd)?;
-                }
-            }
-            let s = self.sim.state();
-            if s.tribes()[i].raid_target(s.turn()).is_some() {
-                let recruits = c6_sim::world::raid_bids(s, actor, tribe);
-                self.issue(actor, Command::Raid(MusterRaid { tribe, recruits }))?;
-            }
-        }
-        Ok(())
-    }
     fn draw(&mut self, a: &Value) -> Result<()> {
         let seed = number(a, "seed")?;
         let count = number(a, "draw")?;
@@ -761,9 +738,6 @@ impl Run {
                     self.sim.state().turn()
                 )
                 .into());
-            }
-            if actor == seat(63) && matches!(name, "controller" | "deactivate") {
-                self.raids()?
             }
             return match name {
                 "selected" if self.sim.state().phase() == Phase::Starting || a["step"] == 0 => {

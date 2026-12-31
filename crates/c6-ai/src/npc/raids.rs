@@ -201,13 +201,6 @@ impl MinorSeat {
                 {
                     return Some(cmd);
                 }
-                if t.last_delivery != Some(v.turn())
-                    && v.distance(u.plot, t.camp) <= 1
-                    && (!vulnerable || targets.influence.get(q)[u.plot.index()] == 0)
-                {
-                    self.activation.finish_tribe_pass();
-                    return Some(Command::Raid(RaidOrder::DeliverScoutReport { scout }));
-                }
                 // During a courier's journey new sightings can enable a
                 // field action. Only check it after higher teams have run.
                 if running

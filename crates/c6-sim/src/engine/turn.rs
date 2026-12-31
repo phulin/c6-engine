@@ -401,6 +401,7 @@ impl Simulator {
         } else if player_kind == PlayerKind::Barbarian {
             crate::world::barbarians::share_research(&mut w, actor);
             crate::world::barbarians::activate(&mut w, actor);
+            crate::world::barbarians::raids::activate(&mut w, actor);
         }
 
         if matches!(player_kind, PlayerKind::Major | PlayerKind::Barbarian) {

@@ -40,6 +40,49 @@ pub(crate) fn sighting(w: &mut WorldMut<'_>, id: TribeId, plot: PlotId, owner: P
     w.set_raid_cooldown(owner, allowed);
 }
 
+// The first Move Unit node targets the camp. Later turns test a stopping
+// plot on the adjacent ring before issuing a move, even if the move fails.
+pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
+    for i in 0..w.state().tribes().len() {
+        let id = TribeId::new(i as u32);
+        let s = w.state();
+        let t = &s.tribes()[i];
+        if !t.alive {
+            continue;
+        }
+        if t.report.is_some()
+            && t.last_delivery != Some(s.turn())
+            && let Some(u) = s
+                .units()
+                .get(t.scout)
+                .filter(|u| u.owner == actor && u.escort.is_none())
+        {
+            let mut q = crate::movement::SpatialQueries::new(s, actor);
+            let d = s.board().geometry().distance(u.plot, t.camp);
+            if !crate::state::Tribe::protect_reporter(u, d)
+                || q.observed_influence()[u.plot.index()] == 0
+            {
+                if if t.returning {
+                    d <= 1 || q.planner_can_reach(t.scout, t.camp, 1, 1, false)
+                } else {
+                    d == 0 || q.planner_can_reach(t.scout, t.camp, 1, 0, true)
+                } {
+                    deliver(w, id);
+                } else if !t.returning {
+                    w.start_scout_return(id);
+                }
+            }
+        }
+        let s = w.state();
+        if s.tribes()[i].raid_target(s.turn()).is_some() {
+            let recruits = raid_bids(s, actor, id);
+            if let Some((needed, members)) = muster(s, actor, id, &recruits) {
+                recruit(w, id, needed, members);
+            }
+        }
+    }
+}
+
 pub(crate) fn delivery(s: &GameState, actor: PlayerId, scout: UnitId) -> Option<TribeId> {
     let u = s.units().get(scout)?;
     let id = u.tribe?;
