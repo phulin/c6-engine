@@ -69,23 +69,24 @@ pub fn restore(w: &mut WorldMut<'_>, f: &Frame) -> Result<()> {
 
 // Culture dispatches OnCivicCompleted before reporting the completion.
 // The AI can change government and edit multiple slots inside that call.
-// Use the reported unlock as a prerequisite for these isolated command
-// checks. We do not infer civic income or completion from the next save.
-pub fn unlock(sim: &mut Simulator, a: &Value, finish: bool) -> Result<()> {
-    let name = key(a["type_key"].as_str().ok_or("missing unlock")?);
+// The isolated check uses that callback's own civic as a prerequisite.
+// The subsequent completion report also covers players without a callback.
+pub fn unlock(sim: &mut Simulator, a: &Value) -> Result<()> {
+    let review = a["kind"] == "review";
+    let name = key(a[if review { "civic" } else { "type_key" }]
+        .as_str()
+        .ok_or("missing unlock")?);
     let actor = seat(a["owner"].as_u64().ok_or("missing owner")? as u32);
     let r = sim.rules();
     let mut w = sim.world_mut();
-    if a["name"] == "civic_completed" {
+    if review || a["name"] == "civic_completed" {
         let c = r
             .civics
             .iter()
             .find(|d| d.key.eq_ignore_ascii_case(name))
             .ok_or_else(|| format!("unknown civic {name}"))?
             .kind;
-        w.grant_civic(actor, c);
-        w.set_policy_unlocked_this_turn(actor, true);
-        if finish {
+        if w.grant_civic(actor, c) || review {
             w.finish_civic(actor, c, false);
         }
     } else {
@@ -109,18 +110,6 @@ pub fn request(sim: &mut Simulator, report: &mut Report, actions: &[Value]) -> R
     let mut w = sim.world_mut();
     w.set_turn(a["turn"].as_u64().ok_or("policy turn")? as u32);
     w.set_active_player(actor);
-    let batch = actions.iter().take_while(|v| {
-        v["step"] == a["step"]
-            && (v["kind"] == "grant"
-                || v["owner"] == raw
-                    && matches!(
-                        v["name"].as_str(),
-                        Some("government" | "slot_policy" | "civic" | "civic_completed")
-                    ))
-    });
-    if let Some(done) = batch.filter(|v| v["name"] == "civic_completed").next() {
-        unlock(sim, done, false)?;
-    }
     let mut len = 1;
     let order = if a["name"] == "government" {
         let government =

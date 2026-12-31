@@ -371,8 +371,8 @@ pub fn interval(
         if i < consumed {
             continue;
         }
-        if a["kind"] == "unlock" {
-            super::government::unlock(&mut sim, a, true)?;
+        if a["kind"] == "unlock" || a["kind"] == "review" && a["civic"].is_string() {
+            super::government::unlock(&mut sim, a)?;
             continue;
         }
         if a["kind"] == "grant" {
@@ -417,7 +417,11 @@ pub fn interval(
             super::governors::request(&mut sim, report, &cities, kind, a)?;
             continue;
         }
-        let call = by_event.get(&event).map(|&i| &calls[i]);
+        // A side record can share an index with the following unit call.
+        let call = by_event
+            .get(&event)
+            .filter(|_| a["before"].is_object())
+            .map(|&i| &calls[i]);
         if a["kind"] == "phase" {
             continue;
         }
