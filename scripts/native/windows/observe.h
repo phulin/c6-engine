@@ -29,6 +29,7 @@ typedef enum {
     PATH_COPY,
     DRAW,
     CONTROLLER,
+    TECH_REVIEW, RELIGION_CREATED, BELIEF_EARNED,
     POLICY_REVIEW,
     NEXT_CIVIC,
     MISSION_OFFER,
@@ -47,6 +48,9 @@ static const Site sites[] = {
     {0x57c50, "path", PATH_COPY},
     {0x5fa040, "draw", DRAW},
     {0x401340, "controller", CONTROLLER},
+    {0x4fa7e0, "tech_added", TECH_REVIEW},
+    {0x4ee820, "religion_created", RELIGION_CREATED},
+    {0x4eebd0, "belief_earned", BELIEF_EARNED},
     {0x4182b0, "policy_review", POLICY_REVIEW},
     {0x41891b, "next_civic", NEXT_CIVIC}, // CultureAi's highest rated choice
     {0x418add, "next_civic", NEXT_CIVIC}, // random fallback
@@ -147,11 +151,38 @@ typedef struct {
 static Return waiting[64];
 static unsigned depth;
 
+// CultureAi's civic callback wraps both policy selection and QueueNextCivic.
+// A slot notification can recurse while SetGovernment is still on the stack.
+static Return reactions[32];
+static unsigned nesting, serial;
+static void reaction_begin(CONTEXT frame, int owner) {
+    if (nesting == 32) ExitProcess(115);
+    frame.Rip = *(DWORD64 *)frame.Rsp;
+    frame.Rsp += sizeof(DWORD64);
+    unsigned caller = (unsigned)(frame.Rip - (uintptr_t)core);
+    if (caller == 0x41a41a) {
+        DWORD64 image, base;
+        void *data;
+        PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(frame.Rip, &image, NULL);
+        if (!fn) ExitProcess(115);
+        RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, frame.Rip, fn, &frame, &data, &base, NULL);
+    }
+    unsigned char *pc = (unsigned char *)frame.Rip;
+    unsigned parent = nesting ? reactions[nesting-1].index : 0;
+    reactions[nesting++] = (Return){pc, *pc, frame.Rsp, owner, 0, ++serial};
+    fprintf(origins, ",\"scope\":%u,\"parent\":%u,\"caller\":\"%x\"", serial, parent, caller);
+    patch(pc, 0xcc);
+}
+static void enclosing_reaction(void) {
+    if (nesting) fprintf(origins, ",\"scope\":%u", reactions[nesting-1].index);
+}
+
 // Record the native callers separately so diagnostic captures retain the
 // same event numbers, request bytes and draw log. Walk a copy of the entry
 // context. Only GameCore-relative return addresses leave the host.
 static void origin(CONTEXT entry, const char *name, void *rng) {
     fprintf(origins, "{\"event_index\":%u,\"name\":\"%s\"", index_, name);
+    enclosing_reaction();
     if (rng)
         fprintf(origins, ",\"draw\":%u", (unsigned)I(rng, 12));
     if (depth)
@@ -176,6 +207,17 @@ static void observe(const Site *s, CONTEXT *r) {
     void *a = (void *)r->Rcx, *b = (void *)r->Rdx, *c = (void *)r->R8, *d = (void *)r->R9;
     int arg = (int)r->Rdx, extra = (int)r->R8, mode = (int)r->R9;
     Family k = s->kind;
+    if (k == TECH_REVIEW || k == RELIGION_CREATED || k == BELIEF_EARNED) {
+        int owner = I(PTR(a, 0x98), 0xd8);
+        fprintf(origins, "{\"event_index\":%u,\"name\":\"%s\",\"owner\":%d", index_, s->name, owner);
+        if (k == TECH_REVIEW)
+            fprintf(origins, ",\"tech\":%d", arg);
+        if (depth)
+            fprintf(origins, ",\"parent_action\":%u", waiting[depth - 1].index);
+        reaction_begin(*r, owner);
+        fputs("}\n", origins);
+        return;
+    }
     if (k == MISSION_OFFER || k == MISSION_REPLY) {
         int sender = I((void *)r->Rdi, 0xd8), host = I((void *)r->Rsi, 0xd8);
         fprintf(origins, "{\"event_index\":%u,\"name\":\"%s\",\"owner\":%d,\"target\":%d",
@@ -191,8 +233,12 @@ static void observe(const Site *s, CONTEXT *r) {
         void *ai = k == CONTROLLER ? (void *)r->Rsi : k == NEXT_CIVIC ? (void *)r->R15 : a;
         fprintf(origins, "{\"event_index\":%u,\"name\":\"%s\",\"owner\":%d",
                 index_, s->name, I(PTR(ai, 0x90), 0xd8));
-        if (k == POLICY_REVIEW)
+        if (k == POLICY_REVIEW) {
             fprintf(origins, ",\"civic\":%d", arg);
+            reaction_begin(*r, I(PTR(ai, 0x90), 0xd8));
+        } else {
+            enclosing_reaction();
+        }
         if (k == NEXT_CIVIC)
             fprintf(origins, ",\"civic\":%d,\"choice\":%d", (int)r->R12, (int)r->Rsi);
         if (depth)
@@ -378,6 +424,24 @@ static LONG CALLBACK debug_event(EXCEPTION_POINTERS *exception) {
         return EXCEPTION_CONTINUE_SEARCH;
     unsigned char *pc = exception->ExceptionRecord->ExceptionAddress;
     r->Rip = (uintptr_t)pc;
+    if (nesting && reactions[nesting-1].pc == pc && reactions[nesting-1].stack == r->Rsp) {
+        Return call = reactions[--nesting];
+        fprintf(origins, "{\"event_index\":%u,\"name\":\"reaction_end\",\"scope\":%u,\"owner\":%d}\n",
+                index_, call.index, call.owner);
+        patch(pc, call.opcode);
+        if (call.opcode != 0xcc)
+            return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    // Multiple callbacks share the same dispatcher return instruction. Step
+    // past an inner return without consuming the enclosing callback.
+    for (unsigned i = 0; i < nesting; i++) {
+        if (reactions[i].pc == pc && reactions[i].opcode != 0xcc) {
+            patch(pc, reactions[i].opcode);
+            rearm = pc;
+            r->EFlags |= 0x100;
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
+    }
     if (depth && waiting[depth - 1].pc == pc && waiting[depth - 1].stack == r->Rsp) {
         Return result = waiting[--depth];
         if (inspect_action && result.index == inspect_action)

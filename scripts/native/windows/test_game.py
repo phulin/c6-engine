@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from timeline import player_operations, policy_trigger, records, transitions
+from timeline import player_operations, records, transitions
 from game import canceled_order, selected_belief, replay, work_created
 
 
@@ -95,16 +95,6 @@ class Timeline(unittest.TestCase):
         with self.assertRaises(ValueError):
             player_operations(records(dict(accepted, owner=4), receipt))
 
-    def test_government_and_cards_belong_to_the_same_review(self):
-        for name in ("government", "slot_policy"):
-            for site, trigger in (("41a41a", "civic"), ("27a9e0", "slots")):
-                row = dict(name=name, callers=["41859e", site])
-                policy_trigger(row)
-                self.assertEqual(row["trigger"], trigger)
-        row = dict(name="slot_policy", callers=["418783"])
-        policy_trigger(row)
-        self.assertNotIn("trigger", row)
-
     def test_mission_records_both_controllers_even_on_rejection(self):
         trace = [b'{"event_index":1,"step":12,"turn":2,"kind":"event"}']
         offer = dict(event_index=1, owner=3, target=4, name="offer_delegation")
@@ -133,12 +123,13 @@ class Timeline(unittest.TestCase):
     @patch("timeline.draw_sources", return_value={b"Random Civic Choice": {"controller"}})
     def test_inline_civic_choices_keep_execution_order_at_same_event(self, _):
         trace = [b'{"event_index":1,"step":5,"turn":3,"kind":"event"}']
-        calls = [dict(event_index=1, name="policy_review", owner=2, civic=0),
-                 dict(event_index=1, name="draw", draw=0, callers=["418a51"]),
-                 dict(event_index=1, name="next_civic", owner=2, civic=0, choice=1)]
+        calls = [dict(event_index=1, name="policy_review", owner=2, civic=0, scope=1, parent=0),
+                 dict(event_index=1, name="draw", scope=1, draw=0, callers=["418a51"]),
+                 dict(event_index=1, name="next_civic", scope=1, owner=2, civic=0, choice=1),
+                 dict(event_index=1, name="reaction_end", scope=1, owner=2)]
         draws = iter(["1 0 0 3 418a51 Random Civic Choice"])
         rows = [a for _, _, a in records(trace, map(json.dumps, calls), draws, ["A","B"])]
-        self.assertEqual([a["kind"] for a in rows[:-1]], ["review", "draw", "input"])
+        self.assertEqual([a["kind"] for a in rows[:-1]], ["review", "draw", "input", "reaction_end"])
         self.assertEqual((rows[2]["civic"], rows[2]["key"]), ("A", "B"))
         with self.assertRaises(ValueError):
             list(records(trace, map(json.dumps, calls), iter(["1 0 0 3 11c73b"]), ["A","B"]))

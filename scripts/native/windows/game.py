@@ -428,39 +428,20 @@ def prepare(run, limit=None, deals_from=None):
         pending_clear = None
         active = None
         pending_deal = None
-        founding = None
-        evangelize = None
         for event, line, a in records(f, origins, draws, catalogs["civic"], limit):
             if line is None:
+                if a["name"] == "tech_added":
+                    a["key"] = catalogs["research"][a["tech"]]
                 yield a
                 continue
             if b'"hash":"1a71e9f0"' in line and b'"kind":"event"' in line:
                 yield work_created(json.loads(line))
                 continue
-            # FoundReligion selects the identity, then the follower and
-            # secondary beliefs before the prophet operation returns.
-            if founding is not None:
-                if b'"hash":"486d648e"' in line:
-                    founding["beliefs"].append(
-                        selected_belief(
-                            json.loads(line), founding["owner"], catalogs["found_pantheon"]
-                        )
-                    )
-                    if len(founding["beliefs"]) == 2:
-                        yield founding
-                        founding = None
-                    continue
-                if b'"kind":"action"' in line or b'"kind":"result"' in line:
-                    raise ValueError("missing founding beliefs")
-            # The Apostle operation has no parameters. Its nested belief
-            # selection uses the same event as a Prophet's founding choices.
-            # Rejected requests reach their result without a selection.
-            if evangelize is not None and b'"hash":"486d648e"' in line:
-                evangelize["belief"] = selected_belief(
-                    json.loads(line), evangelize["owner"], catalogs["found_pantheon"]
-                )
-                yield evangelize
-                evangelize = None
+            if a and a["name"] == "add_belief":
+                event_data = json.loads(line)
+                a.update(key=selected_belief(event_data, a["owner"], catalogs["found_pantheon"]),
+                         turn=event_data["turn"], step=event_data["step"])
+                yield a
                 continue
             if event in deals:
                 if pending_deal:
@@ -550,11 +531,6 @@ def prepare(run, limit=None, deals_from=None):
                     continue
                 if "parent_action" in a and "before" in a:
                     continue
-                if evangelize is not None:
-                    raise ValueError("unexpected order during evangelization")
-                if a["name"] == "found_religion":
-                    founding = dict(a, beliefs=[])
-                    continue
                 if a["name"] in ("activate", "deactivate"):
                     a["kind"] = "phase"
                 if a["name"] == "activate":
@@ -580,17 +556,11 @@ def prepare(run, limit=None, deals_from=None):
                     stack.append((a["event_index"], []))
                 for k in ("tile", "bonuses", "nearby_commanders", "mathematics"):
                     a.pop(k, None)
-                if a.get("type_key") == "UNITOPERATION_EVANGELIZE_BELIEF":
-                    evangelize = a
-                    continue
                 yield a
             elif stack and b'"kind":"result"' in line:
                 r = json.loads(line)
                 if r["action"] == stack[-1][0]:
                     _, r["starts"] = stack.pop()
-                    if evangelize is not None:
-                        yield evangelize
-                        evangelize = None
                     yield r
             elif b'"kind":"victory"' in line or b'"kind":"footer"' in line:
                 footer = json.loads(line)
@@ -598,9 +568,7 @@ def prepare(run, limit=None, deals_from=None):
                 yield footer
     if outcomes:
         raise ValueError("unconsumed player operations")
-    if founding is not None:
-        raise ValueError("incomplete religion choice")
-    if pending_deal or deals:
+    if pending_deal or (deals and limit is None):
         raise ValueError("unmatched working deals")
     if stack:
         raise ValueError("missing unit result")

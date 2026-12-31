@@ -121,18 +121,9 @@ def player_operations(trace, limit=None):
     return completed
 
 
-def policy_trigger(action):
-    # OnCivicCompleted and OnGovernmentPolicySlotsChanged share
-    # PurchaseAndSlotPolicies. Both can change governments before filling slots.
-    if action["name"] in ("government", "slot_policy"):
-        if "41a41a" in action["callers"]:
-            action["trigger"] = "civic"
-        elif "27a9e0" in action["callers"]:
-            action["trigger"] = "slots"
-
-
 def records(trace, origins, draws, civics, limit=None):
     """The host writes side records before the next event, including ties."""
+    stack = []
     source = map(json.loads, origins)
     call = next(source, None)
     mission = None
@@ -146,6 +137,16 @@ def records(trace, origins, draws, civics, limit=None):
         action = None
         while call is not None and call["event_index"] == i:
             name = call["name"]
+            parent = stack[-1][0] if stack else 0
+            if name in ("policy_review", "tech_added", "religion_created", "belief_earned"):
+                if call.get("parent") != parent or not call.get("scope"):
+                    raise ValueError(f"invalid reaction parent at {i}")
+                stack.append((call["scope"], call["owner"], name))
+            elif name == "reaction_end":
+                if not stack or stack.pop()[:2] != (call["scope"], call["owner"]):
+                    raise ValueError(f"unmatched reaction at {i}")
+            elif call.get("scope", 0) != parent:
+                raise ValueError(f"incorrect enclosing reaction at {i}")
             if name == "draw":
                 raw = next(draws, None)
                 if not raw or not call.get("callers"):
@@ -168,6 +169,10 @@ def records(trace, origins, draws, civics, limit=None):
                 call["kind"] = "input"
             elif name == "controller":
                 call["kind"] = "phase"
+            elif name in ("tech_added", "religion_created", "belief_earned"):
+                call["kind"] = "reaction"
+            elif name == "reaction_end":
+                call["kind"] = "reaction_end"
             elif name in ("next_civic", "policy_review"):
                 call["kind"] = "input" if name == "next_civic" else "review"
                 trigger = call["civic"]
@@ -183,7 +188,8 @@ def records(trace, origins, draws, civics, limit=None):
                 if action.get("name") != name or action["kind"] != "action":
                     raise ValueError(f"wrong origin {name} at {i}")
                 action["callers"] = call["callers"]
-                policy_trigger(action)
+                if parent:
+                    action["scope"] = parent
                 if "parent_action" in call:
                     action["parent_action"] = call["parent_action"]
             if "kind" in call:
@@ -191,6 +197,9 @@ def records(trace, origins, draws, civics, limit=None):
                 call.update(turn=anchor["turn"], step=anchor["step"])
                 yield i, None, call
             call = next(source, None)
+        if stack and stack[-1][2] == "belief_earned" and b'"hash":"486d648e"' in line:
+            scope, owner, _ = stack[-1]
+            action = dict(kind="input", name="add_belief", owner=owner, scope=scope, event_index=i)
         if action is not None:
             yield i, line, action
         elif b'"kind":"action"' in line:
@@ -206,7 +215,7 @@ def records(trace, origins, draws, civics, limit=None):
                 yield i, line, None
         else:
             yield i, line, None
-    if mission is not None or call is not None or next(draws, None) is not None:
+    if stack or mission is not None or call is not None or next(draws, None) is not None:
         raise ValueError("unconsumed native calls")
 
 

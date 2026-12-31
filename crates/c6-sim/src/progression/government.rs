@@ -2,7 +2,7 @@
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{Anarchy, GameState, GovernmentReview, Player, PolicyPlacement};
-use c6_core::{CivicKind, GovernmentKind, PlayerId, PolicyKind};
+use c6_core::{GovernmentKind, PlayerId, PolicyKind};
 use c6_rules::{CompiledRules, PolicySlotKind as Slot};
 mod positions;
 pub(crate) use positions::{Loadout, prepare};
@@ -251,45 +251,6 @@ fn clear_card(w: &mut WorldMut<'_>, actor: PlayerId, card: PolicyKind) {
     retract_policy_modifiers(w, actor, card);
 }
 
-pub(super) fn review(
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    civic: Option<CivicKind>,
-) -> Option<CivicKind> {
-    let controller = w.runtime().controller.as_ref()?;
-    let p = w.players().get(actor)?;
-    if p.human_difficulty.is_some() || p.kind == crate::state::PlayerKind::Barbarian {
-        return None;
-    }
-    let choice = controller.review_policies(w.state(), actor, civic);
-    if let Some(gov) = choice.government
-        && can_adopt_government(w.state(), actor, gov).is_ok()
-    {
-        adopt(w, actor, gov);
-    }
-    if !choice.policies.is_empty() {
-        let s = w.state();
-        let p = s.players().get(actor)?;
-        let slots = policy_positions(s, p);
-        let cards: Option<Vec<_>> = choice
-            .policies
-            .into_iter()
-            .map(|(index, policy)| {
-                Some(PolicyPlacement {
-                    policy,
-                    position: *slots.get(index)?,
-                })
-            })
-            .collect();
-        if let Some(cards) = cards
-            && let Ok(Some(change)) = prepare(s, p, Loadout::Edit(&[], &cards))
-        {
-            change.apply(w, actor);
-        }
-    }
-    choice.next
-}
-
 pub(crate) fn adopt(w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) {
     let r = w.rules();
     let s = w.state();
@@ -361,6 +322,7 @@ fn enact(
         wonder_slots: None,
     }
     .restore_cards(w);
+    w.react(actor, crate::runtime::Signal::GovernmentSlotsChanged);
     crate::economy::power::government_changed(w, actor, prior);
     crate::diplomacy::check_envoys(w, actor);
     for i in 0..w.state().players().slot_count() {
@@ -394,7 +356,7 @@ impl Layout {
     pub(crate) fn rebuild(self, w: &mut WorldMut<'_>) {
         let actor = self.actor;
         self.restore_cards(w);
-        review(w, actor, None);
+        w.react(actor, crate::runtime::Signal::GovernmentSlotsChanged);
     }
     // A government change within a review also rebuilds slots. Finish
     // that review against the new layout without requesting a second one.

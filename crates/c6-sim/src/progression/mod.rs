@@ -452,6 +452,7 @@ fn set_science(
     crate::traits::researched(world, actor, tech);
     boosts::researched(world, actor, tech);
     world.finish_tech(actor, tech);
+    world.react(actor, crate::runtime::Signal::TechnologyAdded(tech));
     Some(tech)
 }
 
@@ -564,18 +565,7 @@ fn set_culture(
         .iter()
         .any(|g| g.prereq_civic == Some(def.kind));
     world.finish_civic(actor, civic, opens);
-    if let Some(next) = government::review(world, actor, Some(civic))
-        && can_research_civic(world.state(), actor, next)
-    {
-        let queue: Vec<_> = world
-            .players()
-            .get(actor)
-            .unwrap()
-            .civic_queue()
-            .chain([next])
-            .collect();
-        world.set_civic_queue(actor, &queue);
-    }
+    world.react(actor, crate::runtime::Signal::CivicCompleted(civic));
     Some(civic)
 }
 

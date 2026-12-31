@@ -75,6 +75,16 @@ impl Dispatch<'_> {
                 let city = religion::founding_site(s, actor, prophet)?;
                 if let Some(w) = &mut self.world() {
                     religion::activate_prophet(w, actor, prophet, city);
+                    w.react(actor, crate::runtime::Signal::ReligionCreated);
+                    let earned = w
+                        .players()
+                        .get(actor)
+                        .unwrap()
+                        .religion_progress
+                        .unspent_beliefs;
+                    for _ in 0..earned {
+                        w.react(actor, crate::runtime::Signal::BeliefEarned);
+                    }
                 }
                 Ok(())
             }
@@ -102,6 +112,7 @@ impl Dispatch<'_> {
                 religion::can_earn_belief(s, actor, apostle)?;
                 if let Some(w) = &mut self.world() {
                     religion::earn_belief(w, actor, apostle);
+                    w.react(actor, crate::runtime::Signal::BeliefEarned);
                 }
                 Ok(())
             }

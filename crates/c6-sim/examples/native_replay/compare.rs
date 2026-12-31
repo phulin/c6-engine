@@ -474,7 +474,7 @@ pub fn interval(
             command
         } else {
             research.remove(&(raw, name));
-            orders::research(&sim, a)
+            orders::research(sim.state(), a)
         };
         let Some(cmd) = command else {
             report.count("commands").unsupported += 1;

@@ -81,6 +81,20 @@ impl Dispatch<'_> {
                     .ok_or("diplomatic mission unavailable")?;
                 if let Some(w) = &mut self.world() {
                     w.set_representation(actor, target, Representation::Proposed(mission));
+                    if w.players().get(target).unwrap().human_difficulty.is_none()
+                        && let Some(accept) =
+                            w.runtime().controller.as_ref().and_then(|c| {
+                                c.diplomatic_proposal(w.state(), target, actor, mission)
+                            })
+                    {
+                        w.issue(
+                            target,
+                            crate::Command::Diplomacy(DiplomacyOrder::AnswerMission {
+                                sender: actor,
+                                accept,
+                            }),
+                        )?;
+                    }
                 }
                 Ok(())
             }

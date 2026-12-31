@@ -80,6 +80,7 @@ pub(crate) fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) {
             } else if p.current_tech == Some(grant.kind) {
                 w.set_tech_queue(actor, &[]);
             }
+            w.react(actor, crate::runtime::Signal::TechnologyAdded(grant.kind));
             w.change_diplomatic_victory_points(actor, i32::from(grant.victory_points));
         }
         // AcquireTechsAndCivics dispatches SetCivic after the last SetTech.
@@ -89,6 +90,7 @@ pub(crate) fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) {
         grants.sort_unstable_by_key(|c| c.collection_index);
         for grant in grants {
             w.grant_civic(actor, grant.kind);
+            w.react(actor, crate::runtime::Signal::CivicCompleted(grant.kind));
             w.increase_envoys(actor, u16::from(grant.envoy_grant));
             w.add_trade_capacity(actor, grant.trade_routes);
             w.change_diplomatic_victory_points(actor, i32::from(grant.victory_points));

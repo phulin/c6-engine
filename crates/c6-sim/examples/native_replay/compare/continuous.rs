@@ -2,7 +2,7 @@
 use super::*;
 use crate::{opening, rows};
 use c6_core::{CityId, CivicKind, GovernmentKind};
-use c6_sim::runtime::{Controller, PolicyChoice};
+use c6_sim::runtime::{Actions, Controller, Signal};
 use c6_sim::state::{
     GameState, Phase,
     diplomacy::{DiplomaticMission, Representation},
@@ -18,33 +18,243 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-#[derive(Debug)]
-struct Review {
-    player: PlayerId,
-    civic: Option<CivicKind>,
-    choice: PolicyChoice,
+// The runner and synchronous calls take turns reading the same stream.
+// Observations encountered inside a call are checked when control returns.
+struct Tape {
+    source: Box<dyn Iterator<Item = Result<Value>> + Send>,
+    observations: VecDeque<Value>,
+    error: Option<String>,
+}
+struct Recorded(Mutex<Tape>);
+
+impl std::fmt::Debug for Recorded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Recorded")
+    }
 }
 
-#[derive(Default, Debug)]
-struct Recorded(Mutex<VecDeque<Review>>);
+impl Recorded {
+    fn next(&self) -> Result<Option<Value>> {
+        let mut t = self.0.lock().unwrap();
+        if let Some(e) = t.error.take() {
+            return Err(e.into());
+        }
+        if let Some(row) = t.observations.pop_front() {
+            return Ok(Some(row));
+        }
+        t.source.next().transpose()
+    }
 
-impl Controller for Recorded {
-    fn review_policies(
-        &self,
-        _: &GameState,
-        actor: PlayerId,
-        civic: Option<CivicKind>,
-    ) -> PolicyChoice {
-        let mut reviews = self.0.lock().unwrap();
-        if reviews
-            .front()
-            .is_some_and(|r| (r.player, r.civic) == (actor, civic))
-        {
-            reviews.pop_front().unwrap().choice
-        } else {
-            PolicyChoice::default()
+    fn input(&self) -> Result<Value> {
+        let mut t = self.0.lock().unwrap();
+        if let Some(e) = &t.error {
+            return Err(e.clone().into());
+        }
+        loop {
+            let row = t.source.next().ok_or("missing controller input")??;
+            match row["kind"].as_str() {
+                Some("phase") if row["name"] == "controller" && row["owner"] == 63 => (),
+                Some("effect" | "grant" | "selection" | "unlock" | "work_created") => (),
+                Some("draw") if row["source"] == "gameplay" => (),
+                _ => return Ok(row),
+            }
+            t.observations.push_back(row);
         }
     }
+
+    fn respond(&self, actor: PlayerId, signal: Signal, actions: &mut Actions<'_>) -> Result<()> {
+        let begin = self.input()?;
+        let matches = match signal {
+            Signal::CivicCompleted(kind) => {
+                begin["kind"] == "review"
+                    && !begin["civic"].is_null()
+                    && civic(actions.state(), &begin["civic"])? == kind
+            }
+            Signal::GovernmentSlotsChanged => begin["kind"] == "review" && begin["civic"].is_null(),
+            Signal::TechnologyAdded(kind) => {
+                begin["name"] == "tech_added"
+                    && key(begin["key"].as_str().ok_or("missing tech")?)
+                        .eq_ignore_ascii_case(&actions.state().rules().tech(kind).key)
+            }
+            Signal::ReligionCreated => begin["name"] == "religion_created",
+            Signal::BeliefEarned => begin["name"] == "belief_earned",
+        };
+        if !matches || seat(number(&begin, "owner")?) != actor {
+            return Err(format!(
+                "unexpected {signal:?} for {actor:?} at event {} ({})",
+                begin["event_index"], begin["name"]
+            )
+            .into());
+        }
+        let scope = number(&begin, "scope")?;
+        loop {
+            let row = self.input()?;
+            if row["scope"] != scope {
+                return Err(format!(
+                    "expected reaction {scope} at {} ({})",
+                    row["event_index"], row["name"]
+                )
+                .into());
+            }
+            if row["kind"] == "draw" && row["source"] == "controller" {
+                let cursor = actions.state().rng().gameplay;
+                if actor == seat(63) && row["purpose"] == "BT Research Choice" {
+                    if cursor.call_count() != number(&row, "draw")? + 1 {
+                        return Err("missing automatic research roll".into());
+                    }
+                    continue;
+                }
+                if row["seed"] != cursor.seed() || row["draw"] != cursor.call_count() {
+                    return Err(format!("wrong controller draw at {cursor:?}").into());
+                }
+                actions.draw(number(&row, "bound")?);
+                continue;
+            }
+            if seat(number(&row, "owner")?) != actor {
+                return Err("wrong reaction actor".into());
+            }
+            if row["kind"] == "reaction_end" {
+                return Ok(());
+            }
+            let s = actions.state();
+            let cmd = match signal {
+                Signal::TechnologyAdded(_) => {
+                    let cmd = orders::research(s, &row).ok_or("missing technology choice")?;
+                    if actor == seat(63) {
+                        let Command::Progression(c6_sim::ProgressionOrder::ChooseTech { tech }) =
+                            cmd
+                        else {
+                            return Err("expected technology".into());
+                        };
+                        if s.players().get(actor).unwrap().current_tech != Some(tech) {
+                            return Err(format!("expected automatic research {tech:?}").into());
+                        }
+                        continue;
+                    }
+                    cmd
+                }
+                Signal::ReligionCreated if row["name"] == "found_religion" => {
+                    let choice = number(&row, "choice")? as usize;
+                    let kind = c6_rules::ReligionKind::ALL
+                        .into_iter()
+                        .find(|k| k.definition_index() == choice)
+                        .ok_or("unknown religion")?;
+                    Command::Religion(c6_sim::ReligionOrder::DefineReligion {
+                        kind,
+                        custom_name: None,
+                    })
+                }
+                Signal::BeliefEarned if row["name"] == "add_belief" => {
+                    Command::Religion(c6_sim::ReligionOrder::AddBelief {
+                        belief: orders::belief(s, &row["key"]).ok_or("unknown belief")?,
+                    })
+                }
+                Signal::CivicCompleted(_) | Signal::GovernmentSlotsChanged => {
+                    policy_command(s, actor, &row)?
+                }
+                _ => return Err(format!("unexpected input {row}").into()),
+            };
+            actions
+                .issue(cmd)
+                .map_err(|e| format!("event {} {}: {e:?}", row["event_index"], row["name"]))?;
+        }
+    }
+}
+impl Recorded {
+    fn checked<T>(&self, result: Result<T>) -> Option<T> {
+        match result {
+            Ok(v) => Some(v),
+            Err(e) => {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .error
+                    .get_or_insert_with(|| e.to_string());
+                None
+            }
+        }
+    }
+}
+impl Controller for Recorded {
+    fn captured_city(
+        &self,
+        s: &GameState,
+        actor: PlayerId,
+        city: CityId,
+    ) -> Option<c6_sim::CaptureDisposition> {
+        self.checked(self.input().and_then(|row| {
+            if row["type_key"] == "CITYCOMMAND_DESTROY"
+                && seat(number(&row, "owner")?) == actor
+                && let Some(Command::City(CityOrder::ResolveCapture { disposition, .. })) =
+                    orders::city(s, actor, city, &row)
+            {
+                return Ok(disposition);
+            }
+            Err(format!("expected disposition of {city:?}, got {row}").into())
+        }))
+    }
+    fn diplomatic_proposal(
+        &self,
+        _: &GameState,
+        host: PlayerId,
+        sender: PlayerId,
+        _: DiplomaticMission,
+    ) -> Option<bool> {
+        self.checked(self.input().and_then(|row| {
+            if row["name"] == "mission_reply"
+                && seat(number(&row, "owner")?) == host
+                && seat(number(&row, "target")?) == sender
+            {
+                match number(&row, "answer")? {
+                    1 => return Ok(true),
+                    2 => return Ok(false),
+                    _ => (),
+                }
+            }
+            Err(format!("expected mission response from {host:?}, got {row}").into())
+        }))
+    }
+    fn react(&self, actor: PlayerId, signal: Signal, actions: &mut Actions<'_>) {
+        self.checked(self.respond(actor, signal, actions));
+    }
+}
+
+fn policy_command(s: &GameState, actor: PlayerId, a: &Value) -> Result<Command> {
+    use c6_sim::{ProgressionOrder::*, ResearchMode, ResearchSelection};
+    Ok(Command::Progression(match a["name"].as_str() {
+        Some("government") => SetGovernment {
+            government: GovernmentKind::new(number(a, "choice")?.try_into()?),
+        },
+        Some("slot_policy") => EditPolicySlots {
+            clear: vec![],
+            add: vec![placement(s, actor, a)?],
+        },
+        Some("next_civic") => QueueCivic {
+            selection: ResearchSelection::Single(civic(s, &a["key"])?),
+            mode: ResearchMode::Append,
+        },
+        _ => return Err(format!("unexpected policy input {a}").into()),
+    }))
+}
+
+fn placement(s: &GameState, actor: PlayerId, a: &Value) -> Result<c6_sim::state::PolicyPlacement> {
+    let p = s.players().get(actor).ok_or("policy owner")?;
+    let positions = c6_sim::progression::government::policy_positions(s, p);
+    let position = *positions
+        .get(number(a, "arg")? as usize)
+        .ok_or("missing card slot")?;
+    let policy = crate::government::card(s.rules(), a["key"].as_str().ok_or("missing policy")?)?;
+    Ok(c6_sim::state::PolicyPlacement { policy, position })
+}
+
+fn civic(s: &GameState, name: &Value) -> Result<CivicKind> {
+    let name = key(name.as_str().ok_or("missing civic key")?);
+    Ok(s.rules()
+        .civics
+        .iter()
+        .find(|d| d.key.eq_ignore_ascii_case(name))
+        .ok_or("unknown civic")?
+        .kind)
 }
 
 #[path = "spies.rs"]
@@ -62,9 +272,7 @@ struct Run {
     cities: HashMap<(PlayerId, u32), CityId>,
     works: HashMap<u32, WorkIdentity>,
     deferred: HashMap<UnitId, (i64, String)>,
-    research: std::collections::VecDeque<(String, u32, u32, usize)>,
     controller: Arc<Recorded>,
-    research_draw: Option<(u32, u32, usize)>,
     unstarted: Option<String>,
     pending: Option<(u64, Subject)>,
 }
@@ -147,9 +355,6 @@ impl Run {
         })
     }
     fn end(&mut self, actor: PlayerId) -> Result<()> {
-        if !self.research.is_empty() {
-            return Err("missing barbarian research record".into());
-        }
         // The native AI can leave production empty after clearing a queue.
         let pending = self.sim.obligations(actor);
         let end = if !pending.is_empty()
@@ -162,52 +367,6 @@ impl Run {
             Command::EndTurn
         };
         self.issue(actor, end)
-    }
-
-    fn activate(&mut self) -> Result<()> {
-        let barbs = seat(63);
-        let mut known = self.sim.state().players().get(barbs).unwrap().techs;
-        let mut rng = self.sim.state().rng().gameplay;
-        self.sim.activate_selected().map_err(|e| format!("{e:?}"))?;
-        let s = self.sim.state();
-        if s.active_player() != barbs {
-            return Ok(());
-        }
-        // SetTech runs the fallback after each grant, before camp placement.
-        // Reconstruct each candidate set from the independently simulated
-        // grants. Check all choices, even if the next grant supersedes one.
-        let p = s.players().get(barbs).unwrap();
-        let mut techs: Vec<_> = s.rules().techs.iter().collect();
-        techs.sort_by_key(|t| t.collection_index);
-        for t in &techs {
-            if !p.has_tech(t.kind) || known.contains(t.kind.index()) {
-                continue;
-            }
-            known.insert(t.kind.index());
-            let pool: Vec<_> = techs
-                .iter()
-                .filter(|d| {
-                    let n = s.technology_node(d);
-                    n.available(known, false)
-                        && (d.era != c6_rules::Era::Future
-                            || (s.research().is_some() && p.technology_revealed(d.kind, n)))
-                })
-                .collect();
-            if pool.is_empty() {
-                continue;
-            }
-            let seed = rng.seed();
-            let calls = rng.call_count();
-            let choice = pool[rng.draw_index(pool.len())];
-            self.research
-                .push_back((choice.key.clone(), seed, calls, pool.len()));
-        }
-        if let Some((want, ..)) = self.research.back()
-            && p.current_tech.map(|k| &s.rules().tech(k).key) != Some(want)
-        {
-            return Err("barbarian research outcome".into());
-        }
-        Ok(())
     }
 
     fn boundary(&mut self, a: &Value) -> Result<()> {
@@ -270,7 +429,7 @@ impl Run {
                 .as_array()
                 .ok_or("invalid queue")?
                 .iter()
-                .map(|entry| self.civic(entry))
+                .map(|entry| civic(s, entry))
                 .collect::<Result<_>>()?;
             let actual: Vec<_> = s
                 .players()
@@ -472,94 +631,11 @@ impl Run {
         }
         Ok(())
     }
-    fn placement(&self, actor: PlayerId, a: &Value) -> Result<c6_sim::state::PolicyPlacement> {
-        let s = self.sim.state();
-        let p = s.players().get(actor).ok_or("policy owner")?;
-        let positions = c6_sim::progression::government::policy_positions(s, p);
-        let position = *positions
-            .get(number(a, "arg")? as usize)
-            .ok_or("missing card slot")?;
-        let policy =
-            crate::government::card(s.rules(), a["key"].as_str().ok_or("missing policy")?)?;
-        Ok(c6_sim::state::PolicyPlacement { policy, position })
-    }
-
-    fn civic(&self, name: &Value) -> Result<CivicKind> {
-        let name = key(name.as_str().ok_or("missing civic key")?);
-        Ok(self
-            .sim
-            .rules()
-            .civics
-            .iter()
-            .find(|d| d.key.eq_ignore_ascii_case(name))
-            .ok_or("unknown civic")?
-            .kind)
-    }
-
-    // Read only the controller inputs inside one synchronous native call.
-    // A review names its own trigger, even for an inspiration inside a move.
-    fn inputs(&self, events: &VecDeque<Value>) -> Result<()> {
-        let mut reviews = self.controller.0.lock().unwrap();
-        let mut changing = None;
-        for e in events {
-            if e["kind"] == "review" && e["owner"] != 63 {
-                let player = seat(number(e, "owner")?);
-                // Government adoption fires OnGovernmentPolicySlotsChanged
-                // recursively. Native CultureAi returns while changing.
-                if changing.take() == Some(player) && e["civic"].is_null() {
-                    continue;
-                }
-                let civic = (!e["civic"].is_null())
-                    .then(|| self.civic(&e["civic"]))
-                    .transpose()?;
-                reviews.push_back(Review {
-                    player,
-                    civic,
-                    choice: PolicyChoice::default(),
-                });
-                continue;
-            }
-            changing = None;
-            let next = e["kind"] == "input" && !e["civic"].is_null();
-            if !next && e["trigger"].is_null() {
-                continue;
-            }
-            let r = reviews.back_mut().ok_or("missing policy review")?;
-            if seat(number(e, "owner")?) != r.player {
-                return Err("wrong policy owner".into());
-            }
-            if next {
-                if Some(self.civic(&e["civic"])?) != r.civic || r.choice.next.is_some() {
-                    return Err("wrong civic trigger".into());
-                }
-                r.choice.next = Some(self.civic(&e["key"])?);
-            } else if e["trigger"] != if r.civic.is_some() { "civic" } else { "slots" } {
-                return Err("wrong policy trigger".into());
-            } else if e["name"] == "government" {
-                changing = Some(r.player);
-                r.choice.government = Some(GovernmentKind::new(number(e, "choice")?.try_into()?));
-            } else {
-                let card = crate::government::card(
-                    self.sim.rules(),
-                    e["key"].as_str().ok_or("missing policy")?,
-                )?;
-                r.choice.policies.push((number(e, "arg")? as usize, card));
-            }
-        }
-        Ok(())
-    }
-
     fn draw(&mut self, a: &Value) -> Result<()> {
         let seed = number(a, "seed")?;
         let count = number(a, "draw")?;
         let bound = number(a, "bound")? as usize;
         let cursor = self.sim.state().rng().gameplay;
-        if a["purpose"] == "BT Research Choice" && !self.research.is_empty() {
-            if self.research_draw.replace((seed, count, bound)).is_some() {
-                return Err("duplicate research draw".into());
-            }
-            return Ok(());
-        }
         // Gameplay rolls belong to the enclosing command. The controller
         // owns only its own tie breaks, never a roll nested in game logic.
         if a["source"] == "controller" {
@@ -694,51 +770,17 @@ impl Run {
                     Ok(())
                 }
                 "activate" if a["step"] == 0 => Ok(()),
-                "activate" => self.activate(),
+                "activate" => self
+                    .sim
+                    .activate_selected()
+                    .map_err(|e| format!("{e:?}").into()),
                 "controller" | "ready" => Ok(()),
                 "deactivate" => self.end(actor),
                 _ => Err(format!("unexpected phase {name}").into()),
             };
         }
-        if a["kind"] == "review" {
-            return Ok(());
-        }
-        if a["kind"] == "input" && !a["civic"].is_null() {
-            let actor = seat(number(a, "owner")?);
-            if self
-                .sim
-                .state()
-                .players()
-                .get(actor)
-                .unwrap()
-                .civic_queue()
-                .last()
-                != Some(self.civic(&a["key"])?)
-            {
-                return Err(format!("missing controller civic {}", a["key"]).into());
-            }
-            return Ok(());
-        }
-        if matches!(a["trigger"].as_str(), Some("civic" | "slots")) {
-            let actor = seat(number(a, "owner")?);
-            let s = self.sim.state();
-            let player = s.players().get(actor).ok_or("missing policy owner")?;
-            if a["name"] == "government" {
-                let government = GovernmentKind::new(number(a, "choice")?.try_into()?);
-                if player.government != government
-                    && player
-                        .anarchy
-                        .as_ref()
-                        .is_none_or(|a| a.government != government)
-                {
-                    return Err(format!("missing government {government:?}").into());
-                }
-            } else if !c6_sim::progression::government::placements(s, player)
-                .contains(&self.placement(actor, a)?)
-            {
-                return Err(format!("missing policy {}", a["key"]).into());
-            }
-            return Ok(());
+        if a.get("scope").is_some() {
+            return Err(format!("unconsumed controller input {a}").into());
         }
         if let Some(kind) = crate::governors::kind(a) {
             use crate::governors::Call;
@@ -882,7 +924,7 @@ impl Run {
         let s = self.sim.state();
         let name = a["name"].as_str().ok_or("no name")?;
         let player = s.players().get(actor).ok_or("missing player")?;
-        if (name != "mission_reply" && actor != s.active_player()) || a["turn"] != s.turn() {
+        if actor != s.active_player() || a["turn"] != s.turn() {
             return Err(format!(
                 "expected {:?} on {}, got {:?} on {}",
                 actor,
@@ -894,7 +936,7 @@ impl Run {
         }
         // Progress notifications must never select or replace research.
         if a["kind"] == "selection" {
-            let civic = self.civic(&a["key"])?;
+            let civic = civic(s, &a["key"])?;
             return if player.current_civic == Some(civic)
                 || player.civic_progress_precise(civic.index()) > 0
                 || player.has_civic(civic)
@@ -930,19 +972,6 @@ impl Run {
                     return Ok(());
                 }
                 self.issue(actor, Command::Movement(MovementOrder::Cancel { unit }))
-            }
-            "research" if actor == seat(63) && !self.research.is_empty() => {
-                let (choice, seed, calls, bound) = self.research.pop_front().unwrap();
-                if self.research_draw.take() != Some((seed, calls, bound))
-                    || !key(a["key"].as_str().unwrap()).eq_ignore_ascii_case(&choice)
-                {
-                    return Err(format!(
-                        "predicted {choice} with draw {seed}/{calls}/{bound}, recorded {}",
-                        a["key"]
-                    )
-                    .into());
-                }
-                Ok(())
             }
             "player_operation" if a["type_key"] == "BRIBE_CLAN" => {
                 let camp = c6_core::PlotId::new(number(&a["fields"], "0d893a64")?);
@@ -987,32 +1016,8 @@ impl Run {
                     orders::player(a).ok_or("unsupported player operation")?,
                 )
             }
-            "found_religion" => {
-                use c6_sim::ReligionOrder::*;
-                let choice = number(a, "choice")? as usize;
-                let kind = c6_rules::ReligionKind::ALL
-                    .into_iter()
-                    .find(|k| k.definition_index() == choice)
-                    .ok_or("unknown religion")?;
-                let [first, second] = a["beliefs"].as_array().ok_or("missing beliefs")?.as_slice()
-                else {
-                    return Err("expected two founding beliefs".into());
-                };
-                self.issue(
-                    actor,
-                    Command::Religion(DefineReligion {
-                        kind,
-                        custom_name: None,
-                    }),
-                )?;
-                for b in [first, second] {
-                    let belief = orders::belief(&self.sim, b).ok_or("unknown founding belief")?;
-                    self.issue(actor, Command::Religion(AddBelief { belief }))?;
-                }
-                Ok(())
-            }
             "found_pantheon" => {
-                let belief = orders::belief(&self.sim, &a["key"]).ok_or("unknown belief")?;
+                let belief = orders::belief(self.sim.state(), &a["key"]).ok_or("unknown belief")?;
                 self.issue(
                     actor,
                     Command::Religion(c6_sim::ReligionOrder::FoundPantheon { belief }),
@@ -1044,7 +1049,7 @@ impl Run {
                 };
                 self.issue(
                     actor,
-                    orders::city(&self.sim, actor, city, a)
+                    orders::city(self.sim.state(), actor, city, a)
                         .ok_or("invalid city command or target")?,
                 )
             }
@@ -1093,33 +1098,13 @@ impl Run {
                     },
                 }),
             ),
-            "mission_reply" => self.issue(
-                actor,
-                Command::Diplomacy(DiplomacyOrder::AnswerMission {
-                    sender: seat(number(a, "target")?),
-                    accept: match number(a, "answer")? {
-                        1 => true,
-                        2 => false,
-                        _ => return Err("unknown mission response".into()),
-                    },
-                }),
-            ),
             "envoy" => self.issue(
                 actor,
                 Command::Diplomacy(DiplomacyOrder::SendEnvoy {
                     city_state: seat(number(a, "choice")?),
                 }),
             ),
-            "slot_policy" => {
-                let placement = self.placement(actor, a)?;
-                self.issue(
-                    actor,
-                    Command::Progression(c6_sim::ProgressionOrder::EditPolicySlots {
-                        clear: vec![],
-                        add: vec![placement],
-                    }),
-                )
-            }
+            "slot_policy" | "government" => self.issue(actor, policy_command(s, actor, a)?),
             "production_clear" => {
                 let city = *self
                     .cities
@@ -1135,7 +1120,7 @@ impl Run {
             }
             "civic" | "next_civic" | "research" => self.issue(
                 actor,
-                orders::research(&self.sim, a).ok_or("unknown research")?,
+                orders::research(self.sim.state(), a).ok_or("unknown research")?,
             ),
             "unit_operation" | "unit_command" | "finish_moves" => {
                 if a["unit_key"] == "UNIT_SPY" {
@@ -1166,6 +1151,25 @@ impl Run {
                 {
                     self.unstarted = Some("invalid native handler".into());
                     return Ok(());
+                }
+                // A newly trained escort partner may have no earlier sample.
+                // Formation requires co-location. Bind only a unique new unit.
+                if a["type_key"] == "UNITCOMMAND_ENTER_FORMATION" {
+                    let partner = number(&a["parameters"], "target_id")?;
+                    if !self.units.contains_key(&(actor, partner)) {
+                        let s = self.sim.state();
+                        let plot = s.units().get(id).unwrap().plot;
+                        let mut new = s.units().iter().filter(|(k, u)| {
+                            u.owner == actor
+                                && u.plot == plot
+                                && !self.units.values().any(|v| v == k)
+                        });
+                        let (found, _) = new.next().ok_or("missing formation partner")?;
+                        if new.next().is_some() {
+                            return Err("ambiguous formation partner".into());
+                        }
+                        self.units.insert((actor, partner), found);
+                    }
                 }
                 let order = orders::unit(&self.sim, &self.units, id, a);
                 // Manager::Add clears before testing the replacement. Even
@@ -1335,10 +1339,12 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         works: HashMap::new(),
         pending: None,
         spies: HashMap::new(),
-        controller: Arc::default(),
-        research_draw: None,
+        controller: Arc::new(Recorded(Mutex::new(Tape {
+            source: Box::new(rows),
+            observations: VecDeque::new(),
+            error: None,
+        }))),
         unstarted: None,
-        research: Default::default(),
         deferred: HashMap::new(),
     };
     if header["replay_version"] != 2 {
@@ -1354,33 +1360,9 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
     let mut terminal = false;
     let mut frame_count = 1;
     checkpoint(&start, &run)?;
-    let mut events = std::collections::VecDeque::new();
     let mut i = 0;
-    while let Some(row) = events.pop_front().map(Ok).or_else(|| rows.next()) {
-        let a: Value = row?;
+    while let Some(a) = run.controller.next()? {
         i += 1;
-        if a["name"] == "activate"
-            || a["name"] == "deactivate"
-            || a["kind"] == "action" && a.get("before").is_some()
-        {
-            if !events.is_empty() {
-                return Err("overlapping native scopes".into());
-            }
-            loop {
-                let e = rows.next().ok_or("missing native return")??;
-                let end = match a["name"].as_str() {
-                    Some("activate") => e["name"] == "controller",
-                    // The last seat also advances the world before the next selection.
-                    Some("deactivate") => e["name"] == "selected" || e["kind"] == "frame",
-                    _ => e["kind"] == "result" && e["action"] == a["event_index"],
-                };
-                events.push_back(e);
-                if end {
-                    break;
-                }
-            }
-            run.inputs(&events)?;
-        }
         let kind = a["type_key"]
             .as_str()
             .or_else(|| a["name"].as_str())
@@ -1389,11 +1371,9 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         if terminal {
             if a["kind"] != "footer"
                 || a["frames"] != frame_count
-                || rows.next().is_some()
+                || run.controller.next()?.is_some()
                 || saves.next().is_some()
-                || !events.is_empty()
                 || run.pending.is_some()
-                || !run.research.is_empty()
             {
                 return Err("incomplete or inconsistent replay footer".into());
             }
@@ -1429,8 +1409,8 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
             frame_count += 1;
         }
         if let Err(e) = run.step(&a).and_then(|()| {
-            if let Some(review) = run.controller.0.lock().unwrap().front() {
-                return Err(format!("unconsumed {review:?}").into());
+            if let Some(e) = run.controller.0.lock().unwrap().error.take() {
+                return Err(e.into());
             }
             if a["kind"] == "frame" {
                 checkpoint(&a, &run)

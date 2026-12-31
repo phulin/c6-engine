@@ -9,7 +9,7 @@ use c6_sim::{
 use c6_sim::{CultureOrder as C, ReligionOrder as R};
 use serde_json::Value;
 
-pub fn research(sim: &Simulator, request: &Value) -> Option<Command> {
+pub fn research(sim: &c6_sim::state::GameState, request: &Value) -> Option<Command> {
     let name = key(request["key"].as_str()?);
     let r = sim.rules();
     Some(Command::Progression(match request["name"].as_str()? {
@@ -46,13 +46,18 @@ fn words<const N: usize>(p: &Value) -> Option<[u32; N]> {
     Some(fields)
 }
 
-pub fn city(sim: &Simulator, actor: PlayerId, city: CityId, request: &Value) -> Option<Command> {
+pub fn city(
+    sim: &c6_sim::state::GameState,
+    actor: PlayerId,
+    city: CityId,
+    request: &Value,
+) -> Option<Command> {
     let p = &request["parameters"];
     Some(match request["type_key"].as_str()? {
         "CITYCOMMAND_RANGE_ATTACK" => {
             let [_, x, y] = words(p)?;
             let combat::CombatTarget::Unit(target) =
-                combat::field_target(sim.state(), actor, coordinate(x, y).ok()?)?
+                combat::field_target(sim, actor, coordinate(x, y).ok()?)?
             else {
                 return None;
             };
@@ -64,6 +69,7 @@ pub fn city(sim: &Simulator, actor: PlayerId, city: CityId, request: &Value) -> 
         "CITYCOMMAND_DESTROY" => {
             let [_, directive] = words(p)?;
             let disposition = match directive {
+                0 => CaptureDisposition::Liberate,
                 1 => CaptureDisposition::LiberatePrevious,
                 2 => CaptureDisposition::Keep,
                 3 => CaptureDisposition::Raze,
@@ -75,7 +81,7 @@ pub fn city(sim: &Simulator, actor: PlayerId, city: CityId, request: &Value) -> 
     })
 }
 
-pub fn belief(sim: &Simulator, value: &Value) -> Option<c6_core::BeliefId> {
+pub fn belief(sim: &c6_sim::state::GameState, value: &Value) -> Option<c6_core::BeliefId> {
     let name = key(value.as_str()?);
     Some(
         sim.rules()
@@ -190,7 +196,7 @@ pub fn unit(
             return Some(Command::Religion(match request.get("belief") {
                 Some(value) => R::EvangelizeBelief {
                     apostle: unit,
-                    belief: belief(sim, value)?,
+                    belief: belief(sim.state(), value)?,
                 },
                 None => R::Evangelize { apostle: unit },
             }));

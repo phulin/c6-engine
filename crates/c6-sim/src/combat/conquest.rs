@@ -98,15 +98,10 @@ pub(super) fn take_city(w: &mut WorldMut<'_>, attacker: UnitId, city: CityId) ->
             (i32::from(prior_population) * percent / 100).clamp(1, u16::MAX as i32) as u16;
         ownership::transfer_at_population(w, city, owner, 50, retained);
         super::formations::on_conquest(w, attacker);
-        let decision = computer.then(|| {
+        if computer {
             w.set_city_owner_before_occupation(city, Some(prior));
-            disposition(
-                w.state(),
-                w.state().cities().get(city).unwrap(),
-                previous_owner,
-            )
-        });
-        if !computer && !automatic_return {
+        }
+        if computer || !automatic_return {
             w.set_pending_capture(Some(PendingCapture {
                 city,
                 previous_owner,
@@ -127,8 +122,20 @@ pub(super) fn take_city(w: &mut WorldMut<'_>, attacker: UnitId, city: CityId) ->
         crate::diplomacy::agendas::luxuries_changed(w, &[owner]);
         gossip::notify(w, Gossip::Conquered(city), owner, Some(previous_owner));
         crate::diplomacy::congress::emergency::hostile::captured(w, city, previous_owner);
-        if let Some(choice) = decision {
-            ownership::resolve(w, city, choice);
+        if computer {
+            let choice = match &w.runtime().controller {
+                Some(c) => c.captured_city(w.state(), owner, city),
+                None => Some(disposition(
+                    w.state(),
+                    w.state().cities().get(city).unwrap(),
+                    previous_owner,
+                )),
+            };
+            if let Some(choice) = choice
+                && ownership::validate_disposition(w.state(), owner, city, choice).is_ok()
+            {
+                ownership::resolve(w, city, choice);
+            }
             return w.state().cities().get(city).map(|_| city);
         }
     } else {

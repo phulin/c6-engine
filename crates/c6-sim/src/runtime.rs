@@ -46,25 +46,76 @@ enum RuntimeMode {
     Live,
 }
 
-/// Synchronous computer-player decisions that occur inside a game action.
-/// A controller can decline to act. Human players choose during their turn.
-pub trait Controller: std::fmt::Debug + Send + Sync {
-    /// A discovery also lets the controller queue the next civic. Other
-    /// reviews follow changes to available slots, such as building a wonder.
-    fn review_policies(
-        &self,
-        state: &GameState,
-        actor: PlayerId,
-        civic: Option<c6_core::CivicKind>,
-    ) -> PolicyChoice;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Signal {
+    CivicCompleted(c6_core::CivicKind),
+    GovernmentSlotsChanged,
+    TechnologyAdded(c6_core::TechKind),
+    ReligionCreated,
+    BeliefEarned,
 }
 
-#[derive(Debug, Default)]
-pub struct PolicyChoice {
-    pub government: Option<c6_core::GovernmentKind>,
-    /// Physical slot numbers in the resulting government, in enactment order.
-    pub policies: Vec<(usize, c6_core::PolicyKind)>,
-    pub next: Option<c6_core::CivicKind>,
+/// Synchronous computer-player choices. Human players decide during their turn.
+pub trait Controller: std::fmt::Debug + Send + Sync {
+    fn react(&self, _actor: PlayerId, _signal: Signal, _actions: &mut Actions<'_>) {}
+
+    fn captured_city(
+        &self,
+        _state: &GameState,
+        _actor: PlayerId,
+        _city: c6_core::CityId,
+    ) -> Option<crate::CaptureDisposition> {
+        None
+    }
+
+    fn diplomatic_proposal(
+        &self,
+        _state: &GameState,
+        _host: PlayerId,
+        _sender: PlayerId,
+        _mission: crate::state::diplomacy::DiplomaticMission,
+    ) -> Option<bool> {
+        None
+    }
+}
+
+pub struct Actions<'a> {
+    world: crate::WorldMut<'a>,
+    actor: PlayerId,
+}
+
+impl Actions<'_> {
+    pub fn state(&self) -> &GameState {
+        self.world.state()
+    }
+
+    pub fn draw(&mut self, bound: u32) -> u32 {
+        self.world.draw_gameplay(bound)
+    }
+
+    pub fn issue(&mut self, command: crate::Command) -> Result<(), crate::CommandError> {
+        self.world.issue(self.actor, command)
+    }
+}
+
+impl crate::WorldMut<'_> {
+    pub(crate) fn react(&mut self, actor: PlayerId, signal: Signal) {
+        if let Some(controller) = self.runtime().controller.clone()
+            && self
+                .players()
+                .get(actor)
+                .is_some_and(|p| p.human_difficulty.is_none())
+        {
+            controller.react(
+                actor,
+                signal,
+                &mut Actions {
+                    world: self.reborrow(),
+                    actor,
+                },
+            );
+        }
+    }
 }
 
 /// Execution bookkeeping and scratch storage owned by `Simulator`.

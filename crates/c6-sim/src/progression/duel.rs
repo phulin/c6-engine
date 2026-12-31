@@ -303,31 +303,51 @@ fn civic_title_reports_before_discovery_even_at_the_lifetime_limit() {
 
 #[test]
 fn computer_chooses_on_discovery_and_human_slots_stay_open() {
-    use crate::runtime::{Controller, PolicyChoice};
+    use crate::{
+        Command::Progression,
+        ProgressionOrder::*,
+        runtime::{Actions, Controller, Signal},
+    };
     use c6_core::{GovernmentKind, PolicyKind};
     #[derive(Debug)]
     struct Play;
     impl Controller for Play {
-        fn review_policies(
-            &self,
-            s: &GameState,
-            actor: PlayerId,
-            civic: Option<CivicKind>,
-        ) -> PolicyChoice {
+        fn react(&self, actor: PlayerId, signal: Signal, a: &mut Actions<'_>) {
             assert_eq!(actor, QIN);
-            let civic = civic.unwrap();
-            assert!(s.players().get(actor).unwrap().has_civic(civic));
+            let Signal::CivicCompleted(civic) = signal else {
+                assert_eq!(
+                    a.state().players().get(actor).unwrap().government,
+                    GovernmentKind::ClassicalRepublic
+                );
+                return;
+            };
+            assert!(a.state().players().get(actor).unwrap().has_civic(civic));
+            let slot = |a: &mut Actions<'_>, index: usize, policy| {
+                let s = a.state();
+                let position =
+                    government::policy_positions(s, s.players().get(actor).unwrap())[index];
+                a.issue(Progression(EditPolicySlots {
+                    clear: vec![],
+                    add: vec![crate::state::PolicyPlacement { policy, position }],
+                }))
+                .unwrap();
+            };
             match civic {
-                CivicKind::CodeOfLaws => PolicyChoice {
-                    government: None,
-                    policies: vec![(0, PolicyKind::Discipline), (1, PolicyKind::UrbanPlanning)],
-                    next: Some(CivicKind::Craftsmanship),
-                },
-                CivicKind::PoliticalPhilosophy => PolicyChoice {
-                    government: Some(GovernmentKind::ClassicalRepublic),
-                    policies: vec![(3, PolicyKind::Discipline)],
-                    next: None,
-                },
+                CivicKind::CodeOfLaws => {
+                    slot(a, 0, PolicyKind::Discipline);
+                    slot(a, 1, PolicyKind::UrbanPlanning);
+                    a.issue(Progression(ChooseCivic {
+                        civic: CivicKind::Craftsmanship,
+                    }))
+                    .unwrap();
+                }
+                CivicKind::PoliticalPhilosophy => {
+                    a.issue(Progression(SetGovernment {
+                        government: GovernmentKind::ClassicalRepublic,
+                    }))
+                    .unwrap();
+                    slot(a, 3, PolicyKind::Discipline);
+                }
                 _ => panic!("unexpected civic"),
             }
         }
