@@ -172,7 +172,6 @@ impl WorldMut<'_> {
             }
             // Transfer keeps the slot alive. Remove it from the old stack
             // before sight callbacks can query the intermediate position.
-            self.state.derived();
             self.state.unlink_unit(id, plot);
             self.state.unit_tables(id);
             self.unit_removed(prior);
@@ -219,10 +218,7 @@ impl WorldMut<'_> {
             )
         });
         self.clear_unit_grants(id, unit.owner);
-        {
-            let active = self.state.active_commanders();
-            active.remove(unit.owner, id);
-        }
+        self.state.active_commanders().remove(unit.owner, id);
         self.release_archaeologist(id);
         self.forget_capture(id);
         self.state

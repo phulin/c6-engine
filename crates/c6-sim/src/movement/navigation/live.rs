@@ -156,11 +156,13 @@ impl LiveMap {
         }
         let raised = old.minimum().q8() == self.minimum && tile.minimum() > old.minimum();
         self.minimum = self.minimum.min(tile.minimum().q8());
-        let g = board.geometry();
-        for n in g.neighborhood(p, 1) {
-            for j in 0..self.prices.len() {
-                let row = self.row(g, self.prices[j].member, n);
-                Arc::make_mut(&mut self.prices[j].rows)[n.index()] = row;
+        if !self.prices.is_empty() {
+            let g = board.geometry();
+            for n in g.neighborhood(p, 1) {
+                for j in 0..self.prices.len() {
+                    let row = self.row(g, self.prices[j].member, n);
+                    Arc::make_mut(&mut self.prices[j].rows)[n.index()] = row;
+                }
             }
         }
         self.version = stamp();
@@ -366,7 +368,7 @@ mod tests {
     fn a_fork_shares_the_map_until_either_side_changes_it() {
         let mut s = board();
 
-        let mut rt = SimRuntime::live(&s);
+        let mut rt = SimRuntime::setup();
         let before = s.clone();
         assert!(std::ptr::eq(
             s.derived().map.as_ref(),
@@ -378,6 +380,12 @@ mod tests {
 
         s.derived().map.as_ref().verify(&s).unwrap();
         before.derived().map.as_ref().verify(&before).unwrap();
+        use serde::Deserialize;
+        let bytes = serde_json::to_vec(&s).unwrap();
+        let restored =
+            GameState::deserialize(&mut serde_json::Deserializer::from_slice(&bytes)).unwrap();
+        restored.derived().map.verify(&restored).unwrap();
+        assert!(restored.derived().map.tile(plot).mountain());
         assert_ne!(
             s.derived().map.as_ref().version(),
             before.derived().map.as_ref().version()

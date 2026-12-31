@@ -237,11 +237,35 @@ impl<'de> Deserialize<'de> for GameRules {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(remote = "Self")]
-pub struct GameState {
-    #[serde(skip)]
-    pub(super) derived: super::derived::Cache,
+// Keep the deserializer for bare snapshot fields private. Every public
+// deserialize path must return a fully indexed GameState.
+macro_rules! game_state {
+    ($($fields:tt)*) => {
+        #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+        pub struct GameState {
+            #[serde(skip)]
+            pub(super) derived: super::derived::Cache,
+            $($fields)*
+        }
+
+        impl<'de> Deserialize<'de> for GameState {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                #[derive(Deserialize)]
+                #[serde(remote = "GameState")]
+                struct Snapshot {
+                    #[serde(skip)]
+                    derived: super::derived::Cache,
+                    $($fields)*
+                }
+                let mut state = Snapshot::deserialize(deserializer)?;
+                state.build_indexes();
+                Ok(state)
+            }
+        }
+    };
+}
+
+game_state! {
     #[serde(deserialize_with = "read_version")]
     pub(in crate::state) schema_version: u32,
     #[serde(rename = "content")]
@@ -336,20 +360,6 @@ pub struct GameState {
     pub(in crate::state) wonders_built: Vec<WonderStatus>,
     pub(in crate::state) starting_majors: u8,
     pub(in crate::state) rng: RngStreams,
-}
-
-impl Serialize for GameState {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        GameState::serialize(self, serializer)
-    }
-}
-
-impl<'de> Deserialize<'de> for GameState {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let mut state = GameState::deserialize(deserializer)?;
-        state.build_indexes();
-        Ok(state)
-    }
 }
 
 /// Parameters fixed when the board becomes a game, independent of its roster.

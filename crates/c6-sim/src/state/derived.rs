@@ -578,6 +578,10 @@ impl GameState {
     }
 
     pub(super) fn refresh_nearby_yields(&mut self, p: PlotId) {
+        // During map generation there is no territory to update.
+        if self.cities().slot_count() == 0 {
+            return;
+        }
         let plots = self
             .board()
             .geometry()
@@ -1019,7 +1023,6 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
         .find(|&&u| w.unit(u).kind == UnitKind::Settler)
         .unwrap();
     let center = lifecycle::can_found_city(w.state(), actor, settler).unwrap();
-    w.state().derived();
     let city = lifecycle::apply_found_city(&mut w, actor, settler, center, String::new());
     let plot = *w
         .cities()
