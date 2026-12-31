@@ -34,6 +34,7 @@ pub enum Opinion {
     MauryaNeighbor, MauryaDistant, TomyrisFriend, EnkiduFriend, TomyrisSurpriseWar, EnkiduDenouncedFriend,
     HighCoastal, LowCoastal, HighMountain, LowMountain, SharedHome, OverseasCities,
     HighWalls, LowWalls, ManyAlliances, FewAlliances,
+    HornChestLoins, Lawgiver, PatronOfArts, HorseLord, KublaiPax, AngevinEmpire, Zealot,
 }
 }
 
@@ -102,6 +103,10 @@ impl crate::Leader {
             Self::Trajan => Some(OptimusPrinceps),
             Self::Cleopatra => Some(QueenOfNile),
             Self::Hojo => Some(Bushido),
+            Self::Shaka => Some(HornChestLoins),
+            Self::Suleiman => Some(Lawgiver),
+            Self::Kristina => Some(PatronOfArts),
+            Self::KublaiChina | Self::KublaiMongolia => Some(KublaiPax),
             _ => None,
         }
     }
@@ -134,19 +139,22 @@ impl crate::Leader {
 }
 
 impl Opinion {
-    /// XP2 Lord of Mines compares the lower cutoff as a float. Only
-    /// the upper cutoff truncates and guarantees a place for rank one.
-    pub fn income_rank_score(self, rank: usize, majors: usize) -> i32 {
-        let amount = self.def().amount;
+    /// Only the upper cutoff truncates and guarantees a place for rank one.
+    pub fn rank_bracket(self, rank: usize, majors: usize) -> Option<AgendaLead> {
+        let top = if self == HornChestLoins {
+            70.0_f32
+        } else {
+            65.0
+        };
         let count = majors as f32;
         if majors <= 1 {
-            0
-        } else if rank <= (((1.0_f32 - 65.0 * 0.01) * count) as usize).max(1) {
-            amount
+            None
+        } else if rank <= (((1.0 - top * 0.01) * count) as usize).max(1) {
+            Some(AgendaLead::High)
         } else if rank as f32 >= (1.0_f32 - 30.0 * 0.01) * count {
-            -amount
+            Some(AgendaLead::Low)
         } else {
-            0
+            None
         }
     }
 
@@ -279,6 +287,13 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(LowWalls, -8, 0),
     row(ManyAlliances, 8, 4),
     row(FewAlliances, -8, 0),
+    row(HornChestLoins, 6, 0),
+    row(Lawgiver, 8, 0),
+    row(PatronOfArts, -8, 0),
+    row(HorseLord, -6, 0),
+    row(KublaiPax, 10, 0),
+    row(AngevinEmpire, 8, 0),
+    row(Zealot, 6, 0),
 ];
 
 const _: () = {

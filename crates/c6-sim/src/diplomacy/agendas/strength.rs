@@ -54,7 +54,41 @@ fn measure(s: &GameState, id: PlayerId, kind: Opinion) -> i32 {
         BlackQueen => spy_strength(s, id),
         Fleet | LastVikingKing => p.naval_military_strength,
         OptimusPrinceps | Expansionist => territory(s, id).count() as i32,
-        QueenOfNile => p.military_strength_without_gold,
+        QueenOfNile | KublaiPax => p.military_strength_without_gold,
+        HornChestLoins => p
+            .units
+            .iter()
+            .filter_map(|&uid| s.units().get(uid))
+            .map(|u| {
+                let def = s.rules().unit(u.kind);
+                if def.domain != c6_rules::Domain::Land || !def.is_combat() {
+                    return 0;
+                }
+                match u.formation {
+                    c6_rules::MilitaryFormation::Single => 0,
+                    c6_rules::MilitaryFormation::Corps => 2,
+                    c6_rules::MilitaryFormation::Army => 3,
+                }
+            })
+            .sum(),
+        PatronOfArts => p
+            .cities
+            .iter()
+            .map(|&id| s.cities().get(id).unwrap().works.len() as i32)
+            .sum(),
+        Lawgiver => {
+            let total = p
+                .cities
+                .iter()
+                .map(|&cid| {
+                    let c = s.cities().get(cid).unwrap();
+                    let happiness =
+                        economy::amenity_modifiers(economy::city_net_amenities(s, cid)).1;
+                    i32::from(c.loyalty) + happiness + 50 * i32::from(c.original_owner != id)
+                })
+                .sum::<i32>();
+            total.checked_div(p.cities.len() as i32).unwrap_or(0)
+        }
         Bushido => {
             let rate = economy::treasury::income_with_production(s, id, |_, _, _, _| {});
             ((rate.faith >> 8) + (rate.culture >> 8)).max(1) as i32
@@ -140,7 +174,7 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
 pub(super) fn rank(w: &mut WorldMut<'_>, owner: PlayerId, kind: Opinion) {
     let s = w.state();
     let turns = match kind {
-        Fleet | Expansionist => 30,
+        Fleet | Expansionist | KublaiPax => 30,
         _ => 10,
     };
     let majors = || {
@@ -153,6 +187,9 @@ pub(super) fn rank(w: &mut WorldMut<'_>, owner: PlayerId, kind: Opinion) {
     }
     let scores: Vec<_> = majors().map(|(id, _)| (id, measure(s, id, kind))).collect();
     let ours = scores.iter().find(|(id, _)| *id == owner).unwrap().1;
+    if kind == HornChestLoins && ours == 0 {
+        return;
+    }
     let n = scores.len();
     for &(other, theirs) in &scores {
         let s = w.state();
@@ -162,6 +199,48 @@ pub(super) fn rank(w: &mut WorldMut<'_>, owner: PlayerId, kind: Opinion) {
         let rank = 1 + scores.iter().filter(|(_, value)| *value > theirs).count();
         let value = match kind {
             BlackQueen => black_queen(&scores, theirs),
+            HornChestLoins
+                if !s
+                    .players()
+                    .get(other)
+                    .unwrap()
+                    .has_civic(c6_core::CivicKind::Nationalism) =>
+            {
+                -3
+            }
+            HornChestLoins if theirs == 0 => -7,
+            HornChestLoins | Lawgiver | PatronOfArts => match kind.rank_bracket(rank, n) {
+                Some(High) if kind != PatronOfArts || theirs > 0 => kind.def().amount,
+                Some(Low) if kind == HornChestLoins => -7,
+                Some(Low) if kind == Lawgiver && theirs < 100 => -8,
+                Some(Low) if kind == PatronOfArts && ours > 0 => 8,
+                _ => 0,
+            },
+            KublaiPax => {
+                let military = if rank == 1 {
+                    10
+                } else if rank as f32 <= 0.33 * n as f32 {
+                    5
+                } else if rank as f32 >= 0.5 * n as f32 {
+                    -5
+                } else {
+                    0
+                };
+                let gpt = |id| {
+                    let b = economy::treasury::budget(s, id, |_, _| {});
+                    (b.total.gold - c6_core::Q8::from_hundredths(b.gold.maintenance).0)
+                        .div_euclid(256) as f32
+                };
+                let (a, b) = (gpt(owner), gpt(other));
+                military
+                    + if b > 1.25 * a {
+                        5
+                    } else if b < 0.75 * a {
+                        -5
+                    } else {
+                        0
+                    }
+            }
             Bushido => {
                 let strength = |id| s.players().get(id).unwrap().military_strength;
                 let military = 1 + scores

@@ -508,3 +508,34 @@ fn tamar_uses_her_unlocked_wall_types_and_counts_the_subjects_buildings() {
     assert_eq!(score(&w, LowWalls).value, 0);
     assert_eq!(score(&w, HighWalls).value, 8);
 }
+
+#[test]
+fn shaka_checks_nationalism_before_comparing_land_formations() {
+    use c6_rules::MilitaryFormation::*;
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::Shaka));
+    w.set_turn(w.state().turn() + 10);
+    let warrior = |id| {
+        w.state()
+            .players()
+            .get(id)
+            .unwrap()
+            .units
+            .iter()
+            .copied()
+            .find(|&u| w.unit(u).kind == UnitKind::Warrior)
+            .unwrap()
+    };
+    let (a, b) = (warrior(CHINA), warrior(ROME));
+    w.set_unit_formation(a, Corps);
+    diplomacy::agendas::strength::start(&mut w, CHINA);
+    assert_eq!(score(&w, HornChestLoins).value, -3);
+    w.grant_civic(ROME, c6_core::CivicKind::Nationalism);
+    diplomacy::agendas::strength::start(&mut w, CHINA);
+    assert_eq!(score(&w, HornChestLoins).value, -7);
+    w.set_unit_formation(b, Army);
+    diplomacy::agendas::strength::start(&mut w, CHINA);
+    assert_eq!(score(&w, HornChestLoins).value, 6);
+}

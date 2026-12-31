@@ -104,6 +104,15 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     let p = w.state().players().get(owner).unwrap();
     let agendas = p.random_agendas();
     match p.leader {
+        Some(Leader::BasilII) if known(w.state(), owner, other, 30) => zealot(w, owner, other),
+        Some(Leader::EleanorFrance | Leader::EleanorEngland)
+            if known(w.state(), owner, other, 10) =>
+        {
+            angevin(w, owner, other)
+        }
+        Some(Leader::GenghisKhan) if known(w.state(), owner, other, 10) => {
+            horse_lord(w, owner, other)
+        }
         Some(Leader::Poundmaker) if known(w.state(), owner, other, 10) => {
             w.iron_confederacy(owner, other)
         }
@@ -125,6 +134,83 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     }
 }
 
+fn zealot(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    let s = w.state();
+    let p = s.players().get(owner).unwrap();
+    let value = match p.religion {
+        Some(faith) if !p.cities.is_empty() => {
+            let majority =
+                crate::progression::culture::majority_religion(s, s.players().get(other).unwrap());
+            if majority == Some(faith) { 6 } else { -6 }
+        }
+        _ => 0,
+    };
+    record(w, owner, other, Zealot, value);
+}
+
+fn horse_lord(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    use c6_rules::UnitClass::{HeavyCavalry, LightCavalry};
+    let s = w.state();
+    let mounted = |id| {
+        s.players()
+            .get(id)
+            .unwrap()
+            .units
+            .iter()
+            .filter_map(|&uid| s.units().get(uid))
+            .any(|u| {
+                matches!(
+                    s.rules().unit(u.kind).promotion_class,
+                    LightCavalry | HeavyCavalry
+                )
+            })
+    };
+    // XP2 only assigns the two bonuses based on presence. Losing the
+    // observer's last mounted unit leaves the previous score in place.
+    if mounted(owner) {
+        let value = if mounted(other) { -6 } else { 7 };
+        record(w, owner, other, HorseLord, value);
+    }
+}
+
+fn angevin(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    let s = w.state();
+    let cities = |id| {
+        s.players()
+            .get(id)
+            .unwrap()
+            .cities
+            .iter()
+            .filter_map(|&id| s.cities().get(id))
+    };
+    let (mut pop, mut count) = (0, 0);
+    for c in cities(other) {
+        if cities(owner)
+            .filter(|home| s.board().geometry().distance(c.plot, home.plot) <= 10)
+            .nth(1)
+            .is_some()
+        {
+            pop += u32::from(c.population);
+            count += 1;
+        }
+    }
+    let value = if count > 0 {
+        let ours = cities(owner).map(|c| u32::from(c.population)).sum::<u32>()
+            / cities(owner).count() as u32;
+        let ratio = (pop / count) as f32 / ours as f32;
+        if ratio > 110.0 * 0.01 {
+            8
+        } else if ratio < 70.0 * 0.01 {
+            -8
+        } else {
+            0
+        }
+    } else {
+        0
+    };
+    record(w, owner, other, AngevinEmpire, value);
+}
+
 fn income(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kind: Opinion, delay: u32) {
     let s = w.state();
     if !known(s, owner, other, delay) {
@@ -140,7 +226,12 @@ fn income(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kind: Opinion,
             rank += usize::from(player.treasury_income.net > net);
         }
     }
-    record(w, owner, other, kind, kind.income_rank_score(rank, majors));
+    let value = match kind.rank_bracket(rank, majors) {
+        Some(High) => kind.def().amount,
+        Some(Low) => -kind.def().amount,
+        None => 0,
+    };
+    record(w, owner, other, kind, value);
 }
 
 fn yields(
@@ -180,6 +271,7 @@ fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: Random
             Paranoid,
             strength::paranoia(s, owner, other),
         ),
+        RandomAgenda::Zealot => zealot(w, owner, other),
         RandomAgenda::MoneyGrubber => income(w, owner, other, MoneyGrubber, 30),
         RandomAgenda::Airpower if q.has_tech(c6_core::TechKind::Flight) => {
             let result = army(p.air_military_strength, q.air_military_strength);
