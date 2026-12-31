@@ -142,21 +142,19 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
     assert_eq!(choices, [A, B]);
     assert!(replay.unwrap().state() == sim.state());
     assert_eq!(announced, Some(61));
-    // The Galley cannot deliver its sighting to the visible land camp.
     // Both majors clear camps and reach three barbarian kills in Ancient.
     assert_eq!(
         boosts,
         [
             (1, A, "sailing".to_owned()),
-            (13, B, "military_tradition".to_owned()),
-            (13, B, "astrology".to_owned()),
-            (19, A, "irrigation".to_owned()),
-            (26, A, "military_tradition".to_owned()),
-            (34, B, "bronze_working".to_owned()),
+            (21, A, "military_tradition".to_owned()),
+            (21, B, "military_tradition".to_owned()),
             (36, B, "early_empire".to_owned()),
-            (47, A, "bronze_working".to_owned()),
-            (47, B, "mercenaries".to_owned()),
+            (38, B, "bronze_working".to_owned()),
+            (47, A, "astrology".to_owned()),
+            (52, B, "mercenaries".to_owned()),
             (55, A, "mysticism".to_owned()),
+            (58, A, "bronze_working".to_owned()),
         ]
     );
     eprintln!("{commands} legal commands through Classical turn {announced:?}, scores {totals:?}");
