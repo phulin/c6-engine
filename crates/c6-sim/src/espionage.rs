@@ -5,6 +5,7 @@ mod escape;
 mod heist;
 pub use escape::routes as escape_routes;
 mod partisans;
+pub(crate) use partisans::partisan_equipment;
 mod placement;
 use placement::{district, mission_allowed};
 pub(crate) use placement::{mission_site, post_plot};

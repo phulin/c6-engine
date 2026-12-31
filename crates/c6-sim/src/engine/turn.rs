@@ -401,6 +401,9 @@ impl Simulator {
         // new outpost recruits here would give them a second movement budget.
         self.activate_units(actor);
         let mut w = self.world_mut();
+        // The controller's off-turn assessment is complete before Targets
+        // surveys this activation. Keep it until that player's next turn.
+        w.assess_partisans(actor);
         // Free Cities' priority-four controller recruits after RestoreMovement.
         // Only defenders present at the start receive healing eligibility.
         if player_kind == PlayerKind::FreeCities {

@@ -1,8 +1,8 @@
 //! UnitProduction::GetBestUnitWith uses the target's military intelligence.
 //! Selection is deterministic. There is no cost divisor in the final score.
+use crate::state::espionage::PartisanEquipment;
 use crate::state::{GameState, Player};
 use crate::{combat::efficiency, economy::stockpile};
-#[cfg(test)]
 use c6_core::ResourceKind;
 use c6_core::UnitKind;
 use c6_rules::{CompiledRules, UnitDef, barbarians::RecruitTag};
@@ -80,25 +80,26 @@ fn eligible(rules: &CompiledRules, p: &Player, u: &UnitDef) -> bool {
     {
         return false;
     }
-    if let Some(resource) = u.prereq_resource {
-        if stockpile::available(p, resource) <= 0 {
-            return false;
-        }
-        // GetBestUnitWith requires a strictly positive balance from the
-        // target's last activation, independently of its current stock.
-        if u.resource_upkeep > 0 && p.resource_rate(resource).net() <= 0 {
-            return false;
-        }
-    }
-    true
+    u.prereq_resource
+        .is_none_or(|resource| stockpile::available(p, resource) > 0)
 }
 
-pub(super) fn choose(state: &GameState, p: &Player, tag: RecruitTag) -> Option<UnitKind> {
+impl PartisanEquipment {
+    pub(super) fn ranged_for(self, p: &Player) -> Option<UnitKind> {
+        if p.resource_rate(ResourceKind::Oil).net() > 0 {
+            self.ranged
+        } else {
+            self.ranged_without_oil
+        }
+    }
+}
+
+pub(crate) fn partisan_equipment(state: &GameState, p: &Player) -> PartisanEquipment {
     let rules = state.rules();
     let mut ranked: Vec<_> = rules
         .units
         .iter()
-        .filter(|u| u.rebel_role == Some(tag) && eligible(rules, p, u))
+        .filter(|u| u.rebel_role.is_some() && eligible(rules, p, u))
         .map(|u| (u, score(state, p, u)))
         .collect();
     // The rebellion passes the host as the opponent. Prefer counters to
@@ -109,15 +110,26 @@ pub(super) fn choose(state: &GameState, p: &Player, tag: RecruitTag) -> Option<U
             u.collection_index,
         )
     });
-    let mut best = None;
-    let mut minimum = (-1, -1);
-    for (u, s) in ranked {
-        if s.enemy > minimum.0 && s.all > minimum.1 {
-            minimum = (s.enemy, s.all);
-            best = Some(u.kind);
+    let choose = |tag, oil| {
+        let mut best = None;
+        let mut minimum = (-1, -1);
+        for &(u, s) in &ranked {
+            if u.rebel_role == Some(tag)
+                && (oil || u.resource_upkeep == 0)
+                && s.enemy > minimum.0
+                && s.all > minimum.1
+            {
+                minimum = (s.enemy, s.all);
+                best = Some(u.kind);
+            }
         }
+        best
+    };
+    PartisanEquipment {
+        anti_cavalry: choose(RecruitTag::AntiCavalry, true),
+        ranged: choose(RecruitTag::Ranged, true),
+        ranged_without_oil: choose(RecruitTag::Ranged, false),
     }
-    best
 }
 
 #[test]
@@ -150,7 +162,10 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     let tank = r.units.iter().find(|u| u.key == "tank").unwrap().kind;
     w.grant_tech(a, gun.prereq_tech.unwrap());
     w.grant_tech(a, r.resource(ResourceKind::Oil).reveal_tech.unwrap());
-    let chosen = |s: &GameState| choose(s, s.players().get(a).unwrap(), RecruitTag::Ranged);
+    let chosen = |s: &GameState| {
+        let p = s.players().get(a).unwrap();
+        p.espionage.partisans.ranged_for(p)
+    };
     let rate = |s: &GameState| s.players().get(a).unwrap().resource_rate(ResourceKind::Oil);
     for q in [52, 53, 54] {
         let unit = world::spawn_unit(&mut w, a, tank, PlotId::new(q), None);
@@ -160,12 +175,16 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     }
     stockpile::collect(&mut w, a);
     economy::power::military_upkeep(&mut w, a);
+    w.assess_partisans(a);
     assert_eq!(rate(w.state()).net(), 1);
     assert_eq!(chosen(w.state()), Some(gun.kind));
-    // A reservation alters the stock test independently of the rate.
+    // A reservation only affects the next assessment. Upkeep is checked live.
     w.change_reserved_resource(a, ResourceKind::Oil, 1);
+    assert_eq!(chosen(w.state()), Some(gun.kind));
+    w.assess_partisans(a);
     assert_ne!(chosen(w.state()), Some(gun.kind));
     w.change_reserved_resource(a, ResourceKind::Oil, -1);
+    w.assess_partisans(a);
     world::spawn_unit(&mut w, a, tank, PlotId::new(55), None);
     w.set_improvement_pillaged(well, true);
     assert_eq!(chosen(w.state()), Some(gun.kind));

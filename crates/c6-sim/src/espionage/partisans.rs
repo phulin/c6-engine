@@ -1,9 +1,10 @@
 //! Recruit Partisans resolves in the Neighborhood before spy escape.
 mod equipment;
+pub(crate) use equipment::partisan_equipment;
 
 use super::{GameState, PlayerKind, Station, WorldMut};
 use c6_core::{BitSet, MovementPoints, PlayerId, PlotId};
-use c6_rules::{DistrictRole, FormationClass, barbarians::RecruitTag};
+use c6_rules::{DistrictRole, FormationClass};
 
 /// Map areas connect passable land. A short strait may separate two plots
 /// even though both are inside the placement radius.
@@ -105,20 +106,11 @@ pub(super) fn spawn(world: &mut WorldMut<'_>, station: Station, center: PlotId) 
     // Unit_RebellionTags in data order. Loyalty is compared before rounding.
     let extra =
         u8::from(city.owner != city.original_owner) + u8::from(city.loyalty_q8() < 50 * 256);
+    let equipment = host.espionage.partisans;
     let forces = [
-        (RecruitTag::AntiCavalry, 2 + extra),
-        (RecruitTag::Ranged, extra),
-    ]
-    .map(|(tag, n)| {
-        (
-            if n > 0 {
-                equipment::choose(s, host, tag)
-            } else {
-                None
-            },
-            n,
-        )
-    });
+        (equipment.anti_cavalry, 2 + extra),
+        (equipment.ranged_for(host), extra),
+    ];
     let mut plots = sites(s, barbs, center).into_iter();
     for (kind, n) in forces {
         let Some(kind) = kind else {

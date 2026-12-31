@@ -90,6 +90,15 @@ pub struct ArmyReport {
     pub age: u8,
 }
 
+/// Stock partisan roles have a single upkeep constraint. Both artillery
+/// types consume oil, while the other eligible units have no upkeep resource.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct PartisanEquipment {
+    pub anti_cavalry: Option<c6_core::UnitKind>,
+    pub ranged: Option<c6_core::UnitKind>,
+    pub ranged_without_oil: Option<c6_core::UnitKind>,
+}
+
 /// Intelligence belongs to the player and the target city, even if the
 /// agent that recruited the sources leaves or dies.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,6 +106,7 @@ pub struct Espionage {
     pub(in crate::state) intel: Vec<SpyIntel>,
     pub(in crate::state) missions: Vec<MissionRecord>,
     pub(in crate::state) armies: Vec<ArmyReport>,
+    pub(crate) partisans: PartisanEquipment,
     pub(in crate::state) contacts: Vec<CombatContact>,
     pub spies: Vec<Option<Spy>>,
     /// Indefinite off-map records left behind by player destruction.

@@ -20,7 +20,7 @@ use crate::progression;
 use crate::runtime::SimRuntime;
 use crate::state::{GameState, PlayerKind};
 use crate::world::MatchConfig;
-use c6_core::PlayerId;
+use c6_core::{EntityId, PlayerId};
 use c6_rules::CompiledRules;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,6 +90,9 @@ impl Simulator {
         }
         progression::research::initialize(&mut w);
         progression::great_people::initialize(&mut w);
+        for i in 0..w.state().players().slot_count() {
+            w.assess_partisans(PlayerId::from_index(i));
+        }
         Self::from_snapshot(state)
     }
 

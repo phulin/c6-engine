@@ -9,6 +9,21 @@ use crate::state::espionage::Assignment;
 use crate::state::intelligence::CitizenId;
 use c6_core::BitMask192;
 impl WorldMut<'_> {
+    pub(crate) fn assess_partisans(&mut self, actor: PlayerId) {
+        let Some(p) = self.state().players().get(actor) else {
+            return;
+        };
+        if p.kind == crate::state::PlayerKind::Major && !p.cities.is_empty() {
+            let equipment = crate::espionage::partisan_equipment(self.state(), p);
+            self.state
+                .players
+                .get_mut(actor)
+                .unwrap()
+                .espionage
+                .partisans = equipment;
+        }
+    }
+
     pub fn learn_spy_fact(&mut self, player: PlayerId, city: CityId, kind: SpyFact) {
         if let Some(p) = self.state.players.get_mut(player) {
             Espionage::learn(
