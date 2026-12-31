@@ -23,8 +23,7 @@ fn counterspy_is_named_only_during_pursuit_and_does_not_change_the_briefing() {
     dispatch(&mut sim, A, B);
     until(&mut sim, 8, A);
     let mission = Mission::FomentUnrest;
-    let report =
-        c6_sim::espionage::mission_briefing(sim.rules(), sim.state(), A, 0, mission).unwrap();
+    let report = c6_sim::espionage::mission_briefing(sim.state(), A, 0, mission).unwrap();
     assert_eq!(report.turns, 8);
     assert_eq!(
         report.chances.unwrap(),
@@ -47,27 +46,21 @@ fn counterspy_is_named_only_during_pursuit_and_does_not_change_the_briefing() {
     sim.execute(B, operate(Mission::Counterspy)).unwrap();
     let name = agent(&sim, B).citizen.unwrap();
     assert_eq!(
-        c6_sim::espionage::guarding_spy(sim.rules(), sim.state(), B, site),
+        c6_sim::espionage::guarding_spy(sim.state(), B, site),
         Some(0)
     );
-    assert_eq!(
-        c6_sim::espionage::guarding_spy(sim.rules(), sim.state(), A, site),
-        None
-    );
+    assert_eq!(c6_sim::espionage::guarding_spy(sim.state(), A, site), None);
     let mut state = sim.snapshot();
     state.world_mut(&mut context).set_active_player(A);
     let mut sim = restore(&state);
     assert_eq!(
-        c6_sim::espionage::mission_briefing(sim.rules(), sim.state(), A, 0, mission),
+        c6_sim::espionage::mission_briefing(sim.state(), A, 0, mission),
         Some(report)
     );
     sim.execute(A, operate(mission)).unwrap();
+    assert_eq!(c6_sim::espionage::pursuing_spy(sim.state(), A, 0), None);
     assert_eq!(
-        c6_sim::espionage::pursuing_spy(sim.rules(), sim.state(), A, 0),
-        None
-    );
-    assert_eq!(
-        c6_sim::espionage::mission_briefing(sim.rules(), sim.state(), A, 0, mission),
+        c6_sim::espionage::mission_briefing(sim.state(), A, 0, mission),
         None
     );
     let mut state = sim.snapshot();
@@ -82,13 +75,10 @@ fn counterspy_is_named_only_during_pursuit_and_does_not_change_the_briefing() {
         Outcome::MustEscape
     );
     assert_eq!(
-        c6_sim::espionage::pursuing_spy(sim.rules(), sim.state(), A, 0),
+        c6_sim::espionage::pursuing_spy(sim.state(), A, 0),
         Some(name)
     );
-    assert_eq!(
-        c6_sim::espionage::pursuing_spy(sim.rules(), sim.state(), B, 0),
-        None
-    );
+    assert_eq!(c6_sim::espionage::pursuing_spy(sim.state(), B, 0), None);
     let mut cancelled = sim.snapshot();
     cancelled.world_mut(&mut context).set_active_player(B);
     let mut cancelled = restore(&cancelled);
@@ -96,7 +86,7 @@ fn counterspy_is_named_only_during_pursuit_and_does_not_change_the_briefing() {
         .execute(B, Command::Espionage(Order::Recall { spy: 0 }))
         .unwrap();
     assert_eq!(
-        c6_sim::espionage::pursuing_spy(cancelled.rules(), cancelled.state(), A, 0),
+        c6_sim::espionage::pursuing_spy(cancelled.state(), A, 0),
         None
     );
     sim.execute(
@@ -107,12 +97,9 @@ fn counterspy_is_named_only_during_pursuit_and_does_not_change_the_briefing() {
         }),
     )
     .unwrap();
+    assert_eq!(c6_sim::espionage::pursuing_spy(sim.state(), A, 0), None);
     assert_eq!(
-        c6_sim::espionage::pursuing_spy(sim.rules(), sim.state(), A, 0),
-        None
-    );
-    assert_eq!(
-        c6_sim::espionage::guarding_spy(sim.rules(), sim.state(), B, site),
+        c6_sim::espionage::guarding_spy(sim.state(), B, site),
         Some(0)
     );
     assert!(view(&sim, B).player().espionage.missions().is_empty());
@@ -147,13 +134,10 @@ fn guard_reaches_a_neighboring_city_but_surveillance_stays_in_the_posted_city() 
     sim.execute(A, operate(Mission::GuardDistrict(post)))
         .unwrap();
     assert_eq!(
-        c6_sim::espionage::guarding_spy(sim.rules(), sim.state(), A, near),
+        c6_sim::espionage::guarding_spy(sim.state(), A, near),
         Some(0)
     );
-    assert_eq!(
-        c6_sim::espionage::guarding_spy(sim.rules(), sim.state(), A, own),
-        None
-    );
+    assert_eq!(c6_sim::espionage::guarding_spy(sim.state(), A, own), None);
     let mut state = sim.snapshot();
     let surveillance = r
         .promotions
@@ -166,15 +150,12 @@ fn guard_reaches_a_neighboring_city_but_surveillance_stays_in_the_posted_city() 
         .add_spy_promotion_choice(A, 0, surveillance);
     let sim = restore(&state);
     assert_eq!(
-        c6_sim::espionage::guarding_spy(sim.rules(), sim.state(), A, near),
+        c6_sim::espionage::guarding_spy(sim.state(), A, near),
         Some(0)
     );
     assert_eq!(
-        c6_sim::espionage::guarding_spy(sim.rules(), sim.state(), A, own),
+        c6_sim::espionage::guarding_spy(sim.state(), A, own),
         Some(0)
     );
-    assert_eq!(
-        c6_sim::espionage::guarding_spy(sim.rules(), sim.state(), A, far),
-        None
-    );
+    assert_eq!(c6_sim::espionage::guarding_spy(sim.state(), A, far), None);
 }

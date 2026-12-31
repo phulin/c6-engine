@@ -7,18 +7,11 @@ use crate::{
     progression::{self, ages, experience, works},
 };
 use c6_core::{CityId, PlayerId, PlotId, ResourceKind, UnitId};
-use c6_rules::{
-    CompiledRules,
-    villages::{Category, Choice, Reward, Villages},
-};
+use c6_rules::villages::{Category, Choice, Reward, Villages};
 
-fn strategic(
-    r: &CompiledRules,
-    s: &GameState,
-    p: &Player,
-    table: &Villages,
-) -> Option<ResourceKind> {
-    let cap = stockpile::capacity(r, s, p);
+fn strategic(s: &GameState, p: &Player, table: &Villages) -> Option<ResourceKind> {
+    let r = s.rules();
+    let cap = stockpile::capacity(s, p);
     // Definition order breaks ties in favor of the last equally advanced resource.
     table
         .strategics
@@ -50,15 +43,14 @@ impl Visit<'_> {
         // Contact and stockpile capacity are checked only in the unit branch.
         let Some(u) = u else {
             return !c.reward.requires_unit()
-                && (c.reward != Reward::Relic
-                    || works::relic_slot(r, s, p.id, self.plot).is_some());
+                && (c.reward != Reward::Relic || works::relic_slot(s, p.id, self.plot).is_some());
         };
         match c.reward {
-            Reward::Relic => works::relic_slot(r, s, p.id, u.plot).is_some(),
+            Reward::Relic => works::relic_slot(s, p.id, u.plot).is_some(),
             Reward::Experience(_) => experience::eligible(r, u),
             Reward::Heal { divisor, .. } => Unit::MAX_HP - u.hp >= Unit::MAX_HP / divisor,
             Reward::Trader(_) => {
-                trade::trade_capacity(r, s, p.id) > trade::active_route_count(s, p.id)
+                trade::trade_capacity(s, p.id) > trade::active_route_count(s, p.id)
             }
             Reward::Envoy => s.players().iter().any(|(id, other)| {
                 other.alive
@@ -106,12 +98,11 @@ fn weighted<T>(w: &mut WorldMut<'_>, choices: &[T], weight: impl Fn(&T) -> u32) 
 }
 
 pub(crate) fn enter(w: &mut WorldMut<'_>, plot: PlotId, mover: UnitId) -> bool {
-    let r = w.rules();
     let s = w.state();
     if !s.board().has_goody(plot) {
         return false;
     }
-    let Some(u) = super::activating_unit(r, s, mover) else {
+    let Some(u) = super::activating_unit(s, mover) else {
         return false;
     };
     // Meteor claims have their own site report. The return value is
@@ -142,7 +133,7 @@ pub(crate) fn activate(
     let Some(table) = &r.villages else {
         return false;
     };
-    let resource = strategic(r, s, p, table);
+    let resource = strategic(s, p, table);
     let visit = Visit {
         state: s,
         player: p,

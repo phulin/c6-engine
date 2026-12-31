@@ -154,7 +154,6 @@ fn remove(w: &mut WorldMut<'_>, d: District) -> bool {
 }
 
 fn abort_missions(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
-    let r = w.rules();
     let mut abort = Vec::new();
     for (player, owner) in w.state().players().iter() {
         for (i, spy) in owner.espionage.spies.iter().enumerate() {
@@ -165,7 +164,7 @@ fn abort_missions(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
                 continue;
             };
             if job.mission == Mission::GuardDistrict(id)
-                || crate::espionage::mission_site(r, w.state(), city, job.mission) == Some(id)
+                || crate::espionage::mission_site(w.state(), city, job.mission) == Some(id)
             {
                 abort.push((player, i, spy.unwrap().citizen, job.mission));
             }

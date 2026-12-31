@@ -145,8 +145,8 @@ impl SpatialQueries<'_> {
             {
                 continue;
             }
-            let power = combat::influence_strength(r, s, unit).max(0) as u16;
-            let reach = combat::Reach::new(r, s, unit, AttackMode::Ranged);
+            let power = combat::influence_strength(s, unit).max(0) as u16;
+            let reach = combat::Reach::new(s, unit, AttackMode::Ranged);
             let range = reach.maximum();
             if exposure && range == 0 {
                 continue;
@@ -154,14 +154,8 @@ impl SpatialQueries<'_> {
             let mut u = *unit;
             u.plot = plot;
             u.has_moved = false;
-            u.movement = super::super::allowance_in(
-                r,
-                s,
-                unit,
-                u.plot,
-                u.embarked,
-                NavView::Observed(actor),
-            );
+            u.movement =
+                super::super::allowance_in(s, unit, u.plot, u.embarked, NavView::Observed(actor));
             // Standard 45, 285351. A barbarian horseman with a newly
             // captured builder is limited by its captive even before
             // Enter Formation (286978).
@@ -173,10 +167,9 @@ impl SpatialQueries<'_> {
                     .find(|pair| pair.captor == u.id)
                 && let Some(captive) = s.units().get(pair.civilian)
                 && captive.plot == plot
-                && crate::visibility::sees_unit(r, s, player, captive)
+                && crate::visibility::sees_unit(s, player, captive)
             {
                 u.movement = u.movement.min(super::super::allowance_in(
-                    r,
                     s,
                     captive,
                     plot,
@@ -232,12 +225,8 @@ impl SpatialQueries<'_> {
                     }
                 }
             } else {
-                let raid = crate::modifiers::has_ability(
-                    r,
-                    s,
-                    unit,
-                    c6_rules::RuleFlag::ConductCoastalRaid,
-                );
+                let raid =
+                    crate::modifiers::has_ability(s, unit, c6_rules::RuleFlag::ConductCoastalRaid);
 
                 let mut add = |p: PlotId| {
                     if exposure {
@@ -245,7 +234,7 @@ impl SpatialQueries<'_> {
                         // its defenses, leaving a civilian inside sheltered
                         // (Standard 46, 268344).
                         if s.board().owner(p) == Some(actor)
-                            && combat::district_target(r, s, unit.owner, p).is_some()
+                            && combat::district_target(s, unit.owner, p).is_some()
                         {
                             return;
                         }
@@ -265,7 +254,7 @@ impl SpatialQueries<'_> {
                     tiles.push(p);
                 };
                 let melee = if range == 0 && mobile {
-                    super::super::profile::Melee::in_view(r, s, &u, NavView::Observed(actor))
+                    super::super::profile::Melee::in_view(s, &u, NavView::Observed(actor))
                 } else {
                     None
                 };
@@ -282,7 +271,7 @@ impl SpatialQueries<'_> {
                             occupied |= s.is_at_war(u.owner, defender.owner)
                                 && r.unit(defender.kind).on_primary_layer()
                                 && r.unit(defender.kind).is_combat()
-                                && crate::visibility::sees_unit(r, s, player, defender);
+                                && crate::visibility::sees_unit(s, player, defender);
                             continue;
                         }
                         occupied = true;
@@ -328,7 +317,7 @@ impl SpatialQueries<'_> {
                         let nav = self
                             .scratch
                             .nav
-                            .view(r, s, rt, u.owner, NavView::Observed(actor))
+                            .view(s, rt, u.owner, NavView::Observed(actor))
                             .expect("observing player");
                         for (dir, p) in g.neighbors_raw(from).into_iter().enumerate() {
                             if p.is_none() || !player.discovered.contains(p.index()) {
@@ -546,7 +535,7 @@ impl SpatialQueries<'_> {
                         continue;
                     }
                     let (radius, power) = if shooting {
-                        (2, combat::city_strike_strength(r, s, id).max(0) as u16)
+                        (2, combat::city_strike_strength(s, id).max(0) as u16)
                     } else {
                         (1, 1)
                     };

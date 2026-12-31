@@ -151,7 +151,7 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
             economy::create_building(&mut w, city, k);
         }
         let capacity = |s: &GameState, player| {
-            economy::stockpile::capacity(r, s, s.players().get(player).unwrap())
+            economy::stockpile::capacity(s, s.players().get(player).unwrap())
         };
         assert_eq!([owner, defender].map(|p| capacity(w.state(), p)), [50, 80]);
         w.complete_wonder(c6_core::WonderKind::Oracle, city, oracle);
@@ -270,7 +270,7 @@ fn captured_capital_pressure_and_surviving_buildings() {
         economy::create_building(&mut w, city, k);
     }
     let preview =
-        |s: &GameState| captured_identity_pressure_q8(r, s, s.cities().get(city).unwrap(), owner);
+        |s: &GameState| captured_identity_pressure_q8(s, s.cities().get(city).unwrap(), owner);
     // The old capital contributes 26 citizens to the hypothetical owner.
     // Plot 1084 adds 5 * 153 ticks against 3652 foreign ticks. Dominance
     // raises just that source to 956 ticks while the plot is still foreign.
@@ -310,5 +310,5 @@ fn captured_capital_pressure_and_surviving_buildings() {
         success: false,
     });
     let c = w.state().cities().get(city).unwrap();
-    assert_eq!(identity_pressure_q8(r, w.state(), c), -20 * 256);
+    assert_eq!(identity_pressure_q8(w.state(), c), -20 * 256);
 }

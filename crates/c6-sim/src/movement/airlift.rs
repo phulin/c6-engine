@@ -16,20 +16,20 @@ pub const LONG_RANGE: u32 = 12;
 impl Flight {
     fn field(
         self,
-        r: &CompiledRules,
         s: &GameState,
         actor: PlayerId,
         location: PlotId,
         listed_from: Option<PlotId>,
         observed: bool,
     ) -> bool {
+        let r = s.rules();
         let b = s.board();
         b.geometry().in_radius(location, 1).any(|(p, _)| {
             if let Some(d) = b.district(p).and_then(|id| s.districts().get(id))
                 && let Some(c) = s.cities().get(d.city).filter(|c| c.owner == actor)
             {
                 let role = r.district(d.kind).role;
-                if crate::combat::air::district_slots(r, s, d, c) <= 0 {
+                if crate::combat::air::district_slots(s, d, c) <= 0 {
                     return false;
                 }
                 // Explicit airlift requests accept positive slots at the
@@ -56,7 +56,6 @@ impl Flight {
                 && b.improvement(p)
                     .is_some_and(|k| r.improvement(k).air_slots > 0)
                 && !crate::combat::air::blocked_destination(
-                    r,
                     s,
                     actor,
                     Base::Airstrip(p),
@@ -106,20 +105,20 @@ impl Flight {
         }
         match self {
             Self::Airlift => {
-                if !self.field(r, s, actor, u.plot, None, observed)
-                    || !self.field(r, s, actor, to, None, observed)
+                if !self.field(s, actor, u.plot, None, observed)
+                    || !self.field(s, actor, to, None, observed)
                 {
                     return Err("airlift requires two airport locations");
                 }
             }
             Self::Paradrop => {
                 if !d.flags.paradrop
-                    || u.movement < allowance(r, s, u, u.plot, u.embarked)
+                    || u.movement < allowance(s, u, u.plot, u.embarked)
                     || is_in_enemy_zoc(world, id, u.plot, u.embarked)
                 {
                     return Err("paradrop requires full movement outside enemy control");
                 }
-                let range = if self.field(r, s, actor, u.plot, None, observed) {
+                let range = if self.field(s, actor, u.plot, None, observed) {
                     LONG_RANGE
                 } else if borders::territory(s, actor, u.plot) == borders::Territory::Friendly {
                     SHORT_RANGE

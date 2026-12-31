@@ -4,7 +4,7 @@ use c6_sim::espionage::MissionDetail;
 use c6_sim::state::espionage::{SpyFact, SpyIntel};
 
 fn detail(sim: &Simulator, mission: Mission) -> Option<MissionDetail> {
-    let brief = c6_sim::espionage::mission_briefing(sim.rules(), sim.state(), A, 0, mission);
+    let brief = c6_sim::espionage::mission_briefing(sim.state(), A, 0, mission);
     brief?.detail
 }
 
@@ -33,7 +33,7 @@ fn direct_theft_reports_the_amount_but_the_escape_signal_only_reports_the_getawa
     };
     assert_eq!(
         estimate,
-        (economy::city_yields(sim.rules(), sim.state(), city).gold / 100 + 1) * 8
+        (economy::city_yields(sim.state(), city).gold / 100 + 1) * 8
     );
     sim.execute(A, operate(Mission::SiphonFunds)).unwrap();
     until(&mut sim, 14, A);
@@ -360,9 +360,7 @@ fn conquest_diverts_the_traveler_and_expels_the_listener_at_different_times() {
     assert_eq!(
         view(&sim, A)
             .has_met(B)
-            .then(
-                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B).level()
-            ),
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), A, B).level()),
         Some(0)
     );
 }

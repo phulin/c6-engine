@@ -70,7 +70,6 @@ fn draw(
 }
 
 pub(crate) fn nationalism(w: &mut WorldMut<'_>, owner: PlayerId) {
-    let r = w.rules();
     let s = w.state();
     let p = s.players().get(owner).unwrap();
     if !p.alive || p.kind != PlayerKind::Major || p.civic_agenda.is_some() {
@@ -98,7 +97,7 @@ pub(crate) fn nationalism(w: &mut WorldMut<'_>, owner: PlayerId) {
     w.set_civic_agenda(owner, Some(agenda));
     // Attaching new effects tests their requirements once. Do not
     // invalidate existing traits or resample other observers.
-    let ours = (agenda == RandomAgenda::FunLoving).then(|| happiness(r, w.state(), owner));
+    let ours = (agenda == RandomAgenda::FunLoving).then(|| happiness(w.state(), owner));
     for i in 0..w.state().players().slot_count() {
         let other = PlayerId::from_index(i);
         let s = w.state();
@@ -113,7 +112,7 @@ pub(crate) fn nationalism(w: &mut WorldMut<'_>, owner: PlayerId) {
         if let Some(a) = ours {
             let mut req = s.diplomacy().requirements(owner, other);
             req.happiness_lead = a
-                .zip(happiness(r, s, other))
+                .zip(happiness(s, other))
                 .and_then(|(a, b)| lead(a, b, 2, 130));
             w.set_requirements(owner, other, req);
         }

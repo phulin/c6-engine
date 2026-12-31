@@ -6,7 +6,7 @@ use crate::state::{GameState, PlayerKind, diplomacy::OpinionScore};
 use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::modifier::opinion::AgendaLead::{self, High, Low};
 use c6_rules::{
-    CompiledRules, RandomAgenda,
+    RandomAgenda,
     modifier::opinion::Opinion::{self, *},
 };
 
@@ -185,7 +185,6 @@ fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: Random
 /// Stats::DoTurnActivate follows the turn-start comparison. These are
 /// summed city yields, excluding empire-level income and overflow.
 pub(crate) fn stats(w: &mut WorldMut<'_>, actor: PlayerId) {
-    let r = w.rules();
     let s = w.state();
     let p = s.players().get(actor).unwrap();
     // Industrialist can first attach at Nationalism. Its initial comparison
@@ -195,7 +194,7 @@ pub(crate) fn stats(w: &mut WorldMut<'_>, actor: PlayerId) {
     }
     let mut totals = [0; 2];
     for &city in &p.cities {
-        let y = economy::opening_yields(r, s, city);
+        let y = economy::opening_yields(s, city);
         totals[0] += y.production_q8;
         totals[1] += y.income.faith;
     }
@@ -204,14 +203,14 @@ pub(crate) fn stats(w: &mut WorldMut<'_>, actor: PlayerId) {
     }
 }
 
-fn happiness(r: &CompiledRules, s: &GameState, player: PlayerId) -> Option<i64> {
+fn happiness(s: &GameState, player: PlayerId) -> Option<i64> {
     let cities = &s.players().get(player)?.cities;
     if cities.is_empty() {
         return None;
     }
     let sum: i64 = cities
         .iter()
-        .map(|&id| economy::happiness_index(economy::city_net_amenities(r, s, id)) as i64)
+        .map(|&id| economy::happiness_index(economy::city_net_amenities(s, id)) as i64)
         .sum();
     Some(sum * 256 / cities.len() as i64)
 }
@@ -219,7 +218,6 @@ fn happiness(r: &CompiledRules, s: &GameState, player: PlayerId) -> Option<i64> 
 /// Only building construction, destruction, pillage changes and district
 /// construction/destruction invalidate the cached happiness comparison.
 pub(crate) fn structure(w: &mut WorldMut<'_>, city: CityId) {
-    let r = w.rules();
     let Some(player) = w.state().cities().get(city).map(|c| c.owner) else {
         return;
     };
@@ -234,7 +232,7 @@ pub(crate) fn structure(w: &mut WorldMut<'_>, city: CityId) {
         {
             continue;
         }
-        let a = happiness(r, w.state(), owner);
+        let a = happiness(w.state(), owner);
         for i in 0..count {
             let other = PlayerId::from_index(i);
             if other == owner || (player != owner && player != other) {
@@ -250,7 +248,7 @@ pub(crate) fn structure(w: &mut WorldMut<'_>, city: CityId) {
             }
             let mut req = s.diplomacy().requirements(owner, other);
             let sample = a
-                .zip(happiness(r, s, other))
+                .zip(happiness(s, other))
                 .and_then(|(a, b)| lead(a, b, 2, 130));
             if sample == req.happiness_lead {
                 continue;

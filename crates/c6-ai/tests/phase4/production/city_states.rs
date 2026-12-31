@@ -48,7 +48,6 @@ fn military_gate_rechecks_current_combat_headcount_and_city_owner() {
 
 #[test]
 fn city_penalty_and_candidate_multipliers_apply_once_without_discounting_gold_purchases() {
-    let r = stock_rules();
     let (mut sim, city) = scenario(&[CityState, Major, Major], |w| {
         let city = found(w, A, 3);
         found(w, B, 15);
@@ -58,13 +57,13 @@ fn city_penalty_and_candidate_multipliers_apply_once_without_discounting_gold_pu
         w.clear_city_queue(city);
         w.set_terrain(plot(4), Terrain::Plains, true);
         w.set_terrain(plot(2), Terrain::Coast, false);
-        let base = economy::city_yields(r, w.state(), city).production;
-        let extra = economy::amenity_modifiers(economy::city_net_amenities(r, w.state(), city)).1;
+        let base = economy::city_yields(w.state(), city).production;
+        let extra = economy::amenity_modifiers(economy::city_net_amenities(w.state(), city)).1;
         w.add_city_worker(city, plot(4));
         // The plains hill adds two raw production; happiness and the
         // inherited penalty share a single yield percentage.
         assert_eq!(
-            economy::city_yields(r, w.state(), city).production - base,
+            economy::city_yields(w.state(), city).production - base,
             2 * (50 + extra)
         );
         city
@@ -108,8 +107,7 @@ fn city_penalty_and_candidate_multipliers_apply_once_without_discounting_gold_pu
                 1,
             ),
         ] {
-            let cost =
-                economy::city_production_cost_hundredths(r, sim.state(), forecast.city(), item);
+            let cost = economy::city_production_cost_hundredths(sim.state(), forecast.city(), item);
             let ticks = i64::from(cost) * 64 / 25;
             let expected = Some(((ticks + rate * multiplier - 1) / (rate * multiplier)) as i32);
             assert_eq!(forecast.turns(item), expected, "{item:?}");
@@ -139,13 +137,13 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
             let unit = spawn(w, A, UnitKind::Slinger, 3);
             w.transfer_unit(unit, B);
             w.move_unit(unit, plot(12));
-            let cost = economy::actions::prepare_upgrade(stock_rules(), w.state(), B, unit)
+            let cost = economy::actions::prepare_upgrade(w.state(), B, unit)
                 .unwrap()
                 .gold_cost_hundredths;
             assert!(cost > price);
             let free = spawn(w, C, UnitKind::Slinger, 20);
             assert_eq!(
-                economy::actions::prepare_upgrade(stock_rules(), w.state(), C, free)
+                economy::actions::prepare_upgrade(w.state(), C, free)
                     .unwrap()
                     .gold_cost_hundredths,
                 cost

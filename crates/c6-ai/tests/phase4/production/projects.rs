@@ -37,7 +37,7 @@ fn conversion_uses_q8_rate_and_whole_price_cap_then_expires_at_next_build() {
         ("holy_site_prayers", Yield::Faith, 38, G::Prophet),
     ] {
         let (mut sim, city, k) = project(key, |_, _| {});
-        let before = economy::city_yields(sim.rules(), sim.state(), city);
+        let before = economy::city_yields(sim.state(), city);
         assert_eq!(credit(&mut sim, city, 2000), None);
         assert_eq!(
             sim.state().cities().get(city).unwrap().project_yields_q8[kind as usize],
@@ -51,7 +51,7 @@ fn conversion_uses_q8_rate_and_whole_price_cap_then_expires_at_next_build() {
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(c.project_yields_q8[kind as usize], 45 * rate);
         assert_eq!(c.production_overflow, 2500);
-        let after = economy::city_yields(sim.rules(), sim.state(), city);
+        let after = economy::city_yields(sim.state(), city);
         let get = |y: c6_core::Yields| match kind {
             Yield::Faith => y.faith,
             Yield::Gold => y.gold,
@@ -101,12 +101,9 @@ fn carnivals_grant_an_amenity_only_while_active_and_five_point_awards() {
     for key in ["carnival", "water_carnival"] {
         let (mut sim, city, k) =
             project(key, |w, _| w.set_leader(A, Some(c6_rules::Leader::Pedro)));
-        let active = economy::city_net_amenities(sim.rules(), sim.state(), city);
+        let active = economy::city_net_amenities(sim.state(), city);
         assert_eq!(credit(&mut sim, city, 2500), Some(Project(k)));
-        assert_eq!(
-            economy::city_net_amenities(sim.rules(), sim.state(), city),
-            active - 1
-        );
+        assert_eq!(economy::city_net_amenities(sim.state(), city), active - 1);
         let gp = sim.state().players().get(A).unwrap().gp_points;
         for class in [G::Artist, G::Musician, G::Writer, G::Merchant, G::Engineer] {
             assert_eq!(gp[class as usize], 500);
@@ -142,12 +139,12 @@ fn logistics_bypasses_fuel_dispatch_and_switching_project_removes_power() {
         sim.state().cities().get(city).unwrap().project_yields_q8,
         [0; 4]
     );
-    let powered = economy::city_yields(r, sim.state(), city);
+    let powered = economy::city_yields(sim.state(), city);
     set(&mut sim, city, Building(BuildingKind::Monument));
     assert!(!sim.state().cities().get(city).unwrap().fully_powered(r));
     assert_eq!(
         powered.production,
-        economy::city_yields(r, sim.state(), city).production + 300
+        economy::city_yields(sim.state(), city).production + 300
     );
 }
 

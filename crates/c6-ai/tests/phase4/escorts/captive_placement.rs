@@ -112,14 +112,10 @@ fn reloaded_captive_inherits_fortification_and_only_its_controller_sees_embark_p
                 (actor == A).then_some(B)
             );
             assert_eq!(
-                (v.own_unit(id).is_some()
-                    && c6_sim::movement::can_embark(sim.rules(), sim.state(), id)),
+                (v.own_unit(id).is_some() && c6_sim::movement::can_embark(sim.state(), id)),
                 actor == A
             );
-            assert!(
-                !(v.own_unit(old).is_some()
-                    && c6_sim::movement::can_embark(sim.rules(), sim.state(), old))
-            );
+            assert!(!(v.own_unit(old).is_some() && c6_sim::movement::can_embark(sim.state(), old)));
             assert_eq!(
                 v.own_unit(old)
                     .and_then(|_| sim.state().captured_from(old))

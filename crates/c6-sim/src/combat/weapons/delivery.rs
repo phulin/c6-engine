@@ -101,9 +101,7 @@ fn simulate(
         CombatTarget::Unit(id) => state.units().get(id),
         _ => None,
     };
-    let (hp, min_hp) = unit.map_or((100, 50), |u| {
-        (i32::from(u.hp), required_hp(rules, state, u))
-    });
+    let (hp, min_hp) = unit.map_or((100, 50), |u| (i32::from(u.hp), required_hp(state, u)));
     let plane = unit.filter(|u| rules.unit(u.kind).domain == Domain::Air);
     let (damage, exchange) = if let Some(u) = plane {
         air::support_exchange(
@@ -137,10 +135,7 @@ fn simulate(
             }
             CombatTarget::City(cid) => {
                 let city = state.cities().get(cid).unwrap();
-                (
-                    city.plot,
-                    256 * strength::city_strike_strength(rules, state, cid),
-                )
+                (city.plot, 256 * strength::city_strike_strength(state, cid))
             }
         };
         let defense = strength::observed_strength_q8(

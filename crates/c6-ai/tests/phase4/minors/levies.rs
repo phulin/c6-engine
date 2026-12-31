@@ -44,10 +44,7 @@ fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicativ
         import
     });
     // One quarter of the two unranked prices after two half-price modifiers.
-    assert_eq!(
-        c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), A, C),
-        Some(2600)
-    );
+    assert_eq!(c6_sim::diplomacy::levy::cost(sim.state(), A, C), Some(2600));
     let before = sim.snapshot();
     assert!(sim.execute(A, borrow()).is_err());
     assert_eq!(sim.state(), &before);
@@ -214,7 +211,7 @@ fn aircraft_processed_before_carrier_can_rebase_after_replacement() {
         unit: new,
         base: Base::Center(home),
     };
-    assert!(c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), A, order).is_some());
+    assert!(c6_sim::combat::air::forecast_order(sim.state(), A, order).is_some());
     sim.execute(A, Command::Air(order)).unwrap();
     assert_eq!(sim.state().flight(new).unwrap().base, Base::Center(home));
 }
@@ -375,7 +372,7 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
     let first_price = r.unit(UnitKind::Warrior).cost;
     assert_eq!(s.players().get(A).unwrap().gold_spent_levying, first_price);
     assert_eq!(
-        c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), A, C),
+        c6_sim::diplomacy::levy::cost(sim.state(), A, C),
         Some(i64::from(r.unit(UnitKind::Swordsman).cost + r.unit(UnitKind::Archer).cost) * 100)
     );
     sim.execute(A, borrow()).unwrap();
@@ -469,7 +466,7 @@ fn return_checks_the_subject_id_and_resets_the_timer_independently_of_unit_flags
                 + u32::from(sim.state().active_player().index() < C.index())),
         None
     );
-    assert!(c6_sim::diplomacy::levy::prepare(sim.rules(), sim.state(), A, C).is_ok());
+    assert!(c6_sim::diplomacy::levy::prepare(sim.state(), A, C).is_ok());
     assert!(sim.state().diplomacy().is_levied(first));
     assert_eq!(sim.state().units().get(first).unwrap().owner, A);
     sim.execute(A, borrow()).unwrap();

@@ -95,12 +95,10 @@ fn exhausted_deploy_replaces_a_held_sortie_and_intercepts_over_the_departed_deck
         plot: next,
     };
     assert!(
-        c6_sim::combat::air::patrol_targets(game.rules(), game.state(), v.actor(), fighter)
-            .any(|p| p == next)
+        c6_sim::combat::air::patrol_targets(game.state(), v.actor(), fighter).any(|p| p == next)
     );
     assert!(
         !c6_sim::combat::air::forecast_order(
-            game.rules(),
             game.state(),
             v.actor(),
             Order::Patrol {
@@ -110,8 +108,7 @@ fn exhausted_deploy_replaces_a_held_sortie_and_intercepts_over_the_departed_deck
         )
         .is_some()
     );
-    let prediction =
-        c6_sim::combat::air::forecast_order(game.rules(), game.state(), v.actor(), deploy).unwrap();
+    let prediction = c6_sim::combat::air::forecast_order(game.state(), v.actor(), deploy).unwrap();
     assert_eq!(
         (prediction.plot, prediction.base, prediction.patrol),
         (origin, base, true)
@@ -137,13 +134,8 @@ fn exhausted_deploy_replaces_a_held_sortie_and_intercepts_over_the_departed_deck
         Order::Return { unit: fighter },
     ] {
         assert!(
-            !c6_sim::combat::air::forecast_order(
-                game.rules(),
-                game.state(),
-                view(&game).actor(),
-                order
-            )
-            .is_some()
+            !c6_sim::combat::air::forecast_order(game.state(), view(&game).actor(), order)
+                .is_some()
         );
         assert!(game.validate(A, &Command::Air(order)).is_err());
     }

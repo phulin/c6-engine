@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::state::{City, GameState, YieldMask};
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
-use c6_rules::{CompiledRules, DistrictRole};
+use c6_rules::DistrictRole;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Jobs {
@@ -15,7 +15,8 @@ pub(super) struct Jobs {
 // The capacity and per-worker yield use distinct XP2 rules. Pillaging a
 // building removes its slot. Its per-specialist yield row still applies
 // to remaining workers in the district.
-pub(super) fn specialists(r: &CompiledRules, s: &GameState, p: PlotId) -> Option<Jobs> {
+pub(super) fn specialists(s: &GameState, p: PlotId) -> Option<Jobs> {
+    let r = s.rules();
     let d = s.districts().get(s.board().district(p)?)?;
     let def = r.district(d.kind);
     if def.role == DistrictRole::Center {
@@ -48,7 +49,8 @@ pub(super) fn specialists(r: &CompiledRules, s: &GameState, p: PlotId) -> Option
     Some(jobs)
 }
 
-fn jobs(r: &CompiledRules, s: &GameState, c: &City, p: PlotId) -> Option<Jobs> {
+fn jobs(s: &GameState, c: &City, p: PlotId) -> Option<Jobs> {
+    let r = s.rules();
     let b = s.board();
     if b.city_owner(p) != Some(c.id)
         || p == c.plot
@@ -66,8 +68,8 @@ fn jobs(r: &CompiledRules, s: &GameState, c: &City, p: PlotId) -> Option<Jobs> {
     .then_some(jobs)
 }
 
-pub(crate) fn can_work(r: &CompiledRules, s: &GameState, c: &City, p: PlotId) -> bool {
-    jobs(r, s, c, p).is_some()
+pub(crate) fn can_work(s: &GameState, c: &City, p: PlotId) -> bool {
+    jobs(s, c, p).is_some()
 }
 
 fn count(plots: &[PlotId], p: PlotId) -> u8 {
@@ -85,13 +87,8 @@ pub struct ManagedPlot {
 
 /// The recipient must already border the tile. Another city center
 /// reserves its first ring, including when it belongs to a third city.
-pub fn can_swap(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    destination: CityId,
-    plot: PlotId,
-) -> bool {
+pub fn can_swap(s: &GameState, actor: PlayerId, destination: CityId, plot: PlotId) -> bool {
+    let r = s.rules();
     let Some(target) = s.cities().get(destination).filter(|c| c.owner == actor) else {
         return false;
     };
@@ -134,12 +131,7 @@ pub fn can_swap(
     adjacent
 }
 
-pub fn managed_plots(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    id: CityId,
-) -> Option<Vec<ManagedPlot>> {
+pub fn managed_plots(s: &GameState, actor: PlayerId, id: CityId) -> Option<Vec<ManagedPlot>> {
     let city = s.cities().get(id).filter(|c| c.owner == actor)?;
     Some(
         s.board()
@@ -152,10 +144,10 @@ pub fn managed_plots(
                         capacity: 0,
                         workers: 1,
                         locked: 0,
-                        yields: super::city_center_yields(r, s, plot, actor),
+                        yields: super::city_center_yields(s, plot, actor),
                     });
                 }
-                let slot = jobs(r, s, city, plot)?;
+                let slot = jobs(s, city, plot)?;
                 Some(ManagedPlot {
                     plot,
                     capacity: slot.capacity,
@@ -170,13 +162,7 @@ pub fn managed_plots(
 
 /// A click adds one lock, then cycles to zero once all local jobs or
 /// all citizens available to this plot have been committed.
-pub fn next_lock(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    id: CityId,
-    plot: PlotId,
-) -> Option<u8> {
+pub fn next_lock(s: &GameState, actor: PlayerId, id: CityId, plot: PlotId) -> Option<u8> {
     let c = s.cities().get(id).filter(|c| c.owner == actor)?;
     let b = s.board();
     if plot.index() >= b.plot_count()
@@ -188,7 +174,7 @@ pub fn next_lock(
     // ForceWorkerToPlot still compares the old lock with capacity zero
     // and reallocates the city's workers. Only offer that reset while
     // workers remain there, never a new assignment to a closed site.
-    let capacity = match jobs(r, s, c, plot) {
+    let capacity = match jobs(s, c, plot) {
         Some(job) => job.capacity,
         None if c.worked_plots.contains(&plot) => 0,
         None => return None,
@@ -319,7 +305,6 @@ pub(crate) fn population_changed(w: &mut WorldMut<'_>, id: CityId, previous: u16
 
 /// None reallocates all workers. Some(n) fills up to n additional jobs.
 fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
-    let r = w.rules();
     let keep = additional.is_some();
     let s = w.state();
     let Some(c) = s.cities().get(id) else {
@@ -341,7 +326,7 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
     };
     let mut slots = Vec::with_capacity(c.territory.len().min(36));
     for plot in s.board().geometry().city_plots(c.plot) {
-        let Some(job) = jobs(r, s, c, plot) else {
+        let Some(job) = jobs(s, c, plot) else {
             continue;
         };
         let forced = count(&c.locked_plots, plot).min(job.capacity);
@@ -370,7 +355,7 @@ fn assign(w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
     }
     let available = additional.unwrap_or_else(|| pop.saturating_sub(worked.len()));
     if available > 0 && !slots.is_empty() {
-        let food = super::yields::food_surplus(r, s, c, &worked);
+        let food = super::yields::food_surplus(s, c, &worked);
         // FixedPoint::AsInt floors the signed surplus before negation.
         let needed = (-(food >> 8)).max(0) as i32;
         allocate(&mut worked, &slots, available, needed);

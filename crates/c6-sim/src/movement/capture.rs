@@ -3,16 +3,11 @@
 use crate::WorldMut;
 use crate::state::GameState;
 use c6_core::{CityId, PlotId, UnitId};
-use c6_rules::CompiledRules;
 
 /// A multi-unit captor tests CanAddUnit, including colocation, against
 /// the victim's original formation. Success does not link the new unit.
-pub(crate) fn compatible(
-    r: &CompiledRules,
-    s: &GameState,
-    captor: UnitId,
-    captive: UnitId,
-) -> bool {
+pub(crate) fn compatible(s: &GameState, captor: UnitId, captive: UnitId) -> bool {
+    let r = s.rules();
     let a = s.units().get(captor).unwrap();
     let b = s.units().get(captive).unwrap();
     if a.escort.is_none() {
@@ -62,7 +57,6 @@ fn replace_as(
     let actor = w.state().units().get(captor).expect("validated captor");
     let (owner, tribe) = (actor.owner, actor.tribe);
     let replacement = crate::world::fresh_unit(
-        r,
         w.state(),
         owner,
         convert.unwrap_or(previous.kind),
@@ -72,8 +66,8 @@ fn replace_as(
     // InitUnit starts off-map. An invalid replacement consumes an ID
     // but never arrives, reveals terrain or triggers neighboring camps.
     let s = w.state();
-    let valid = super::profile::Member::resolve_from(r, s, &replacement, Some(previous.owner))
-        .is_ok_and(|member| super::placement::initial(r, s, &replacement, &member));
+    let valid = super::profile::Member::resolve_from(s, &replacement, Some(previous.owner))
+        .is_ok_and(|member| super::placement::initial(s, &replacement, &member));
     let id = if valid {
         w.spawn_unit(replacement)
     } else {
@@ -137,11 +131,11 @@ pub(crate) fn try_capture(
     let u = w.state().units().get(captive).expect("live target");
     let def = r.unit(u.kind);
     if def.retreats_when_captured()
-        && let Some(to) = super::transfer::retreat(r, w.state(), u, offlimits)
+        && let Some(to) = super::transfer::retreat(w.state(), u, offlimits)
     {
         super::transfer::place(w, captive, to);
         Resolution::Retreated
-    } else if def.flags.capturable_civilian && compatible(r, w.state(), captor, captive) {
+    } else if def.flags.capturable_civilian && compatible(w.state(), captor, captive) {
         Resolution::Captured(replace(w, captor, captive))
     } else {
         Resolution::Failed

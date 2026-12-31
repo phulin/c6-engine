@@ -11,8 +11,7 @@ pub(crate) fn snapshot(w: &mut WorldMut<'_>, actor: PlayerId) {
     let p = s.players().get(actor).unwrap();
     let mut domains = [0; 3];
     let mut count = |unit: &Unit| {
-        let power = weapon_strength(r, s, unit, AttackMode::Melee).max(weapon_strength(
-            r,
+        let power = weapon_strength(s, unit, AttackMode::Melee).max(weapon_strength(
             s,
             unit,
             AttackMode::Ranged,
@@ -26,7 +25,7 @@ pub(crate) fn snapshot(w: &mut WorldMut<'_>, actor: PlayerId) {
     // CalculateMilitaryStrength iterates slots without the IsDelayedDeath
     // exclusion used by maintenance. Reuse the normal weapon evaluation.
     for (kind, hp, formation, embarked) in p.delayed_forces() {
-        let mut unit = crate::world::fresh_unit(r, s, actor, kind, c6_core::PlotId::NONE, None);
+        let mut unit = crate::world::fresh_unit(s, actor, kind, c6_core::PlotId::NONE, None);
         unit.hp = hp;
         unit.formation = formation;
         unit.embarked = embarked;
@@ -59,9 +58,9 @@ pub(crate) fn trained(w: &mut WorldMut<'_>, id: UnitId) {
     if !r.unit(u.kind).can_form_military_formation() {
         return;
     }
-    let melee = weapon_strength(r, s, u, AttackMode::Melee) as i16;
-    let ranged = weapon_strength(r, s, u, AttackMode::Ranged) as i16;
-    let bombard = weapon_strength(r, s, u, AttackMode::Bombard) as i16;
+    let melee = weapon_strength(s, u, AttackMode::Melee) as i16;
+    let ranged = weapon_strength(s, u, AttackMode::Ranged) as i16;
+    let bombard = weapon_strength(s, u, AttackMode::Bombard) as i16;
     w.record_military_strength(u.owner, bombard, melee, ranged)
 }
 
@@ -78,7 +77,6 @@ pub(super) fn loss(w: &mut WorldMut<'_>, loser: UnitId, winner: PlayerId) {
 }
 
 pub(crate) fn survey(w: &mut WorldMut<'_>, actor: PlayerId) {
-    let r = w.rules();
     for i in 0..w.state().players().slot_count() {
         let other = PlayerId::from_index(i);
         let s = w.state();
@@ -118,27 +116,26 @@ pub(crate) fn survey(w: &mut WorldMut<'_>, actor: PlayerId) {
                     .is_some_and(|d| p.discovered.contains(d.plot.index()))
             })
         {
-            w.observe_war_city(actor, id, city_base(r, s, c), wonders);
+            w.observe_war_city(actor, id, city_base(s, c), wonders);
         }
     }
 }
 
 pub(crate) fn revealed(w: &mut WorldMut<'_>, actor: PlayerId, district: c6_core::DistrictId) {
-    let r = w.rules();
     let s = w.state();
     let Some(city) = s.districts().get(district).map(|d| d.city) else {
         return;
     };
     // Only first contact establishes the value between activation surveys.
     if !s.diplomacy().knows_war_city(actor, city) {
-        let base = city_base(r, s, s.cities().get(city).unwrap());
+        let base = city_base(s, s.cities().get(city).unwrap());
         w.observe_war_city(actor, city, base, BitMask64::EMPTY);
     }
 }
 
 /// Stock CityValue with a null evaluating player uses only the default
 /// Yields and PseudoYields weights. Each GetExpectedYield is a whole number.
-fn city_base(r: &c6_rules::CompiledRules, s: &GameState, c: &crate::state::City) -> i32 {
+fn city_base(s: &GameState, c: &crate::state::City) -> i32 {
     let id = c.id;
     let capital = if c.is_original_capital {
         200
@@ -147,7 +144,7 @@ fn city_base(r: &c6_rules::CompiledRules, s: &GameState, c: &crate::state::City)
     } else {
         0
     };
-    let y = crate::economy::opening_yields(r, s, id);
+    let y = crate::economy::opening_yields(s, id);
     let yields = [y.production_q8, y.income.science, y.income.culture].map(|n| (n >> 8) as i32);
     450 + capital + 50 * (i32::from(c.population) / 5) + 7 * yields.into_iter().sum::<i32>()
 }

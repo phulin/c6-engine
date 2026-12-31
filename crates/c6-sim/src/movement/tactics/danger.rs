@@ -40,7 +40,6 @@ impl SpatialQueries<'_> {
             return self.run::<true>(u, target, None);
         }
         let Some(mut fresh) = search::Start::restored(
-            self.state.rules(),
             self.state,
             u,
             NavView::Observed(self.actor),
@@ -79,13 +78,10 @@ impl SpatialQueries<'_> {
             }
         }
         let minimum = if let Some(include) = local {
-            let nav = self.scratch.nav.view(
-                self.state.rules(),
-                self.state,
-                self.runtime,
-                self.actor,
-                view,
-            );
+            let nav = self
+                .scratch
+                .nav
+                .view(self.state, self.runtime, self.actor, view);
             let nav = nav.expect("observing player");
             let cost = nav.direct_minimum();
             if let Some(cost) = cost {
@@ -97,9 +93,7 @@ impl SpatialQueries<'_> {
                         if !include(u) {
                             return None;
                         }
-                        let cursor =
-                            super::super::formation_cursor(self.state.rules(), self.state, *u)
-                                .ok()?;
+                        let cursor = super::super::formation_cursor(self.state, *u).ok()?;
                         if cursor.movement.is_zero() {
                             return None;
                         }
@@ -115,13 +109,13 @@ impl SpatialQueries<'_> {
         } else {
             None
         };
-        let (r, s, rt, actor) = (self.state.rules(), self.state, self.runtime, self.actor);
+        let (s, rt, actor) = (self.state, self.runtime, self.actor);
         let relevant = |scratch: &SpatialScratch, origin: PlotId, range: u32, movement: u32| {
             minimum.is_none_or(|cost| {
                 // A threat must retain positive movement after its last step.
                 let moves = scratch
                     .nav
-                    .view(r, s, rt, actor, view)
+                    .view(s, rt, actor, view)
                     .expect("observing player")
                     .step_bound(g, origin, movement.saturating_sub(1), cost);
                 let radius = range.saturating_add(moves);
@@ -142,26 +136,14 @@ impl SpatialQueries<'_> {
             let mut preview = *u;
             if next {
                 preview.has_moved = false;
-                preview.movement = crate::movement::observed_max_movement(
-                    self.state.rules(),
-                    self.state,
-                    u,
-                    actor,
-                );
+                preview.movement = crate::movement::observed_max_movement(self.state, u, actor);
                 preview.movement_start = preview.movement;
-                preview.attacks_remaining =
-                    combat::attacks_per_turn(self.state.rules(), self.state, u);
+                preview.attacks_remaining = combat::attacks_per_turn(self.state, u);
             }
             let formation_mp = preview.movement;
             if next && preview.escort.is_some() {
-                preview.movement = crate::movement::allowance_in(
-                    self.state.rules(),
-                    self.state,
-                    u,
-                    u.plot,
-                    u.embarked,
-                    view,
-                );
+                preview.movement =
+                    crate::movement::allowance_in(self.state, u, u.plot, u.embarked, view);
             }
             let u = &preview;
             source += 1;
@@ -170,7 +152,7 @@ impl SpatialQueries<'_> {
                 .into_iter()
                 .filter(|&mode| combat::check_action(self.state.rules(), u, mode).is_ok())
             {
-                let reach = combat::Reach::new(self.state.rules(), self.state, u, mode);
+                let reach = combat::Reach::new(self.state, u, mode);
                 // Setup depends on the balance and bonuses at each stop.
                 // Even a gun that cannot fire here can move under command.
                 let can_move = self.state.rules().unit(u.kind).domain != Domain::Air;
@@ -187,28 +169,21 @@ impl SpatialQueries<'_> {
                     continue;
                 }
                 let mobile = can_move && self.threat_origins(u, next, Target::AttackReach);
-                let through =
-                    crate::visibility::through_features(self.state.rules(), self.state, u);
+                let through = crate::visibility::through_features(self.state, u);
                 let melee = if mode == AttackMode::Melee {
-                    let Some(member) = crate::movement::profile::Melee::in_view(
-                        self.state.rules(),
-                        self.state,
-                        u,
-                        view,
-                    ) else {
+                    let Some(member) =
+                        crate::movement::profile::Melee::in_view(self.state, u, view)
+                    else {
                         continue;
                     };
                     Some(member)
                 } else {
                     None
                 };
-                let nav = self.scratch.nav.view(
-                    self.state.rules(),
-                    self.state,
-                    self.runtime,
-                    u.owner,
-                    view,
-                );
+                let nav = self
+                    .scratch
+                    .nav
+                    .view(self.state, self.runtime, u.owner, view);
                 let nav = nav.expect("observing player");
                 let mut scatter = |origin: PlotId,
                                    embarked: bool,
@@ -220,7 +195,7 @@ impl SpatialQueries<'_> {
                         movement,
                         ..*u
                     };
-                    if !combat::ready_at(self.state.rules(), self.state, &at, mode, view) {
+                    if !combat::ready_at(self.state, &at, mode, view) {
                         return;
                     }
                     let range = reach.at(
@@ -245,13 +220,7 @@ impl SpatialQueries<'_> {
                                         nav.edge(origin, p, dir)
                                     } else {
                                         crate::movement::navigation::attack_edge(
-                                            self.state.rules(),
-                                            self.state,
-                                            player,
-                                            u.owner,
-                                            from,
-                                            p,
-                                            dir,
+                                            self.state, player, u.owner, from, p, dir,
                                         )
                                     },
                                     embarked,
@@ -274,13 +243,7 @@ impl SpatialQueries<'_> {
                         }
                     } else {
                         crate::visibility::fire_arc(
-                            self.state.rules(),
-                            self.state,
-                            player,
-                            origin,
-                            range,
-                            through,
-                            hit,
+                            self.state, player, origin, range, through, hit,
                         );
                     }
                 };
@@ -315,29 +278,19 @@ impl SpatialQueries<'_> {
             let sites = std::iter::once(Site::City(id))
                 .chain(city.districts.iter().copied().map(Site::District));
             for site in sites {
-                let Some((_, plot)) =
-                    origin_for(self.state.rules(), self.state, city.owner, site, next)
-                else {
+                let Some((_, plot)) = origin_for(self.state, city.owner, site, next) else {
                     continue;
                 };
                 if !player.visible.contains(plot.index()) || !relevant(&self.scratch, plot, 2, 0) {
                     continue;
                 }
                 source += 1;
-                crate::visibility::fire_arc(
-                    self.state.rules(),
-                    self.state,
-                    player,
-                    plot,
-                    2,
-                    false,
-                    |i| {
-                        if self.scratch.attackers[i] != source {
-                            self.scratch.attackers[i] = source;
-                            self.scratch.danger[i] = self.scratch.danger[i].saturating_add(1);
-                        }
-                    },
-                );
+                crate::visibility::fire_arc(self.state, player, plot, 2, false, |i| {
+                    if self.scratch.attackers[i] != source {
+                        self.scratch.attackers[i] = source;
+                        self.scratch.danger[i] = self.scratch.danger[i].saturating_add(1);
+                    }
+                });
             }
         }
         &self.scratch.danger

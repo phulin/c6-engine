@@ -112,7 +112,7 @@ impl<'a> PlayerView<'a> {
 
     /// Military, economic, diplomatic and wildcard capacities, including active modifiers.
     pub fn policy_slots(&self) -> [u8; 4] {
-        progression::government::policy_slots(self.rules(), self.sim.state(), self.player)
+        progression::government::policy_slots(self.sim.state(), self.player)
     }
 
     pub fn turn(&self) -> u32 {
@@ -213,11 +213,11 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn expedition_at_objective(&self, id: c6_core::TribeId) -> bool {
-        c6_sim::world::expedition_at_objective(self.rules(), self.sim.state(), self.actor, id)
+        c6_sim::world::expedition_at_objective(self.sim.state(), self.actor, id)
     }
 
     pub fn tribe_rallied(&self, id: c6_core::TribeId) -> bool {
-        c6_sim::world::tribe_rallied(self.rules(), self.sim.state(), self.actor, id)
+        c6_sim::world::tribe_rallied(self.sim.state(), self.actor, id)
     }
 
     /// Ordered membership is stable when a different escort's removal
@@ -307,8 +307,7 @@ impl<'a> PlayerView<'a> {
         self.owned_cities()
             .flat_map(|(_, c)| c.territory.iter().copied())
             .filter(move |&north| {
-                progression::parks::prepare(self.rules(), self.sim.state(), self.actor, unit, north)
-                    .is_some()
+                progression::parks::prepare(self.sim.state(), self.actor, unit, north).is_some()
             })
     }
 
@@ -384,8 +383,7 @@ impl<'a> PlayerView<'a> {
         state.units_at(plot).filter_map(move |id| {
             let u = state.units().get(id)?;
             (u.owner == self.actor
-                || self.is_visible(plot)
-                    && c6_sim::visibility::sees_unit(self.rules(), state, self.player, u))
+                || self.is_visible(plot) && c6_sim::visibility::sees_unit(state, self.player, u))
             .then_some(VisibleUnit::at(u, plot))
         })
     }
@@ -437,7 +435,7 @@ impl<'a> PlayerView<'a> {
             .get(city)
             .is_some_and(|c| c.owner == self.actor)
         {
-            economy::city_yields(self.rules(), self.sim.state(), city)
+            economy::city_yields(self.sim.state(), city)
         } else {
             Yields::ZERO
         }
@@ -456,26 +454,24 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_obligations(&self) -> impl Iterator<Item = Obligation> + '_ {
-        c6_sim::engine::iter_obligations(self.rules(), self.sim.state(), self.actor)
+        c6_sim::engine::iter_obligations(self.sim.state(), self.actor)
     }
 
     pub fn available_policies(&self) -> Vec<PolicyKind> {
         self.rules()
             .policies
             .iter()
-            .filter(|pol| {
-                progression::government::eligible(self.rules(), self.sim.state(), self.player, pol)
-            })
+            .filter(|pol| progression::government::eligible(self.sim.state(), self.player, pol))
             .map(|pol| pol.kind)
             .collect()
     }
 
     /// Hypothetical site based on remembered terrain and known city centers.
     pub fn observed_found_site(&self, plot: PlotId) -> bool {
-        lifecycle::observed_found_site(self.rules(), self.sim.state(), self.actor, plot)
+        lifecycle::observed_found_site(self.sim.state(), self.actor, plot)
     }
     pub fn can_found_city(&self, settler: UnitId) -> bool {
-        lifecycle::can_found_city(self.rules(), self.sim.state(), self.actor, settler).is_ok()
+        lifecycle::can_found_city(self.sim.state(), self.actor, settler).is_ok()
     }
 
     pub fn iter_legal_promotions(&self, unit: UnitId) -> impl Iterator<Item = PromotionKind> + '_ {
@@ -522,7 +518,7 @@ impl<'a> PlayerView<'a> {
         currency: economy::Currency,
     ) -> Option<i64> {
         currency
-            .quote(self.rules(), self.sim.state(), self.actor, city, item)
+            .quote(self.sim.state(), self.actor, city, item)
             .ok()
     }
 
@@ -540,7 +536,7 @@ impl<'a> PlayerView<'a> {
             Action::Condemn
         };
         action
-            .observed(self.rules(), self.sim.state(), self.actor, target)
+            .observed(self.sim.state(), self.actor, target)
             .then_some(action)
     }
 
@@ -557,11 +553,11 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn can_pillage(&self, unit: UnitId) -> bool {
-        economy::actions::prepare_pillage(self.rules(), self.sim.state(), self.actor, unit).is_ok()
+        economy::actions::prepare_pillage(self.sim.state(), self.actor, unit).is_ok()
     }
 
     pub fn legal_trade_destinations(&self, trader: UnitId) -> Vec<CityId> {
-        economy::trade::legal_destinations(self.rules(), self.sim.state(), self.actor, trader)
+        economy::trade::legal_destinations(self.sim.state(), self.actor, trader)
             .into_iter()
             .filter(|&id| {
                 self.player.kind == PlayerKind::Major

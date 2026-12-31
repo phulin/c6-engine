@@ -7,23 +7,18 @@ use c6_rules::{CityState, GreatPersonClass};
 
 pub(super) use crate::progression::experience::eligible;
 
-pub(super) fn modified(
-    r: &CompiledRules,
-    s: &GameState,
-    u: &Unit,
-    raw: i32,
-    attacking: bool,
-) -> u16 {
-    let multiplier = multiplier_q8(r, s, u, attacking);
+pub(super) fn modified(s: &GameState, u: &Unit, raw: i32, attacking: bool) -> u16 {
+    let multiplier = multiplier_q8(s, u, attacking);
     ((raw * multiplier + 255) / 256) as u16
 }
 
 /// Intrinsic weapon rating, including formation but excluding contextual
 /// bonuses and wounds. Used for XP awards and operation threat estimates.
-pub fn weapon_strength(r: &CompiledRules, s: &GameState, a: &Unit, method: AttackMode) -> i32 {
+pub fn weapon_strength(s: &GameState, a: &Unit, method: AttackMode) -> i32 {
+    let r = s.rules();
     let d = r.unit(a.kind);
     match method {
-        AttackMode::Melee => air::combat_base(r, s, a),
+        AttackMode::Melee => air::combat_base(s, a),
         AttackMode::Ranged | AttackMode::Bombard => {
             let base = i32::from(if method == AttackMode::Ranged {
                 d.ranged
@@ -38,7 +33,7 @@ pub fn weapon_strength(r: &CompiledRules, s: &GameState, a: &Unit, method: Attac
             } else {
                 Channel::BombardFormationStrength
             };
-            base + modifiers::unit_bonus(r, s, a, channel)
+            base + modifiers::unit_bonus(s, a, channel)
         }
         AttackMode::Theological => 0,
     }
@@ -46,18 +41,17 @@ pub fn weapon_strength(r: &CompiledRules, s: &GameState, a: &Unit, method: Attac
 
 /// Unit influence and Homeland both evaluate bombard against a unit.
 /// Tactical retreat instead compares only melee and ranged weapons.
-pub fn influence_strength(r: &CompiledRules, s: &GameState, u: &Unit) -> i32 {
-    let bombard = weapon_strength(r, s, u, AttackMode::Bombard);
+pub fn influence_strength(s: &GameState, u: &Unit) -> i32 {
+    let bombard = weapon_strength(s, u, AttackMode::Bombard);
     let against_unit = if bombard > 0 {
         bombard - 17
     } else {
-        weapon_strength(r, s, u, AttackMode::Ranged)
+        weapon_strength(s, u, AttackMode::Ranged)
     };
-    weapon_strength(r, s, u, AttackMode::Melee).max(against_unit)
+    weapon_strength(s, u, AttackMode::Melee).max(against_unit)
 }
 
 pub(super) fn versus_unit(
-    r: &CompiledRules,
     s: &GameState,
     unit: &Unit,
     opponent: &Unit,
@@ -65,6 +59,7 @@ pub(super) fn versus_unit(
     attacking: bool,
     defeated: bool,
 ) -> u16 {
+    let r = s.rules();
     if !eligible(r, unit)
         || (!attacking && !r.unit(unit.kind).is_combat())
         || method == AttackMode::Theological
@@ -83,8 +78,8 @@ pub(super) fn versus_unit(
     } else {
         (opponent, unit)
     };
-    let attack = weapon_strength(r, s, a, method);
-    let defense = air::combat_base(r, s, b);
+    let attack = weapon_strength(s, a, method);
+    let defense = air::combat_base(s, b);
     if attack <= 0 || defense <= 0 {
         return 0;
     }
@@ -96,18 +91,18 @@ pub(super) fn versus_unit(
     let ratio = (if defeated { 2 } else { 1 }) * other * 256 / own;
     let base = if method == AttackMode::Melee { 2 } else { 1 };
     let raw = base + i32::from(attacking) + (ratio + 255) / 256;
-    modified(r, s, unit, raw, attacking).min(8)
+    modified(s, unit, raw, attacking).min(8)
 }
 
 /// Use the original strike, before a blocked retreat can replace its
 /// damage. Air and district exchanges already resolved their weapon mode.
 pub(super) fn primary(
-    r: &CompiledRules,
     s: &GameState,
     plan: AttackPlan,
     nums: &CombatForecast,
     exchange: &air::Exchange,
 ) -> (u16, u16) {
+    let r = s.rules();
     let attacker = s.units().get(plan.attacker).unwrap();
     let CombatTarget::Unit(id) = plan.target else {
         return (exchange.attacker_xp, 0);
@@ -121,9 +116,8 @@ pub(super) fn primary(
     }
     let defeated = nums.defender_damage >= i32::from(defender.hp);
     (
-        versus_unit(r, s, attacker, defender, plan.mode, true, defeated),
+        versus_unit(s, attacker, defender, plan.mode, true, defeated),
         versus_unit(
-            r,
             s,
             defender,
             attacker,
@@ -143,7 +137,7 @@ pub fn forecast_experience(world: crate::World<'_>, plan: AttackPlan) -> u16 {
     if nums.attacker_damage >= i32::from(attacker.hp) {
         return 0;
     }
-    let (xp, _) = primary(world.rules(), s, plan, &nums, &exchange);
+    let (xp, _) = primary(s, plan, &nums, &exchange);
     crate::progression::experience::credited(s, attacker, xp)
 }
 
@@ -217,18 +211,18 @@ pub(super) fn kill_points(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
     let owner = victor.owner;
     let defeated = victim.owner;
     let tags = r.unit(victor.kind).flags.ability_tags;
-    let strength = air::combat_base(r, s, victim);
-    let heal = modifiers::unit_bonus(r, s, victor, Channel::PostCombatHeal);
+    let strength = air::combat_base(s, victim);
+    let heal = modifiers::unit_bonus(s, victor, Channel::PostCombatHeal);
     let reward = |channel| {
         s.game_speed()
-            .adjust(strength * modifiers::unit_bonus(r, s, victor, channel) / 100)
+            .adjust(strength * modifiers::unit_bonus(s, victor, channel) / 100)
     };
     let faith = reward(Channel::KillFaithPercent);
     let mut gold = reward(Channel::KillGoldPercent);
     if r.unit(victim.kind).domain == c6_rules::Domain::Sea {
         gold += reward(Channel::NavalKillGoldPercent);
     }
-    let points = modifiers::unit_bonus(r, s, victor, Channel::GeneralPointsOnKill);
+    let points = modifiers::unit_bonus(s, victor, Channel::GeneralPointsOnKill);
     let survives = victor.hp > 0;
     if s.players().get(owner).unwrap().leader == Some(c6_rules::Leader::Lautaro)
         && let Some(city) = s
@@ -248,7 +242,7 @@ pub(super) fn kill_points(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
                 .min(crate::state::Unit::MAX_HP),
         );
     }
-    if points > 0 && great_people::can_earn_class(r, w.state(), owner, GreatPersonClass::General) {
+    if points > 0 && great_people::can_earn_class(w.state(), owner, GreatPersonClass::General) {
         great_people::change_points(w, owner, GreatPersonClass::General, points * 100);
     }
     if gold > 0 {
@@ -274,7 +268,7 @@ pub(super) fn kill_points(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
         return;
     };
     let points = s.game_speed().adjust(strength * 25 / 100);
-    if points > 0 && great_people::can_earn_class(r, s, owner, class) {
+    if points > 0 && great_people::can_earn_class(s, owner, class) {
         great_people::change_points(w, owner, class, points * 100);
     }
 }

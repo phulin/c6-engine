@@ -4,7 +4,6 @@ use c6_sim::{CityOrder, DiplomacyOrder, UnitOrder};
 
 #[test]
 fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purchase() {
-    let r = stock_rules();
     let item = Train(UnitKind::Swordsman);
     for established in [false, true] {
         let (sim, (city, other, warrior)) = iron(4);
@@ -31,7 +30,7 @@ fn black_marketeer_discount_is_local_and_applies_at_reservation_payment_and_purc
             )
             .is_err()
         );
-        assert!(economy::actions::prepare_upgrade(r, sim.state(), A, warrior).is_err());
+        assert!(economy::actions::prepare_upgrade(sim.state(), A, warrior).is_err());
         if !established {
             assert!(
                 sim.execute(
@@ -155,13 +154,13 @@ fn raven_king_discounts_only_levied_units_before_resource_policy_rounding() {
             state.world_mut(&mut context).set_unit_acted(id, false);
         }
         let mut sim = Simulator::from_snapshot(state);
-        let infantry = economy::actions::prepare_upgrade(r, sim.state(), A, line).unwrap();
+        let infantry = economy::actions::prepare_upgrade(sim.state(), A, line).unwrap();
         assert_eq!(infantry.resource, None);
         let before = sim.state().players().get(A).unwrap().gold;
-        let quote = economy::actions::prepare_upgrade(r, sim.state(), A, unit).unwrap();
+        let quote = economy::actions::prepare_upgrade(sim.state(), A, unit).unwrap();
         assert_eq!(quote.gold_cost_hundredths, gold);
         assert_eq!(quote.resource, Some((ResourceKind::Iron, iron)));
-        let local = economy::actions::prepare_upgrade(r, sim.state(), A, own).unwrap();
+        let local = economy::actions::prepare_upgrade(sim.state(), A, own).unwrap();
         assert_eq!(
             local.resource,
             Some((ResourceKind::Iron, if iron == 5 { 20 } else { 10 }))

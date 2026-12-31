@@ -138,7 +138,7 @@ fn climate_carbon_recapture_requires_civic_and_awards_repeatable_negative_emissi
     let item = Project(project.kind);
     let (sim, city) = setup(industrial);
     assert_eq!(
-        economy::can_produce(r, sim.state(), city, item),
+        economy::can_produce(sim.state(), city, item),
         Err("missing prerequisite civic")
     );
     let (mut sim, city) = setup(|w, city| {

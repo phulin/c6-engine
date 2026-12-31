@@ -111,10 +111,7 @@ fn purchase_dig_resume_choose_and_theme() {
                 before + u32::from(i == 1)
             );
         }
-        assert!(
-            c6_sim::progression::archaeology::extractable(sim.rules(), sim.state(), A, unit,)
-                .is_some()
-        );
+        assert!(c6_sim::progression::archaeology::extractable(sim.state(), A, unit,).is_some());
         sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
             .unwrap();
         assert!(sim.state().board().resource(plot(x)).is_none());
@@ -168,16 +165,14 @@ fn purchase_dig_resume_choose_and_theme() {
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         let progress = view
             .own_city(city.id)
-            .and_then(|c| {
-                c6_sim::progression::works::museum_progress(sim.rules(), sim.state(), c, d.museum)
-            })
+            .and_then(|c| c6_sim::progression::works::museum_progress(sim.state(), c, d.museum))
             .unwrap();
         assert_eq!(progress.slots, 3);
         assert_eq!(progress.matching as usize, i + 1);
         assert_eq!(progress.themed, i == 2);
         let source = city.works[0].slot;
         assert_eq!(
-            c6_sim::progression::works::move_status(sim.rules(), sim.state(), A, source),
+            c6_sim::progression::works::move_status(sim.state(), A, source),
             Some(if i == 2 {
                 works::MoveStatus::Available
             } else {
@@ -186,14 +181,10 @@ fn purchase_dig_resume_choose_and_theme() {
         );
         assert_eq!(
             view.iter_work_slots()
-                .filter(|&to| c6_sim::progression::works::prepare_move(
-                    sim.rules(),
-                    sim.state(),
-                    A,
-                    source,
-                    to
+                .filter(
+                    |&to| c6_sim::progression::works::prepare_move(sim.state(), A, source, to)
+                        .is_ok()
                 )
-                .is_ok())
                 .count(),
             if i == 2 { 2 } else { 0 }
         );
@@ -244,24 +235,15 @@ fn purchase_dig_resume_choose_and_theme() {
     assert!(
         other
             .own_city(city)
-            .and_then(|c| c6_sim::progression::works::museum_progress(
-                sim.rules(),
-                sim.state(),
-                c,
-                d.museum
-            ))
+            .and_then(|c| c6_sim::progression::works::museum_progress(sim.state(), c, d.museum))
             .is_none()
     );
     for work in &museum.works {
-        assert!(
-            c6_sim::progression::works::move_status(sim.rules(), sim.state(), B, work.slot)
-                .is_none()
-        );
+        assert!(c6_sim::progression::works::move_status(sim.state(), B, work.slot).is_none());
         assert!(
             other
                 .iter_work_slots()
                 .filter(|&to| c6_sim::progression::works::prepare_move(
-                    sim.rules(),
                     sim.state(),
                     B,
                     work.slot,
@@ -591,10 +573,7 @@ fn extraction_keeps_the_site_record_after_the_map_deposit_is_gone() {
         .unwrap();
     assert_eq!(sim.state().board().resource(plot(3)), None);
     assert_eq!(sim.state().archaeology().sites, before);
-    assert!(
-        !c6_sim::progression::archaeology::extractable(sim.rules(), sim.state(), A, unit,)
-            .is_some()
-    );
+    assert!(!c6_sim::progression::archaeology::extractable(sim.state(), A, unit,).is_some());
 }
 
 #[test]
@@ -605,14 +584,8 @@ fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
     sim.execute(A, purchase(city)).unwrap();
     let unit = sim.state().archaeology().assignments[0].unit;
     let targets = |sim: &Simulator, actor| {
-        c6_sim::progression::archaeology::activation_plots(
-            sim.rules(),
-            sim.state(),
-            actor,
-            unit,
-            None,
-        )
-        .collect::<Vec<_>>()
+        c6_sim::progression::archaeology::activation_plots(sim.state(), actor, unit, None)
+            .collect::<Vec<_>>()
     };
     assert_eq!(targets(&sim, A), [plot(3)]);
     assert!(targets(&sim, B).is_empty());

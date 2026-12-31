@@ -6,13 +6,13 @@ use super::*;
 /// footprint once. Unknown tiles contribute no known elevation. Callers
 /// must not use this forecast as a visibility or attack permission.
 pub fn projected_sight(
-    r: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     id: c6_core::UnitId,
     origin: PlotId,
     mut visit: impl FnMut(PlotId),
 ) {
+    let r = s.rules();
     let Some(p) = s.players().get(actor) else {
         return;
     };
@@ -23,7 +23,7 @@ pub fn projected_sight(
     if origin.index() >= b.plot_count() || !p.discovered.contains(origin.index()) {
         return;
     }
-    let range = sight_range(r, s, u);
+    let range = sight_range(s, u);
     if range == 0 {
         return;
     }
@@ -41,7 +41,7 @@ pub fn projected_sight(
     }
     let unobstructed = r.unit(u.kind).flags.unobstructed_view;
     let high = remembered_elevation(r, &p.remembered[origin.index()]);
-    let through = through_features(r, s, u);
+    let through = through_features(s, u);
     rays::scan::<true>(
         b,
         origin,
@@ -61,12 +61,12 @@ pub fn projected_sight(
 // Homeland asks for ordinary terrain sight even on units with special
 // vision. Only the aggregate is used for scouting, never the footprint.
 pub(crate) fn scout_counts(
-    r: &CompiledRules,
     s: &GameState,
     player: &Player,
     origin: PlotId,
     range: u32,
 ) -> (u32, u32, bool) {
+    let r = s.rules();
     let b = s.board();
     let mut fresh = 0;
     let mut unseen = 0;

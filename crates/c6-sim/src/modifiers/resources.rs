@@ -1,6 +1,6 @@
 use crate::state::{City, GameState};
 use c6_core::PlotId;
-use c6_rules::{CompiledRules, ResourceClass};
+use c6_rules::ResourceClass;
 
 pub(super) fn assigned_plots<'a>(
     state: &'a GameState,
@@ -37,7 +37,8 @@ fn resource_plots<'a>(state: &'a GameState, city: &'a City) -> impl Iterator<Ite
 pub(crate) struct LocalResources([u8; 4]);
 
 impl LocalResources {
-    pub(crate) fn count(rules: &CompiledRules, state: &GameState, city: &City) -> Self {
+    pub(crate) fn count(state: &GameState, city: &City) -> Self {
+        let rules = state.rules();
         let mut counts = Self([0; 4]);
         if let Some(owner) = state.resource_visibility(city.owner) {
             for plot in resource_plots(state, city) {
@@ -59,10 +60,10 @@ impl LocalResources {
 
 /// CountLocalResourceTypes accepts any intact improvement, excluding districts.
 fn improved<'a>(
-    rules: &'a CompiledRules,
     state: &'a GameState,
     city: &'a City,
 ) -> impl Iterator<Item = c6_core::ResourceKind> + 'a {
+    let rules = state.rules();
     let b = state.board();
     let owner = state.players().get(city.owner).unwrap();
     resource_plots(state, city).filter_map(move |p| {
@@ -80,7 +81,7 @@ pub(crate) fn improved_types(
 ) -> c6_core::BitMask64 {
     let mut counted = c6_core::BitMask64::EMPTY;
     if let Some(city) = ctx.city {
-        for k in improved(ctx.state.rules(), ctx.state, city) {
+        for k in improved(ctx.state, city) {
             if class.is_none_or(|c| ctx.state.rules().resource(k).class == c) {
                 counted.insert(k.index());
             }
@@ -89,9 +90,9 @@ pub(crate) fn improved_types(
     counted
 }
 
-pub(crate) fn resource_faith(r: &CompiledRules, s: &GameState, city: &City) -> i32 {
+pub(crate) fn resource_faith(s: &GameState, city: &City) -> i32 {
     let mut counts = [0i32; 64];
-    for k in improved(r, s, city) {
+    for k in improved(s, city) {
         counts[k.index()] += 1;
     }
     counts.iter().map(|n| n * n).sum()
@@ -127,20 +128,16 @@ pub(super) fn industry(
 }
 
 impl LocalResources {
-    pub(crate) fn surveyed(rules: &CompiledRules, state: &GameState, city: &City) -> Self {
-        let mut counts = Self::count(rules, state, city);
+    pub(crate) fn surveyed(state: &GameState, city: &City) -> Self {
+        let mut counts = Self::count(state, city);
         counts.0[ResourceClass::Artifact as usize] = 0;
         counts.0[ResourceClass::Bonus as usize] = 0;
         counts
     }
 }
 
-pub(crate) fn specialties(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &City,
-    trade: bool,
-) -> u8 {
+pub(crate) fn specialties(state: &GameState, city: &City, trade: bool) -> u8 {
+    let rules = state.rules();
     city.districts
         .iter()
         .filter_map(|&id| state.districts().get(id))

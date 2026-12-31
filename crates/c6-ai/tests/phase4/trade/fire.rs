@@ -26,7 +26,7 @@ fn observe(sim: &Simulator, live: Feature, visible: bool) -> Simulator {
     let mut w = state.world_mut(&mut context);
     for raw in 0..192 {
         let p = PlotId::new(raw);
-        let memory = c6_sim::visibility::snapshot_plot_for_player(sim.rules(), w.state(), A, p);
+        let memory = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, p);
         w.remember_plot(A, p, memory);
     }
     for i in 0..192 {
@@ -165,7 +165,7 @@ fn undiscovered_fire_does_not_affect_influence_and_bermuda_uses_its_own_value() 
             w.remember_plot(
                 A,
                 p,
-                c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, p),
+                c6_sim::visibility::snapshot_plot_for_player(w.state(), A, p),
             );
         }
     });
@@ -181,7 +181,6 @@ fn undiscovered_fire_does_not_affect_influence_and_bermuda_uses_its_own_value() 
 
 #[test]
 fn frontier_hint_on_a_burning_road_has_no_destination_axis_exemption() {
-    let r = stock_rules();
     let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         let unit = spawn(w, A, UnitKind::Scout, 2);
         w.set_feature(plot(3), BurningWoods);
@@ -191,7 +190,7 @@ fn frontier_hint_on_a_burning_road_has_no_destination_axis_exemption() {
         for y in 0..8 {
             for x in 0..=6 {
                 let p = PlotId::new(y * 24 + x);
-                let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, p);
+                let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, p);
                 w.remember_plot(A, p, m);
             }
         }

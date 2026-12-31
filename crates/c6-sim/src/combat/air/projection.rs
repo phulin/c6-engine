@@ -13,26 +13,21 @@ pub(in crate::combat) struct Projection {
 impl Projection {
     // Formation movement places land members together. Ships detach on
     // landing. A displaced escort stays put when forecasting from rest.
-    pub(in crate::combat) fn follows(
-        self,
-        r: &CompiledRules,
-        s: &GameState,
-        u: &Unit,
-        plot: PlotId,
-    ) -> bool {
+    pub(in crate::combat) fn follows(self, s: &GameState, u: &Unit, plot: PlotId) -> bool {
+        let r = s.rules();
         u.escort.is_some()
             && s.units()
                 .get(self.primary)
                 .is_some_and(|lead| lead.plot != plot && lead.escort == u.escort)
             && (r.unit(u.kind).domain != Domain::Sea
-                || !crate::movement::projected_mooring(r, s, self.viewer, plot))
+                || !crate::movement::projected_mooring(s, self.viewer, plot))
     }
 
-    pub(super) fn observes(self, r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
+    pub(super) fn observes(self, s: &GameState, u: &Unit) -> bool {
         u.owner == self.viewer
             || s.players()
                 .get(self.viewer)
-                .is_some_and(|p| crate::visibility::sees_unit(r, s, p, u))
+                .is_some_and(|p| crate::visibility::sees_unit(s, p, u))
     }
 }
 
@@ -64,7 +59,7 @@ pub fn project_defense(
     if plot.index() >= s.board().plot_count()
         || !observer.discovered.contains(plot.index())
         || !s.is_at_war(viewer, plane.owner)
-        || !projection.observes(r, s, plane)
+        || !projection.observes(s, plane)
         || a.domain != Domain::Air
         || !d.on_primary_layer()
         || d.formation == FormationClass::Civilian
@@ -161,7 +156,7 @@ pub fn project_strike(
     Some(Forecast::new(
         plan,
         combat,
-        defense.visible_to(r, s, p),
+        defense.visible_to(s, p),
         &exchange,
     ))
 }

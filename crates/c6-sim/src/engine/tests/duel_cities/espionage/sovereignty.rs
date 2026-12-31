@@ -8,7 +8,6 @@ use crate::state::diplomacy::{
 use c6_core::{DistrictKind, UnitKind};
 
 pub(super) fn found(w: &mut WorldMut<'_>, owner: PlayerId) -> CityId {
-    let r = stock_rules();
     let s = w.state();
     let home = s.cities().get(capital(s, owner)).unwrap().plot;
     let b = s.board();
@@ -27,7 +26,7 @@ pub(super) fn found(w: &mut WorldMut<'_>, owner: PlayerId) -> CityId {
         })
         .unwrap();
     let unit = spawn_unit(w, owner, UnitKind::Settler, plot, None);
-    lifecycle::can_found_city(r, w.state(), owner, unit).unwrap();
+    lifecycle::can_found_city(w.state(), owner, unit).unwrap();
     lifecycle::apply_found_city(w, owner, unit, plot, String::new())
 }
 
@@ -53,7 +52,6 @@ fn occupy(w: &mut WorldMut<'_>, city: CityId) {
 
 #[test]
 fn reacquisition_invalidates_sale_return_and_cession_even_in_the_same_slot() {
-    let r = stock_rules();
     for settlement in [
         None,
         Some(CitySettlement::Return),
@@ -85,8 +83,7 @@ fn reacquisition_invalidates_sale_return_and_cession_even_in_the_same_slot() {
                 ..Default::default()
             }
         };
-        let offer =
-            deals::prepare(r, w.state(), ROME, DealOrder::Offer { to: CHINA, terms }).unwrap();
+        let offer = deals::prepare(w.state(), ROME, DealOrder::Offer { to: CHINA, terms }).unwrap();
         deals::apply(&mut w, offer);
         let proposal = Box::new(w.state().diplomacy().deals()[0].clone());
         assert!(proposal.terms.attachments.contains(&Attachment::City {
@@ -94,7 +91,7 @@ fn reacquisition_invalidates_sale_return_and_cession_even_in_the_same_slot() {
             generation: 0
         }));
         let accept = DealOrder::AcceptOffer { proposal };
-        assert!(deals::prepare(r, w.state(), CHINA, accept.clone()).is_ok());
+        assert!(deals::prepare(w.state(), CHINA, accept.clone()).is_ok());
         let order = |s: &GameState| {
             s.players()
                 .get(ROME)
@@ -113,13 +110,12 @@ fn reacquisition_invalidates_sale_return_and_cession_even_in_the_same_slot() {
             let sim = loaded(w.state());
             for response in [accept.clone(), DealOrder::Accept { from: ROME }] {
                 assert!(matches!(
-                    deals::prepare(r, sim.state(), CHINA, response),
+                    deals::prepare(sim.state(), CHINA, response),
                     Err("negotiated city no longer exists")
                 ));
             }
         }
-        let decline =
-            deals::prepare(r, w.state(), CHINA, DealOrder::Decline { from: ROME }).unwrap();
+        let decline = deals::prepare(w.state(), CHINA, DealOrder::Decline { from: ROME }).unwrap();
         deals::apply(&mut w, decline);
         assert!(w.state().diplomacy().deals().is_empty());
     }
@@ -171,7 +167,6 @@ fn replacement_on_same_plot_receives_traveler_but_no_sources_or_history() {
 
 #[test]
 fn transfer_clears_both_sides_posts_and_queue_but_retains_private_observations() {
-    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -230,7 +225,7 @@ fn transfer_clears_both_sides_posts_and_queue_but_retains_private_observations()
             .visible
             .contains(plot.index())
     );
-    assert_eq!(diplomacy::intelligence::visibility(r, s, ROME, CHINA), 0);
+    assert_eq!(diplomacy::intelligence::visibility(s, ROME, CHINA), 0);
     assert_eq!(s.intelligence().contact(ROME, CHINA), Some(contact));
     let history = s.players().get(ROME).unwrap().espionage.missions();
     assert_eq!(history.len(), 1);
@@ -331,7 +326,6 @@ fn interception_and_escape_capture_enforce_promises_only_after_the_answer_at_pea
 
 #[test]
 fn lost_mission_district_clears_pending_loot_and_escape_order() {
-    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -365,18 +359,13 @@ fn lost_mission_district_clears_pending_loot_and_escape_order() {
     economy::district_loss::submerged(&mut w, district);
     let mut sim = loaded(w.state());
     assert!(agent(sim.state(), ROME, 0).escape.is_none());
-    assert!(
-        spies::escape_routes(r, sim.state(), ROME, 0)
-            .next()
-            .is_none()
-    );
+    assert!(spies::escape_routes(sim.state(), ROME, 0).next().is_none());
     sim.execute(ROME, operate(0, Mission::ListeningPost))
         .unwrap();
 }
 
 #[test]
 fn unfinished_campus_removed_by_type_ends_tech_theft_before_rebuilding() {
-    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -416,7 +405,6 @@ fn unfinished_campus_removed_by_type_ends_tech_theft_before_rebuilding() {
         assert_eq!(spy.station.unwrap().assignment, None);
         assert!(
             spies::validate(
-                r,
                 w.state(),
                 ROME,
                 Order::Operate {

@@ -18,7 +18,6 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
         },
     )
     .unwrap();
-    let r = sim.rules();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -32,7 +31,7 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
             .iter()
             .find(|&&u| w.state().units().get(u).unwrap().kind == UnitKind::Settler)
             .unwrap();
-        let p = lifecycle::can_found_city(r, w.state(), owner, settler).unwrap();
+        let p = lifecycle::can_found_city(w.state(), owner, settler).unwrap();
         lifecycle::apply_found_city(&mut w, owner, settler, p, String::new());
     }
     w.set_met(rome, minor);
@@ -45,13 +44,13 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     unit.plot = w.state().cities().get(origin).unwrap().plot;
     let trader = w.spawn_unit(unit);
     w.set_trade_capacity(rome, 1);
-    let memory = visibility::snapshot_plot_for_player(r, w.state(), rome, center);
+    let memory = visibility::snapshot_plot_for_player(w.state(), rome, center);
     for i in 0..w.board().plot_count() {
         w.set_plot_discovered(rome, c6_core::PlotId::new((i) as u32), true);
         w.set_plot_visible(rome, c6_core::PlotId::new((i) as u32), true);
     }
     w.set_remembered_plot(rome, center, memory);
-    let route = trade::prepare_route(r, w.state(), rome, trader, dest).unwrap();
+    let route = trade::prepare_route(w.state(), rome, trader, dest).unwrap();
     for n in 0..w.state().board().plot_count() {
         let p = PlotId::new(n as u32);
         if !route.path.contains(&p) && w.state().board().is_passable_land(p) {
@@ -83,7 +82,7 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     )
     .unwrap();
     assert_eq!(
-        trade::city_trade_route_yields(r, sim.state(), origin),
+        trade::city_trade_route_yields(sim.state(), origin),
         before.dispatched_q8.hundredths()
     );
     let mut s = sim.snapshot();
@@ -100,7 +99,7 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
         let current = view.trade_search().bid(origin, dest, None).unwrap();
         assert_eq!(
             current.dispatched_q8.hundredths(),
-            trade::city_trade_route_yields(r, sim.state(), origin)
+            trade::city_trade_route_yields(sim.state(), origin)
         );
         assert_eq!(current.dispatched_q8.hundredths().gold > 300, !damaged);
     }
@@ -120,6 +119,6 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     assert_eq!(bid.dispatched_q8.hundredths().culture, 200);
     assert_eq!(
         bid.dispatched_q8.hundredths(),
-        trade::city_trade_route_yields(r, sim.state(), origin)
+        trade::city_trade_route_yields(sim.state(), origin)
     );
 }

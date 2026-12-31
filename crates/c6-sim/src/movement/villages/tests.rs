@@ -59,7 +59,7 @@ fn weights(s: &GameState, id: UnitId) -> [u32; 7] {
         player: p,
         unit: s.units().get(id),
         plot: HUT,
-        resource: strategic(r, s, p, table),
+        resource: strategic(s, p, table),
     };
     let mut result = [0; 7];
     for (cat, _, choices) in visit.candidates(table) {
@@ -429,9 +429,9 @@ fn advanced_recon_and_stockpile_gates_follow_the_player_unlocks() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let u = *w.state().units().get(id).unwrap();
-    let pick = |s: &GameState| strategic(r, s, s.players().get(ACTOR).unwrap(), table);
+    let pick = |s: &GameState| strategic(s, s.players().get(ACTOR).unwrap(), table);
     assert_eq!(pick(w.state()), None);
-    let cap = stockpile::capacity(r, w.state(), w.state().players().get(ACTOR).unwrap());
+    let cap = stockpile::capacity(w.state(), w.state().players().get(ACTOR).unwrap());
     w.grant_tech(ACTOR, TechKind::Machinery);
     w.grant_tech(ACTOR, TechKind::BronzeWorking);
     w.grant_tech(ACTOR, TechKind::AnimalHusbandry);

@@ -4,7 +4,6 @@ use c6_core::{ImprovementKind, UnitKind};
 
 #[test]
 fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground() {
-    let r = stock_rules();
     for open_first in [false, true] {
         let (mut sim, at) = field();
         let blocker = shift(at, 1);
@@ -38,7 +37,6 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
                     let p = game.state.players().get(ROME).unwrap();
                     assert!(p.detection.contains(target.index()));
                     assert!(visibility::sees_unit(
-                        r,
                         game.state(),
                         p,
                         game.state.units().get(guard).unwrap()
@@ -205,7 +203,6 @@ fn district_assignment_and_alliance_expulsion_straddle_shared_sight() {
 
 #[test]
 fn envoy_map_uses_placed_sight_even_if_woods_were_cleared_before_the_grant() {
-    let r = stock_rules();
     let (mut sim, at) = field();
     let target = shift(at, 2);
     let mut w = sim.world_mut();
@@ -228,7 +225,6 @@ fn envoy_map_uses_placed_sight_even_if_woods_were_cleared_before_the_grant() {
             w.move_unit(scout, at);
             let p = game.state.players().get(ROME).unwrap();
             assert!(visibility::sees_unit(
-                r,
                 game.state(),
                 p,
                 game.state.units().get(guard).unwrap()

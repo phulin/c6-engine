@@ -72,7 +72,7 @@ impl GameState {
         if !matches!(
             rules.resource(k).class,
             ResourceClass::Luxury | ResourceClass::Bonus
-        ) || !(board.wonder(p).is_some() || extracted(rules, self, p, k))
+        ) || !(board.wonder(p).is_some() || extracted(self, p, k))
         {
             return None;
         }

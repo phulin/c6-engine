@@ -369,9 +369,8 @@ fn mohenjo_daro_grants_coastal_rome_fresh_water_housing_at_three_envoys() {
     let mut w = s.world_mut(&mut context);
     w.set_envoys_available(ROME, 2);
     let mut sim = restore(&s);
-    let housing = |sim: &Simulator| {
-        economy::city_housing(sim.rules(), sim.state(), view(sim, ROME).player().capital)
-    };
+    let housing =
+        |sim: &Simulator| economy::city_housing(sim.state(), view(sim, ROME).player().capital);
     let before = housing(&sim);
     send(&mut sim, mohenjo);
     assert_eq!(housing(&sim), before);
@@ -465,7 +464,7 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
             Some(1)
         );
         assert_eq!(
-            c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), QIN, ZANZIBAR),
+            c6_sim::diplomacy::levy::cost(sim.state(), QIN, ZANZIBAR),
             None
         );
         until(&mut sim, QIN);
@@ -477,7 +476,7 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
         Some(3)
     );
     assert!(v.is_visible(plot));
-    let cost = c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), QIN, ZANZIBAR).unwrap();
+    let cost = c6_sim::diplomacy::levy::cost(sim.state(), QIN, ZANZIBAR).unwrap();
     assert_eq!(cost, 8_000);
     let mut s = sim.snapshot();
     let levy = Command::Diplomacy(DiplomacyOrder::Levy {
@@ -533,7 +532,7 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     assert_eq!(sim.state().suzerain(ZANZIBAR), Some(ROME));
     assert!(view(&sim, ROME).is_visible(plot));
     assert_eq!(
-        c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), ROME, ZANZIBAR),
+        c6_sim::diplomacy::levy::cost(sim.state(), ROME, ZANZIBAR),
         Some(cost)
     );
 }

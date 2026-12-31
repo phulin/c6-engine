@@ -26,13 +26,8 @@ pub fn available_upgrade(r: &CompiledRules, p: &Player, kind: UnitKind) -> Optio
     Some(first)
 }
 
-pub(super) fn superseded(
-    r: &CompiledRules,
-    s: &GameState,
-    city: &City,
-    p: &Player,
-    item: ProductionItem,
-) -> bool {
+pub(super) fn superseded(s: &GameState, city: &City, p: &Player, item: ProductionItem) -> bool {
+    let r = s.rules();
     if p.kind != PlayerKind::Major {
         return false;
     }
@@ -43,7 +38,7 @@ pub(super) fn superseded(
         ProductionItem::Formation { rank, .. } => ProductionItem::Formation { kind: target, rank },
         _ => ProductionItem::Unit(target),
     };
-    trainable_unit_type(r, p, target) && stockpile::can_purchase(r, s, p, city.id, upgraded)
+    trainable_unit_type(r, p, target) && stockpile::can_purchase(s, p, city.id, upgraded)
 }
 
 /// A newly exposed invalid queue node is popped by OnNewFrontUnit.
@@ -67,7 +62,7 @@ pub(super) fn update_front(w: &mut crate::WorldMut<'_>, id: c6_core::CityId) -> 
     if order.item.unit().is_none() && !matches!(order.item, ProductionItem::Project(_)) {
         return Progress::Normal;
     }
-    if check_item(r, s, id, order.item, OrderCheck::Continuing).is_ok() {
+    if check_item(s, id, order.item, OrderCheck::Continuing).is_ok() {
         return Progress::Normal;
     }
     let player = s.players().get(city.owner).unwrap();
@@ -86,14 +81,14 @@ pub(super) fn update_front(w: &mut crate::WorldMut<'_>, id: c6_core::CityId) -> 
     };
     // The availability check is for the standard rank, then the actual
     // replacement retains its original formation and strategic charge.
-    if can_produce(r, s, id, ProductionItem::Unit(target)).is_err() {
+    if can_produce(s, id, ProductionItem::Unit(target)).is_err() {
         return Progress::NoCredit;
     }
     let item = match order.item {
         ProductionItem::Formation { rank, .. } => ProductionItem::Formation { rank, kind: target },
         _ => ProductionItem::Unit(target),
     };
-    let cost = super::city_production_cost_hundredths(r, s, city, item);
+    let cost = super::city_production_cost_hundredths(s, city, item);
     Progress::Upgrade(ProductionOrder {
         item,
         cost,

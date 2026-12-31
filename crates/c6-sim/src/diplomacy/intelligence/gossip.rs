@@ -139,12 +139,12 @@ pub(crate) fn select(w: &mut WorldMut<'_>) {
 /// Construction and policy checks compare zero-based era IDs. A definition
 /// without a prerequisite has the native invalid era, before Ancient.
 pub(crate) fn current(
-    r: &c6_rules::CompiledRules,
     s: &GameState,
     player: PlayerId,
     tech: Option<c6_core::TechKind>,
     civic: Option<c6_core::CivicKind>,
 ) -> bool {
+    let r = s.rules();
     let Some(p) = s.players().get(player) else {
         return false;
     };

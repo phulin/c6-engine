@@ -90,7 +90,7 @@ fn battles_feed_separate_reveals_in_explored_fog() {
     assert_eq!(w.state().suzerain(BOLOGNA), Some(ROME));
     for record in &targets {
         let plot = record.plot;
-        let memory = visibility::snapshot_plot_for_player(r, w.state(), BOLOGNA, plot);
+        let memory = visibility::snapshot_plot_for_player(w.state(), BOLOGNA, plot);
         w.set_plot_visible(BOLOGNA, plot, false);
         w.set_plot_discovered(BOLOGNA, plot, true);
         w.set_remembered_plot(BOLOGNA, plot, memory);
@@ -204,10 +204,7 @@ fn temporary_theme_during_trade_inspires_then_return_and_conquest_preserve_origi
             .civic_boosts
             .contains(a.heritage.index())
     );
-    assert_eq!(
-        works::owner_output(r, s, s.cities().get(china).unwrap()).1,
-        6
-    );
+    assert_eq!(works::owner_output(s, s.cities().get(china).unwrap()).1, 6);
     assert_eq!(s.cities().get(rome).unwrap().works[0].artifact, y.artifact);
     let mut sim = switch(sim, ROME);
     let mut terms = Terms::default();
@@ -221,14 +218,14 @@ fn temporary_theme_during_trade_inspires_then_return_and_conquest_preserve_origi
     let mut w = s.world_mut(&mut context);
     let museum = w.state().cities().get(china).unwrap();
     assert!(museum.works.contains(&y));
-    assert_eq!(works::owner_output(r, w.state(), museum).0.culture, 1800);
-    assert_eq!(culture::player_tourism_per_turn(r, w.state(), CHINA), 18);
+    assert_eq!(works::owner_output(w.state(), museum).0.culture, 1800);
+    assert_eq!(culture::player_tourism_per_turn(w.state(), CHINA), 18);
     let before = museum.works.clone();
     w.set_war(ROME, CHINA, true);
     capture(&mut w, china, ROME);
     assert_eq!(w.state().cities().get(china).unwrap().works, before);
-    assert_eq!(culture::player_tourism_per_turn(r, w.state(), ROME), 18);
-    assert_eq!(culture::player_tourism_per_turn(r, w.state(), CHINA), 0);
+    assert_eq!(culture::player_tourism_per_turn(w.state(), ROME), 18);
+    assert_eq!(culture::player_tourism_per_turn(w.state(), CHINA), 0);
 }
 
 #[test]
@@ -303,10 +300,10 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
     assert!(!c.has_building(gallery));
     assert!(c.works.contains(&relic));
     assert!(works::themed(r, c, Venue::Building(museum)));
-    assert_eq!(works::owner_output(r, &s, c).0.faith, 400);
-    assert_eq!(culture::city_tourism_per_turn(r, &s, city), Some(26));
+    assert_eq!(works::owner_output(&s, c).0.faith, 400);
+    assert_eq!(culture::city_tourism_per_turn(&s, city), Some(26));
     assert_eq!(
-        works::relic_slot(r, &s, ROME, d.plot).unwrap().city,
+        works::relic_slot(&s, ROME, d.plot).unwrap().city,
         capital(&s, ROME)
     );
     assert!(
@@ -335,7 +332,7 @@ fn artifact_theme_compares_work_definitions_even_without_distinct_site_records()
     work(&mut w, city, CHINA, 4);
     work(&mut w, city, BOLOGNA, 5);
     let output = |s: &GameState| {
-        let (y, t) = crate::progression::works::owner_output(r, s, s.cities().get(city).unwrap());
+        let (y, t) = crate::progression::works::owner_output(s, s.cities().get(city).unwrap());
         (y.culture, t)
     };
     assert_eq!(output(w.state()), (900, 9));

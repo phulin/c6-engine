@@ -136,7 +136,6 @@ fn conquered_capital_relocates_and_retreats_to_first_tied_slot_even_if_occupied_
 
 #[test]
 fn activation_and_income_keep_reused_city_order_after_reload() {
-    let r = stock_rules();
     let (sim, (home, first, second)) = scenario(&[PlayerKind::Major; 2], |w| {
         leaders(w);
         let home = found(w, A, 5);
@@ -160,7 +159,7 @@ fn activation_and_income_keep_reused_city_order_after_reload() {
     });
     let mut sim = restore(&sim, B);
     let mut order = vec![];
-    economy::treasury::research_with_cities(r, sim.state(), A, |city, _, _| order.push(city));
+    economy::treasury::research_with_cities(sim.state(), A, |city, _, _| order.push(city));
     assert_eq!(order, [home, first, second]);
     finish_recovery_round(&mut sim);
     let s = sim.state();

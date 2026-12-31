@@ -2,20 +2,21 @@
 use super::{MoveError, StepPlan};
 use crate::state::GameState;
 use c6_core::{BitSet, EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, DistrictRole, Terrain};
+use c6_rules::{DistrictRole, Terrain};
 
 /// Coastal centers include one-tile lakes. Completing a Canal or Panama
 /// also marks every adjacent city navigable, regardless of ownership.
 /// Pillage closes the district itself without clearing the city's domain.
-pub(crate) fn dual_domain(rules: &CompiledRules, state: &GameState, plot: PlotId) -> bool {
+pub(crate) fn dual_domain(state: &GameState, plot: PlotId) -> bool {
     let b = state.board();
     (state.city_at_plot(plot).is_some() && b.center_sea_access(plot))
-        || canal(rules, state, plot)
-        || bridge(rules, state, plot)
+        || canal(state, plot)
+        || bridge(state, plot)
 }
 
 #[inline]
-pub fn bridge(rules: &CompiledRules, state: &GameState, plot: PlotId) -> bool {
+pub fn bridge(state: &GameState, plot: PlotId) -> bool {
+    let rules = state.rules();
     state
         .board()
         .operating_wonder(plot)
@@ -23,7 +24,8 @@ pub fn bridge(rules: &CompiledRules, state: &GameState, plot: PlotId) -> bool {
 }
 
 #[inline]
-pub fn canal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> bool {
+pub fn canal(state: &GameState, plot: PlotId) -> bool {
+    let rules = state.rules();
     state
         .board()
         .district(plot)
@@ -38,26 +40,26 @@ pub fn canal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> bool {
 }
 
 pub fn can_build_tunnel(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     engineer: UnitId,
     plot: PlotId,
 ) -> bool {
+    let rules = state.rules();
     rules
         .available_improvements()
         .find(|d| d.tunnel)
-        .is_some_and(|d| can_build_adjacent(rules, state, actor, engineer, plot, d.kind))
+        .is_some_and(|d| can_build_adjacent(state, actor, engineer, plot, d.kind))
 }
 
 pub fn can_build_adjacent(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     builder: UnitId,
     plot: PlotId,
     kind: c6_core::ImprovementKind,
 ) -> bool {
+    let rules = state.rules();
     let Some(d) = rules
         .improvements
         .get(kind.index())
@@ -83,18 +85,13 @@ pub fn can_build_adjacent(
         && b.geometry().is_adjacent(u.plot, plot)
         && b.terrain(u.plot).is_water() == b.terrain(plot).is_water()
         && crate::economy::construction::workable_origin(state, u.plot)
-        && crate::economy::construction::improvement_site(rules, state, actor, plot, kind).is_ok()
+        && crate::economy::construction::improvement_site(state, actor, plot, kind).is_ok()
 }
 
 // Entrances can share a mountain or belong to one contiguous mountain range.
 // Search is only needed on an explicit crossing, never for ordinary map steps.
-pub(super) fn connected(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    from: PlotId,
-    to: PlotId,
-) -> bool {
+pub(super) fn connected(state: &GameState, actor: PlayerId, from: PlotId, to: PlotId) -> bool {
+    let rules = state.rules();
     let b = state.board();
     let g = b.geometry();
     if to.index() >= b.plot_count()
@@ -157,6 +154,6 @@ pub fn crossing(
     if u.owner != actor {
         return Err(MoveError::NotOwned);
     }
-    let cursor = super::Cursor::new(world.rules(), state, *u)?;
+    let cursor = super::Cursor::new(state, *u)?;
     super::prepare_from(world, &cursor, to, false, true)
 }

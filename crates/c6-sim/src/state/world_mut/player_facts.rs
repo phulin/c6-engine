@@ -204,9 +204,7 @@ impl WorldMut<'_> {
                     {
                         let group =
                             crate::progression::great_people::military::CommandGroup::for_unit(
-                                self.state.rules(),
-                                self.state,
-                                u,
+                                self.state, u,
                             );
                         self.state.unit_effects_mut(id).unwrap().command = group;
                     }

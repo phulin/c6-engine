@@ -153,9 +153,8 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
 #[test]
 fn arms_and_diplomatic_grants_are_instant_but_mercenary_prices_expire_and_exclude_minors() {
     let mut s = duel();
-    let r = stock_rules();
     let item = ProductionItem::Unit(c6_core::UnitKind::Warrior);
-    let price = |s: &GameState, id| economy::production_cost_hundredths(r, s, id, item);
+    let price = |s: &GameState, id| economy::production_cost_hundredths(s, id, item);
     let base = [A, B, C].map(|id| price(&s, id));
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

@@ -2,7 +2,7 @@
 //! a yield batch. A founder without an active bonus incurs no city scan.
 use crate::state::GameState;
 use c6_core::{PlayerId, ReligionId};
-use c6_rules::{CompiledRules, DistrictRole, ReligionMetric};
+use c6_rules::{DistrictRole, ReligionMetric};
 
 const ROLES: usize = DistrictRole::Spaceport as usize + 1;
 #[derive(Default)]
@@ -17,7 +17,6 @@ pub(super) struct ReligionCounts {
 impl ReligionCounts {
     pub(super) fn scale_percent(
         &mut self,
-        r: &CompiledRules,
         s: &GameState,
         actor: PlayerId,
         metric: ReligionMetric,
@@ -67,12 +66,13 @@ impl ReligionCounts {
             }),
             ReligionMetric::District(role) => self
                 .districts
-                .get_or_insert_with(|| Self::districts(r, s, rel))[role as usize],
+                .get_or_insert_with(|| Self::districts(s, rel))[role as usize],
         };
         count * 100
     }
 
-    fn districts(r: &CompiledRules, s: &GameState, rel: ReligionId) -> [i32; ROLES] {
+    fn districts(s: &GameState, rel: ReligionId) -> [i32; ROLES] {
+        let r = s.rules();
         let mut result = [0; ROLES];
         for (_, city) in s.cities().iter() {
             if city.majority_religion() != Some(rel) {

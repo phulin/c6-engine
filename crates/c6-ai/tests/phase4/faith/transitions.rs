@@ -30,7 +30,6 @@ fn register(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> Relig
 #[test]
 fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
     let (sim, rome, ostia, _) = start();
-    let r = stock_rules();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -84,7 +83,7 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
         // Choral Music matches the Temple's intrinsic Faith. Both are
         // subject to Ostia's local amenity penalty.
         let output =
-            economy::building_output(r, sim.state(), ostia, c6_core::BuildingKind::Temple).unwrap();
+            economy::building_output(sim.state(), ostia, c6_core::BuildingKind::Temple).unwrap();
         assert!(output.faith > 0);
         assert_eq!(output.culture, output.faith);
         for (kind, x) in [(UnitKind::Missionary, 497), (UnitKind::Apostle, 498)] {
@@ -93,7 +92,7 @@ fn recovered_rome_precedes_ostia_for_prophet_founding_and_temple_purchases() {
             assert_eq!((unit.plot, unit.religion), (PlotId::new(x), Some(faith)));
         }
         assert!(
-            economy::faith_purchase_cost_hundredths(r, sim.state(), ostia, UnitKind::Missionary)
+            economy::faith_purchase_cost_hundredths(sim.state(), ostia, UnitKind::Missionary)
                 .is_err()
         );
     }
@@ -147,7 +146,6 @@ fn combat_loss_reports_the_victor_only_if_removal_changed_the_vote() {
 
 #[test]
 fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() {
-    let r = stock_rules();
     let d = PlayerId::new(3);
     scenario(
         &[
@@ -187,7 +185,7 @@ fn religious_unity_precedes_quest_and_changes_pressure_during_a_single_source() 
                 objective: Quest::ConvertCapital(faith),
             });
             assert_eq!(
-                religion::city_pressure_q8(r, w.state(), relay, last),
+                religion::city_pressure_q8(w.state(), relay, last),
                 Some((faith, 512))
             );
             religion::settle_pressure(w, A);

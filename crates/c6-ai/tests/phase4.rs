@@ -75,15 +75,24 @@ fn scenario_at_speed<T>(
     speed: c6_rules::GameSpeed,
     setup: impl FnOnce(&mut WorldMut<'_>) -> T,
 ) -> (Simulator, T) {
-    let rules = stock_rules();
+    scenario_with_content(players, speed, c6_rules::Content::INSTALLED, setup)
+}
+
+fn scenario_with_content<T>(
+    players: &[PlayerKind],
+    speed: c6_rules::GameSpeed,
+    content: c6_rules::Content,
+    setup: impl FnOnce(&mut WorldMut<'_>) -> T,
+) -> (Simulator, T) {
     let mut state = GameState::new_at_speed(
         1,
         1,
         200,
         Board::new(24, 8, false, Terrain::Grassland),
-        rules.content,
+        content,
         speed,
     );
+    let rules = state.rules();
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
     for &kind in players {
@@ -284,7 +293,7 @@ fn loyalty_thresholds_scale_non_food_and_surplus_separately() {
         found(w, B, 14);
         found(w, A, 2)
     });
-    let base = economy::city_yields(sim.rules(), sim.state(), city);
+    let base = economy::city_yields(sim.state(), city);
     assert_eq!(base.food, 400);
     for (level, pct, growth) in [
         (100, 0, 200),
@@ -306,7 +315,7 @@ fn loyalty_thresholds_scale_non_food_and_surplus_separately() {
         // At 75% that leaves 249 ticks, displayed as 0.97 culture.
         let culture_ticks = 332 * (100 + pct) / 100;
         expected.culture = culture_ticks * 100 / 256;
-        assert_eq!(economy::city_yields(sim.rules(), w.state(), city), expected);
+        assert_eq!(economy::city_yields(w.state(), city), expected);
         economy::settle_city_activation(&mut w, city);
         assert_eq!(w.state().cities().get(city).unwrap().food_stored, growth);
     }
@@ -483,7 +492,6 @@ fn sparse_fog_reads_legacy_dense_json_and_rejects_bad_indices() {
 fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
     use c6_sim::combat::evaluate_unit_strength;
     use c6_sim::state::ProductionItem::District;
-    let rules = stock_rules();
     for (plant, fuel) in [
         (BuildingKind::CoalPowerPlant, ResourceKind::Coal),
         (BuildingKind::OilPowerPlant, ResourceKind::Oil),
@@ -525,7 +533,7 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
             )
         };
         let base = strength(w.state());
-        let unpowered = economy::city_yields(rules, w.state(), home);
+        let unpowered = economy::city_yields(w.state(), home);
         economy::power::settle(&mut w, A);
         assert_eq!(strength(w.state()), base);
         assert_eq!(
@@ -533,14 +541,14 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
             0
         );
         assert_eq!(
-            economy::city_yields(rules, w.state(), home).production,
+            economy::city_yields(w.state(), home).production,
             unpowered.production + 300
         );
         assert_eq!(w.state().cities().get(near).unwrap().power_supplied, 2);
         assert_eq!(w.state().cities().get(far).unwrap().power_supplied, 0);
         economy::power::settle(&mut w, A);
         assert_eq!(strength(w.state()), base - 20);
-        assert_eq!(economy::city_yields(rules, w.state(), home), unpowered);
+        assert_eq!(economy::city_yields(w.state(), home), unpowered);
     }
 }
 
@@ -692,7 +700,7 @@ fn production_candidates_match_validation_including_unlocked_uniques() {
         assert_eq!(candidates.contains(&Unit(unique)), unlocked);
         for def in &r.units {
             let item = Unit(def.kind);
-            let legal = economy::can_produce(r, sim.state(), city, item).is_ok();
+            let legal = economy::can_produce(sim.state(), city, item).is_ok();
             assert_eq!(
                 candidates.iter().filter(|&&i| i == item).count(),
                 usize::from(legal),
@@ -977,7 +985,7 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let c = sim.state().cities().get(city).unwrap();
         let valid = |item: &c6_sim::state::ProductionItem| {
-            economy::can_produce(rules, sim.state(), city, *item).is_ok()
+            economy::can_produce(sim.state(), city, *item).is_ok()
         };
         let mut expected = Vec::new();
         for d in &rules.districts {
@@ -989,7 +997,7 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
             );
         }
         assert_eq!(
-            economy::district_sites(rules, sim.state(), c, v.player()).collect::<Vec<_>>(),
+            economy::district_sites(sim.state(), c, v.player()).collect::<Vec<_>>(),
             expected
         );
         assert!(
@@ -1008,21 +1016,13 @@ fn production_enumeration_matches_exhaustive_district_territory_and_wonder_ring_
             assert!(
                 v.own_city(city)
                     .into_iter()
-                    .flat_map(|c| c6_sim::economy::wonder_plots(
-                        sim.rules(),
-                        sim.state(),
-                        c,
-                        v.player(),
-                        kind
-                    ))
+                    .flat_map(|c| c6_sim::economy::wonder_plots(sim.state(), c, v.player(), kind))
                     .eq(legal)
             );
             expected.extend(
                 v.own_city(city)
                     .into_iter()
-                    .flat_map(|c| {
-                        c6_sim::economy::wonder_plots(sim.rules(), sim.state(), c, v.player(), kind)
-                    })
+                    .flat_map(|c| c6_sim::economy::wonder_plots(sim.state(), c, v.player(), kind))
                     .next()
                     .map(|plot| Wonder { kind, plot }),
             );

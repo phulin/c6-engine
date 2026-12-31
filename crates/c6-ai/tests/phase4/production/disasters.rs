@@ -73,7 +73,6 @@ fn first_time_and_temperature_weights_round_in_stock_order() {
 
 #[test]
 fn named_river_rolls_before_fertility_and_before_the_no_event_interval() {
-    let r = stock_rules();
     let (mut sim, _) = prepared(|w, _| {
         floodplain(w, 3);
         w.set_improvement(plot(3), ImprovementKind::Farm);
@@ -98,7 +97,7 @@ fn named_river_rolls_before_fertility_and_before_the_no_event_interval() {
     assert_eq!(d.fertility_added, 1);
     assert!(sim.state().board().is_improvement_pillaged(plot(3)));
     assert_eq!(
-        economy::plot_yields(r, sim.state(), plot(3), Some(A)).food,
+        economy::plot_yields(sim.state(), plot(3), Some(A)).food,
         300
     );
     assert_eq!(
@@ -145,7 +144,7 @@ fn great_bath_tracks_flood_history_and_protects_at_half_fertility() {
         Yields::ZERO
     );
     assert_eq!(
-        economy::plot_yields(r, sim.state(), plot(3), Some(A)).faith,
+        economy::plot_yields(sim.state(), plot(3), Some(A)).faith,
         100
     );
 }

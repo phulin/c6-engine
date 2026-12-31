@@ -231,7 +231,7 @@ fn mandatory_aerodrome_is_checked_again_at_completion_and_only_intact_buildings_
     let mut w = s.world_mut(&mut context);
     w.set_fallout(site, 2);
     assert_eq!(
-        combat::air::production_base(r, w.state(), city),
+        combat::air::production_base(w.state(), city),
         Some((
             Base::Center(city),
             w.state().cities().get(city).unwrap().plot
@@ -322,7 +322,6 @@ fn contaminated_camp_still_passes_the_purchase_slot_check_but_not_the_spawn_chec
 
 #[test]
 fn friendly_support_can_share_a_camp_but_two_enemy_garrisons_block_training() {
-    let r = stock_rules();
     let (mut s, city, center, site, _) = stage(DistrictKind::Encampment);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -336,10 +335,10 @@ fn friendly_support_can_share_a_camp_but_two_enemy_garrisons_block_training() {
     assert_eq!(w.state().units().get(guard).unwrap().plot, site);
     w.set_war(ROME, CHINA, true);
     w.transfer_unit(guard, CHINA);
-    economy::can_produce(r, w.state(), city, Unit(UnitKind::Slinger)).unwrap();
+    economy::can_produce(w.state(), city, Unit(UnitKind::Slinger)).unwrap();
     spawn_unit(&mut w, CHINA, UnitKind::Warrior, center, None);
     assert_eq!(
-        economy::can_produce(r, w.state(), city, Unit(UnitKind::Slinger)),
+        economy::can_produce(w.state(), city, Unit(UnitKind::Slinger)),
         Err("training district unavailable")
     );
 }
@@ -366,7 +365,7 @@ fn scythia_trains_two_light_cavalry_for_one_payment() {
             UnitKind::Archer,
             UnitKind::Galley,
         ]
-        .map(|k| economy::trained_copies(r, s, city, k))
+        .map(|k| economy::trained_copies(s, city, k))
     };
     assert_eq!(copies(&s), [1; 5]);
     let mut context = crate::SimRuntime::setup();
@@ -432,7 +431,6 @@ fn arsenal_records_both_copies_and_reevaluates_the_coastal_center() {
 
 #[test]
 fn prince_training_tracks_each_experience_adjustment_and_waits_for_activation() {
-    let r = stock_rules();
     let (mut s, city, _, _, _) = stage(DistrictKind::Encampment);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -451,7 +449,7 @@ fn prince_training_tracks_each_experience_adjustment_and_waits_for_activation() 
     let sim = checkpoint(s);
     let u = sim.state().units().get(id).unwrap();
     assert_eq!(
-        crate::progression::experience::multiplier_q8(r, sim.state(), u, false),
+        crate::progression::experience::multiplier_q8(sim.state(), u, false),
         256 + 2 + 25 + 51 + 64
     );
     assert!(!u.eligible_to_heal);
@@ -478,7 +476,7 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     w.grant_tech(ROME, airport.prereq_tech.unwrap());
     w.set_gold(ROME, 2_000_000);
     w.set_strategic_stock(ROME, ResourceKind::Aluminum, 12);
-    let capacity = |s: &GameState| combat::air::aerodrome_capacity(r, s, city).unwrap();
+    let capacity = |s: &GameState| combat::air::aerodrome_capacity(s, city).unwrap();
     let mut sim = checkpoint(s);
     for used in 0..2 {
         assert_eq!(capacity(sim.state()), (used, 2));
@@ -610,7 +608,7 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
             .building_plot(hangar.kind),
         Some(site)
     );
-    let slots = |s: &GameState| combat::air::aerodrome_capacity(r, s, city).unwrap();
+    let slots = |s: &GameState| combat::air::aerodrome_capacity(s, city).unwrap();
     for slots_before in 3..=5 {
         let mut state = sim.snapshot();
         state

@@ -31,7 +31,7 @@ fn finish(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
     economy::complete_item(w, city, item);
 }
 fn plot_output(w: &WorldMut<'_>, x: u32) -> Yields {
-    economy::plot_yields(stock_rules(), w.state(), plot(x), Some(A))
+    economy::plot_yields(w.state(), plot(x), Some(A))
 }
 
 #[test]
@@ -52,7 +52,7 @@ fn preserve_is_a_specialty_district_at_game_progress_price_and_bombs_vacant_land
         let other = found(w, B, 9);
         w.claim_plot_for_city(city, plot(5));
         w.claim_plot_for_city(other, plot(6));
-        let can = |w: &WorldMut<'_>, item| economy::can_produce(r, w.state(), city, item).is_ok();
+        let can = |w: &WorldMut<'_>, item| economy::can_produce(w.state(), city, item).is_ok();
         assert!(!can(w, at(5)));
         w.grant_civic(A, CivicKind::Mysticism);
         w.grant_tech(A, c6_core::TechKind::Writing);
@@ -82,24 +82,23 @@ fn preserve_is_a_specialty_district_at_game_progress_price_and_bombs_vacant_land
         assert!(!can(w, at(1)));
         city
     });
-    let choices = economy::citizens::managed_plots(r, sim.state(), A, city).unwrap();
+    let choices = economy::citizens::managed_plots(sim.state(), A, city).unwrap();
     assert!(!choices.iter().any(|p| p.plot == plot(5)));
     assert_eq!(
-        economy::district_adjacency_yields(r, sim.state(), d.kind, plot(5)),
+        economy::district_adjacency_yields(sim.state(), d.kind, plot(5)),
         Yields::ZERO
     );
 }
 
 #[test]
 fn appeal_housing_uses_each_district_table_and_excludes_pillaged_sites() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let other = found(w, A, 10);
         found(w, B, 20);
         w.claim_plot_for_city(home, plot(5));
         w.claim_plot_for_city(other, plot(12));
-        let housing = |s: &GameState| [home, other].map(|id| economy::city_housing(r, s, id));
+        let housing = |s: &GameState| [home, other].map(|id| economy::city_housing(s, id));
         let base = housing(w.state());
         finish(w, home, at(5));
         finish(
@@ -133,7 +132,7 @@ fn appeal_housing_uses_each_district_table_and_excludes_pillaged_sites() {
             w.set_district_pillaged(id, true);
         }
         assert_eq!(housing(w.state()), base);
-        assert_eq!(parks::appeal(r, w.state(), plot(5)), 3);
+        assert_eq!(parks::appeal(w.state(), plot(5)), 3);
     });
 }
 
@@ -154,9 +153,8 @@ fn grove_and_sanctuary_stack_across_friendly_cities_without_improvements_or_spec
         w.claim_plot_for_city(city, plot(5));
         w.claim_plot_for_city(other, plot(7));
         w.grant_civic(A, CivicKind::Mysticism);
-        let can = |w: &WorldMut<'_>, kind| {
-            economy::can_produce(r, w.state(), city, Building(kind)).is_ok()
-        };
+        let can =
+            |w: &WorldMut<'_>, kind| economy::can_produce(w.state(), city, Building(kind)).is_ok();
         assert!(!can(w, grove));
         finish(w, city, at(5));
         assert!(can(w, grove));
@@ -168,7 +166,7 @@ fn grove_and_sanctuary_stack_across_friendly_cities_without_improvements_or_spec
         let base = Terrain::Grassland.base_yields();
         assert_eq!(plot_output(w, 6), base);
         finish(w, other, at(7));
-        assert_eq!(parks::appeal(r, w.state(), plot(6)), 2);
+        assert_eq!(parks::appeal(w.state(), plot(6)), 2);
         assert_eq!(plot_output(w, 6), base + Yields::whole(1, 0, 1, 1, 0, 1));
         finish(w, other, Building(grove));
         assert_eq!(plot_output(w, 6), base + Yields::whole(2, 0, 1, 1, 0, 2));
@@ -193,7 +191,7 @@ fn grove_and_sanctuary_stack_across_friendly_cities_without_improvements_or_spec
                 .worked_plots
                 .contains(&plot(6))
         );
-        let jobs = economy::citizens::managed_plots(r, w.state(), A, city).unwrap();
+        let jobs = economy::citizens::managed_plots(w.state(), A, city).unwrap();
         assert_eq!(
             jobs.iter().find(|j| j.plot == plot(6)).unwrap().yields,
             high
@@ -206,8 +204,8 @@ fn grove_and_sanctuary_stack_across_friendly_cities_without_improvements_or_spec
     let saved = bincode::serialize(sim.state()).unwrap();
     let state: GameState = bincode::deserialize(&saved).unwrap();
     assert_eq!(
-        economy::city_yields(r, &state, city),
-        economy::city_yields(r, sim.state(), city)
+        economy::city_yields(&state, city),
+        economy::city_yields(sim.state(), city)
     );
 }
 
@@ -229,11 +227,11 @@ fn conservation_old_growth_and_reyna_affect_adjacent_park_tourism() {
             city,
             plots: park,
         });
-        let tourism = |s: &GameState| culture::player_tourism_per_turn(r, s, A);
+        let tourism = |s: &GameState| culture::player_tourism_per_turn(s, A);
         let base = tourism(w.state());
-        let before = parks::appeal(r, w.state(), p);
+        let before = parks::appeal(w.state(), p);
         w.grant_civic(A, r.building(building("sanctuary")).prereq_civic.unwrap());
-        assert_eq!(parks::appeal(r, w.state(), p), before + 1);
+        assert_eq!(parks::appeal(w.state(), p), before + 1);
         assert_eq!(tourism(w.state()), base + 1);
         let governor = GovernorKind::Reyna;
         w.set_governor_assignment(A, governor, city);
@@ -243,9 +241,9 @@ fn conservation_old_growth_and_reyna_affect_adjacent_park_tourism() {
         assert_eq!(tourism(w.state()), base + 3);
         let neighbor = plot(4);
         w.set_feature(neighbor, Feature::Woods);
-        let bonus = parks::appeal(r, w.state(), p);
+        let bonus = parks::appeal(w.state(), p);
         w.set_improvement(neighbor, ImprovementKind::LumberMill);
-        assert_eq!(parks::appeal(r, w.state(), p), bonus - 1);
+        assert_eq!(parks::appeal(w.state(), p), bonus - 1);
         assert_eq!(plot_output(w, 4).gold, 0);
     });
 }

@@ -42,7 +42,6 @@ pub(super) fn compare(sim: &Simulator, id: UnitId) {
 
 #[test]
 fn indexed_stops_and_bounds_cover_remembered_routes_embark_and_landings() {
-    let r = stock_rules();
     for tier in [
         RouteTier::None,
         RouteTier::Industrial,
@@ -57,8 +56,7 @@ fn indexed_stops_and_bounds_cover_remembered_routes_embark_and_landings() {
                 w.set_unit_has_moved(id, mp != 512);
                 for x in 1..=20 {
                     w.set_route(plot(x), tier);
-                    let seen =
-                        c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, plot(x));
+                    let seen = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, plot(x));
                     w.remember_plot(A, plot(x), seen);
                     if x > 4 {
                         w.set_route(plot(x), RouteTier::None);
@@ -83,7 +81,7 @@ fn indexed_stops_and_bounds_cover_remembered_routes_embark_and_landings() {
                 w.link_escort(ship, id);
             }
             for x in 1..=10 {
-                let seen = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, plot(x));
+                let seen = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, plot(x));
                 w.remember_plot(A, plot(x), seen);
             }
             id

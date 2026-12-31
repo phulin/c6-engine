@@ -90,7 +90,7 @@ fn source(
             if !def.flags.wmd_capable || !def.is_combat() {
                 return Err("incompatible launcher");
             }
-            if i32::from(unit.hp) < required_hp(rules, state, unit) {
+            if i32::from(unit.hp) < required_hp(state, unit) {
                 return Err("launcher too damaged");
             }
             if def.domain == Domain::Air {
@@ -176,7 +176,6 @@ fn permitted(
         owner == actor
             || state.is_at_war(actor, owner)
             || diplomacy::can_declare_war_with_cause(
-                rules,
                 state,
                 actor,
                 owner,
@@ -205,7 +204,7 @@ fn permitted(
             .filter(|u| rules.unit(u.kind).on_primary_layer());
         if owner.is_some_and(|owner| !can_hit(owner))
             || occupants.any(|u| {
-                (!observed || crate::visibility::sees_unit(rules, state, p, u)) && !can_hit(u.owner)
+                (!observed || crate::visibility::sees_unit(state, p, u)) && !can_hit(u.owner)
             })
         {
             return Err("strike would violate diplomatic restrictions");

@@ -33,7 +33,6 @@ fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
 
 #[test]
 fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_entertainment() {
-    let r = stock_rules();
     for (kind, y) in [
         (DistrictKind::Campus, Yields::whole(0, 0, 0, 1, 0, 0)),
         (DistrictKind::HolySite, Yields::whole(0, 0, 0, 0, 0, 1)),
@@ -62,21 +61,17 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
         let mut ctx = Evaluation::for_city(sim.state(), A, city);
         let center = sim.state().board().district(plot(3)).unwrap();
         assert_eq!(
-            economy::district_output(r, sim.state(), center)
-                .unwrap()
-                .faith,
+            economy::district_output(sim.state(), center).unwrap().faith,
             200
         );
         assert_eq!(
-            economy::district_adjacency_yields(r, sim.state(), DistrictKind::CityCenter, plot(3))
+            economy::district_adjacency_yields(sim.state(), DistrictKind::CityCenter, plot(3))
                 .faith,
             0
         );
         let other = sim.state().board().district(plot(4)).unwrap();
         assert_eq!(
-            economy::district_output(r, sim.state(), other)
-                .unwrap()
-                .faith,
+            economy::district_output(sim.state(), other).unwrap().faith,
             y.faith
         );
         ctx.plot = Some(plot(4));
@@ -89,8 +84,8 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .set_leader(A, None);
         assert_eq!(
-            economy::city_net_amenities(r, sim.state(), city)
-                - economy::city_net_amenities(r, &state, city),
+            economy::city_net_amenities(sim.state(), city)
+                - economy::city_net_amenities(&state, city),
             i32::from(kind == DistrictKind::EntertainmentComplex)
         );
     }
@@ -98,7 +93,6 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
 
 #[test]
 fn exalted_goddess_counts_each_coastal_center_once_and_excludes_deep_water() {
-    let r = stock_rules();
     let (sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
         indonesia(w);
         found(w, B, 18);
@@ -110,8 +104,8 @@ fn exalted_goddess_counts_each_coastal_center_once_and_excludes_deep_water() {
     let faith = |s: &GameState| {
         let center = s.board().district(plot(3)).unwrap();
         (
-            economy::district_output(r, s, center).unwrap().faith,
-            economy::city_yields(r, s, home).faith,
+            economy::district_output(s, center).unwrap().faith,
+            economy::city_yields(s, home).faith,
         )
     };
     let (_, base) = faith(w.state());
@@ -138,8 +132,7 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
         let builder = spawn(w, A, UnitKind::Builder, 4);
         w.set_unit_embarked(builder, true);
         let legal = |w: &WorldMut<'_>| {
-            economy::can_build_improvement(r, w.state(), A, builder, ImprovementKind::Kampung)
-                .is_ok()
+            economy::can_build_improvement(w.state(), A, builder, ImprovementKind::Kampung).is_ok()
         };
         w.set_resource(plot(5), ResourceKind::Fish);
         c6_sim::visibility::refresh_all(w);
@@ -162,10 +155,10 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
         w.set_improvement(plot(5), ImprovementKind::FishingBoats);
         (home, builder)
     });
-    let tile = |s: &GameState| economy::plot_yields(r, s, plot(4), Some(A));
-    let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(r, s, A);
+    let tile = |s: &GameState| economy::plot_yields(s, plot(4), Some(A));
+    let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(s, A);
     let base = tile(sim.state());
-    let housing = economy::city_housing(r, sim.state(), city);
+    let housing = economy::city_housing(sim.state(), city);
     let original = tourism(sim.state());
     sim.execute(
         A,
@@ -177,7 +170,7 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
     .unwrap();
     assert_eq!(tile(sim.state()) - base, Yields::whole(1, 1, 0, 0, 0, 0));
     assert_eq!(tourism(sim.state()), original);
-    assert_eq!(economy::city_housing(r, sim.state(), city), housing + 1);
+    assert_eq!(economy::city_housing(sim.state(), city), housing + 1);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -199,13 +192,13 @@ fn kampung_checks_revealed_adjacent_resource_and_converts_only_boat_food_to_tour
             .kind,
     );
     assert_eq!(tile(w.state()) - base, Yields::whole(1, 2, 0, 0, 0, 0));
-    assert_eq!(economy::city_housing(r, w.state(), city), housing + 2);
+    assert_eq!(economy::city_housing(w.state(), city), housing + 2);
     assert_eq!(tourism(w.state()), original + 1);
     w.set_improvement_pillaged(plot(5), true);
     assert_eq!(tourism(w.state()), original);
     w.set_improvement_pillaged(plot(4), true);
     assert_eq!(tile(w.state()), base);
-    assert_eq!(economy::city_housing(r, w.state(), city), housing);
+    assert_eq!(economy::city_housing(w.state(), city), housing);
 }
 
 #[test]
@@ -223,7 +216,7 @@ fn faith_buys_jong_at_inland_harbor_without_niter_but_cannot_buy_the_replaced_fr
         w.grant_civic(A, r.unit(jong).prereq_civic.unwrap());
         w.grant_tech(A, TechKind::Sailing);
         w.grant_tech(B, TechKind::Sailing);
-        assert!(economy::faith_purchase_cost_hundredths(r, w.state(), home, jong).is_err());
+        assert!(economy::faith_purchase_cost_hundredths(w.state(), home, jong).is_err());
         district(w, home, DistrictKind::Harbor, 5);
         (home, foreign)
     });
@@ -338,7 +331,6 @@ fn ignore_shores_uses_the_religious_layer_only_and_works_in_observed_routes() {
 
 #[test]
 fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_domains() {
-    let r = stock_rules();
     let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
         indonesia(w);
         found(w, A, 3);
@@ -378,10 +370,10 @@ fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_dom
     let mut rt = SimRuntime::rebuild(sim.state());
     for id in [guard, charge] {
         assert_eq!(
-            c6_sim::movement::max_movement(r, sim.state(), id),
+            c6_sim::movement::max_movement(sim.state(), id),
             MovementPoints::from_whole(5)
         );
-        let path = route(r, sim.state(), &mut rt, id, plot(9), NavView::Actual, 1000).unwrap();
+        let path = route(sim.state(), &mut rt, id, plot(9), NavView::Actual, 1000).unwrap();
         assert_eq!(path.len(), 6);
         // The Jong lends five moves, but the builder's base embarked
         // allowance is two. The next path node pays that difference.
@@ -446,7 +438,6 @@ fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_dom
 
 #[test]
 fn ordinary_naval_guard_waits_for_embarked_combat_charge_then_keeps_its_own_balance() {
-    let r = stock_rules();
     let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
         found(w, B, 19);
@@ -466,7 +457,7 @@ fn ordinary_naval_guard_waits_for_embarked_combat_charge_then_keeps_its_own_bala
     .unwrap();
     let mut rt = SimRuntime::rebuild(sim.state());
     for id in [guard, charge] {
-        let path = route(r, sim.state(), &mut rt, id, plot(7), NavView::Actual, 1000).unwrap();
+        let path = route(sim.state(), &mut rt, id, plot(7), NavView::Actual, 1000).unwrap();
         assert_eq!(path[0].remaining, MovementPoints::ONE);
         assert_eq!(path[1].remaining, MovementPoints::ZERO);
         assert_eq!(path[2].remaining, MovementPoints::ONE);
@@ -626,7 +617,7 @@ fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let plan = economy::actions::prepare_upgrade(r, w.state(), A, old).unwrap();
+    let plan = economy::actions::prepare_upgrade(w.state(), A, old).unwrap();
     assert_eq!(plan.next_kind, jong);
     let new = economy::actions::apply_upgrade(&mut w, A, plan);
     w.set_unit_movement(new, MovementPoints::ONE);

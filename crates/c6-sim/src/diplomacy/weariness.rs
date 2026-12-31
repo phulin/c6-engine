@@ -80,7 +80,6 @@ impl Battle {
         )
     }
     pub(crate) fn apply(self, w: &mut WorldMut<'_>, attacker_dead: bool, defender_dead: bool) {
-        let r = w.rules();
         let (a, d) = (self.attacker, self.defender);
         let home = |id| {
             w.state()
@@ -91,7 +90,7 @@ impl Battle {
         // The defender subtracts the raw percentage without era scaling.
         let war = |actor| {
             w.state().diplomacy().war_cause(a, d).map_or(0, |cause| {
-                super::war::warmonger_percent(r, w.state(), actor, cause)
+                super::war::warmonger_percent(w.state(), actor, cause)
             })
         };
         let era = (w.state().world_era() as i32).min(4) * 6;

@@ -181,8 +181,7 @@ fn direct(
     }
     if rome
         && let Some((prophet, _)) = v.owned_units().find(|(id, _)| {
-            c6_sim::progression::religion::founding_site(sim.rules(), sim.state(), v.actor(), *id)
-                .is_ok()
+            c6_sim::progression::religion::founding_site(sim.state(), v.actor(), *id).is_ok()
                 && !c6_sim::progression::religion::belief_claimed(sim.state(), BeliefId::Tithe)
         })
     {

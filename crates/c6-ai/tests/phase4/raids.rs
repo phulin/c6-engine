@@ -111,8 +111,7 @@ fn sight_needs_a_visibility_transition_and_an_owned_site() {
                 spawn(w, C, UnitKind::Warrior, 5);
             }
             let (_, u) = camp(w, 11, 7);
-            let m =
-                c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, plot(4));
+            let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, plot(4));
             w.remember_plot(C, plot(4), m);
             u
         });
@@ -612,14 +611,13 @@ fn city_assault_must_assemble_before_target_arrival_and_never_counts_as_a_return
 
 #[test]
 fn scouting_route_survives_a_checkpoint_and_new_activation() {
-    let r = stock_rules();
     let (sim, scout) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let (_, scout) = camp(w, 2, 4);
         for y in 0..8 {
             for x in 0..=17 {
                 let p = PlotId::new(y * 24 + x);
-                let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), C, p);
+                let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, p);
                 w.remember_plot(C, p, m);
             }
         }

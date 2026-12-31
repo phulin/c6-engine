@@ -66,7 +66,6 @@ fn refresh(w: &mut WorldMut<'_>) -> SimRuntime {
 
 #[test]
 fn founder_is_consumed_after_city_creation_and_delete_still_eliminates() {
-    let r = stock_rules();
     let mut s = Simulator::new_stock_with_setup(
         Default::default(),
         crate::StockSetup {
@@ -86,7 +85,7 @@ fn founder_is_consumed_after_city_creation_and_delete_still_eliminates() {
     let (a, b) = (founder(&s, ROME), founder(&s, QIN));
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let site = lifecycle::can_found_city(r, w.state(), ROME, a).unwrap();
+    let site = lifecycle::can_found_city(w.state(), ROME, a).unwrap();
     lifecycle::apply_found_city(&mut w, ROME, a, site, String::new());
     w.set_active_player(QIN);
     refresh(&mut w);
@@ -324,7 +323,6 @@ fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle()
 #[test]
 fn handover_refreshes_the_remaining_escort_and_finishes_the_replacement() {
     use movement::ownership::{self, Source};
-    let r = stock_rules();
     for capture in [false, true] {
         let mut s = field();
         let mut context = crate::SimRuntime::setup();
@@ -353,6 +351,6 @@ fn handover_refreshes_the_remaining_escort_and_finishes_the_replacement() {
             s.captured_from(new),
             Some(if capture { QIN } else { MINOR })
         );
-        assert_eq!(movement::can_embark(r, s, new), !capture);
+        assert_eq!(movement::can_embark(s, new), !capture);
     }
 }

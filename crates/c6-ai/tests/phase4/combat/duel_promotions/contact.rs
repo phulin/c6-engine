@@ -278,16 +278,7 @@ fn a_hidden_escort_cannot_supply_an_observed_blocker_attack_or_speed_limit() {
         );
         assert!(v.iter_visible_foreign_units().all(|u| Some(u.id) != hidden));
         let mut rt = SimRuntime::rebuild(sim.state());
-        let plan = route(
-            sim.rules(),
-            sim.state(),
-            &mut rt,
-            ship,
-            mid,
-            NavView::Actual,
-            32,
-        )
-        .unwrap()[0];
+        let plan = route(sim.state(), &mut rt, ship, mid, NavView::Actual, 32).unwrap()[0];
         assert!(plan.remaining.is_zero());
         assert!(
             evaluate_step(sim.world(), ship, from, mid, false, false)
@@ -326,16 +317,7 @@ fn a_visible_passenger_does_not_reveal_a_stronger_raider_until_contact() {
     let mut q = v.spatial_queries(Default::default());
     assert!(!q.route(ship, mid).unwrap()[0].remaining.is_zero());
     let mut rt = SimRuntime::rebuild(sim.state());
-    let plan = route(
-        sim.rules(),
-        sim.state(),
-        &mut rt,
-        ship,
-        mid,
-        NavView::Actual,
-        32,
-    )
-    .unwrap()[0];
+    let plan = route(sim.state(), &mut rt, ship, mid, NavView::Actual, 32).unwrap()[0];
     assert!(plan.remaining.is_zero());
     assert!(
         evaluate_step(sim.world(), ship, from, mid, false, false)

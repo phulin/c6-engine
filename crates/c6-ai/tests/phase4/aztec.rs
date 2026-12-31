@@ -138,7 +138,7 @@ fn district_charges_use_locked_cost_q8_and_never_generate_overflow() {
         .unwrap()
         .cost;
     let d = sim.state().board().district(plot(4)).unwrap();
-    assert!(c6_sim::economy::district_charge::prepare(sim.rules(), sim.state(), A, unit).is_some());
+    assert!(c6_sim::economy::district_charge::prepare(sim.state(), A, unit).is_some());
     sim.execute(A, charge(unit)).unwrap();
     let order = sim
         .state()
@@ -191,7 +191,7 @@ fn only_active_sites_allow_production_and_trait_precedes_engineer_restrictions()
     ] {
         let (mut sim, (city, unit)) = district_setup(leader, k);
         assert_eq!(
-            c6_sim::economy::district_charge::prepare(sim.rules(), sim.state(), A, unit).is_some(),
+            c6_sim::economy::district_charge::prepare(sim.state(), A, unit).is_some(),
             allowed
         );
         assert_eq!(sim.validate(A, &charge(unit)).is_ok(), allowed);

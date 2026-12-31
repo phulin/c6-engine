@@ -528,7 +528,6 @@ fn free_city_fifth_activation_recruits_builder_for_pillaged_plot_and_respects_id
 
 #[test]
 fn minor_settler_fallback_replaces_short_moves_and_consumes_one_gameplay_draw() {
-    let r = stock_rules();
     let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 2);
         found(w, B, 20);
@@ -543,7 +542,7 @@ fn minor_settler_fallback_replaces_short_moves_and_consumes_one_gameplay_draw() 
         }
         w.set_terrain(plot(7), Terrain::Mountain, false);
         w.set_terrain(plot(14), Terrain::Mountain, false);
-        let seen = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), C, plot(13));
+        let seen = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, plot(13));
         w.remember_plot(C, plot(13), seen);
         spawn(w, C, UnitKind::Settler, 10)
     });
@@ -599,7 +598,6 @@ fn minor_uses_home_instead_of_founding_another_city() {
 
 #[test]
 fn city_spacing_uses_landmass_and_rehomes_a_center_from_friendly_territory() {
-    let r = stock_rules();
     for island in [false, true] {
         let (sim, unit) = scenario(&[Major, Major], |w| {
             found(w, A, 4);
@@ -620,10 +618,7 @@ fn city_spacing_uses_landmass_and_rehomes_a_center_from_friendly_territory() {
         w.claim_plot_for_city(old, plot(8));
         (old, spawn(w, A, UnitKind::Settler, 8))
     });
-    assert_eq!(
-        lifecycle::can_found_city(r, sim.state(), A, id),
-        Ok(plot(8))
-    );
+    assert_eq!(lifecycle::can_found_city(sim.state(), A, id), Ok(plot(8)));
     sim.execute(
         A,
         Command::Unit(UnitOrder::FoundCity {

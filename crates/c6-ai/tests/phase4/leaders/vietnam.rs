@@ -42,7 +42,6 @@ fn vietnam_requires_vegetation_only_for_land_specialties_and_retains_it_without_
         let site = plot(4);
         let valid = |w: &WorldMut<'_>, kind| {
             economy::valid_district_terrain(
-                r,
                 w.state(),
                 w.state().cities().get(city).unwrap(),
                 w.state().players().get(A).unwrap(),
@@ -74,7 +73,6 @@ fn medieval_faires_enables_planting_and_old_growth_appeal_once() {
         let builder = spawn(w, A, UnitKind::Builder, 4);
         let can = |w: &WorldMut<'_>| {
             economy::actions::prepare_builder_action(
-                r,
                 w.state(),
                 A,
                 builder,
@@ -83,7 +81,7 @@ fn medieval_faires_enables_planting_and_old_growth_appeal_once() {
             .is_ok()
         };
         w.set_feature(plot(2), Feature::Woods);
-        let old = |w: &WorldMut<'_>| appeal(r, w.state(), plot(2));
+        let old = |w: &WorldMut<'_>| appeal(w.state(), plot(2));
         let before = old(w);
         assert!(!can(w));
         w.grant_civic(A, c6_core::CivicKind::MedievalFaires);
@@ -120,17 +118,17 @@ fn thanh_on_open_ground_uses_no_population_slot_and_converts_adjacency_at_flight
             kind,
             plot: plot(5),
         };
-        economy::can_produce(r, w.state(), city, item).unwrap();
+        economy::can_produce(w.state(), city, item).unwrap();
         finish(w, city, item);
         assert_eq!(
-            economy::district_capacity(r, w.state(), w.state().cities().get(city).unwrap()).used,
+            economy::district_capacity(w.state(), w.state().cities().get(city).unwrap()).used,
             1
         );
         assert_eq!(
-            economy::district_adjacency_yields(r, w.state(), kind, plot(5)).culture,
+            economy::district_adjacency_yields(w.state(), kind, plot(5)).culture,
             200
         );
-        let tourism = |w: &WorldMut<'_>| city_tourism_per_turn(r, w.state(), city).unwrap();
+        let tourism = |w: &WorldMut<'_>| city_tourism_per_turn(w.state(), city).unwrap();
         let before = tourism(w);
         w.grant_tech(A, TechKind::Flight);
         assert_eq!(tourism(w), before + 2);
@@ -162,7 +160,7 @@ fn vegetation_checks_exact_ownership_ability_tags_and_refill_sites() {
             w.set_feature(plot(x), feature);
             let u = spawn(w, A, kind, x);
             assert_eq!(
-                max_movement(r, w.state(), u),
+                max_movement(w.state(), u),
                 MovementPoints::from_whole(u32::from(r.unit(kind).base_movement) + extra),
                 "{x}"
             );
@@ -174,7 +172,7 @@ fn vegetation_checks_exact_ownership_ability_tags_and_refill_sites() {
     });
     for view in [NavView::Actual, NavView::Observed(A)] {
         let mut rt = SimRuntime::rebuild(sim.state());
-        let path = route(r, sim.state(), &mut rt, unit, plot(0), view, 192).unwrap();
+        let path = route(sim.state(), &mut rt, unit, plot(0), view, 192).unwrap();
         let step = path.last().unwrap();
         assert_eq!(
             (step.turn, step.remaining),
@@ -210,15 +208,10 @@ fn voi_chien_replaces_crossbow_and_can_move_after_one_shot() {
         found(w, B, 17);
         w.set_war(A, B, true);
         w.grant_tech(A, def.prereq_tech.unwrap());
-        economy::can_produce(r, w.state(), city, ProductionItem::Unit(voi)).unwrap();
+        economy::can_produce(w.state(), city, ProductionItem::Unit(voi)).unwrap();
         assert!(
-            economy::can_produce(
-                r,
-                w.state(),
-                city,
-                ProductionItem::Unit(UnitKind::Crossbowman)
-            )
-            .is_err()
+            economy::can_produce(w.state(), city, ProductionItem::Unit(UnitKind::Crossbowman))
+                .is_err()
         );
         w.set_feature(plot(10), Feature::Rainforest);
         w.set_feature(plot(7), Feature::Marsh);
@@ -259,7 +252,7 @@ fn voi_chien_replaces_crossbow_and_can_move_after_one_shot() {
         MovementPoints::ONE
     );
     assert_eq!(
-        c6_sim::movement::max_movement(r, sim.state(), attacker),
+        c6_sim::movement::max_movement(sim.state(), attacker),
         MovementPoints::from_whole(4)
     );
 }
@@ -296,7 +289,7 @@ fn religious_and_military_proposals_use_the_target_while_movement_uses_the_origi
                 );
                 assert_eq!(rating, base + bonus);
                 assert_eq!(
-                    c6_sim::movement::max_movement(r, state, u),
+                    c6_sim::movement::max_movement(state, u),
                     state.units().get(u).unwrap().movement
                 );
             }

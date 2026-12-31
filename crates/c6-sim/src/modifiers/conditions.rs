@@ -257,11 +257,9 @@ impl Evaluation<'_> {
             HasGarrison => {
                 let c = city?;
                 crate::economy::center_arrival(state, c).is_some()
-                    || crate::economy::garrisons(rules, state, c, None)
-                        .next()
-                        .is_some()
+                    || crate::economy::garrisons(state, c, None).next().is_some()
             }
-            CityPowered => crate::economy::power::fully_powered(rules, state, city?),
+            CityPowered => crate::economy::power::fully_powered(state, city?),
             // City Patron Goddess sets MustBeFunctioning=false on its inverse
             // requirement. Pillaging the first district cannot restore the bonus.
             NoSpecialtyDistrict => {
@@ -289,11 +287,11 @@ impl Evaluation<'_> {
                     .iter()
                     .any(|d| state.wonder_city(d.kind) == Some(id))
             }
-            HasNationalPark => crate::progression::parks::has_tourism(rules, state, city?.id),
+            HasNationalPark => crate::progression::parks::has_tourism(state, city?.id),
             CityTerrainCount(..) | CityCapitalDistance(..) | UnitNearCapital(_) => {
                 plots::location(*self, pred)
             }
-            EcstaticCity => crate::economy::city_net_amenities(rules, state, city?.id) >= 5,
+            EcstaticCity => crate::economy::city_net_amenities(state, city?.id) >= 5,
             FestivalLuxury => {
                 let p = plot?;
                 b.resource(p)
@@ -325,7 +323,7 @@ impl Evaluation<'_> {
                     || tags.matches(c6_rules::AbilityTags::ADMIRAL)
                         && b.terrain(p) == c6_rules::Terrain::Coast
             }
-            HappyCity => crate::economy::city_net_amenities(rules, state, city?.id) >= 3,
+            HappyCity => crate::economy::city_net_amenities(state, city?.id) >= 3,
             EstablishedGovernor(g) => {
                 player?.governor_assignments[*g as usize] == city?.id && player?.is_established(*g)
             }
@@ -396,7 +394,7 @@ impl Evaluation<'_> {
                 .or_else(|| city.map(|c| c.plot))
                 .is_some_and(|p| on_or_adjacent_to_coast(state, p)),
             VisibleResource => {
-                crate::visibility::live_resource_report(rules, state, player?, plot?).is_some()
+                crate::visibility::live_resource_report(state, player?, plot?).is_some()
             }
             NearbyFriendlyUnit(kind) => {
                 let plot = plot?;
@@ -419,7 +417,7 @@ impl Evaluation<'_> {
                 neighbors(plot)
                     .any(|p| b.owner(plot) == b.owner(p) && state.completed_wonder_at(p).is_some())
             }
-            AppealAtLeast(n) => crate::progression::parks::appeal(rules, state, plot?) >= *n,
+            AppealAtLeast(n) => crate::progression::parks::appeal(state, plot?) >= *n,
             AdjacentDistrict(kind) => neighbors(plot?)
                 .filter_map(active_district)
                 .any(|d| d.kind == *kind || rules.district(d.kind).replaces == Some(*kind)),
@@ -534,7 +532,6 @@ impl Evaluation<'_> {
             }
             GuidedReligiousUnit => unit.is_some_and(|u| {
                 crate::progression::religion::guru::guided_in(
-                    rules,
                     state,
                     u,
                     plot.unwrap_or(u.plot),

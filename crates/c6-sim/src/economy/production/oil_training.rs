@@ -46,7 +46,7 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
         let stock = |s: &GameState| s.players().get(owner).unwrap().strategic_amount(oil);
         assert_eq!(stock(w.state()), 3);
         let item = ProductionItem::Unit(def.kind);
-        economy::can_produce(r, w.state(), city, item).unwrap();
+        economy::can_produce(w.state(), city, item).unwrap();
         economy::queue::place_request(
             &mut w,
             city,
@@ -155,9 +155,8 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
             rank,
         };
         let queue = |w: &mut crate::WorldMut<'_>, item, append| {
-            economy::can_produce(r, w.state(), city, item).unwrap();
+            economy::can_produce(w.state(), city, item).unwrap();
             let cost = economy::city_production_cost_hundredths(
-                r,
                 w.state(),
                 w.state().cities().get(city).unwrap(),
                 item,

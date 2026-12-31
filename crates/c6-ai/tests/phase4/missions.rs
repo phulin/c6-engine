@@ -71,9 +71,7 @@ fn proposals_are_directional_and_transfer_only_on_funded_acceptance() {
     assert_eq!(
         view(&sim, A)
             .has_met(B)
-            .then(
-                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B).level()
-            ),
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), A, B).level()),
         Some(0)
     );
     assert_eq!(gold(&sim, A), 10000);
@@ -110,19 +108,13 @@ fn proposals_are_directional_and_transfer_only_on_funded_acceptance() {
     assert_eq!(
         view(&host, A)
             .has_met(B)
-            .then(
-                || c6_sim::diplomacy::intelligence::sources(host.rules(), host.state(), A, B)
-                    .level()
-            ),
+            .then(|| c6_sim::diplomacy::intelligence::sources(host.state(), A, B).level()),
         Some(1)
     );
     assert_eq!(
         view(&host, B)
             .has_met(A)
-            .then(
-                || c6_sim::diplomacy::intelligence::sources(host.rules(), host.state(), B, A)
-                    .level()
-            ),
+            .then(|| c6_sim::diplomacy::intelligence::sources(host.state(), B, A).level()),
         Some(0)
     );
     assert!(!view(&host, A).is_discovered(plot(12)));
@@ -147,10 +139,7 @@ fn embassy_surveys_only_the_capital_ring_and_war_closes_both_missions() {
     assert_eq!(
         view(&host, A)
             .has_met(B)
-            .then(
-                || c6_sim::diplomacy::intelligence::sources(host.rules(), host.state(), A, B)
-                    .level()
-            ),
+            .then(|| c6_sim::diplomacy::intelligence::sources(host.state(), A, B).level()),
         Some(1)
     );
     for p in host.state().board().geometry().neighborhood(plot(12), 1) {
@@ -175,13 +164,9 @@ fn embassy_surveys_only_the_capital_ring_and_war_closes_both_missions() {
         assert_eq!(
             view(&sim, actor)
                 .has_met(target)
-                .then(|| c6_sim::diplomacy::intelligence::sources(
-                    sim.rules(),
-                    sim.state(),
-                    actor,
-                    target
-                )
-                .level()),
+                .then(
+                    || c6_sim::diplomacy::intelligence::sources(sim.state(), actor, target).level()
+                ),
             Some(0)
         );
         assert_eq!(
@@ -227,25 +212,13 @@ fn diplomatic_service_clears_only_the_senders_delegations_on_either_completion_p
         assert_eq!(
             view(&after, A)
                 .has_met(B)
-                .then(|| c6_sim::diplomacy::intelligence::sources(
-                    after.rules(),
-                    after.state(),
-                    A,
-                    B
-                )
-                .level()),
+                .then(|| c6_sim::diplomacy::intelligence::sources(after.state(), A, B).level()),
             Some(0)
         );
         assert_eq!(
             view(&after, B)
                 .has_met(A)
-                .then(|| c6_sim::diplomacy::intelligence::sources(
-                    after.rules(),
-                    after.state(),
-                    B,
-                    A
-                )
-                .level()),
+                .then(|| c6_sim::diplomacy::intelligence::sources(after.state(), B, A).level()),
             Some(1)
         );
     }

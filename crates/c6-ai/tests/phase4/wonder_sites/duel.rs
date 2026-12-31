@@ -34,7 +34,6 @@ fn duel() -> (Simulator, CityId, CityId) {
         },
     )
     .unwrap();
-    let r = stock_rules();
     let [rome, china] = stage(&mut sim, ROME, |w| {
         [ROME, QIN].map(|owner| {
             let settler = w
@@ -44,7 +43,7 @@ fn duel() -> (Simulator, CityId, CityId) {
                 .find(|(_, u)| u.owner == owner && u.kind == UnitKind::Settler)
                 .unwrap()
                 .0;
-            let plot = lifecycle::can_found_city(r, w.state(), owner, settler).unwrap();
+            let plot = lifecycle::can_found_city(w.state(), owner, settler).unwrap();
             lifecycle::apply_found_city(w, owner, settler, plot, String::new())
         })
     });
@@ -90,13 +89,7 @@ fn prepare(sim: &mut Simulator, city: CityId, plot: PlotId, k: WonderKind) -> Pr
     assert!(
         view.own_city(city)
             .into_iter()
-            .flat_map(|c| c6_sim::economy::wonder_plots(
-                sim.rules(),
-                sim.state(),
-                c,
-                view.player(),
-                k
-            ))
+            .flat_map(|c| c6_sim::economy::wonder_plots(sim.state(), c, view.player(), k))
             .any(|p| p == plot)
     );
     assert_eq!(
@@ -197,13 +190,7 @@ fn qin_wins_against_active_suspended_requeued_and_unplaced_roman_orders() {
         let before = sim.state().cities().get(rome).unwrap().production_salvage;
         let view = PlayerView::from_simulator(&sim, QIN).unwrap();
         assert!(
-            c6_sim::economy::district_charge::prepare_wonder(
-                sim.rules(),
-                sim.state(),
-                QIN,
-                builder
-            )
-            .is_some()
+            c6_sim::economy::district_charge::prepare_wonder(sim.state(), QIN, builder).is_some()
         );
         assert_eq!(view.production_turns(china, item), Some(1));
         replay(
@@ -238,13 +225,7 @@ fn qin_wins_against_active_suspended_requeued_and_unplaced_roman_orders() {
         assert_eq!(
             view.own_city(rome)
                 .into_iter()
-                .flat_map(|c| c6_sim::economy::wonder_plots(
-                    sim.rules(),
-                    sim.state(),
-                    c,
-                    view.player(),
-                    k
-                ))
+                .flat_map(|c| c6_sim::economy::wonder_plots(sim.state(), c, view.player(), k))
                 .count(),
             0
         );
@@ -276,10 +257,7 @@ fn interrupted_rush_retains_the_account_and_credits_the_successor_without_overfl
         spawn_at(w, QIN, UnitKind::Builder, plot)
     });
     let view = PlayerView::from_simulator(&sim, QIN).unwrap();
-    assert!(
-        c6_sim::economy::district_charge::prepare_wonder(sim.rules(), sim.state(), QIN, unit)
-            .is_some()
-    );
+    assert!(c6_sim::economy::district_charge::prepare_wonder(sim.state(), QIN, unit).is_some());
     assert_eq!(view.production_cost(city, item), None);
     replay(
         &mut sim,
@@ -348,13 +326,7 @@ fn reopening_an_invested_artemis_site_checks_the_camp_but_continuous_work_does_n
     assert_eq!(
         view.own_city(city)
             .into_iter()
-            .flat_map(|c| c6_sim::economy::wonder_plots(
-                sim.rules(),
-                sim.state(),
-                c,
-                view.player(),
-                k
-            ))
+            .flat_map(|c| c6_sim::economy::wonder_plots(sim.state(), c, view.player(), k))
             .count(),
         0
     );
@@ -534,10 +506,10 @@ fn wall_yields_survive_frontier_growth_but_new_interior_segments_are_illegal() {
             improvement: wall,
         })
     };
-    let base = economy::plot_yields(r, sim.state(), a, Some(QIN));
+    let base = economy::plot_yields(sim.state(), a, Some(QIN));
     replay(&mut sim, improve(first));
     assert_eq!(
-        economy::plot_yields(r, sim.state(), a, Some(QIN)) - base,
+        economy::plot_yields(sim.state(), a, Some(QIN)) - base,
         Yields::whole(0, 0, 2, 0, 0, 0)
     );
     let mut closed = checkpoint(sim.state());
@@ -577,7 +549,7 @@ fn wall_yields_survive_frontier_growth_but_new_interior_segments_are_illegal() {
         w.grant_tech(QIN, TechKind::Castles);
     });
     assert_eq!(
-        economy::plot_yields(r, sim.state(), a, Some(QIN)) - base,
+        economy::plot_yields(sim.state(), a, Some(QIN)) - base,
         Yields::whole(0, 0, 4, 0, 2, 0)
     );
 }
@@ -623,13 +595,7 @@ fn one_tick_of_investment_changes_which_libraries_can_resume() {
         assert_eq!(
             view.own_city(city)
                 .into_iter()
-                .flat_map(|c| c6_sim::economy::wonder_plots(
-                    attempt.rules(),
-                    attempt.state(),
-                    c,
-                    view.player(),
-                    k
-                ))
+                .flat_map(|c| c6_sim::economy::wonder_plots(attempt.state(), c, view.player(), k))
                 .count(),
             usize::from(fraction != 0)
         );

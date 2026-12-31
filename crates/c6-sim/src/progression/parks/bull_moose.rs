@@ -54,7 +54,7 @@ fn park_appeal_is_city_wide_and_does_not_stack() {
     for q in [peak, control] {
         w.set_terrain(q, Terrain::Mountain, false);
     }
-    assert_eq!(appeal(r, w.state(), peak), 6);
+    assert_eq!(appeal(w.state(), peak), 6);
     let mut bases = vec![];
     for north in [132, 134] {
         let plots = site(w.state(), PlotId::new(north)).unwrap();
@@ -68,19 +68,19 @@ fn park_appeal_is_city_wide_and_does_not_stack() {
             plots,
         };
         w.create_park(park);
-        assert_eq!(appeal(r, w.state(), peak), 7);
-        assert_eq!(appeal(r, w.state(), control), 6);
-        assert_eq!(appeal(r, w.state(), plots[0]), 3);
+        assert_eq!(appeal(w.state(), peak), 7);
+        assert_eq!(appeal(w.state(), control), 6);
+        assert_eq!(appeal(w.state(), plots[0]), 3);
     }
     w.set_terrain(peak, Terrain::Coast, false);
-    assert_eq!(appeal(r, w.state(), peak), 0);
+    assert_eq!(appeal(w.state(), peak), 0);
     w.set_natural_wonder(peak, NaturalWonderKind::new(0));
-    assert_eq!(appeal(r, w.state(), peak), 8);
+    assert_eq!(appeal(w.state(), peak), 8);
     for base in bases {
         w.transfer_territory(other, base);
     }
-    assert_eq!(appeal(r, w.state(), peak), 7);
-    assert_eq!(appeal(r, w.state(), control), 7);
+    assert_eq!(appeal(w.state(), peak), 7);
+    assert_eq!(appeal(w.state(), control), 7);
 }
 
 #[test]
@@ -91,17 +91,17 @@ fn breathtaking_yields_require_appropriate_neighbors_and_persona() {
     let mut w = game.world_mut(&mut context);
     let q = PlotId::new(85);
     let bonuses = |s: &GameState| {
-        let y = plot_yields(r, s, q, Some(player));
+        let y = plot_yields(s, q, Some(player));
         (y.culture, y.science)
     };
     let [a, b, c, d, ..] = w.state().board().geometry().neighbors_raw(q);
     w.set_feature(a, Feature::Woods);
     w.set_feature(b, Feature::Woods);
     w.set_terrain(c, Terrain::Mountain, false);
-    assert_eq!(appeal(r, w.state(), q), 3);
+    assert_eq!(appeal(w.state(), q), 3);
     assert_eq!(bonuses(w.state()), (0, 0));
     w.set_terrain(d, Terrain::Mountain, false);
-    assert_eq!(appeal(r, w.state(), q), 4);
+    assert_eq!(appeal(w.state(), q), 4);
     assert_eq!(bonuses(w.state()), (200, 200));
     w.set_leader(player, Some(Leader::TeddyRoosevelt));
     assert_eq!(bonuses(w.state()), (0, 0));
@@ -130,7 +130,6 @@ fn breathtaking_yields_require_appropriate_neighbors_and_persona() {
 
 #[test]
 fn candidates_need_passage_and_ignore_fallout() {
-    let r = stock_rules();
     let (mut game, actor, home, _) = two_cities();
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
@@ -140,15 +139,14 @@ fn candidates_need_passage_and_ignore_fallout() {
         w.set_terrain(q, Terrain::Mountain, false);
     }
     let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Naturalist, north, None);
-    assert!(prepare(r, w.state(), actor, unit, north).is_none());
+    assert!(prepare(w.state(), actor, unit, north).is_none());
     w.set_terrain(north, Terrain::Plains, false);
     w.set_fallout(north, 5);
-    assert!(prepare(r, w.state(), actor, unit, north).is_some());
+    assert!(prepare(w.state(), actor, unit, north).is_some());
 }
 
 #[test]
 fn rejected_overlap_cannot_block_a_third_park() {
-    let r = stock_rules();
     let (mut game, actor, home, _) = two_cities();
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
@@ -166,19 +164,18 @@ fn rejected_overlap_cannot_block_a_third_park() {
         site(w.state(), north)
             .unwrap()
             .into_iter()
-            .map(|q| appeal(r, w.state(), q))
+            .map(|q| appeal(w.state(), q))
             .sum::<i32>()
     };
     assert!(score(a) > score(b) && score(b) > score(c));
     let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Naturalist, b, None);
-    assert!(prepare(r, w.state(), actor, unit, b).is_none());
+    assert!(prepare(w.state(), actor, unit, b).is_none());
     w.move_unit(unit, c);
-    assert!(prepare(r, w.state(), actor, unit, c).is_some());
+    assert!(prepare(w.state(), actor, unit, c).is_some());
 }
 
 #[test]
 fn park_ties_include_candidates_from_other_cities() {
-    let r = stock_rules();
     let (mut game, actor) = america(40, 12, false);
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
@@ -197,8 +194,7 @@ fn park_ties_include_candidates_from_other_cities() {
     }
     let shared = site(w.state(), west).unwrap()[2];
     let unit = crate::world::spawn_unit(&mut w, actor, UnitKind::Naturalist, shared, None);
-    let wins =
-        |s: &GameState| [west, east].map(|north| prepare(r, s, actor, unit, north).is_some());
+    let wins = |s: &GameState| [west, east].map(|north| prepare(s, actor, unit, north).is_some());
     assert_eq!(wins(w.state()), [false, true]);
     // A goody counts as an improvement and removes exactly one site.
     w.place_village(last);
@@ -295,7 +291,7 @@ fn park_designation_refreshes_escorts_and_only_spends_surviving_designators_move
             w.add_active_policy(actor, policy);
         }
         assert!(!w.state().units().get(other).unwrap().has_moved);
-        let park = prepare(r, w.state(), actor, unit, north).unwrap();
+        let park = prepare(w.state(), actor, unit, north).unwrap();
         apply(&mut w, actor, unit, park);
         let survivor = w.state().units().get(other).unwrap();
         assert_eq!(survivor.has_moved, moved);

@@ -124,7 +124,7 @@ pub fn resolve_target_on_plot(
     if mode == AttackMode::Theological {
         return theology::target(world, actor, plot, None);
     }
-    if let Some(target) = district::target(world.rules(), state, actor, plot) {
+    if let Some(target) = district::target(state, actor, plot) {
         return Some(target);
     }
     best_target(world, actor, plot, mode == AttackMode::Melee, false)
@@ -143,8 +143,7 @@ pub fn field_target(
     {
         return None;
     }
-    district::target(world.rules(), state, actor, plot)
-        .or_else(|| best_target(world, actor, plot, false, true))
+    district::target(state, actor, plot).or_else(|| best_target(world, actor, plot, false, true))
 }
 
 fn best_target(
@@ -170,9 +169,9 @@ fn best_target(
                 && (include_air || def.domain != Domain::Air)
                 && (def.is_combat() || noncombat)
                 && state.is_at_war(actor, u.owner)
-                && crate::visibility::sees_unit(rules, state, observer, u)
+                && crate::visibility::sees_unit(state, observer, u)
         })
-        .min_by_key(|u| std::cmp::Reverse(air::combat_base(rules, state, u)))
+        .min_by_key(|u| std::cmp::Reverse(air::combat_base(state, u)))
         .map(|u| CombatTarget::Unit(u.id))
 }
 
@@ -184,9 +183,9 @@ pub(crate) use readiness::{check_action, check_attack_readiness, ready_at};
 // even to civilians. Attack mode support independently gates every attack.
 pub(crate) const BASE_ATTACKS: u8 = 1;
 
-pub fn attacks_per_turn(rules: &CompiledRules, state: &GameState, u: &Unit) -> u8 {
-    (i32::from(BASE_ATTACKS) + modifiers::unit_bonus(rules, state, u, Channel::ExtraAttacks))
-        .clamp(0, 255) as u8
+pub fn attacks_per_turn(state: &GameState, u: &Unit) -> u8 {
+    (i32::from(BASE_ATTACKS) + modifiers::unit_bonus(state, u, Channel::ExtraAttacks)).clamp(0, 255)
+        as u8
 }
 
 pub fn prepare_unit_attack(
@@ -237,23 +236,17 @@ pub(crate) fn prepare_attack_from(
             || unit.attacks_remaining == 0
             || !rules.unit(unit.kind).supports_attack_mode(mode)
             || rules.unit(unit.kind).domain != Domain::Air
-                && !ready_at(rules, state, unit, mode, crate::movement::NavView::Actual)
+                && !ready_at(state, unit, mode, crate::movement::NavView::Actual)
         {
             return Err(CombatError::CannotAttack);
         }
     } else if projected {
         check_action(rules, unit, mode)?;
-        if !ready_at(
-            rules,
-            state,
-            unit,
-            mode,
-            crate::movement::NavView::Observed(actor),
-        ) {
+        if !ready_at(state, unit, mode, crate::movement::NavView::Observed(actor)) {
             return Err(CombatError::CannotAttack);
         }
     } else {
-        check_attack_readiness(rules, state, unit, mode)?;
+        check_attack_readiness(state, unit, mode)?;
     }
     let def = rules.unit(unit.kind);
     let player = state.players().get(actor).ok_or(CombatError::UnknownUnit)?;
@@ -264,14 +257,13 @@ pub(crate) fn prepare_attack_from(
     }
     let dist = state.board().geometry().distance(unit.plot, target_plot);
     let max_range =
-        Reach::new(rules, state, unit, mode).at(world, unit, unit.plot, projected.then_some(actor));
+        Reach::new(state, unit, mode).at(world, unit, unit.plot, projected.then_some(actor));
     if (dist == 0 && def.domain != Domain::Air) || dist > max_range {
         return Err(CombatError::OutOfRange);
     }
 
     if mode == AttackMode::Melee
         && !crate::movement::melee_approach(
-            rules,
             state,
             player,
             unit,
@@ -290,7 +282,6 @@ pub(crate) fn prepare_attack_from(
                 && crate::movement::orders::crowded(world, unit))
             || max_range <= 2
                 && !crate::visibility::clear_shot(
-                    rules,
                     state,
                     player,
                     unit.plot,
@@ -327,7 +318,7 @@ pub(crate) fn prepare_attack_from(
         && let CombatTarget::Unit(id) = target
         && (unit.religion.is_none()
             || unit.embarked && state.units().get(id).unwrap().embarked
-            || crate::movement::religious_approach(rules, state, unit, target_plot).is_none())
+            || crate::movement::religious_approach(state, unit, target_plot).is_none())
     {
         return Err(CombatError::NoValidTarget);
     }
@@ -432,8 +423,8 @@ fn simulate_units(
     let def_def = rules.unit(defender.kind);
     // A civilian capture has no damage exchange. A support target has
     // zero base strength, so only its retaliation draws a combat roll.
-    let retaliates = !role.defender_embarked(rules, state, defender, plan.target_plot)
-        || def_def.flags.fights_embarked;
+    let retaliates =
+        !role.defender_embarked(state, defender, plan.target_plot) || def_def.flags.fights_embarked;
     if plan.priority || !def_def.is_combat() && plan.mode != AttackMode::Theological {
         if !plan.priority && def_def.formation == c6_rules::FormationClass::Support && retaliates {
             roll();
@@ -472,7 +463,7 @@ fn simulate_units(
         };
     // XP2 previews lethal damage before breaking a simultaneous knockout.
     let capture = if def_dmg >= i32::from(defender.hp) {
-        capture::preview(rules, state, attacker, defender)
+        capture::preview(state, attacker, defender)
     } else {
         None
     };
@@ -491,16 +482,11 @@ fn simulate_units(
 }
 
 fn spend_attack(world: &mut WorldMut<'_>, attacker: UnitId) {
-    let rules = world.rules();
     // Spend attacker's attack & movement.
     let unit = world.state().units().get(attacker).unwrap();
-    let move_after = modifiers::has_ability(
-        rules,
-        world.state(),
-        unit,
-        c6_rules::RuleFlag::MoveAfterAttack,
-    );
-    let eligible = crate::engine::healing::after_action(rules, world.state(), unit);
+    let move_after =
+        modifiers::has_ability(world.state(), unit, c6_rules::RuleFlag::MoveAfterAttack);
+    let eligible = crate::engine::healing::after_action(world.state(), unit);
     world.set_unit_eligible_to_heal(attacker, eligible);
     world.set_unit_attacks_remaining(
         attacker,
@@ -538,7 +524,7 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
         rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     });
     world.set_gameplay_rng(rng);
-    let (atk_xp, def_xp) = experience::primary(rules, world.state(), plan, &nums, &exchange);
+    let (atk_xp, def_xp) = experience::primary(world.state(), plan, &nums, &exchange);
     // RangedAttackInto forfeits stealth after generating results. Priority
     // targets, air strikes and melee use different entry points. A recon
     // unit can still earn Camouflage after firing with Guerrilla.
@@ -547,7 +533,7 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
         let def = rules.unit(u.kind);
         if def.flags.concealed
             || def.promotion_class == UnitClass::Recon
-            || modifiers::has_ability(rules, world.state(), u, c6_rules::RuleFlag::Concealed)
+            || modifiers::has_ability(world.state(), u, c6_rules::RuleFlag::Concealed)
         {
             world.set_unit_concealment_forfeited(plan.attacker, true);
         }
@@ -602,7 +588,7 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
             let defeated = primary_hit >= i32::from(defender.hp);
             if !defeated && nums.defender_damage >= i32::from(defender.hp) {
                 // Blocked retreat can turn a surviving hit into a capture.
-                nums.capture = capture::preview(rules, s, attacker, defender);
+                nums.capture = capture::preview(s, attacker, defender);
             }
             let def_remaining_hp = world.damage_unit(def_id, nums.defender_damage as i16);
             // Clear the source defense before any winning advance applies

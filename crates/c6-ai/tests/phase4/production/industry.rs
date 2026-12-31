@@ -68,10 +68,10 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         // Compare with the same capital in a blackout, keeping any
         // player-specific yield multipliers in both projections.
         w.set_improvement_pillaged(panel, true);
-        let dark_factory = economy::building_output(r, w.state(), city, BuildingKind::Factory)
+        let dark_factory = economy::building_output(w.state(), city, BuildingKind::Factory)
             .unwrap()
             .production;
-        let dark_lab = economy::building_output(r, w.state(), city, BuildingKind::ResearchLab)
+        let dark_lab = economy::building_output(w.state(), city, BuildingKind::ResearchLab)
             .unwrap()
             .science;
         w.set_improvement_pillaged(panel, false);
@@ -79,7 +79,7 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         let view = PlayerView::from_simulator(&sim, actor).unwrap();
         let output = |k| view.building_output(city, k).unwrap();
         assert_eq!(
-            c6_sim::economy::stockpile::capacity(sim.rules(), sim.state(), view.player()),
+            c6_sim::economy::stockpile::capacity(sim.state(), view.player()),
             50
         );
         // Isolate the raw building yields with the same power supply.
@@ -89,7 +89,7 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         let mut neutral = control.world_mut(&mut control_log);
         neutral.set_human_difficulty(actor, Some(c6_rules::Difficulty::Prince));
         let factory = |s: &GameState| {
-            economy::building_output(r, s, city, BuildingKind::Factory)
+            economy::building_output(s, city, BuildingKind::Factory)
                 .unwrap()
                 .production
         };
@@ -118,20 +118,20 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         assert_eq!(output(BuildingKind::ResearchLab).science, dark_lab);
         w.add_city_building(city, BuildingKind::Factory);
         assert!(w.state().cities().get(city).unwrap().fully_powered(r));
-        let powered = economy::city_yields(r, w.state(), city);
+        let powered = economy::city_yields(w.state(), city);
         w.set_improvement_pillaged(panel, true);
-        let dark = economy::city_yields(r, w.state(), city);
+        let dark = economy::city_yields(w.state(), city);
         // City totals apply the percentage to the full Q8 base before
         // conversion. Two independently displayed totals can differ by
         // one hundredth from the isolated building contribution.
         neutral.add_city_building(city, BuildingKind::Factory);
-        let raw_city = economy::city_yields(r, neutral.state(), city).production;
+        let raw_city = economy::city_yields(neutral.state(), city).production;
         assert_eq!(raw_city % 100, 0);
         let unpowered_base = raw_city / 100;
         assert_eq!(dark.production, city_rate(unpowered_base));
         assert_eq!(powered.production, city_rate(unpowered_base + 3));
         w.set_improvement_pillaged(panel, false);
-        assert_eq!(powered, economy::city_yields(r, w.state(), city));
+        assert_eq!(powered, economy::city_yields(w.state(), city));
         let restored = resume(w.state());
         assert_eq!(
             PlayerView::from_simulator(&restored, actor)
@@ -162,7 +162,7 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
     });
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    assert!(economy::actions::prepare_upgrade(r, &s, A, flight).is_err());
+    assert!(economy::actions::prepare_upgrade(&s, A, flight).is_err());
     economy::power::settle(&mut s.world_mut(&mut context), A);
     let sim = resume(&s);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -175,7 +175,7 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
         flight
     ));
     assert_eq!(
-        economy::actions::prepare_upgrade(r, &s, A, flight)
+        economy::actions::prepare_upgrade(&s, A, flight)
             .unwrap()
             .resource,
         None
@@ -236,7 +236,6 @@ fn bankruptcy_rescans_independent_cargo_and_promotion_records_after_each_loss() 
 
 #[test]
 fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power() {
-    let r = stock_rules();
     let (sim, (home, near)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let near = found(w, A, 8);
@@ -260,7 +259,7 @@ fn regional_factory_uses_live_host_generation_and_only_delivered_temporary_power
     let mut state = resume(sim.state()).snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let output = |s: &GameState| economy::city_yields(r, s, near).production;
+    let output = |s: &GameState| economy::city_yields(s, near).production;
     let powered = output(w.state());
     assert_eq!(w.state().cities().get(home).unwrap().temporary_power(), 2);
     w.add_city_building(home, BuildingKind::ResearchLab);

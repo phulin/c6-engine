@@ -14,7 +14,7 @@ fn passage(w: &mut WorldMut<'_>, end: u32) {
 fn reveal(w: &mut WorldMut<'_>, end: u32) {
     for x in 2..=end {
         let p = plot(x);
-        let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), A, p);
+        let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, p);
         w.remember_plot(A, p, m);
     }
 }

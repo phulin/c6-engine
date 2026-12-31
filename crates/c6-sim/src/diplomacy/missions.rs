@@ -6,7 +6,7 @@ use crate::state::{
     diplomacy::{DiplomaticMission as Mission, Representation},
 };
 use c6_core::{EntityId, PlayerId};
-use c6_rules::{CompiledRules, DistrictRole};
+use c6_rules::DistrictRole;
 
 pub fn available(s: &GameState, sender: PlayerId, host: PlayerId) -> Option<Mission> {
     if !super::statements::partners(s, sender, host) || super::sessions::busy(s, sender, host) {
@@ -93,7 +93,8 @@ pub(crate) fn expire(w: &mut WorldMut<'_>, sender: PlayerId) {
     }
 }
 
-pub(crate) fn favor(r: &CompiledRules, s: &GameState, host: PlayerId) -> i32 {
+pub(crate) fn favor(s: &GameState, host: PlayerId) -> i32 {
+    let r = s.rules();
     let Some(p) = s.players().get(host) else {
         return 0;
     };

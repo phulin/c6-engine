@@ -66,7 +66,7 @@ fn petra_bonuses_stay_within_host_territory_and_exclude_floodplains() {
         w.set_feature(plot(4), c6_rules::Feature::Floodplains);
         build(w, city, "petra", 2);
     });
-    let y = |x| economy::plot_yields(sim.rules(), sim.state(), plot(x), Some(A));
+    let y = |x| economy::plot_yields(sim.state(), plot(x), Some(A));
     // Compare desert centers so the minimum yield cancels before Petra's bonus.
     assert_eq!(y(9), c6_core::Yields::whole(2, 1, 0, 0, 0, 0));
     assert_eq!(y(3) - y(9), c6_core::Yields::whole(2, 1, 2, 0, 0, 0));
@@ -117,7 +117,7 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
             plot: plot(3),
         };
         w.set_terrain(plot(3), Terrain::Desert, true);
-        assert!(economy::can_produce(r, w.state(), city, item).is_err());
+        assert!(economy::can_produce(w.state(), city, item).is_err());
         w.grant_tech(A, c6_core::TechKind::IronWorking);
         for (t, hills, legal) in [
             (Terrain::Grassland, true, false),
@@ -125,10 +125,7 @@ fn jebel_barkal_desert_hills_grant_six_iron_once_per_turn_and_faith_to_owned_cen
             (Terrain::Desert, true, true),
         ] {
             w.set_terrain(plot(3), t, hills);
-            assert_eq!(
-                economy::can_produce(r, w.state(), city, item).is_ok(),
-                legal
-            );
+            assert_eq!(economy::can_produce(w.state(), city, item).is_ok(), legal);
         }
         economy::complete_item(w, city, item);
         for (owner, c, faith) in [(A, city, 400), (A, near, 400), (A, far, 0), (B, enemy, 0)] {
@@ -179,7 +176,7 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
         w.claim_plot_for_city(city, plot(4));
         w.claim_plot_for_city(foreign, plot(5));
         w.grant_tech(A, r.wonder(kind).prereq_tech.unwrap());
-        let valid = |w: &WorldMut<'_>| economy::can_produce(r, w.state(), city, item).is_ok();
+        let valid = |w: &WorldMut<'_>| economy::can_produce(w.state(), city, item).is_ok();
         assert!(!valid(w));
         w.set_terrain(plot(4), Terrain::Coast, false);
         assert!(!valid(w));
@@ -212,7 +209,7 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
     )
     .unwrap();
     let mut s = sim.snapshot();
-    let amenities = |s: &GameState| economy::city_net_amenities(r, s, city);
+    let amenities = |s: &GameState| economy::city_net_amenities(s, city);
     let old = amenities(&s);
     assert_eq!(
         economy::credit_production(
@@ -232,7 +229,6 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
 
 #[test]
 fn huey_lake_yields_move_on_capture_but_the_construction_grant_expires() {
-    let r = stock_rules();
     let (mut sim, (city, u)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 15);
@@ -247,7 +243,7 @@ fn huey_lake_yields_move_on_capture_but_the_construction_grant_expires() {
         w.set_war(A, B, true);
         (city, spawn(w, A, UnitKind::Warrior, 7))
     });
-    let yields = |s: &GameState, x, owner| economy::plot_yields(r, s, plot(x), Some(owner));
+    let yields = |s: &GameState, x, owner| economy::plot_yields(s, plot(x), Some(owner));
     let first = yields(sim.state(), 1, A);
     let second = yields(sim.state(), 16, B);
     let sea = yields(sim.state(), 3, A);
@@ -420,7 +416,7 @@ fn meenakshi_grants_two_guides_with_three_heals_and_discounts_only_gurus() {
         w.add_city_building(home, BuildingKind::Shrine);
         w.add_city_building(home, BuildingKind::Temple);
         assert_eq!(
-            economy::faith_purchase_cost_hundredths(r, w.state(), home, kind),
+            economy::faith_purchase_cost_hundredths(w.state(), home, kind),
             Ok(24000)
         );
         build(w, home, "meenakshi_temple", 4);
@@ -446,19 +442,19 @@ fn meenakshi_grants_two_guides_with_three_heals_and_discounts_only_gurus() {
     });
     let s = sim.state();
     assert_eq!(
-        economy::faith_purchase_cost_hundredths(r, s, home, kind),
+        economy::faith_purchase_cost_hundredths(s, home, kind),
         Ok(20000)
     );
     assert_eq!(
-        economy::faith_purchase_cost_hundredths(r, s, home, UnitKind::Missionary),
+        economy::faith_purchase_cost_hundredths(s, home, UnitKind::Missionary),
         Ok(15000)
     );
     let guided = |s: &GameState, id| {
         let u = s.units().get(id).unwrap();
         assert_eq!(u.religion, Some(rel));
         (
-            movement::max_movement(r, s, id),
-            modifiers::unit_bonus(r, s, u, Channel::TheologicalStrength),
+            movement::max_movement(s, id),
+            modifiers::unit_bonus(s, u, Channel::TheologicalStrength),
         )
     };
     for (id, u) in s
@@ -510,8 +506,8 @@ fn sankore_and_zimbabwe_route_endpoints_count_local_bonus_copies_without_improve
         }
         w.claim_plot_for_city(origin, plot(5));
         w.claim_plot_for_city(origin, plot(6));
-        let abroad = route_yields(r, w.state(), origin, dest);
-        let domestic = route_yields(r, w.state(), local, dest);
+        let abroad = route_yields(w.state(), origin, dest);
+        let domestic = route_yields(w.state(), local, dest);
         let host = *w
             .state()
             .cities()
@@ -531,27 +527,27 @@ fn sankore_and_zimbabwe_route_endpoints_count_local_bonus_copies_without_improve
             .kind;
         w.complete_wonder(z, origin, host);
         build(w, dest, "university_sankore", 12);
-        let sent = route_yields(r, w.state(), origin, dest);
+        let sent = route_yields(w.state(), origin, dest);
         assert_eq!(
             (sent.gold - abroad.gold, sent.science - abroad.science),
             (700, 100)
         );
         assert_eq!(
-            route_yields(r, w.state(), local, dest).gold - domestic.gold,
+            route_yields(w.state(), local, dest).gold - domestic.gold,
             100
         );
         let mut local_state = w.state().clone();
         local_state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .transfer_city(dest, A);
-        let d = route_yields(r, &local_state, origin, dest);
-        let local_d = route_yields(r, &local_state, local, dest);
+        let d = route_yields(&local_state, origin, dest);
+        let local_d = route_yields(&local_state, local, dest);
         assert_eq!((d.science, d.faith, d.gold - local_d.gold), (200, 100, 600));
         (origin, dest, trader)
     });
     super::trade::send(&mut sim, trader, dest);
-    assert_eq!(city_trade_route_yields(r, sim.state(), dest).science, 200);
-    assert_eq!(city_trade_route_yields(r, sim.state(), origin).science, 100);
+    assert_eq!(city_trade_route_yields(sim.state(), dest).science, 200);
+    assert_eq!(city_trade_route_yields(sim.state(), origin).science, 100);
 }
 
 #[test]
@@ -715,16 +711,16 @@ fn golden_gate_modernizes_passable_approaches_and_stacks_resort_and_park_factors
         assert!(!b.crosses_cliff(center, plot(5)) && !b.crosses_cliff(plot(3), center));
         assert!(b.crosses_cliff(center, shore));
         build(w, remote, "cristo_redentor", 13);
-        let tourism = |s: &GameState| player_tourism_per_turn(r, s, A);
+        let tourism = |s: &GameState| player_tourism_per_turn(s, A);
         let base = tourism(w.state());
         w.set_improvement(plot(2), resort);
-        let local = appeal(r, w.state(), plot(2));
+        let local = appeal(w.state(), plot(2));
         assert!(local >= 4);
         assert_eq!(tourism(w.state()) - base, 4 * local);
         let before = tourism(w.state());
         let plots = [plot(3), plot(2), water, shore];
         let value = plots
-            .map(|p| appeal(r, w.state(), p).max(0))
+            .map(|p| appeal(w.state(), p).max(0))
             .iter()
             .sum::<i32>();
         w.create_park(c6_sim::state::works::Park {
@@ -803,10 +799,9 @@ fn great_library_rewards_other_players_scientists_and_broadway_draws_only_atomic
             .count()
     };
     let before = boosts(&sim);
-    let scientist =
-        c6_sim::progression::great_people::quote(sim.rules(), sim.state(), A, G::Scientist)
-            .unwrap()
-            .person;
+    let scientist = c6_sim::progression::great_people::quote(sim.state(), A, G::Scientist)
+        .unwrap()
+        .person;
     sim.execute(
         A,
         Command::GreatPerson(Order::Patronize(scientist, Currency::Gold)),
@@ -851,7 +846,7 @@ fn great_lighthouse_helps_naval_and_embarked_units_but_not_admirals() {
             .collect::<Vec<_>>(),
         )
     });
-    let movement = |id| max_movement(r, sim.state(), id);
+    let movement = |id| max_movement(sim.state(), id);
     assert_eq!(
         movement(ship),
         MovementPoints::from_whole(r.unit(UnitKind::Galley).base_movement as u32 + 1)
@@ -868,7 +863,6 @@ fn great_lighthouse_helps_naval_and_embarked_units_but_not_admirals() {
 
 #[test]
 fn wonder_grants_record_each_city_creation_for_progressive_unit_costs() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 16);
@@ -896,7 +890,7 @@ fn wonder_grants_record_each_city_creation_for_progressive_unit_costs() {
         assert_eq!(p.unit_built_count(unit_kind("guru")), 2);
         // Both religious origins are occupied until one guide moves away.
         assert!(
-            economy::faith_purchase_cost_hundredths(r, w.state(), city, unit_kind("guru")).is_err()
+            economy::faith_purchase_cost_hundredths(w.state(), city, unit_kind("guru")).is_err()
         );
         let guide = w
             .state()
@@ -909,7 +903,7 @@ fn wonder_grants_record_each_city_creation_for_progressive_unit_costs() {
         // A Guru now costs 120 + 2*12 production. Double it for Faith,
         // then apply Meenakshi's 30 percent discount and round down by 5.
         assert_eq!(
-            economy::faith_purchase_cost_hundredths(r, w.state(), city, unit_kind("guru")),
+            economy::faith_purchase_cost_hundredths(w.state(), city, unit_kind("guru")),
             Ok(20_000)
         );
     });

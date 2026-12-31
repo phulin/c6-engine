@@ -6,7 +6,7 @@ use crate::state::{
     congress::{Competition, Entrant, Issue, Stage, Vote},
 };
 use c6_core::PlayerId;
-use c6_rules::{CompetitionKind as Kind, CompiledRules, DistrictRole, RegionalGroup};
+use c6_rules::{CompetitionKind as Kind, DistrictRole, RegionalGroup};
 
 pub(super) fn propose(w: &mut WorldMut<'_>) -> Option<Issue> {
     let s = w.state();
@@ -90,7 +90,6 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
 }
 
 pub(crate) fn settle(w: &mut WorldMut<'_>) {
-    let r = w.rules();
     if w.state().congress().competitions.is_empty() {
         return;
     }
@@ -151,7 +150,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
             continue;
         }
         for e in &event.entrants {
-            let n = income(r, w.state(), event.kind, e.player);
+            let n = income(w.state(), event.kind, e.player);
             if n > 0 {
                 updates.push((e.player, event.kind, n));
             }
@@ -162,7 +161,8 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
     }
 }
 
-fn income(r: &CompiledRules, s: &GameState, kind: Kind, actor: PlayerId) -> i32 {
+fn income(s: &GameState, kind: Kind, actor: PlayerId) -> i32 {
+    let r = s.rules();
     let Some(p) = s.players().get(actor).filter(|p| p.alive) else {
         return 0;
     };

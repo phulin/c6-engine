@@ -48,7 +48,7 @@ pub struct MapOptions {
 
 use crate::state::{Board, GameState, Player, PlayerKind, StandingOrder, Unit};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, Feature, Terrain};
+use c6_rules::{Feature, Terrain};
 
 /// City founding, culture, plot purchases and trait-driven annexation
 /// activate improvements only after the new owning city is recorded.
@@ -65,14 +65,13 @@ pub(crate) fn activate_site(
     plot: PlotId,
     unit: Option<UnitId>,
 ) -> bool {
-    let rules = world.rules();
     let board = world.state().board();
     let camp = board.has_camp(plot);
     if !camp && !board.has_goody(plot) {
         return false;
     }
     let owner = if let Some(id) = unit {
-        let Some(u) = crate::movement::activating_unit(rules, world.state(), id) else {
+        let Some(u) = crate::movement::activating_unit(world.state(), id) else {
             return false;
         };
         u.owner
@@ -506,27 +505,20 @@ pub(crate) fn spawn_unit(
     plot: PlotId,
     tribe: Option<c6_core::TribeId>,
 ) -> UnitId {
-    world.spawn_unit(fresh_unit(
-        world.rules(),
-        world.state(),
-        owner,
-        kind,
-        plot,
-        tribe,
-    ))
+    world.spawn_unit(fresh_unit(world.state(), owner, kind, plot, tribe))
 }
 
 /// Construct the default instance before choosing its final placement.
 pub fn fresh_unit(
-    rules: &CompiledRules,
     state: &GameState,
     owner: PlayerId,
     kind: c6_core::UnitKind,
     plot: PlotId,
     tribe: Option<c6_core::TribeId>,
 ) -> Unit {
+    let rules = state.rules();
     let def = rules.unit(kind);
-    let mp = crate::movement::initial_movement(rules, state, owner, def);
+    let mp = crate::movement::initial_movement(state, owner, def);
     Unit {
         tribe,
         id: UnitId::NONE,

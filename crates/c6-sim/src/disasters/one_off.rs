@@ -5,11 +5,12 @@ use crate::WorldMut;
 use crate::state::{GameState, disasters::Occurrence};
 use c6_core::{EntityId, PlotId};
 use c6_rules::{
-    CompiledRules, Feature, GovernorPromotion, Terrain,
+    Feature, GovernorPromotion, Terrain,
     disasters::{Effect, ONE_OFFS, Severity, Source},
 };
 
-pub(super) fn candidates(r: &CompiledRules, s: &GameState) -> [(Source, u32); 3] {
+pub(super) fn candidates(s: &GameState) -> [(Source, u32); 3] {
+    let r = s.rules();
     let climate = s.climate();
     let warming = climate.temperature_change(r, s.game_speed());
     ONE_OFFS.map(|source| {

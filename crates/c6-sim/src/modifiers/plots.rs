@@ -81,7 +81,7 @@ mod tests {
         }
         w.add_city_building(city, c6_core::BuildingKind::WaterMill);
         w.set_city_worked_plots(city, vec![grain]);
-        let before = city_yields(rules, w.state(), city);
+        let before = city_yields(w.state(), city);
         for pillaged in [false, true] {
             if pillaged {
                 w.set_city_building_pillaged(city, c6_core::BuildingKind::WaterMill, true);
@@ -97,15 +97,15 @@ mod tests {
                     assert_eq!(expected.food, 100 * i32::from(plot == grain && !pillaged));
                 }
             }
-            let jobs = crate::economy::citizens::managed_plots(rules, state, actor, city).unwrap();
+            let jobs = crate::economy::citizens::managed_plots(state, actor, city).unwrap();
             assert!(jobs.iter().any(|j| j.plot == grain));
             for job in jobs.into_iter().filter(|j| j.plot != PlotId::new(78)) {
-                assert_eq!(job.yields, plot_yields(rules, state, job.plot, Some(actor)));
+                assert_eq!(job.yields, plot_yields(state, job.plot, Some(actor)));
             }
         }
         // Pillaging removes the mill’s own food as well as the worked grain bonus.
         assert_eq!(
-            before.food - city_yields(rules, w.state(), city).food,
+            before.food - city_yields(w.state(), city).food,
             100 + rules.building(c6_core::BuildingKind::WaterMill).yields.food
         );
     }

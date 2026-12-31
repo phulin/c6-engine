@@ -87,7 +87,7 @@ impl Dispatch<'_> {
         };
         match *command {
             UnitOrder::Delete { unit } => {
-                if !movement::orders::can_delete(r, s, actor, unit) {
+                if !movement::orders::can_delete(s, actor, unit) {
                     return Err("unit cannot be disbanded".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -97,22 +97,22 @@ impl Dispatch<'_> {
                 Ok(())
             }
             UnitOrder::BuildingProduction { unit } => {
-                let plan = economy::district_charge::prepare_building(r, s, actor, unit)
+                let plan = economy::district_charge::prepare_building(s, actor, unit)
                     .ok_or("cannot contribute a build charge to this building")?;
                 contribute(self, plan)
             }
             UnitOrder::DistrictProduction { unit } => {
-                let plan = economy::district_charge::prepare(r, s, actor, unit)
+                let plan = economy::district_charge::prepare(s, actor, unit)
                     .ok_or("cannot contribute a build charge to this district")?;
                 contribute(self, plan)
             }
             UnitOrder::ProjectProduction { unit } => {
-                let plan = economy::district_charge::prepare_project(r, s, actor, unit)
+                let plan = economy::district_charge::prepare_project(s, actor, unit)
                     .ok_or("cannot contribute build charges to this project")?;
                 contribute(self, plan)
             }
             UnitOrder::WonderProduction { unit } => {
-                let plan = economy::district_charge::prepare_wonder(r, s, actor, unit)
+                let plan = economy::district_charge::prepare_wonder(s, actor, unit)
                     .ok_or("cannot contribute a build charge to this wonder")?;
                 contribute(self, plan)
             }
@@ -120,7 +120,7 @@ impl Dispatch<'_> {
                 primary,
                 reinforcement,
             } => {
-                let merge = combat::formations::prepare(r, s, actor, primary, reinforcement)?;
+                let merge = combat::formations::prepare(s, actor, primary, reinforcement)?;
                 if let Some(w) = &mut self.world() {
                     let promotions = combat::formations::begin_merge(w, merge);
                     for index in promotions.iter_ones() {
@@ -150,15 +150,14 @@ impl Dispatch<'_> {
             }
             UnitOrder::BuildRoute { engineer } => {
                 let route =
-                    economy::routes::prepare(r, s, actor, engineer).ok_or("cannot build route")?;
+                    economy::routes::prepare(s, actor, engineer).ok_or("cannot build route")?;
                 if let Some(w) = &mut self.world() {
                     route.apply(w, actor);
                 }
                 Ok(())
             }
             UnitOrder::RepairRoute { unit } => {
-                let plot =
-                    economy::routes::repair(r, s, actor, unit).ok_or("cannot repair route")?;
+                let plot = economy::routes::repair(s, actor, unit).ok_or("cannot repair route")?;
                 if let Some(w) = &mut self.world() {
                     w.set_route_pillaged(plot, false);
                     crate::movement::finish_unit_moves(w, unit);
@@ -166,14 +165,14 @@ impl Dispatch<'_> {
                 Ok(())
             }
             UnitOrder::BuilderAction { builder, action } => {
-                let plan = economy::actions::prepare_builder_action(r, s, actor, builder, action)?;
+                let plan = economy::actions::prepare_builder_action(s, actor, builder, action)?;
                 if let Some(w) = &mut self.world() {
                     economy::actions::apply_builder_action(w, actor, plan);
                 }
                 Ok(())
             }
             UnitOrder::FoundCity { settler, ref name } => {
-                let plot = lifecycle::can_found_city(r, s, actor, settler)?;
+                let plot = lifecycle::can_found_city(s, actor, settler)?;
                 if let Some(w) = &mut self.world() {
                     lifecycle::apply_found_city(w, actor, settler, plot, name.clone());
                 }
@@ -185,7 +184,6 @@ impl Dispatch<'_> {
                 improvement,
             } => {
                 if !movement::infrastructure::can_build_adjacent(
-                    r,
                     s,
                     actor,
                     builder,
@@ -197,7 +195,7 @@ impl Dispatch<'_> {
                 improve(self, builder, plot, improvement)
             }
             UnitOrder::BuildTunnel { engineer, mountain } => {
-                if !movement::infrastructure::can_build_tunnel(r, s, actor, engineer, mountain) {
+                if !movement::infrastructure::can_build_tunnel(s, actor, engineer, mountain) {
                     return Err("invalid tunnel site or engineer".into());
                 }
                 improve(self, engineer, mountain, ImprovementKind::MountainTunnel)
@@ -206,7 +204,7 @@ impl Dispatch<'_> {
                 builder,
                 improvement,
             } => {
-                let plot = economy::can_build_improvement(r, s, actor, builder, improvement)?;
+                let plot = economy::can_build_improvement(s, actor, builder, improvement)?;
                 improve(self, builder, plot, improvement)
             }
             UnitOrder::PromoteUnit { unit, promotion } => {
@@ -217,7 +215,7 @@ impl Dispatch<'_> {
                 if let Some(w) = &mut self.world() {
                     let r = w.rules();
                     let charges = |state: &crate::state::GameState, channel| {
-                        modifiers::unit_bonus(r, state, state.units().get(unit).unwrap(), channel)
+                        modifiers::unit_bonus(state, state.units().get(unit).unwrap(), channel)
                     };
                     use c6_rules::Channel::{DeferredSpreadCharges, SpreadCharges};
                     let old = charges(w.state(), SpreadCharges);
@@ -272,7 +270,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             UnitOrder::UpgradeUnit { unit } => {
-                let up = economy::actions::prepare_upgrade(r, s, actor, unit)?;
+                let up = economy::actions::prepare_upgrade(s, actor, unit)?;
                 if let Some(w) = &mut self.world() {
                     economy::actions::apply_upgrade(w, actor, up);
                 }
@@ -282,7 +280,7 @@ impl Dispatch<'_> {
                 trader,
                 destination,
             } => {
-                let route = economy::trade::prepare_route(r, s, actor, trader, destination)?;
+                let route = economy::trade::prepare_route(s, actor, trader, destination)?;
                 if let Some(w) = &mut self.world() {
                     economy::trade::apply_establish_route(w, route);
                 }

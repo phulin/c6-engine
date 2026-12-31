@@ -218,7 +218,7 @@ fn send_aid_projects_require_activation_and_accepted_gifts_credit_remaining_turn
         .unwrap()
         .kind;
     let item = ProductionItem::Project(kind);
-    assert!(economy::can_produce(sim.rules(), sim.state(), city, item).is_err());
+    assert!(economy::can_produce(sim.state(), city, item).is_err());
     let sim = step(&sim, 32);
     let mut sim = branch(&sim, C, |_| {});
     sim.execute(
@@ -301,7 +301,7 @@ fn send_aid_projects_require_activation_and_accepted_gifts_credit_remaining_turn
             .diplomatic_victory_points,
         before + 2
     );
-    assert!(economy::can_produce(sim.rules(), sim.state(), city, item).is_err());
+    assert!(economy::can_produce(sim.state(), city, item).is_err());
     assert_eq!(
         sim.state().congress().emergency(KEY).unwrap().stage,
         Stage::Completed

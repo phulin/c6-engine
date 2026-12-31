@@ -72,7 +72,7 @@ fn tracks(s: &GameState, id: PlayerId) -> [f32; 5] {
     }
     best
 }
-pub(super) fn leads(r: &CompiledRules, s: &GameState, target: PlayerId) -> bool {
+pub(super) fn leads(s: &GameState, target: PlayerId) -> bool {
     // VictoryManager returns 0/0 when a track is disabled. In XP2
     // the rival >= subject comparison then fails for every rival, so
     // that track satisfies PlayerHasHighestRankInAnyVictory.
@@ -86,7 +86,7 @@ pub(super) fn leads(r: &CompiledRules, s: &GameState, target: PlayerId) -> bool 
     {
         return true;
     }
-    if crate::lifecycle::score_leader(r, s).is_some_and(|leader| s.same_team(target, leader)) {
+    if crate::lifecycle::score_leader(s).is_some_and(|leader| s.same_team(target, leader)) {
         return true;
     }
     let own = tracks(s, target);

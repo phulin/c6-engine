@@ -4,7 +4,7 @@ use crate::modifiers::Evaluation;
 use crate::state::GameState;
 use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId, Yields};
-use c6_rules::{Channel, CompiledRules, TargetKind};
+use c6_rules::{Channel, TargetKind};
 
 pub(super) mod buildings;
 mod districts;
@@ -37,69 +37,59 @@ fn unworkable(s: &GameState, p: PlotId) -> bool {
 }
 
 impl TileDerived {
-    pub(crate) fn build(r: &CompiledRules, s: &GameState, p: PlotId) -> Self {
+    pub(crate) fn build(s: &GameState, p: PlotId) -> Self {
         let b = s.board();
         let actor = b.owner(p);
         let jobs = if unworkable(s, p) {
             Default::default()
         } else {
-            super::citizens::specialists(r, s, p).unwrap_or_else(|| super::citizens::Jobs {
+            super::citizens::specialists(s, p).unwrap_or_else(|| super::citizens::Jobs {
                 capacity: 1,
-                yields: tile::<false>(r, s, p, actor),
+                yields: tile::<false>(s, p, actor),
             })
         };
         let adjacency = b
             .district(p)
             .and_then(|id| s.districts().get(id))
             .map_or(Yields::ZERO, |d| {
-                super::adjacency::at_event(r, s, d.kind, p, None)
+                super::adjacency::at_event(s, d.kind, p, None)
             });
         Self {
             adjacent_terrain: s.tile(p).adjacent_terrain,
             appeal: s.tile(p).appeal,
             jobs,
             adjacency,
-            natural: tile::<true>(r, s, p, actor),
+            natural: tile::<true>(s, p, actor),
         }
     }
 }
 
 /// Plot output in hundredths. The observer supplies technology on neutral land.
-pub fn plot_yields(
-    rules: &CompiledRules,
-    state: &GameState,
-    plot: PlotId,
-    observer: Option<PlayerId>,
-) -> Yields {
+pub fn plot_yields(state: &GameState, plot: PlotId, observer: Option<PlayerId>) -> Yields {
     if state.board().owner(plot).is_some() {
         return state.tile(plot).jobs.yields;
     }
-    tile::<false>(rules, state, plot, observer)
+    tile::<false>(state, plot, observer)
 }
 
 /// XP2 compares the full plot with its natural output. Plot modifiers
 /// supplied by buildings and policies count even when the tile is unworked.
-pub(crate) fn developed_yields(
-    r: &CompiledRules,
-    s: &GameState,
-    p: PlotId,
-    actor: PlayerId,
-) -> Yields {
-    let natural = || tile::<true>(r, s, p, Some(actor));
+pub(crate) fn developed_yields(s: &GameState, p: PlotId, actor: PlayerId) -> Yields {
+    let natural = || tile::<true>(s, p, Some(actor));
     let base = if s.board().owner(p).is_some() {
         s.tile(p).natural
     } else {
         natural()
     };
-    plot_yields(r, s, p, Some(actor)) - base
+    plot_yields(s, p, Some(actor)) - base
 }
 
 fn tile<const NATURAL: bool>(
-    rules: &CompiledRules,
     state: &GameState,
     plot: PlotId,
     observer: Option<PlayerId>,
 ) -> Yields {
+    let rules = state.rules();
     // XP2 GetYield retains terrain and resource output under fallout.
     // Citizen assignment checks IsAllowedToWorkFallout, which permits a
     // valid owner. Pillaged improvements lose their own output below.
@@ -115,7 +105,7 @@ fn tile<const NATURAL: bool>(
         return Yields::ZERO;
     }
     if (NATURAL || b.owner(plot).is_none())
-        && let Some(specialists) = super::citizens::specialists(rules, state, plot)
+        && let Some(specialists) = super::citizens::specialists(state, plot)
     {
         // District workers contribute only to the developed plot. XP2
         // returns zero before reading citizen yields in the natural pass.
@@ -222,9 +212,8 @@ fn tile<const NATURAL: bool>(
                     if source.has_operating_building(row.building)
                         && source.building_plot(row.building) == Some(n)
                     {
-                        let value = *appeal.get_or_insert_with(|| {
-                            crate::progression::parks::appeal(rules, state, plot)
-                        });
+                        let value = *appeal
+                            .get_or_insert_with(|| crate::progression::parks::appeal(state, plot));
                         if (row.minimum..=row.maximum).contains(&value) {
                             adjacent += row.yields;
                         }
@@ -250,9 +239,9 @@ fn tile<const NATURAL: bool>(
         && !b.is_improvement_pillaged(plot)
     {
         let def = rules.improvement(imp);
-        y += improvement_yields(rules, state, plot, owner, def);
+        y += improvement_yields(state, plot, owner, def);
         if def.science_from_appeal_percent != 0 {
-            let value = crate::progression::parks::appeal(rules, state, plot);
+            let value = crate::progression::parks::appeal(state, plot);
             y.science += 100 * (value * def.science_from_appeal_percent / 100);
         }
         if let Some((promotion, bonus)) = def.governor
@@ -272,7 +261,7 @@ fn tile<const NATURAL: bool>(
             y.gold += 200;
         }
         if def.seaside_resort {
-            y.gold += 100 * crate::progression::parks::appeal(rules, state, plot);
+            y.gold += 100 * crate::progression::parks::appeal(state, plot);
         }
     }
     // XP2 raises the developed terrain, feature and resource yields to the
@@ -291,20 +280,15 @@ fn tile<const NATURAL: bool>(
         ctx.plot = Some(plot);
         y += ctx.sum_yields(TargetKind::Plot, Channel::YieldFlat);
     }
-    if crate::disasters::drought_penalty(rules, state, plot) {
+    if crate::disasters::drought_penalty(state, plot) {
         y.food = (y.food - 100).max(0);
     }
     y
 }
 
 /// City center plot yields: terrain+feature raised to minimum 2 Food / 1 Production.
-pub fn city_center_yields(
-    rules: &CompiledRules,
-    state: &GameState,
-    plot: PlotId,
-    owner: PlayerId,
-) -> Yields {
-    plot_yields(rules, state, plot, Some(owner))
+pub fn city_center_yields(state: &GameState, plot: PlotId, owner: PlayerId) -> Yields {
+    plot_yields(state, plot, Some(owner))
 }
 fn center_minimum(mut y: Yields) -> Yields {
     if y.food < 200 {
@@ -317,7 +301,8 @@ fn center_minimum(mut y: Yields) -> Yields {
 }
 
 /// Housing total for `city_id` (in whole housing, floored from hundredths).
-pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -> i32 {
+pub fn city_housing(state: &GameState, city_id: CityId) -> i32 {
+    let rules = state.rules();
     let Some(city) = state.cities().get(city_id) else {
         return 0;
     };
@@ -382,7 +367,7 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
             let def = rules.district(d.kind);
             hundredths += def.housing * 100;
             if !def.appeal_housing.is_empty() {
-                let appeal = crate::progression::parks::appeal(rules, state, d.plot);
+                let appeal = crate::progression::parks::appeal(state, d.plot);
                 if let Some((_, bonus)) = def
                     .appeal_housing
                     .iter()
@@ -448,11 +433,11 @@ pub(crate) fn center_arrival<'a>(
 /// districts. A pillaged Encampment no longer qualifies. The city center
 /// can also count a based aircraft, and the defender test has no owner filter.
 pub(crate) fn garrisons<'a>(
-    rules: &'a CompiledRules,
     state: &'a GameState,
     city: &'a crate::state::City,
     runtime: Option<&'a crate::SimRuntime>,
 ) -> impl Iterator<Item = &'a crate::state::Unit> {
+    let rules = state.rules();
     city.districts
         .iter()
         .filter_map(|&id| state.districts().get(id))
@@ -468,9 +453,7 @@ pub(crate) fn garrisons<'a>(
                 .iter()
                 .map(|(_, u)| u)
                 .filter(|u| u.plot == d.plot && crate::combat::can_garrison(rules, u, true))
-                .min_by_key(|u| {
-                    std::cmp::Reverse(crate::combat::air::combat_base(rules, state, u))
-                }),
+                .min_by_key(|u| std::cmp::Reverse(crate::combat::air::combat_base(state, u))),
         })
 }
 
@@ -537,8 +520,8 @@ pub fn housing_growth_percent(housing: i32, pop: u16) -> i32 {
 }
 
 /// Complete recurring yields for `city_id` (in hundredths).
-pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) -> Yields {
-    opening_yields(rules, state, city_id).yields
+pub fn city_yields(state: &GameState, city_id: CityId) -> Yields {
+    opening_yields(state, city_id).yields
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -553,8 +536,8 @@ pub(crate) struct OpeningYields {
 
 /// Whole output, truncating after Q8 modifiers and before conversion
 /// to the hundredths used by the ordinary display.
-pub fn city_output_whole(rules: &CompiledRules, state: &GameState, city: CityId) -> [i32; 6] {
-    let y = opening_yields(rules, state, city);
+pub fn city_output_whole(state: &GameState, city: CityId) -> [i32; 6] {
+    let y = opening_yields(state, city);
     [
         y.food_q8,
         y.production_q8,
@@ -572,27 +555,21 @@ impl OpeningYields {
     }
 }
 
-pub(crate) fn opening_yields(
-    rules: &CompiledRules,
-    state: &GameState,
-    city_id: CityId,
-) -> OpeningYields {
-    opening_for_item(rules, state, city_id, None)
+pub(crate) fn opening_yields(state: &GameState, city_id: CityId) -> OpeningYields {
+    opening_for_item(state, city_id, None)
 }
 
 /// Preview production in hundredths. Projects read the active order's
 /// yield. Other previews select the requested production kind.
 pub fn production_yield(
-    rules: &CompiledRules,
     state: &GameState,
     city: CityId,
     item: crate::state::ProductionItem,
 ) -> i32 {
-    forecast_output(rules, state, city, item).yields.production
+    forecast_output(state, city, item).yields.production
 }
 
 pub(super) fn forecast_output(
-    rules: &CompiledRules,
     state: &GameState,
     city: CityId,
     item: crate::state::ProductionItem,
@@ -600,7 +577,7 @@ pub(super) fn forecast_output(
     // GetTurnsLeft(project) uses the unqualified GetYield, including
     // the active order's production kind. Other previews supply a kind.
     let candidate = (!matches!(item, crate::state::ProductionItem::Project(_))).then_some(item);
-    opening_for_item(rules, state, city, candidate)
+    opening_for_item(state, city, candidate)
 }
 
 fn production_kind_percent(
@@ -618,7 +595,6 @@ fn production_kind_percent(
 }
 
 fn opening_for_item(
-    rules: &CompiledRules,
     state: &GameState,
     city_id: CityId,
     item: Option<crate::state::ProductionItem>,
@@ -627,7 +603,7 @@ fn opening_for_item(
         return OpeningYields::default();
     };
     let parts = parts(state, city);
-    finish(rules, state, city, parts, item)
+    finish(state, city, parts, item)
 }
 
 #[derive(Clone)]
@@ -642,27 +618,19 @@ fn parts<'a>(s: &'a GameState, c: &crate::state::City) -> &'a CityParts {
         .as_deref()
         .expect("live city")
 }
-pub(crate) fn worked(
-    r: &CompiledRules,
-    s: &GameState,
-    c: &crate::state::City,
-    workers: &[PlotId],
-) -> Yields {
+pub(crate) fn worked(s: &GameState, c: &crate::state::City, workers: &[PlotId]) -> Yields {
     let mut y = Yields::ZERO;
     for &p in workers {
         if p != c.plot {
-            y += plot_yields(r, s, p, Some(c.owner));
+            y += plot_yields(s, p, Some(c.owner));
         }
     }
     y
 }
-pub(crate) fn build_parts(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &crate::state::City,
-) -> CityParts {
+pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityParts {
+    let rules = state.rules();
     let city_id = city.id;
-    let output = |p| plot_yields(rules, state, p, Some(city.owner));
+    let output = |p| plot_yields(state, p, Some(city.owner));
     let mut y = output(city.plot);
 
     for &plot in &city.territory {
@@ -674,7 +642,7 @@ pub(crate) fn build_parts(
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
             if rules.buildings[bi].regional.is_none() {
-                y += buildings::intrinsic(rules, state, city, &rules.buildings[bi]);
+                y += buildings::intrinsic(state, city, &rules.buildings[bi]);
             }
         }
     }
@@ -705,7 +673,7 @@ pub(crate) fn build_parts(
                 {
                     let b = &rules.buildings[bi];
                     if rules.district(b.district).role == role {
-                        y += buildings::policy_bonus(rules, state, &ctx, b, boost);
+                        y += buildings::policy_bonus(state, &ctx, b, boost);
                     }
                 }
             }
@@ -744,25 +712,20 @@ pub(crate) fn build_parts(
 
     CityParts {
         fixed: y,
-        worked: worked(rules, state, city, &city.worked_plots),
+        worked: worked(state, city, &city.worked_plots),
         plant_copy,
         project_power: city.powered_by_project(rules),
     }
 }
 
-pub(super) fn food_surplus(
-    r: &CompiledRules,
-    s: &GameState,
-    c: &crate::state::City,
-    workers: &[PlotId],
-) -> i64 {
+pub(super) fn food_surplus(s: &GameState, c: &crate::state::City, workers: &[PlotId]) -> i64 {
     let part = parts(s, c);
     let ctx = Evaluation::for_city(s, c.owner, c.id);
     let (envoys, kilwa, _) =
-        s.derived().envoys[c.owner.index()].yields(r, c, c.active_order().map(|o| o.item));
+        s.derived().envoys[c.owner.index()].yields(s.rules(), c, c.active_order().map(|o| o.item));
     let food = part.fixed.food
         + s.derived().regional[c.id.index()].food
-        + worked(r, s, c, workers).food
+        + worked(s, c, workers).food
         + envoys.food;
     let extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
     rate(
@@ -772,7 +735,6 @@ pub(super) fn food_surplus(
 }
 
 fn finish(
-    rules: &CompiledRules,
     state: &GameState,
     city: &crate::state::City,
     parts: &CityParts,
@@ -787,13 +749,13 @@ fn finish(
         .get(city.owner)
         .is_some_and(|p| p.leader == Some(c6_rules::Leader::MenelikII));
     if ethiopia {
-        y.faith += 100 * crate::modifiers::resource_faith(rules, state, city);
+        y.faith += 100 * crate::modifiers::resource_faith(state, city);
     }
     let idle = usize::from(city.population).saturating_sub(city.worked_plots.len());
     y.gold += idle as i32 * 50;
     let order = item.or_else(|| city.active_order().map(|o| o.item));
     let (envoys, kilwa, kilwa_q8) =
-        state.derived().envoys[city.owner.index()].yields(rules, city, order);
+        state.derived().envoys[city.owner.index()].yields(state.rules(), city, order);
     let production = y.production;
     y += envoys;
     let mut extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
@@ -816,7 +778,7 @@ fn finish(
     }
     // XP2 combines local, production-kind, happiness and loyalty modifiers
     // in one attribute, then clamps the combined percentage once.
-    let amenities = city_net_amenities(rules, state, city_id);
+    let amenities = city_net_amenities(state, city_id);
     let amenity_pct = happiness_yield(city, amenities);
     let non_food_pct = amenity_pct + ctx.sum_i32(TargetKind::City, Channel::YieldPercent);
     let overflow_cap_q8 = rate(
@@ -867,7 +829,6 @@ fn finish(
 /// improved tile. The neighboring improvements may belong to other players.
 /// The same improvement contribution drives worked plots and Flight tourism.
 fn improvement_yields(
-    rules: &CompiledRules,
     state: &GameState,
     plot: PlotId,
     owner: Option<PlayerId>,
@@ -917,7 +878,7 @@ fn improvement_yields(
         }
         I::Ziggurat if b.has_any_river(plot) => y.culture += 100,
         I::Chemamull => {
-            y.culture += 100 * (crate::progression::parks::appeal(rules, state, plot) * 75 / 100)
+            y.culture += 100 * (crate::progression::parks::appeal(state, plot) * 75 / 100)
         }
         I::Mission
             if owner
@@ -938,7 +899,7 @@ fn improvement_yields(
         }
         _ => {}
     }
-    y += improvement_adjacency(rules, state, plot, def);
+    y += improvement_adjacency(state, plot, def);
     if let Some(player) = owner.and_then(|id| state.players().get(id)) {
         use c6_rules::resources::YieldRequirement::*;
         for &(requirement, bonus) in &def.bonus_yields {
@@ -1008,23 +969,22 @@ pub(super) fn matches_resource(
 }
 
 pub fn improvement_adjacency(
-    rules: &CompiledRules,
     state: &GameState,
     plot: PlotId,
     def: &c6_rules::ImprovementDef,
 ) -> Yields {
-    improvement_adjacency_with_site(rules, state, plot, def, None)
+    improvement_adjacency_with_site(state, plot, def, None)
 }
 
 /// Evaluate an added district without placing it. Each adjacency row is
 /// divided separately before and after the change.
 pub fn improvement_adjacency_with_site(
-    rules: &CompiledRules,
     state: &GameState,
     plot: PlotId,
     def: &c6_rules::ImprovementDef,
     added: Option<(PlotId, c6_core::DistrictKind)>,
 ) -> Yields {
+    let rules = state.rules();
     if def.adjacency.is_empty() {
         return Yields::ZERO;
     }

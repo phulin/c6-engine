@@ -5,8 +5,8 @@ use crate::modifiers::Evaluation;
 use crate::state::{City, District, GameState};
 use c6_core::{CityId, Yields};
 use c6_rules::{
-    BuildingDef, Channel, CompiledRules, GovernorPromotion as Promotion, RegionalBuilding,
-    RegionalGroup as Group, TargetKind, great_people::actions::Legacy,
+    BuildingDef, Channel, GovernorPromotion as Promotion, RegionalBuilding, RegionalGroup as Group,
+    TargetKind, great_people::actions::Legacy,
 };
 
 /// XP2's range grant attaches to the Industrial Zone, Entertainment Complex
@@ -22,14 +22,15 @@ pub(super) fn extra_range(s: &GameState, owner: c6_core::PlayerId, d: &District)
 
 /// A powered building can switch on or off without changing its reach.
 /// Keep pillaged buildings in the footprint until they are removed.
-pub(crate) fn recipients(r: &CompiledRules, s: &GameState, city: &City) -> Vec<CityId> {
+pub(crate) fn recipients(s: &GameState, city: &City) -> Vec<CityId> {
+    let r = s.rules();
     let mut ids = Vec::new();
     for i in city.buildings.iter_ones() {
         let b = &r.buildings[i];
         let Some(regional) = &b.regional else {
             continue;
         };
-        let Some(d) = super::construction::buildings::district(r, s, city, b.kind) else {
+        let Some(d) = super::construction::buildings::district(s, city, b.kind) else {
             if city.building_plot(b.kind).is_none() {
                 ids.push(city.id);
             }
@@ -51,12 +52,12 @@ pub(crate) fn recipients(r: &CompiledRules, s: &GameState, city: &City) -> Vec<C
 }
 
 fn sources(
-    r: &CompiledRules,
     s: &GameState,
     dest: &City,
     entertainment: bool,
     mut visit: impl FnMut(&City, &BuildingDef, &RegionalBuilding, Option<&District>),
 ) {
+    let r = s.rules();
     for source in s.derived().providers[dest.id.index()]
         .iter()
         .filter_map(|&id| s.cities().get(id))
@@ -75,11 +76,11 @@ fn sources(
                 && b.yields == Yields::ZERO
                 && b.plant.is_none()
                 && (source.id != dest.id
-                    || super::yields::buildings::feature_yields(r, s, source, b) == Yields::ZERO)
+                    || super::yields::buildings::feature_yields(s, source, b) == Yields::ZERO)
             {
                 continue;
             }
-            let district = super::construction::buildings::district(r, s, source, b.kind);
+            let district = super::construction::buildings::district(s, source, b.kind);
             if let Some(d) = district {
                 if s.board().geometry().distance(d.plot, dest.plot)
                     > u32::from(regional.range) + extra_range(s, source.owner, d)
@@ -94,11 +95,11 @@ fn sources(
     }
 }
 
-pub(super) fn amenities(r: &CompiledRules, s: &GameState, dest: &City) -> i32 {
+pub(super) fn amenities(s: &GameState, dest: &City) -> i32 {
     let mut best = [0; Group::COUNT];
-    sources(r, s, dest, true, |city, b, regional, d| {
+    sources(s, dest, true, |city, b, regional, d| {
         let mut n = b.amenities + d.map_or(0, |d| i32::from(d.extra_regional_entertainment));
-        if b.powered_amenities != 0 && super::power::fully_powered(r, s, city) {
+        if b.powered_amenities != 0 && super::power::fully_powered(s, city) {
             n += b.powered_amenities;
         }
         let entry = &mut best[regional.group as usize];
@@ -107,17 +108,17 @@ pub(super) fn amenities(r: &CompiledRules, s: &GameState, dest: &City) -> i32 {
     best.iter().sum()
 }
 
-pub(crate) fn yields(r: &CompiledRules, s: &GameState, dest: &City, plant_copy: i32) -> Yields {
+pub(crate) fn yields(s: &GameState, dest: &City, plant_copy: i32) -> Yields {
     let Some(owner) = s.players().get(dest.owner) else {
         return Yields::ZERO;
     };
     let mut best = [Yields::ZERO; Group::COUNT];
     let stack = owner.has_established_promotion(dest.id, Promotion::VerticalIntegration);
-    sources(r, s, dest, false, |source, b, regional, d| {
+    sources(s, dest, false, |source, b, regional, d| {
         let local = source.id == dest.id;
         let powered =
-            regional.powered_yields != Yields::ZERO && super::power::fully_powered(r, s, source);
-        let mut y = output(r, s, dest, b, d, local, powered);
+            regional.powered_yields != Yields::ZERO && super::power::fully_powered(s, source);
+        let mut y = output(s, dest, b, d, local, powered);
         if local && b.district_copy.is_some() {
             y.production += plant_copy;
         }
@@ -138,7 +139,6 @@ pub(crate) fn yields(r: &CompiledRules, s: &GameState, dest: &City, plant_copy: 
 
 /// One source's yield before resolving overlapping regional effects.
 pub(super) fn output(
-    r: &CompiledRules,
     s: &GameState,
     dest: &City,
     b: &BuildingDef,
@@ -155,8 +155,8 @@ pub(super) fn output(
                 .sum_i32(TargetKind::City, Channel::PoweredRegionalProduction);
     }
     if local {
-        y += super::yields::buildings::local_changes(r, s, dest, b);
-        y += super::yields::buildings::feature_yields(r, s, dest, b);
+        y += super::yields::buildings::local_changes(s, dest, b);
+        y += super::yields::buildings::feature_yields(s, dest, b);
         // Only the host gets GetYieldChange. Its result competes
         // against incoming power plants before applying stacking.
         let owner = s.players().get(dest.owner).unwrap();

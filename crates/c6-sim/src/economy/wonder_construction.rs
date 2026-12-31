@@ -5,7 +5,6 @@ use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{GameState, Player, ProductionItem, WonderSite};
 use c6_core::{CityId, EntityId, PlotId, WonderKind};
-use c6_rules::CompiledRules;
 
 pub(super) fn started<'a>(
     state: &'a GameState,
@@ -51,11 +50,11 @@ pub(super) fn start(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot: 
     let mut connections = [None; 2];
     if def.canal
         && let Some(p) = state.players().get(owner)
-        && let Some((canal, sides)) = wonder_sites::panama(rules, state, p, plot)
+        && let Some((canal, sides)) = wonder_sites::panama(state, p, plot)
     {
         // GetDistrictProductionCost looks up the first Canal in the
         // builder's roster, even when SetDistrictType uses another host.
-        let price = super::district_cost::price(rules, state, owner, canal, plot);
+        let price = super::district_cost::price(state, owner, canal, plot);
         connections = sides.map(|side| {
             let n = side?;
             let host = w.state().board().city_owner(n)?;
@@ -107,7 +106,7 @@ pub(crate) fn resolve_site(w: &mut WorldMut<'_>, plot: PlotId) {
         .into_iter()
         .filter_map(PlotId::into_option)
     {
-        let Some(d) = adjacent_canal(rules, w.state(), n) else {
+        let Some(d) = adjacent_canal(w.state(), n) else {
             continue;
         };
         if d.city == site.city {
@@ -125,7 +124,8 @@ pub(crate) fn resolve_site(w: &mut WorldMut<'_>, plot: PlotId) {
     }
 }
 
-fn adjacent_canal(r: &CompiledRules, s: &GameState, n: PlotId) -> Option<crate::state::District> {
+fn adjacent_canal(s: &GameState, n: PlotId) -> Option<crate::state::District> {
+    let r = s.rules();
     let d = *s.districts().get(s.board().district(n)?)?;
     (!d.completed && r.district(d.kind).role == c6_rules::DistrictRole::Canal).then_some(d)
 }
@@ -134,7 +134,6 @@ fn adjacent_canal(r: &CompiledRules, s: &GameState, n: PlotId) -> Option<crate::
 // Construction may have lost a connection or gained another adjacent
 // canal while the wonder was in production.
 pub(crate) fn complete_connections(w: &mut WorldMut<'_>, city: CityId, plot: PlotId) {
-    let r = w.rules();
     w.mark_adjacent_cities_navigable(plot);
     for n in w
         .state()
@@ -144,7 +143,7 @@ pub(crate) fn complete_connections(w: &mut WorldMut<'_>, city: CityId, plot: Plo
         .into_iter()
         .filter_map(PlotId::into_option)
     {
-        let Some(d) = adjacent_canal(r, w.state(), n) else {
+        let Some(d) = adjacent_canal(w.state(), n) else {
             continue;
         };
         if w.state()
@@ -180,15 +179,9 @@ pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, kind: WonderKind, plot:
     super::borders::acquire(w, city, 2);
     super::construction::completion_yields(w, city, rules.wonder(kind).cost, true);
     use crate::progression::government::{Layout, changes_slots};
-    let old = changes_slots(rules.wonder(kind)).then(|| {
-        Layout::before(
-            rules,
-            w.state(),
-            w.state().cities().get(city).unwrap().owner,
-        )
-    });
-    let guarantees =
-        crate::diplomacy::loyalty::Guarantees::before(rules, w.state(), rules.wonder(kind));
+    let old = changes_slots(rules.wonder(kind))
+        .then(|| Layout::before(w.state(), w.state().cities().get(city).unwrap().owner));
+    let guarantees = crate::diplomacy::loyalty::Guarantees::before(w.state(), rules.wonder(kind));
     w.complete_wonder(kind, city, plot);
     guarantees.resolve(w);
     super::site_supply_changed(w, plot);

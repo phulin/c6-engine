@@ -87,13 +87,11 @@ fn resolve(s: &GameState, turn: u32, draw: u32) -> Simulator {
 }
 
 fn upkeep(s: &GameState) -> i64 {
-    let r = stock_rules();
-    economy::treasury::gold_budget(r, s, ROME).maintenance
+    economy::treasury::gold_budget(s, ROME).maintenance
 }
 
 #[test]
 fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
-    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -116,7 +114,7 @@ fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
         })
         .unwrap();
     let settler = spawn_unit(&mut w, ROME, UnitKind::Settler, site, None);
-    lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();
+    lifecycle::can_found_city(w.state(), ROME, settler).unwrap();
     let other = lifecycle::apply_found_city(&mut w, ROME, settler, site, String::new());
     w.grant_civic(ROME, c6_core::CivicKind::DiplomaticService);
     let train = |city| {
@@ -328,7 +326,6 @@ fn zero_loyalty_waits_for_the_hosts_city_phase_and_a_flat_turn_preserves_the_fli
 
 #[test]
 fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_guard() {
-    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -436,7 +433,7 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
     assert!(!caught.state().districts().get(port).unwrap().pillaged);
     let after = resolve(sim.state(), turn, 215);
     assert!(after.state().districts().get(port).unwrap().pillaged);
-    assert!(economy::can_produce(r, after.state(), city, project).is_err());
+    assert!(economy::can_produce(after.state(), city, project).is_err());
     let mut state = after.snapshot();
     let mut w = state.world_mut(&mut context);
     w.set_city_order_near_complete(city, 1);
@@ -498,9 +495,8 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
         let mut branch = state.clone();
         let rules = stock_rules();
         let mut w = branch.world_mut(&mut context);
-        let preview = |s: &GameState| {
-            spies::mission_briefing(rules, s, ROME, 0, Mission::FabricateScandal).unwrap()
-        };
+        let preview =
+            |s: &GameState| spies::mission_briefing(s, ROME, 0, Mission::FabricateScandal).unwrap();
         let base = preview(w.state());
         w.add_congress_resolution(crate::state::congress::Resolution {
             target: crate::state::congress::Target::Operation(Mission::FabricateScandal),

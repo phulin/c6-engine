@@ -28,7 +28,6 @@ fn harbor(w: &mut WorldMut<'_>, city: CityId) {
 
 #[test]
 fn adjacent_harbor_and_live_local_coast_yields_exclude_lakes() {
-    let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, A, 9);
@@ -43,8 +42,8 @@ fn adjacent_harbor_and_live_local_coast_yields_exclude_lakes() {
     });
     let kind = mausoleum();
     let item = |p| ProductionItem::Wonder { kind, plot: p };
-    economy::can_produce(r, sim.state(), city, item(plot(3))).unwrap();
-    assert!(economy::can_produce(r, sim.state(), city, item(PlotId::new(99))).is_err());
+    economy::can_produce(sim.state(), city, item(plot(3))).unwrap();
+    assert!(economy::can_produce(sim.state(), city, item(PlotId::new(99))).is_err());
     let mut state = sim.snapshot();
     economy::complete_item(
         &mut state.world_mut(&mut c6_sim::SimRuntime::setup()),
@@ -56,7 +55,7 @@ fn adjacent_harbor_and_live_local_coast_yields_exclude_lakes() {
         (plot(8), Yields::ZERO),
         (PlotId::new(98), Yields::ZERO),
     ] {
-        let yields = |s: &GameState| economy::plot_yields(r, s, p, Some(A));
+        let yields = |s: &GameState| economy::plot_yields(s, p, Some(A));
         assert_eq!(yields(&state), yields(sim.state()) + delta);
     }
 }
@@ -215,8 +214,8 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
             w.add_city_building(other, BuildingKind::Arena);
         });
         let other = sim.state().players().get(A).unwrap().cities[1];
-        let nearby = economy::city_yields(r, sim.state(), other);
-        let before = economy::city_yields(r, sim.state(), city);
+        let nearby = economy::city_yields(sim.state(), other);
+        let before = economy::city_yields(sim.state(), city);
         for n in 1..=2 {
             sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
                 .unwrap();
@@ -247,11 +246,11 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
                 if building == BuildingKind::Factory {
                     economy::power::settle(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()), A);
                     assert_eq!(
-                        economy::city_yields(r, &s, other).production,
+                        economy::city_yields(&s, other).production,
                         nearby.production + 300
                     );
                     assert_eq!(
-                        economy::building_output(r, &s, city, building)
+                        economy::building_output(&s, city, building)
                             .unwrap()
                             .production,
                         500
@@ -266,32 +265,32 @@ fn both_industrial_activations_stack_locally_and_survive_repair() {
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let expected = economy::city_yields(r, w.state(), city);
+        let expected = economy::city_yields(w.state(), city);
         w.pillage_building(city, building);
-        let lost = expected - economy::city_yields(r, w.state(), city);
-        assert_eq!(economy::city_yields(r, w.state(), other), nearby);
+        let lost = expected - economy::city_yields(w.state(), city);
+        assert_eq!(economy::city_yields(w.state(), other), nearby);
         assert_eq!(
             lost,
-            economy::building_output(r, w.state(), city, building).unwrap()
+            economy::building_output(w.state(), city, building).unwrap()
         );
         economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(building));
         if building == BuildingKind::Factory {
             // The pillaged snapshot had no Factory demand. As with a
             // new grant, repair gets powered output until recalculation.
             assert_eq!(
-                economy::city_yields(r, w.state(), city).production,
+                economy::city_yields(w.state(), city).production,
                 expected.production + 300
             );
             assert_eq!(
-                economy::city_yields(r, w.state(), other).production,
+                economy::city_yields(w.state(), other).production,
                 nearby.production + 600
             );
             economy::power::settle(&mut w, A);
             assert_eq!(
-                economy::city_yields(r, w.state(), other).production,
+                economy::city_yields(w.state(), other).production,
                 nearby.production + 300
             );
         }
-        assert_eq!(expected, economy::city_yields(r, w.state(), city));
+        assert_eq!(expected, economy::city_yields(w.state(), city));
     }
 }

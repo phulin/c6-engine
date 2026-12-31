@@ -38,7 +38,6 @@ fn install_opening(s: GameState) -> GameState {
 
 #[test]
 fn first_deck_and_later_civic_preserve_the_price_clock() {
-    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -47,26 +46,26 @@ fn first_deck_and_later_civic_preserve_the_price_clock() {
     grant_civic(&mut w, ROME, CivicKind::CodeOfLaws);
     s = install_opening(s);
     let mut w = s.world_mut(&mut context);
-    assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
+    assert_eq!(policy_unlock_cost(w.state(), ROME), 0);
     w.set_policy_unlocked_this_turn(ROME, false);
     w.set_turn(18);
-    assert_eq!(policy_unlock_cost(r, w.state(), ROME), 10500);
+    assert_eq!(policy_unlock_cost(w.state(), ROME), 10500);
     w.set_turn(23);
     w.grant_tech(ROME, TechKind::Archery);
-    assert_eq!(policy_unlock_cost(r, w.state(), ROME), 6000);
+    assert_eq!(policy_unlock_cost(w.state(), ROME), 6000);
     w.set_turn(27);
-    assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2000);
+    assert_eq!(policy_unlock_cost(w.state(), ROME), 2000);
     w.set_turn(31);
     w.grant_tech(ROME, TechKind::Mining);
-    assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2500);
+    assert_eq!(policy_unlock_cost(w.state(), ROME), 2500);
     w.set_turn(40);
     w.grant_tech(ROME, TechKind::Pottery);
     w.set_turn(42);
     grant_civic(&mut w, ROME, CivicKind::ForeignTrade);
-    assert_eq!(policy_unlock_cost(r, w.state(), ROME), 0);
+    assert_eq!(policy_unlock_cost(w.state(), ROME), 0);
     w.set_policy_unlocked_this_turn(ROME, false);
     w.set_turn(43);
-    assert_eq!(policy_unlock_cost(r, w.state(), ROME), 2500);
+    assert_eq!(policy_unlock_cost(w.state(), ROME), 2500);
 }
 
 #[test]
@@ -140,12 +139,12 @@ fn recorded() {
             }
             let player = s.players().get(ROME).unwrap();
             assert_eq!(player.government, c6_core::GovernmentKind::Chiefdom);
-            let slots = government::policy_slots(r, &s, player);
+            let slots = government::policy_slots(&s, player);
             assert_eq!(slots.iter().sum::<u8>(), poll.policy_slots, "{key:?}");
             let mut pool: Vec<_> = r
                 .policies
                 .iter()
-                .filter(|d| government::eligible(r, &s, player, d))
+                .filter(|d| government::eligible(&s, player, d))
                 .map(|d| format!("POLICY_{}", d.key.to_ascii_uppercase()))
                 .collect();
             pool.sort();
@@ -168,7 +167,7 @@ fn recorded() {
             // The second excerpt's preceding swap turn is unobserved.
             if start == 1 || key >= (67, 1) {
                 assert_eq!(
-                    policy_unlock_cost(r, &s, ROME),
+                    policy_unlock_cost(&s, ROME),
                     100 * poll.policy_change.unlock_cost,
                     "{key:?}"
                 );

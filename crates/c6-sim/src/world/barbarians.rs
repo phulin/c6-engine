@@ -111,11 +111,10 @@ fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
 }
 
 pub(crate) fn enter_camp(world: &mut WorldMut<'_>, plot: PlotId, id: UnitId) -> bool {
-    let rules = world.rules();
     if world.state().clan_claim_counter().is_some() || !world.state().board().has_camp(plot) {
         return false;
     }
-    let Some(unit) = crate::movement::activating_unit(rules, world.state(), id) else {
+    let Some(unit) = crate::movement::activating_unit(world.state(), id) else {
         return false;
     };
     disperse(world, unit.owner, plot, Some(unit.id))

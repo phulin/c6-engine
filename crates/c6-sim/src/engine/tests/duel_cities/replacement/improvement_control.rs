@@ -63,7 +63,6 @@ fn war(w: &mut WorldMut<'_>) {
 
 #[test]
 fn occupation_walks_live_slots_and_rechecks_the_former_tail() {
-    let r = stock_rules();
     let mut s = duel();
     let [a, b, c, d] = sites(&s);
     let mut context = crate::SimRuntime::setup();
@@ -81,7 +80,7 @@ fn occupation_walks_live_slots_and_rechecks_the_former_tail() {
     }
     let mut sim = ready(s);
     assert_eq!(controls(sim.state(), CHINA), [d, a, c, b]);
-    assert_eq!(combat::terrain_defense_bonus(r, sim.state(), d), 0);
+    assert_eq!(combat::terrain_defense_bonus(sim.state(), d), 0);
     replay(&mut sim, Command::ForceEndTurn);
     let s = sim.state();
     assert_eq!(s.active_player(), CHINA);
@@ -96,7 +95,7 @@ fn occupation_walks_live_slots_and_rechecks_the_former_tail() {
             p == a
         );
     }
-    assert_eq!(combat::terrain_defense_bonus(r, s, d), 4);
+    assert_eq!(combat::terrain_defense_bonus(s, d), 4);
     for _ in 0..6 {
         replay(&mut sim, Command::ForceEndTurn);
         if sim.state().active_player() == CHINA {
@@ -226,7 +225,6 @@ fn border_purchase_reconstructs_only_foreign_sites_and_reorders_portals() {
 
 #[test]
 fn structural_damage_repair_and_raze_keep_the_surviving_neutral_sites() {
-    let r = stock_rules();
     let (mut s, city, ring) = settlement();
     let [remote] = sites(&s);
     let (a, b, t) = (ring[0], ring[1], ring[2]);
@@ -244,7 +242,7 @@ fn structural_damage_repair_and_raze_keep_the_surviving_neutral_sites() {
     let board = w.state().board();
     assert!(board.is_improvement_pillaged(a) && board.is_improvement_pillaged(b));
     assert!(!board.is_improvement_pillaged(remote) && !board.is_improvement_pillaged(t));
-    assert_eq!(combat::terrain_defense_bonus(r, w.state(), a), 0);
+    assert_eq!(combat::terrain_defense_bonus(w.state(), a), 0);
     let unit = spawn_unit(&mut w, CHINA, UnitKind::MilitaryEngineer, a, None);
     let mut sim = ready(s);
     replay(
@@ -256,7 +254,7 @@ fn structural_damage_repair_and_raze_keep_the_surviving_neutral_sites() {
     );
     assert_eq!(sim.state().units().get(unit).unwrap().charges, 2);
     assert_eq!(controls(sim.state(), CHINA), [remote, a, b, t]);
-    assert_eq!(combat::terrain_defense_bonus(r, sim.state(), a), 4);
+    assert_eq!(combat::terrain_defense_bonus(sim.state(), a), 4);
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.remove_unit(unit);
@@ -268,7 +266,7 @@ fn structural_damage_repair_and_raze_keep_the_surviving_neutral_sites() {
     assert_eq!(controls(sim.state(), ROME), restored);
     replay(&mut sim, decide(city, CaptureDisposition::Raze));
     assert_eq!(sim.state().board().improvement_order(), [remote]);
-    assert_eq!(combat::terrain_defense_bonus(r, sim.state(), a), 0);
+    assert_eq!(combat::terrain_defense_bonus(sim.state(), a), 0);
     assert_eq!(
         sim.state().board().mountain_changes().last(),
         Some((t, ImprovementKind::MountainTunnel, false))
@@ -327,7 +325,6 @@ fn submergence_releases_remote_sight_and_preserves_the_other_site() {
 
 #[test]
 fn neutral_repairs_follow_the_builder_and_removal_follows_control() {
-    let r = stock_rules();
     let mut s = duel();
     let [fort, other] = sites(&s);
     let mut context = crate::SimRuntime::setup();
@@ -340,14 +337,14 @@ fn neutral_repairs_follow_the_builder_and_removal_follows_control() {
     let mut sim = ready(s);
     let work = |action| Command::Unit(UnitOrder::BuilderAction { builder, action });
     replay(&mut sim, Command::Combat(CombatOrder::Pillage { unit }));
-    assert_eq!(combat::terrain_defense_bonus(r, sim.state(), fort), 0);
+    assert_eq!(combat::terrain_defense_bonus(sim.state(), fort), 0);
     assert!(
         sim.validate(ROME, &work(BuilderAction::RemoveImprovement))
             .is_err()
     );
     replay(&mut sim, work(BuilderAction::RepairImprovement));
     assert_eq!(controls(sim.state(), CHINA), [fort, other]);
-    assert_eq!(combat::terrain_defense_bonus(r, sim.state(), fort), 4);
+    assert_eq!(combat::terrain_defense_bonus(sim.state(), fort), 4);
     assert_eq!(sim.state().units().get(builder).unwrap().charges, 2);
     replay(&mut sim, Command::ForceEndTurn);
     assert_eq!(controls(sim.state(), ROME), [fort]);
@@ -371,7 +368,7 @@ fn neutral_repairs_follow_the_builder_and_removal_follows_control() {
         sim.state().players().get(owner).unwrap().kind,
         crate::state::PlayerKind::Barbarian
     );
-    assert_eq!(combat::terrain_defense_bonus(r, sim.state(), fort), 0);
+    assert_eq!(combat::terrain_defense_bonus(sim.state(), fort), 0);
 }
 
 #[test]

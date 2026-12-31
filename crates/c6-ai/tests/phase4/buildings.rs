@@ -57,7 +57,7 @@ fn water_mill_needs_a_river_at_the_center_and_feeds_local_grain_without_farms() 
                 w.set_resource(plot(x), resource);
             }
             let food = |w: &WorldMut<'_>, p, owner| {
-                economy::plot_yields(r, w.state(), plot(p), Some(owner)).food
+                economy::plot_yields(w.state(), plot(p), Some(owner)).food
             };
             let base = food(w, 4, A);
             w.add_city_building(city, BuildingKind::WaterMill);
@@ -75,11 +75,10 @@ fn water_mill_needs_a_river_at_the_center_and_feeds_local_grain_without_farms() 
 
 #[test]
 fn monument_extra_culture_starts_at_full_loyalty_and_stops_on_pillage() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
-        let culture = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).culture;
+        let culture = |w: &WorldMut<'_>| economy::city_yields(w.state(), city).culture;
         let base = culture(w);
         w.add_city_building(city, BuildingKind::Monument);
         assert_eq!(culture(w), base + 200);
@@ -170,7 +169,6 @@ fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
 #[test]
 fn harbor_plot_bonuses_count_coast_not_ocean_and_housing_requires_a_coastal_center() {
     use c6_core::Yields;
-    let r = stock_rules();
     let port = building("seaport");
     for coastal in [false, true] {
         scenario(&[PlayerKind::Major; 2], |w| {
@@ -180,8 +178,8 @@ fn harbor_plot_bonuses_count_coast_not_ocean_and_housing_requires_a_coastal_cent
             w.claim_plot_for_city(city, coast);
             w.set_terrain(coast, Terrain::Coast, false);
             w.set_terrain(plot(2), Terrain::Ocean, false);
-            let y = |w: &WorldMut<'_>, p| economy::plot_yields(r, w.state(), p, Some(A));
-            let h = |w: &WorldMut<'_>| economy::city_housing(r, w.state(), city);
+            let y = |w: &WorldMut<'_>, p| economy::plot_yields(w.state(), p, Some(A));
+            let h = |w: &WorldMut<'_>| economy::city_housing(w.state(), city);
             let base = y(w, coast);
             let ocean = y(w, plot(2));
             let housing = h(w);
@@ -205,11 +203,10 @@ fn harbor_plot_bonuses_count_coast_not_ocean_and_housing_requires_a_coastal_cent
 
 #[test]
 fn lighthouse_restores_the_trade_slot_while_the_market_is_pillaged() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);
-        let capacity = |w: &WorldMut<'_>| economy::trade::trade_capacity(r, w.state(), A);
+        let capacity = |w: &WorldMut<'_>| economy::trade::trade_capacity(w.state(), A);
         let before = capacity(w);
         w.add_city_building(city, BuildingKind::Lighthouse);
         assert_eq!(capacity(w), before + 1);
@@ -321,14 +318,14 @@ fn district_copies_include_policy_modifiers_and_only_operate_in_the_host() {
                 );
             }
             let output = |w: &WorldMut<'_>, cid| {
-                let y = economy::city_yields(r, w.state(), cid);
+                let y = economy::city_yields(w.state(), cid);
                 if district == DistrictKind::Campus {
                     y.faith
                 } else {
                     y.production
                 }
             };
-            let raw = economy::district_adjacency_yields(r, w.state(), district, plot(4));
+            let raw = economy::district_adjacency_yields(w.state(), district, plot(4));
             let source = raw.science + raw.gold + raw.production;
             assert!(source > 0);
             w.add_active_policy(A, r.policies.iter().find(|p| p.key == policy).unwrap().kind);
@@ -360,7 +357,7 @@ fn electronics_factory_culture_uses_electricity_and_stays_local() {
         );
         let factory = building("electronics_factory");
         w.add_city_building(city, factory);
-        let culture = |w: &WorldMut<'_>, cid| economy::city_yields(r, w.state(), cid).culture;
+        let culture = |w: &WorldMut<'_>, cid| economy::city_yields(w.state(), cid).culture;
         let home = culture(w, city);
         let other = culture(w, nearby);
         w.grant_tech(
@@ -379,7 +376,7 @@ fn electronics_factory_culture_uses_electricity_and_stays_local() {
 }
 
 fn tourism(w: &WorldMut<'_>) -> i32 {
-    c6_sim::progression::culture::player_tourism_per_turn(stock_rules(), w.state(), A)
+    c6_sim::progression::culture::player_tourism_per_turn(w.state(), A)
 }
 
 #[test]
@@ -429,13 +426,12 @@ fn aquatics_center_tourism_counts_local_completed_wonders_on_or_next_to_coast() 
 
 #[test]
 fn thermal_bath_checks_owned_fissures_within_three_even_in_another_city() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         let other = found(w, A, 8);
         found(w, B, 18);
         let bath = building("thermal_bath");
-        let amenity = |w: &WorldMut<'_>, city| economy::city_net_amenities(r, w.state(), city);
+        let amenity = |w: &WorldMut<'_>, city| economy::city_net_amenities(w.state(), city);
         w.add_city_building(city, bath);
         let home = amenity(w, city);
         let nearby = amenity(w, other);
@@ -454,7 +450,6 @@ fn thermal_bath_checks_owned_fissures_within_three_even_in_another_city() {
 
 #[test]
 fn aquarium_and_stave_church_use_visible_resources_and_count_reef_separately() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
@@ -462,7 +457,7 @@ fn aquarium_and_stave_church_use_visible_resources_and_count_reef_separately() {
         w.set_terrain(p, Terrain::Coast, false);
         w.set_feature(p, c6_rules::Feature::Reef);
         w.set_resource(p, ResourceKind::Oil);
-        let output = |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), p, Some(A));
+        let output = |w: &WorldMut<'_>| economy::plot_yields(w.state(), p, Some(A));
         let base = output(w);
         let aquarium = building("aquarium");
         let church = building("stave_church");
@@ -482,7 +477,6 @@ fn aquarium_and_stave_church_use_visible_resources_and_count_reef_separately() {
 #[test]
 fn zoo_science_and_stave_church_adjacency_stop_after_pillaging() {
     use c6_rules::Feature;
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
@@ -497,7 +491,7 @@ fn zoo_science_and_stave_church_adjacency_stop_after_pillaging() {
         );
         w.set_feature(plot(5), Feature::Woods);
         let faith = |w: &WorldMut<'_>| {
-            economy::district_adjacency_yields(r, w.state(), DistrictKind::HolySite, p).faith
+            economy::district_adjacency_yields(w.state(), DistrictKind::HolySite, p).faith
         };
         let church = building("stave_church");
         let base = faith(w);
@@ -513,7 +507,7 @@ fn zoo_science_and_stave_church_adjacency_stop_after_pillaging() {
         ] {
             w.set_feature(plot(2), feature);
             let science =
-                |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), plot(2), Some(A)).science;
+                |w: &WorldMut<'_>| economy::plot_yields(w.state(), plot(2), Some(A)).science;
             let normal = science(w);
             w.add_city_building(city, zoo);
             assert_eq!(science(w), normal + value);
@@ -578,7 +572,7 @@ fn trained_unit_xp_and_ordu_movement_follow_stock_ability_tags_and_survive_pilla
         assert_eq!(grants.training.movement(), extra, "{key}/{first}");
         if extra != 0 {
             assert_eq!(
-                c6_sim::movement::max_movement(r, &state, id),
+                c6_sim::movement::max_movement(&state, id),
                 MovementPoints::from_whole(u32::from(def.base_movement) + 1)
             );
         }
@@ -632,7 +626,7 @@ fn grand_bazaar_counts_each_local_improved_luxury_once_and_tracks_tile_swaps() {
             w.set_resource(plot(x), res);
             w.set_improvement(plot(x), r.resource(res).improvement);
         }
-        let amenities = |w: &WorldMut<'_>| economy::city_net_amenities(r, w.state(), city);
+        let amenities = |w: &WorldMut<'_>| economy::city_net_amenities(w.state(), city);
         let base = amenities(w);
         let bazaar = building("grand_bazaar");
         w.add_city_building(city, bazaar);
@@ -706,7 +700,6 @@ fn unlock(w: &mut WorldMut<'_>, owner: PlayerId, leader: c6_rules::Leader) {
 #[test]
 fn palgum_replaces_water_mill_requires_irrigation_and_a_river_and_feeds_local_fresh_water() {
     use c6_rules::Leader::*;
-    let r = stock_rules();
     let palgum = building("palgum");
     for (leader, river, irrigation) in [
         (Hammurabi, false, true),
@@ -750,16 +743,16 @@ fn palgum_replaces_water_mill_requires_irrigation_and_a_river_and_feeds_local_fr
         found(w, A, 10);
         found(w, B, 19);
         let food = |w: &WorldMut<'_>| {
-            [3, 4, 2, 10].map(|x| economy::plot_yields(r, w.state(), plot(x), Some(A)).food)
+            [3, 4, 2, 10].map(|x| economy::plot_yields(w.state(), plot(x), Some(A)).food)
         };
         let base = food(w);
-        let housing = economy::city_housing(r, w.state(), city);
-        let production = economy::city_yields(r, w.state(), city).production;
+        let housing = economy::city_housing(w.state(), city);
+        let production = economy::city_yields(w.state(), city).production;
         complete(w, city, Building(palgum));
         assert_eq!(food(w), [base[0] + 100, base[1] + 100, base[2], base[3]]);
-        assert_eq!(economy::city_housing(r, w.state(), city), housing + 1);
+        assert_eq!(economy::city_housing(w.state(), city), housing + 1);
         assert_eq!(
-            economy::city_yields(r, w.state(), city).production,
+            economy::city_yields(w.state(), city).production,
             production + 200
         );
         let p = w.state().players().get(A).unwrap();
@@ -834,7 +827,7 @@ fn navigation_school_requires_an_operating_library_and_replaces_university_for_l
             r.building(BuildingKind::ResearchLab).prereq_tech.unwrap(),
         );
         assert!(
-            economy::can_produce(r, w.state(), city, Building(BuildingKind::ResearchLab)).is_err()
+            economy::can_produce(w.state(), city, Building(BuildingKind::ResearchLab)).is_err()
         );
         complete(w, city, Building(school));
         city
@@ -846,7 +839,6 @@ fn navigation_school_requires_an_operating_library_and_replaces_university_for_l
 #[test]
 fn navigation_school_counts_assigned_coast_pairs_and_operating_specialist_and_person_points() {
     use c6_rules::{GreatPersonClass as G, Leader};
-    let r = stock_rules();
     let school = building("navigation_school");
     scenario(&[PlayerKind::Major; 2], |w| {
         unlock(w, A, Leader::Joao);
@@ -868,9 +860,9 @@ fn navigation_school_counts_assigned_coast_pairs_and_operating_specialist_and_pe
         }
         w.set_terrain(plot(3), Terrain::Ocean, false);
         w.claim_plot_for_city(city, plot(3));
-        let science = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).science;
+        let science = |w: &WorldMut<'_>| economy::city_yields(w.state(), city).science;
         let slots = |w: &WorldMut<'_>| {
-            economy::citizens::managed_plots(r, w.state(), A, city)
+            economy::citizens::managed_plots(w.state(), A, city)
                 .unwrap()
                 .iter()
                 .find(|j| j.plot == plot(4))

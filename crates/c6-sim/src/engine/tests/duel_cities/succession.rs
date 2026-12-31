@@ -38,7 +38,6 @@ fn visitors(w: &mut WorldMut<'_>, host: PlayerId, source: PlayerId) {
 
 #[test]
 fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation() {
-    let r = stock_rules();
     for (take_capital, population, expected) in [
         (true, 4, Some((ROME, VictoryKind::Domination))),
         (false, 4, Some((CHINA, VictoryKind::Religion))),
@@ -110,7 +109,7 @@ fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation()
         );
         if expected.is_none() {
             assert_eq!(
-                lifecycle::activation_victory(r, resumed.state(), CHINA)
+                lifecycle::activation_victory(resumed.state(), CHINA)
                     .unwrap()
                     .kind,
                 VictoryKind::Culture

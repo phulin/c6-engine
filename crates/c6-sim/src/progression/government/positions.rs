@@ -34,10 +34,11 @@ fn automatic(
     Ok(result)
 }
 
-pub fn placements(r: &CompiledRules, s: &GameState, p: &Player) -> Vec<PolicyPlacement> {
+pub fn placements(s: &GameState, p: &Player) -> Vec<PolicyPlacement> {
+    let r = s.rules();
     if p.policy_positions().len() != p.active_policies.len() {
         // Scenario writers can supply a legacy card list without positions.
-        return automatic(r, policy_slots(r, s, p), &p.active_policies).unwrap_or_default();
+        return automatic(r, policy_slots(s, p), &p.active_policies).unwrap_or_default();
     }
     p.active_policies
         .iter()
@@ -60,20 +61,20 @@ pub(crate) struct PolicyChange {
 }
 
 pub(crate) fn prepare(
-    r: &CompiledRules,
     s: &GameState,
     p: &Player,
     loadout: Loadout<'_>,
 ) -> Result<Option<PolicyChange>, &'static str> {
+    let r = s.rules();
     if p.government.is_none() {
         return Err("no government");
     }
-    let plan = SlotPlan::new(r, s, p);
+    let plan = SlotPlan::new(s, p);
     let limits = plan.counts();
     let validate = |entry: PolicyPlacement| {
         let PolicyPlacement { policy, position } = entry;
         let def = r.policies.get(policy.index()).ok_or("unknown policy")?;
-        if !eligible(r, s, p, def) {
+        if !eligible(s, p, def) {
             return Err("policy is unavailable or obsolete");
         }
         if position.slot == Slot::GreatPerson
@@ -84,7 +85,7 @@ pub(crate) fn prepare(
         }
         Ok(())
     };
-    let previous = placements(r, s, p);
+    let previous = placements(s, p);
     let (mut next, clear, enact) = match loadout {
         Loadout::Edit(clear, add) => {
             let mut next = previous;
@@ -150,7 +151,7 @@ pub(crate) fn prepare(
     if p.last_policy_change == Some(s.turn()) && p.active_policies.len() >= capacity(limits) {
         return Err("policies already changed this turn");
     }
-    let price = policy_unlock_cost(r, s, p.id);
+    let price = policy_unlock_cost(s, p.id);
     if price > 0 && p.gold < price {
         return Err("insufficient gold to unlock policies");
     }
@@ -163,21 +164,20 @@ pub(crate) fn prepare(
 }
 
 pub fn validate_policies(
-    r: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     cards: &[PolicyKind],
 ) -> Result<(), &'static str> {
     let p = s.players().get(actor).ok_or("unknown player")?;
-    prepare(r, s, p, Loadout::Auto(cards)).map(|_| ())
+    prepare(s, p, Loadout::Auto(cards)).map(|_| ())
 }
 
 impl PolicyChange {
     pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId) {
         let r = w.rules();
         let turn = w.state().turn();
-        let prior = crate::economy::power::pending_supply(r, w.state(), actor);
-        let mut active = placements(r, w.state(), w.state().players().get(actor).unwrap());
+        let prior = crate::economy::power::pending_supply(w.state(), actor);
+        let mut active = placements(w.state(), w.state().players().get(actor).unwrap());
         let retract = |w: &mut WorldMut<'_>, k| {
             retract_policy_modifiers(w, actor, k);
             w.remove_active_policy(actor, k);
@@ -195,7 +195,7 @@ impl PolicyChange {
             active.push(entry);
             w.set_policy_slots(actor, &active);
             crate::economy::building_policies::attach(w, actor, kind);
-            if gossip::current(r, w.state(), actor, None, r.policy(kind).prereq_civic) {
+            if gossip::current(w.state(), actor, None, r.policy(kind).prereq_civic) {
                 gossip::notify(w, Gossip::Policy(kind), actor, None);
             }
         }

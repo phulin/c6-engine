@@ -29,7 +29,6 @@ fn balance(sim: &Simulator, resource: c6_core::ResourceKind) -> (i32, i32) {
 
 #[test]
 fn holding_iron_blocks_training_purchase_upgrade_and_trade_until_cancelled() {
-    let r = stock_rules();
     let (mut sim, (city, other, warrior)) = iron(20);
     let item = Train(UnitKind::Swordsman);
     let offer = Command::Deal(Offer {
@@ -61,14 +60,14 @@ fn holding_iron_blocks_training_purchase_upgrade_and_trade_until_cancelled() {
         assert!(sim.execute(A, cmd).is_err());
         assert_eq!(sim.state(), &before);
     }
-    assert!(economy::actions::prepare_upgrade(r, sim.state(), A, warrior).is_err());
+    assert!(economy::actions::prepare_upgrade(sim.state(), A, warrior).is_err());
     sim.execute(
         A,
         Command::City(CityOrder::CancelProduction { city, index: 0 }),
     )
     .unwrap();
     assert_eq!(balance(&sim, ResourceKind::Iron), (20, 20));
-    economy::actions::prepare_upgrade(r, sim.state(), A, warrior).unwrap();
+    economy::actions::prepare_upgrade(sim.state(), A, warrior).unwrap();
     sim.execute(A, offer).unwrap();
     sim.execute(
         A,
@@ -339,7 +338,7 @@ fn stockpile_limit_trims_only_free_stock_at_end_of_activation() {
     set(&mut sim, city, Train(UnitKind::Swordsman));
     assert_eq!(balance(&sim, ResourceKind::Iron), (82, 62));
     let view = PlayerView::from_simulator(&sim, A).unwrap();
-    let iron = c6_sim::economy::stockpile::balances(sim.rules(), sim.state(), view.player())
+    let iron = c6_sim::economy::stockpile::balances(sim.state(), view.player())
         .into_iter()
         .find(|b| b.resource == ResourceKind::Iron)
         .unwrap();
@@ -372,7 +371,6 @@ fn military_and_english_port_buildings_add_ten_capacity_each_while_operating() {
         });
         assert_eq!(
             c6_sim::economy::stockpile::capacity(
-                sim.rules(),
                 sim.state(),
                 PlayerView::from_simulator(&sim, A).unwrap().player()
             ),
@@ -441,18 +439,17 @@ fn extraction_uses_xp2_rates_and_stacks_each_eligible_source_with_england_and_po
 #[test]
 fn upgrade_requires_iron_for_each_member_of_the_formation() {
     use c6_rules::MilitaryFormation::*;
-    let r = stock_rules();
     for (formation, amount) in [(Single, 20), (Corps, 40), (Army, 60)] {
         let (sim, (_, _, warrior)) = iron(amount);
         let mut s = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         s.world_mut(&mut context)
             .set_unit_formation(warrior, formation);
-        let plan = economy::actions::prepare_upgrade(r, &s, A, warrior).unwrap();
+        let plan = economy::actions::prepare_upgrade(&s, A, warrior).unwrap();
         assert_eq!(plan.resource, Some((ResourceKind::Iron, amount)));
         s.world_mut(&mut context)
             .change_resource_stock(A, ResourceKind::Iron, -(1));
-        assert!(economy::actions::prepare_upgrade(r, &s, A, warrior).is_err());
+        assert!(economy::actions::prepare_upgrade(&s, A, warrior).is_err());
     }
 }
 

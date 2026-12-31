@@ -121,11 +121,11 @@ fn convoy_stack_limit_is_independent_of_commanders_and_healing() {
         (unit, worker, ship, enemy)
     });
     let s = sim.state();
-    let mp = |id| movement::max_movement(r, s, id);
+    let mp = |id| movement::max_movement(s, id);
     assert_eq!(mp(unit), MovementPoints::from_whole(4));
     assert_eq!(
         mp(worker),
-        MovementPoints::from_whole(movement::base_moves(r, s, s.units().get(worker).unwrap()) + 1)
+        MovementPoints::from_whole(movement::base_moves(s, s.units().get(worker).unwrap()) + 1)
     );
     assert_eq!(
         mp(ship),

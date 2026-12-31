@@ -83,7 +83,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
         w.set_pantheon(A, Some(BeliefId::GodOfCraftsmen));
         (home, spawn(w, A, UnitKind::GreatProphet, 3))
     });
-    let before = economy::city_yields(r, sim.state(), home);
+    let before = economy::city_yields(sim.state(), home);
     sim.execute(
         A,
         Command::Religion(ReligionOrder::FoundReligion {
@@ -97,10 +97,10 @@ fn evangelization_controls_worship_and_faith_purchases() {
 
     // Founding changes followers. Each belief then refreshes all cities,
     // but the issuer receives only the reports for their own city.
-    let after = economy::city_yields(r, sim.state(), home);
+    let after = economy::city_yields(sim.state(), home);
     assert!(after.production > before.production);
     let mosque = ProductionItem::Building(r.belief(belief("mosque")).worship_building.unwrap());
-    assert!(economy::can_produce(r, sim.state(), home, mosque).is_err());
+    assert!(economy::can_produce(sim.state(), home, mosque).is_err());
     for key in ["mosque", "holy_order"] {
         sim.execute(
             A,
@@ -124,14 +124,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
             .iter()
             .map(|b| b.id)
             .filter(|&id| {
-                c6_sim::progression::religion::can_evangelize(
-                    sim.rules(),
-                    sim.state(),
-                    A,
-                    apostle,
-                    id,
-                )
-                .is_ok()
+                c6_sim::progression::religion::can_evangelize(sim.state(), A, apostle, id).is_ok()
             })
             .collect::<Vec<_>>();
         assert!(available.contains(&belief(key)));
@@ -146,11 +139,11 @@ fn evangelization_controls_worship_and_faith_purchases() {
         .unwrap();
         assert!(sim.state().units().get(apostle).is_none());
     }
-    economy::can_produce(r, sim.state(), home, mosque).unwrap();
+    economy::can_produce(sim.state(), home, mosque).unwrap();
     let other = ProductionItem::Building(r.belief(belief("wat")).worship_building.unwrap());
-    assert!(economy::can_produce(r, sim.state(), home, other).is_err());
+    assert!(economy::can_produce(sim.state(), home, other).is_err());
     assert_eq!(
-        economy::faith_purchase_cost_hundredths(r, sim.state(), home, UnitKind::Missionary),
+        economy::faith_purchase_cost_hundredths(sim.state(), home, UnitKind::Missionary),
         Ok(10500)
     );
     let restored: GameState =
@@ -481,7 +474,7 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
         city.works[0].slot.venue,
         c6_sim::state::works::Venue::Wonder(basil)
     );
-    let (y, t) = c6_sim::progression::works::owner_output(r, branch.state(), city);
+    let (y, t) = c6_sim::progression::works::owner_output(branch.state(), city);
     assert_eq!((y.faith, t), (1200, 32));
     sim.execute(
         A,
@@ -496,7 +489,7 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
     assert_eq!(city.works.len(), 1);
     assert_eq!(city.works[0].creator, defender);
     assert_eq!(city.works[0].kind, c6_rules::WorkKind::Relic);
-    let (y, t) = c6_sim::progression::works::owner_output(r, sim.state(), city);
+    let (y, t) = c6_sim::progression::works::owner_output(sim.state(), city);
     assert_eq!((y.faith, t), (1200, 24));
 }
 
@@ -505,7 +498,6 @@ fn founder_income_counts_converted_cities_followers_and_completed_districts() {
     use c6_core::{DistrictId, ReligionId, Yields};
     use c6_rules::{Channel, TargetKind};
     use c6_sim::modifiers::Evaluation;
-    let r = stock_rules();
     for (key, expected) in [
         ("stewardship", Yields::whole(0, 0, 1, 2, 0, 0)),
         ("tithe", Yields::whole(0, 0, 6, 0, 0, 0)),

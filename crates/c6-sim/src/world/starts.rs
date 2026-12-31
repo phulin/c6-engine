@@ -102,7 +102,6 @@ fn set_ocean(b: &Board, candidates: &[PlotId], seats: &[usize], starts: &mut [Pl
 }
 
 fn scores(w: &WorldMut<'_>) -> Vec<u32> {
-    let r = w.rules();
     let b = w.state().board();
     (0..b.plot_count())
         .map(PlotId::from_index)
@@ -110,7 +109,7 @@ fn scores(w: &WorldMut<'_>) -> Vec<u32> {
             if b.continent(p) == 0 {
                 0
             } else {
-                fertility::base(r, w.state(), p)
+                fertility::base(w.state(), p)
             }
         })
         .collect()
@@ -181,9 +180,9 @@ pub(super) fn place(
                 placement::boost(w, p.plot);
                 // Resources can change fertility in a neighboring region.
                 for n in neighbors(w.state().board(), p.plot) {
-                    values[n.index()] = fertility::base(r, w.state(), n);
+                    values[n.index()] = fertility::base(w.state(), n);
                 }
-                values[p.plot.index()] = fertility::base(r, w.state(), p.plot);
+                values[p.plot.index()] = fertility::base(w.state(), p.plot);
             }
             plots.push(p.plot);
         }

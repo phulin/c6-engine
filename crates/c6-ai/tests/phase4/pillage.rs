@@ -75,7 +75,7 @@ fn raid_and_total_war_apply_after_rounding_and_healing_ignores_progress() {
                 w.add_active_policy(A, policy);
                 id
             });
-            let plan = prepare_pillage(r, sim.state(), A, id).unwrap();
+            let plan = prepare_pillage(sim.state(), A, id).unwrap();
             assert_eq!((plan.plunder, plan.amount), (plunder, expected));
             let p = sim.state().players().get(A).unwrap();
             let (gold, faith) = (p.gold, p.faith);
@@ -124,7 +124,7 @@ fn embarked_pillaging_requires_the_unit_ability() {
             w.set_improvement(plot(7), ImprovementKind::FishingBoats);
             id
         });
-        assert_eq!(prepare_pillage(r, sim.state(), A, id).is_ok(), allowed);
+        assert_eq!(prepare_pillage(sim.state(), A, id).is_ok(), allowed);
     }
 }
 
@@ -171,7 +171,7 @@ fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() 
         w.set_current_tech(A, Some(TechKind::Writing));
         (unit, city, district)
     });
-    let plan = prepare_pillage(r, sim.state(), A, unit).unwrap();
+    let plan = prepare_pillage(sim.state(), A, unit).unwrap();
     assert_eq!(plan.amount, 37);
     sim.execute(A, Command::Combat(CombatOrder::Pillage { unit }))
         .unwrap();
@@ -208,7 +208,7 @@ fn game_speed_precedes_raid_policy_and_is_bypassed_for_healing() {
             (raider, guard)
         });
         assert_eq!(
-            prepare_pillage(r, sim.state(), A, raider).unwrap().amount,
+            prepare_pillage(sim.state(), A, raider).unwrap().amount,
             gold
         );
         for unit in [raider, guard] {

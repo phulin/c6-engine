@@ -5,7 +5,7 @@ use crate::state::{GameState, StandingOrder};
 use crate::{modifiers, movement, world::activate_site};
 use c6_core::EntityId;
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
-use c6_rules::{Channel, CompiledRules, Domain, FormationClass, RuleFlag};
+use c6_rules::{Channel, Domain, FormationClass, RuleFlag};
 
 #[derive(Clone, Copy, Debug)]
 enum Target {
@@ -48,21 +48,21 @@ pub(crate) fn prepare(
         || b.district(plot)
             .and_then(|id| s.districts().get(id))
             .is_some_and(|d| r.district(d.kind).defensible)
-        || !modifiers::has_ability(r, s, ship, RuleFlag::ConductCoastalRaid)
+        || !modifiers::has_ability(s, ship, RuleFlag::ConductCoastalRaid)
     {
         return None;
     }
-    let advanced = modifiers::has_ability(r, s, ship, RuleFlag::AdvancedCoastalRaid);
+    let advanced = modifiers::has_ability(s, ship, RuleFlag::AdvancedCoastalRaid);
     let cost = if advanced {
         MovementPoints::ZERO
     } else if def.flags.advanced_pillaging
-        || modifiers::has_ability(r, s, ship, RuleFlag::AdvancedPillaging)
+        || modifiers::has_ability(s, ship, RuleFlag::AdvancedPillaging)
     {
         MovementPoints::from_whole(1)
     } else {
         MovementPoints::from_whole(3)
     };
-    if ship.movement < cost && ship.movement < movement::max_movement(r, s, unit) {
+    if ship.movement < cost && ship.movement < movement::max_movement(s, unit) {
         return None;
     }
 
@@ -85,24 +85,24 @@ pub(crate) fn prepare(
     let target = if let Some(id) = first {
         let other = s.units().get(id)?;
         let od = r.unit(other.kind);
-        if !capturable && raidable_tile(r, s, player, unit, plot, cost).is_none() {
+        if !capturable && raidable_tile(s, player, unit, plot, cost).is_none() {
             return None;
         }
         if od.formation == FormationClass::Support {
             Target::Destroy(id)
-        } else if od.flags.capturable_civilian && movement::capture::compatible(r, s, unit, id) {
+        } else if od.flags.capturable_civilian && movement::capture::compatible(s, unit, id) {
             Target::Capture(id)
         } else if od.retreats_when_captured() {
-            Target::Retreat(movement::transfer::retreat(r, s, other, None).map(|to| (id, to)))
+            Target::Retreat(movement::transfer::retreat(s, other, None).map(|to| (id, to)))
         } else {
             Target::Retreat(None)
         }
     } else {
-        raidable_tile(r, s, player, unit, plot, cost)?
+        raidable_tile(s, player, unit, plot, cost)?
     };
     let bonus = s
         .game_speed()
-        .adjust(modifiers::unit_bonus(r, s, ship, Channel::RaidGold).max(0));
+        .adjust(modifiers::unit_bonus(s, ship, Channel::RaidGold).max(0));
     Some(Plan {
         player,
         unit,
@@ -114,7 +114,6 @@ pub(crate) fn prepare(
 }
 
 fn raidable_tile(
-    r: &CompiledRules,
     s: &GameState,
     player: PlayerId,
     unit: UnitId,
@@ -131,7 +130,7 @@ fn raidable_tile(
     if b.has_camp(plot) || b.has_goody(plot) {
         (!b.is_improvement_pillaged(plot)).then_some(Target::Site)
     } else {
-        actions::prepare_plunder(r, s, player, unit, plot, cost)
+        actions::prepare_plunder(s, player, unit, plot, cost)
             .ok()
             .map(Target::Pillage)
     }

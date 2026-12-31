@@ -37,7 +37,6 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
         w.pillage_building(qin, hangar);
         let item = ProductionItem::RepairDistrict(field);
         let cost = economy::city_production_cost_hundredths(
-            r,
             w.state(),
             w.state().cities().get(qin).unwrap(),
             item,
@@ -214,7 +213,6 @@ fn zero_modified_anti_air_still_draws_a_primary_strike_and_retaliation() {
 
 #[test]
 fn rising_water_evacuates_the_patrol_and_removes_the_field_on_a_later_round() {
-    let r = stock_rules();
     let (mut sim, (city, base, fighter, site)) = duel(|w, rome, _| {
         let base = pairing::field(w, rome);
         let site = base.plot(w.state()).unwrap();
@@ -254,7 +252,7 @@ fn rising_water_evacuates_the_patrol_and_removes_the_field_on_a_later_round() {
             .patrol,
         None
     );
-    assert!(available_base(r, sim.state(), A, base).is_none());
+    assert!(available_base(sim.state(), A, base).is_none());
     let Base::Aerodrome(id) = base else {
         unreachable!()
     };

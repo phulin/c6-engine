@@ -365,7 +365,7 @@ fn public_works_adds_to_the_project_multiplier_in_both_estimates_and_investment(
         w.set_city_overflow_fraction(city, 0);
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(
-            economy::production_turns(r, w.state(), c, item, 1000),
+            economy::production_turns(w.state(), c, item, 1000),
             Some((900 * 256 + 10 * scale - 1) / (10 * scale))
         );
         economy::credit_production(&mut w, city, 25600);

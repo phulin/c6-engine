@@ -57,19 +57,19 @@ fn patrol_reserves_a_deck_slot_and_promotion_reopens_the_rebase_picker() {
     });
     let deck = Base::Carrier(ship);
     assert_eq!(
-        c6_sim::combat::air::carrier_capacity(sim.rules(), sim.state(), view(&sim).actor(), ship),
+        c6_sim::combat::air::carrier_capacity(sim.state(), view(&sim).actor(), ship),
         Some((2, 2))
     );
     assert_eq!(
-        c6_sim::combat::air::carrier_capacity(sim.rules(), sim.state(), B, ship),
+        c6_sim::combat::air::carrier_capacity(sim.state(), B, ship),
         None
     );
     assert!(
-        c6_sim::combat::air::patrol_targets(sim.rules(), sim.state(), view(&sim).actor(), fighter)
+        c6_sim::combat::air::patrol_targets(sim.state(), view(&sim).actor(), fighter)
             .any(|p| p == sector)
     );
     assert!(
-        c6_sim::combat::air::patrol_targets(sim.rules(), sim.state(), view(&sim).actor(), incoming)
+        c6_sim::combat::air::patrol_targets(sim.state(), view(&sim).actor(), incoming)
             .next()
             .is_none()
     );
@@ -84,16 +84,11 @@ fn patrol_reserves_a_deck_slot_and_promotion_reopens_the_rebase_picker() {
     assert!(view(&sim).own_unit(fighter).unwrap().movement.is_zero());
     assert_eq!(view(&sim).own_unit(fighter).unwrap().attacks_remaining, 1);
     assert!(
-        !c6_sim::combat::air::rebase_targets(
-            sim.rules(),
-            sim.state(),
-            view(&sim).actor(),
-            incoming
-        )
-        .any(|b| b == deck)
+        !c6_sim::combat::air::rebase_targets(sim.state(), view(&sim).actor(), incoming)
+            .any(|b| b == deck)
     );
     assert_eq!(
-        c6_sim::combat::air::carrier_capacity(sim.rules(), sim.state(), view(&sim).actor(), ship),
+        c6_sim::combat::air::carrier_capacity(sim.state(), view(&sim).actor(), ship),
         Some((2, 2))
     );
     let mut copy = checkpoint(&sim);
@@ -113,22 +108,12 @@ fn patrol_reserves_a_deck_slot_and_promotion_reopens_the_rebase_picker() {
         )
         .unwrap();
         assert_eq!(
-            c6_sim::combat::air::carrier_capacity(
-                game.rules(),
-                game.state(),
-                view(game).actor(),
-                ship
-            ),
+            c6_sim::combat::air::carrier_capacity(game.state(), view(game).actor(), ship),
             Some((2, 3))
         );
         assert!(
-            c6_sim::combat::air::rebase_targets(
-                game.rules(),
-                game.state(),
-                view(game).actor(),
-                incoming
-            )
-            .any(|b| b == deck)
+            c6_sim::combat::air::rebase_targets(game.state(), view(game).actor(), incoming)
+                .any(|b| b == deck)
         );
         game.execute(
             A,
@@ -139,12 +124,7 @@ fn patrol_reserves_a_deck_slot_and_promotion_reopens_the_rebase_picker() {
         )
         .unwrap();
         assert_eq!(
-            c6_sim::combat::air::carrier_capacity(
-                game.rules(),
-                game.state(),
-                view(game).actor(),
-                ship
-            ),
+            c6_sim::combat::air::carrier_capacity(game.state(), view(game).actor(), ship),
             Some((3, 3))
         );
         assert_eq!(
@@ -165,14 +145,9 @@ fn patrol_reserves_a_deck_slot_and_promotion_reopens_the_rebase_picker() {
         );
         assert_eq!(view(game).own_unit(incoming).unwrap().attacks_remaining, 1);
         assert!(
-            c6_sim::combat::air::rebase_targets(
-                game.rules(),
-                game.state(),
-                view(game).actor(),
-                incoming
-            )
-            .next()
-            .is_none()
+            c6_sim::combat::air::rebase_targets(game.state(), view(game).actor(), incoming)
+                .next()
+                .is_none()
         );
     }
     assert!(sim.state() == copy.state());
@@ -285,7 +260,7 @@ fn aircraft_and_observation_units_see_over_the_same_mountain_as_their_forecast()
         });
         let v = view(&sim);
         let mut footprint = vec![];
-        c6_sim::visibility::projected_sight(sim.rules(), sim.state(), v.actor(), id, start, |p| {
+        c6_sim::visibility::projected_sight(sim.state(), v.actor(), id, start, |p| {
             footprint.push(p)
         });
         assert!(footprint.contains(&target) && v.is_visible(target));
@@ -323,7 +298,7 @@ fn unpaired_aircraft_can_attack_from_its_location_but_cannot_deploy() {
         v.own_unit(id)
             .and_then(|_| sim.state().flight(id))
             .is_none()
-            && c6_sim::combat::air::patrol_targets(sim.rules(), sim.state(), v.actor(), id)
+            && c6_sim::combat::air::patrol_targets(sim.state(), v.actor(), id)
                 .next()
                 .is_none()
     );

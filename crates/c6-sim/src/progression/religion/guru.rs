@@ -2,7 +2,6 @@
 use crate::WorldMut;
 use crate::state::{GameState, Unit};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::CompiledRules;
 
 pub(crate) fn targets(
     world: crate::World<'_>,
@@ -55,11 +54,8 @@ pub(crate) fn heal(w: &mut WorldMut<'_>, id: UnitId, targets: Vec<UnitId>) {
 
 // Each owner Guru grants the aura. Once granted, a nearby friendly
 // Guru satisfies its local requirement, including the recipient itself.
-pub(crate) fn sources<'a>(
-    r: &'a CompiledRules,
-    s: &'a GameState,
-    u: &Unit,
-) -> impl Iterator<Item = Option<PlotId>> + 'a {
+pub(crate) fn sources<'a>(s: &'a GameState, u: &Unit) -> impl Iterator<Item = Option<PlotId>> + 'a {
+    let r = s.rules();
     let (owner, id, escort) = (u.owner, u.id, u.escort);
     let enabled = r.unit(u.kind).religious_strength > 0;
     let healer = move |unit: &Unit| r.unit(unit.kind).religious_heal > 0;
@@ -85,12 +81,11 @@ pub(crate) fn sources<'a>(
         })
 }
 pub(crate) fn observed_sources<'a>(
-    r: &'a CompiledRules,
     s: &'a GameState,
     u: &Unit,
     observer: Option<PlayerId>,
 ) -> impl Iterator<Item = Option<PlotId>> + 'a {
-    sources(r, s, u).filter(move |source| {
+    sources(s, u).filter(move |source| {
         source.is_none_or(|p| {
             observer.is_none_or(|id| {
                 s.players()
@@ -100,13 +95,7 @@ pub(crate) fn observed_sources<'a>(
         })
     })
 }
-pub(crate) fn guided_in(
-    r: &CompiledRules,
-    s: &GameState,
-    u: &Unit,
-    plot: PlotId,
-    observer: Option<PlayerId>,
-) -> bool {
-    observed_sources(r, s, u, observer)
+pub(crate) fn guided_in(s: &GameState, u: &Unit, plot: PlotId, observer: Option<PlayerId>) -> bool {
+    observed_sources(s, u, observer)
         .any(|p| p.is_none_or(|p| s.board().geometry().distance(p, plot) <= 1))
 }

@@ -164,7 +164,7 @@ fn world_games_unlocks_and_scores_projects_then_expires_before_the_next_ballot()
         .unwrap();
     assert_eq!(project.cost, 200);
     let item = ProductionItem::Project(project.kind);
-    assert!(economy::can_produce(sim.rules(), sim.state(), city, item).is_err());
+    assert!(economy::can_produce(sim.state(), city, item).is_err());
     let mut sim = step(&sim, 31);
     sim.execute(
         A,
@@ -186,7 +186,7 @@ fn world_games_unlocks_and_scores_projects_then_expires_before_the_next_ballot()
     let sim = step(&restored(state), 60);
 
     assert!(!sim.state().congress().member(kind, A));
-    assert!(economy::can_produce(sim.rules(), sim.state(), city, item).is_err());
+    assert!(economy::can_produce(sim.state(), city, item).is_err());
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.diplomatic_victory_points, 1);
     assert_eq!(
@@ -436,7 +436,7 @@ fn space_station_scores_districts_and_astronauts_and_increases_expedition_speed(
     w.set_space_stage(A, 4);
     w.set_city_orbital_speed(city, 1);
     let sim = step(&restored(state), 60);
-    assert_eq!(c6_sim::progression::space::speed(r, sim.state(), A), 4);
+    assert_eq!(c6_sim::progression::space::speed(sim.state(), A), 4);
     assert_eq!(
         sim.state()
             .players()
@@ -550,7 +550,7 @@ fn games_prize_adds_live_campus_tourism_and_stadiums_score_each_round() {
         city
     });
     let tourism =
-        |s: &Simulator| c6_sim::progression::culture::player_tourism_per_turn(r, s.state(), A);
+        |s: &Simulator| c6_sim::progression::culture::player_tourism_per_turn(s.state(), A);
     let sim = step(&sim, 31);
     assert_eq!(
         sim.state()

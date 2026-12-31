@@ -183,7 +183,7 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
         })
         .unwrap();
     let settler = spawn_unit(&mut w, CHINA, UnitKind::Settler, site, None);
-    lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
+    lifecycle::can_found_city(w.state(), CHINA, settler).unwrap();
     let city = lifecycle::apply_found_city(&mut w, CHINA, settler, site, String::new());
     visibility::refresh_all(&mut w);
     let b = w.state().board();
@@ -235,7 +235,7 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
     w.set_city_loyalty(city, 1);
     let mut state = checkpoint(w.state()).snapshot();
     let mut w = state.world_mut(&mut context);
-    let opening = economy::opening_yields(r, w.state(), city);
+    let opening = economy::opening_yields(w.state(), city);
     let target = loyalty::settle(&mut w, city, opening).unwrap();
     assert_eq!(target, Rebellion::Join(CHINA));
     let c = w.state().cities().get(city).unwrap();

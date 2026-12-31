@@ -304,7 +304,7 @@ fn favor_income(world: &mut WorldMut<'_>, actor: PlayerId) {
             return g.favor;
         }
         // Congress counts slot types, including empty positions.
-        let slots = crate::progression::government::policy_slots(rules, state, p);
+        let slots = crate::progression::government::policy_slots(state, p);
         g.favor + per_slot * i32::from(slots[c6_rules::PolicySlotKind::Wildcard as usize])
     });
     let suzerainties = state
@@ -318,8 +318,8 @@ fn favor_income(world: &mut WorldMut<'_>, actor: PlayerId) {
         c6_rules::TargetKind::Player,
         c6_rules::Channel::FavorPerSuzerainty,
     );
-    let extra = missions::favor(rules, state, actor)
-        + crate::progression::culture::tourism_favor(rules, state, actor)
+    let extra = missions::favor(state, actor)
+        + crate::progression::culture::tourism_favor(state, actor)
         + ctx.sum_i32(
             c6_rules::TargetKind::Player,
             c6_rules::Channel::DiplomaticFavor,

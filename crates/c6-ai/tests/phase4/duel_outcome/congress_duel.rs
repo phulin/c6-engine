@@ -11,7 +11,6 @@ fn favor_charges_the_net_major_balance_and_keeps_the_capital_charge_after_defeat
     let mut s = duel();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let r = stock_rules();
     for id in [A, B, C] {
         let settler = w
             .state()
@@ -19,7 +18,7 @@ fn favor_charges_the_net_major_balance_and_keeps_the_capital_charge_after_defeat
             .iter()
             .find_map(|(u, unit)| (unit.owner == id && unit.kind == UnitKind::Settler).then_some(u))
             .unwrap();
-        let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
+        let plot = lifecycle::can_found_city(w.state(), id, settler).unwrap();
         lifecycle::apply_found_city(&mut w, id, settler, plot, String::new());
     }
     w.set_diplomatic_favor(A, 30);
@@ -69,16 +68,16 @@ fn energy_tie_uses_building_order_and_victory_tie_uses_committed_favor_before_re
     ]);
     let r = stock_rules();
     assert_eq!(
-        congress::choices(r, w.state(), A, Issue::DiplomaticVictory),
+        congress::choices(w.state(), A, Issue::DiplomaticVictory),
         [Target::Player(A)]
     );
     w.set_met(A, B);
     assert_eq!(
-        congress::choices(r, w.state(), B, Issue::DiplomaticVictory),
+        congress::choices(w.state(), B, Issue::DiplomaticVictory),
         [Target::Player(A), Target::Player(B)]
     );
-    assert!(congress::choices(r, w.state(), C, Issue::DiplomaticVictory).is_empty());
-    let plants = congress::choices(r, w.state(), A, Issue::GlobalEnergyTreaty);
+    assert!(congress::choices(w.state(), C, Issue::DiplomaticVictory).is_empty());
+    let plants = congress::choices(w.state(), A, Issue::GlobalEnergyTreaty);
     let indexes: Vec<_> = plants
         .iter()
         .map(|t| match t {
@@ -128,7 +127,7 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
     assert!(w.state().has_city_state_bonus(A, minor));
     w.set_congress_next_session(151);
     w.set_congress_agenda(vec![Issue::Sovereignty, Issue::TradeTreaty]);
-    let categories = congress::choices(stock_rules(), w.state(), A, Issue::Sovereignty);
+    let categories = congress::choices(w.state(), A, Issue::Sovereignty);
     assert_eq!(categories.len(), 6);
     let mut sim = restore(&s);
     for actor in [A, B] {
@@ -163,7 +162,7 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
     for actor in [A, B] {
         for issue in &agenda {
             assert!(!sim.state().has_city_state_bonus(A, minor));
-            let target = congress::choices(sim.rules(), sim.state(), actor, *issue)[0];
+            let target = congress::choices(sim.state(), actor, *issue)[0];
             sim.execute(actor, ballot(target, true)).unwrap();
         }
     }
@@ -237,7 +236,7 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
                 let target = if issue == Issue::DiplomaticVictory {
                     Target::Player(supported)
                 } else {
-                    congress::choices(sim.rules(), sim.state(), actor, issue)[0]
+                    congress::choices(sim.state(), actor, issue)[0]
                 };
                 assert!(lifecycle::evaluate_victory(sim.state()).is_none());
                 assert_eq!(sim.state().players().get(A).unwrap().score_turn, Some(500));

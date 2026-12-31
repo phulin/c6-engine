@@ -7,7 +7,7 @@ impl PlayerView<'_> {
         self.player
             .cities_in_slot_order()
             .filter_map(|id| self.sim.state().cities().get(id))
-            .flat_map(move |city| works::city_slots(self.rules(), self.sim.state(), city))
+            .flat_map(move |city| works::city_slots(self.sim.state(), city))
     }
 
     pub fn iter_creation_slots(&self, creator: UnitId) -> impl Iterator<Item = Slot> + '_ {
@@ -17,6 +17,6 @@ impl PlayerView<'_> {
     }
 
     pub fn creatable_work(&self, creator: UnitId) -> Option<Work> {
-        works::creation(self.rules(), self.sim.state(), self.actor, creator)
+        works::creation(self.sim.state(), self.actor, creator)
     }
 }

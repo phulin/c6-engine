@@ -25,9 +25,7 @@ fn worker(builder: UnitId, action: BuilderAction) -> Command {
 }
 
 fn iron(s: &GameState, actor: PlayerId) -> i32 {
-    let r = stock_rules();
-    economy::stockpile::accumulation(r, s, s.players().get(actor).unwrap())
-        [ResourceKind::Iron.index()]
+    economy::stockpile::accumulation(s, s.players().get(actor).unwrap())[ResourceKind::Iron.index()]
 }
 
 #[test]
@@ -63,13 +61,13 @@ fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns()
     assert!(w.state().board().geometry().is_adjacent(one, two));
     let builders = [one, two].map(|p| spawn_unit(&mut w, CHINA, UnitKind::Builder, p, None));
     let mut sim = ready(s);
-    let tourism = |s: &GameState| culture::city_tourism_per_turn(r, s, city).unwrap();
+    let tourism = |s: &GameState| culture::city_tourism_per_turn(s, city).unwrap();
     let initial = tourism(sim.state());
     for builder in builders {
         replay(&mut sim, build(builder, wall));
     }
     assert_eq!(tourism(sim.state()), initial + 4);
-    assert_eq!(combat::terrain_defense_bonus(r, sim.state(), one), 4);
+    assert_eq!(combat::terrain_defense_bonus(sim.state(), one), 4);
     assert_eq!(
         sim.state()
             .units()
@@ -100,7 +98,7 @@ fn the_wall_falls_but_an_iron_mine_triggers_research_before_its_damage_returns()
     for p in [one, two] {
         assert_eq!(s.board().improvement(p), None);
     }
-    assert_eq!(combat::terrain_defense_bonus(r, s, one), 0);
+    assert_eq!(combat::terrain_defense_bonus(s, one), 0);
     assert_eq!(tourism(s), 0);
     let rome = s.players().get(ROME).unwrap();
     for tech in [
@@ -281,7 +279,7 @@ fn occupying_a_neutral_legion_fort_transfers_its_sight_on_romes_activation() {
             .visible
             .contains(plot.index())
     );
-    assert_eq!(combat::terrain_defense_bonus(r, sim.state(), plot), 4);
+    assert_eq!(combat::terrain_defense_bonus(sim.state(), plot), 4);
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.remove_unit(guard);
@@ -336,7 +334,6 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
     let former = spawn_unit(&mut w, ROME, UnitKind::Builder, p, None);
     assert!(
         economy::actions::prepare_builder_action(
-            r,
             w.state(),
             ROME,
             former,
@@ -346,7 +343,6 @@ fn a_new_suzerain_can_repair_the_old_suzerains_mine_but_the_city_cannot_transfer
     );
     assert!(
         economy::actions::prepare_builder_action(
-            r,
             w.state(),
             ROME,
             former,

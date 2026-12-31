@@ -2,7 +2,7 @@
 use crate::modifiers;
 use crate::state::{GameState, Unit};
 use c6_core::{PlayerId, PlotId};
-use c6_rules::{CompiledRules, DistrictDef, DistrictRole, Domain, ImprovementDef, RuleFlag};
+use c6_rules::{DistrictDef, DistrictRole, Domain, ImprovementDef, RuleFlag};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Site {
@@ -49,7 +49,8 @@ impl Site {
         })
         .then_some(hostile)
     }
-    pub fn live(r: &CompiledRules, s: &GameState, p: PlotId) -> Self {
+    pub fn live(s: &GameState, p: PlotId) -> Self {
+        let r = s.rules();
         let b = s.board();
         let imp = b
             .improvement(p)
@@ -71,11 +72,12 @@ impl Site {
 }
 
 #[inline]
-pub fn projects(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
+pub fn projects(s: &GameState, u: &Unit) -> bool {
+    let r = s.rules();
     u.hp > 0
         && !u.embarked
         && (r.unit(u.kind).flags.exerts_zoc
-            || modifiers::has_ability(r, s, u, RuleFlag::ExertZoneOfControl))
+            || modifiers::has_ability(s, u, RuleFlag::ExertZoneOfControl))
 }
 
 #[inline]
@@ -128,7 +130,7 @@ fn at_layer(
     let s = world.state;
     let b = s.board();
     let hostile = |site: Site| site.owner.is_some_and(|id| s.is_at_war(actor, id));
-    let site = Site::live(r, s, to);
+    let site = Site::live(s, to);
     if site.tile && hostile(site) {
         return true;
     }
@@ -136,7 +138,7 @@ fn at_layer(
         if n.is_none() {
             continue;
         }
-        let site = Site::live(r, s, n);
+        let site = Site::live(s, n);
         if site.adjacent && hostile(site) {
             return true;
         }
@@ -149,10 +151,10 @@ fn at_layer(
             let detected = || {
                 s.players()
                     .get(actor)
-                    .is_some_and(|p| crate::visibility::sees_unit(r, s, p, u))
+                    .is_some_and(|p| crate::visibility::sees_unit(s, p, u))
                     || arriving.is_some_and(|m| {
                         crate::visibility::foreign_visible_with_detection(r, u)
-                            && crate::visibility::sight_range(r, s, m) > 0
+                            && crate::visibility::sight_range(s, m) > 0
                     })
             };
             u.owner != actor
@@ -161,7 +163,7 @@ fn at_layer(
                 && (if layer == c6_rules::UnitDef::RELIGIOUS {
                     u.hp > 0 && u.religion != religion
                 } else {
-                    s.is_at_war(actor, u.owner) && projects(r, s, u)
+                    s.is_at_war(actor, u.owner) && projects(s, u)
                 })
                 && detected()
         }) {

@@ -72,7 +72,6 @@ fn promoted_guard_and_worker_then_pillage_leave_one_primary_kill() {
 
 #[test]
 fn melee_hit_and_lethal_bombard_use_observed_yields_but_transfer_removes_the_old_id() {
-    let r = stock_rules();
     for (mode, hp, rate) in [
         (AttackMode::Melee, 200, 5),
         (AttackMode::Ranged, 1, 76),
@@ -95,7 +94,7 @@ fn melee_hit_and_lethal_bombard_use_observed_yields_but_transfer_removes_the_old
         for actor in [ROME, CHINA] {
             history::survey(&mut w, actor);
         }
-        let y = economy::city_yields(r, w.state(), city);
+        let y = economy::city_yields(w.state(), city);
         let value = 450 + 50 + 7 * (y.production / 100 + y.science / 100 + y.culture / 100);
         w.set_city_population(city, 11);
         let mut sim = resume(&s, CHINA, 1);

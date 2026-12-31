@@ -10,7 +10,6 @@ use crate::state::{
 };
 use c6_core::PlotId;
 use c6_core::{EntityId, PlayerId};
-use c6_rules::CompiledRules;
 use c6_rules::Era;
 
 fn invitees(s: &GameState, key: EmergencyKey, objective: Option<PlotId>) -> Vec<Entrant> {
@@ -280,7 +279,6 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
 }
 
 pub(crate) fn settle(w: &mut WorldMut<'_>) {
-    let rules = w.rules();
     if w.state().congress().emergencies.is_empty() {
         return;
     }
@@ -381,7 +379,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
             }
         }
         for (j, p) in e.entrants.iter().enumerate() {
-            let mut score = hostile::score(rules, s, e, p.player);
+            let mut score = hostile::score(s, e, p.player);
             if s.is_at_war(p.player, e.key.target) {
                 score -= match e.key.kind {
                     Kind::MilitaryAid => 200,

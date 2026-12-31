@@ -403,7 +403,7 @@ impl Sample {
             return Ok(None);
         };
         let plot = coordinate(self.x as u32, self.y as u32)?;
-        let mut u = c6_sim::world::fresh_unit(r, w.state(), seat(self.owner), d.kind, plot, None);
+        let mut u = c6_sim::world::fresh_unit(w.state(), seat(self.owner), d.kind, plot, None);
         u.hp = 100 - self.damage;
         u.movement = MovementPoints::from_q8(self.moves);
         u.attacks_remaining = self.attacks;

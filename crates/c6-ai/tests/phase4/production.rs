@@ -194,7 +194,7 @@ fn q8_production_survives_suspension_and_serialization_without_cent_rounding() {
 #[test]
 fn unassigned_turn_production_rolls_forward_only_once() {
     let (sim, city) = setup(|_, _| {});
-    let expected = economy::city_yields(sim.rules(), sim.state(), city).production;
+    let expected = economy::city_yields(sim.state(), city).production;
     assert!(expected > 0);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();

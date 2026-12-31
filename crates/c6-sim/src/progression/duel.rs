@@ -77,13 +77,8 @@ fn qins_construction_inspiration_can_finish_a_second_tree_without_spending_overf
         w.set_current_tech(actor, Some(TechKind::Construction));
         w.set_culture_overflow(actor, 133);
         w.set_science_overflow(actor, 211);
-        assert!(can_research_tech(
-            r,
-            w.state(),
-            actor,
-            TechKind::Construction
-        ));
-        assert!(can_research_civic(r, w.state(), actor, civic));
+        assert!(can_research_tech(w.state(), actor, TechKind::Construction));
+        assert!(can_research_civic(w.state(), actor, civic));
         instant_culture(&mut w, actor, 6803);
         grant_technology(&mut w, actor, TechKind::Construction);
         let p = w.state().players().get(actor).unwrap();
@@ -124,7 +119,7 @@ fn a_late_discovery_waits_for_activation_then_starts_the_medieval_countdown() {
     w.grant_civic(QIN, CivicKind::DefensiveTactics);
     let score = w.state().players().get(QIN).unwrap().ages.era_score;
     w.set_turn(70);
-    assert!(can_research_civic(r, w.state(), QIN, feudalism));
+    assert!(can_research_civic(w.state(), QIN, feudalism));
     grant_civic(&mut w, QIN, feudalism);
     let p = w.state().players().get(QIN).unwrap();
     assert!(p.tech_boosts.contains(TechKind::Stirrups.index()));
@@ -152,7 +147,6 @@ fn a_late_discovery_waits_for_activation_then_starts_the_medieval_countdown() {
 
 #[test]
 fn era_discount_settles_existing_progress_even_with_no_income() {
-    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -160,9 +154,8 @@ fn era_discount_settles_existing_progress_even_with_no_income() {
     w.set_current_civic(ROME, Some(CivicKind::CodeOfLaws));
     w.set_science_overflow(ROME, 0);
     w.set_culture_overflow(ROME, 0);
-    assert!(!can_research_tech(r, w.state(), ROME, TechKind::Writing));
+    assert!(!can_research_tech(w.state(), ROME, TechKind::Writing));
     assert!(!can_research_civic(
-        r,
         w.state(),
         ROME,
         CivicKind::ForeignTrade
@@ -176,13 +169,8 @@ fn era_discount_settles_existing_progress_even_with_no_income() {
     let p = w.state().players().get(ROME).unwrap();
     assert_eq!((p.science_overflow, p.culture_overflow), (103, 105));
     assert_eq!(p.lifetime_culture, before);
-    assert!(can_research_tech(r, w.state(), ROME, TechKind::Writing));
-    assert!(can_research_civic(
-        r,
-        w.state(),
-        ROME,
-        CivicKind::ForeignTrade
-    ));
+    assert!(can_research_tech(w.state(), ROME, TechKind::Writing));
+    assert!(can_research_civic(w.state(), ROME, CivicKind::ForeignTrade));
 }
 
 #[test]

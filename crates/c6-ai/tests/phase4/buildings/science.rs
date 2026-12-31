@@ -77,7 +77,6 @@ fn machu_picchu_uses_the_proposed_district_even_on_an_empty_site() {
 
 #[test]
 fn collectivism_adds_to_five_year_plan_before_coal_copy_and_skips_work_ethic() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 4);
         found(w, B, 18);
@@ -111,8 +110,8 @@ fn collectivism_adds_to_five_year_plan_before_coal_copy_and_skips_work_ethic() {
         );
         let iz = w.state().board().district(plot(5)).unwrap();
         let holy = w.state().board().district(plot(3)).unwrap();
-        let output = |w: &WorldMut<'_>, id| economy::district_output(r, w.state(), id).unwrap();
-        let city_prod = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).production;
+        let output = |w: &WorldMut<'_>, id| economy::district_output(w.state(), id).unwrap();
+        let city_prod = |w: &WorldMut<'_>| economy::city_yields(w.state(), city).production;
         for (keys, production, faith) in [
             (&["collectivism"][..], 200, 100),
             (
@@ -128,7 +127,7 @@ fn collectivism_adds_to_five_year_plan_before_coal_copy_and_skips_work_ethic() {
             assert_eq!((mirror.faith, mirror.production), (faith, faith));
             let before = city_prod(w);
             assert_eq!(
-                economy::building_output(r, w.state(), city, BuildingKind::CoalPowerPlant)
+                economy::building_output(w.state(), city, BuildingKind::CoalPowerPlant)
                     .unwrap()
                     .production,
                 production
@@ -216,8 +215,7 @@ fn royal_society_finishes_grants_with_damaged_lab_without_losing_remaining_speci
     let mut replay = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap());
     for sim in [&mut live, &mut replay] {
         let v = PlayerView::from_simulator(sim, A).unwrap();
-        let jobs =
-            c6_sim::economy::citizens::managed_plots(sim.rules(), sim.state(), A, city).unwrap();
+        let jobs = c6_sim::economy::citizens::managed_plots(sim.state(), A, city).unwrap();
         let job = jobs.iter().find(|j| j.plot == plot(5)).unwrap();
         assert_eq!((job.capacity, job.yields.science), (2, 300));
         let c = sim.state().cities().get(city).unwrap();

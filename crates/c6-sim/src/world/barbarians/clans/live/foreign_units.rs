@@ -21,7 +21,6 @@ fn unit(index: u8) -> UnitKind {
 
 #[test]
 fn naval_claim_precedes_shipbuilding_but_quadrireme_wins_the_tie() {
-    let r = stock_rules();
     let mut s = setup();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -36,7 +35,7 @@ fn naval_claim_precedes_shipbuilding_but_quadrireme_wins_the_tie() {
         )
         .unwrap();
     let ship = unit(137);
-    let pick = |s: &GameState| best(r, s, BARB, id, RecruitTag::NavalRanged);
+    let pick = |s: &GameState| best(s, BARB, id, RecruitTag::NavalRanged);
     assert_eq!(pick(w.state()), None);
     w.claim_clan_unit(id, ship);
     assert_eq!(pick(w.state()), Some(ship));
@@ -66,7 +65,6 @@ fn foreign_replacements_and_hills() {
     );
     let id = spawn_unit(&mut w, a, oromo, PlotId::new(81), None);
     assert!(crate::modifiers::has_ability(
-        r,
         w.state(),
         w.state().units().get(id).unwrap(),
         RuleFlag::IgnoreHills
@@ -126,14 +124,13 @@ fn dromon_targets_units_and_llaneros_count_only_owned_neighbors() {
 
 #[test]
 fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
-    let r = stock_rules();
     let mut s = setup();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = PlotId::new;
     let warakaq = spawn_unit(&mut w, BARB, unit(125), p(81), None);
     assert_eq!(
-        crate::combat::attacks_per_turn(r, w.state(), w.state().units().get(warakaq).unwrap()),
+        crate::combat::attacks_per_turn(w.state(), w.state().units().get(warakaq).unwrap()),
         2
     );
     let enemy = spawn_unit(
@@ -151,7 +148,6 @@ fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
         let id = spawn_unit(&mut w, BARB, unit(index), p(from), None);
         assert_eq!(
             crate::modifiers::has_ability(
-                r,
                 w.state(),
                 w.state().units().get(id).unwrap(),
                 RuleFlag::IgnoreHills

@@ -9,7 +9,6 @@ use crate::state::{
 };
 use crate::{espionage, progression::works};
 use c6_core::{CityId, PlayerId};
-use c6_rules::CompiledRules;
 pub(crate) use settlement::Item;
 use settlement::Ledger;
 
@@ -59,7 +58,8 @@ pub(crate) enum Step {
 
 /// Cities::MakeAssociated adds locked work and resource items at negotiation
 /// time. Resource amounts use extraction definitions without empire bonuses.
-pub(super) fn bind(r: &CompiledRules, s: &GameState, d: &mut Deal) -> Result<(), &'static str> {
+pub(super) fn bind(s: &GameState, d: &mut Deal) -> Result<(), &'static str> {
+    let r = s.rules();
     let t = &mut d.terms;
     for (from, to, p) in [(d.from, d.to, &t.give), (d.to, d.from, &t.request)] {
         let recipient = s.players().get(to).unwrap();
@@ -110,7 +110,7 @@ pub(super) fn bind(r: &CompiledRules, s: &GameState, d: &mut Deal) -> Result<(),
         if !transfer {
             continue;
         }
-        for slot in works::receiving_slots(r, s, c) {
+        for slot in works::receiving_slots(s, c) {
             if let Some(work) = c
                 .works
                 .iter()
@@ -174,31 +174,26 @@ pub(super) fn bind(r: &CompiledRules, s: &GameState, d: &mut Deal) -> Result<(),
 
 /// CreatePossible and IsInCity walk the player's city list, then each
 /// collection and slot in insertion order, including repeated collections.
-pub fn tradable_works<'a>(
-    r: &'a CompiledRules,
-    s: &'a GameState,
-    from: PlayerId,
-) -> impl Iterator<Item = Work> + 'a {
+pub fn tradable_works<'a>(s: &'a GameState, from: PlayerId) -> impl Iterator<Item = Work> + 'a {
     s.players()
         .get(from)
         .into_iter()
         .flat_map(|p| p.cities_in_slot_order())
         .filter_map(|id| s.cities().get(id))
         .flat_map(move |c| {
-            works::receiving_slots(r, s, c)
+            works::receiving_slots(s, c)
                 .filter_map(move |slot| c.works.iter().find(|work| work.slot == slot).copied())
         })
 }
 
 fn receive(w: &mut WorldMut<'_>, to: PlayerId, work: Work) -> bool {
-    let r = w.rules();
     let s = w.state();
     let Some(slot) = s
         .players()
         .get(to)
         .unwrap()
         .cities_in_slot_order()
-        .find_map(|id| works::vacancy(r, s, s.cities().get(id)?, work))
+        .find_map(|id| works::vacancy(s, s.cities().get(id)?, work))
     else {
         return false;
     };
@@ -215,7 +210,6 @@ struct Outgoing {
 }
 
 fn outgoing(
-    r: &CompiledRules,
     accepting: bool,
     s: &GameState,
     t: &Terms,
@@ -258,7 +252,7 @@ fn outgoing(
         out.prisoners.push(actual);
     }
     let find_work = |id| {
-        tradable_works(r, s, from)
+        tradable_works(s, from)
             .find(|work| work.identity() == Some(id))
             .ok_or("Great Work unavailable")
     };
@@ -282,7 +276,6 @@ fn outgoing(
 /// HasSlotsForGreatWorks checks each independent item last, counting
 /// the city's child works in the other items.
 fn check_slots(
-    r: &CompiledRules,
     s: &GameState,
     owner: PlayerId,
     incoming: &Outgoing,
@@ -294,7 +287,7 @@ fn check_slots(
     let mut slots = Vec::new();
     for id in s.players().get(owner).unwrap().cities_in_slot_order() {
         let c = s.cities().get(id).unwrap();
-        for slot in works::receiving_slots(r, s, c) {
+        for slot in works::receiving_slots(s, c) {
             if !c.works.iter().any(|w| w.slot == slot)
                 || outgoing
                     .works
@@ -319,7 +312,7 @@ fn check_slots(
             let i = slots
                 .iter()
                 .enumerate()
-                .position(|(i, &(c, slot))| !used[i] && works::compatible(r, s, c, slot, work))
+                .position(|(i, &(c, slot))| !used[i] && works::compatible(s, c, slot, work))
                 .ok_or("no compatible Great Work slot")?;
             used[i] = true;
         }
@@ -397,12 +390,7 @@ pub(super) fn ordered_items(t: &Terms) -> Result<Vec<(Exchange, usize)>, &'stati
     Ok(result)
 }
 
-pub(super) fn prepare(
-    r: &CompiledRules,
-    s: &GameState,
-    d: &Deal,
-    accepting: bool,
-) -> Result<Vec<Step>, &'static str> {
+pub(super) fn prepare(s: &GameState, d: &Deal, accepting: bool) -> Result<Vec<Step>, &'static str> {
     use Exchange::*;
     let t = &d.terms;
     if accepting && t.attachments.iter().any(|a| matches!(*a,
@@ -410,10 +398,10 @@ pub(super) fn prepare(
         )) {
             return Err("negotiated city no longer exists");
         }
-    let give = outgoing(r, accepting, s, t, d.from, d.to, &t.give)?;
-    let take = outgoing(r, accepting, s, t, d.to, d.from, &t.request)?;
-    check_slots(r, s, d.to, &give, &take)?;
-    check_slots(r, s, d.from, &take, &give)?;
+    let give = outgoing(accepting, s, t, d.from, d.to, &t.give)?;
+    let take = outgoing(accepting, s, t, d.to, d.from, &t.request)?;
+    check_slots(s, d.to, &give, &take)?;
+    check_slots(s, d.from, &take, &give)?;
     let items = ordered_items(t)?;
     if !accepting {
         return Ok(Vec::new());
@@ -463,7 +451,7 @@ pub(super) fn apply(w: &mut WorldMut<'_>, d: &Deal, steps: Vec<Step>) {
                 // City transfers may already have moved the work, rebuilt
                 // its venue or recycled an earlier receiving city slot.
                 let source =
-                    tradable_works(r, w.state(), from).find(|work| work.identity() == Some(id));
+                    tradable_works(w.state(), from).find(|work| work.identity() == Some(id));
                 if let Some(work) = source {
                     w.remove_work(work.slot);
                     let to = d.partner(from).unwrap();
@@ -476,7 +464,7 @@ pub(super) fn apply(w: &mut WorldMut<'_>, d: &Deal, steps: Vec<Step>) {
             Step::Peace(term) => super::conquest::settle(w, d.from, d.to, &[term]),
             Step::Captive(from, to, spy) => {
                 let release = espionage::Order::Release { owner: to, spy };
-                if espionage::validate(r, w.state(), from, release).is_ok() {
+                if espionage::validate(w.state(), from, release).is_ok() {
                     espionage::apply(w, from, release);
                 }
             }

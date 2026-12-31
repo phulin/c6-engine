@@ -22,7 +22,6 @@ pub(super) fn intercepted(
 /// Direct theft has a detailed victim notification. AwardLoot on escape
 /// instead sends just the generic escape notice and the success signal.
 pub(super) fn prepare_success(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     at: Station,
@@ -32,8 +31,7 @@ pub(super) fn prepare_success(
     let kind = match job.mission {
         Mission::SiphonFunds => SpyFact::FundsLost(job.siphon),
         Mission::GreatWorkHeist => {
-            let name =
-                heist::target(rules, state, actor, at).and_then(|(work, _)| WorkName::of(work))?;
+            let name = heist::target(state, actor, at).and_then(|(work, _)| WorkName::of(work))?;
             SpyFact::WorkStolen(name)
         }
         Mission::NeutralizeGovernor => {

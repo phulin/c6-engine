@@ -43,7 +43,7 @@ fn stage_in(outpost: bool) -> Fixture {
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         let unit = spawn_unit(&mut w, ROME, UnitKind::Settler, plot, None);
-        lifecycle::can_found_city(r, w.state(), ROME, unit).unwrap();
+        lifecycle::can_found_city(w.state(), ROME, unit).unwrap();
         city = lifecycle::apply_found_city(&mut w, ROME, unit, plot, String::new());
     }
     let c = s.cities().get(city).unwrap();

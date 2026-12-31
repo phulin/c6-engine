@@ -13,8 +13,7 @@ fn build(engineer: UnitId) -> Command {
 fn check(sim: &Simulator, unit: UnitId, tier: Option<RouteTier>) {
     let actor = sim.state().active_player();
     assert_eq!(
-        c6_sim::economy::routes::prepare(sim.rules(), sim.state(), actor, unit)
-            .map(|plan| plan.tier),
+        c6_sim::economy::routes::prepare(sim.state(), actor, unit).map(|plan| plan.tier),
         tier
     );
     assert_eq!(sim.validate(actor, &build(unit)).is_ok(), tier.is_some());
@@ -218,11 +217,8 @@ fn improved_road_uses_the_plot_owners_bonus_and_never_grants_rail() {
         w.set_leader(B, Some(c6_rules::Leader::Cyrus));
         let home = spawn(w, A, UnitKind::MilitaryEngineer, 3);
         let foreign = spawn(w, A, UnitKind::MilitaryEngineer, 17);
-        let tier = |w: &WorldMut<'_>, unit| {
-            economy::routes::prepare(w.rules(), w.state(), A, unit)
-                .unwrap()
-                .tier
-        };
+        let tier =
+            |w: &WorldMut<'_>, unit| economy::routes::prepare(w.state(), A, unit).unwrap().tier;
         assert_eq!(tier(w, home), AncientRoad);
         assert_eq!(tier(w, foreign), ClassicalRoad);
         w.set_era(A, Modern);

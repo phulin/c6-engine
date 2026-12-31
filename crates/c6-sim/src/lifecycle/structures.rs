@@ -137,7 +137,6 @@ fn building(w: &WorldMut<'_>, city: CityId, kind: BuildingKind) -> Option<Buildi
 }
 
 fn relocate(w: &mut WorldMut<'_>, from: CityId, building: BuildingKind, targets: &[CityId]) {
-    let rules = w.rules();
     let Some(c) = w.state().cities().get(from) else {
         return;
     };
@@ -152,7 +151,7 @@ fn relocate(w: &mut WorldMut<'_>, from: CityId, building: BuildingKind, targets:
     moving.sort_unstable_by_key(|work| work.slot.index);
     for mut work in moving {
         if let Some(slot) = targets.iter().find_map(|&id| {
-            crate::progression::works::vacancy(rules, w.state(), w.state().cities().get(id)?, work)
+            crate::progression::works::vacancy(w.state(), w.state().cities().get(id)?, work)
         }) {
             work.slot = slot;
             w.insert_work(work);
@@ -306,9 +305,8 @@ pub(super) fn transfer(w: &mut WorldMut<'_>, city: CityId, old: PlayerId, lost_c
                 crate::climate::coast::clear_floods(w, city);
                 let c = w.state().cities().get(city).unwrap();
                 if c.pillaged_buildings.contains(i) {
-                    let cost = |item| {
-                        crate::economy::city_production_cost_hundredths(rules, w.state(), c, item)
-                    };
+                    let cost =
+                        |item| crate::economy::city_production_cost_hundredths(w.state(), c, item);
                     let credit = cost(crate::state::ProductionItem::Building(kind))
                         - cost(crate::state::ProductionItem::RepairBuilding(kind));
                     w.set_city_barrier_repair_credit(city, Some((kind, credit)));

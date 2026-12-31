@@ -122,25 +122,20 @@ pub(crate) fn improvement_signal(w: &mut WorldMut<'_>, plot: c6_core::PlotId, ci
 }
 
 #[inline]
-pub fn can_research_tech(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    tech: TechKind,
-) -> bool {
+pub fn can_research_tech(state: &GameState, actor: PlayerId, tech: TechKind) -> bool {
     let Some(p) = state.players().get(actor) else {
         return false;
     };
-    can_queue_tech(rules, state, p, tech, p.techs)
+    can_queue_tech(state, p, tech, p.techs)
 }
 
 pub(crate) fn can_queue_tech(
-    rules: &CompiledRules,
     state: &GameState,
     p: &crate::state::Player,
     tech: TechKind,
     known: c6_core::BitMask128,
 ) -> bool {
+    let rules = state.rules();
     rules.techs.get(tech.index()).is_some_and(|def| {
         let node = state.technology_node(def);
         (!p.has_tech(tech) || def.repeatable)
@@ -151,25 +146,20 @@ pub(crate) fn can_queue_tech(
 }
 
 #[inline]
-pub fn can_research_civic(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    civic: CivicKind,
-) -> bool {
+pub fn can_research_civic(state: &GameState, actor: PlayerId, civic: CivicKind) -> bool {
     let Some(p) = state.players().get(actor) else {
         return false;
     };
-    can_queue_civic(rules, state, p, civic, p.civics)
+    can_queue_civic(state, p, civic, p.civics)
 }
 
 pub(crate) fn can_queue_civic(
-    rules: &CompiledRules,
     state: &GameState,
     p: &crate::state::Player,
     civic: CivicKind,
     known: c6_core::BitMask128,
 ) -> bool {
+    let rules = state.rules();
     rules.civics.get(civic.index()).is_some_and(|def| {
         let node = state.civic_node(def);
         (!p.has_civic(civic) || def.repeatable)
@@ -359,7 +349,7 @@ pub(crate) fn grant_random_technologies(w: &mut WorldMut<'_>, actor: PlayerId, n
         .iter()
         .filter(|d| {
             !w.state().players().get(actor).unwrap().has_tech(d.kind)
-                && can_research_tech(r, w.state(), actor, d.kind)
+                && can_research_tech(w.state(), actor, d.kind)
         })
         .collect();
     choices.sort_unstable_by_key(|d| d.collection_index);

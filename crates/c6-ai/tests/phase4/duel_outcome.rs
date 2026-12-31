@@ -77,7 +77,7 @@ fn qin_wins_on_activation_after_the_modern_congress() {
         for issue in agenda {
             let target = match issue {
                 Issue::DiplomaticVictory => Target::Player(B),
-                _ => congress::choices(sim.rules(), sim.state(), actor, issue)[0],
+                _ => congress::choices(sim.state(), actor, issue)[0],
             };
             sim.execute(actor, ballot(target, true)).unwrap();
             assert!(sim.state().victory().is_none());
@@ -195,7 +195,7 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
         }
         let mut sim = restore(&s);
         assert!(!sim.state().reached_turn_limit());
-        assert_eq!(lifecycle::victory_score(sim.rules(), sim.state(), A), 0);
+        assert_eq!(lifecycle::victory_score(sim.state(), A), 0);
         sim.execute(last, Command::EndTurn).unwrap();
         assert_eq!(
             sim.state().victory(),
@@ -208,7 +208,7 @@ fn last_round_scores_live_majors_before_income_and_resolves_simultaneous_claims(
         assert_eq!(sim.state().players().get(A).unwrap().score_turn, Some(501));
         assert_eq!(sim.state().players().get(B).unwrap().score_turn, Some(500));
         assert_eq!(
-            lifecycle::victory_score(sim.rules(), sim.state(), B),
+            lifecycle::victory_score(sim.state(), B),
             if ahead { 12 } else { 10 }
         );
     }

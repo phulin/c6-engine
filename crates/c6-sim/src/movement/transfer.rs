@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::state::{GameState, Unit};
 use crate::{economy, visibility};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, Domain, UnitDef};
+use c6_rules::{Domain, UnitDef};
 
 /// Capture retreats preserve formations. An ordered transfer splits the escort first.
 pub(crate) fn place(world: &mut WorldMut<'_>, unit: UnitId, to: PlotId) {
@@ -19,12 +19,8 @@ struct Origin<'a> {
 }
 
 impl<'a> Origin<'a> {
-    fn new(
-        rules: &'a CompiledRules,
-        state: &'a GameState,
-        actor: PlayerId,
-        id: UnitId,
-    ) -> Result<Self, MoveError> {
+    fn new(state: &'a GameState, actor: PlayerId, id: UnitId) -> Result<Self, MoveError> {
+        let rules = state.rules();
         let unit = state.units().get(id).ok_or(MoveError::UnknownUnit)?;
         if unit.owner != actor {
             return Err(MoveError::NotOwned);
@@ -69,7 +65,7 @@ impl<'a> Origin<'a> {
             return Err(MoveError::InvalidTransfer);
         }
         if !b.is_passable_land(to) && !b.is_navigable_water(to)
-            || sea && !b.is_navigable_water(to) && !infrastructure::dual_domain(rules, state, to)
+            || sea && !b.is_navigable_water(to) && !infrastructure::dual_domain(state, to)
         {
             return Err(MoveError::Impassable);
         }
@@ -97,7 +93,7 @@ impl<'a> Origin<'a> {
                     && !state
                         .players()
                         .get(owner)
-                        .is_some_and(|p| visibility::sees_unit(rules, state, p, other))
+                        .is_some_and(|p| visibility::sees_unit(state, p, other))
                 {
                     continue;
                 }
@@ -116,7 +112,7 @@ pub(crate) fn validate(
     unit: UnitId,
     to: PlotId,
 ) -> Result<(), MoveError> {
-    Origin::new(world.rules(), world.state, actor, unit)?.check(world, to, false)
+    Origin::new(world.state, actor, unit)?.check(world, to, false)
 }
 
 pub fn destinations<'a>(
@@ -125,7 +121,7 @@ pub fn destinations<'a>(
     unit: UnitId,
 ) -> impl Iterator<Item = PlotId> + 'a {
     let state = world.state;
-    Origin::new(world.rules(), state, actor, unit)
+    Origin::new(state, actor, unit)
         .into_iter()
         .flat_map(move |origin| {
             state
@@ -143,12 +139,8 @@ pub fn destinations<'a>(
 
 /// GetBestRetreatLocation checks individual placement, including the
 /// off-limits city during conquest. Friendly stacks do not block Placement::Set.
-pub(crate) fn retreat(
-    rules: &CompiledRules,
-    state: &GameState,
-    unit: &Unit,
-    exclude: Option<CityId>,
-) -> Option<PlotId> {
+pub(crate) fn retreat(state: &GameState, unit: &Unit, exclude: Option<CityId>) -> Option<PlotId> {
+    let rules = state.rules();
     let sea = rules.unit(unit.kind).domain == Domain::Sea;
     let board = state.board();
     state
@@ -161,7 +153,7 @@ pub(crate) fn retreat(
                 && d.plot != unit.plot
                 && board.owner(d.plot) == Some(unit.owner)
                 && (sea || state.city_at_plot(d.plot).is_some())
-                && super::placement::valid_at(rules, state, unit, d.plot)
+                && super::placement::valid_at(state, unit, d.plot)
         })
         .min_by_key(|d| board.geometry().distance(unit.plot, d.plot))
         .map(|d| d.plot)

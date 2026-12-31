@@ -11,7 +11,7 @@ use c6_core::{
     Precise,
     fixed::{CENT, TICK},
 };
-use c6_rules::{Channel, CompiledRules, TargetKind};
+use c6_rules::{Channel, TargetKind};
 
 /// Standard Civ VI growth threshold from population `pop` to `pop + 1` (in hundredths).
 /// `15 + 8*n + floor(n^1.5)` where `n = pop - 1`.
@@ -38,8 +38,7 @@ pub fn border_culture_cost_at_speed(k: u16, speed: c6_rules::GameSpeed) -> i32 {
 /// empire turn the engine defers all transfers until every city has
 /// finished, so the same borders apply to each pressure calculation.
 pub fn settle_city_activation(world: &mut WorldMut<'_>, city_id: CityId) -> Option<ProductionItem> {
-    let rules = world.rules();
-    let opening = super::opening_yields(rules, world.state(), city_id);
+    let opening = super::opening_yields(world.state(), city_id);
     let step = settle_opening(world, city_id, opening)?;
     if let Some(target) = finish_city(world, city_id, step.output) {
         crate::lifecycle::ownership::rebel(world, city_id, target);
@@ -54,7 +53,6 @@ pub(crate) fn settle_opening(
     city_id: CityId,
     opening: super::OpeningYields,
 ) -> Option<CityStep> {
-    let rules = world.rules();
     let mut step = production_and_growth(world, city_id, opening)?;
     let c = world.state().cities().get(city_id)?;
     let territory = c.territory.len();
@@ -66,7 +64,7 @@ pub(crate) fn settle_opening(
     // refresh the trend when a unit arrives.
     if world.state().cities().get(city_id)?.territory.len() != territory {
         allocate(world, owner, false);
-        step.output = super::opening_yields(rules, world.state(), city_id);
+        step.output = super::opening_yields(world.state(), city_id);
     }
     Some(step)
 }
@@ -106,7 +104,6 @@ fn production_and_growth(
     city_id: CityId,
     opening: super::OpeningYields,
 ) -> Option<CityStep> {
-    let rules = world.rules();
     // (a) Production.
     let city = world.state().cities().get(city_id)?;
     let owner = city.owner;
@@ -140,18 +137,18 @@ fn production_and_growth(
         || projects != c.project_yields_q8
         || front != c.active_order().map(|o| o.item)
     {
-        super::opening_yields(rules, world.state(), city_id)
+        super::opening_yields(world.state(), city_id)
     } else {
         opening
     };
-    let housing = housing_growth_percent(city_housing(rules, world.state(), city_id), c.population);
-    let food_change_q8 = turn_food_q8(rules, world.state(), c, growth, housing);
+    let housing = housing_growth_percent(city_housing(world.state(), city_id), c.population);
+    let food_change_q8 = turn_food_q8(world.state(), c, growth, housing);
     let changed = change_food(world, city_id, food_change_q8 * TICK);
 
     // City::Culture reads the post-growth population, assignments and
     // happiness, even when the empire already received its opening yield.
     let output = if changed {
-        super::opening_yields(rules, world.state(), city_id)
+        super::opening_yields(world.state(), city_id)
     } else {
         growth
     };
@@ -263,7 +260,7 @@ pub(crate) fn allocate_with_bonus(
     let bonus = world
         .state()
         .has_city_state_bonus(pid, c6_rules::CityState::BuenosAires);
-    let available = super::luxuries::gather(rules, world.state(), player, true);
+    let available = super::luxuries::gather(world.state(), player, true);
     let balances: Vec<_> = rules
         .resource_order
         .iter()
@@ -315,12 +312,8 @@ pub(crate) fn allocate_with_bonus(
         .filter_map(|cid| {
             let c = world.state().cities().get(cid)?;
             let net = if !resources.is_empty() && cities.len() > 1 {
-                let amenities = super::yields::amenities::amenities_before_token(
-                    rules,
-                    world.state(),
-                    cid,
-                    prior,
-                );
+                let amenities =
+                    super::yields::amenities::amenities_before_token(world.state(), cid, prior);
                 amenities.net() - amenities.luxuries
             } else {
                 0
@@ -375,7 +368,6 @@ pub(crate) fn grant_production(
 }
 
 pub(super) fn discard_invalid_orders(world: &mut WorldMut<'_>, city_id: CityId) {
-    let rules = world.rules();
     // Queued orders may become illegal after pillage, capture, obsolescence or a rival wonder.
     while let Some(order) = world
         .state()
@@ -393,7 +385,6 @@ pub(super) fn discard_invalid_orders(world: &mut WorldMut<'_>, city_id: CityId) 
                     | ProductionItem::RepairDistrict(_)
             )
             || super::construction::check_item(
-                rules,
                 world.state(),
                 city_id,
                 order.item,
@@ -411,12 +402,7 @@ pub(super) fn discard_invalid_orders(world: &mut WorldMut<'_>, city_id: CityId) 
 
 /// Copies from one production queue completion. Immediate city grants
 /// and purchases bypass this step.
-pub fn trained_copies(
-    r: &CompiledRules,
-    s: &GameState,
-    city: CityId,
-    kind: c6_core::UnitKind,
-) -> i32 {
+pub fn trained_copies(s: &GameState, city: CityId, kind: c6_core::UnitKind) -> i32 {
     let Some(c) = s.cities().get(city) else {
         return 0;
     };
@@ -483,7 +469,7 @@ pub(super) fn apply_production(
         // CheckIfUnitFinished dispatches every copy before the new
         // front can reserve resources, place a site or become invalid.
         if let Some(kind) = item.unit()
-            && trained_copies(rules, world.state(), city_id, kind) > 1
+            && trained_copies(world.state(), city_id, kind) > 1
         {
             trained_yields(world, city_id, kind);
             let copy = super::construction::grant_formation(world, city_id, kind, item.rank());
@@ -546,7 +532,6 @@ pub fn credit_food(world: &mut WorldMut<'_>, city_id: CityId, delta_food: i32) -
 }
 
 fn turn_food_q8(
-    rules: &CompiledRules,
     state: &GameState,
     c: &crate::state::City,
     opening: super::OpeningYields,
@@ -554,30 +539,24 @@ fn turn_food_q8(
 ) -> i64 {
     let surplus = opening.surplus_q8(c.population);
     if surplus > 0 {
-        surplus * i64::from(growth_q8(rules, state, c, opening.amenities, housing)) >> 8
+        surplus * i64::from(growth_q8(state, c, opening.amenities, housing)) >> 8
     } else {
         surplus
     }
 }
 
 /// Current food rate in Q8 under the city's existing assignments.
-pub fn city_food_change_q8(rules: &CompiledRules, state: &GameState, id: CityId) -> Option<i64> {
+pub fn city_food_change_q8(state: &GameState, id: CityId) -> Option<i64> {
     let c = state.cities().get(id)?;
-    let opening = super::opening_yields(rules, state, id);
-    let housing = housing_growth_percent(city_housing(rules, state, id), c.population);
-    Some(turn_food_q8(rules, state, c, opening, housing))
+    let opening = super::opening_yields(state, id);
+    let housing = housing_growth_percent(city_housing(state, id), c.population);
+    Some(turn_food_q8(state, c, opening, housing))
 }
 
-fn growth_q8(
-    rules: &CompiledRules,
-    state: &GameState,
-    c: &crate::state::City,
-    net: i32,
-    housing: i32,
-) -> i32 {
+fn growth_q8(state: &GameState, c: &crate::state::City, net: i32, housing: i32) -> i32 {
     let ctx = Evaluation::for_city(state, c.owner, c.id);
     let (happiness, _) = amenity_modifiers(net);
-    let other = other_growth_q8(rules, state, c);
+    let other = other_growth_q8(state, c);
     let base = (256 + happiness * 256 / 100 + other).max(0);
     let loyalty = 100 + ctx.sum_i32(TargetKind::City, Channel::LoyaltyGrowthPercent);
     base * housing / 100 * loyalty / 100
@@ -585,11 +564,7 @@ fn growth_q8(
 
 /// Each AdjustCityGrowth effect contributes its own signed Q8 fraction.
 /// Housing and loyalty multiply the result after happiness is included.
-pub(crate) fn other_growth_q8(
-    rules: &CompiledRules,
-    state: &GameState,
-    c: &crate::state::City,
-) -> i32 {
+pub(crate) fn other_growth_q8(state: &GameState, c: &crate::state::City) -> i32 {
     let ctx = Evaluation::for_city(state, c.owner, c.id);
     let migration: i32 = match state
         .congress()
@@ -649,7 +624,6 @@ fn change_food(world: &mut WorldMut<'_>, city_id: CityId, delta: i64) -> bool {
 /// City::Gold::GetPurchasablePlots lists only sites bordering this city,
 /// in city index order. Affordability is checked separately at execution.
 pub fn purchasable_plots<'a>(
-    rules: &'a CompiledRules,
     state: &'a GameState,
     actor: PlayerId,
     city: CityId,
@@ -669,7 +643,7 @@ pub fn purchasable_plots<'a>(
                     .into_iter()
                     .filter_map(PlotId::into_option)
                     .any(|p| board.city_owner(p) == Some(city))
-                && plot_purchase_cost(rules, state, actor, city, plot).is_some()
+                && plot_purchase_cost(state, actor, city, plot).is_some()
         })
 }
 
@@ -683,7 +657,6 @@ pub(crate) fn purchase_plot(world: &mut WorldMut<'_>, city: CityId, plot: PlotId
 /// City::Gold::GetPlotPurchaseCost, in hundredths of gold.
 /// Adjacency is to any territory of the owner, including another city.
 pub fn plot_purchase_cost(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     city: CityId,
@@ -708,7 +681,7 @@ pub fn plot_purchase_cost(
         return None;
     }
     let base = 25 * i64::from(distance);
-    let mut cost = base + 4 * base * super::actions::progress_percent(rules, state, actor) / 100;
+    let mut cost = base + 4 * base * super::actions::progress_percent(state, actor) / 100;
     cost = i64::from(state.game_speed().adjust(cost as i32));
     // Purchase divisor is applied before the card, never after it.
     cost -= cost % 5;

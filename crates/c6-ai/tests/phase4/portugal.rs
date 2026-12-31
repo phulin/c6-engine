@@ -94,7 +94,6 @@ fn hammurabi_rewards_only_the_first_completed_district_of_each_type() {
 #[test]
 fn sabum_is_additional_and_targets_both_cavalry_classes_in_attack_and_defense() {
     use c6_sim::combat::{CombatTarget, evaluate_unit_strength};
-    let r = stock_rules();
     let sabum = unique(Leader::Hammurabi);
     for (enemy, expect) in [
         (UnitKind::Knight, 34),
@@ -111,7 +110,7 @@ fn sabum_is_additional_and_targets_both_cavalry_classes_in_attack_and_defense() 
                 (b, sabum, false),
             ] {
                 assert_eq!(
-                    economy::can_produce(r, w.state(), city, ProductionItem::Unit(k)).is_ok(),
+                    economy::can_produce(w.state(), city, ProductionItem::Unit(k)).is_ok(),
                     ok
                 );
             }
@@ -136,20 +135,18 @@ fn sabum_is_additional_and_targets_both_cavalry_classes_in_attack_and_defense() 
 
 #[test]
 fn nau_replaces_the_caravel_with_two_charges_and_a_promotion() {
-    let r = stock_rules();
     let nau = unique(Leader::Joao);
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         choose(w, Leader::Joao);
         w.set_terrain(plot(4), Terrain::Coast, false);
         let city = found(w, A, 3);
         found(w, B, 20);
-        assert!(economy::can_produce(r, w.state(), city, ProductionItem::Unit(nau)).is_err());
+        assert!(economy::can_produce(w.state(), city, ProductionItem::Unit(nau)).is_err());
         w.grant_tech(A, c6_core::TechKind::Cartography);
         assert!(
-            economy::can_produce(r, w.state(), city, ProductionItem::Unit(UnitKind::Caravel))
-                .is_err()
+            economy::can_produce(w.state(), city, ProductionItem::Unit(UnitKind::Caravel)).is_err()
         );
-        assert!(economy::can_produce(r, w.state(), city, ProductionItem::Unit(nau)).is_ok());
+        assert!(economy::can_produce(w.state(), city, ProductionItem::Unit(nau)).is_ok());
         complete(w, city, ProductionItem::Unit(nau));
         city
     });
@@ -204,7 +201,6 @@ fn international_routes_need_water_while_domestic_trade_keeps_land_range() {
 
 #[test]
 fn feitoria_pays_host_and_scales_portuguese_trade_on_early_water_routes() {
-    let r = stock_rules();
     for charges in [1, 2] {
         let (mut sim, (origin, dest, trader, ship)) = scenario(&[PlayerKind::Major; 2], |w| {
             choose(w, Leader::Joao);
@@ -224,8 +220,8 @@ fn feitoria_pays_host_and_scales_portuguese_trade_on_early_water_routes() {
             view.legal_improvements(ship),
             vec![ImprovementKind::Feitoria]
         );
-        let before = economy::trade::route_yields(r, sim.state(), origin, dest);
-        let host = economy::plot_yields(r, sim.state(), plot(14), Some(B));
+        let before = economy::trade::route_yields(sim.state(), origin, dest);
+        let host = economy::plot_yields(sim.state(), plot(14), Some(B));
         sim.execute(
             A,
             Command::Unit(UnitOrder::ImproveTile {
@@ -237,12 +233,12 @@ fn feitoria_pays_host_and_scales_portuguese_trade_on_early_water_routes() {
         let u = sim.state().units().get(ship).unwrap();
         assert_eq!(u.charges, charges - 1);
         assert!(u.movement.is_zero());
-        let local = economy::plot_yields(r, sim.state(), plot(14), Some(B));
+        let local = economy::plot_yields(sim.state(), plot(14), Some(B));
         assert_eq!(
             (local.production - host.production, local.gold - host.gold),
             (100, 400)
         );
-        let after = economy::trade::route_yields(r, sim.state(), origin, dest);
+        let after = economy::trade::route_yields(sim.state(), origin, dest);
         assert_eq!(
             (
                 after.production - before.production,
@@ -253,7 +249,7 @@ fn feitoria_pays_host_and_scales_portuguese_trade_on_early_water_routes() {
         trade::send(&mut sim, trader, dest);
         let resumed = Simulator::from_snapshot(sim.snapshot());
         assert_eq!(
-            economy::trade::route_yields(r, resumed.state(), origin, dest),
+            economy::trade::route_yields(resumed.state(), origin, dest),
             after
         );
     }

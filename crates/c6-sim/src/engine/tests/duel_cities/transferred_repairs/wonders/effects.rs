@@ -109,7 +109,7 @@ fn arsenal_applies_to_naval_combat_tags_across_capture_and_damage() {
             admiral,
             UnitKind::Archer,
         ]
-        .map(|k| economy::trained_copies(r, s, id, k))
+        .map(|k| economy::trained_copies(s, id, k))
     };
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -130,17 +130,16 @@ fn arsenal_applies_to_naval_combat_tags_across_capture_and_damage() {
 
 #[test]
 fn lighthouse_moves_with_its_owner_and_only_modifies_the_embarked_base() {
-    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let site = ring(&s, city)[0];
     let moves = |s: &GameState| {
         [ROME, CHINA].map(|owner| {
             // A support unit lacks every Lighthouse ability tag.
-            let mut ram = crate::world::fresh_unit(r, s, owner, UnitKind::BatteringRam, site, None);
+            let mut ram = crate::world::fresh_unit(s, owner, UnitKind::BatteringRam, site, None);
             [false, true].map(|embarked| {
                 ram.embarked = embarked;
-                crate::movement::base_moves(r, s, &ram)
+                crate::movement::base_moves(s, &ram)
             })
         })
     };
@@ -222,7 +221,7 @@ fn transferred_library_only_pays_for_foreign_scientists_while_operating() {
         })
         .unwrap();
     let settler = spawn_unit(&mut w, CHINA, UnitKind::Settler, site, None);
-    lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
+    lifecycle::can_found_city(w.state(), CHINA, settler).unwrap();
     let host = lifecycle::apply_found_city(&mut w, CHINA, settler, site, String::new());
     let plot = ring(w.state(), host)[0];
     let item = Wonder {

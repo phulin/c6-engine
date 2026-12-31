@@ -17,13 +17,13 @@ pub(crate) struct Source {
 }
 
 impl Source {
-    pub(crate) fn resolve(r: &CompiledRules, s: &GameState, u: &crate::state::Unit) -> Self {
+    pub(crate) fn resolve(s: &GameState, u: &crate::state::Unit) -> Self {
         Self {
             owner: u.owner,
             plot: u.plot,
             kind: u.kind,
-            range: sight_range(r, s, u),
-            through: through_features(r, s, u),
+            range: sight_range(s, u),
+            through: through_features(s, u),
         }
     }
     pub(crate) fn visit(
@@ -93,11 +93,10 @@ struct Change {
 }
 
 fn viewers(w: &WorldMut, owner: PlayerId) -> BitMask64 {
-    let r = w.rules();
     if !w.players().get(owner).is_some_and(|p| p.alive) {
         return BitMask64::EMPTY;
     }
-    let mut targets = recipients(r, w.state(), BitMask64::bit(owner.index()));
+    let mut targets = recipients(w.state(), BitMask64::bit(owner.index()));
     if w.players()
         .get(owner)
         .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
@@ -131,7 +130,7 @@ pub(crate) fn unit(w: &mut WorldMut, u: crate::state::Unit, arrive: bool, scout:
             }
         }
     }
-    let after = arrive.then(|| Footprint::place(w, Source::resolve(w.rules(), w.state(), &u)));
+    let after = arrive.then(|| Footprint::place(w, Source::resolve(w.state(), &u)));
     let targets = viewers(w, u.owner);
     apply(
         w,

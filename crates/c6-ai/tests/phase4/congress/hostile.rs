@@ -258,7 +258,7 @@ fn xp2_score_counts_completed_structures_and_frozen_activations() {
         w.set_turn(199);
         (a, b)
     });
-    let initial = lifecycle::victory_score(rules, sim.state(), A);
+    let initial = lifecycle::victory_score(sim.state(), A);
     let sim = branch(&sim, A, |w| {
         let d = *w
             .state()
@@ -278,7 +278,7 @@ fn xp2_score_counts_completed_structures_and_frozen_activations() {
         w.grant_tech(A, c6_core::TechKind::Rocketry);
     });
     let expected = initial + 2 + 1 + 16 + 3 + 2;
-    assert_eq!(lifecycle::victory_score(rules, sim.state(), A), expected);
+    assert_eq!(lifecycle::victory_score(sim.state(), A), expected);
     let sim = branch(&sim, B, |w| {
         w.set_turn(201);
         w.save_player_score(A, 201, initial);
@@ -300,8 +300,8 @@ fn xp2_score_tie_uses_lowest_id_even_with_higher_building_count() {
     });
     let s = sim.state();
     assert_eq!(
-        lifecycle::victory_score(sim.rules(), s, A),
-        lifecycle::victory_score(sim.rules(), s, B)
+        lifecycle::victory_score(s, A),
+        lifecycle::victory_score(s, B)
     );
     let result = lifecycle::evaluate_victory(s).unwrap();
     assert_eq!(

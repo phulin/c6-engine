@@ -34,7 +34,7 @@ fn snapshot_is_private_and_unmet_participants_stay_redacted_after_meeting() {
     assert!(
         view(&sim, A)
             .has_met(C)
-            .then(|| c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, C))
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), A, C))
             .is_none()
     );
     let mut rng = sim.state().rng().gameplay;
@@ -75,9 +75,7 @@ fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
     assert_eq!(
         view(&sim, A)
             .has_met(B)
-            .then(
-                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B).level()
-            ),
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), A, B).level()),
         Some(1)
     );
     sim.execute(B, Command::Diplomacy(Order::Denounce { target: C }))
@@ -184,7 +182,7 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     let v = view(&sim, A);
     let sources = v
         .has_met(B)
-        .then(|| c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B))
+        .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), A, B))
         .unwrap();
     assert_eq!(sources.level(), 4);
     assert_eq!(

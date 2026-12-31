@@ -136,11 +136,10 @@ impl<'a> WorldMut<'a> {
         if !rt.is_live() {
             return;
         }
-        let r = self.state.rules();
         if let Some(map) = rt.map.get_mut()
-            && map.stale(r, s, plot)
+            && map.stale(s, plot)
         {
-            Arc::make_mut(map).refresh(r, s, &[plot]);
+            Arc::make_mut(map).refresh(s, &[plot]);
         }
         let mut viewers = BitMask64::EMPTY;
         for (pid, p) in s.players().iter() {
@@ -1258,12 +1257,7 @@ impl WorldMut<'_> {
         {
             for &unit in &player.units {
                 if let Some(u) = self.state.units().get(unit) {
-                    crate::movement::navigation::LiveMap::include_unit(
-                        map,
-                        self.state.rules(),
-                        self.state,
-                        u,
-                    );
+                    crate::movement::navigation::LiveMap::include_unit(map, self.state, u);
                 }
             }
         }
@@ -1272,12 +1266,7 @@ impl WorldMut<'_> {
         if let Some(map) = self.runtime.map.get_mut()
             && let Some(u) = self.state.units().get(id)
         {
-            crate::movement::navigation::LiveMap::include_unit(
-                map,
-                self.state.rules(),
-                self.state,
-                u,
-            );
+            crate::movement::navigation::LiveMap::include_unit(map, self.state, u);
         }
     }
     fn unit_placed(&mut self, id: UnitId, from: Option<PlotId>, to: PlotId, scout: bool) {
@@ -1317,8 +1306,7 @@ impl WorldMut<'_> {
         if !self.runtime.is_live() {
             return;
         }
-        let r = self.state.rules();
-        let enabled = || visibility::alliance_trait(r, self.state(), donor, viewer);
+        let enabled = || visibility::alliance_trait(self.state(), donor, viewer);
         let added = after.resolve(enabled);
         if added != before.resolve(enabled) {
             visibility::units::share(self, donor, viewer, added, blocker);
@@ -1326,8 +1314,7 @@ impl WorldMut<'_> {
     }
     fn refresh_sight(&mut self, owner: PlayerId) {
         if self.runtime.is_live() {
-            let r = self.state.rules();
-            let mask = visibility::recipients(r, self.state(), BitMask64::bit(owner.index()));
+            let mask = visibility::recipients(self.state(), BitMask64::bit(owner.index()));
             visibility::refresh_changed(self, mask, BitMask64::EMPTY);
         }
     }

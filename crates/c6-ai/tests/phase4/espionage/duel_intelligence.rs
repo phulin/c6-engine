@@ -34,7 +34,7 @@ fn setup() -> GameState {
             .iter()
             .find_map(|(id, u)| (u.owner == owner && u.kind == UnitKind::Settler).then_some(id))
             .unwrap();
-        let site = lifecycle::can_found_city(r, w.state(), owner, unit).unwrap();
+        let site = lifecycle::can_found_city(w.state(), owner, unit).unwrap();
         let city = lifecycle::apply_found_city(&mut w, owner, unit, site, String::new());
         for actor in [A, B] {
             if actor != owner {
@@ -151,7 +151,7 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
     assert_eq!(
         view(&s, A)
             .has_met(B)
-            .then(|| c6_sim::diplomacy::intelligence::sources(s.rules(), s.state(), A, B).level()),
+            .then(|| c6_sim::diplomacy::intelligence::sources(s.state(), A, B).level()),
         Some(4)
     );
     until(&mut s, 8, B);
@@ -164,13 +164,7 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
         assert_eq!(
             view(game, A)
                 .has_met(B)
-                .then(|| c6_sim::diplomacy::intelligence::sources(
-                    game.rules(),
-                    game.state(),
-                    A,
-                    B
-                )
-                .level()),
+                .then(|| c6_sim::diplomacy::intelligence::sources(game.state(), A, B).level()),
             Some(2)
         );
         let contact = game.world().intelligence().contact(A, B).unwrap();
@@ -197,13 +191,7 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
         assert_eq!(
             view(game, B)
                 .has_met(A)
-                .then(|| c6_sim::diplomacy::intelligence::sources(
-                    game.rules(),
-                    game.state(),
-                    B,
-                    A
-                )
-                .level()),
+                .then(|| c6_sim::diplomacy::intelligence::sources(game.state(), B, A).level()),
             Some(2)
         );
         assert_eq!(view(game, B).player().espionage.missions()[0].target, A);
@@ -263,12 +251,7 @@ fn alliance_expels_agents_immediately_preserving_last_observation_until_deactiva
         assert_eq!(
             view(&s, owner)
                 .has_met(host)
-                .then(|| c6_sim::diplomacy::intelligence::sources(
-                    s.rules(),
-                    s.state(),
-                    owner,
-                    host
-                ))
+                .then(|| c6_sim::diplomacy::intelligence::sources(s.state(), owner, host))
                 .unwrap()
                 .sources()
                 .collect::<Vec<_>>(),
@@ -400,7 +383,7 @@ fn capture_cancels_the_post_and_revival_does_not_restore_city_sources() {
     assert_eq!(
         view(&s, A)
             .has_met(B)
-            .then(|| c6_sim::diplomacy::intelligence::sources(s.rules(), s.state(), A, B).level()),
+            .then(|| c6_sim::diplomacy::intelligence::sources(s.state(), A, B).level()),
         Some(0)
     );
 }

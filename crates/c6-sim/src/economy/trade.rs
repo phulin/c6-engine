@@ -8,7 +8,6 @@ mod travel;
 use crate::WorldMut;
 use crate::state::{GameState, TradeRoute};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
-use c6_rules::CompiledRules;
 #[cfg(test)]
 pub(crate) use travel::settle_route;
 pub use travel::settle_routes;
@@ -59,7 +58,8 @@ pub fn active_route_count(state: &GameState, actor: PlayerId) -> usize {
 }
 
 /// Effective trade route capacity: player base (`Foreign Trade` grants +1) + Markets + Lighthouses.
-pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> usize {
+pub fn trade_capacity(state: &GameState, actor: PlayerId) -> usize {
+    let rules = state.rules();
     let Some(p) = state.players().get(actor) else {
         return 0;
     };
@@ -134,12 +134,8 @@ pub fn is_active_trader(state: &GameState, unit: UnitId) -> bool {
         .any(|(_, r)| r.trader_unit == unit)
 }
 
-fn origin(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    trader: UnitId,
-) -> Result<CityId, &'static str> {
+fn origin(state: &GameState, actor: PlayerId, trader: UnitId) -> Result<CityId, &'static str> {
+    let rules = state.rules();
     let unit = state.units().get(trader).ok_or("unknown unit")?;
     if unit.owner != actor || !rules.unit(unit.kind).flags.is_trader {
         return Err("unit is not an owned trader");
@@ -147,7 +143,7 @@ fn origin(
     if unit.movement.is_zero() || is_active_trader(state, trader) {
         return Err("trader unavailable");
     }
-    if active_route_count(state, actor) >= trade_capacity(rules, state, actor) {
+    if active_route_count(state, actor) >= trade_capacity(state, actor) {
         return Err("at trade route capacity");
     }
     state
@@ -157,13 +153,8 @@ fn origin(
         .ok_or("trader must start in an owned city")
 }
 
-pub fn legal_destinations(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    trader: UnitId,
-) -> Vec<CityId> {
-    let Ok(origin) = origin(rules, state, actor, trader) else {
+pub fn legal_destinations(state: &GameState, actor: PlayerId, trader: UnitId) -> Vec<CityId> {
+    let Ok(origin) = origin(state, actor, trader) else {
         return Vec::new();
     };
     let mut search = Search::new(state, actor);
@@ -179,13 +170,12 @@ pub fn legal_destinations(
 }
 
 pub fn prepare_route(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     trader: UnitId,
     destination: CityId,
 ) -> Result<TradeRoute, &'static str> {
-    let origin = origin(rules, state, actor, trader)?;
+    let origin = origin(state, actor, trader)?;
     let mut search = Search::new(state, actor);
     let path = search.find(origin, destination)?.plots();
     let turns = travel::duration(state.game_speed(), state.world_era(), path.len() as u32 - 1);
@@ -208,17 +198,12 @@ pub fn cancel_routes_between(world: &mut WorldMut<'_>, a: PlayerId, b: PlayerId)
 /// The AOE_TRADER_REQUIREMENTS aura covers four hexes, with immunity
 /// determined by the Trader's plot domain, not its embarkation flag.
 pub(crate) fn protected(
-    rules: &CompiledRules,
     state: &GameState,
     trader: &crate::state::Unit,
     known: impl Fn(&crate::state::Unit) -> bool,
 ) -> bool {
-    if crate::modifiers::has_ability(
-        rules,
-        state,
-        trader,
-        c6_rules::RuleFlag::TradePlunderImmunity,
-    ) {
+    let rules = state.rules();
+    if crate::modifiers::has_ability(state, trader, c6_rules::RuleFlag::TradePlunderImmunity) {
         return true;
     }
     let sea = state.board().terrain(trader.plot).is_water();
@@ -243,7 +228,6 @@ pub(crate) fn protected(
 /// PlunderTrader values both ends of the route. Truncate to whole gold
 /// before applying plunder modifiers and again when crediting the treasury.
 pub(crate) fn plunder(world: &mut WorldMut<'_>, unit: &crate::state::Unit, trader: UnitId) -> i32 {
-    let rules = world.rules();
     let mut gold = 50;
     // The route ends before the reward and delayed death. A plundered
     // trader is never recalled and its directed itinerary remains usable.
@@ -260,22 +244,20 @@ pub(crate) fn plunder(world: &mut WorldMut<'_>, unit: &crate::state::Unit, trade
             state.cities().get(route.destination),
         )
     {
-        let sent = income::origin_yields(rules, state, origin, destination, &route.path);
-        let received = income::destination_yields(rules, state, origin, destination);
+        let sent = income::origin_yields(state, origin, destination, &route.path);
+        let received = income::destination_yields(state, origin, destination);
         let value_q8 = sent.plunder_value() + received.plunder_value();
         // Halve the adjusted base duration with integer division.
         let turns = state.game_speed().adjust(20) / 2;
         gold = gold.max(value_q8 * turns / 256);
     }
-    let bonus =
-        crate::modifiers::unit_bonus(rules, state, unit, c6_rules::Channel::PlunderYieldPercent);
+    let bonus = crate::modifiers::unit_bonus(state, unit, c6_rules::Channel::PlunderYieldPercent);
     gold * (100 + bonus.max(0)) / 100
 }
 
 /// CanTrain counts other cities' current orders only. The querying city
 /// may resume its own order, and a suspended or future order holds no slot.
 pub(super) fn can_train(
-    rules: &CompiledRules,
     state: &GameState,
     p: &crate::state::Player,
     city: CityId,
@@ -306,7 +288,7 @@ pub(super) fn can_train(
                     .is_some_and(|o| o.item.unit() == Some(kind))
         })
         .count();
-    existing + training < trade_capacity(rules, state, p.id)
+    existing + training < trade_capacity(state, p.id)
 }
 
 mod planning;

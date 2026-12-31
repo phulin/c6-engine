@@ -48,14 +48,14 @@ pub(super) fn result(
     };
     let Some(target) = spy
         .station
-        .and_then(|at| super::placement::post_plot(rules, state, at))
+        .and_then(|at| super::placement::post_plot(state, at))
     else {
         return Outcome::Aborted;
     };
     let Some(defender) = state.players().get(s.owner) else {
         return Outcome::Aborted;
     };
-    let counter = counterspy(rules, state, defender, city.id, target);
+    let counter = counterspy(state, defender, city.id, target);
     let defense = counter.map_or(0, |(_, agent, adjacent)| {
         i32::from(agent.rank)
             + 3
@@ -67,7 +67,7 @@ pub(super) fn result(
                 })
                 .sum::<i32>()
     });
-    let needed = threshold(rules, state, spy, mission, city, target, actor) + defense;
+    let needed = threshold(state, spy, mission, city, target, actor) + defense;
     let outcome = match (mission, classify(roll(world), needed)) {
         (Mission::FabricateScandal, Outcome::Captured) => Outcome::Killed,
         (_, outcome) => outcome,
@@ -90,7 +90,7 @@ pub(super) fn result(
         && let Some((index, mut guard, _)) = counter
     {
         if let Some(record) =
-            super::history::record(rules, world.state(), s.owner, guard, Outcome::Success)
+            super::history::record(world.state(), s.owner, guard, Outcome::Success)
         {
             world.record_spy_mission(s.owner, record);
         }
@@ -112,12 +112,12 @@ pub(super) fn result(
 }
 
 pub(super) fn counterspy(
-    rules: &CompiledRules,
     state: &GameState,
     defender: &Player,
     city: c6_core::CityId,
     target: c6_core::PlotId,
 ) -> Option<(usize, Spy, bool)> {
+    let rules = state.rules();
     // GetCounterSpy takes the first eligible guard in the defender's
     // live unit list. A returning guard need not own its old slot.
     defender.spies_in_slot_order().find_map(|(i, &agent)| {
@@ -136,7 +136,6 @@ pub(super) fn counterspy(
 }
 
 pub(super) fn threshold(
-    rules: &CompiledRules,
     state: &GameState,
     spy: Spy,
     mission: Mission,
@@ -144,6 +143,7 @@ pub(super) fn threshold(
     target: c6_core::PlotId,
     actor: PlayerId,
 ) -> i32 {
+    let rules = state.rules();
     let base = mission.base_roll().expect("offensive operation");
     let defender = state.players().get(city.owner).unwrap();
     let offense = effects(rules, spy)
@@ -174,7 +174,7 @@ pub(super) fn threshold(
                 && state.board().geometry().distance(d.plot, target) < 2
         })
         .count() as i32;
-    let consulate = bonus(rules, state, city.owner, Channel::EncampmentSpyDefense);
+    let consulate = bonus(state, city.owner, Channel::EncampmentSpyDefense);
     let protected = consulate != 0
         && (city.buildings.iter_ones().any(|i| {
             !city.pillaged_buildings.contains(i)
@@ -202,9 +202,9 @@ pub(super) fn threshold(
         } else {
             0
         }
-        - bonus(rules, state, actor, Channel::SpyOffense)
+        - bonus(state, actor, Channel::SpyOffense)
         - home_bonus(rules, state.players().get(actor).unwrap(), true)
-        + bonus(rules, state, city.owner, Channel::SpyDefense)
+        + bonus(state, city.owner, Channel::SpyDefense)
         + crate::modifiers::Evaluation::for_city(state, city.owner, city.id)
             .sum_i32(c6_rules::TargetKind::City, Channel::SpyDefense)
         + home_bonus(rules, defender, false)

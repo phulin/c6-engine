@@ -11,7 +11,6 @@ use c6_sim::{CultureOrder, UnitOrder};
 
 #[test]
 fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
-    let r = stock_rules();
     let (mut sim, (city, venue)) = scenario(&[PlayerKind::Major; 2], |w| {
         c6_sim::progression::great_people::initialize(w);
         let city = found(w, A, 3);
@@ -41,7 +40,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
         venue: c6_sim::state::works::Venue::Building(BuildingKind::Amphitheater),
         index: 1,
     };
-    let tourism = player_tourism_per_turn(r, sim.state(), A);
+    let tourism = player_tourism_per_turn(sim.state(), A);
     sim.execute(
         A,
         Command::GreatWork(Order::Create {
@@ -60,7 +59,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
             .count(),
         1
     );
-    assert_eq!(player_tourism_per_turn(r, sim.state(), A), tourism + 4);
+    assert_eq!(player_tourism_per_turn(sim.state(), A), tourism + 4);
     let order = Command::GreatWork(Order::Move { from, to });
     // Only visual art has a post-creation lock.
     sim.execute(A, order).unwrap();
@@ -75,7 +74,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .pillage_building(venue, BuildingKind::Amphitheater);
-    assert_eq!(player_tourism_per_turn(r, &state, A), tourism + 4);
+    assert_eq!(player_tourism_per_turn(&state, A), tourism + 4);
 }
 
 #[test]
@@ -96,7 +95,6 @@ fn legacy_person_points_extend_with_zeroes_and_the_timeline_round_trips() {
 #[test]
 fn parks_require_a_single_owner_and_protect_the_diamond() {
     use c6_sim::progression::parks;
-    let r = stock_rules();
     let north = plot(7);
     let (mut sim, (home, nearby, naturalist, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 5);
@@ -123,7 +121,7 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
             spawn(w, A, UnitKind::Builder, 7),
         )
     });
-    let base = player_tourism_per_turn(r, sim.state(), A);
+    let base = player_tourism_per_turn(sim.state(), A);
     let order = Command::Culture(CultureOrder::CreatePark { naturalist, north });
     let mut invalid = sim.snapshot();
     invalid
@@ -151,7 +149,7 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
     for city in [home, nearby] {
         let live = view
             .own_city(city)
-            .map(|_| c6_sim::economy::city_amenities(sim.rules(), sim.state(), city))
+            .map(|_| c6_sim::economy::city_amenities(sim.state(), city))
             .unwrap();
         assert_eq!(live.parks, 0);
         assert_eq!(view.city_net_amenities(city), Some(live.net()));
@@ -159,11 +157,11 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
             PlayerView::from_simulator(&sim, B)
                 .unwrap()
                 .own_city(city)
-                .map(|_| c6_sim::economy::city_amenities(sim.rules(), sim.state(), city))
+                .map(|_| c6_sim::economy::city_amenities(sim.state(), city))
                 .is_none()
         );
     }
-    assert_eq!(player_tourism_per_turn(r, sim.state(), A), base + 10);
+    assert_eq!(player_tourism_per_turn(sim.state(), A), base + 10);
     assert!(
         sim.execute(
             A,

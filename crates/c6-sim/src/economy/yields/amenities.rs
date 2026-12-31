@@ -50,20 +50,20 @@ impl CityAmenities {
     }
 }
 
-pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: CityId) -> i32 {
-    city_amenities(rules, state, city_id).net()
+pub fn city_net_amenities(state: &GameState, city_id: CityId) -> i32 {
+    city_amenities(state, city_id).net()
 }
 
-pub fn city_amenities(rules: &CompiledRules, state: &GameState, city_id: CityId) -> CityAmenities {
-    amenities_before_token(rules, state, city_id, None)
+pub fn city_amenities(state: &GameState, city_id: CityId) -> CityAmenities {
+    amenities_before_token(state, city_id, None)
 }
 
 pub(in crate::economy) fn amenities_before_token(
-    rules: &CompiledRules,
     state: &GameState,
     city_id: CityId,
     prior: Option<(c6_rules::CityState, bool)>,
 ) -> CityAmenities {
+    let rules = state.rules();
     let Some(city) = state.cities().get(city_id) else {
         return CityAmenities::default();
     };
@@ -173,15 +173,13 @@ pub(in crate::economy) fn amenities_before_token(
             let def = &rules.buildings[bi];
             if def.regional.is_none() {
                 result.buildings += def.amenities;
-                if def.powered_amenities != 0
-                    && crate::economy::power::fully_powered(rules, state, city)
-                {
+                if def.powered_amenities != 0 && crate::economy::power::fully_powered(state, city) {
                     result.buildings += def.powered_amenities;
                 }
             }
         }
     }
-    result.regional = crate::economy::regional::amenities(rules, state, city);
+    result.regional = crate::economy::regional::amenities(state, city);
     let mut ctx = Evaluation::for_city(state, city.owner, city_id);
     ctx.prior_city_state_bonus = prior;
     ctx.scalar_contributions(TargetKind::City, Channel::Amenities, |m, amount| {

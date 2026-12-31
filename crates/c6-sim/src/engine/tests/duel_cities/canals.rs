@@ -101,8 +101,7 @@ fn stage(ordinary: bool) -> (Simulator, CityId, CityId, UnitId) {
 fn check_access(sim: &Simulator, city: CityId, yes: bool) {
     let s = sim.state();
     let c = s.cities().get(city).unwrap();
-    let r = stock_rules();
-    assert_eq!(economy::can_train_naval(r, s, c), yes);
+    assert_eq!(economy::can_train_naval(s, c), yes);
     assert_eq!(
         sim.validate(ROME, &build(city, Unit(UnitKind::Caravel)))
             .is_ok(),
@@ -222,7 +221,6 @@ fn suspended_panama_retains_its_investment_but_front_placement_rechecks_neighbor
 #[test]
 fn pillage_closes_the_crossing_but_the_center_keeps_its_domain_and_repair_restores_trade() {
     let (mut sim, city, port, trader) = stage(true);
-    let r = stock_rules();
     let route = |sim: &Simulator, yes| {
         let s = sim.state();
         assert_eq!(
@@ -231,7 +229,7 @@ fn pillage_closes_the_crossing_but_the_center_keeps_its_domain_and_repair_restor
                 .is_some(),
             yes
         );
-        assert_eq!(trade::prepare_route(r, s, ROME, trader, port).is_ok(), yes);
+        assert_eq!(trade::prepare_route(s, ROME, trader, port).is_ok(), yes);
     };
     check_access(&sim, city, false);
     sim.execute(ROME, build(city, canal(38))).unwrap();
@@ -328,7 +326,6 @@ fn panama_chooses_the_first_complete_axis_again_at_activation() {
         };
         assert!(
             economy::wonder_plots(
-                stock_rules(),
                 s,
                 s.cities().get(city).unwrap(),
                 s.players().get(ROME).unwrap(),

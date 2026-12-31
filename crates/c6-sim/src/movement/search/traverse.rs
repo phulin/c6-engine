@@ -229,12 +229,9 @@ impl Query<'_> {
             if initial && available.is_zero() {
                 // A new operation in ZoC can still test the adjacent
                 // attack node. Never unlock an ordinary departure.
-                if let Ok(group) = super::super::escorts::balance_in(
-                    order.state.rules(),
-                    order.state,
-                    *order.u,
-                    NavView::Actual,
-                ) && group.moved_into_zoc
+                if let Ok(group) =
+                    super::super::escorts::balance_in(order.state, *order.u, NavView::Actual)
+                    && group.moved_into_zoc
                 {
                     available = group.movement;
                 }

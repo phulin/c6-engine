@@ -73,7 +73,6 @@ impl MovementSite {
 }
 
 pub(crate) fn movement_bonuses(
-    rules: &CompiledRules,
     state: &GameState,
     u: &crate::state::Unit,
 ) -> [i32; MovementSite::COUNT] {

@@ -3,17 +3,17 @@ use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{City, GameState, Player, ProductionItem, disasters::Reactor};
 use c6_core::{BuildingKind, CityId, DistrictKind, PlayerId, ProjectKind};
-use c6_rules::{CompiledRules, PlantProject};
+use c6_rules::PlantProject;
 
 /// CanAdvance resolves the completed prerequisite before checking damage.
 /// A pillaged base district still takes priority over any replacement.
 pub(super) fn district_available(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     player: &Player,
     required: DistrictKind,
 ) -> bool {
+    let rules = state.rules();
     let completed = city
         .districts
         .iter()
@@ -49,12 +49,11 @@ pub(super) fn eligible(city: &City, plant: PlantProject) -> Result<(), &'static 
 }
 
 pub(super) fn register(world: &mut WorldMut<'_>, city: CityId, building: BuildingKind) {
-    let rules = world.rules();
     let state = world.state();
     let Some(plant) = state
         .cities()
         .get(city)
-        .and_then(|c| super::buildings::district(rules, state, c, building))
+        .and_then(|c| super::buildings::district(state, c, building))
     else {
         return;
     };
@@ -82,7 +81,7 @@ pub(super) fn finish(
     if kind == ProjectKind::CourtFestival {
         let s = world.state();
         let p = s.players().get(owner).unwrap();
-        let copies = crate::economy::luxuries::inventory(rules, s, p);
+        let copies = crate::economy::luxuries::inventory(s, p);
         let excess: i32 = rules
             .resources
             .iter()

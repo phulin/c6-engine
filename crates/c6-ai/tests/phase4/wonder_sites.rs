@@ -40,7 +40,7 @@ fn site(kind: WonderKind, x: u32) -> ProductionItem {
     }
 }
 fn legal(s: &GameState, city: CityId, kind: WonderKind, x: u32) -> bool {
-    economy::can_produce(stock_rules(), s, city, site(kind, x)).is_ok()
+    economy::can_produce(s, city, site(kind, x)).is_ok()
 }
 fn build(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
     economy::complete_item(w, city, item);
@@ -133,7 +133,7 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
         .find(|n| neighbors(3).contains(n))
         .unwrap();
     assert_eq!(
-        economy::district_adjacency_yields(rules, s, DistrictKind::Campus, campus).science,
+        economy::district_adjacency_yields(s, DistrictKind::Campus, campus).science,
         0
     );
     assert!(b.resource(plot(3)).is_none());
@@ -150,7 +150,6 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
     assert!(!legal(s, city, k, 1));
     assert!(
         economy::can_produce(
-            rules,
             s,
             city,
             District {
@@ -235,7 +234,7 @@ fn losing_an_active_or_suspended_wonder_salvages_half_of_whole_progress_once() {
         w.set_active_player(A);
         economy::credit_production(&mut w, city, 1);
         assert_eq!(w.state().cities().get(city).unwrap().queue[0].progress, 1);
-        let production = economy::city_yields(sim.rules(), w.state(), city).production;
+        let production = economy::city_yields(w.state(), city).production;
         economy::settle_city_activation(&mut w, city);
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.production_salvage, 0);
@@ -342,7 +341,6 @@ fn panama_completes_both_connections_but_a_loser_removes_only_local_sites() {
         assert_eq!((d.city, d.kind, d.completed), (city, canal, false));
         assert!(
             economy::can_produce(
-                sim.rules(),
                 s,
                 city,
                 District {
@@ -354,11 +352,11 @@ fn panama_completes_both_connections_but_a_loser_removes_only_local_sites() {
         );
     }
     for x in 4..=6 {
-        assert!(!infrastructure::canal(sim.rules(), s, plot(x)));
+        assert!(!infrastructure::canal(s, plot(x)));
     }
     let won = credit(&sim, home, 92000);
     for x in 4..=6 {
-        assert!(infrastructure::canal(sim.rules(), &won, plot(x)));
+        assert!(infrastructure::canal(&won, plot(x)));
     }
     let mut state = credit(&sim, home, 4100);
     state
@@ -379,7 +377,7 @@ fn panama_completes_both_connections_but_a_loser_removes_only_local_sites() {
     assert_eq!((far.city, far.completed), (neighbor, false));
     assert!(lost.cities().get(home).unwrap().zoning.is_empty());
     for x in [17, 18] {
-        assert!(infrastructure::canal(sim.rules(), &lost, plot(x)));
+        assert!(infrastructure::canal(&lost, plot(x)));
     }
 }
 
@@ -394,7 +392,6 @@ fn an_ordinary_canal_site_does_not_qualify_for_panama() {
         assert!(!legal(w.state(), home, k, 3));
         assert!(
             economy::can_produce(
-                stock_rules(),
                 w.state(),
                 home,
                 District {
@@ -602,13 +599,7 @@ fn clockwise_wonder_sites_collapse_to_the_reserved_plot_even_when_suspended() {
     assert!(
         view.own_city(city)
             .into_iter()
-            .flat_map(|c| c6_sim::economy::wonder_plots(
-                sim.rules(),
-                sim.state(),
-                c,
-                view.player(),
-                k
-            ))
+            .flat_map(|c| c6_sim::economy::wonder_plots(sim.state(), c, view.player(), k))
             .eq([plot(3), plot(1), plot(4)])
     );
     let other = PlayerView::from_simulator(&sim, B).unwrap();
@@ -616,13 +607,7 @@ fn clockwise_wonder_sites_collapse_to_the_reserved_plot_even_when_suspended() {
         other
             .own_city(city)
             .into_iter()
-            .flat_map(|c| c6_sim::economy::wonder_plots(
-                sim.rules(),
-                sim.state(),
-                c,
-                other.player(),
-                k
-            ))
+            .flat_map(|c| c6_sim::economy::wonder_plots(sim.state(), c, other.player(), k))
             .next()
             .is_none()
     );
@@ -634,7 +619,6 @@ fn clockwise_wonder_sites_collapse_to_the_reserved_plot_even_when_suspended() {
             .own_city(city)
             .into_iter()
             .flat_map(|c| c6_sim::economy::wonder_plots(
-                sim.rules(),
                 sim.state(),
                 c,
                 PlayerView::from_simulator(&sim, A).unwrap().player(),
@@ -743,7 +727,7 @@ fn wonder_district_protects_an_existing_railroad_from_activation_onward() {
         let unit = spawn(&mut w, B, UnitKind::Warrior, 3);
         w.set_active_player(B);
         let mut other = Simulator::from_snapshot(state);
-        assert!(!c6_sim::economy::routes::pillage(other.rules(), other.state(), B, unit).is_ok());
+        assert!(!c6_sim::economy::routes::pillage(other.state(), B, unit).is_ok());
         assert!(
             other
                 .execute(B, Command::Combat(CombatOrder::PillageRoute { unit }))
@@ -794,7 +778,7 @@ fn artemis_district_samples_rationalism_before_clearing_rainforest() {
         city
     });
     let science = |s: &GameState| {
-        economy::district_adjacency_yields(r, s, DistrictKind::Campus, plot(5)).science
+        economy::district_adjacency_yields(s, DistrictKind::Campus, plot(5)).science
     };
     assert_eq!(science(sim.state()), 400);
     set(&mut sim, city, site(artemis, 6));
@@ -806,7 +790,7 @@ fn artemis_district_samples_rationalism_before_clearing_rainforest() {
         Some(4)
     );
     assert_eq!(
-        economy::building_output(r, s, city, BuildingKind::Library)
+        economy::building_output(s, city, BuildingKind::Library)
             .unwrap()
             .science,
         300

@@ -60,12 +60,11 @@ impl Effects {
     pub(crate) fn refresh_unit(&mut self, s: &GameState, id: UnitId) {
         self.units.resize(s.units().slot_count(), None);
         self.units[id.index()] = s.units().get(id).map(|u| {
-            let r = s.rules();
             let ctx = Evaluation::for_unit(s, u, u.plot);
             let mut effects = UnitEffects {
                 unit: Table::build(ctx, TargetKind::Unit),
                 combat: Table::build(ctx, TargetKind::Combat),
-                command: CommandGroup::for_unit(r, s, u),
+                command: CommandGroup::for_unit(s, u),
                 hill_strength: 0,
                 passage: false,
                 grants: Vec::new(),

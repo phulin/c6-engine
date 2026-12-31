@@ -91,16 +91,13 @@ fn erase(w: &mut WorldMut<'_>, city: CityId, matches: impl Fn(ProductionItem) ->
 }
 
 fn spies(w: &mut WorldMut<'_>, actor: PlayerId, plots: &[PlotId]) {
-    let rules = w.rules();
     let s = w.state();
     let mut changes = Vec::new();
     for (id, p) in s.players().iter() {
         for (i, entry) in p.espionage.spies.iter().enumerate() {
             let Some(mut spy) = *entry else { continue };
             let Some(post) = spy.station else { continue };
-            if !crate::espionage::post_plot(rules, s, post)
-                .is_some_and(|plot| plots.contains(&plot))
-            {
+            if !crate::espionage::post_plot(s, post).is_some_and(|plot| plots.contains(&plot)) {
                 continue;
             }
             let saved =
@@ -155,7 +152,7 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
             let count = c
                 .worked_plots
                 .iter()
-                .filter(|&&p| plots.contains(&p) && economy::citizens::can_work(rules, s, c, p))
+                .filter(|&&p| plots.contains(&p) && economy::citizens::can_work(s, c, p))
                 .count();
             population.push((id, count as u16));
         }
@@ -229,7 +226,6 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
     for i in victims.iter_ones() {
         let owner = PlayerId::new(i as u32);
         if diplomacy::can_declare_war_with_cause(
-            rules,
             w.state(),
             actor,
             owner,

@@ -19,9 +19,9 @@ fn contract() -> Simulator {
     w.set_gold(QIN, 16_001);
     assign(&mut w, QIN, AYUTTHAYA, Quest::TrainUnit(UnitKind::Warrior));
     let mut sim = restore(&s);
-    assert!(c6_sim::diplomacy::levy::prepare(sim.rules(), sim.state(), QIN, ZANZIBAR).is_ok());
+    assert!(c6_sim::diplomacy::levy::prepare(sim.state(), QIN, ZANZIBAR).is_ok());
     assert_eq!(
-        c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), QIN, ZANZIBAR),
+        c6_sim::diplomacy::levy::cost(sim.state(), QIN, ZANZIBAR),
         Some(8_000)
     );
     assert!(!c6_sim::diplomacy::levy::contract(sim.state(), QIN, ZANZIBAR).is_some());
@@ -29,7 +29,7 @@ fn contract() -> Simulator {
     replay(&mut sim, HIRE);
     let v = view(&sim, QIN);
     assert!(c6_sim::diplomacy::levy::contract(sim.state(), QIN, ZANZIBAR).is_some());
-    assert!(!c6_sim::diplomacy::levy::prepare(sim.rules(), sim.state(), QIN, ZANZIBAR).is_ok());
+    assert!(!c6_sim::diplomacy::levy::prepare(sim.state(), QIN, ZANZIBAR).is_ok());
     assert_eq!(
         c6_sim::diplomacy::levy::contract(sim.state(), QIN, ZANZIBAR)
             .map(|l| l.expires.saturating_sub(sim.state().turn())
@@ -85,16 +85,16 @@ fn early_return_and_rehire_charge_twice_and_pay_one_training_quest() {
             Some(3)
         );
         assert_eq!(
-            c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), QIN, ZANZIBAR),
+            c6_sim::diplomacy::levy::cost(sim.state(), QIN, ZANZIBAR),
             Some(8_000)
         );
         assert_eq!(
-            c6_sim::diplomacy::levy::prepare(sim.rules(), sim.state(), QIN, ZANZIBAR).is_ok(),
+            c6_sim::diplomacy::levy::prepare(sim.state(), QIN, ZANZIBAR).is_ok(),
             gold > 8_000
         );
         assert_eq!(
             sim.validate(QIN, &HIRE).is_ok(),
-            c6_sim::diplomacy::levy::prepare(sim.rules(), sim.state(), QIN, ZANZIBAR).is_ok()
+            c6_sim::diplomacy::levy::prepare(sim.state(), QIN, ZANZIBAR).is_ok()
         );
         assert!(army.iter().all(|&id| sim.state().units().get(id).is_none()));
         let saved = sim.snapshot();

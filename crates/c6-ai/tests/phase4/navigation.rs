@@ -16,7 +16,6 @@ fn corridor(w: &mut WorldMut<'_>) {
 
 #[test]
 fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
-    let r = stock_rules();
     let (sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
         w.set_terrain(plot(5), Terrain::Grassland, true);
@@ -25,14 +24,14 @@ fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
         spawn(w, A, UnitKind::Warrior, 3)
     });
     let mut rt = SimRuntime::rebuild(sim.state());
-    let path = route(r, sim.state(), &mut rt, u, plot(7), NavView::Actual, 100).unwrap();
+    let path = route(sim.state(), &mut rt, u, plot(7), NavView::Actual, 100).unwrap();
     assert_eq!(
         path.iter()
             .map(|a| (a.turn, a.remaining.q8(), a.can_stop))
             .collect::<Vec<_>>(),
         [(0, 256, true), (1, 0, true), (2, 256, false), (2, 0, true)]
     );
-    assert!(route(r, sim.state(), &mut rt, u, plot(6), NavView::Actual, 100).is_none());
+    assert!(route(sim.state(), &mut rt, u, plot(6), NavView::Actual, 100).is_none());
     let mut s = sim.snapshot();
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
@@ -43,7 +42,7 @@ fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
     w.set_terrain(plot(5), Terrain::Grassland, false);
     w.set_feature(plot(5), Feature::None);
     rt = c6_sim::SimRuntime::rebuild(&s);
-    let path = route(r, &s, &mut rt, u, plot(7), NavView::Actual, 100).unwrap();
+    let path = route(&s, &mut rt, u, plot(7), NavView::Actual, 100).unwrap();
     assert_eq!(
         path.iter().map(|a| a.turn).collect::<Vec<_>>(),
         [0, 1, 2, 2]
@@ -51,12 +50,11 @@ fn turn_boundaries_minimum_move_friendly_transit_and_zoc() {
     let mut w = s.world_mut(&mut log);
     w.move_unit(enemy, plot(4));
     rt = c6_sim::SimRuntime::rebuild(&s);
-    assert!(route(r, &s, &mut rt, u, plot(7), NavView::Actual, 100).is_none());
+    assert!(route(&s, &mut rt, u, plot(7), NavView::Actual, 100).is_none());
 }
 
 #[test]
 fn observed_search_uses_live_terrain_but_does_not_see_hidden_units() {
-    let r = stock_rules();
     let (sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
         w.set_war(A, B, true);
@@ -67,7 +65,7 @@ fn observed_search_uses_live_terrain_but_does_not_see_hidden_units() {
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);
     for i in 3..8 {
-        let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, plot(i));
+        let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, plot(i));
         w.remember_plot(A, plot(i), m);
     }
     w.clear_visible(A);
@@ -79,15 +77,14 @@ fn observed_search_uses_live_terrain_but_does_not_see_hidden_units() {
     for _ in 0..2 {
         // The warrior at 5 is out of sight, but the new mountain at 7
         // closes the corridor to everyone.
-        assert!(route(r, &s, &mut rt, u, plot(6), NavView::Observed(A), 100).is_some());
-        assert!(route(r, &s, &mut rt, u, plot(6), NavView::Actual, 100).is_none());
-        assert!(route(r, &s, &mut rt, u, plot(7), NavView::Observed(A), 100).is_none());
+        assert!(route(&s, &mut rt, u, plot(6), NavView::Observed(A), 100).is_some());
+        assert!(route(&s, &mut rt, u, plot(6), NavView::Actual, 100).is_none());
+        assert!(route(&s, &mut rt, u, plot(7), NavView::Observed(A), 100).is_none());
     }
 }
 
 #[test]
 fn zoc_reprojects_across_diplomacy_rivers_and_nonspatial_unit_edits() {
-    let r = stock_rules();
     let (sim, (u, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
         (
             spawn(w, A, UnitKind::Warrior, 3),
@@ -98,7 +95,7 @@ fn zoc_reprojects_across_diplomacy_rivers_and_nonspatial_unit_edits() {
     let mut log = SimRuntime::live(&s);
     let check = |s: &GameState, rt: &mut c6_sim::SimRuntime, expected: Mp| {
         let p = movement::prepare_step(c6_sim::World::from_parts(s, &rt), A, u, plot(4)).unwrap();
-        let reached = tactical_reach(r, s, rt, u, NavView::Actual, 1)
+        let reached = tactical_reach(s, rt, u, NavView::Actual, 1)
             .iter()
             .find(|a| a.plot == plot(4))
             .unwrap();
@@ -179,7 +176,6 @@ fn enumerate(sim: &Simulator, id: UnitId, turns: usize) -> Vec<Option<(u32, Mp)>
 
 #[test]
 fn dial_and_astar_match_exhaustive_turn_states_on_mixed_maps() {
-    let r = stock_rules();
     for seed in 0..6 {
         let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
             w.set_war(A, B, true);
@@ -215,7 +211,7 @@ fn dial_and_astar_match_exhaustive_turn_states_on_mixed_maps() {
         let mut rt = SimRuntime::rebuild(sim.state());
         let best = enumerate(&sim, id, 7);
         for turns in [1, 2] {
-            let reach = tactical_reach(r, sim.state(), &mut rt, id, NavView::Actual, turns);
+            let reach = tactical_reach(sim.state(), &mut rt, id, NavView::Actual, turns);
             let mut observed = vec![None; best.len()];
             for a in reach {
                 assert!(
@@ -237,7 +233,6 @@ fn dial_and_astar_match_exhaustive_turn_states_on_mixed_maps() {
                 continue;
             }
             let path = route(
-                r,
                 sim.state(),
                 &mut rt,
                 id,
@@ -311,7 +306,6 @@ fn queued_moves_cross_stacks_and_resume_a_saved_route() {
 
 #[test]
 fn tunnel_path_is_executable_and_disappears_after_pillaging() {
-    let r = stock_rules();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         corridor(w);
         found(w, A, 2);
@@ -323,13 +317,13 @@ fn tunnel_path_is_executable_and_disappears_after_pillaging() {
             w.set_improvement(plot(x), ImprovementKind::MountainTunnel);
         }
         for x in 2..=7 {
-            let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, plot(x));
+            let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, plot(x));
             w.remember_plot(A, plot(x), m);
         }
         spawn(w, A, UnitKind::Warrior, 2)
     });
     let mut rt = SimRuntime::rebuild(sim.state());
-    let path = route(r, sim.state(), &mut rt, unit, plot(7), NavView::Actual, 100).unwrap();
+    let path = route(sim.state(), &mut rt, unit, plot(7), NavView::Actual, 100).unwrap();
     assert_eq!(path.len(), 1);
     assert!(path[0].tunnel);
     bounds::compare(&sim, unit);
@@ -340,7 +334,7 @@ fn tunnel_path_is_executable_and_disappears_after_pillaging() {
         .world_mut(&mut log)
         .set_improvement_pillaged(plot(6), true);
     rt = c6_sim::SimRuntime::rebuild(&state);
-    assert!(route(r, &state, &mut rt, unit, plot(7), NavView::Actual, 100).is_none());
+    assert!(route(&state, &mut rt, unit, plot(7), NavView::Actual, 100).is_none());
     sim.execute(
         A,
         Command::Movement(MovementOrder::MoveTo {
@@ -419,16 +413,7 @@ fn river_movement_capability_and_zoc_are_independent() {
             movement::prepare_step(c6_sim::World::from_parts(sim.state(), &rt), A, id, plot(4))
                 .unwrap();
         assert_eq!(step.cost, Mp::from_whole(cost));
-        let path = route(
-            sim.rules(),
-            sim.state(),
-            &mut rt,
-            id,
-            plot(5),
-            NavView::Actual,
-            50,
-        )
-        .unwrap();
+        let path = route(sim.state(), &mut rt, id, plot(5), NavView::Actual, 50).unwrap();
         assert_eq!(path[1].turn, if cost == 3 { 1 } else { 0 });
     }
 }
@@ -542,7 +527,6 @@ fn moving_into_a_stationary_observers_longer_sight_establishes_contact() {
 
 #[test]
 fn distant_tunnel_does_not_destroy_the_astar_bound_on_an_isolated_plain() {
-    let r = stock_rules();
     let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         for y in 0..8 {
             w.set_terrain(PlotId::new(y * 24 + 9), Terrain::Mountain, false);
@@ -558,11 +542,10 @@ fn distant_tunnel_does_not_destroy_the_astar_bound_on_an_isolated_plain() {
         spawn(w, A, UnitKind::Warrior, 11)
     });
     let mut rt = SimRuntime::rebuild(sim.state());
-    let path = route(r, sim.state(), &mut rt, unit, plot(21), NavView::Actual, 16).unwrap();
+    let path = route(sim.state(), &mut rt, unit, plot(21), NavView::Actual, 16).unwrap();
     assert_eq!(path.len(), 10);
     assert!(
         route(
-            r,
             sim.state(),
             &mut rt,
             unit,
@@ -687,12 +670,7 @@ fn recycled_query_buffers_forget_terrain_occupants_and_threats_across_views() {
             for i in 0..192 {
                 let p = PlotId::new(i);
                 if i % 24 < 10 {
-                    let m = c6_sim::visibility::snapshot_plot_for_player(
-                        stock_rules(),
-                        w.state(),
-                        A,
-                        p,
-                    );
+                    let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, p);
                     w.remember_plot(A, p, m);
                 }
             }
@@ -746,7 +724,6 @@ fn single_destination_matches_step_iteration_even_at_a_clipped_edge() {
 
 #[test]
 fn naval_approach_through_a_city_requires_entry_rights_and_allows_friendly_transit() {
-    let r = stock_rules();
     for hostile in [false, true] {
         let (sim, ship) = scenario(&[PlayerKind::Major; 2], |w| {
             for x in [3, 4, 6] {
@@ -761,7 +738,7 @@ fn naval_approach_through_a_city_requires_entry_rights_and_allows_friendly_trans
             spawn(w, A, UnitKind::Galley, 3)
         });
         let mut rt = SimRuntime::rebuild(sim.state());
-        let path = route(r, sim.state(), &mut rt, ship, plot(6), NavView::Actual, 100);
+        let path = route(sim.state(), &mut rt, ship, plot(6), NavView::Actual, 100);
         if hostile {
             assert!(path.is_none());
         } else {
@@ -774,7 +751,6 @@ fn naval_approach_through_a_city_requires_entry_rights_and_allows_friendly_trans
 
 #[test]
 fn selected_danger_matches_full_reach_with_remote_and_connected_discounted_routes() {
-    let r = stock_rules();
     for tier in [
         RouteTier::Industrial,
         RouteTier::Modern,
@@ -792,7 +768,7 @@ fn selected_danger_matches_full_reach_with_remote_and_connected_discounted_route
                 }
                 for i in 0..192 {
                     let p = PlotId::new(i);
-                    let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, p);
+                    let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, p);
                     w.remember_plot(A, p, m);
                 }
                 scout
@@ -819,7 +795,6 @@ fn selected_danger_matches_full_reach_with_remote_and_connected_discounted_route
 
 #[test]
 fn previous_routes_reuse_optimal_ties_and_reject_blocked_or_stale_suffixes() {
-    let r = stock_rules();
     for (seen, blocked) in [(12, false), (12, true), (8, false)] {
         let (sim, scout) = scenario(&[PlayerKind::Major; 2], |w| {
             let scout = spawn(w, A, UnitKind::Scout, 2);
@@ -829,7 +804,7 @@ fn previous_routes_reuse_optimal_ties_and_reject_blocked_or_stale_suffixes() {
             for y in 0..8 {
                 for x in 0..=seen {
                     let p = PlotId::new(y * 24 + x);
-                    let memory = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, p);
+                    let memory = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, p);
                     w.remember_plot(A, p, memory);
                 }
             }
@@ -878,7 +853,6 @@ fn previous_routes_reuse_optimal_ties_and_reject_blocked_or_stale_suffixes() {
 
 #[test]
 fn exhausted_routes_only_exclude_unreachable_stops_in_the_same_observation() {
-    let r = stock_rules();
     let mut scratch = movement::SpatialScratch::default();
     for blocked in [true, false] {
         let (sim, (scout, other)) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -891,7 +865,7 @@ fn exhausted_routes_only_exclude_unreachable_stops_in_the_same_observation() {
             }
             for i in 0..192 {
                 let p = PlotId::new(i);
-                let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, p);
+                let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, p);
                 w.remember_plot(A, p, m);
             }
             (scout, other)

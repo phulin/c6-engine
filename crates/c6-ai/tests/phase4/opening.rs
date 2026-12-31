@@ -179,7 +179,6 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
         combat::evaluate_unit_strength,
         modifiers::{self, Evaluation},
     };
-    let r = stock_rules();
     let (sim, (city, uid, minor)) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
         let city = found(w, A, 2);
         (
@@ -192,7 +191,7 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     assert_eq!(w.state().players().get(A).unwrap().difficulty(), None);
-    let base = economy::city_yields(r, w.state(), city);
+    let base = economy::city_yields(w.state(), city);
     for (human, difficulty, levels, strength, xp) in [
         (false, Warlord, 0, 0, 0),
         (false, Prince, 1, 0, 10),
@@ -235,7 +234,7 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
                 faith: 8 * levels
             }
         );
-        let y = economy::city_yields(r, s, city);
+        let y = economy::city_yields(s, city);
         assert_eq!(y.food, base.food);
         let production = base.production * 256 / 100;
         assert_eq!(
@@ -249,10 +248,7 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
         assert_eq!(y.science, science * 100 / 256);
         for (id, cs, xp) in [(uid, strength, xp), (minor, 0, 0)] {
             let u = s.units().get(id).unwrap();
-            assert_eq!(
-                modifiers::unit_bonus(r, s, u, Channel::ExperiencePercent),
-                xp
-            );
+            assert_eq!(modifiers::unit_bonus(s, u, Channel::ExperiencePercent), xp);
             assert_eq!(
                 evaluate_unit_strength(
                     c6_sim::World::from_parts(s, sim.runtime()),
@@ -500,7 +496,7 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
             };
             let obsolete = wonder.obsolete_start.is_some_and(|e| era >= e);
             assert_eq!(
-                economy::can_produce(r, &state, city, item)
+                economy::can_produce(&state, city, item)
                     == Err("wonder obsolete at configured start"),
                 obsolete,
                 "{era:?} {}",
@@ -509,7 +505,6 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
             if obsolete {
                 assert!(
                     economy::wonder_plots(
-                        r,
                         &state,
                         state.cities().get(city).unwrap(),
                         state.players().get(A).unwrap(),
@@ -639,13 +634,12 @@ fn advanced_start_replacement_city_keeps_first_settlement_bonuses_through_captur
         .world_mut(&mut context)
         .set_city_first_city_at_founding(replacement, false);
     assert_eq!(
-        economy::city_housing(r, restored, replacement)
-            - economy::city_housing(r, &control, replacement),
+        economy::city_housing(restored, replacement) - economy::city_housing(&control, replacement),
         4
     );
     assert_eq!(
-        economy::city_net_amenities(r, restored, replacement)
-            - economy::city_net_amenities(r, &control, replacement),
+        economy::city_net_amenities(restored, replacement)
+            - economy::city_net_amenities(&control, replacement),
         3
     );
 }

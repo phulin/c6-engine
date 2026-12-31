@@ -10,30 +10,18 @@ pub struct TravelTime {
 }
 
 pub fn travel_time(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     spy: u16,
     city: CityId,
 ) -> Option<TravelTime> {
-    validate(rules, state, actor, Order::Dispatch { spy, city }).ok()?;
+    validate(state, actor, Order::Dispatch { spy, city }).ok()?;
     let agent = state.players().get(actor)?.espionage.spies[usize::from(spy)]?;
-    Some(journey(
-        rules,
-        state,
-        actor,
-        agent,
-        state.cities().get(city)?,
-    ))
+    Some(journey(state, actor, agent, state.cities().get(city)?))
 }
 
-pub(super) fn journey(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    agent: Spy,
-    target: &City,
-) -> TravelTime {
+pub(super) fn journey(state: &GameState, actor: PlayerId, agent: Spy, target: &City) -> TravelTime {
+    let rules = state.rules();
     let owner = target.owner;
     let travel = target
         .districts
@@ -120,11 +108,11 @@ pub(super) fn loyalty_change(rank: u8) -> i32 {
 pub(super) fn envoys(rank: u8) -> u8 {
     2 + 1 + rank
 }
-pub(super) fn siphon(rules: &CompiledRules, state: &GameState, city: CityId, turns: i32) -> i32 {
-    (economy::city_yields(rules, state, city).gold / 100 + 1) * turns
+pub(super) fn siphon(state: &GameState, city: CityId, turns: i32) -> i32 {
+    (economy::city_yields(state, city).gold / 100 + 1) * turns
 }
-pub(super) fn boost_count(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i32 {
-    1 + bonus(rules, state, actor, Channel::ExtraTechBoosts)
+pub(super) fn boost_count(state: &GameState, actor: PlayerId) -> i32 {
+    1 + bonus(state, actor, Channel::ExtraTechBoosts)
 }
 
 fn chances(needed: i32) -> MissionChances {
@@ -162,40 +150,34 @@ fn chances(needed: i32) -> MissionChances {
 }
 
 pub fn mission_briefing(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     spy: u16,
     mission: Mission,
 ) -> Option<MissionBriefing> {
-    validate(rules, state, actor, Order::Operate { spy, mission }).ok()?;
+    validate(state, actor, Order::Operate { spy, mission }).ok()?;
     let agent = state.players().get(actor)?.espionage.spies[usize::from(spy)]?;
     let city = state.cities().get(agent.station?.city)?;
     // BuildOperationConfirmationText uses the current location (the
     // center) and a null counterspy, even for a distant district job.
     let chances = mission.base_roll().map(|_| {
         chances(resolution::threshold(
-            rules, state, agent, mission, city, city.plot, actor,
+            state, agent, mission, city, city.plot, actor,
         ))
     });
-    let turns = mission_duration(rules, state, actor, agent, mission);
+    let turns = mission_duration(state, actor, agent, mission);
     let detail = match mission {
         Mission::GainSources => Some(MissionDetail::Sources {
             bonus: SOURCE_BONUS,
             turns: source_duration(state),
         }),
-        Mission::SiphonFunds => Some(MissionDetail::Gold(siphon(
-            rules,
-            state,
-            city.id,
-            turns as i32,
-        ))),
-        Mission::GreatWorkHeist => heist::target(rules, state, actor, agent.station?)
+        Mission::SiphonFunds => Some(MissionDetail::Gold(siphon(state, city.id, turns as i32))),
+        Mission::GreatWorkHeist => heist::target(state, actor, agent.station?)
             .and_then(|(work, _)| crate::state::espionage::WorkName::of(work))
             .map(MissionDetail::Work),
         Mission::StealTechBoost => Some(MissionDetail::Technology {
-            first: best_boost(rules, state, actor, city.owner)?,
-            count: boost_count(rules, state, actor),
+            first: best_boost(state, actor, city.owner)?,
+            count: boost_count(state, actor),
         }),
         Mission::FomentUnrest => Some(MissionDetail::Loyalty(loyalty_change(agent.rank))),
         Mission::NeutralizeGovernor => Some(MissionDetail::GovernorTurns(neutralization(
@@ -213,12 +195,7 @@ pub fn mission_briefing(
 
 /// GetPursuingSpyName rechecks coverage at the escape prompt. It never
 /// discloses the unit's slot, rank, district, or other assignments.
-pub fn pursuing_spy(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    spy: u16,
-) -> Option<CitizenId> {
+pub fn pursuing_spy(state: &GameState, actor: PlayerId, spy: u16) -> Option<CitizenId> {
     let agent = (*state
         .players()
         .get(actor)?
@@ -227,37 +204,26 @@ pub fn pursuing_spy(
         .get(usize::from(spy))?)?;
     agent.escape?;
     let at = agent.station?;
-    let plot = post_plot(rules, state, at)?;
-    resolution::counterspy(rules, state, state.players().get(at.owner)?, at.city, plot)?
+    let plot = post_plot(state, at)?;
+    resolution::counterspy(state, state.players().get(at.owner)?, at.city, plot)?
         .1
         .citizen
 }
 
-pub fn guarding_spy(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    district: DistrictId,
-) -> Option<u16> {
+pub fn guarding_spy(state: &GameState, actor: PlayerId, district: DistrictId) -> Option<u16> {
     let site = state.districts().get(district)?;
     let city = state.cities().get(site.city)?;
     if city.owner != actor {
         return None;
     }
-    let (index, _, _) = resolution::counterspy(
-        rules,
-        state,
-        state.players().get(actor)?,
-        city.id,
-        site.plot,
-    )?;
+    let (index, _, _) =
+        resolution::counterspy(state, state.players().get(actor)?, city.id, site.plot)?;
     Some(index as u16)
 }
 
 /// Own unit tooltip for a completed district in the espionage overview.
 /// Only the first actively assigned spy at the site supplies a tooltip.
 pub fn district_assignment(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     district: DistrictId,
@@ -270,7 +236,6 @@ pub fn district_assignment(
         .find_map(|(i, spy)| {
             let at = spy.station?;
             let mission = at.assignment?.mission;
-            (at.city == site.city && post_plot(rules, state, at)? == site.plot)
-                .then_some((i, mission))
+            (at.city == site.city && post_plot(state, at)? == site.plot).then_some((i, mission))
         })
 }

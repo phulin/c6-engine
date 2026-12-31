@@ -36,7 +36,7 @@ fn grant_civic(w: &mut WorldMut<'_>, key: &str) {
     );
 }
 fn legal(w: &WorldMut<'_>, builder: UnitId, kind: ImprovementKind) -> bool {
-    economy::can_build_improvement(stock_rules(), w.state(), A, builder, kind).is_ok()
+    economy::can_build_improvement(w.state(), A, builder, kind).is_ok()
 }
 fn build(builder: UnitId, improvement: ImprovementKind) -> Command {
     Command::Unit(UnitOrder::ImproveTile {
@@ -45,10 +45,10 @@ fn build(builder: UnitId, improvement: ImprovementKind) -> Command {
     })
 }
 fn tile(s: &GameState, p: PlotId) -> Yields {
-    economy::plot_yields(stock_rules(), s, p, Some(A))
+    economy::plot_yields(s, p, Some(A))
 }
 fn tourism(s: &GameState) -> i32 {
-    c6_sim::progression::culture::player_tourism_per_turn(stock_rules(), s, A)
+    c6_sim::progression::culture::player_tourism_per_turn(s, A)
 }
 #[test]
 fn legion_spends_its_charge_in_neutral_land_and_survives_fort_construction() {
@@ -82,7 +82,7 @@ fn legion_spends_its_charge_in_neutral_land_and_survives_fort_construction() {
     assert_eq!(b.owner(plot(6)), None);
     assert_eq!(b.improvement_owner(plot(6)), Some(A));
     assert_eq!(
-        c6_sim::combat::terrain_defense_bonus(r, sim.state(), plot(6)),
+        c6_sim::combat::terrain_defense_bonus(sim.state(), plot(6)),
         4
     );
     assert!(sim.execute(A, action(soldier, RemoveImprovement)).is_err());
@@ -90,7 +90,6 @@ fn legion_spends_its_charge_in_neutral_land_and_survives_fort_construction() {
 
 #[test]
 fn both_forts_allow_free_movement_until_a_hostile_unit_projects_control() {
-    let r = stock_rules();
     for fort in [ImprovementKind::Fort, site("roman_fort")] {
         for guarded in [false, true] {
             let (mut sim, mover) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -108,7 +107,7 @@ fn both_forts_allow_free_movement_until_a_hostile_unit_projects_control() {
             assert_eq!(step.triggers_zoc, guarded);
             let mut rt = SimRuntime::rebuild(sim.state());
             for view in [NavView::Actual, NavView::Observed(A)] {
-                let path = route(r, sim.state(), &mut rt, mover, plot(7), view, 50).unwrap();
+                let path = route(sim.state(), &mut rt, mover, plot(7), view, 50).unwrap();
                 assert_eq!(path[0].remaining.is_zero(), guarded);
             }
             sim.execute(
@@ -167,7 +166,6 @@ fn visible_resources_override_terrain_and_feature_rows_without_revealing_hidden_
 
 #[test]
 fn liang_enables_local_construction_and_only_governor_yields_expire_on_reassignment() {
-    let r = stock_rules();
     let park = site("city_park");
     let fishery = site("fishery");
     let (mut sim, (home, land, sea)) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -200,7 +198,7 @@ fn liang_enables_local_construction_and_only_governor_yields_expire_on_reassignm
         w.set_improvement(plot(1), ImprovementKind::NONE);
         (home, land, sea)
     });
-    let amenities = |s: &GameState| economy::city_net_amenities(r, s, home);
+    let amenities = |s: &GameState| economy::city_net_amenities(s, home);
     let initial = amenities(sim.state());
     let base = tile(sim.state(), plot(4));
     sim.execute(A, build(land, park)).unwrap();
@@ -231,7 +229,6 @@ fn liang_enables_local_construction_and_only_governor_yields_expire_on_reassignm
 }
 #[test]
 fn seasteads_and_fishing_boats_gain_mutual_production_and_reefs_supply_immediate_tourism() {
-    let r = stock_rules();
     let sea = site("seastead");
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
@@ -259,12 +256,12 @@ fn seasteads_and_fishing_boats_gain_mutual_production_and_reefs_supply_immediate
         let initial = tourism(w.state());
         let base = tile(w.state(), p);
         let boats = tile(w.state(), plot(5));
-        let housing = economy::city_housing(r, w.state(), home);
+        let housing = economy::city_housing(w.state(), home);
         w.set_improvement(p, sea);
         assert_eq!(tile(w.state(), p) - base, Yields::whole(2, 1, 0, 0, 1, 0));
         assert_eq!(tile(w.state(), plot(5)).production, boats.production + 100);
         assert_eq!(tourism(w.state()), initial + 1);
-        assert_eq!(economy::city_housing(r, w.state(), home), housing + 2);
+        assert_eq!(economy::city_housing(w.state(), home), housing + 2);
         w.set_improvement_pillaged(plot(5), true);
         assert_eq!(tile(w.state(), p).production, base.production);
         w.set_improvement_pillaged(p, true);
@@ -298,7 +295,6 @@ fn lumber_mills_require_woodland_or_mercantilism_rainforest_and_follow_both_tech
 
 #[test]
 fn wind_plants_require_clear_hills_or_shallows_and_restore_power_after_repair() {
-    let r = stock_rules();
     for (name, tech, terrain, hills, bonus) in [
         (
             "wind_farm",
@@ -345,7 +341,7 @@ fn wind_plants_require_clear_hills_or_shallows_and_restore_power_after_repair() 
             (city, u)
         });
         let base = tile(sim.state(), p);
-        let power = |s: &GameState| economy::power::free_power(r, s, s.cities().get(city).unwrap());
+        let power = |s: &GameState| economy::power::free_power(s, s.cities().get(city).unwrap());
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(v.worker_improvements_at(p).contains(&k) && v.legal_improvements(u).contains(&k));
         sim.execute(A, build(u, k)).unwrap();

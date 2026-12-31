@@ -78,7 +78,6 @@ impl Advance {
                         // A remaining visible enemy, even a foreign support
                         // unit, prevents the victorious formation entering.
                         crate::visibility::sees_unit(
-                            r,
                             w.state(),
                             w.state().players().get(owner).unwrap(),
                             v,
@@ -88,7 +87,7 @@ impl Advance {
         let advance = victory
             && legal
             && !defending
-            && super::district::target(r, w.state(), owner, to).is_none();
+            && super::district::target(w.state(), owner, to).is_none();
         if advance && matches!(target, CombatTarget::Unit(_)) {
             movement::capture::clear(w, attacker, to);
         }
@@ -154,7 +153,6 @@ pub(super) fn civilian(
                 && w.state().is_at_war(owner, v.owner)
                 && r.unit(v.kind).on_primary_layer()
                 && crate::visibility::sees_unit(
-                    r,
                     w.state(),
                     w.state().players().get(owner).unwrap(),
                     v,
@@ -178,9 +176,8 @@ pub(super) fn civilian(
 
 /// An approach without placement still changes the unit's movement.
 pub(super) fn charge(w: &mut WorldMut<'_>, id: c6_core::UnitId, cost: MovementPoints) {
-    let r = w.rules();
     let eligible =
-        crate::engine::healing::after_action(r, w.state(), w.state().units().get(id).unwrap());
+        crate::engine::healing::after_action(w.state(), w.state().units().get(id).unwrap());
     // HasMoved includes an approach that spent movement without taking the destination.
     w.finish_unit_approach(id, cost, eligible);
 }

@@ -74,9 +74,9 @@ fn replay(turn: u32, (kind, from, to, a, b, start, end): Probe, bonus: i32) {
     w.set_unit_embarked(id, a.0.is_water());
     w.set_unit_movement(id, Mp::from_whole(start));
     w.set_unit_movement_start(id, w.unit(id).movement);
-    assert_eq!(max_movement(r, w.state(), id), Mp::from_whole(start));
+    assert_eq!(max_movement(w.state(), id), Mp::from_whole(start));
     crate::visibility::refresh_all(&mut w);
-    let at = tactical_reach(r, &s, &mut SimRuntime::rebuild(&s), id, NavView::Actual, 1)
+    let at = tactical_reach(&s, &mut SimRuntime::rebuild(&s), id, NavView::Actual, 1)
         .iter()
         .copied()
         .find(|p| p.plot == to)
@@ -95,7 +95,7 @@ fn replay(turn: u32, (kind, from, to, a, b, start, end): Probe, bonus: i32) {
         "turn {turn}"
     );
     if b.0.is_water() {
-        assert_eq!(max_movement(r, sim.state(), id), Mp::from_whole(3));
+        assert_eq!(max_movement(sim.state(), id), Mp::from_whole(3));
     }
 }
 
@@ -642,7 +642,6 @@ fn exploration_cannot_cross_a_new_peaceful_city_in_fog() {
 // A scout can plan to cross it, but must check again on seeing the city.
 #[test]
 fn exploration_can_plan_through_a_city_out_of_sight() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -700,7 +699,7 @@ fn exploration_can_plan_through_a_city_out_of_sight() {
     // Standard 45, 204042. With no escort and no flags, a slinger
     // still has to go around the city. The scout may plan through it.
     let scout = w.state().units().get(scout).unwrap();
-    assert!(search::move_to(r, w.state(), &mut rt, scout, goal).is_some());
+    assert!(search::move_to(w.state(), &mut rt, scout, goal).is_some());
     let slinger = spawn_unit(&mut w, actor, UnitKind::Slinger, PlotId::new(51), None);
     let mut rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(&mut w);
@@ -713,7 +712,7 @@ fn exploration_can_plan_through_a_city_out_of_sight() {
             .contains(city.index())
     );
     let slinger = w.state().units().get(slinger).unwrap();
-    assert!(search::move_to(r, w.state(), &mut rt, slinger, goal).is_none());
+    assert!(search::move_to(w.state(), &mut rt, slinger, goal).is_none());
 }
 
 fn projected_enemy_goal(visible: bool, known_only: bool) {
@@ -1058,7 +1057,6 @@ fn exploration_prices_roughness_only_on_the_first_unknown_step() {
 // into explored land still counted against the scout's balance.
 #[test]
 fn ordinary_order_prices_city_entry_and_known_river_on_return() {
-    let r = stock_rules();
     for city in [true, false] {
         let mut state = tactical_board();
         let mut context = crate::SimRuntime::setup();
@@ -1091,7 +1089,7 @@ fn ordinary_order_prices_city_entry_and_known_river_on_return() {
         w.set_plot_visible(actor, middle, false);
         let unit = w.state().units().get(scout).unwrap();
         let target = if city { middle } else { goal };
-        let path = search::move_to(r, w.state(), &mut rt, unit, target).unwrap();
+        let path = search::move_to(w.state(), &mut rt, unit, target).unwrap();
         assert_eq!(
             (path[0].plot, path[0].remaining),
             (middle, Mp::from_whole(2))
@@ -1180,7 +1178,6 @@ fn barbarian_exploration_checks_an_encampment_completed_in_fog() {
 // plot. Standard 43 event 29589 skips it between two unknown plots.
 #[test]
 fn scout_prices_control_when_either_end_of_the_step_is_discovered() {
-    let r = stock_rules();
     for (known_middle, known_goal) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut state = tactical_board();
         let mut context = crate::SimRuntime::setup();
@@ -1216,7 +1213,7 @@ fn scout_prices_control_when_either_end_of_the_step_is_discovered() {
             }
         }
         let unit = w.state().units().get(scout).unwrap();
-        let path = search::move_to(r, w.state(), &mut rt, unit, goal).unwrap();
+        let path = search::move_to(w.state(), &mut rt, unit, goal).unwrap();
         assert_eq!(path[0].plot, middle);
         assert_eq!(path[0].remaining, Mp::ZERO);
         assert_eq!(path[1].turn, 1);
@@ -2021,7 +2018,6 @@ fn routes_price_roads_built_in_fog() {
 // chariot's clear-terrain bonus at projected turn boundaries.
 #[test]
 fn chariot_orders_preserve_the_start_bonus_only_on_the_current_leg() {
-    let r = stock_rules();
     let mut state = tactical_board();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -2032,7 +2028,7 @@ fn chariot_orders_preserve_the_start_bonus_only_on_the_current_leg() {
         }
     }
     let chariot = spawn_unit(&mut w, actor, UnitKind::HeavyChariot, PlotId::new(49), None);
-    let refreshed = individual_movement(r, w.state(), w.state().units().get(chariot).unwrap());
+    let refreshed = individual_movement(w.state(), w.state().units().get(chariot).unwrap());
     assert_eq!(refreshed, Mp::from_whole(3));
     w.set_unit_movement(chariot, refreshed);
     w.set_unit_movement_start(chariot, refreshed);

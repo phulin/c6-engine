@@ -1,6 +1,6 @@
 //! XP2 Economic::Manager counts deposits, independently of the inventory
 //! available for trade, consumption or amenities.
-use super::{CompiledRules, GameState, Player, PlayerKind, PlotId, ResourceClass, extracted};
+use super::{GameState, Player, PlayerKind, PlotId, ResourceClass, extracted};
 use crate::WorldMut;
 use crate::progression::ages;
 use crate::state::MomentKey;
@@ -25,22 +25,17 @@ fn deposits(s: &GameState, p: &Player) -> impl Iterator<Item = PlotId> {
         .flat_map(|city| city.territory.iter().copied())
 }
 
-pub(super) fn holdings(
-    r: &CompiledRules,
-    s: &GameState,
-    p: &Player,
-    mode: &c6_rules::IndustryRules,
-) -> Holdings {
-    holdings_after_removal(r, s, p, mode, None)
+pub(super) fn holdings(s: &GameState, p: &Player, mode: &c6_rules::IndustryRules) -> Holdings {
+    holdings_after_removal(s, p, mode, None)
 }
 
 pub(super) fn holdings_after_removal(
-    r: &CompiledRules,
     s: &GameState,
     p: &Player,
     mode: &c6_rules::IndustryRules,
     removed: Option<PlotId>,
 ) -> Holdings {
+    let r = s.rules();
     let mut h = Holdings {
         controlled: [0; 64],
         industries: BitMask64::EMPTY,
@@ -61,7 +56,7 @@ pub(super) fn holdings_after_removal(
         } else if b.improvement(site) == Some(mode.corporation) {
             h.corporations.insert(k.index());
         }
-        if s.sees_resource(p, r.resource(k)) && extracted(r, s, site, k) {
+        if s.sees_resource(p, r.resource(k)) && extracted(s, site, k) {
             h.controlled[k.index()] += 1;
         }
     }
@@ -112,7 +107,7 @@ pub(crate) fn record(w: &mut WorldMut<'_>) {
         {
             continue;
         }
-        let h = holdings(r, s, p, mode);
+        let h = holdings(s, p, mode);
         if let Some(i) =
             h.controlled.iter().enumerate().position(|(i, &n)| {
                 n > 0 && qualifies(n, world.get_or_insert_with(|| totals(s))[i])
@@ -128,7 +123,8 @@ pub(crate) fn record(w: &mut WorldMut<'_>) {
     }
 }
 
-pub(crate) fn bonus(r: &CompiledRules, s: &GameState, p: &Player) -> Bonus {
+pub(crate) fn bonus(s: &GameState, p: &Player) -> Bonus {
+    let r = s.rules();
     let mut result = Bonus::default();
     let Some(mode) = &r.industry else {
         return result;
@@ -136,7 +132,7 @@ pub(crate) fn bonus(r: &CompiledRules, s: &GameState, p: &Player) -> Bonus {
     if p.kind != PlayerKind::Major || !p.alive {
         return result;
     }
-    let h = holdings(r, s, p, mode);
+    let h = holdings(s, p, mode);
     if !h.controlled.iter().any(|&n| n > 0) {
         return result;
     }
@@ -165,7 +161,7 @@ pub(crate) fn bonus(r: &CompiledRules, s: &GameState, p: &Player) -> Bonus {
         if id == p.id || !other.alive || other.kind != PlayerKind::Major {
             continue;
         }
-        let rival = holdings(r, s, other, mode);
+        let rival = holdings(s, other, mode);
         for &(i, amount) in &tourism {
             if rival.controlled[i] == 0 {
                 result.tourism_percent += amount;
@@ -207,20 +203,19 @@ fn corporation(
 }
 
 pub(super) fn corporation_site(
-    r: &CompiledRules,
     s: &GameState,
     p: &Player,
     mode: &c6_rules::IndustryRules,
     k: c6_core::ResourceKind,
 ) -> Result<(), &'static str> {
-    let held = holdings(r, s, p, mode).controlled[k.index()];
+    let held = holdings(s, p, mode).controlled[k.index()];
     // CanHaveCorporation reduces the minimum on scarce maps.
     if held < totals(s)[k.index()].min(3) {
         return Err("insufficient controlled luxury deposits");
     }
     if let Some((owner, _)) = corporation(s, mode, k, None)
         && let Some(rival) = s.players().get(owner)
-        && held <= holdings(r, s, rival, mode).controlled[k.index()]
+        && held <= holdings(s, rival, mode).controlled[k.index()]
     {
         return Err("must control more copies than the existing Corporation");
     }

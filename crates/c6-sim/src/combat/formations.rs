@@ -35,10 +35,10 @@ pub fn unlocked(
 }
 
 /// Rules::Units checks the live issuer's air slots even with no aircraft.
-fn eligible(rules: &CompiledRules, state: &GameState, u: &Unit) -> bool {
+fn eligible(state: &GameState, u: &Unit) -> bool {
+    let rules = state.rules();
     rules.unit(u.kind).can_form_military_formation()
-        && !super::air::carrier_capacity(rules, state, u.owner, u.id)
-            .is_some_and(|(_, slots)| slots > 0)
+        && !super::air::carrier_capacity(state, u.owner, u.id).is_some_and(|(_, slots)| slots > 0)
 }
 
 /// Combat::Manager calls SetMilitaryFormation once after transfer, before
@@ -57,7 +57,7 @@ pub(super) fn on_conquest(w: &mut WorldMut<'_>, id: UnitId) {
     if !Evaluation::for_player(s, owner).has_flag(c6_rules::RuleFlag::UpgradeFormationOnConquest)
         || u.movement.is_zero()
         || s.diplomacy().is_levied(id)
-        || !eligible(r, s, u)
+        || !eligible(s, u)
         || !unlocked(
             r,
             s.players().get(owner).unwrap(),
@@ -87,12 +87,12 @@ pub(crate) fn set_rank(w: &mut WorldMut<'_>, id: UnitId, rank: MilitaryFormation
 }
 
 pub fn prepare(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     primary: UnitId,
     reinforcement: UnitId,
 ) -> Result<Merge, &'static str> {
+    let rules = state.rules();
     use MilitaryFormation::*;
     let a = state.units().get(primary).ok_or("unknown primary unit")?;
     let b = state
@@ -110,7 +110,7 @@ pub fn prepare(
         return Err("formation requires a mobile issuer and an adjacent reinforcement");
     }
     let def = rules.unit(a.kind);
-    if !eligible(rules, state, a) {
+    if !eligible(state, a) {
         return Err("unit cannot form a corps or fleet");
     }
     let formation = match (a.formation, b.formation) {
@@ -175,12 +175,9 @@ pub struct SiegeSupport {
 }
 
 impl SiegeSupport {
-    pub(super) fn for_city(
-        rules: &CompiledRules,
-        state: &GameState,
-        city: &crate::state::City,
-    ) -> Self {
-        let open = crate::economy::defenses::urban(rules, state, city) == 0;
+    pub(super) fn for_city(state: &GameState, city: &crate::state::City) -> Self {
+        let rules = state.rules();
+        let open = crate::economy::defenses::urban(state, city) == 0;
         let mut support = Self {
             ram: open,
             tower: open,
@@ -217,7 +214,6 @@ pub(super) fn siege_support(
             return (
                 false,
                 if crate::modifiers::has_ability(
-                    rules,
                     state,
                     attacker,
                     c6_rules::RuleFlag::IgnoreRangedDistrictPenalty,
@@ -264,7 +260,7 @@ pub(super) fn siege_support(
         .unwrap()
         .city;
     let c = state.cities().get(city).unwrap();
-    let SiegeSupport { ram, tower } = SiegeSupport::for_city(rules, state, c);
+    let SiegeSupport { ram, tower } = SiegeSupport::for_city(state, c);
     if !ram && !tower {
         return (false, percent);
     }

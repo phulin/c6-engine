@@ -145,7 +145,6 @@ pub(super) fn camouflaged(w: &mut WorldMut<'_>, plot: PlotId) -> UnitId {
 
 #[test]
 fn a_first_ring_from_a_new_donor_is_shared_without_unit_detection() {
-    let r = stock_rules();
     let (mut sim, at) = field();
     let target = shift(at, 1);
     let mut w = sim.world_mut();
@@ -161,7 +160,6 @@ fn a_first_ring_from_a_new_donor_is_shared_without_unit_detection() {
         assert!(!seen(game, MOHENJO, target));
         let exposed = |game: &Simulator| {
             visibility::sees_unit(
-                r,
                 game.state(),
                 game.state.players().get(ROME).unwrap(),
                 game.state.units().get(guard).unwrap(),
@@ -186,7 +184,6 @@ fn a_first_ring_from_a_new_donor_is_shared_without_unit_detection() {
 
 #[test]
 fn encampment_edits_change_the_firing_arc_before_the_scout_is_replaced() {
-    let r = stock_rules();
     let (mut sim, at) = field();
     let target = shift(at, 2);
     let city = capital(sim.state(), BOLOGNA);
@@ -226,15 +223,15 @@ fn encampment_edits_change_the_firing_arc_before_the_scout_is_replaced() {
                 assert_eq!(p.visible.contains(target.index()), previous);
                 assert_eq!(p.detection.contains(target.index()), previous);
                 assert_eq!(
-                    visibility::sees_unit(r, s, p, s.units().get(guard).unwrap()),
+                    visibility::sees_unit(s, p, s.units().get(guard).unwrap()),
                     previous
                 );
                 let mut hit = false;
-                visibility::fire_arc(r, s, p, at, 2, false, |j| hit |= j == target.index());
+                visibility::fire_arc(s, p, at, 2, false, |j| hit |= j == target.index());
                 assert_eq!(hit, active);
             }
             let mut projected = false;
-            visibility::projected_sight(r, s, BOLOGNA, scout, at, |p| projected |= p == target);
+            visibility::projected_sight(s, BOLOGNA, scout, at, |p| projected |= p == target);
             assert_eq!(projected, active);
             let mut w = game.world_mut();
             w.move_unit(scout, shift(at, -3));

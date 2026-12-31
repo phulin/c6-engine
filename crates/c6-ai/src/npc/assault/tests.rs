@@ -191,10 +191,7 @@ fn district_reports_refresh_works_and_owner_in_fog_without_updating_player_view(
     let city = report.reports.iter().find(|r| r.key.city == id).unwrap();
     assert_eq!(city.population, 8);
     assert_eq!(city.works.len(), 1);
-    assert_eq!(
-        city.output,
-        economy::city_output_whole(sim.rules(), sim.state(), id)
-    );
+    assert_eq!(city.output, economy::city_output_whole(sim.state(), id));
     let sim = edit(&sim, |w| {
         w.set_turn(turn + 2);
         w.transfer_city(id, QIN);

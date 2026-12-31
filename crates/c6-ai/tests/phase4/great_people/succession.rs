@@ -18,7 +18,6 @@ fn duel() -> GameState {
     )
     .unwrap()
     .snapshot();
-    let r = stock_rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for actor in [A, B] {
@@ -31,7 +30,7 @@ fn duel() -> GameState {
             .iter()
             .find(|&&id| w.state().units().get(id).unwrap().kind == UnitKind::Settler)
             .unwrap();
-        let plot = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
+        let plot = lifecycle::can_found_city(w.state(), actor, settler).unwrap();
         lifecycle::apply_found_city(&mut w, actor, settler, plot, String::new());
         w.set_human_difficulty(actor, Some(Difficulty::Prince));
     }
@@ -256,7 +255,7 @@ fn retirement_and_authorship_check_the_entire_escort_formation() {
             .1;
         let available = |sim: &Simulator| {
             if class == G::Writer {
-                works::creation(sim.rules(), sim.state(), A, unit).is_some()
+                works::creation(sim.state(), A, unit).is_some()
             } else {
                 c6_sim::progression::great_people::actions::prepare(sim.world(), A, unit).is_some()
             }

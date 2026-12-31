@@ -3,10 +3,7 @@ use crate::WorldMut;
 use crate::state::{GameState, Unit};
 use crate::{economy, modifiers, world};
 use c6_core::{PlayerId, PlotId, UnitId};
-use c6_rules::{
-    AbilityTags, CompiledRules, Era, GreatPersonClass as Class,
-    great_people::actions::Reinforcement,
-};
+use c6_rules::{AbilityTags, Era, GreatPersonClass as Class, great_people::actions::Reinforcement};
 
 // A General or Admiral commands its own era and the next one. Recipients
 // of the same domain and era share the list, including newly created units.
@@ -22,7 +19,8 @@ impl CommandGroup {
         Some(Self((owner.index() * 2 + usize::from(naval)) * ERAS + era))
     }
 
-    pub(crate) fn for_unit(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<Self> {
+    pub(crate) fn for_unit(s: &GameState, u: &Unit) -> Option<Self> {
+        let r = s.rules();
         let def = r.unit(u.kind);
         let tags = def.flags.ability_tags;
         let naval = if tags.matches(AbilityTags::GENERAL) {
@@ -77,7 +75,6 @@ impl Commanders {
 /// A commander in the escort pair travels with the projected position.
 /// A stationary source contributes only within its two-tile radius.
 pub(crate) fn commanders<'a>(
-    r: &'a CompiledRules,
     s: &'a GameState,
     u: &Unit,
     observer: Option<PlayerId>,
@@ -85,7 +82,7 @@ pub(crate) fn commanders<'a>(
     let d = s.derived();
     let group = match d.effects.unit(u.id) {
         Some(effects) => effects.command,
-        None => CommandGroup::for_unit(r, s, u),
+        None => CommandGroup::for_unit(s, u),
     };
     let sources = group.and_then(|group| d.commanders.0.get(group.0));
     let viewer = observer
@@ -95,25 +92,24 @@ pub(crate) fn commanders<'a>(
     sources.into_iter().flatten().filter_map(move |&id| {
         let source = s.units().get(id)?;
         viewer
-            .is_none_or(|p| crate::visibility::sees_unit(r, s, p, source))
+            .is_none_or(|p| crate::visibility::sees_unit(s, p, source))
             .then_some((source.plot, escort.is_some() && escort == source.escort))
     })
 }
 
-pub(crate) fn commanded(r: &CompiledRules, s: &GameState, u: &Unit, plot: PlotId) -> bool {
-    commanded_from(r, s, u, plot, None)
+pub(crate) fn commanded(s: &GameState, u: &Unit, plot: PlotId) -> bool {
+    commanded_from(s, u, plot, None)
 }
 
 /// A partial placement may leave even a linked commander behind. Only
 /// projection to a different stop reunites the formation.
 pub(crate) fn commanded_from(
-    r: &CompiledRules,
     s: &GameState,
     u: &Unit,
     plot: PlotId,
     observer: Option<PlayerId>,
 ) -> bool {
-    commanders(r, s, u, observer).any(|(p, linked)| {
+    commanders(s, u, observer).any(|(p, linked)| {
         (linked && s.units().get(u.id).is_some_and(|live| live.plot != plot))
             || s.board().geometry().distance(p, plot) <= 2
     })

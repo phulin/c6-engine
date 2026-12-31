@@ -2,7 +2,6 @@
 use crate::WorldMut;
 use crate::state::{City, GameState, PlayerKind};
 use c6_core::{CityId, PlayerId};
-use c6_rules::CompiledRules;
 
 /// Every stock defensible district outside the city center has 100 HitPoints.
 /// Garrison capacity belongs to the district definition, even after conversion.
@@ -10,24 +9,24 @@ pub(crate) fn district_garrison(def: &c6_rules::DistrictDef) -> i16 {
     if def.defensible { 100 } else { 0 }
 }
 
-pub(crate) fn player_capacity(r: &CompiledRules, s: &GameState, owner: PlayerId) -> i16 {
+pub(crate) fn player_capacity(s: &GameState, owner: PlayerId) -> i16 {
+    let r = s.rules();
     let p = s.players().get(owner).unwrap();
     r.urban_defenses
         .filter(|&(tech, _)| p.kind != PlayerKind::FreeCities && p.has_tech(tech))
         .map_or(0, |(_, hp)| hp)
 }
 
-pub(crate) fn urban(r: &CompiledRules, s: &GameState, city: &City) -> i16 {
+pub(crate) fn urban(s: &GameState, city: &City) -> i16 {
     if s.players().get(city.owner).unwrap().kind == PlayerKind::FreeCities {
         city.identity.inherited_urban_defenses
     } else {
-        player_capacity(r, s, city.owner)
+        player_capacity(s, city.owner)
     }
 }
 
 pub(crate) fn research(w: &mut WorldMut<'_>, owner: PlayerId) {
-    let r = w.rules();
-    let capacity = player_capacity(r, w.state(), owner);
+    let capacity = player_capacity(w.state(), owner);
     if capacity > 0 {
         let cities = w.state().players().get(owner).unwrap().cities.clone();
         for city in cities {
@@ -41,14 +40,14 @@ pub(crate) fn acquired(w: &mut WorldMut<'_>, city: CityId, previous: PlayerId) {
     let c = w.state().cities().get(city).unwrap();
     let free = w.state().players().get(c.owner).unwrap().kind == PlayerKind::FreeCities;
     let inherited = if free {
-        player_capacity(r, w.state(), previous)
+        player_capacity(w.state(), previous)
     } else {
         0
     };
     let urban = if free {
         inherited
     } else {
-        player_capacity(r, w.state(), c.owner)
+        player_capacity(w.state(), c.owner)
     };
     let capacity = if urban > 0 {
         urban

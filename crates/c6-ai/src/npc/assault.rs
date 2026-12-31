@@ -247,7 +247,7 @@ impl CityTargets {
                         population: c.population,
                         original: c.is_original_capital,
                         capital: s.players().get(c.owner).unwrap().capital == id,
-                        output: economy::city_output_whole(rules, s, id),
+                        output: economy::city_output_whole(s, id),
                         wonders: BitMask64::EMPTY,
                         works: Vec::new(),
                         district_seen: None,
@@ -268,7 +268,7 @@ impl CityTargets {
                 r.population = c.population;
                 r.capital = s.players().get(c.owner).unwrap().capital == id;
                 r.original = c.is_original_capital;
-                r.output = economy::city_output_whole(rules, s, id);
+                r.output = economy::city_output_whole(s, id);
             }
             if let Some(k) = wonder {
                 r.wonders.insert(k.index());
@@ -460,7 +460,6 @@ impl CityTargets {
                     strength: enemy.land_military_strength,
                     war_score_q8: s.diplomacy().get(v.actor(), id).war_score_q8,
                     pressure: c6_sim::diplomacy::loyalty::captured_identity_pressure_q8(
-                        v.rules(),
                         s,
                         city,
                         v.actor(),

@@ -90,7 +90,7 @@ impl Dispatch<'_> {
             )));
         }
 
-        let (r, s) = (sim.rules(), &sim.state);
+        let s = &sim.state;
         match command {
             Command::Movement(order) => self.movement(order),
             Command::Unit(order) => self.unit(order),
@@ -102,7 +102,7 @@ impl Dispatch<'_> {
             Command::Raid(order) => self.raid(order),
             Command::Combat(order) => self.combat(order),
             Command::GreatPerson(order) => {
-                let cost = order.cost(r, s, actor)?;
+                let cost = order.cost(s, actor)?;
                 if let Some(w) = &mut self.world() {
                     order.apply(w, actor, cost);
                 }
@@ -116,21 +116,21 @@ impl Dispatch<'_> {
                 Ok(())
             }
             Command::Air(order) => {
-                let placement = combat::air::prepare(r, s, actor, *order, false)?;
+                let placement = combat::air::prepare(s, actor, *order, false)?;
                 if let Some(w) = &mut self.world() {
                     combat::air::apply(w, placement);
                 }
                 Ok(())
             }
             Command::Espionage(order) => {
-                crate::espionage::validate(r, s, actor, *order)?;
+                crate::espionage::validate(s, actor, *order)?;
                 if let Some(w) = &mut self.world() {
                     crate::espionage::apply(w, actor, *order);
                 }
                 Ok(())
             }
             Command::GreatWork(works::Order::Create { creator, slot }) => {
-                let work = works::creation(r, s, actor, *creator)
+                let work = works::creation(s, actor, *creator)
                     .filter(|work| work.slot == *slot)
                     .ok_or("no compatible creation here")?;
                 if let Some(w) = &mut self.world() {
@@ -139,7 +139,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             Command::GreatWork(works::Order::Move { from, to }) => {
-                let transfer = works::prepare_move(r, s, actor, *from, *to)?;
+                let transfer = works::prepare_move(s, actor, *from, *to)?;
                 if let Some(w) = &mut self.world() {
                     transfer.apply(w);
                 }
@@ -147,7 +147,7 @@ impl Dispatch<'_> {
             }
             Command::Congress(order) => self.congress(*order),
             Command::Vote(vote) => {
-                diplomacy::congress::validate_with_rules(r, s, actor, *vote)?;
+                diplomacy::congress::validate_with_rules(s, actor, *vote)?;
                 if let Some(sim) = self.commit() {
                     diplomacy::congress::cast(&mut sim.world_mut(), actor, *vote);
                     sim.finish_action();
@@ -158,7 +158,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             Command::Deal(order) => {
-                let plan = diplomacy::deals::prepare(r, s, actor, order.clone())?;
+                let plan = diplomacy::deals::prepare(s, actor, order.clone())?;
                 if let Some(w) = &mut self.world() {
                     diplomacy::deals::apply(w, plan);
                 }

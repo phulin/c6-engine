@@ -106,7 +106,7 @@ pub(crate) fn grant_at_origin(
         return None;
     }
     let base = if def.domain == Domain::Air {
-        let Some(base) = crate::combat::air::production_base(rules, world.state(), city_id) else {
+        let Some(base) = crate::combat::air::production_base(world.state(), city_id) else {
             return None;
         };
         Some(base)
@@ -119,7 +119,6 @@ pub(crate) fn grant_at_origin(
     let spawn_plot = match base {
         Some((_, plot)) => plot,
         None => super::super::placement::unit_origin(
-            rules,
             world.state(),
             city,
             def,
@@ -135,9 +134,9 @@ pub(crate) fn grant_at_origin(
         ctx.sum_i32(TargetKind::City, Channel::BuilderCharges)
             .max(0) as u8
     } else {
-        spread_bonus(rules, world.state(), city, def)
+        spread_bonus(world.state(), city, def)
     };
-    let max_mp = crate::movement::initial_movement(rules, world.state(), owner, def);
+    let max_mp = crate::movement::initial_movement(world.state(), owner, def);
     let unit_religion = if def.tracks_religion() {
         let p = world.state().players().get(owner)?;
         Some(
@@ -307,12 +306,7 @@ pub(crate) fn grant_meteor_unit(world: &mut WorldMut<'_>, city_id: CityId) {
     }
 }
 
-fn spread_bonus(
-    r: &CompiledRules,
-    s: &GameState,
-    city: &crate::state::City,
-    def: &c6_rules::UnitDef,
-) -> u8 {
+fn spread_bonus(s: &GameState, city: &crate::state::City, def: &c6_rules::UnitDef) -> u8 {
     if !def.flags.can_spread_religion && !def.flags.requires_inquisition {
         return 0;
     }
@@ -355,12 +349,12 @@ pub struct ReligiousPurchase {
 }
 
 pub fn religious_purchase(
-    r: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     city: CityId,
     kind: UnitKind,
 ) -> Option<ReligiousPurchase> {
+    let r = s.rules();
     use crate::progression::choices;
     let c = s.cities().get(city)?;
     let p = s.players().get(actor)?;
@@ -368,11 +362,11 @@ pub fn religious_purchase(
     if c.owner != actor || def.religious_strength == 0 {
         return None;
     }
-    let faith_hundredths = faith_purchase_cost_hundredths(r, s, city, kind).ok()?;
+    let faith_hundredths = faith_purchase_cost_hundredths(s, city, kind).ok()?;
     let apostle = def.promotion_class == c6_rules::UnitClass::Apostle;
     let mut granted = c6_core::BitMask192::default();
     if apostle {
-        for id in choices::wonder_promotions(r, s, actor) {
+        for id in choices::wonder_promotions(s, actor) {
             if choices::eligible(r, def.promotion_class, &granted, id) {
                 granted.insert(id.index());
             }
@@ -381,15 +375,15 @@ pub fn religious_purchase(
     Some(ReligiousPurchase {
         faith_hundredths,
         affordable: p.faith >= faith_hundredths,
-        plot: super::super::placement::unit_origin(r, s, c, def, c.plot),
+        plot: super::super::placement::unit_origin(s, c, def, c.plot),
         religion: c.majority_religion()?,
-        charges: def.charges.saturating_add(spread_bonus(r, s, c, def)),
+        charges: def.charges.saturating_add(spread_bonus(s, c, def)),
         granted,
         promotions: if apostle {
             religious_promotions(s, actor, city).saturating_add(1)
         } else {
             0
         },
-        unlimited_choices: apostle && choices::unlimited(r, s, actor, kind),
+        unlimited_choices: apostle && choices::unlimited(s, actor, kind),
     })
 }

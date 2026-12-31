@@ -21,7 +21,7 @@ fn civic(key: &str) -> c6_core::CivicKind {
         .kind
 }
 fn income(w: &WorldMut<'_>) -> i32 {
-    player_tourism_per_turn(stock_rules(), w.state(), A)
+    player_tourism_per_turn(w.state(), A)
 }
 
 #[test]
@@ -84,13 +84,12 @@ fn studio_uses_destination_era_after_religious_reduction_and_city_rounding() {
 
 #[test]
 fn conservation_and_golden_age_requirements_recheck_operating_buildings() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         let wall = building("tsikhe");
         w.add_city_building(city, wall);
         w.add_city_building(city, building("arena"));
-        let faith = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).faith;
+        let faith = |w: &WorldMut<'_>| economy::city_yields(w.state(), city).faith;
         // Four Faith plus 10% gives 1,126 ticks before display rounding.
         assert_eq!(faith(w), 439);
         assert_eq!(income(w), 0);
@@ -110,7 +109,6 @@ fn conservation_and_golden_age_requirements_recheck_operating_buildings() {
 
 #[test]
 fn marae_counts_unworked_and_impassable_features_but_only_yields_on_passable_features() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 4);
         let p = plot(5);
@@ -120,7 +118,7 @@ fn marae_counts_unworked_and_impassable_features_but_only_yields_on_passable_fea
         w.set_feature(plot(6), Feature::Lake);
         w.claim_plot_for_city(city, plot(8));
         w.set_feature(plot(8), Feature::Woods);
-        let output = |w: &WorldMut<'_>, p| economy::plot_yields(r, w.state(), p, Some(A));
+        let output = |w: &WorldMut<'_>, p| economy::plot_yields(w.state(), p, Some(A));
         let before = output(w, p);
         let ice = output(w, plot(3));
         let venue = building("marae");
@@ -161,7 +159,7 @@ fn signed_resort_output_cannot_reduce_a_different_citys_foreign_visitors() {
         w.add_city_building(remote, building("shopping_mall"));
         w.set_feature(plot(3), Feature::Marsh);
         w.set_improvement(plot(4), resort);
-        assert_eq!(parks::appeal(r, w.state(), plot(4)), -1);
+        assert_eq!(parks::appeal(w.state(), plot(4)), -1);
         assert_eq!(income(w), 3);
         w.set_improvement_pillaged(plot(4), true);
         assert_eq!(income(w), 2);
@@ -257,14 +255,7 @@ fn ski_resort_checks_adjacent_site_before_spending_and_lacks_tunnel_or_beach_bon
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(!v.legal_improvements(builder).contains(&ski));
         assert_eq!(
-            c6_sim::movement::infrastructure::can_build_adjacent(
-                sim.rules(),
-                sim.state(),
-                A,
-                builder,
-                p,
-                ski,
-            ),
+            c6_sim::movement::infrastructure::can_build_adjacent(sim.state(), A, builder, p, ski,),
             valid,
             "{case}"
         );
@@ -285,12 +276,9 @@ fn ski_resort_checks_adjacent_site_before_spending_and_lacks_tunnel_or_beach_bon
         let u = after.units().get(builder).unwrap();
         assert!(u.movement.is_zero());
         assert_eq!(u.charges + 1, before.units().get(builder).unwrap().charges);
-        let tourism = |s: &GameState| player_tourism_per_turn(r, s, A);
-        assert_eq!(
-            tourism(after) - tourism(&before),
-            parks::appeal(r, after, p)
-        );
-        let amenities = |s: &GameState| economy::city_net_amenities(r, s, city);
+        let tourism = |s: &GameState| player_tourism_per_turn(s, A);
+        assert_eq!(tourism(after) - tourism(&before), parks::appeal(after, p));
+        let amenities = |s: &GameState| economy::city_net_amenities(s, city);
         assert_eq!(amenities(after) - amenities(&before), 1);
     }
 }

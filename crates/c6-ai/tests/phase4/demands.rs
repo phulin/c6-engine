@@ -301,8 +301,8 @@ fn mixed_tribute_checks_each_stock_then_keeps_only_recurring_resources() {
 #[test]
 fn recurring_income_revalidates_after_upkeep_and_accounts_for_existing_deals() {
     let (mut sim, _) = partners();
-    let income = c6_sim::economy::treasury::tradable_income(sim.rules(), sim.state(), A) as u16;
-    let received = c6_sim::economy::treasury::tradable_income(sim.rules(), sim.state(), B);
+    let income = c6_sim::economy::treasury::tradable_income(sim.state(), A) as u16;
+    let received = c6_sim::economy::treasury::tradable_income(sim.state(), B);
     assert!(income > 0);
     let proposal = |n| {
         offer(Terms {
@@ -319,17 +319,17 @@ fn recurring_income_revalidates_after_upkeep_and_accounts_for_existing_deals() {
     let mut sim = switch(&sim, B);
     sim.execute(B, accept()).unwrap();
     assert_eq!(
-        c6_sim::economy::treasury::tradable_income(sim.rules(), sim.state(), A),
+        c6_sim::economy::treasury::tradable_income(sim.state(), A),
         0
     );
     assert_eq!(
-        c6_sim::economy::treasury::tradable_income(sim.rules(), sim.state(), B),
+        c6_sim::economy::treasury::tradable_income(sim.state(), B),
         received + u32::from(income)
     );
     let mut sim = switch(&sim, A);
     reject(&mut sim, A, proposal(1));
     reject(&mut sim, A, demand(recurring(u16::MAX)));
-    let available = c6_sim::economy::treasury::tradable_income(sim.rules(), sim.state(), B) as u16;
+    let available = c6_sim::economy::treasury::tradable_income(sim.state(), B) as u16;
     sim.execute(A, demand(recurring(available))).unwrap();
     let mut sim = grant(&sim, B, |w| {
         spawn(w, B, UnitKind::Swordsman, 11);

@@ -56,10 +56,9 @@ pub(in crate::combat) fn support_exchange(
     projection: Option<Projection>,
     mut roll: impl FnMut() -> i32,
 ) -> (i32, Exchange) {
-    let rules = world.rules();
     let state = world.state;
     let mut exchange = Exchange {
-        location_strength_q8: combat_base(rules, state, plane) * 256,
+        location_strength_q8: combat_base(state, plane) * 256,
         ..Default::default()
     };
     let strength = |id, attacking, method, target| {
@@ -95,7 +94,6 @@ pub(in crate::combat) fn support_exchange(
         incoming += exchange.from_interceptor;
         exchange.interceptor_damage = hit(a, b, roll());
         exchange.interceptor_xp = versus_unit(
-            rules,
             state,
             interceptor,
             plane,
@@ -105,8 +103,7 @@ pub(in crate::combat) fn support_exchange(
                 && exchange.interceptor_damage >= i32::from(interceptor.hp),
         );
         if matches!(target, CombatTarget::Location(_)) {
-            exchange.attacker_xp =
-                versus_unit(rules, state, plane, interceptor, method, true, false);
+            exchange.attacker_xp = versus_unit(state, plane, interceptor, method, true, false);
         }
         if incoming >= i32::from(plane.hp) {
             exchange.support_kill = Some(id);
@@ -156,8 +153,8 @@ pub(super) fn simulate_for(
         return (
             CombatForecast {
                 capture: None,
-                pillaged: defense::can_pillage(rules, state, plane, plot, incoming)
-                    && defense::pillage_target(rules, state, plot).is_some(),
+                pillaged: defense::can_pillage(state, plane, plot, incoming)
+                    && defense::pillage_target(state, plot).is_some(),
                 attacker_damage: incoming,
                 attacker_strength: (exchange.location_strength_q8 + 128) >> 8,
                 defender_strength: 0,
@@ -196,12 +193,7 @@ pub(super) fn simulate_for(
     // GetAttackStrengthModifier already includes starting wounds. The
     // additional strike penalty uses total damage after both defenses.
     let a = strength(plane.id, true, method, plan.target)
-        - strength::wound_q8(
-            rules,
-            state,
-            plane,
-            i32::from(Unit::MAX_HP - plane.hp) + incoming,
-        );
+        - strength::wound_q8(state, plane, i32::from(Unit::MAX_HP - plane.hp) + incoming);
     let (b, damage, wall) = match plan.target {
         CombatTarget::Unit(id) => {
             let mut arrival;
@@ -210,13 +202,8 @@ pub(super) fn simulate_for(
                 && u.plot != plan.target_plot
             {
                 arrival = *u;
-                arrival.embarked = crate::movement::projected_embarked(
-                    rules,
-                    state,
-                    p.viewer,
-                    u,
-                    plan.target_plot,
-                );
+                arrival.embarked =
+                    crate::movement::projected_embarked(state, p.viewer, u, plan.target_plot);
                 arrival.plot = plan.target_plot;
                 u = &arrival;
             }
@@ -224,7 +211,7 @@ pub(super) fn simulate_for(
             let b = defense(id, method);
             // The civilian branch checks the base weapon, before
             // wounds and negative fuel modifiers, and draws no roll.
-            let damage = if target.anti_air == 0 && combat_base(rules, state, u) == 0 {
+            let damage = if target.anti_air == 0 && combat_base(state, u) == 0 {
                 crate::combat::CIVILIAN_DAMAGE
             } else {
                 hit(a, b, roll())
@@ -232,22 +219,15 @@ pub(super) fn simulate_for(
             if target.class == UnitClass::AirFighter || target.anti_air > 0 {
                 incoming += hit(b, a, roll());
             }
-            exchange.attacker_xp = versus_unit(
-                rules,
-                state,
-                plane,
-                u,
-                method,
-                true,
-                damage >= i32::from(u.hp),
-            );
-            exchange.defender_xp = versus_unit(rules, state, u, plane, method, false, false);
+            exchange.attacker_xp =
+                versus_unit(state, plane, u, method, true, damage >= i32::from(u.hp));
+            exchange.defender_xp = versus_unit(state, u, plane, method, false, false);
             (b, damage, 0)
         }
         CombatTarget::Location(_) => unreachable!(),
         CombatTarget::City(_) | CombatTarget::District(_) => {
             let site = district::defenses(world, plan.target);
-            let b = site.against(rules, state, plane.owner);
+            let b = site.against(state, plane.owner);
             let (bypass, percent) = crate::combat::formations::siege_support(
                 world,
                 plane,
@@ -258,7 +238,6 @@ pub(super) fn simulate_for(
             let (damage, wall) = site.hits(a, b, bypass, percent, roll);
             if site.hp > 0 {
                 exchange.attacker_xp = district::experience(
-                    rules,
                     state,
                     plane.id,
                     site.owner,
@@ -322,7 +301,7 @@ pub fn forecast(
     Some(Forecast::new(
         plan,
         combat,
-        plan.defense.visible_to(rules, state, observer),
+        plan.defense.visible_to(state, observer),
         &exchange,
     ))
 }

@@ -13,11 +13,11 @@ pub struct MuseumProgress {
 /// XP2 PopulateGreatWorkSlot and GreatWorkFitsTheme use the first occupied
 /// slot as the reference, independent of insertion or acquisition order.
 pub fn museum_progress(
-    r: &CompiledRules,
     s: &GameState,
     city: &City,
     building: BuildingKind,
 ) -> Option<MuseumProgress> {
+    let r = s.rules();
     let slots = slots(r, city, building);
     if slots == 0 {
         return None;
@@ -90,12 +90,8 @@ pub(super) fn status(r: &CompiledRules, city: &City, work: Work, turn: u32) -> M
     }
 }
 
-pub fn move_status(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    slot: Slot,
-) -> Option<MoveStatus> {
+pub fn move_status(s: &GameState, actor: PlayerId, slot: Slot) -> Option<MoveStatus> {
+    let r = s.rules();
     let city = s.cities().get(slot.city)?;
     if city.owner != actor || slot.index >= capacity(r, city, slot.venue) {
         return None;

@@ -11,7 +11,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn trade_capacity(&self) -> usize {
-        trade::trade_capacity(self.rules(), self.sim.state(), self.actor)
+        trade::trade_capacity(self.sim.state(), self.actor)
     }
 
     /// Targets::Update observes districts and wonders in plot order.
@@ -45,7 +45,7 @@ impl<'a> PlayerView<'a> {
         if !self.player.cities.contains(&origin) {
             return None;
         }
-        trade::ForeignMarket::observe(self.rules(), self.sim.state(), origin, destination)
+        trade::ForeignMarket::observe(self.sim.state(), origin, destination)
     }
 
     pub fn observed_trading_post(&self, city: CityId) -> bool {
@@ -115,6 +115,6 @@ impl PlayerView<'_> {
 
     /// The player's own current tourism gains from major trading partners.
     pub fn trade_tourism_q8(&self) -> Vec<i64> {
-        progression::culture::trade_tourism_q8(self.rules(), self.sim.state(), self.actor)
+        progression::culture::trade_tourism_q8(self.sim.state(), self.actor)
     }
 }

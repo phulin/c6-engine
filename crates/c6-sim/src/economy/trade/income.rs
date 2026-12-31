@@ -6,17 +6,12 @@ use crate::movement::infrastructure::{bridge, canal};
 use crate::state::{City, GameState};
 use c6_core::{CityId, PlayerId, PlotId, RouteTier, Yields};
 use c6_core::{Q8, TradeRouteId};
-use c6_rules::{Channel, CompiledRules};
+use c6_rules::Channel;
 use std::collections::BTreeMap;
 
 /// Prefer the actual itinerary, including when later infrastructure changes
 /// make another path cheaper. For a preview, use the same search as dispatch.
-pub fn route_yields(
-    rules: &CompiledRules,
-    state: &GameState,
-    origin: CityId,
-    destination: CityId,
-) -> Yields {
+pub fn route_yields(state: &GameState, origin: CityId, destination: CityId) -> Yields {
     let (Some(orig), Some(dest)) = (state.cities().get(origin), state.cities().get(destination))
     else {
         return Yields::ZERO;
@@ -28,11 +23,11 @@ pub fn route_yields(
         if origin != destination
             && let Ok(path) = search.trace(origin, destination, dest.plot)
         {
-            return origin_yields(rules, state, orig, dest, &path).hundredths();
+            return origin_yields(state, orig, dest, &path).hundredths();
         }
         &[]
     };
-    origin_yields(rules, state, orig, dest, path).hundredths()
+    origin_yields(state, orig, dest, path).hundredths()
 }
 
 /// One route endpoint or the total for a city. Convert to hundredths
@@ -66,13 +61,12 @@ impl RouteYieldsQ8 {
 }
 
 pub(super) fn origin_yields(
-    rules: &CompiledRules,
     state: &GameState,
     orig: &City,
     dest: &City,
     path: &[PlotId],
 ) -> RouteYieldsQ8 {
-    price(rules, state, orig, Destination::Live(dest), path).1
+    price(state, orig, Destination::Live(dest), path).1
 }
 
 #[derive(Clone, Copy)]
@@ -106,7 +100,6 @@ pub(super) fn sent(
 }
 
 pub(super) fn price(
-    rules: &CompiledRules,
     state: &GameState,
     orig: &City,
     dest: Destination,
@@ -114,7 +107,7 @@ pub(super) fn price(
 ) -> (RouteYieldsQ8, RouteYieldsQ8, Yields) {
     let (mut base, district_gold, minor_offer, partner) = match dest {
         Destination::Live(city) => {
-            let (base, gold, minor) = destination_terms(rules, state, orig, city);
+            let (base, gold, minor) = destination_terms(state, orig, city);
             let mut eval = Evaluation::for_city(state, orig.owner, orig.id);
             eval.plot = Some(city.plot);
             (base + sent(eval, None, |_| true), gold, minor, city.owner)
@@ -137,11 +130,11 @@ pub(super) fn price(
     {
         base += offer + offer;
     }
-    let (bonus, q8) = transport(rules, state, orig, path, district_gold);
-    let rates = Rates::new(rules, state, orig, orig.owner != partner);
-    let route = route_bonus(rules, state, orig, partner);
+    let (bonus, q8) = transport(state, orig, path, district_gold);
+    let rates = Rates::new(state, orig, orig.owner != partner);
+    let route = route_bonus(state, orig, partner);
     if orig.owner != partner {
-        base += international_origin(rules, state, orig);
+        base += international_origin(state, orig);
     }
     (
         rates.apply(base, 0),
@@ -152,11 +145,11 @@ pub(super) fn price(
 
 // Only the districts' gold receives the transport multiplier.
 pub(super) fn destination_terms(
-    rules: &CompiledRules,
     state: &GameState,
     orig: &City,
     dest: &City,
 ) -> (Yields, i32, Option<(c6_rules::CityStateCategory, Yields)>) {
+    let rules = state.rules();
     // GetNumDistrictsOfType requires completion, independent of pillage state.
     let domestic = orig.owner == dest.owner;
     let mut total = Yields::ZERO;
@@ -181,7 +174,7 @@ pub(super) fn destination_terms(
     {
         total += Yields::whole(0, 2, 6, 0, 0, 4);
     }
-    let offer = route_modifiers(rules, state, dest, orig, Channel::TradeToOrigin);
+    let offer = route_modifiers(state, dest, orig, Channel::TradeToOrigin);
     let mut minor_offer = None;
     if !domestic && let Some(kind) = state.players().get(dest.owner).and_then(|p| p.city_state) {
         use c6_rules::CityStateCategory::*;
@@ -212,19 +205,13 @@ pub(super) fn destination_terms(
 // vector, even when both partners are known to be allies.
 // No foreign plot is needed for relations or policies. This also lets
 // us re-evaluate those rows for the last observed owner in fog.
-fn by_partner(
-    rules: &CompiledRules,
-    state: &GameState,
-    orig: &City,
-    partner: PlayerId,
-    channel: Channel,
-) -> Yields {
+fn by_partner(state: &GameState, orig: &City, partner: PlayerId, channel: Channel) -> Yields {
     let ctx = Evaluation::for_trade(state, orig, partner);
     ctx.sum_yields(c6_rules::TargetKind::City, channel)
 }
 
-fn route_bonus(rules: &CompiledRules, state: &GameState, orig: &City, partner: PlayerId) -> Yields {
-    let mut total = by_partner(rules, state, orig, partner, Channel::TradeRouteBonus);
+fn route_bonus(state: &GameState, orig: &City, partner: PlayerId) -> Yields {
+    let mut total = by_partner(state, orig, partner, Channel::TradeRouteBonus);
     total.production += 100 * state.congress().member_trade(orig.owner, partner);
     if state
         .players()
@@ -236,13 +223,8 @@ fn route_bonus(rules: &CompiledRules, state: &GameState, orig: &City, partner: P
     total
 }
 
-pub(super) fn sent_to_partner(
-    rules: &CompiledRules,
-    state: &GameState,
-    orig: &City,
-    partner: PlayerId,
-) -> Yields {
-    let mut sum = by_partner(rules, state, orig, partner, Channel::TradeToDestination);
+pub(super) fn sent_to_partner(state: &GameState, orig: &City, partner: PlayerId) -> Yields {
+    let mut sum = by_partner(state, orig, partner, Channel::TradeToDestination);
     if orig.owner != partner
         && state
             .congress()
@@ -254,7 +236,8 @@ pub(super) fn sent_to_partner(
     sum
 }
 
-fn international_origin(rules: &CompiledRules, state: &GameState, orig: &City) -> Yields {
+fn international_origin(state: &GameState, orig: &City) -> Yields {
+    let rules = state.rules();
     let mut total = Yields::ZERO;
     // The origin city modifier is paid once, after path efficiency.
     let gold = orig
@@ -280,19 +263,13 @@ fn international_origin(rules: &CompiledRules, state: &GameState, orig: &City) -
     total
 }
 
-pub(super) fn destination_yields(
-    rules: &CompiledRules,
-    state: &GameState,
-    orig: &City,
-    dest: &City,
-) -> RouteYieldsQ8 {
+pub(super) fn destination_yields(state: &GameState, orig: &City, dest: &City) -> RouteYieldsQ8 {
     // XP2's settled scalar compares cities and applies the two multipliers
     // in reverse order. The vector preview compares owners instead.
-    let Rates(general, foreign) = Rates::new(rules, state, dest, orig.id != dest.id);
-    let base = route_modifiers(rules, state, dest, orig, Channel::TradeReceived);
+    let Rates(general, foreign) = Rates::new(state, dest, orig.id != dest.id);
+    let base = route_modifiers(state, dest, orig, Channel::TradeReceived);
     Rates(foreign, general).apply(
-        base + sent_to_partner(rules, state, orig, dest.owner)
-            + route_bonus(rules, state, orig, dest.owner),
+        base + sent_to_partner(state, orig, dest.owner) + route_bonus(state, orig, dest.owner),
         0,
     )
 }
@@ -300,12 +277,7 @@ pub(super) fn destination_yields(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Rates(i32, i32);
 impl Rates {
-    pub(super) fn new(
-        rules: &CompiledRules,
-        state: &GameState,
-        city: &City,
-        international: bool,
-    ) -> Self {
+    pub(super) fn new(state: &GameState, city: &City, international: bool) -> Self {
         let eval = Evaluation::for_player(state, city.owner);
         let pct = eval.sum_i32(c6_rules::TargetKind::Player, Channel::TradeYieldPercent);
         let foreign_pct = if international {
@@ -338,13 +310,7 @@ impl Rates {
 
 /// XP2 counts features strictly after the origin, but includes both endpoints
 /// in the denominator. The capped Q8 ratio multiplies district gold alone.
-fn transport(
-    rules: &CompiledRules,
-    state: &GameState,
-    origin: &City,
-    path: &[PlotId],
-    base_gold: i32,
-) -> (Yields, i32) {
+fn transport(state: &GameState, origin: &City, path: &[PlotId], base_gold: i32) -> (Yields, i32) {
     if path.len() < 2 {
         return (Yields::ZERO, 0);
     }
@@ -363,9 +329,9 @@ fn transport(
                 if city.owner != origin.owner {
                     bonus.gold += 100;
                 }
-                bonus += route_modifiers(rules, state, origin, city, Channel::TradePost);
+                bonus += route_modifiers(state, origin, city, Channel::TradePost);
             }
-        } else if canal(rules, state, p) || bridge(rules, state, p) {
+        } else if canal(state, p) || bridge(state, p) {
             score += 15;
         }
         if b.geometry().distance(pair[0], p) >= 2 {
@@ -383,7 +349,6 @@ fn transport(
 }
 
 pub(super) fn route_modifiers(
-    rules: &CompiledRules,
     state: &GameState,
     city: &crate::state::City,
     partner: &crate::state::City,
@@ -395,22 +360,8 @@ pub(super) fn route_modifiers(
 }
 
 /// Settle both endpoints. A domestic route may pay distinct yields at both cities.
-pub fn city_trade_route_yields(
-    rules: &CompiledRules,
-    state: &GameState,
-    city_id: CityId,
-) -> Yields {
-    if std::ptr::eq(rules, state.rules()) {
-        state.derived().trade.total(city_id).hundredths()
-    } else {
-        city_income(
-            rules,
-            state,
-            city_id,
-            state.trade_routes().iter().map(|(_, r)| r),
-        )
-        .hundredths()
-    }
+pub fn city_trade_route_yields(state: &GameState, city_id: CityId) -> Yields {
+    state.derived().trade.total(city_id).hundredths()
 }
 
 /// Active itineraries can cross other cities. A railroad, canal or trading
@@ -469,7 +420,6 @@ impl TradeIncome {
 
     pub(crate) fn calculate(&self, state: &GameState, city: CityId) -> RouteYieldsQ8 {
         city_income(
-            state.rules(),
             state,
             city,
             self.at(city)
@@ -484,7 +434,6 @@ impl TradeIncome {
 
 /// Keep the full endpoint values until after the city modifiers.
 fn city_income<'a>(
-    rules: &CompiledRules,
     state: &GameState,
     city_id: CityId,
     routes: impl Iterator<Item = &'a crate::state::TradeRoute>,
@@ -501,9 +450,9 @@ fn city_income<'a>(
             continue;
         };
         let income = if r.origin == city_id {
-            origin_yields(rules, state, orig, dest, &r.path)
+            origin_yields(state, orig, dest, &r.path)
         } else {
-            destination_yields(rules, state, orig, dest)
+            destination_yields(state, orig, dest)
         };
         total.food += income.food;
         total.production += income.production;

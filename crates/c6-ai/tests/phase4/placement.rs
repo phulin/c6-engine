@@ -98,7 +98,7 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
             .suspended_progress,
         cost
     );
-    assert!(economy::can_produce(sim.rules(), w.state(), city, item).is_err());
+    assert!(economy::can_produce(w.state(), city, item).is_err());
     w.move_unit(raider, plot(4));
     w.set_active_player(A);
     let mut sim = Simulator::from_snapshot(state);
@@ -125,10 +125,10 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
     // The raider occupies the district until it leaves.
     let mut w = state.world_mut(&mut context);
     w.set_active_player(A);
-    assert!(economy::can_produce(sim.rules(), w.state(), city, RepairDistrict(district)).is_err());
+    assert!(economy::can_produce(w.state(), city, RepairDistrict(district)).is_err());
     w.move_unit(raider, plot(4));
     w.set_fallout(plot(3), 3);
-    assert!(economy::can_produce(sim.rules(), w.state(), city, RepairDistrict(district)).is_err());
+    assert!(economy::can_produce(w.state(), city, RepairDistrict(district)).is_err());
     w.set_fallout(plot(3), 0);
     c6_sim::visibility::refresh_all(&mut w);
     let mut sim = Simulator::from_snapshot(state);
@@ -183,7 +183,7 @@ fn site(kind: DistrictKind, x: u32) -> ProductionItem {
 }
 
 fn legal(w: &WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) -> bool {
-    economy::can_produce(stock_rules(), w.state(), city, site(kind, x)).is_ok()
+    economy::can_produce(w.state(), city, site(kind, x)).is_ok()
 }
 
 fn complete(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
@@ -295,7 +295,7 @@ fn a_dam_requires_two_edges_of_its_assigned_floodable_river() {
         record.edges,
         Direction::East.bit() | Direction::NorthEast.bit()
     );
-    assert!(economy::can_produce(sim.rules(), &state, city, site(kind, 3)).is_ok());
+    assert!(economy::can_produce(&state, city, site(kind, 3)).is_ok());
 }
 
 #[test]
@@ -461,10 +461,10 @@ fn maori_harvest_restriction_applies_to_districts_and_builders() {
         w.grant_tech(A, tech);
         let builder = spawn(w, A, UnitKind::Builder, 3);
         assert!(legal(w, city, DistrictKind::Campus, 3));
-        assert!(prepare_builder_action(rules, w.state(), A, builder, HarvestResource).is_ok());
+        assert!(prepare_builder_action(w.state(), A, builder, HarvestResource).is_ok());
         w.set_leader(A, Some(Leader::Kupe));
         assert!(!legal(w, city, DistrictKind::Campus, 3));
-        assert!(prepare_builder_action(rules, w.state(), A, builder, HarvestResource).is_err());
+        assert!(prepare_builder_action(w.state(), A, builder, HarvestResource).is_err());
     });
 }
 
@@ -558,7 +558,7 @@ fn another_neighborhood_in_the_same_city_uses_the_first_price() {
         let second = found(w, A, 9);
         found(w, B, 17);
         unlock(w, A, kind);
-        let first = economy::production_cost_hundredths(rules, w.state(), A, site(kind, 3));
+        let first = economy::production_cost_hundredths(w.state(), A, site(kind, 3));
         complete(w, city, kind, 3);
         for i in 0..rules.techs.len() {
             w.grant_tech(A, TechKind::new(i as u16));
@@ -566,10 +566,10 @@ fn another_neighborhood_in_the_same_city_uses_the_first_price() {
         assert!(legal(w, city, kind, 1));
         assert!(legal(w, second, kind, 10));
         assert_eq!(
-            economy::production_cost_hundredths(rules, w.state(), A, site(kind, 1)),
+            economy::production_cost_hundredths(w.state(), A, site(kind, 1)),
             first
         );
-        assert!(economy::production_cost_hundredths(rules, w.state(), A, site(kind, 10)) > first);
+        assert!(economy::production_cost_hundredths(w.state(), A, site(kind, 10)) > first);
     });
 }
 

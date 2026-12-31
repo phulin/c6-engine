@@ -1,7 +1,7 @@
 //! Recruit Partisans resolves in the Neighborhood before spy escape.
 mod equipment;
 
-use super::{CompiledRules, GameState, PlayerKind, Station, WorldMut};
+use super::{GameState, PlayerKind, Station, WorldMut};
 use c6_core::{BitSet, MovementPoints, PlayerId, PlotId};
 use c6_rules::{DistrictRole, FormationClass, barbarians::RecruitTag};
 
@@ -24,7 +24,8 @@ fn land_area(state: &GameState, center: PlotId) -> BitSet {
 
 /// All rebellion tags use the primary land combat slot. Pre-sort candidates
 /// once in alternate placement order and consume one per successful spawn.
-fn sites(rules: &CompiledRules, state: &GameState, barbs: PlayerId, center: PlotId) -> Vec<PlotId> {
+fn sites(state: &GameState, barbs: PlayerId, center: PlotId) -> Vec<PlotId> {
+    let rules = state.rules();
     let board = state.board();
     let g = board.geometry();
     let Some(observer) = state.players().get(barbs) else {
@@ -87,7 +88,6 @@ fn sites(rules: &CompiledRules, state: &GameState, barbs: PlayerId, center: Plot
 }
 
 pub(super) fn spawn(world: &mut WorldMut<'_>, station: Station, center: PlotId) {
-    let rules = world.rules();
     let s = world.state();
     let Some((barbs, _)) = s
         .players()
@@ -112,14 +112,14 @@ pub(super) fn spawn(world: &mut WorldMut<'_>, station: Station, center: PlotId) 
     .map(|(tag, n)| {
         (
             if n > 0 {
-                equipment::choose(rules, s, host, tag)
+                equipment::choose(s, host, tag)
             } else {
                 None
             },
             n,
         )
     });
-    let mut plots = sites(rules, s, barbs, center).into_iter();
+    let mut plots = sites(s, barbs, center).into_iter();
     for (kind, n) in forces {
         let Some(kind) = kind else {
             continue;

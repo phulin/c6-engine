@@ -14,7 +14,6 @@ pub(super) fn duel() -> Simulator {
         },
     )
     .unwrap();
-    let r = stock_rules();
     change(&sim, A, |w| {
         w.set_met(A, B);
         for id in [A, B] {
@@ -25,7 +24,7 @@ pub(super) fn duel() -> Simulator {
                 .find(|(_, u)| u.owner == id && u.kind == c6_core::UnitKind::Settler)
                 .unwrap()
                 .0;
-            let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
+            let plot = lifecycle::can_found_city(w.state(), id, settler).unwrap();
             lifecycle::apply_found_city(w, id, settler, plot, String::new());
             w.set_gold_precise(id, 11 * 6400 - c6_sim::state::income::TICK);
             w.set_diplomatic_favor(id, 31);
@@ -51,7 +50,7 @@ fn offer(terms: Terms) -> deals::Order {
 #[test]
 fn each_direction_needs_its_own_funds_before_and_after_a_counter() {
     let mut s = duel();
-    let n = economy::treasury::tradable_income(s.rules(), s.state(), B) as u16;
+    let n = economy::treasury::tradable_income(s.state(), B) as u16;
     let bundle = |request| Terms {
         give: pay(10, 1, 0),
         request,
@@ -81,7 +80,7 @@ fn each_direction_needs_its_own_funds_before_and_after_a_counter() {
             ..Default::default()
         },
     };
-    let a = economy::treasury::tradable_income(s.rules(), s.state(), A) as u16;
+    let a = economy::treasury::tradable_income(s.state(), A) as u16;
     for request in [pay(10, 1, 31), pay(9, a + 1, 31), pay(9, 1, 32)] {
         check(&mut s, counter(request), false);
     }
@@ -165,7 +164,7 @@ fn promise_spending_invalidates_pending_favor_until_refunded() {
 #[test]
 fn demand_panel_filters_lump_sums_but_manager_checks_submitted_balances() {
     let mut s = duel();
-    let income = economy::treasury::tradable_income(s.rules(), s.state(), B) as u16;
+    let income = economy::treasury::tradable_income(s.state(), B) as u16;
     for request in [pay(1, 1, 0), pay(0, 1, 1), pay(0, income + 1, 0)] {
         check(&mut s, Demand { to: B, request }, false);
     }
@@ -300,12 +299,7 @@ fn friendship_and_renewal_are_standalone_and_cannot_replace_a_bargain() {
         view(&final_day, B)
             .relation(A)
             .and_then(|r| r.alliance_kind)
-            .and_then(|_| c6_sim::diplomacy::alliances::progress(
-                final_day.rules(),
-                final_day.state(),
-                B,
-                A
-            ))
+            .and_then(|_| c6_sim::diplomacy::alliances::progress(final_day.state(), B, A))
             .unwrap()
             .turns_remaining,
         30

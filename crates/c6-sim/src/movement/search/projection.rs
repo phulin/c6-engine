@@ -41,8 +41,7 @@ impl Projection<'_> {
         preview.embarked = from.embarked;
         preview.movement = refill.unwrap_or(pool);
         if refill.is_some() || from.turn > 0 {
-            preview.attacks_remaining =
-                crate::combat::attacks_per_turn(self.state.rules(), self.state, self.u);
+            preview.attacks_remaining = crate::combat::attacks_per_turn(self.state, self.u);
         }
         let def = self.state.rules().unit(preview.kind);
         // An issued ALLOW_ATTACK can approach a defender. A preview

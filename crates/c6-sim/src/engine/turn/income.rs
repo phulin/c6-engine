@@ -10,12 +10,9 @@ pub(crate) fn opening_income(
     actor: PlayerId,
     cities: &mut Vec<(CityId, economy::OpeningYields)>,
 ) {
-    let rules = world.rules();
     let budget = |state: &GameState, cities: &mut Vec<_>| {
         cities.clear();
-        economy::treasury::budget(rules, state, actor, |cid, opening| {
-            cities.push((cid, opening))
-        })
+        economy::treasury::budget(state, actor, |cid, opening| cities.push((cid, opening)))
     };
 
     let mut opening = budget(world.state(), cities);
@@ -107,12 +104,12 @@ pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
     // All cities calculate loyalty before any change of ownership.
     let mut rebellions = Vec::new();
     for (city, _) in roster.drain(..) {
-        let opening = economy::opening_yields(w.rules(), w.state(), city);
+        let opening = economy::opening_yields(w.state(), city);
         let Some(mut step) = economy::settle_opening(w, city, opening) else {
             continue;
         };
         if step.completed.is_some() {
-            step.output = economy::opening_yields(w.rules(), w.state(), city);
+            step.output = economy::opening_yields(w.state(), city);
         }
         if let Some(target) = economy::finish_city(w, city, step.output) {
             rebellions.push((city, target));

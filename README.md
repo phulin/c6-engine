@@ -180,7 +180,7 @@ Create a setup context with `SimRuntime::setup()`. Edit a new board through `sta
 
 ### Rule identities and content packs
 
-Use typed IDs such as `UnitKind::Settler` and `DistrictKind::Campus` directly. `stock_rules()` returns the compiled rules for `Content::INSTALLED`. Set `MatchConfig.content` to choose packs and modes for a game. Use `content.compiled()` to inspect that selection directly.
+Use typed IDs such as `UnitKind::Settler` and `DistrictKind::Campus` directly. `stock_rules()` returns the compiled rules for `Content::INSTALLED`. Set `MatchConfig.content` to choose packs and modes for a generated game. For a custom map, pass the selection to `GameState::new` before populating the board. The state keeps that catalog for the entire game, including when passed to `Simulator::from_map`. Read it through `state.rules()`. Clones share the immutable catalog. Snapshots store only its `Content` selection and resolve it once on load.
 
 Definition tables include every pack. Iterate `available_districts()`, `available_buildings()`, `available_improvements()` and `available_projects()` for gameplay choices. Use the definition's kind to index stores, since filtered positions can differ from IDs. Append new kinds and definitions in the same order. Older saves from configurations with different numbering require regeneration.
 

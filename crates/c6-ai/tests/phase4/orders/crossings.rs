@@ -91,7 +91,7 @@ fn rail_tunnel_transit_wakes_the_stack_and_clears_the_escort_order() {
             w.remember_plot(
                 A,
                 p,
-                c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), A, p),
+                c6_sim::visibility::snapshot_plot_for_player(w.state(), A, p),
             );
         }
         (guard, charge)

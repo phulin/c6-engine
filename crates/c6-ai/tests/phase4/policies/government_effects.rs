@@ -124,7 +124,6 @@ fn autocracy_counts_palace_plaza_tiers_and_operating_diplomatic_buildings() {
 
 #[test]
 fn monarchy_walls_and_favor_survive_but_the_envoy_multiplier_does_not() {
-    let r = stock_rules();
     for legacy in [false, true] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 2);
@@ -136,9 +135,9 @@ fn monarchy_walls_and_favor_survive_but_the_envoy_multiplier_does_not() {
             ] {
                 w.add_city_building(city, b);
             }
-            let before = economy::city_housing(r, w.state(), city);
+            let before = economy::city_housing(w.state(), city);
             regime(w, GovernmentKind::Monarchy, legacy);
-            assert_eq!(economy::city_housing(r, w.state(), city), before + 3);
+            assert_eq!(economy::city_housing(w.state(), city), before + 3);
             let p = w.state().players().get(A).unwrap();
             let old = (p.diplomatic_favor, p.influence_points);
             diplomacy::settle_influence(w, A);
@@ -149,7 +148,7 @@ fn monarchy_walls_and_favor_survive_but_the_envoy_multiplier_does_not() {
             );
             w.pillage_building(city, BuildingKind::RenaissanceWalls);
             assert_eq!(amount(w, city, Channel::DiplomaticFavor), 0);
-            assert_eq!(economy::city_housing(r, w.state(), city), before + 2);
+            assert_eq!(economy::city_housing(w.state(), city), before + 2);
         });
     }
 }
@@ -257,7 +256,7 @@ fn ability_classes_and_attack_roles_are_independent_of_the_legacy_source() {
             )
         };
         let bonus = |w: &WorldMut<'_>, id, channel| {
-            modifiers::unit_bonus(r, w.state(), w.state().units().get(id).unwrap(), channel)
+            modifiers::unit_bonus(w.state(), w.state().units().get(id).unwrap(), channel)
         };
         let base = [warrior, monk, robot].map(|id| strength(w, id, true));
         let defending = strength(w, warrior, false);
@@ -296,7 +295,6 @@ fn ability_classes_and_attack_roles_are_independent_of_the_legacy_source() {
 
 #[test]
 fn future_governments_distinguish_two_district_bonuses_and_pillaged_specialties() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
@@ -315,7 +313,7 @@ fn future_governments_distinguish_two_district_bonuses_and_pillaged_specialties(
         w.set_resource(field, ResourceKind::Horses);
         w.set_improvement(field, c6_core::ImprovementKind::Pasture);
         let supply = |w: &WorldMut<'_>| {
-            economy::stockpile::accumulation(r, w.state(), w.state().players().get(A).unwrap())
+            economy::stockpile::accumulation(w.state(), w.state().players().get(A).unwrap())
                 [ResourceKind::Horses.index()]
         };
         let base = supply(w);
@@ -360,7 +358,6 @@ fn future_governments_distinguish_two_district_bonuses_and_pillaged_specialties(
 
 #[test]
 fn government_production_is_an_investment_factor_absent_from_turn_previews() {
-    let r = stock_rules();
     for (g, item, base_q8, bonus_q8) in [
         (
             government("fascism"),
@@ -411,10 +408,10 @@ fn government_production_is_an_investment_factor_absent_from_turn_previews() {
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = state.world_mut(&mut context);
             let before = w.state().cities().get(city).unwrap();
-            let cost = economy::city_production_cost_hundredths(r, w.state(), before, item);
+            let cost = economy::city_production_cost_hundredths(w.state(), before, item);
             let expected = (((i64::from(cost) * 64 / 25) + base_q8 - 1) / base_q8) as i32;
             assert_eq!(
-                economy::production_turns(r, w.state(), before, item, 100),
+                economy::production_turns(w.state(), before, item, 100),
                 Some(expected)
             );
             economy::credit_production(&mut w, city, 100);

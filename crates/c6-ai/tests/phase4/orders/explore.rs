@@ -170,7 +170,6 @@ fn queued_exploration_stops_on_promotion_or_danger_before_spending_movement() {
 
 #[test]
 fn first_move_explores_current_region_before_closer_other_land() {
-    let r = stock_rules();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         human(w);
         let mut regions = vec![2; 192];
@@ -185,7 +184,7 @@ fn first_move_explores_current_region_before_closer_other_land() {
             if tile == plot(4) || tile == plot(17) {
                 continue;
             }
-            let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, tile);
+            let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, tile);
             w.set_remembered_plot(A, tile, m);
             w.set_plot_discovered(A, tile, true);
         }

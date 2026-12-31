@@ -132,7 +132,6 @@ fn completed_warrior_interrupts_a_held_human_fortification_only() {
 
 #[test]
 fn free_grants_use_occupied_center_without_opening_a_purchase_slot() {
-    let r = stock_rules();
     let mut state = duel();
     let city = capital(&state, ROME);
     let center = state.cities().get(city).unwrap().plot;
@@ -156,8 +155,8 @@ fn free_grants_use_occupied_center_without_opening_a_purchase_slot() {
     assert_eq!(builders.len(), 2);
     let mut sim = resume(&state);
     for (n, unit) in builders.into_iter().enumerate() {
-        assert!(economy::gold_purchase_cost_hundredths(r, sim.state(), city, item).is_none());
-        assert!(economy::can_produce(r, sim.state(), city, item).is_ok());
+        assert!(economy::gold_purchase_cost_hundredths(sim.state(), city, item).is_none());
+        assert!(economy::can_produce(sim.state(), city, item).is_ok());
         assert_eq!(
             sim.validate(ROME, &Command::Movement(MovementOrder::Sleep { unit }))
                 .is_ok(),
@@ -166,5 +165,5 @@ fn free_grants_use_occupied_center_without_opening_a_purchase_slot() {
         sim.execute(ROME, Command::Unit(crate::UnitOrder::Delete { unit }))
             .unwrap();
     }
-    assert!(economy::gold_purchase_cost_hundredths(r, sim.state(), city, item).is_some());
+    assert!(economy::gold_purchase_cost_hundredths(sim.state(), city, item).is_some());
 }

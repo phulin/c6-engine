@@ -26,7 +26,7 @@ fn supported(
             && observer
                 .and_then(|id| state.players().get(id))
                 .is_none_or(|p| {
-                    p.id == source.owner || crate::visibility::sees_unit(rules, state, p, source)
+                    p.id == source.owner || crate::visibility::sees_unit(state, p, source)
                 })
     };
     // Forced placement can split an escort without disbanding it. The
@@ -72,7 +72,8 @@ pub(crate) struct Reach {
 }
 
 impl Reach {
-    pub(crate) fn new(r: &CompiledRules, s: &GameState, u: &Unit, mode: AttackMode) -> Self {
+    pub(crate) fn new(s: &GameState, u: &Unit, mode: AttackMode) -> Self {
+        let r = s.rules();
         if matches!(mode, AttackMode::Melee | AttackMode::Theological) {
             return Self {
                 base: 1,
@@ -81,7 +82,7 @@ impl Reach {
         }
         let d = r.unit(u.kind);
         Self {
-            base: (i32::from(d.range) + modifiers::unit_bonus(r, s, u, Channel::AttackRange)).max(0)
+            base: (i32::from(d.range) + modifiers::unit_bonus(s, u, Channel::AttackRange)).max(0)
                 as u32,
             forward_observer: d.flags.forward_observer,
         }
@@ -101,7 +102,7 @@ impl Reach {
 }
 
 pub fn attack_range(world: crate::World<'_>, u: &Unit, mode: AttackMode) -> u32 {
-    Reach::new(world.rules(), world.state, u, mode).at(world, u, u.plot, None)
+    Reach::new(world.state, u, mode).at(world, u, u.plot, None)
 }
 
 pub fn observed_range(
@@ -110,5 +111,5 @@ pub fn observed_range(
     mode: AttackMode,
     observer: PlayerId,
 ) -> u32 {
-    Reach::new(world.rules(), world.state, u, mode).at(world, u, u.plot, Some(observer))
+    Reach::new(world.state, u, mode).at(world, u, u.plot, Some(observer))
 }

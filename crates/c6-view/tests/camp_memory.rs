@@ -44,7 +44,7 @@ fn camp_memory_is_separate_from_live_sight() {
         assert_eq!(view.is_visible_camp(plot), visible);
     };
     check(w.state(), false, false);
-    let memory = visibility::snapshot_plot_for_player(r, w.state(), major, plot);
+    let memory = visibility::snapshot_plot_for_player(w.state(), major, plot);
     w.remember_plot(major, plot, memory);
     check(w.state(), true, false);
     w.set_plot_visible(major, plot, true);

@@ -70,7 +70,6 @@ fn causes(s: &Simulator, from: PlayerId, to: PlayerId, kind: Kind) -> Vec<WarCau
         .chain([DefensivePact, Emergency])
         .filter(|&cause| {
             c6_sim::diplomacy::agreements::available(
-                s.rules(),
                 s.state(),
                 from,
                 to,

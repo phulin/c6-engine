@@ -34,17 +34,17 @@ pub fn output(city: &City) -> (Yields, i32) {
     (y, t + relics)
 }
 
-pub fn owner_output(rules: &CompiledRules, state: &GameState, city: &City) -> (Yields, i32) {
-    let (y, t, relics) = split_output(rules, state, city, |_, _| {});
+pub fn owner_output(state: &GameState, city: &City) -> (Yields, i32) {
+    let (y, t, relics) = split_output(state, city, |_, _| {});
     (y, t + relics)
 }
 
 pub(super) fn split_output(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     record: impl FnMut(Venue, i32),
 ) -> (Yields, i32, i32) {
+    let rules = state.rules();
     if city.works.is_empty() {
         return (Yields::ZERO, 0, 0);
     }
@@ -82,7 +82,7 @@ pub(super) fn split_output(
                 flat += Yields::whole(2, 2, 4, 0, 0, 1);
             }
             let percent = if kind == WorkKind::Relic {
-                extra + super::culture::religious_tourism_bonus(rules, state, city)
+                extra + super::culture::religious_tourism_bonus(state, city)
             } else {
                 extra
             };
@@ -131,11 +131,8 @@ fn auto_eligible(r: &CompiledRules, c: &City, venue: Venue) -> bool {
     capacity(r, c, venue) >= minimum && full(r, c, venue)
 }
 
-pub(super) fn venues<'a>(
-    r: &'a CompiledRules,
-    s: &'a GameState,
-    c: &'a City,
-) -> impl Iterator<Item = Venue> + 'a {
+pub(super) fn venues<'a>(s: &'a GameState, c: &'a City) -> impl Iterator<Item = Venue> + 'a {
+    let r = s.rules();
     // AddGreatWorkSlots appends on completion. A captured capital can
     // therefore have older collections ahead of its newly added Palace.
     let unregistered = c
@@ -158,24 +155,19 @@ pub(super) fn venues<'a>(
 
 /// Directed commands and GetGreatWorkInSlot address the first row for
 /// each building. Automatic placement scans every copy in insertion order.
-pub fn city_slots<'a>(
-    r: &'a CompiledRules,
-    s: &'a GameState,
-    c: &'a City,
-) -> impl Iterator<Item = Slot> + 'a {
-    receiving_slots(r, s, c).filter(move |slot| slot.index < capacity(r, c, slot.venue))
+pub fn city_slots<'a>(s: &'a GameState, c: &'a City) -> impl Iterator<Item = Slot> + 'a {
+    receiving_slots(s, c).filter(move |slot| slot.index < capacity(s.rules(), c, slot.venue))
 }
 
 /// SetBuildingLocation appends a collection when a structure is placed,
 /// even when transfer left an older row for that building. Give the later
 /// rows disjoint internal indices without changing their insertion order.
 pub(crate) fn receiving_slots<'a>(
-    r: &'a CompiledRules,
     s: &'a GameState,
     c: &'a City,
 ) -> impl Iterator<Item = Slot> + 'a {
-    venues(r, s, c).enumerate().flat_map(move |(i, venue)| {
-        let size = capacity(r, c, venue);
+    venues(s, c).enumerate().flat_map(move |(i, venue)| {
+        let size = capacity(s.rules(), c, venue);
         let prior = c.venues.iter().take(i).filter(|&&v| v == venue).count();
         let start = prior * usize::from(size);
         (start..start + usize::from(size))
@@ -263,7 +255,7 @@ pub(crate) fn inspire_if_themed(w: &mut WorldMut<'_>, slot: Slot) {
     let Some(c) = w.state().cities().get(slot.city) else {
         return;
     };
-    if themed(r, c, slot.venue) || automatic_theme(r, w.state(), c, slot.venue) {
+    if themed(r, c, slot.venue) || automatic_theme(w.state(), c, slot.venue) {
         super::boost_civic(w, c.owner, def.heritage);
     }
 }
@@ -286,12 +278,8 @@ fn full(rules: &CompiledRules, city: &City, venue: Venue) -> bool {
             == usize::from(size)
 }
 
-pub(super) fn automatic_theme(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &City,
-    venue: Venue,
-) -> bool {
+pub(super) fn automatic_theme(state: &GameState, city: &City, venue: Venue) -> bool {
+    let rules = state.rules();
     auto_eligible(rules, city, venue)
         && crate::modifiers::Evaluation::for_player(state, city.owner)
             .has_flag(c6_rules::RuleFlag::AutomaticTheme)
@@ -396,14 +384,8 @@ fn output_with_theme(
     (yields, tourism, religious)
 }
 
-fn accepts(
-    r: &CompiledRules,
-    s: &GameState,
-    c: &City,
-    slot: Slot,
-    kind: WorkKind,
-    art: Option<Artwork>,
-) -> bool {
+fn accepts(s: &GameState, c: &City, slot: Slot, kind: WorkKind, art: Option<Artwork>) -> bool {
+    let r = s.rules();
     if let Venue::Wonder(w) = slot.venue
         && s.wonder_city(w) != Some(c.id)
     {
@@ -414,12 +396,11 @@ fn accepts(
         && collection(r, slot.venue).accepts(slot.index, kind, art)
 }
 
-pub(crate) fn compatible(r: &CompiledRules, s: &GameState, c: &City, slot: Slot, w: &Work) -> bool {
+pub(crate) fn compatible(s: &GameState, c: &City, slot: Slot, w: &Work) -> bool {
     // Only called on slots obtained from receiving_slots.
-    let size = capacity(r, c, slot.venue);
+    let size = capacity(s.rules(), c, slot.venue);
     size != 0
         && accepts(
-            r,
             s,
             c,
             Slot {
@@ -431,9 +412,9 @@ pub(crate) fn compatible(r: &CompiledRules, s: &GameState, c: &City, slot: Slot,
         )
 }
 
-pub(crate) fn vacancy(r: &CompiledRules, s: &GameState, c: &City, work: Work) -> Option<Slot> {
-    receiving_slots(r, s, c)
-        .find(|&slot| compatible(r, s, c, slot, &work) && !c.works.iter().any(|w| w.slot == slot))
+pub(crate) fn vacancy(s: &GameState, c: &City, work: Work) -> Option<Slot> {
+    receiving_slots(s, c)
+        .find(|&slot| compatible(s, c, slot, &work) && !c.works.iter().any(|w| w.slot == slot))
 }
 
 /// Uncreated works in definition order, independent of the current
@@ -453,12 +434,8 @@ pub fn remaining_works(
 /// XP2 activates the individual at the current plot. The first free
 /// compatible slot selects the first unused compatible work, which can
 /// skip an earlier artwork when only a religious slot is available.
-pub fn creation(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    creator: UnitId,
-) -> Option<Work> {
+pub fn creation(s: &GameState, actor: PlayerId, creator: UnitId) -> Option<Work> {
+    let r = s.rules();
     let unit = s.units().get(creator)?;
     // ActivateGreatPerson spends an action charge instead of creating
     // a work whenever the unit has one.
@@ -475,7 +452,7 @@ pub fn creation(
     {
         return None;
     }
-    if crate::movement::orders::crowded_on_board(r, s, unit) {
+    if crate::movement::orders::crowded_on_board(s, unit) {
         return None;
     }
     let district = s
@@ -491,7 +468,7 @@ pub fn creation(
     };
     let c = s.cities().get(city).filter(|c| c.owner == actor)?;
     let turn = s.turn();
-    for slot in receiving_slots(r, s, c) {
+    for slot in receiving_slots(s, c) {
         let at_plot = match slot.venue {
             Venue::Building(kind) => {
                 c.has_building(kind)
@@ -520,7 +497,6 @@ pub fn creation(
                 None
             };
             if !accepts(
-                r,
                 s,
                 c,
                 Slot {
@@ -572,12 +548,12 @@ pub struct Transfer {
 }
 
 pub fn prepare_move(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     from: Slot,
     to: Slot,
 ) -> Result<Transfer, &'static str> {
+    let rules = state.rules();
     let owned = |slot: Slot| {
         state
             .cities()
@@ -599,14 +575,14 @@ pub fn prepare_move(
     }
     if from == to
         || status != MoveStatus::Available
-        || !accepts(rules, state, dest, to, work.kind, art(&work))
+        || !accepts(state, dest, to, work.kind, art(&work))
     {
         return Err("cannot move this work");
     }
     let swap = at(state, to);
     if swap.is_some_and(|w| {
         overview::status(rules, dest, w, state.turn()) != MoveStatus::Available
-            || !accepts(rules, state, source, from, w.kind, art(&w))
+            || !accepts(state, source, from, w.kind, art(&w))
     }) {
         return Err("cannot swap these works");
     }
@@ -647,11 +623,11 @@ impl Transfer {
 
 /// GetNearestRelicSlot requires a present building and a free slot.
 pub(crate) fn relic_slot(
-    rules: &CompiledRules,
     state: &GameState,
     owner: PlayerId,
     origin: c6_core::PlotId,
 ) -> Option<Slot> {
+    let rules = state.rules();
     let mut nearest = None;
     // GetNearestRelicSlot scans the static object-to-building collection
     // in database order, then cities, then the first vacancy. The general
@@ -659,7 +635,7 @@ pub(crate) fn relic_slot(
     let mut best = (u32::MAX, u16::MAX);
     for id in state.players().get(owner)?.cities_in_slot_order() {
         let city = state.cities().get(id)?;
-        for slot in receiving_slots(rules, state, city) {
+        for slot in receiving_slots(state, city) {
             let venue = slot.venue;
             if at(state, slot).is_some() {
                 continue;
@@ -723,7 +699,6 @@ pub(crate) fn relic(
     creator: UnitId,
     source: crate::state::works::RelicSource,
 ) {
-    let rules = world.rules();
     let state = world.state();
     // Combat uses the martyr's position. GrantRelic targets the player
     // and searches from the capital even for a remote activating unit.
@@ -741,7 +716,7 @@ pub(crate) fn relic(
     } else {
         return;
     };
-    let Some(slot) = relic_slot(rules, state, owner, origin) else {
+    let Some(slot) = relic_slot(state, owner, origin) else {
         return;
     };
     let pool = state.available_relics();
@@ -808,7 +783,7 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
     };
     world.insert_work(work);
     world.set_turn(turn + 3);
-    assert!(prepare_move(rules, world.state(), actor, from, to).is_err());
+    assert!(prepare_move(world.state(), actor, from, to).is_err());
     // MOVE_GREAT_WORK itself simply moves the existing work. Only player
     // selection applies CanMoveWorkAtAll, so no timestamp changes here.
     Transfer {

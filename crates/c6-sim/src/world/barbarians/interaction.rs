@@ -2,7 +2,7 @@
 use crate::WorldMut;
 use crate::state::{GameState, PlayerKind};
 use c6_core::{EntityId, PlayerId, PlotId, TribeId, UnitId};
-use c6_rules::{CompiledRules, barbarians::ClanKind};
+use c6_rules::barbarians::ClanKind;
 
 pub(crate) fn tribe(s: &GameState, plot: PlotId) -> Option<TribeId> {
     // XP2 GetTribeByCampLocation searches the chronological ledger. A
@@ -47,12 +47,8 @@ impl ClanOptions {
 
 /// None if Disperse is unavailable. Otherwise returns the optional Raid
 /// reward in whole Gold. Unnamed camps can only be dispersed.
-pub fn clan_options(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    id: UnitId,
-) -> Option<ClanOptions> {
+pub fn clan_options(s: &GameState, actor: PlayerId, id: UnitId) -> Option<ClanOptions> {
+    let r = s.rules();
     s.clan_claim_counter()?;
     let u = s.units().get(id)?;
     if u.owner != actor
@@ -148,14 +144,10 @@ pub(super) fn rewards(w: &mut WorldMut<'_>, actor: PlayerId, unit: UnitId, tribe
 mod tests {
     use super::super::scenarios::{BARB, CAMP, setup};
     use super::*;
-    use c6_rules::{
-        barbarians::{TribeKind, TribeName},
-        stock_rules,
-    };
+    use c6_rules::barbarians::{TribeKind, TribeName};
 
     #[test]
     fn raid_expel_and_replace_only_if_still_occupied() {
-        let r = stock_rules();
         for leave in [false, true] {
             let mut s = setup();
             let mut context = crate::SimRuntime::setup();
@@ -173,7 +165,7 @@ mod tests {
             let actor = PlayerId::new(1);
             let unit =
                 crate::world::spawn_unit(&mut w, actor, c6_core::UnitKind::Warrior, CAMP, None);
-            let options = clan_options(r, w.state(), actor, unit).unwrap();
+            let options = clan_options(w.state(), actor, unit).unwrap();
             apply(&mut w, actor, unit, Some(options.raid.unwrap()));
             if leave {
                 w.move_unit(unit, PlotId::new(104));

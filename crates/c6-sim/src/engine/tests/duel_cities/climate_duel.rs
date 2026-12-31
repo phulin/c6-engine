@@ -164,10 +164,10 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
     assert!(s.board().is_route_pillaged(farm));
     assert!(s.districts().get(district).unwrap().pillaged);
     assert_eq!(
-        economy::forecast_building(r, s, s.cities().get(city).unwrap(), BuildingKind::Library),
+        economy::forecast_building(s, s.cities().get(city).unwrap(), BuildingKind::Library),
         None
     );
-    assert!(economy::can_produce(r, s, city, ProductionItem::RepairDistrict(district)).is_err());
+    assert!(economy::can_produce(s, city, ProductionItem::RepairDistrict(district)).is_err());
     let mut protected = checkpoint(s);
     let mut repeat = checkpoint(s);
     for n in 4..=7 {
@@ -192,7 +192,6 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
     assert!(w.state().board().is_improvement_pillaged(farm));
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, farm, None);
     let action = economy::actions::prepare_builder_action(
-        r,
         w.state(),
         ROME,
         builder,
@@ -200,11 +199,10 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
     )
     .unwrap();
     economy::actions::apply_builder_action(&mut w, ROME, action);
-    economy::can_produce(r, w.state(), city, ProductionItem::RepairDistrict(district)).unwrap();
+    economy::can_produce(w.state(), city, ProductionItem::RepairDistrict(district)).unwrap();
     economy::complete_item(&mut w, city, ProductionItem::RepairDistrict(district));
     assert_eq!(
         economy::forecast_building(
-            r,
             w.state(),
             w.state().cities().get(city).unwrap(),
             BuildingKind::Library
@@ -354,12 +352,7 @@ fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
         assert_eq!(s.wonder_city(kind), None);
         assert!(s.wonder_ever_built(kind));
         assert_eq!(
-            economy::can_produce(
-                r,
-                s,
-                capital(s, CHINA),
-                ProductionItem::Wonder { kind, plot }
-            ),
+            economy::can_produce(s, capital(s, CHINA), ProductionItem::Wonder { kind, plot }),
             Err("wonder already built")
         );
     }

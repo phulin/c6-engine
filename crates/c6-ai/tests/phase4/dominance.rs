@@ -22,8 +22,7 @@ fn visitors_are_limited_by_source_and_prorated_across_met_destinations() {
     let mut s = sim.snapshot();
     settle(&mut s, A);
     let snapshot = Simulator::from_snapshot(s.clone());
-    let ledger =
-        c6_sim::progression::culture::international_tourism(snapshot.rules(), snapshot.state(), A);
+    let ledger = c6_sim::progression::culture::international_tourism(snapshot.state(), A);
     // Unmet C stays hidden. Show allocated visitors even when the
     // accumulated balance would otherwise entitle A to four.
     assert_eq!(
@@ -109,7 +108,7 @@ fn fractional_tourism_survives_reload_and_applies_government_and_border_modifier
         w.complete_wonder(rules.wonders[0].kind, city, plot(3));
     });
     let mut s = sim.snapshot();
-    assert_eq!(player_tourism_per_turn(rules, &s, A), 2);
+    assert_eq!(player_tourism_per_turn(&s, A), 2);
     settle(&mut s, A);
     assert_eq!(
         s.players().get(A).unwrap().tourism.from[B.index()].fraction_q8,
@@ -179,7 +178,7 @@ fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
     let pressure = |s: &GameState| {
         c6_sim::diplomacy::loyalty::loyalty_per_turn(c6_sim::World::from_parts(s, sim.runtime()), b)
     };
-    assert_eq!(player_tourism_per_turn(rules, &state, A), 0);
+    assert_eq!(player_tourism_per_turn(&state, A), 0);
     let before = pressure(&state);
     settle(&mut state, A);
     assert!(pressure(&state) < before);
@@ -192,7 +191,7 @@ fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .grant_civic(A, civic);
-    assert_eq!(player_tourism_per_turn(rules, &state, A), 3);
+    assert_eq!(player_tourism_per_turn(&state, A), 3);
 }
 
 #[test]

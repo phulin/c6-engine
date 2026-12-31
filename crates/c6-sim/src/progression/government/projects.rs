@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::modifiers::Evaluation;
 use crate::state::GameState;
 use c6_core::{BuildingKind, CityId, PlayerId};
-use c6_rules::{Channel, CompiledRules, ModifierDef, ModifierOp, ModifierSource, TargetKind};
+use c6_rules::{Channel, ModifierDef, ModifierOp, ModifierSource, TargetKind};
 
 fn remainder(row: &ModifierDef) -> i32 {
     let ModifierOp::AddPercent(percent) = row.op else {
@@ -118,7 +118,7 @@ pub(crate) fn retract(w: &mut WorldMut<'_>, actor: PlayerId, rows: &[ModifierDef
 
 // CityHasBuilding is invalidated on pillage and destruction. Integrated
 // Space Cell has one TEST_ANY set, so losing one of two sites does nothing.
-fn space_policy(r: &CompiledRules, s: &GameState, city: CityId) -> i32 {
+fn space_policy(s: &GameState, city: CityId) -> i32 {
     let ctx = Evaluation::for_city(s, s.cities().get(city).unwrap().owner, city);
     ctx.matching(TargetKind::City, Channel::SpaceProductionPercent)
         .filter(|m| matches!(m.source, ModifierSource::Policy(_)))
@@ -127,10 +127,9 @@ fn space_policy(r: &CompiledRules, s: &GameState, city: CityId) -> i32 {
 }
 
 fn site_loss(w: &mut WorldMut<'_>, city: CityId, before: i32, power: Option<i32>) {
-    let r = w.rules();
     crate::economy::power::update_building_power(w, city, power);
     if before != 0 {
-        let lost = before - space_policy(r, w.state(), city);
+        let lost = before - space_policy(w.state(), city);
         if lost != 0 {
             w.adjust_production_rounding(city, Channel::SpaceProductionPercent, lost);
         }
@@ -139,7 +138,7 @@ fn site_loss(w: &mut WorldMut<'_>, city: CityId, before: i32, power: Option<i32>
 
 pub(crate) fn pillage_building(w: &mut WorldMut<'_>, city: CityId, k: BuildingKind) {
     let r = w.rules();
-    let before = space_policy(r, w.state(), city);
+    let before = space_policy(w.state(), city);
     let power = crate::economy::power::building_power(w, city);
     if w.state()
         .cities()
@@ -159,7 +158,7 @@ pub(crate) fn pillage_building(w: &mut WorldMut<'_>, city: CityId, k: BuildingKi
 
 pub(crate) fn remove_building(w: &mut WorldMut<'_>, city: CityId, k: BuildingKind) {
     crate::diplomacy::agendas::structure(w, city);
-    let before = space_policy(w.rules(), w.state(), city);
+    let before = space_policy(w.state(), city);
     let power = crate::economy::power::building_power(w, city);
     w.remove_city_building(city, k);
     site_loss(w, city, before, power);

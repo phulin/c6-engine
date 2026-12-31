@@ -191,7 +191,6 @@ fn mosque_charges_stack_with_founder_discount_and_religious_placement_is_atomic(
 
 #[test]
 fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() {
-    let r = stock_rules();
     let (mut sim, (home, foreign)) = scenario(&[PlayerKind::Major; 2], |w| {
         let (home, id) = establish(w, "pagoda");
         w.set_leader(A, Some(Leader::Saladin));
@@ -236,7 +235,6 @@ fn saladin_discount_follows_his_faith_abroad_but_the_yield_percent_stays_home() 
 
 #[test]
 fn dar_e_mehr_uses_world_era_at_completion_and_preserves_age_on_transfer() {
-    let r = stock_rules();
     let (mut sim, (city, _)) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_world_era(Era::Classical);
         establish(w, "dar_e_mehr")
@@ -245,9 +243,9 @@ fn dar_e_mehr_uses_world_era_at_completion_and_preserves_age_on_transfer() {
     let sim = crate::pacts::reload(&sim, A, 2);
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
-    let before = economy::city_yields(r, &s, city).faith;
+    let before = economy::city_yields(&s, city).faith;
     s.world_mut(&mut context).set_world_era(Era::Renaissance);
-    assert_eq!(economy::city_yields(r, &s, city).faith - before, 200);
+    assert_eq!(economy::city_yields(&s, city).faith - before, 200);
     s.world_mut(&mut context).transfer_city(city, B);
     assert!(
         s.cities()
@@ -256,9 +254,9 @@ fn dar_e_mehr_uses_world_era_at_completion_and_preserves_age_on_transfer() {
             .building_eras
             .contains(&(worship("dar_e_mehr"), Era::Classical))
     );
-    let after = economy::city_yields(r, &s, city).faith;
+    let after = economy::city_yields(&s, city).faith;
     s.world_mut(&mut context).set_world_era(Era::Industrial);
-    assert_eq!(economy::city_yields(r, &s, city).faith - after, 100);
+    assert_eq!(economy::city_yields(&s, city).faith - after, 100);
 }
 
 #[test]
@@ -266,12 +264,9 @@ fn moksha_faith_uses_completed_specialties_and_only_new_non_wonder_buildings() {
     let r = stock_rules();
     let (mut sim, (city, _)) = scenario(&[PlayerKind::Major; 2], |w| {
         let pair = establish(w, "mosque");
-        let before = economy::city_yields(r, w.state(), pair.0).faith;
+        let before = economy::city_yields(w.state(), pair.0).faith;
         title(w, pair.0, Title::CitadelOfGod, 5);
-        assert_eq!(
-            economy::city_yields(r, w.state(), pair.0).faith - before,
-            200
-        );
+        assert_eq!(economy::city_yields(w.state(), pair.0).faith - before, 200);
         pair
     });
     sim.execute(A, buy(city, "mosque")).unwrap();
@@ -412,7 +407,6 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         assert_eq!(original, 58);
         let quote = |plot| {
             economy::production_cost_hundredths(
-                r,
                 w.state(),
                 A,
                 District {

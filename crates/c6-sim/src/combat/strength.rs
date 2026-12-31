@@ -34,7 +34,7 @@ fn count_adjacent_allies(
                     .get(exclude)
                     .is_some_and(|d| d.plot != around && d.escort == other.escort)
                 && (rules.unit(other.kind).domain != Domain::Sea
-                    || !crate::movement::projected_mooring(rules, state, viewer, around))
+                    || !crate::movement::projected_mooring(state, viewer, around))
             {
                 continue;
             }
@@ -43,7 +43,7 @@ fn count_adjacent_allies(
                 || observer
                     .and_then(|id| state.players().get(id))
                     .is_some_and(|p| {
-                        p.id != other.owner && !crate::visibility::sees_unit(rules, state, p, other)
+                        p.id != other.owner && !crate::visibility::sees_unit(state, p, other)
                     })
             {
                 continue;
@@ -62,16 +62,11 @@ fn count_adjacent_allies(
 }
 
 /// Terrain, feature, improvement, and fortification defense bonus on `plot`.
-pub fn terrain_defense_bonus(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
-    defense_at(rules, state, plot, None)
+pub fn terrain_defense_bonus(state: &GameState, plot: PlotId) -> i32 {
+    defense_at(state, plot, None)
 }
 
-fn defense_at(
-    rules: &CompiledRules,
-    state: &GameState,
-    plot: PlotId,
-    observer: Option<PlayerId>,
-) -> i32 {
+fn defense_at(state: &GameState, plot: PlotId, observer: Option<PlayerId>) -> i32 {
     let b = state.board();
     let memory = observer
         .and_then(|id| state.players().get(id))
@@ -87,7 +82,7 @@ fn defense_at(
     if let Some(site) = b.landmark(plot) {
         bonus += i32::from(site.defense);
     }
-    bonus + crate::movement::placement::defenses(rules, state, plot, memory).0
+    bonus + crate::movement::placement::defenses(state, plot, memory).0
 }
 
 /// Single authoritative combat strength evaluator for a unit (used by BOTH forecast and resolution).
@@ -125,11 +120,11 @@ pub(crate) fn unit_era(s: &GameState, owner: PlayerId, def: &c6_rules::UnitDef) 
 /// Each operating building can grant the ability to every Nihang owned by
 /// the player. Multiple sources of the same ability only count once.
 pub(crate) fn melee_base_bonus(
-    rules: &CompiledRules,
     state: &GameState,
     owner: PlayerId,
     unit: &c6_rules::UnitDef,
 ) -> i32 {
+    let rules = state.rules();
     if unit.promotion_class != UnitClass::Nihang {
         return 0;
     }
@@ -163,11 +158,11 @@ pub(super) fn damage_fraction_q8(damage: i32) -> i32 {
     (damage as f32 * 0.01 * 256.0) as i32
 }
 
-pub(super) fn wound_q8(rules: &CompiledRules, state: &GameState, u: &Unit, damage: i32) -> i32 {
+pub(super) fn wound_q8(state: &GameState, u: &Unit, damage: i32) -> i32 {
     if damage <= 0 {
         return 0;
     }
-    let discount = modifiers::unit_bonus(rules, state, u, Channel::WoundPenaltyDiscount);
+    let discount = modifiers::unit_bonus(state, u, Channel::WoundPenaltyDiscount);
     damage_fraction_q8(damage) * 10 * (256 - damage_fraction_q8(discount)) / 256
 }
 
@@ -181,15 +176,9 @@ pub(super) enum StrengthRole {
 }
 
 impl StrengthRole {
-    pub(super) fn defender_embarked(
-        self,
-        r: &CompiledRules,
-        s: &GameState,
-        u: &Unit,
-        plot: PlotId,
-    ) -> bool {
+    pub(super) fn defender_embarked(self, s: &GameState, u: &Unit, plot: PlotId) -> bool {
         match self {
-            Self::Projected(viewer) => crate::movement::projected_embarked(r, s, viewer, u, plot),
+            Self::Projected(viewer) => crate::movement::projected_embarked(s, viewer, u, plot),
             _ => u.embarked,
         }
     }
@@ -198,7 +187,6 @@ impl StrengthRole {
 // Player effects enter the proposed combat exactly once per side.
 // They do not affect the underlying district or garrison rating.
 pub(super) fn player_strength(
-    r: &CompiledRules,
     s: &GameState,
     owner: c6_core::PlayerId,
     opposing_unit: Option<&Unit>,
@@ -259,7 +247,7 @@ pub(super) fn observed_strength_q8(
     let embarked = if attacking {
         unit.embarked
     } else {
-        role.defender_embarked(rules, state, unit, defender_plot)
+        role.defender_embarked(state, unit, defender_plot)
     };
     let (role, observer) = match role {
         StrengthRole::Projected(id) => (StrengthRole::Primary, Some(id)),
@@ -299,7 +287,7 @@ pub(super) fn observed_strength_q8(
         0
     } else {
         opp_owner.map_or(0, |target| {
-            crate::diplomacy::intelligence::combat_bonus(rules, state, unit.owner, target)
+            crate::diplomacy::intelligence::combat_bonus(state, unit.owner, target)
         })
     };
 
@@ -320,7 +308,7 @@ pub(super) fn observed_strength_q8(
         });
     let player_bonus = cards
         + intelligence
-        + player_strength(rules, state, unit.owner, opp_unit)
+        + player_strength(state, unit.owner, opp_unit)
         + opp_owner.map_or(0, |id| {
             state
                 .congress()
@@ -349,7 +337,7 @@ pub(super) fn observed_strength_q8(
                 observer,
             ) + player_bonus
                 + 10 * i32::from(alliance))
-            - wound_q8(rules, state, unit, i32::from(Unit::MAX_HP - unit.hp));
+            - wound_q8(state, unit, i32::from(Unit::MAX_HP - unit.hp));
     }
 
     // 1. Base strength for this role.
@@ -375,14 +363,14 @@ pub(super) fn observed_strength_q8(
             AttackMode::Theological => unreachable!(),
         }
     } else if anti_air {
-        air::anti_air_strength(rules, state, unit)
+        air::anti_air_strength(state, unit)
     } else if use_embarked {
         embarked_strength(state, unit)
     } else {
         def.melee as i32
     };
     let base = if !anti_air && (!attacking || method == AttackMode::Melee) {
-        base + melee_base_bonus(rules, state, unit.owner, def)
+        base + melee_base_bonus(state, unit.owner, def)
     } else {
         base
     };
@@ -398,7 +386,7 @@ pub(super) fn observed_strength_q8(
         } else {
             Channel::FormationStrength
         };
-        base + modifiers::unit_bonus(rules, state, unit, channel)
+        base + modifiers::unit_bonus(state, unit, channel)
     };
 
     // The district overload of GetDefenseStrengthModifier returns after
@@ -413,7 +401,7 @@ pub(super) fn observed_strength_q8(
     } else {
         0
     };
-    let wounds = wound_q8(rules, state, unit, i32::from(Unit::MAX_HP - unit.hp));
+    let wounds = wound_q8(state, unit, i32::from(Unit::MAX_HP - unit.hp));
     if !attacking && opp_is_site && embarked && !def.flags.fights_embarked {
         return (base - fuel) * 256 - wounds;
     }
@@ -441,11 +429,11 @@ pub(super) fn observed_strength_q8(
             .ability_tags
             .matches(Tags::LAND_TRAINING.or(Tags::ADMIRAL).or(Tags::AIRCRAFT)))
     {
-        let per_luxury = modifiers::unit_bonus(rules, state, unit, Channel::OwnedLuxuryAttack);
+        let per_luxury = modifiers::unit_bonus(state, unit, Channel::OwnedLuxuryAttack);
         if per_luxury > 0
             && let Some(p) = state.players().get(unit.owner)
         {
-            let owned = crate::economy::luxuries::inventory(rules, state, p)
+            let owned = crate::economy::luxuries::inventory(state, p)
                 .into_iter()
                 .filter(|s| s.available() > 0)
                 .count();
@@ -468,12 +456,11 @@ pub(super) fn observed_strength_q8(
         .map(|p| p.remembered[defender_plot.index()]);
     let projected = |u: &Unit| {
         observer.is_some()
-            && projection
-                .is_none_or(|p| p.primary == u.id || p.follows(rules, state, u, defender_plot))
+            && projection.is_none_or(|p| p.primary == u.id || p.follows(state, u, defender_plot))
     };
     let turns = defender.map_or(0, |d| {
         if projected(d) && d.plot != defender_plot {
-            crate::movement::placement::defenses(rules, state, defender_plot, memory).1
+            crate::movement::placement::defenses(state, defender_plot, memory).1
         } else {
             d.fortified_turns
         }
@@ -530,7 +517,7 @@ pub(super) fn observed_strength_q8(
     }
     // GetNeighborCombatBonus counts every adjacent combat unit, including
     // the opposing combatant. Neither diplomacy nor Military Tradition gates it.
-    let per_neighbor = modifiers::unit_bonus(rules, state, unit, Channel::NeighborCombatStrength);
+    let per_neighbor = modifiers::unit_bonus(state, unit, Channel::NeighborCombatStrength);
     if per_neighbor > 0 {
         let geo = state.board().geometry();
         let combatant = |u: &Unit| u.id != unit_id && u.hp > 0 && rules.unit(u.kind).is_combat();
@@ -552,13 +539,13 @@ pub(super) fn observed_strength_q8(
                             && !state
                                 .players()
                                 .get(viewer)
-                                .is_some_and(|p| crate::visibility::sees_unit(rules, state, p, u)))
+                                .is_some_and(|p| crate::visibility::sees_unit(state, p, u)))
                     {
                         return false;
                     }
-                    let plot = if view.is_some_and(|v| {
-                        v.primary == u.id || v.follows(rules, state, u, defender_plot)
-                    }) {
+                    let plot = if view
+                        .is_some_and(|v| v.primary == u.id || v.follows(state, u, defender_plot))
+                    {
                         defender_plot
                     } else {
                         u.plot
@@ -578,7 +565,7 @@ pub(super) fn observed_strength_q8(
         total += per_neighbor * count as i32;
     }
     // GrantStrengthPerAdjacentUnitType counts own matching units across all layers.
-    let same = modifiers::unit_bonus(rules, state, unit, Channel::AdjacentSameUnitStrength);
+    let same = modifiers::unit_bonus(state, unit, Channel::AdjacentSameUnitStrength);
     if same != 0 {
         let neighbors = state.board().geometry().neighbors_raw(unit_plot);
         total += same
@@ -615,7 +602,7 @@ pub(super) fn observed_strength_q8(
                         lead.id != unit.id
                             && lead.plot != defender_plot
                             && lead.escort == unit.escort
-                    }) && crate::movement::projected_mooring(rules, state, p.viewer, defender_plot)
+                    }) && crate::movement::projected_mooring(state, p.viewer, defender_plot)
                 }),
             // Proposed combats use the weapon, even when the final result
             // is classified as air combat.
@@ -648,7 +635,6 @@ pub(super) fn observed_strength_q8(
         && !(attacking
             && method == AttackMode::Ranged
             && modifiers::has_ability(
-                rules,
                 state,
                 unit,
                 c6_rules::RuleFlag::IgnoreRangedDistrictPenalty,
@@ -673,11 +659,10 @@ pub(super) fn observed_strength_q8(
                         && observer
                             .and_then(|id| state.players().get(id))
                             .is_none_or(|p| {
-                                p.id == u.owner || crate::visibility::sees_unit(rules, state, p, u)
+                                p.id == u.owner || crate::visibility::sees_unit(state, p, u)
                             })
                 }) {
-                    total +=
-                        modifiers::unit_bonus(rules, state, source, Channel::AdjacentAntiCavalry);
+                    total += modifiers::unit_bonus(state, source, Channel::AdjacentAntiCavalry);
                 }
             }
         }
@@ -685,7 +670,7 @@ pub(super) fn observed_strength_q8(
     if attacking {
         if amphibious
             && !def.flags.fights_embarked
-            && !modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::IgnoreShores)
+            && !modifiers::has_ability(state, unit, c6_rules::RuleFlag::IgnoreShores)
         {
             total -= 10;
         }
@@ -700,12 +685,12 @@ pub(super) fn observed_strength_q8(
         // GetTerrainBonus reads the defending plot regardless of domain.
         // Unit-vs-unit resolution passes no preview text, so embarked
         // defenders also reach this point in that overload.
-        total += defense_at(rules, state, defender_plot, observer);
+        total += defense_at(state, defender_plot, observer);
         total += fortification(turns);
         if method == AttackMode::Melee
             && state.board().crosses_river(attacker_plot, defender_plot)
             && !opp_unit.is_some_and(|u| {
-                modifiers::has_ability(rules, state, u, c6_rules::RuleFlag::IgnoresRiverPenalty)
+                modifiers::has_ability(state, u, c6_rules::RuleFlag::IgnoresRiverPenalty)
             })
         {
             total += 5;
@@ -713,7 +698,6 @@ pub(super) fn observed_strength_q8(
     }
 
     if crate::progression::great_people::military::commanded_from(
-        rules,
         state,
         unit,
         if observer.is_some() {
@@ -747,7 +731,6 @@ pub(super) fn observed_strength_q8(
         );
         let percent = if allies > 0 {
             modifiers::unit_bonus(
-                rules,
                 state,
                 unit,
                 if attacking {
@@ -789,7 +772,7 @@ pub fn district_ratings(
     };
     let strength = district::defenses(world, site).strength;
     let shot = if walls {
-        city_strike_strength(world.rules(), state, city.id)
+        city_strike_strength(state, city.id)
     } else {
         0
     };
@@ -802,7 +785,7 @@ pub fn observed_defense(
     actor: c6_core::PlayerId,
     plot: c6_core::PlotId,
 ) -> Option<(i32, i32)> {
-    let site = district::target(world.rules(), world.state, actor, plot)?;
+    let site = district::target(world.state, actor, plot)?;
     let d = district::defenses(world, site);
     Some((
         (d.strength / 256 - if d.walls { 0 } else { 10 }).max(0),
@@ -841,21 +824,17 @@ pub fn evaluate_city_ranged_strength(state: &GameState, city_id: CityId) -> i32 
     if city.outer_hp <= 0 {
         return 0;
     }
-    city_strike_strength(c6_rules::stock_rules(), state, city_id)
+    city_strike_strength(state, city_id)
 }
 
 /// GetAttackStrength(true) ignores wall damage when delivering a missile.
-pub(crate) fn city_strike_strength(
-    rules: &CompiledRules,
-    state: &GameState,
-    city_id: CityId,
-) -> i32 {
+pub(crate) fn city_strike_strength(state: &GameState, city_id: CityId) -> i32 {
     let city = state.cities().get(city_id).unwrap();
     let owner = state.players().get(city.owner).unwrap();
-    i32::from(owner.highest_ranged_strength).max(3) + strike_bonus(rules, state, city_id)
+    i32::from(owner.highest_ranged_strength).max(3) + strike_bonus(state, city_id)
 }
 
-pub(super) fn strike_bonus(rules: &CompiledRules, state: &GameState, city_id: CityId) -> i32 {
+pub(super) fn strike_bonus(state: &GameState, city_id: CityId) -> i32 {
     let city = state.cities().get(city_id).unwrap();
     Evaluation::for_city(state, city.owner, city_id)
         .sum_i32(TargetKind::City, Channel::RangedStrikeStrength)

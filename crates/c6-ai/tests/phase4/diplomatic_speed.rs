@@ -70,13 +70,9 @@ fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
             w.set_turn(t);
             deals::settle(&mut w);
             assert_eq!(s.diplomacy().has_open_borders(A, B), t < end);
-            let supply = economy::luxuries::supply(
-                stock_rules(),
-                &s,
-                s.players().get(B).unwrap(),
-                ResourceKind::Jeans,
-            )
-            .unwrap();
+            let supply =
+                economy::luxuries::supply(&s, s.players().get(B).unwrap(), ResourceKind::Jeans)
+                    .unwrap();
             assert_eq!(supply.imported, i32::from(t < 31));
             assert_eq!(
                 s.diplomacy()
@@ -355,14 +351,10 @@ fn swedish_favor_on_great_person_creation_scales_once() {
             settle_great_people(w, A);
         });
         let before = view(&sim, A).player().diplomatic_favor;
-        let writer = c6_sim::progression::great_people::quote(
-            sim.rules(),
-            sim.state(),
-            A,
-            GreatPersonClass::Writer,
-        )
-        .unwrap()
-        .person;
+        let writer =
+            c6_sim::progression::great_people::quote(sim.state(), A, GreatPersonClass::Writer)
+                .unwrap()
+                .person;
         sim.execute(A, Command::GreatPerson(Order::Recruit(writer)))
             .unwrap();
         assert_eq!(

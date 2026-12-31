@@ -148,8 +148,7 @@ fn unused_class_converts_last_turn_earnings_including_fraction_and_project() {
         economy::complete_item(w, city, ProductionItem::Project(project));
         let mut ticks = 0;
         for _ in 0..20 {
-            ticks +=
-                economy::treasury::income_with_production(r, w.state(), A, |_, _, _, _| {}).faith;
+            ticks += economy::treasury::income_with_production(w.state(), A, |_, _, _, _| {}).faith;
             settle_great_people(w, A);
         }
         // The religion step credits the prior earnings, never the point update.
@@ -224,7 +223,6 @@ fn great_person_grants_refund_only_queued_production_and_advance_the_front() {
 #[test]
 fn hypatia_respects_construction_bans_but_still_improves_existing_libraries() {
     use c6_sim::state::congress::{Resolution, Target};
-    let r = stock_rules();
     let (mut sim, city, u) = setup("hypatia", Some(DistrictRole::Campus), |w, _| {
         let other = found(w, A, 9);
         w.add_city_building(other, BuildingKind::Library);

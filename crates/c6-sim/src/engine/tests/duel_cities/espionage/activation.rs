@@ -51,7 +51,6 @@ fn activate(mut state: GameState, actor: PlayerId) -> Simulator {
 
 #[test]
 fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
-    let r = stock_rules();
     for actor in [ROME, CHINA] {
         let mut state = duel();
         let city = capital(&state, actor);
@@ -79,15 +78,13 @@ fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
         w.set_current_civic(actor, None);
         w.set_culture_overflow_precise(actor, 0);
 
-        let income = |s: &GameState| economy::treasury::budget(r, s, actor, |_, _| {}).total;
+        let income = |s: &GameState| economy::treasury::budget(s, actor, |_, _| {}).total;
         let before = income(&state);
         let mut established = state.clone();
         established.world_mut(&mut context).advance_governors(actor);
         let after = income(&established);
         assert!(after.science > before.science && after.culture > before.culture);
-        let border = economy::opening_yields(r, &established, city)
-            .income
-            .culture;
+        let border = economy::opening_yields(&established, city).income.culture;
         let sim = activate(state, actor);
         let p = sim.state().players().get(actor).unwrap();
         assert!(p.is_established(Pingala));
@@ -103,7 +100,6 @@ fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
 
 #[test]
 fn amani_establishes_after_research_and_before_luxury_sensitive_production() {
-    let r = stock_rules();
     let minor = PlayerId::new(3);
     for actor in [ROME, CHINA] {
         let mut state = duel();
@@ -147,8 +143,8 @@ fn amani_establishes_after_research_and_before_luxury_sensitive_production() {
                 .visible
                 .contains(plot.index())
         );
-        let before = economy::treasury::budget(r, &state, actor, |_, _| {});
-        let production = economy::city_yields(r, &state, home).production;
+        let before = economy::treasury::budget(&state, actor, |_, _| {});
+        let production = economy::city_yields(&state, home).production;
         let mut sim = activate(state, actor);
         let p = sim.state().players().get(actor).unwrap();
         assert_eq!(p.science_overflow_precise(), before.total.science * TICK);
@@ -183,7 +179,6 @@ fn amani_establishes_after_research_and_before_luxury_sensitive_production() {
 
 #[test]
 fn off_map_return_precedes_production_and_sabotage_follows_it() {
-    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -257,7 +252,7 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
     w.set_city_order_near_complete(home, 1);
     w.set_gold(CHINA, 10000);
     w.set_gameplay_rng(seed(215, 2));
-    let before = economy::treasury::budget(r, &state, CHINA, |_, _| {});
+    let before = economy::treasury::budget(&state, CHINA, |_, _| {});
     let balance = state.players().get(CHINA).unwrap().gold_precise();
     let sim = activate(state, CHINA);
     let s = sim.state();
@@ -324,7 +319,7 @@ fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls()
     let mut w = state.world_mut(&mut context);
     w.set_turn(turn - 1);
     w.set_tech_progress_precise(ROME, tech.index(), cost - TICK);
-    assert_eq!(spies::best_boost(r, w.state(), ROME, CHINA), Some(tech));
+    assert_eq!(spies::best_boost(w.state(), ROME, CHINA), Some(tech));
     let sim = activate(state, ROME);
     assert!(
         agent(sim.state(), ROME, 0)
@@ -564,7 +559,6 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     };
     use c6_core::PlotId;
     use c6_rules::disasters::{Severity, Source};
-    let r = stock_rules();
     let mut state = duel();
     let city = capital(&state, ROME);
     let plot = PlotId::new(784);
@@ -621,7 +615,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     );
     let spy = agent(state, ROME, 0);
     assert_eq!(spy.damage, 25);
-    assert_eq!(spies::post_plot(r, state, spy.station.unwrap()), Some(plot));
+    assert_eq!(spies::post_plot(state, spy.station.unwrap()), Some(plot));
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     let zone = w.state().board().lowland(plot).unwrap();
@@ -634,7 +628,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
     assert_eq!(spy.damage, 25);
     assert!(spy.station.unwrap().assignment.is_none());
     assert_eq!(
-        spies::post_plot(r, sim.state(), spy.station.unwrap()),
+        spies::post_plot(sim.state(), spy.station.unwrap()),
         Some(sim.state().cities().get(city).unwrap().plot)
     );
     sim.execute(ROME, operate(0, Mission::Counterspy)).unwrap();
@@ -643,7 +637,6 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
 #[test]
 fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
     use c6_rules::GovernorPromotion::DefenseLogistics;
-    let r = stock_rules();
     let mut state = duel();
     let city = capital(&state, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -670,7 +663,7 @@ fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
         w.advance_governors(CHINA);
     }
     let amount = |s: &GameState| {
-        economy::stockpile::accumulation(r, s, s.players().get(CHINA).unwrap())
+        economy::stockpile::accumulation(s, s.players().get(CHINA).unwrap())
             [ResourceKind::Iron.index()]
     };
     assert_eq!(amount(&state), 4);

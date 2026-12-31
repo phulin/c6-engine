@@ -17,17 +17,13 @@ pub struct CapturePreview {
     pub chance: u8,
 }
 
-pub(super) fn preview(
-    r: &CompiledRules,
-    s: &GameState,
-    a: &Unit,
-    b: &Unit,
-) -> Option<CapturePreview> {
+pub(super) fn preview(s: &GameState, a: &Unit, b: &Unit) -> Option<CapturePreview> {
+    let r = s.rules();
     let kind = match r.unit(a.kind).combat_capture {
         Some(c6_rules::CombatCapture::Original) => b.kind,
         Some(c6_rules::CombatCapture::Replace(kind)) => kind,
         None if r.unit(b.kind).cavalry_opponent()
-            && modifiers::has_ability(r, s, a, c6_rules::RuleFlag::CaptureCavalry) =>
+            && modifiers::has_ability(s, a, c6_rules::RuleFlag::CaptureCavalry) =>
         {
             b.kind
         }
@@ -40,11 +36,11 @@ pub(super) fn preview(
         return None;
     }
     let attack = [AttackMode::Melee, AttackMode::Ranged, AttackMode::Bombard]
-        .map(|mode| weapon_strength(r, s, a, mode))
+        .map(|mode| weapon_strength(s, a, mode))
         .into_iter()
         .max()
         .unwrap();
-    let defense = weapon_strength(r, s, b, AttackMode::Melee);
+    let defense = weapon_strength(s, b, AttackMode::Melee);
     Some(CapturePreview {
         kind,
         chance: chance(attack - defense) as u8,
@@ -57,9 +53,8 @@ pub(super) fn roll(
     defender: UnitId,
     preview: Option<CapturePreview>,
 ) -> Option<UnitKind> {
-    let r = w.rules();
     let prize = preview?;
-    if !crate::movement::capture::compatible(r, w.state(), attacker, defender) {
+    if !crate::movement::capture::compatible(w.state(), attacker, defender) {
         return None;
     }
     (w.draw_gameplay(100) <= u32::from(prize.chance)).then_some(prize.kind)

@@ -14,7 +14,6 @@ fn naval(key: &str) -> UnitKind {
 
 #[test]
 fn a_visible_sea_plot_can_hold_an_undetected_raider() {
-    let r = stock_rules();
     for key in [
         "privateer",
         "submarine",
@@ -47,7 +46,7 @@ fn a_visible_sea_plot_can_hold_an_undetected_raider() {
                 .is_empty()
         );
         let mut rt = SimRuntime::rebuild(sim.state());
-        assert!(route(r, sim.state(), &mut rt, ship, plot(6), NavView::Actual, 80).is_none());
+        assert!(route(sim.state(), &mut rt, ship, plot(6), NavView::Actual, 80).is_none());
     }
 }
 

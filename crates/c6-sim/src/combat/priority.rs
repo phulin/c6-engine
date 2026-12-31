@@ -32,7 +32,7 @@ pub fn prepare_priority_target(
 pub(super) fn target(world: crate::World<'_>, u: &Unit, p: PlotId) -> Option<CombatTarget> {
     let r = world.rules();
     let s = world.state;
-    if district::target(r, s, u.owner, p).is_some() {
+    if district::target(s, u.owner, p).is_some() {
         return None;
     }
     let actor = s.players().get(u.owner)?;
@@ -48,7 +48,7 @@ pub(super) fn target(world: crate::World<'_>, u: &Unit, p: PlotId) -> Option<Com
             other.hp > 0
                 && d.on_primary_layer()
                 && s.is_at_war(u.owner, other.owner)
-                && crate::visibility::sees_unit(r, s, actor, other)
+                && crate::visibility::sees_unit(s, actor, other)
                 && (d.formation == FormationClass::Support
                     || other.embarked && !d.flags.fights_embarked)
         })?;
@@ -60,9 +60,8 @@ pub(super) fn target(world: crate::World<'_>, u: &Unit, p: PlotId) -> Option<Com
     // CanAttackTarget first classifies the attacking unit. A corps
     // keeps the same melee/ranged difference as an individual.
     if attacker.domain != Domain::Air
-        && air::combat_base(r, s, u)
-            >= weapon_strength(r, s, u, AttackMode::Ranged).max(weapon_strength(
-                r,
+        && air::combat_base(s, u)
+            >= weapon_strength(s, u, AttackMode::Ranged).max(weapon_strength(
                 s,
                 u,
                 AttackMode::Bombard,

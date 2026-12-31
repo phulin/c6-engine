@@ -266,8 +266,8 @@ impl WorkName {
 
 use crate::state::GameState;
 use c6_core::{DistrictId, PlotId};
-use c6_rules::{CompiledRules, DistrictRole};
-pub fn post_plot(rules: &CompiledRules, state: &GameState, at: Station) -> Option<PlotId> {
+use c6_rules::DistrictRole;
+pub fn post_plot(state: &GameState, at: Station) -> Option<PlotId> {
     let city = state.cities().get(at.city)?;
     if city.owner != at.owner {
         return None;
@@ -276,7 +276,7 @@ pub fn post_plot(rules: &CompiledRules, state: &GameState, at: Station) -> Optio
     let site = match mission {
         Some(Mission::Travel) => return None,
         Some(Mission::GuardDistrict(id)) => Some(id),
-        Some(m) if target_role(m).is_some() => Some(mission_site(rules, state, at.city, m)?),
+        Some(m) if target_role(m).is_some() => Some(mission_site(state, at.city, m)?),
         Some(_) => None,
         None => None,
     };
@@ -290,12 +290,8 @@ pub fn post_plot(rules: &CompiledRules, state: &GameState, at: Station) -> Optio
     }
 }
 
-pub fn mission_site(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: CityId,
-    mission: Mission,
-) -> Option<DistrictId> {
+pub fn mission_site(state: &GameState, city: CityId, mission: Mission) -> Option<DistrictId> {
+    let rules = state.rules();
     let role = target_role(mission)?;
     state
         .cities()

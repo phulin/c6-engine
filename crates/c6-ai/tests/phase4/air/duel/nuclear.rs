@@ -33,7 +33,7 @@ fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints(
         w.set_strategic_stock(A, ResourceKind::Uranium, 30);
         rome
     });
-    let budget = |sim: &Simulator| economy::treasury::gold_budget(r, sim.state(), A).maintenance;
+    let budget = |sim: &Simulator| economy::treasury::gold_budget(sim.state(), A).maintenance;
     let initial = budget(&sim);
     let project = |weapon| {
         ProductionItem::Project(
@@ -100,7 +100,6 @@ fn programs_devices_and_the_second_strike_budget_survive_production_checkpoints(
 
 #[test]
 fn pillaged_center_evacuates_a_surviving_patrol_and_needs_cleanup_then_repair() {
-    let r = stock_rules();
     let (mut sim, (city, patrol, carrier, strike)) = duel(|w, rome, qin| {
         let target = w.state().cities().get(qin).unwrap().plot;
         let staging = strip_site(w.state(), target, 4, 8);
@@ -148,10 +147,10 @@ fn pillaged_center_evacuates_a_surviving_patrol_and_needs_cleanup_then_repair() 
         game.execute(A, Command::EndTurn).unwrap();
         let s = game.state();
         assert_eq!(s.flight(patrol).unwrap().base, Base::Carrier(carrier));
-        assert!(available_base(r, s, B, Base::Center(city)).is_none());
-        assert!(economy::can_produce(r, s, city, ProductionItem::Unit(UnitKind::Builder)).is_ok());
-        assert!(economy::can_produce(r, s, city, ProductionItem::Unit(UnitKind::Trader)).is_err());
-        assert!(economy::can_produce(r, s, city, ProductionItem::RepairDistrict(center)).is_err());
+        assert!(available_base(s, B, Base::Center(city)).is_none());
+        assert!(economy::can_produce(s, city, ProductionItem::Unit(UnitKind::Builder)).is_ok());
+        assert!(economy::can_produce(s, city, ProductionItem::Unit(UnitKind::Trader)).is_err());
+        assert!(economy::can_produce(s, city, ProductionItem::RepairDistrict(center)).is_err());
     }
     assert!(sim.state() == replay.state());
     let mut state = sim.snapshot();
@@ -170,13 +169,7 @@ fn pillaged_center_evacuates_a_surviving_patrol_and_needs_cleanup_then_repair() 
     .unwrap();
     assert_eq!(game.state().fallout(target), 0);
     assert!(
-        economy::can_produce(
-            r,
-            game.state(),
-            city,
-            ProductionItem::Unit(UnitKind::Builder)
-        )
-        .is_err()
+        economy::can_produce(game.state(), city, ProductionItem::Unit(UnitKind::Builder)).is_err()
     );
     let item = ProductionItem::RepairDistrict(center);
     game.execute(
@@ -190,17 +183,11 @@ fn pillaged_center_evacuates_a_surviving_patrol_and_needs_cleanup_then_repair() 
     .unwrap();
     let game = fund(&game, city, item);
     assert_eq!(
-        available_base(r, game.state(), B, Base::Center(city)),
+        available_base(game.state(), B, Base::Center(city)),
         Some(target)
     );
     assert!(
-        economy::can_produce(
-            r,
-            game.state(),
-            city,
-            ProductionItem::Unit(UnitKind::Builder)
-        )
-        .is_ok()
+        economy::can_produce(game.state(), city, ProductionItem::Unit(UnitKind::Builder)).is_ok()
     );
 }
 
@@ -395,11 +382,10 @@ fn forced_carrier_placement_moves_deck_aircraft_independently_until_the_next_ste
 
 #[test]
 fn repeat_blast_counts_contaminated_jobs_but_cannot_remove_the_entire_population() {
-    let r = stock_rules();
     let (mut sim, (strikes, city, worked)) = duel(|w, _, qin| {
         let c = w.state().cities().get(qin).unwrap();
         let target = c.plot;
-        let worked = economy::citizens::managed_plots(r, w.state(), B, qin)
+        let worked = economy::citizens::managed_plots(w.state(), B, qin)
             .unwrap()
             .into_iter()
             .find(|job| job.capacity > 0)
@@ -478,12 +464,7 @@ fn remote_encampment_keeps_training_available_until_both_sites_are_hit() {
         )
     });
     let train = |sim: &Simulator| {
-        economy::can_produce(
-            r,
-            sim.state(),
-            city,
-            ProductionItem::Unit(UnitKind::Infantry),
-        )
+        economy::can_produce(sim.state(), city, ProductionItem::Unit(UnitKind::Infantry))
     };
     train(&game).unwrap();
     launch(&mut game, strike, false);

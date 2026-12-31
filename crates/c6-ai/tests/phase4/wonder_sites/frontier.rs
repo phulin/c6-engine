@@ -34,7 +34,7 @@ fn etemenanki_requires_preserved_wetlands_and_only_marshes_benefit_empire_wide()
             w.set_feature(plot(x), Feature::Marsh);
         }
         let yields = |s: &GameState| {
-            [4, 8, 10, 17].map(|x| economy::plot_yields(r, s, plot(x), s.board().owner(plot(x))))
+            [4, 8, 10, 17].map(|x| economy::plot_yields(s, plot(x), s.board().owner(plot(x))))
         };
         let before = yields(w.state());
         build(w, home, site(k, 2));
@@ -170,9 +170,7 @@ fn torre_grants_cheapest_building_on_other_continents_and_counts_local_luxury_co
         w.set_river(plot(13), c6_core::Direction::East);
         for b in [BuildingKind::WaterMill, BuildingKind::AncientWalls] {
             w.grant_tech(A, r.building(b).prereq_tech.unwrap());
-            assert!(
-                economy::can_produce(r, w.state(), second, ProductionItem::Building(b)).is_ok()
-            );
+            assert!(economy::can_produce(w.state(), second, ProductionItem::Building(b)).is_ok());
         }
         for x in [18, 20, 23] {
             w.claim_plot_for_city(target, plot(x));
@@ -181,7 +179,7 @@ fn torre_grants_cheapest_building_on_other_continents_and_counts_local_luxury_co
         w.set_resource(plot(9), ResourceKind::Silk);
         let gold = |s: &GameState| {
             [(city, target), (colony, target), (city, colony)]
-                .map(|(a, b)| economy::trade::route_yields(r, s, a, b).gold)
+                .map(|(a, b)| economy::trade::route_yields(s, a, b).gold)
         };
         let before = gold(w.state());
         build(w, city, site(k, 3));
@@ -235,7 +233,7 @@ fn biosphere_triples_unclamped_free_power_for_tourism_and_follows_feature_owner(
         w.add_city_building(city, BuildingKind::Factory);
         w.add_city_building(city, BuildingKind::ResearchLab);
         w.add_city_building(remote, hydro);
-        let appeal = |s: &GameState| [8, 12].map(|x| parks::appeal(r, s, plot(x)));
+        let appeal = |s: &GameState| [8, 12].map(|x| parks::appeal(s, plot(x)));
         let before = appeal(w.state());
         build(w, city, site(k, 3));
         assert_eq!(appeal(w.state()), before.map(|a| a + 1));
@@ -268,7 +266,7 @@ fn biosphere_triples_unclamped_free_power_for_tourism_and_follows_feature_owner(
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let tourism = |s: &GameState| culture::player_tourism_per_turn(r, s, A);
+    let tourism = |s: &GameState| culture::player_tourism_per_turn(s, A);
     let before = tourism(w.state());
     w.set_improvement_pillaged(plot(1), true);
     assert_eq!(tourism(w.state()), before - 6);
@@ -283,7 +281,6 @@ fn biosphere_triples_unclamped_free_power_for_tourism_and_follows_feature_owner(
 
 #[test]
 fn artemis_improvement_amenities_cross_borders_and_stop_at_four_tiles() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let rival = found(w, B, 10);
@@ -300,9 +297,8 @@ fn artemis_improvement_amenities_cross_borders_and_stop_at_four_tiles() {
             }
             w.set_improvement(plot(x), kind);
         }
-        let amenities = |w: &WorldMut<'_>| {
-            [home, rival].map(|id| economy::city_net_amenities(r, w.state(), id))
-        };
+        let amenities =
+            |w: &WorldMut<'_>| [home, rival].map(|id| economy::city_net_amenities(w.state(), id));
         let [a, b] = amenities(w);
         w.complete_wonder(kind("temple_artemis"), home, plot(4));
         assert_eq!(amenities(w), [a + 1, b + 2]);

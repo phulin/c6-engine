@@ -1,15 +1,15 @@
 //! Ordinary buildings acquire a host plot on first activation, separately
 //! from their progress account. Completion, suspension and repairs keep it.
-use super::{CityId, CompiledRules, GameState, PlotId, ProductionItem, WorldMut};
+use super::{CityId, GameState, PlotId, ProductionItem, WorldMut};
 use crate::state::{City, Player};
 use c6_core::BuildingKind;
 
 pub(in crate::economy) fn district<'a>(
-    r: &CompiledRules,
     s: &'a GameState,
     c: &City,
     k: BuildingKind,
 ) -> Option<&'a crate::state::District> {
+    let r = s.rules();
     let site = c.building_plot(k);
     let required = r.building(k).district;
     c.districts
@@ -22,8 +22,8 @@ pub(in crate::economy) fn district<'a>(
         })
 }
 
-fn host(r: &CompiledRules, s: &GameState, c: &City, k: BuildingKind) -> Option<PlotId> {
-    district(r, s, c, k).map(|d| d.plot)
+fn host(s: &GameState, c: &City, k: BuildingKind) -> Option<PlotId> {
+    district(s, c, k).map(|d| d.plot)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -37,25 +37,24 @@ pub(super) enum Check {
 /// CanConstruct reports delayed prerequisites separately from a permanent
 /// failure. A preview never authorizes queueing or purchasing.
 pub fn forecast_building(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     kind: BuildingKind,
 ) -> Option<ProductionItem> {
-    checked_item(rules, state, city, kind, Check::Forecast)
+    checked_item(state, city, kind, Check::Forecast)
 }
 
 pub(super) fn checked_item(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     kind: BuildingKind,
     mode: Check,
 ) -> Option<ProductionItem> {
+    let rules = state.rules();
     let player = state.players().get(city.owner)?;
     rules.buildings.get(kind.index())?;
     let repair = city.has_building(kind);
-    check(rules, state, city, player, kind, repair, mode).ok()?;
+    check(state, city, player, kind, repair, mode).ok()?;
     Some(if repair {
         ProductionItem::RepairBuilding(kind)
     } else {
@@ -64,7 +63,6 @@ pub(super) fn checked_item(
 }
 
 pub(super) fn check(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     player: &Player,
@@ -72,13 +70,14 @@ pub(super) fn check(
     repair: bool,
     mode: Check,
 ) -> Result<(), &'static str> {
+    let rules = state.rules();
     let def = rules
         .buildings
         .get(kind.index())
         .filter(|_| rules.content.building_enabled(kind))
         .ok_or("unknown building")?;
     let leader = rules.leader(player.leader);
-    if super::super::congress::banned(rules, state, player.id, kind) {
+    if super::super::congress::banned(state, player.id, kind) {
         return Err("building banned by Congress");
     }
     if def.palace || def.cost <= 0 {
@@ -110,9 +109,7 @@ pub(super) fn check(
     if mode == Check::Forecast {
         // CanConstruct treats a flooded existing building as AlreadyExists,
         // even when ignoring prerequisites to preview future construction.
-        if repair
-            && host(rules, state, city, kind).is_some_and(|plot| state.board().is_flooded(plot))
-        {
+        if repair && host(state, city, kind).is_some_and(|plot| state.board().is_flooded(plot)) {
             return Err("building flooded");
         }
         // Outer defenses are a hard prerequisite even during lookahead.
@@ -158,7 +155,7 @@ pub(super) fn check(
         let unavailable = if repair || invested {
             let plot = city
                 .building_plot(kind)
-                .or_else(|| host(rules, state, city, kind))
+                .or_else(|| host(state, city, kind))
                 .ok_or("missing required district")?;
             state
                 .board()
@@ -167,14 +164,14 @@ pub(super) fn check(
                 .is_none_or(|d| d.city != city.id || d.pillaged || (repair && !d.completed))
                 || state.fallout(plot) > 0
                 || state.board().is_flooded(plot)
-                || super::super::wonder_sites::occupied(rules, state, city.owner, plot)
+                || super::super::wonder_sites::occupied(state, city.owner, plot)
         } else {
             let first = districts().next().ok_or("missing required district")?;
             !first.completed
                 || districts().all(|d| d.pillaged)
                 || districts().any(|d| state.fallout(d.plot) > 0)
                 || state.board().is_flooded(first.plot)
-                || super::super::wonder_sites::occupied(rules, state, city.owner, first.plot)
+                || super::super::wonder_sites::occupied(state, city.owner, first.plot)
         };
         if unavailable {
             return Err("required district unavailable");

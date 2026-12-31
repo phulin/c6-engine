@@ -7,7 +7,8 @@ use c6_rules::{
     barbarians::{ClanKind, RecruitTag, TribeKind, TribeName},
 };
 
-fn weights(r: &CompiledRules, s: &GameState, p: PlotId) -> [u32; 7] {
+fn weights(s: &GameState, p: PlotId) -> [u32; 7] {
+    let r = s.rules();
     let b = s.board();
     let mut hills = 0u32;
     let (mut woods, mut jungle, mut desert, mut horses, mut ivory) =
@@ -53,9 +54,8 @@ pub(in crate::world::barbarians) fn choose_name(
     w: &mut WorldMut<'_>,
     p: PlotId,
 ) -> Option<TribeName> {
-    let r = w.rules();
     use super::super::recruitment::name_tribe;
-    let mut weights = weights(r, w.state(), p);
+    let mut weights = weights(w.state(), p);
     // XP2 probes FindTribeOfType before checking priority, then draws
     // again from the winning type. Even ineligible probes consume RNG.
     for (kind, weight) in ClanKind::ORDER.into_iter().zip(&mut weights) {
@@ -80,12 +80,12 @@ pub(in crate::world::barbarians) fn choose_name(
 }
 
 pub(in crate::world::barbarians) fn best(
-    r: &CompiledRules,
     s: &GameState,
     barb: PlayerId,
     id: TribeId,
     tag: RecruitTag,
 ) -> Option<UnitKind> {
+    let r = s.rules();
     let player = s.players().get(barb)?;
     let clan = s.tribes()[id.index()].clan.unwrap_or_default();
     let techs = BitMask128(player.techs.0 | clan.stolen.0);
@@ -256,14 +256,13 @@ mod tests {
 
     #[test]
     fn range_one_includes_the_camp_and_exhausted_names_do_not_duplicate() {
-        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.set_terrain(CAMP, Terrain::Plains, true);
         w.set_feature(CAMP, Feature::Woods);
         w.set_resource(PlotId::new(108), ResourceKind::Horses);
-        assert_eq!(weights(r, w.state(), CAMP), [1, 1, 1, 0, 0, 0, 0]);
+        assert_eq!(weights(w.state(), CAMP), [1, 1, 1, 0, 0, 0, 0]);
         w.set_clan_claim_counter(0);
         let kind = TribeKind::Clan(ClanKind::Open);
         for number in 1..=6 {
@@ -286,7 +285,7 @@ mod tests {
         w.set_terrain(PlotId::new(104), Terrain::Desert, false);
         w.set_resource(PlotId::new(108), ResourceKind::Horses);
         w.set_feature(PlotId::new(106), Feature::Woods);
-        assert_eq!(weights(r, w.state(), CAMP), [1, 1, 0, 5, 0, 5, 0]);
+        assert_eq!(weights(w.state(), CAMP), [1, 1, 0, 5, 0, 5, 0]);
         w.set_feature(PlotId::new(106), Feature::Rainforest);
         w.set_resource(PlotId::new(107), r.clans.ivory.unwrap());
         w.set_terrain(PlotId::new(125), Terrain::Coast, false);
@@ -294,9 +293,9 @@ mod tests {
         for q in 126..=133 {
             w.set_terrain(PlotId::new(q), Terrain::Coast, false);
         }
-        assert_eq!(weights(r, w.state(), CAMP), [1, 0, 1, 0, 5, 5, 0]);
+        assert_eq!(weights(w.state(), CAMP), [1, 0, 1, 0, 5, 5, 0]);
         w.set_terrain(PlotId::new(134), Terrain::Coast, false);
-        assert_eq!(weights(r, w.state(), CAMP), [1, 0, 1, 0, 5, 5, 3]);
+        assert_eq!(weights(w.state(), CAMP), [1, 0, 1, 0, 5, 5, 3]);
     }
 
     #[test]
@@ -330,7 +329,7 @@ mod tests {
                 .has_tech(c6_core::TechKind::Archery)
         );
         assert_eq!(
-            best(r, &s, BARB, TribeId::new(0), RecruitTag::Ranged),
+            best(&s, BARB, TribeId::new(0), RecruitTag::Ranged),
             Some(UnitKind::Archer)
         );
         run(&mut s, 3);

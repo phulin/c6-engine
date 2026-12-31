@@ -82,7 +82,7 @@ fn robot_tech_grants_preserve_auto_veterancy_and_zero_xp() {
         );
         assert!(view.iter_legal_promotions(id).next().is_none());
         assert_eq!(
-            c6_sim::modifiers::unit_bonus(r, sim.state(), u, c6_rules::Channel::AntiAirStrength),
+            c6_sim::modifiers::unit_bonus(sim.state(), u, c6_rules::Channel::AntiAirStrength),
             40
         );
     }

@@ -28,7 +28,7 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
     // ActivateGreatPerson uses the action counter to select its branch.
     // Creators (including Sun Tzu) have zero charges even before publication.
     if u.charges == 0 {
-        return progression::works::creation(r, s, actor, unit).map(Activation::CreateWork);
+        return progression::works::creation(s, actor, unit).map(Activation::CreateWork);
     }
     if u.owner != actor || u.movement.is_zero() {
         return None;
@@ -115,7 +115,7 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
             }
         }
         Site::RelicSlot => {
-            progression::works::relic_slot(r, s, actor, plot)?;
+            progression::works::relic_slot(s, actor, plot)?;
         }
         Site::Wonder => {
             let site = economy::wonder_construction::contributor_site(s, actor, plot)?;

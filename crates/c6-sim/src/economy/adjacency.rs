@@ -4,17 +4,14 @@ use crate::modifiers::Evaluation;
 use crate::state::{GameState, Player};
 use crate::visibility::PlotKnowledge;
 use c6_core::{DistrictKind, EntityId, PlotId, Yields};
-use c6_rules::{
-    Channel, CompiledRules, DistrictRole::*, Feature, ResourceClass, TargetKind, Terrain, Venue,
-};
+use c6_rules::{Channel, DistrictRole::*, Feature, ResourceClass, TargetKind, Terrain, Venue};
 
 pub fn district_adjacency_yields(
-    rules: &CompiledRules,
     state: &GameState,
     district_kind: DistrictKind,
     plot: PlotId,
 ) -> Yields {
-    let calculate = || at_event(rules, state, district_kind, plot, None);
+    let calculate = || at_event(state, district_kind, plot, None);
     if state.board().owner(plot).is_some()
         && state
             .board()
@@ -30,12 +27,12 @@ pub fn district_adjacency_yields(
 
 // During transfer the last construction signal precedes SetPillaged.
 pub(super) fn at_event(
-    rules: &CompiledRules,
     state: &GameState,
     district_kind: DistrictKind,
     plot: PlotId,
     restoring: Option<PlotId>,
 ) -> Yields {
+    let rules = state.rules();
     let b = state.board();
     // Map::Improvement::Yields::GetYieldFrom only enters the district
     // adjacency calculation for an owned site, even for static rows.
@@ -188,7 +185,7 @@ pub(super) fn at_event(
                     bonus += i32::from(tile.quarry) * quarry_strategic.unwrap_or(1);
                 }
                 let Some(p) = player else { continue };
-                let deposit = district_resource(rules, state, p, n, p.plot_knowledge(n));
+                let deposit = district_resource(state, p, n, p.plot_knowledge(n));
                 bonus += resource_bonus(def, deposit);
             }
             _ => {}
@@ -215,12 +212,12 @@ pub(super) fn at_event(
 
 /// In fog, use the coastline from the same survey as the deposit.
 fn district_resource(
-    r: &CompiledRules,
     s: &GameState,
     owner: &Player,
     plot: PlotId,
     known: PlotKnowledge,
 ) -> Option<(ResourceClass, bool)> {
+    let r = s.rules();
     let b = s.board();
     if b.owner(plot) == Some(owner.id) || known.visible {
         let res = r.resource(b.resource(plot)?);
@@ -256,17 +253,17 @@ fn resource_bonus(def: &c6_rules::DistrictDef, deposit: Option<(ResourceClass, b
 }
 
 pub(crate) fn resource_dependents(
-    r: &CompiledRules,
     s: &GameState,
     viewer: c6_core::PlayerId,
     plot: PlotId,
     old: PlotKnowledge,
     new: PlotKnowledge,
 ) -> [PlotId; 7] {
+    let r = s.rules();
     let b = s.board();
     let owner = s.players().get(viewer).unwrap();
-    let before = district_resource(r, s, owner, plot, old);
-    let after = district_resource(r, s, owner, plot, new);
+    let before = district_resource(s, owner, plot, old);
+    let after = district_resource(s, owner, plot, new);
     // Improvements count reported deposits even under fog, but use
     // actual terrain. Districts use the last survey of both layers.
     let changed = b.resource(plot).map(|k| r.resource(k)).filter(|res| {

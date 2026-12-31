@@ -20,7 +20,6 @@ fn second(w: &mut WorldMut<'_>) -> CityId {
 
 #[test]
 fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycled() {
-    let r = stock_rules();
     let mut s = duel();
     let holy = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -40,8 +39,8 @@ fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycle
         worship: None,
         enhancer: None,
     });
-    assert_eq!(culture::city_tourism_per_turn(r, w.state(), holy), Some(8));
-    assert_eq!(culture::city_tourism_per_turn(r, w.state(), next), Some(0));
+    assert_eq!(culture::city_tourism_per_turn(w.state(), holy), Some(8));
+    assert_eq!(culture::city_tourism_per_turn(w.state(), next), Some(0));
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
     let plot = w.state().cities().get(holy).unwrap().plot;
@@ -65,8 +64,8 @@ fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycle
     let s = sim.state();
     assert_eq!(s.religions().get(faith).unwrap().holy_city, holy);
     assert_eq!(s.cities().get(holy).unwrap().owner, ROME);
-    assert_eq!(culture::city_tourism_per_turn(r, s, holy), Some(0));
-    assert_eq!(culture::city_tourism_per_turn(r, s, next), Some(8));
+    assert_eq!(culture::city_tourism_per_turn(s, holy), Some(0));
+    assert_eq!(culture::city_tourism_per_turn(s, next), Some(8));
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     culture::settle_tourism(&mut w, CHINA);
@@ -75,12 +74,12 @@ fn captured_holy_city_matches_the_founders_second_city_until_the_slot_is_recycle
     // Reacquisition restores the holy city at the original coordinates.
     // The next loss reuses Rome's second slot with a higher serial.
     lifecycle::ownership::transfer(&mut w, holy, CHINA, 100);
-    assert_eq!(culture::city_tourism_per_turn(r, w.state(), holy), Some(8));
-    assert_eq!(culture::city_tourism_per_turn(r, w.state(), next), Some(0));
+    assert_eq!(culture::city_tourism_per_turn(w.state(), holy), Some(8));
+    assert_eq!(culture::city_tourism_per_turn(w.state(), next), Some(0));
     lifecycle::ownership::transfer(&mut w, holy, ROME, 100);
     let saved = super::super::tourism::checkpoint(w.state());
-    assert_eq!(culture::player_tourism_per_turn(r, saved.state(), CHINA), 0);
-    assert_eq!(culture::player_tourism_per_turn(r, saved.state(), ROME), 0);
+    assert_eq!(culture::player_tourism_per_turn(saved.state(), CHINA), 0);
+    assert_eq!(culture::player_tourism_per_turn(saved.state(), ROME), 0);
 }
 
 fn museum(w: &mut WorldMut<'_>, city: CityId) -> PlotId {
@@ -159,10 +158,7 @@ fn simultaneous_digs_use_recycled_unit_order_and_only_the_full_museum_retires_it
     assert!(sim.validate(CHINA, &choose(ROME)).is_err());
     replay(&mut sim, choose(BOLOGNA));
     assert!(sim.state().units().get(newer).is_none());
-    assert_eq!(
-        culture::city_tourism_per_turn(r, sim.state(), next),
-        Some(18)
-    );
+    assert_eq!(culture::city_tourism_per_turn(sim.state(), next), Some(18));
     replay(&mut sim, choose(ROME));
     assert!(sim.state().units().get(older).is_some());
     let to = sim.state().cities().get(first).unwrap().works[0].slot;
@@ -174,15 +170,9 @@ fn simultaneous_digs_use_recycled_unit_order_and_only_the_full_museum_retires_it
     exhibit(&mut w, first, BOLOGNA, 3);
     let mut sim = ready(s);
     replay(&mut sim, swap);
-    assert_eq!(
-        culture::city_tourism_per_turn(r, sim.state(), first),
-        Some(18)
-    );
-    assert_eq!(
-        culture::city_tourism_per_turn(r, sim.state(), next),
-        Some(9)
-    );
-    assert_eq!(culture::player_tourism_per_turn(r, sim.state(), CHINA), 27);
+    assert_eq!(culture::city_tourism_per_turn(sim.state(), first), Some(18));
+    assert_eq!(culture::city_tourism_per_turn(sim.state(), next), Some(9));
+    assert_eq!(culture::player_tourism_per_turn(sim.state(), CHINA), 27);
 }
 
 fn complete_mission(sim: &Simulator) -> Simulator {
@@ -228,7 +218,7 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     visibility::survey_world(&mut w, ROME);
     economy::complete_item(&mut w, home, ProductionItem::Unit(UnitKind::Spy));
     culture::settle_tourism(&mut w, CHINA);
-    assert_eq!(culture::player_tourism_per_turn(r, w.state(), CHINA), 18);
+    assert_eq!(culture::player_tourism_per_turn(w.state(), CHINA), 18);
     let mut sim = ready(s);
     replay(
         &mut sim,
@@ -248,8 +238,8 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     let stolen = s.cities().get(home).unwrap().works[2];
     assert_eq!(stolen.identity(), prize.identity());
     assert_eq!(stolen.slot.index, 2);
-    assert_eq!(culture::player_tourism_per_turn(r, s, ROME), 18);
-    assert_eq!(culture::player_tourism_per_turn(r, s, CHINA), 6);
+    assert_eq!(culture::player_tourism_per_turn(s, ROME), 18);
+    assert_eq!(culture::player_tourism_per_turn(s, CHINA), 6);
     assert!(
         s.players()
             .get(ROME)
@@ -296,7 +286,7 @@ fn copied_museum_rows_share_one_theme_and_only_the_first_row_is_addressable() {
     exhibit(&mut w, city, BOLOGNA, 2);
     let venue = first.slot.venue;
     let output = |s: &GameState| {
-        let (y, t) = works::owner_output(r, s, s.cities().get(city).unwrap());
+        let (y, t) = works::owner_output(s, s.cities().get(city).unwrap());
         (y.culture, t)
     };
     assert_eq!(output(w.state()), (1800, 18));

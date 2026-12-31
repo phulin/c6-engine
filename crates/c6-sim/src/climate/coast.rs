@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::economy;
 use crate::state::{City, GameState, ProductionItem};
 use c6_core::{CityId, PlotId, ResourceKind, RouteTier};
-use c6_rules::{CompiledRules, Feature, Terrain};
+use c6_rules::{Feature, Terrain};
 
 pub(crate) fn multiplier(s: &GameState, city: &City) -> i32 {
     // XP2 counts submerged tiles for pricing, even though they cannot
@@ -17,7 +17,8 @@ pub(crate) fn multiplier(s: &GameState, city: &City) -> i32 {
     count as i32 * (i32::from(s.climate().phase) + 1)
 }
 
-fn protected(r: &CompiledRules, s: &GameState, p: PlotId) -> bool {
+fn protected(s: &GameState, p: PlotId) -> bool {
+    let r = s.rules();
     s.board()
         .city_owner(p)
         .and_then(|id| s.cities().get(id))
@@ -45,7 +46,6 @@ pub(crate) fn clear_floods(w: &mut WorldMut<'_>, city: CityId) {
 }
 
 pub(crate) fn claim(w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
-    let r = w.rules();
     // Annexation reconstructs a capturable improvement when its owner changes.
     let map = w.state().board();
     let rebuilt = map.improvement(p).is_some()
@@ -54,7 +54,7 @@ pub(crate) fn claim(w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
     if rebuilt {
         crate::progression::constructed_improvement(w, p);
     }
-    if w.state().board().is_flooded(p) && protected(r, w.state(), p) {
+    if w.state().board().is_flooded(p) && protected(w.state(), p) {
         w.set_flooded(p, false);
     }
 }
@@ -65,7 +65,6 @@ pub(crate) fn apply(w: &mut WorldMut<'_>, phase: u8) {
 }
 
 pub(super) fn apply_with_events(w: &mut WorldMut<'_>, phase: u8) {
-    let r = w.rules();
     let mut mitigated = Vec::new();
     let mut changed_terrain = false;
     for i in 0..w.state().board().lowland_order().len() {
@@ -79,7 +78,7 @@ pub(super) fn apply_with_events(w: &mut WorldMut<'_>, phase: u8) {
         {
             continue;
         }
-        if protected(r, s, p) {
+        if protected(s, p) {
             // Only the first sea-level event for an elevation dispatches
             // OnCoastalFloodMitigated. Submersion is a separate operation.
             if phase == zone.flood_phase()
@@ -149,12 +148,11 @@ fn submerge(w: &mut WorldMut<'_>, p: PlotId) {
         use crate::progression::government::{Layout, changes_slots};
         let active = !w.state().board().wonder_pillaged(kind);
         let layout =
-            (active && changes_slots(r.wonder(kind))).then(|| Layout::before(r, w.state(), owner));
+            (active && changes_slots(r.wonder(kind))).then(|| Layout::before(w.state(), owner));
         if active {
             economy::wonders::change_existing(w, owner, kind, false);
         }
-        let guarantees =
-            crate::diplomacy::loyalty::Guarantees::before(r, w.state(), r.wonder(kind));
+        let guarantees = crate::diplomacy::loyalty::Guarantees::before(w.state(), r.wonder(kind));
         w.destroy_wonder(p);
         guarantees.resolve(w);
         economy::building_policies::refresh(w, city);

@@ -24,18 +24,16 @@ fn maize_water_mill_adds_food_after_the_center_minimum_until_pillaged() {
         w.set_river(center, Direction::East);
         w.set_leader(A, Some(Leader::Trajan));
         let home = found(w, A, 4);
-        let tile = |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), center, Some(A));
-        let food = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), home).food;
+        let tile = |w: &WorldMut<'_>| economy::plot_yields(w.state(), center, Some(A));
+        let food = |w: &WorldMut<'_>| economy::city_yields(w.state(), home).food;
         assert_eq!(
             (tile(w).food, tile(w).production, tile(w).gold),
             (200, 100, 200)
         );
         let baseline = food(w);
-        assert!(
-            economy::can_produce(r, w.state(), home, Building(BuildingKind::WaterMill)).is_err()
-        );
+        assert!(economy::can_produce(w.state(), home, Building(BuildingKind::WaterMill)).is_err());
         w.grant_tech(A, TechKind::Wheel);
-        economy::can_produce(r, w.state(), home, Building(BuildingKind::WaterMill)).unwrap();
+        economy::can_produce(w.state(), home, Building(BuildingKind::WaterMill)).unwrap();
         complete(w, home, Building(BuildingKind::WaterMill));
         assert_eq!(tile(w).food, 300);
         assert_eq!(food(w), baseline + 200);
@@ -76,17 +74,16 @@ fn doubled_adjacency_cannot_unlock_a_building_policy() {
             let site = plot(5);
             let district = District { kind, plot: site };
             let unlock = r.district(kind);
-            assert!(economy::can_produce(r, w.state(), city, district).is_err());
+            assert!(economy::can_produce(w.state(), city, district).is_err());
             if let Some(t) = unlock.prereq_tech {
                 w.grant_tech(A, t);
             }
             if let Some(c) = unlock.prereq_civic {
                 w.grant_civic(A, c);
             }
-            economy::can_produce(r, w.state(), city, district).unwrap();
+            economy::can_produce(w.state(), city, district).unwrap();
             assert!(
                 economy::can_produce(
-                    r,
                     w.state(),
                     city,
                     District {
@@ -96,9 +93,9 @@ fn doubled_adjacency_cannot_unlock_a_building_policy() {
                 )
                 .is_err()
             );
-            assert!(economy::can_produce(r, w.state(), city, Building(building)).is_err());
+            assert!(economy::can_produce(w.state(), city, Building(building)).is_err());
             complete(w, city, district);
-            economy::can_produce(r, w.state(), city, Building(building)).unwrap();
+            economy::can_produce(w.state(), city, Building(building)).unwrap();
             complete(w, city, Building(building));
             let around = w.state().board().geometry().neighbors_raw(site);
             let mut vacant = around.into_iter().filter(|&p| p != plot(4));
@@ -112,7 +109,7 @@ fn doubled_adjacency_cannot_unlock_a_building_policy() {
             } else {
                 w.set_river(site, Direction::East);
             }
-            let output = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city);
+            let output = |w: &WorldMut<'_>| economy::city_yields(w.state(), city);
             let base = output(w);
             cards(w, &[adjacency]);
             let doubled = output(w);
@@ -131,7 +128,6 @@ fn doubled_adjacency_cannot_unlock_a_building_policy() {
 
 #[test]
 fn campus_scientists_and_power_scale_before_bologna_at_both_thresholds() {
-    let r = stock_rules();
     for (population, supplied) in [(14, 0), (15, 3)] {
         let (sim, city) = scenario(&[Major, Major, Minor], |w| {
             let city = found(w, A, 4);
@@ -163,7 +159,7 @@ fn campus_scientists_and_power_scale_before_bologna_at_both_thresholds() {
             w.set_city_luxury_amenities(city, 6);
             w.set_city_power_supplied(city, supplied);
             cards(w, &["rationalism"]);
-            let science = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).science;
+            let science = |w: &WorldMut<'_>| economy::city_yields(w.state(), city).science;
             let base = science(w);
             for k in [
                 BuildingKind::Library,
@@ -236,7 +232,7 @@ fn mohenjo_daro_culture_follows_amphitheater_repair_and_unscaled_wonder_adjacenc
         w.complete_wonder(WonderKind::Oracle, city, nearby.next().unwrap());
         w.complete_wonder(WonderKind::Pyramids, city, nearby.next().unwrap());
         cards(w, &["grand_opera"]);
-        let culture = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).culture;
+        let culture = |w: &WorldMut<'_>| economy::city_yields(w.state(), city).culture;
         let baseline = culture(w);
         w.add_city_building(city, BuildingKind::Amphitheater);
         assert_eq!(culture(w) - baseline, 400);
@@ -248,11 +244,11 @@ fn mohenjo_daro_culture_follows_amphitheater_repair_and_unscaled_wonder_adjacenc
             A,
             r.building(BuildingKind::Amphitheater).prereq_civic.unwrap(),
         );
-        assert!(economy::can_produce(r, w.state(), city, repair).is_err());
+        assert!(economy::can_produce(w.state(), city, repair).is_err());
         assert_eq!(culture(w), baseline - 400);
         complete(w, city, ProductionItem::RepairDistrict(id));
         assert_eq!(culture(w), baseline);
-        economy::can_produce(r, w.state(), city, repair).unwrap();
+        economy::can_produce(w.state(), city, repair).unwrap();
         complete(w, city, repair);
         assert_eq!(culture(w) - baseline, 400);
         city
@@ -272,7 +268,7 @@ fn center_floor_precedes_adjacent_natural_wonder_and_drought() {
     scenario(&[Major, Major], |w| {
         let p = plot(4);
         let city = found(w, A, 4);
-        let center = |w: &WorldMut<'_>| economy::city_center_yields(r, w.state(), p, A);
+        let center = |w: &WorldMut<'_>| economy::city_center_yields(w.state(), p, A);
         let production = center(w).production;
         let volcano = r
             .natural_wonders
@@ -283,7 +279,7 @@ fn center_floor_precedes_adjacent_natural_wonder_and_drought() {
         assert_eq!(center(w).production, production + 100);
         let ring = w.state().board().geometry().neighbors_raw(p);
         w.clear_city_workers(city);
-        let before = economy::city_yields(r, w.state(), city);
+        let before = economy::city_yields(w.state(), city);
         {
             let mut plots = [p; 7];
             plots[1..].copy_from_slice(&ring);
@@ -295,7 +291,7 @@ fn center_floor_precedes_adjacent_natural_wonder_and_drought() {
         };
         assert_eq!(center(w).food, 100);
         assert_eq!(
-            economy::city_yields(r, w.state(), city).food,
+            economy::city_yields(w.state(), city).food,
             before.food - 100
         );
     });
@@ -356,15 +352,15 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let base = economy::city_yields(r, w.state(), home);
+    let base = economy::city_yields(w.state(), home);
     w.add_city_building(home, BuildingKind::Factory);
     assert_eq!(
-        economy::city_yields(r, w.state(), home).production - base.production,
+        economy::city_yields(w.state(), home).production - base.production,
         575
     );
     w.set_city_order_item(home, 0, Unit(UnitKind::Warrior));
     assert_eq!(
-        economy::building_output(r, w.state(), home, BuildingKind::Factory)
+        economy::building_output(w.state(), home, BuildingKind::Factory)
             .unwrap()
             .production,
         300
@@ -541,8 +537,7 @@ fn commercial_and_harbor_specialists_keep_their_yield_row_when_the_last_slot_clo
     });
     let check = |sim: &Simulator, slots| {
         let v = PlayerView::from_simulator(sim, A).unwrap();
-        let jobs =
-            c6_sim::economy::citizens::managed_plots(sim.rules(), sim.state(), A, city).unwrap();
+        let jobs = c6_sim::economy::citizens::managed_plots(sim.state(), A, city).unwrap();
         for (site, yield_row) in [
             (3, Yields::whole(0, 0, 6, 0, 0, 0)),
             (5, Yields::whole(2, 0, 2, 0, 0, 0)),
@@ -555,13 +550,9 @@ fn commercial_and_harbor_specialists_keep_their_yield_row_when_the_last_slot_clo
             v.building_output(city, BuildingKind::Shipyard)
                 .unwrap()
                 .production,
-            economy::district_output(
-                sim.rules(),
-                sim.state(),
-                sim.state().board().district(plot(5)).unwrap()
-            )
-            .unwrap()
-            .gold
+            economy::district_output(sim.state(), sim.state().board().district(plot(5)).unwrap())
+                .unwrap()
+                .gold
         );
     };
     check(&sim, 3);
@@ -631,7 +622,7 @@ fn building_legacies_reach_new_foundations_but_reset_on_every_transfer() {
         let new = found(w, A, 11);
         w.retire_person(B, Legacy::Universities);
         let output = |w: &WorldMut<'_>, city, k| {
-            economy::building_output(r, w.state(), city, k).unwrap() - r.building(k).yields
+            economy::building_output(w.state(), city, k).unwrap() - r.building(k).yields
         };
         for city in [old, new] {
             w.set_city_luxury_amenities(city, 1);

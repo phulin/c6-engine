@@ -548,7 +548,6 @@ fn negotiated_transfer_excludes_third_parties_and_removes_unplaceable_guests() {
 #[test]
 fn observed_search_uses_the_live_owner_when_hidden_land_changes_hands() {
     use c6_sim::movement::{NavView, route};
-    let r = stock_rules();
     let (sim, unit) = scenario(&[MAJOR; 2], |w| {
         found(w, A, 2);
         w.set_met(A, B);
@@ -557,7 +556,7 @@ fn observed_search_uses_the_live_owner_when_hidden_land_changes_hands() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let m = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, plot(11));
+    let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, plot(11));
     w.remember_plot(A, plot(11), m);
     found(&mut w, B, 12);
     enforce(&mut w, B);
@@ -571,7 +570,7 @@ fn observed_search_uses_the_live_owner_when_hidden_land_changes_hands() {
     );
     let mut rt = SimRuntime::rebuild(&state);
     for view in [NavView::Observed(A), NavView::Actual] {
-        assert!(route(r, &state, &mut rt, unit, plot(11), view, 100).is_none());
+        assert!(route(&state, &mut rt, unit, plot(11), view, 100).is_none());
     }
 }
 

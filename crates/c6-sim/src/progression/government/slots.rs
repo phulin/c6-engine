@@ -15,7 +15,8 @@ pub(super) struct SlotPlan {
 }
 
 impl SlotPlan {
-    pub(super) fn new(r: &CompiledRules, s: &GameState, p: &Player) -> Self {
+    pub(super) fn new(s: &GameState, p: &Player) -> Self {
+        let r = s.rules();
         let bonus = |channel| {
             crate::modifiers::Evaluation::for_player(s, p.id)
                 .sum_i32(c6_rules::TargetKind::Player, channel)

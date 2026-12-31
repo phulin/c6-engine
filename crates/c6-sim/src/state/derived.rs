@@ -275,11 +275,10 @@ impl GameState {
     }
 
     fn refresh_tiles(&mut self, plots: &[PlotId]) {
-        let r = self.rules();
         // Every appeal value must be current before calculating yields.
         for &p in plots {
             let i = p.index();
-            let appeal = crate::progression::parks::calculate_appeal(r, self, p);
+            let appeal = crate::progression::parks::calculate_appeal(self, p);
             Arc::make_mut(&mut self.derived_mut().tiles)[i].appeal = appeal;
         }
         self.tile_output(plots);
@@ -289,10 +288,9 @@ impl GameState {
         if !self.derived.warm() {
             return;
         }
-        let r = self.rules();
         for &p in plots {
             let i = p.index();
-            let tile = crate::economy::TileDerived::build(r, self, p);
+            let tile = crate::economy::TileDerived::build(self, p);
             Arc::make_mut(&mut self.derived_mut().tiles)[i] = tile;
         }
     }
@@ -301,7 +299,7 @@ impl GameState {
         let Some(city) = self.cities().get(id) else {
             return;
         };
-        let local = economy::build_parts(self.rules(), self, city);
+        let local = economy::build_parts(self, city);
         self.derived_mut().parts[id.index()] = Some(Arc::new(local));
         self.refresh_regional(id);
     }
@@ -313,7 +311,7 @@ impl GameState {
         let Some(parts) = self.derived().parts[id.index()].as_ref() else {
             return;
         };
-        let y = regional::yields(self.rules(), self, city, parts.plant_copy);
+        let y = regional::yields(self, city, parts.plant_copy);
         if self.derived().regional[id.index()] != y {
             self.derived_mut().regional[id.index()] = y;
             self.touch_city(id);
@@ -329,7 +327,7 @@ impl GameState {
         let targets = self
             .cities()
             .get(id)
-            .map_or_else(Vec::new, |c| regional::recipients(self.rules(), self, c));
+            .map_or_else(Vec::new, |c| regional::recipients(self, c));
         let d = self.derived_mut();
         let old = std::mem::replace(&mut d.recipients[id.index()], targets);
         for &dest in &old {
@@ -386,7 +384,7 @@ impl GameState {
     }
 
     fn refresh_envoys(&mut self, id: PlayerId) {
-        let schedule = Arc::new(envoys::Schedule::new(self.rules(), self, id));
+        let schedule = Arc::new(envoys::Schedule::new(self, id));
         let d = self.derived_mut();
         if d.envoys.len() <= id.index() {
             d.envoys.resize_with(id.index() + 1, Default::default);
@@ -600,7 +598,7 @@ impl GameState {
         let Some(c) = self.cities().get(id) else {
             return;
         };
-        let y = economy::worked(self.rules(), self, c, &c.worked_plots);
+        let y = economy::worked(self, c, &c.worked_plots);
         if let Some(parts) = &mut self.derived_mut().parts[id.index()] {
             Arc::make_mut(parts).worked = y;
         }
@@ -629,7 +627,7 @@ impl GameState {
             }
             self.touch_plot(p);
             if let Some(id) = self.board().city_owner(p) {
-                let tile = economy::TileDerived::build(self.rules(), self, p);
+                let tile = economy::TileDerived::build(self, p);
                 Arc::make_mut(&mut self.derived_mut().tiles)[p.index()] = tile;
                 if !cities.contains(&id) {
                     cities.push(id);
@@ -806,11 +804,10 @@ impl GameState {
         if !self.derived.warm() {
             return;
         }
-        let r = self.rules();
-        let affected = economy::adjacency::resource_dependents(r, self, viewer, plot, old, new);
+        let affected = economy::adjacency::resource_dependents(self, viewer, plot, old, new);
         let mut cities = Vec::new();
         for p in affected.into_iter().filter_map(PlotId::into_option) {
-            let tile = economy::TileDerived::build(r, self, p);
+            let tile = economy::TileDerived::build(self, p);
             if tile == *self.tile(p) {
                 continue;
             }
@@ -1115,7 +1112,6 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
     let sim = Simulator::new_stock(Default::default());
     let mut state = sim.snapshot();
     let actor = PlayerId::new(0);
-    let rules = sim.rules();
     let mut runtime = SimRuntime::setup();
     let mut w = state.world_mut(&mut runtime);
     let settler = *w
@@ -1126,7 +1122,7 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
         .iter()
         .find(|&&u| w.unit(u).kind == UnitKind::Settler)
         .unwrap();
-    let center = lifecycle::can_found_city(rules, w.state(), actor, settler).unwrap();
+    let center = lifecycle::can_found_city(w.state(), actor, settler).unwrap();
     w.state().derived();
     let city = lifecycle::apply_found_city(&mut w, actor, settler, center, String::new());
     let plot = *w
@@ -1144,17 +1140,17 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
             let c = s.cities().get(city).unwrap();
             let player = s.players().get(actor).unwrap();
             (
-                economy::city_yields(rules, s, city),
-                economy::luxuries::inventory(rules, s, player),
-                economy::district_sites(rules, s, c, player).collect::<Vec<_>>(),
-                economy::wonder_sites(rules, s, c, player).collect::<Vec<_>>(),
+                economy::city_yields(s, city),
+                economy::luxuries::inventory(s, player),
+                economy::district_sites(s, c, player).collect::<Vec<_>>(),
+                economy::wonder_sites(s, c, player).collect::<Vec<_>>(),
                 c.territory
                     .iter()
                     .map(|&p| {
                         (
                             s.tile(p).adjacent_terrain,
                             s.tile(p).appeal,
-                            economy::plot_yields(rules, s, p, Some(actor)),
+                            economy::plot_yields(s, p, Some(actor)),
                         )
                     })
                     .collect::<Vec<_>>(),
@@ -1165,7 +1161,7 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
             for bonus in [false, true] {
                 assert_eq!(
                     s.derived().supply[id.index()].rows[usize::from(bonus)],
-                    economy::luxuries::count(rules, s, p, bonus)
+                    economy::luxuries::count(s, p, bonus)
                 );
             }
         }

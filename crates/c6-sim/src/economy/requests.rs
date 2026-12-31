@@ -3,15 +3,14 @@
 use super::{construction::OrderCheck, placement, sites, wonder_sites};
 use crate::state::{ConstructionRequest, GameState, ProductionItem};
 use c6_core::CityId;
-use c6_rules::CompiledRules;
 
 /// Resolve against today's map. A waiting order repeats this at activation.
 pub fn construction_target(
-    r: &CompiledRules,
     s: &GameState,
     id: CityId,
     request: ConstructionRequest,
 ) -> Result<ProductionItem, &'static str> {
+    let r = s.rules();
     let c = s.cities().get(id).ok_or("unknown city")?;
     let p = s.players().get(c.owner).ok_or("unknown owner")?;
     let b = s.board();
@@ -23,7 +22,7 @@ pub fn construction_target(
             } else {
                 ProductionItem::Building(kind)
             };
-            super::can_produce(r, s, id, item)?;
+            super::can_produce(s, id, item)?;
             // HasPrereqDistrict checks for a completed instance. The
             // independent HasPrereqDistrictAt test matches by type only.
             if plot.index() >= b.plot_count()
@@ -41,7 +40,7 @@ pub fn construction_target(
             Ok(item)
         }
         ConstructionRequest::Wonder { kind, plot } => {
-            let check = sites::wonder_check(r, s, c, p, kind, OrderCheck::Continuing)?;
+            let check = sites::wonder_check(s, c, p, kind, OrderCheck::Continuing)?;
             let def = r.wonder(kind);
             let existing = b
                 .wonder_sites()
@@ -67,7 +66,7 @@ pub fn construction_target(
                 if q.index() >= b.plot_count() || b.has_structure(q) || s.in_park(q) {
                     return Err("invalid explicit wonder site");
                 }
-                wonder_sites::valid(r, s, c, p, def, q)?;
+                wonder_sites::valid(s, c, p, def, q)?;
                 q
             } else if let Some(q) = marker {
                 q
@@ -77,7 +76,7 @@ pub fn construction_target(
                     .find(|&q| {
                         q != c.plot
                             && check(q).is_ok()
-                            && placement::clearing(r, s, p, def.feature_mask, q)
+                            && placement::clearing(s, p, def.feature_mask, q)
                                 .is_ok_and(|clear| !clear.feature && !clear.resource)
                     })
                     .ok_or("no automatic wonder site")?

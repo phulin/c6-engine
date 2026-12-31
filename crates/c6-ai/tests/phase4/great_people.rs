@@ -14,11 +14,11 @@ use c6_sim::state::{ProductionItem, climate::MapSize};
 use c6_sim::{CityOrder, ProgressionOrder};
 
 fn choice(sim: &Simulator, id: PlayerId, class: G) -> Option<Choice> {
-    c6_sim::progression::great_people::quote(sim.rules(), sim.state(), id, class)
+    c6_sim::progression::great_people::quote(sim.state(), id, class)
 }
 
 fn perform(sim: &mut Simulator, id: PlayerId, order: Order) {
-    assert!(order.cost(sim.rules(), sim.state(), id).is_ok());
+    assert!(order.cost(sim.state(), id).is_ok());
     sim.execute(id, Command::GreatPerson(order)).unwrap();
 }
 
@@ -235,7 +235,6 @@ fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
 
 #[test]
 fn class_exclusions_turn_unused_per_turn_points_into_faith_and_admirals_need_water() {
-    let r = stock_rules();
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 16);
@@ -244,7 +243,7 @@ fn class_exclusions_turn_unused_per_turn_points_into_faith_and_admirals_need_wat
         w.set_leader(B, Some(Leader::Mvemba));
         settle_great_people(w, A);
         assert_eq!(w.state().players().get(A).unwrap().faith, 0);
-        let income = economy::treasury::income_with_production(r, w.state(), A, |_, _, _, _| {});
+        let income = economy::treasury::income_with_production(w.state(), A, |_, _, _, _| {});
         assert_eq!(income.faith, 256);
         settle_great_people(w, A);
     });
@@ -362,7 +361,7 @@ fn theater_earns_three_classes_and_congress_blocks_all_sources_including_project
         );
     });
     let accounts: Vec<_> =
-        c6_sim::progression::great_people::point_accounts(sim.rules(), sim.state(), A).collect();
+        c6_sim::progression::great_people::point_accounts(sim.state(), A).collect();
     assert_eq!(accounts.len(), G::COUNT);
     for a in accounts {
         let expected = match a.class {
@@ -536,7 +535,7 @@ fn third_composition_waits_for_space_and_preserves_its_identity_after_reload() {
         assert_eq!(second.authorship.unwrap().id.ordinal, 1);
         sim = advance(&sim, turn + 2, refresh);
         check_works(&sim, 1);
-        assert!(works::creation(r, sim.state(), A, creator).is_none());
+        assert!(works::creation(sim.state(), A, creator).is_none());
         assert!(
             sim.execute(
                 A,
@@ -571,7 +570,7 @@ fn third_composition_waits_for_space_and_preserves_its_identity_after_reload() {
         assert_eq!(sim.state().great_people().created.len(), 3);
         let c = sim.state().cities().get(city).unwrap();
         assert!(c.works.contains(&last));
-        let (y, t) = works::owner_output(r, sim.state(), c);
+        let (y, t) = works::owner_output(sim.state(), c);
         assert_eq!((y.culture, t), (1200, 12));
     }
 }
@@ -612,10 +611,9 @@ fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
         let k = G::Scientist as usize;
         // floor(48 * 20% * 256) = 2457, just below 9.60.
         assert_eq!((p.gp_points[k], p.gp_fractions.balance[k]), (959, 49));
-        let account =
-            c6_sim::progression::great_people::point_accounts(sim.rules(), sim.state(), B)
-                .find(|a| a.class == G::Scientist)
-                .unwrap();
+        let account = c6_sim::progression::great_people::point_accounts(sim.state(), B)
+            .find(|a| a.class == G::Scientist)
+            .unwrap();
         assert_eq!((account.total_q8, account.earned_q8), (2457, 0));
     }
 }
@@ -628,7 +626,7 @@ fn both_publication_commands_report_one_activation_before_creation() {
         w.complete_wonder(broadway, c, plot(3))
     });
 
-    let slot = c6_sim::progression::works::creation(r, base.state(), A, unit)
+    let slot = c6_sim::progression::works::creation(base.state(), A, unit)
         .unwrap()
         .slot;
     let mut sim = Simulator::from_snapshot(base.snapshot());

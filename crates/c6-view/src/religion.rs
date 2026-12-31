@@ -17,13 +17,7 @@ impl<'a> PlayerView<'a> {
             .iter()
             .map(|b| b.id)
             .filter(move |&id| {
-                progression::religion::can_add_belief(
-                    self.rules(),
-                    self.sim.state(),
-                    self.actor,
-                    id,
-                )
-                .is_ok()
+                progression::religion::can_add_belief(self.sim.state(), self.actor, id).is_ok()
             })
     }
 
@@ -40,13 +34,8 @@ impl<'a> PlayerView<'a> {
             .beliefs
             .iter()
             .filter(|b| {
-                progression::religion::can_found_pantheon(
-                    self.rules(),
-                    self.sim.state(),
-                    self.actor,
-                    b.id,
-                )
-                .is_ok()
+                progression::religion::can_found_pantheon(self.sim.state(), self.actor, b.id)
+                    .is_ok()
             })
             .map(|b| b.id)
             .collect()

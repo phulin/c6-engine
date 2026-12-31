@@ -252,8 +252,8 @@ fn repeatables_reset_progress_and_accumulate_grants_and_project_production() {
         )
     };
     for n in 1..=3 {
-        assert!(progression::can_research_tech(r, w.state(), A, tech.kind));
-        assert!(progression::can_research_civic(r, w.state(), A, civic.kind));
+        assert!(progression::can_research_tech(w.state(), A, tech.kind));
+        assert!(progression::can_research_civic(w.state(), A, civic.kind));
         w.set_current_tech(A, Some(tech.kind));
         w.set_current_civic(A, Some(civic.kind));
         assert_eq!(

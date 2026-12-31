@@ -180,7 +180,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
         .find(|(_, u)| u.owner == A && u.kind == c6_core::UnitKind::Settler)
         .unwrap()
         .0;
-    let plot = lifecycle::can_found_city(r, w.state(), A, settler).unwrap();
+    let plot = lifecycle::can_found_city(w.state(), A, settler).unwrap();
     lifecycle::apply_found_city(&mut w, A, settler, plot, String::new());
     w.set_turn(60);
     w.set_active_player(seat);
@@ -212,8 +212,7 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
             .governments
             .iter()
             .filter(|g| {
-                c6_sim::progression::can_adopt_government(sim.rules(), sim.state(), A, g.kind)
-                    .is_ok()
+                c6_sim::progression::can_adopt_government(sim.state(), A, g.kind).is_ok()
             })
             .any(|g| g.kind == GovernmentKind::Autocracy)
     );

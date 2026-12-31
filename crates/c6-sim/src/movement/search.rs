@@ -9,7 +9,6 @@ use super::{
 use crate::SimRuntime;
 use crate::state::{GameState, Unit};
 use c6_core::{EntityId, HexGeometry, MovementPoints as Mp, PlotId, UnitId};
-use c6_rules::CompiledRules;
 
 mod ordered;
 mod projection;
@@ -683,7 +682,6 @@ impl Connectivity {
 
 pub(super) use setup::Start;
 pub(super) fn run<const SINGLE: bool>(
-    r: &CompiledRules,
     state: &GameState,
     rt: &SimRuntime,
     nav: &mut Navigation,
@@ -694,6 +692,7 @@ pub(super) fn run<const SINGLE: bool>(
     limit: usize,
     prepared: Option<&mut Start>,
 ) -> bool {
+    let r = state.rules();
     let ring = if let Target::Ring(center, range) = target {
         Some((center, range))
     } else {
@@ -725,7 +724,7 @@ pub(super) fn run<const SINGLE: bool>(
     // Order paths use the unit's exploration assumptions. Other searches
     // keep the caller's observer (notably for projected enemy movement).
     let view = match policy {
-        Some(p) if p.knowledge != Knowledge::Observed => super::exploration_view(r, state, u),
+        Some(p) if p.knowledge != Knowledge::Observed => super::exploration_view(state, u),
         _ => view,
     };
     let automated = policy.is_some_and(RoutePolicy::exploring)
@@ -758,9 +757,9 @@ pub(super) fn run<const SINGLE: bool>(
     } else {
         let start = if policy.is_some_and(|p| p.knowledge == Knowledge::Observed && !p.exploring())
         {
-            Start::restored(r, state, u, view, None)
+            Start::restored(state, u, view, None)
         } else {
-            Start::new(r, state, u, view)
+            Start::new(state, u, view)
         };
         let Some(start) = start else {
             return false;
@@ -834,14 +833,14 @@ pub(super) fn run<const SINGLE: bool>(
         commanders,
         emergencies,
         maximum,
-    }) = prepared.finish(r, state, u, view)
+    }) = prepared.finish(state, u, view)
     else {
         return false;
     };
     if capture_reach {
         profile.zoc = false;
     }
-    let Some((nav, regions)) = nav.open(r, state, rt, u.owner, view) else {
+    let Some((nav, regions)) = nav.open(state, rt, u.owner, view) else {
         return false;
     };
     if let Some(g) = goal
@@ -1139,7 +1138,6 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
 
 /// Ordinary MoveTo reuses the simulator's navigation and queue storage.
 pub(crate) fn move_to<'a>(
-    r: &CompiledRules,
     state: &GameState,
     rt: &'a mut SimRuntime,
     u: &Unit,
@@ -1147,7 +1145,6 @@ pub(crate) fn move_to<'a>(
 ) -> Option<&'a [Arrival]> {
     rt.search(|rt, nav, paths| {
         run::<false>(
-            r,
             state,
             rt,
             nav,

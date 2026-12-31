@@ -19,12 +19,7 @@ fn occupied_approach_cannot_stage_an_attack_even_when_movement_would_allow_trans
                     w.remember_plot(
                         A,
                         p,
-                        c6_sim::visibility::snapshot_plot_for_player(
-                            stock_rules(),
-                            w.state(),
-                            A,
-                            p,
-                        ),
+                        c6_sim::visibility::snapshot_plot_for_player(w.state(), A, p),
                     );
                 }
             }
@@ -128,7 +123,6 @@ fn peaceful_theological_destination_checks_the_carried_faith() {
 
 #[test]
 fn stacked_emergencies_apply_to_live_reach_but_ordered_paths_refill_base_moves() {
-    let r = stock_rules();
     for escort in [false, true] {
         let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
             let away = found(w, B, 20);
@@ -164,10 +158,7 @@ fn stacked_emergencies_apply_to_live_reach_but_ordered_paths_refill_base_moves()
             unit
         });
         let expected = MovementPoints::from_whole(4);
-        assert_eq!(
-            c6_sim::movement::max_movement(r, sim.state(), unit),
-            expected
-        );
+        assert_eq!(c6_sim::movement::max_movement(sim.state(), unit), expected);
         let v = view(&sim);
         let mut q = v.spatial_queries(Default::default());
         let mut plan = q.prepare_reach(unit, 2).unwrap();

@@ -133,12 +133,12 @@ pub(crate) fn deliver(w: &mut WorldMut<'_>, id: TribeId) {
 }
 
 pub(crate) fn muster(
-    r: &c6_rules::CompiledRules,
     s: &GameState,
     actor: PlayerId,
     id: TribeId,
     recruits: &[UnitId],
 ) -> Option<([u8; 4], Vec<UnitId>)> {
+    let r = s.rules();
     let player = s.players().get(actor)?;
     if player.kind != PlayerKind::Barbarian {
         return None;
@@ -249,13 +249,8 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
 }
 
 /// A protected ship outside friendly waters leaves its operation.
-pub fn can_release_raider(
-    r: &c6_rules::CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    id: TribeId,
-    unit: UnitId,
-) -> bool {
+pub fn can_release_raider(s: &GameState, actor: PlayerId, id: TribeId, unit: UnitId) -> bool {
+    let r = s.rules();
     use crate::movement::borders::{Territory, territory};
     let Some(u) = s.units().get(unit) else {
         return false;
@@ -275,25 +270,20 @@ pub fn can_release_raider(
 }
 
 /// Check position alone before the driver plans any movement.
-pub fn at_objective(
-    r: &c6_rules::CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    id: TribeId,
-) -> bool {
-    advance(r, s, actor, id, None).is_some()
+pub fn at_objective(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
+    advance(s, actor, id, None).is_some()
 }
 
 /// Raid City (11) and Barbarian City Attack (13, 17). A target move
 /// accepts the closest member's one-turn reach. A rally needs the actual
 /// formation. In both cases the command supplies no location or timestamp.
 pub(crate) fn advance(
-    r: &c6_rules::CompiledRules,
     s: &GameState,
     actor: PlayerId,
     id: TribeId,
     queries: Option<&mut crate::movement::SpatialQueries<'_>>,
 ) -> Option<ExpeditionProgress> {
+    let r = s.rules();
     let t = s.tribes().get(id.index())?;
     let e = t.expedition.as_ref()?;
     if s.players().get(actor)?.kind != PlayerKind::Barbarian {
@@ -305,7 +295,7 @@ pub(crate) fn advance(
             return None;
         }
         ExpeditionProgress::Recruited if e.assault => {
-            return rallied(r, s, actor, id).then_some(ExpeditionProgress::Assembled);
+            return rallied(s, actor, id).then_some(ExpeditionProgress::Assembled);
         }
         _ => {}
     }
@@ -353,7 +343,8 @@ pub(crate) fn advance(
 
 /// Operation Move at a rally point requires a unit within the goal radius
 /// and a strict majority connected to the rally by short hops.
-pub fn rallied(r: &c6_rules::CompiledRules, s: &GameState, actor: PlayerId, id: TribeId) -> bool {
+pub fn rallied(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
+    let r = s.rules();
     let Some(t) = s.tribes().get(id.index()) else {
         return false;
     };

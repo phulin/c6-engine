@@ -149,7 +149,6 @@ fn to_arms_needs_golden_or_heroic_and_a_denouncement_but_no_delay() {
 
 #[test]
 fn territorial_requires_two_own_cities_and_chandragupta_unlocks_early() {
-    let r = stock_rules();
     for (second, leader, allowed) in [
         (false, true, false),
         (true, false, false),
@@ -183,7 +182,7 @@ fn territorial_requires_two_own_cities_and_chandragupta_unlocks_early() {
                     .find(|(_, u)| u.kind == UnitKind::Warrior)
                     .unwrap();
                 assert_eq!(
-                    c6_sim::modifiers::unit_bonus(r, s, u, Channel::MovementAllowance),
+                    c6_sim::modifiers::unit_bonus(s, u, Channel::MovementAllowance),
                     bonus
                 );
             }

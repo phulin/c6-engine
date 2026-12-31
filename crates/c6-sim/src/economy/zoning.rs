@@ -57,7 +57,8 @@ fn absolute(order: ProductionOrder, whole: i32) -> (i32, u8) {
 /// Current district progress in Q8, before overflow. Ordinary sites keep
 /// only paid production in a repair order. Repeatable sites share one
 /// absolute account, even if construction switches to a different plot.
-pub fn district_progress_q8(r: &CompiledRules, s: &GameState, c: &City, k: DistrictKind) -> i64 {
+pub fn district_progress_q8(s: &GameState, c: &City, k: DistrictKind) -> i64 {
+    let r = s.rules();
     let (paid, fraction) = if tracked(r, k) {
         let Some(d) = zoned(s, c, k).or_else(|| pillaged(s, c, k)) else {
             return 0;
@@ -135,12 +136,8 @@ pub(super) fn quote(
 // GetTurnsLeft uses the stored zoning plot for site bonuses, and only
 // falls back to the requested plot for a river crossing before placement.
 // An ordinary district keeps its progress at the site when suspended.
-pub(super) fn forecast_site(
-    r: &CompiledRules,
-    s: &GameState,
-    c: &City,
-    item: ProductionItem,
-) -> ProductionItem {
+pub(super) fn forecast_site(s: &GameState, c: &City, item: ProductionItem) -> ProductionItem {
+    let r = s.rules();
     let ProductionItem::District { kind, .. } = item else {
         return item;
     };
@@ -155,12 +152,8 @@ pub(super) fn forecast_site(
     site.map_or(item, |d| ProductionItem::District { kind, plot: d.plot })
 }
 
-pub(super) fn forecast(
-    r: &CompiledRules,
-    s: &GameState,
-    c: &City,
-    item: ProductionItem,
-) -> Option<(i32, u8)> {
+pub(super) fn forecast(s: &GameState, c: &City, item: ProductionItem) -> Option<(i32, u8)> {
+    let r = s.rules();
     let k = kind(s, item)?;
     if !tracked(r, k) {
         return None;
@@ -175,7 +168,7 @@ pub(super) fn forecast(
         c,
         k,
         item,
-        district_cost::price(r, s, c.owner, k, first.plot),
+        district_cost::price(s, c.owner, k, first.plot),
     );
     Some((order.progress, order.fraction))
 }
@@ -221,12 +214,11 @@ pub(super) fn connect(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
 }
 
 pub(super) fn activate(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
-    let r = w.rules();
     let s = w.state();
     let c = s.cities().get(city).unwrap();
     let d = s.districts().get(id).unwrap();
     let k = d.kind;
-    let whole = district_cost::price(r, s, c.owner, k, d.plot);
+    let whole = district_cost::price(s, c.owner, k, d.plot);
     let order = quote(s, c, k, c.queue[0].item, whole);
     if d.construction_cost != whole {
         w.set_district_construction_cost(id, whole);
@@ -272,12 +264,8 @@ pub(super) fn completion(
 // Public CanZone uses the first pillaged district for environmental
 // restrictions, but Districts::IsOccupiedByEnemy(type) checks the first
 // instance. The actual requested plot still passes placement validation.
-pub(super) fn check_existing(
-    r: &CompiledRules,
-    s: &GameState,
-    c: &City,
-    k: DistrictKind,
-) -> Result<(), &'static str> {
+pub(super) fn check_existing(s: &GameState, c: &City, k: DistrictKind) -> Result<(), &'static str> {
+    let r = s.rules();
     let Some(first) = c
         .districts
         .iter()
@@ -294,7 +282,7 @@ pub(super) fn check_existing(
     if s.board().is_flooded(existing.plot) || s.fallout(existing.plot) > 0 {
         return Err("existing district flooded or contaminated");
     }
-    if super::wonder_sites::occupied(r, s, c.owner, first.plot) {
+    if super::wonder_sites::occupied(s, c.owner, first.plot) {
         return Err("district occupied by enemy");
     }
     // Public CanZone tests the selected instance by location, even

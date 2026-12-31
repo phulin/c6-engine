@@ -60,7 +60,6 @@ pub(super) fn valid(s: &GameState, e: &Emergency) -> bool {
 }
 
 pub(crate) fn captured(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {
-    let r = w.rules();
     let s = w.state();
     let city = s.cities().get(id).unwrap();
     let plot = city.plot;
@@ -74,7 +73,7 @@ pub(crate) fn captured(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {
             .emergencies
             .iter()
             .any(|e| e.key.target == previous && e.score(target).is_some())
-        && ranking::leads(r, s, target);
+        && ranking::leads(s, target);
     if s.congress()
         .emergencies
         .iter()
@@ -203,7 +202,6 @@ pub(super) fn activate(w: &mut WorldMut<'_>, index: usize) {
 /// A second emergency can keep a pair's shared sight and access alive.
 /// Treaty rights remain independent of this grant.
 pub(super) fn access(w: &mut WorldMut<'_>) {
-    let r = w.rules();
     for i in 0..w.state().players().slot_count() {
         let a = PlayerId::from_index(i);
         for j in 0..i {
@@ -216,7 +214,7 @@ pub(super) fn access(w: &mut WorldMut<'_>) {
                     && e.score(b).is_some()
             });
             if open != s.diplomacy().get(a, b).shared_emergency {
-                let shared = crate::visibility::allied_sight(r, s, a, b);
+                let shared = crate::visibility::allied_sight(s, a, b);
                 w.set_emergency_access(a, b, open);
                 crate::visibility::grant_pair(w, a, b, shared);
                 if !open {
@@ -257,7 +255,8 @@ pub(super) fn goal(s: &GameState, e: &Emergency) -> (bool, bool) {
     )
 }
 
-pub(super) fn score(r: &CompiledRules, s: &GameState, e: &Emergency, id: PlayerId) -> i32 {
+pub(super) fn score(s: &GameState, e: &Emergency, id: PlayerId) -> i32 {
+    let r = s.rules();
     if e.key.kind.aid() {
         return 0;
     }

@@ -1,7 +1,5 @@
 //! The unit occupies its mission plot, including while choosing an escape.
-use super::{
-    CompiledRules, GameState, Mission, PlayerId, PlayerKind, Station, heist, sabotage, scandal,
-};
+use super::{GameState, Mission, PlayerId, PlayerKind, Station, heist, sabotage, scandal};
 use c6_core::{CityId, DistrictId, PlotId};
 
 use crate::state::espionage::target_role;
@@ -18,15 +16,8 @@ pub(super) fn guard_plot(state: &GameState, city: CityId, mission: Mission) -> O
     }
 }
 
-pub(crate) fn district(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: CityId,
-    mission: Mission,
-) -> Option<DistrictId> {
-    let first = state
-        .districts()
-        .get(mission_site(rules, state, city, mission)?)?;
+pub(crate) fn district(state: &GameState, city: CityId, mission: Mission) -> Option<DistrictId> {
+    let first = state.districts().get(mission_site(state, city, mission)?)?;
     let eligible = match mission {
         Mission::DisruptRocketry | Mission::BreachDam | Mission::RecruitPartisans => {
             first.completed && !first.pillaged
@@ -40,7 +31,6 @@ pub(crate) fn district(
 /// A mission already in progress occupies this district even when damage
 /// has since made it ineligible to start another operation.
 pub(super) fn mission_allowed(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     station: Station,
@@ -98,7 +88,7 @@ pub(super) fn mission_allowed(
     {
         return false;
     }
-    if !district_ready(rules, state, city.id, mission) {
+    if !district_ready(state, city.id, mission) {
         return false;
     }
     match mission {
@@ -120,23 +110,17 @@ pub(super) fn mission_allowed(
         Mission::SabotageProduction
         | Mission::DisruptRocketry
         | Mission::StealTechBoost
-        | Mission::SiphonFunds => sabotage::can_continue(rules, state, actor, station, mission),
-        Mission::GreatWorkHeist => heist::target(rules, state, actor, station).is_some(),
+        | Mission::SiphonFunds => sabotage::can_continue(state, actor, station, mission),
+        Mission::GreatWorkHeist => heist::target(state, actor, station).is_some(),
         Mission::FabricateScandal => scandal::available(state, actor, city.owner),
     }
 }
 
-pub(super) fn district_ready(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: CityId,
-    mission: Mission,
-) -> bool {
+pub(super) fn district_ready(state: &GameState, city: CityId, mission: Mission) -> bool {
     if target_role(mission).is_none() {
         return true;
     }
-    let Some(target) =
-        district(rules, state, city, mission).and_then(|id| state.districts().get(id))
+    let Some(target) = district(state, city, mission).and_then(|id| state.districts().get(id))
     else {
         return false;
     };

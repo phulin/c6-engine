@@ -7,7 +7,6 @@ use economy::actions::prepare_builder_action;
 
 #[test]
 fn production_bonuses_unlock_improvement_and_harvest() {
-    let r = stock_rules();
     for (kind, tech, improvement, terrain, hills, amount) in [
         (
             ResourceKind::Deer,
@@ -32,15 +31,15 @@ fn production_bonuses_unlock_improvement_and_harvest() {
             let builder = spawn(w, A, UnitKind::Builder, 3);
             w.set_terrain(plot(3), terrain, hills);
             w.set_resource(plot(3), kind);
-            assert!(economy::can_build_improvement(r, w.state(), A, builder, improvement).is_err());
-            assert!(prepare_builder_action(r, w.state(), A, builder, HarvestResource).is_err());
+            assert!(economy::can_build_improvement(w.state(), A, builder, improvement).is_err());
+            assert!(prepare_builder_action(w.state(), A, builder, HarvestResource).is_err());
             w.grant_tech(A, tech);
             assert_eq!(
-                economy::can_build_improvement(r, w.state(), A, builder, improvement),
+                economy::can_build_improvement(w.state(), A, builder, improvement),
                 Ok(plot(3))
             );
             assert_eq!(
-                prepare_builder_action(r, w.state(), A, builder, HarvestResource)
+                prepare_builder_action(w.state(), A, builder, HarvestResource)
                     .unwrap()
                     .yields,
                 amount
@@ -70,8 +69,7 @@ fn camp_needs_game_and_its_upgrade_yields_require_an_active_improvement() {
         w.set_terrain(plot(3), Terrain::Tundra, false);
         w.grant_tech(A, TechKind::AnimalHusbandry);
         assert!(
-            economy::can_build_improvement(r, w.state(), A, builder, ImprovementKind::Camp)
-                .is_err()
+            economy::can_build_improvement(w.state(), A, builder, ImprovementKind::Camp).is_err()
         );
         w.set_resource(plot(3), ResourceKind::Deer);
         builder
@@ -87,7 +85,7 @@ fn camp_needs_game_and_its_upgrade_yields_require_an_active_improvement() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let yields = |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), plot(3), Some(A));
+    let yields = |w: &WorldMut<'_>| economy::plot_yields(w.state(), plot(3), Some(A));
     assert_eq!(yields(&w), Yields::whole(1, 1, 2, 0, 0, 0));
     w.grant_civic(
         A,
@@ -120,7 +118,7 @@ fn hidden_niter_cannot_reveal_itself_through_flatland_mine_eligibility() {
         w.set_resource(plot(3), ResourceKind::Niter);
         w.grant_tech(A, TechKind::Mining);
         let mine = |w: &WorldMut<'_>| {
-            economy::can_build_improvement(r, w.state(), A, builder, ImprovementKind::Mine)
+            economy::can_build_improvement(w.state(), A, builder, ImprovementKind::Mine)
         };
         assert!(mine(w).is_err());
         let reveal = r.resource(ResourceKind::Niter).reveal_tech.unwrap();
@@ -228,7 +226,7 @@ fn amber_and_oil_use_water_improvements_only_at_sea() {
     let amber = resource("amber");
     let rig = r.resource(ResourceKind::Oil).improvement_on(Terrain::Coast);
     let owned = |s: &GameState| {
-        economy::luxuries::supply(r, s, s.players().get(A).unwrap(), amber)
+        economy::luxuries::supply(s, s.players().get(A).unwrap(), amber)
             .unwrap()
             .domestic
     };
@@ -252,7 +250,7 @@ fn amber_and_oil_use_water_improvements_only_at_sea() {
         w.set_resource(q, ResourceKind::Oil);
         let builder = spawn(w, A, UnitKind::Builder, 1);
         w.set_unit_embarked(builder, true);
-        let can = |w: &WorldMut<'_>, k| economy::can_build_improvement(r, w.state(), A, builder, k);
+        let can = |w: &WorldMut<'_>, k| economy::can_build_improvement(w.state(), A, builder, k);
         w.grant_tech(A, r.resource(ResourceKind::Oil).reveal_tech.unwrap());
         assert!(can(w, ImprovementKind::OilWell).is_err());
         assert!(can(w, rig).is_err());

@@ -39,7 +39,6 @@ fn isolate(w: &mut WorldMut<'_>, p: PlotId) {
 
 #[test]
 fn drought_prevents_farm_repairs_and_ends_before_turn_seven() {
-    let r = stock_rules();
     let (mut sim, builder) = prepared(|w, _| {
         isolate(w, plot(3));
         w.set_improvement(plot(3), ImprovementKind::Farm);
@@ -55,23 +54,22 @@ fn drought_prevents_farm_repairs_and_ends_before_turn_seven() {
         assert_eq!(sim.state().turn(), turn);
         assert!(sim.state().climate().disasters.drought_at(plot(3)));
         assert_eq!(
-            economy::plot_yields(r, sim.state(), plot(3), Some(A)).food,
+            economy::plot_yields(sim.state(), plot(3), Some(A)).food,
             100
         );
         assert!(
-            prepare_builder_action(r, sim.state(), A, builder, BuilderAction::RepairImprovement)
+            prepare_builder_action(sim.state(), A, builder, BuilderAction::RepairImprovement)
                 .is_err()
         );
         assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) > 40), None);
     }
     assert!(!sim.state().climate().disasters.drought_at(plot(3)));
     assert_eq!(
-        economy::plot_yields(r, sim.state(), plot(3), Some(A)).food,
+        economy::plot_yields(sim.state(), plot(3), Some(A)).food,
         200
     );
     assert!(
-        prepare_builder_action(r, sim.state(), A, builder, BuilderAction::RepairImprovement)
-            .is_ok()
+        prepare_builder_action(sim.state(), A, builder, BuilderAction::RepairImprovement).is_ok()
     );
 }
 
@@ -108,11 +106,11 @@ fn completed_aqueduct_prevents_food_penalty_but_not_drought_destruction() {
     assert_eq!(d.end_turn, 12);
     assert!(sim.state().board().improvement(plot(3)).is_none());
     assert_eq!(
-        economy::plot_yields(r, sim.state(), plot(3), Some(A)).food,
+        economy::plot_yields(sim.state(), plot(3), Some(A)).food,
         200
     );
     assert_eq!(
-        economy::can_build_improvement(r, sim.state(), A, builder, ImprovementKind::Farm),
+        economy::can_build_improvement(sim.state(), A, builder, ImprovementKind::Farm),
         Err("improvement blocked by drought")
     );
 }
@@ -249,7 +247,6 @@ fn category_four_overrides_lowland_pillage_probability() {
 
 #[test]
 fn overlapping_droughts_keep_repairs_blocked_until_the_last_expiry() {
-    let r = stock_rules();
     let (mut sim, builder) = prepared(|w, _| {
         isolate(w, plot(3));
         w.set_improvement(plot(3), ImprovementKind::Farm);
@@ -272,7 +269,7 @@ fn overlapping_droughts_keep_repairs_blocked_until_the_last_expiry() {
             .repairable_improvement(plot(3)),
         None
     );
-    assert!(prepare_builder_action(r, s, A, builder, BuilderAction::RepairImprovement).is_err());
+    assert!(prepare_builder_action(s, A, builder, BuilderAction::RepairImprovement).is_err());
     assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) > 40), None);
     assert_eq!(
         PlayerView::from_simulator(&sim, A)

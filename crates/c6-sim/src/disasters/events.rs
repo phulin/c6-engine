@@ -5,7 +5,7 @@ use crate::state::{GameState, disasters::Occurrence};
 use c6_core::EntityId;
 use c6_core::{PlotId, Yields};
 use c6_rules::{
-    CompiledRules, DistrictRole, Feature, Terrain,
+    DistrictRole, Feature, Terrain,
     disasters::{EVENTS, Event, FLOOD_YIELDS, Source},
 };
 
@@ -94,7 +94,8 @@ pub(super) fn floodplains<'a>(
     })
 }
 
-fn candidates(r: &CompiledRules, s: &GameState) -> Vec<Candidate> {
+fn candidates(s: &GameState) -> Vec<Candidate> {
+    let r = s.rules();
     let sites = &s.climate().disasters;
     let temp = s.climate().temperature_change(r, s.game_speed());
     let mut result = Vec::new();
@@ -198,13 +199,12 @@ pub(crate) fn advance(w: &mut WorldMut<'_>, forced: bool) {
 }
 
 fn draw(w: &mut WorldMut<'_>, forced: bool) {
-    let r = w.rules();
     let turns = expected_turns(w.state());
     activity(w, turns);
-    let choices = candidates(r, w.state());
-    let weather: Vec<_> = super::weather::candidates(r, w.state()).collect();
+    let choices = candidates(w.state());
+    let weather: Vec<_> = super::weather::candidates(w.state()).collect();
     let accidents = accidents::candidates(w.state());
-    let one_off = super::one_off::candidates(r, w.state());
+    let one_off = super::one_off::candidates(w.state());
     let weight = choices.iter().map(|x| x.weight).sum::<u32>()
         + weather.iter().map(|x| x.1).sum::<u32>()
         + accidents.iter().map(|x| x.weight).sum::<u32>()
@@ -261,7 +261,8 @@ fn draw(w: &mut WorldMut<'_>, forced: bool) {
 }
 
 // The river manager checks dams first, then the flood prevention wonder.
-fn protector(r: &CompiledRules, s: &GameState, plots: &[PlotId]) -> Option<PlotId> {
+fn protector(s: &GameState, plots: &[PlotId]) -> Option<PlotId> {
+    let r = s.rules();
     let b = s.board();
     plots
         .iter()
@@ -336,7 +337,7 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
     };
     let mut record = Occurrence::new(s.turn(), event.source, event.severity, plot);
     record.river = river;
-    let prevention = river.and_then(|_| protector(r, s, &targets));
+    let prevention = river.and_then(|_| protector(s, &targets));
     record.mitigated = prevention.is_some();
     w.record_event_count(river, site, event.severity);
     let mut impact = damage::Impact::default();

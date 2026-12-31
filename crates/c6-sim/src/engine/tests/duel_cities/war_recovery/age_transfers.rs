@@ -143,7 +143,6 @@ fn replacement_palace_satisfies_both_early_quests_and_can_tip_a_dark_age_into_he
 
 #[test]
 fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
-    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -182,7 +181,7 @@ fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
     transfer(&mut w, first, CHINA, 100);
     assert_eq!(capital(w.state(), ROME), second);
     assert_eq!(
-        lifecycle::placement_population(r, w.state(), ROME, replacement).0,
+        lifecycle::placement_population(w.state(), ROME, replacement).0,
         4
     );
     let loyalty = |s: &GameState| {
@@ -195,7 +194,7 @@ fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
     ages::advance(&mut w, Era::Industrial);
     assert_eq!(active - loyalty(w.state()), 2);
     assert_eq!(
-        lifecycle::placement_population(r, w.state(), ROME, replacement).0,
+        lifecycle::placement_population(w.state(), ROME, replacement).0,
         1
     );
 }

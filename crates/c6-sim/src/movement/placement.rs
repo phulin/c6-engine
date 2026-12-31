@@ -5,22 +5,21 @@ use crate::WorldMut;
 use crate::state::{GameState, StandingOrder, Unit};
 use c6_core::EntityId;
 use c6_core::{BitSet, PlotId, UnitId};
-use c6_rules::{CompiledRules, Domain};
+use c6_rules::Domain;
 
-pub(crate) fn fortification(r: &CompiledRules, s: &GameState, to: PlotId) -> u8 {
-    defenses(r, s, to, None).1
+pub(crate) fn fortification(s: &GameState, to: PlotId) -> u8 {
+    defenses(s, to, None).1
 }
 
 /// Placement::Set processes the improvement before reading the tile's
 /// fortification grant. A replacement never inherits the previous counter.
 pub(crate) fn finish_placement(w: &mut WorldMut<'_>, id: UnitId) {
-    let r = w.rules();
     let Some(u) = w.state().units().get(id) else {
         return;
     };
     let plot = u.plot;
     crate::world::activate_site(w, plot, Some(id));
-    let turns = fortification(r, w.state(), plot);
+    let turns = fortification(w.state(), plot);
     if w.state()
         .units()
         .get(id)
@@ -33,11 +32,11 @@ pub(crate) fn finish_placement(w: &mut WorldMut<'_>, id: UnitId) {
 /// Terrain combat and placement use the same precedence. A pillaged
 /// improvement gives neither bonus and still masks the building lookup.
 pub(crate) fn defenses(
-    r: &CompiledRules,
     s: &GameState,
     to: PlotId,
     memory: Option<crate::state::RememberedPlot>,
 ) -> (i32, u8) {
+    let r = s.rules();
     let b = s.board();
     let improvement = memory.map_or_else(
         || b.improvement(to),
@@ -60,10 +59,9 @@ pub(crate) fn defenses(
 /// Placement clamps each member before MoveTo debits the formation.
 /// A larger destination allowance never restores already spent points.
 pub(super) fn change_domain(w: &mut WorldMut<'_>, id: UnitId, embarked: bool) {
-    let r = w.rules();
     let u = w.state().units().get(id).unwrap();
     if u.embarked != embarked {
-        let cap = super::allowance(r, w.state(), u, u.plot, embarked);
+        let cap = super::allowance(w.state(), u, u.plot, embarked);
         w.set_unit_embarked(id, embarked);
         w.set_unit_movement(id, w.unit(id).movement.min(cap));
     }
@@ -78,8 +76,8 @@ pub(crate) fn relocate_prefix(w: &mut WorldMut<'_>, id: UnitId, to: PlotId, pref
     let count = prefix.unwrap_or(usize::MAX);
     let s = w.state();
     let group = s.escort_group(id);
-    let water = s.board().terrain(to).is_water() && !infrastructure::bridge(r, s, to);
-    let turns = fortification(r, s, to);
+    let water = s.board().terrain(to).is_water() && !infrastructure::bridge(s, to);
+    let turns = fortification(s, to);
     w.place_formation_prefix(id, to, count);
     for member in group.members().take(count) {
         let u = w.state().units().get(member).unwrap();
@@ -102,7 +100,6 @@ pub(crate) fn relocate_prefix(w: &mut WorldMut<'_>, id: UnitId, to: PlotId, pref
 /// Rank for a single member. The rest of the formation only enters
 /// consideration once the destination has been chosen.
 pub(crate) fn alternate_for_member(
-    r: &CompiledRules,
     s: &GameState,
     u: &Unit,
     plot: PlotId,
@@ -112,19 +109,18 @@ pub(crate) fn alternate_for_member(
     let mut single = *u;
     single.plot = plot;
     single.escort = None;
-    let m = Member::resolve(r, s, &single).ok()?;
-    alternate_within(r, s, &single, &m, 10, seen, |p| p == plot || exclude(p))
+    let m = Member::resolve(s, &single).ok()?;
+    alternate_within(s, &single, &m, 10, seen, |p| p == plot || exclude(p))
 }
 
 /// Set checks each member without the alternate search callback. A later
 /// rejection leaves the accepted prefix at its new location.
 pub(crate) fn place_valid_prefix(w: &mut WorldMut<'_>, id: UnitId, to: PlotId) {
-    let r = w.rules();
     let s = w.state();
     let accepted = s
         .escort_group(id)
         .members()
-        .take_while(|&m| valid_at(r, s, s.units().get(m).unwrap(), to))
+        .take_while(|&m| valid_at(s, s.units().get(m).unwrap(), to))
         .count();
     let group = s.escort_group(id);
     relocate_prefix(w, id, to, Some(accepted));
@@ -182,24 +178,21 @@ pub(super) fn cancel_active_trade(w: &mut WorldMut<'_>, id: UnitId) -> bool {
 /// District completion searches for the first obstructing unit, including
 /// its original plot. Only that unit participates, even in an escort group.
 pub(crate) fn founding_origin(w: &WorldMut<'_>, u: &Unit) -> Option<PlotId> {
-    let r = w.rules();
     let s = w.state();
-    let member = Member::resolve(r, s, u).ok()?;
+    let member = Member::resolve(s, u).ok()?;
     let seen = &s.players().get(u.owner).unwrap().discovered;
-    alternate_within(r, s, u, &member, 1, &seen, |_| false)
+    alternate_within(s, u, &member, 1, &seen, |_| false)
 }
 
 /// Initial placement may fall back to a revealed tile within the caller's
 /// radius. XP2 caps even an unlimited search at ten hexes.
 pub(super) fn alternate_for(
-    r: &CompiledRules,
     s: &GameState,
     u: &Unit,
     member: &Member,
     range: i32,
 ) -> Option<PlotId> {
     alternate_within(
-        r,
         s,
         u,
         member,
@@ -210,12 +203,11 @@ pub(super) fn alternate_for(
 }
 
 pub(crate) fn expel_from_camp(w: &mut WorldMut<'_>, id: UnitId) {
-    let r = w.rules();
     let s = w.state();
     let Some(u) = s.units().get(id) else { return };
-    let to = Member::resolve(r, s, u)
+    let to = Member::resolve(s, u)
         .ok()
-        .and_then(|m| alternate_for(r, s, u, &m, 2));
+        .and_then(|m| alternate_for(s, u, &m, 2));
     if let Some(to) = to {
         relocate(w, id, to);
         super::finish_preserving_activity(w, id);
@@ -224,16 +216,15 @@ pub(crate) fn expel_from_camp(w: &mut WorldMut<'_>, id: UnitId) {
     }
 }
 
-pub(crate) fn recruit_location(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<PlotId> {
-    let member = Member::resolve(r, s, u).ok()?;
-    if initial(r, s, u, &member) {
+pub(crate) fn recruit_location(s: &GameState, u: &Unit) -> Option<PlotId> {
+    let member = Member::resolve(s, u).ok()?;
+    if initial(s, u, &member) {
         return Some(u.plot);
     }
-    alternate_for(r, s, u, &member, 2)
+    alternate_for(s, u, &member, 2)
 }
 
 fn alternate_within(
-    r: &CompiledRules,
     s: &GameState,
     u: &Unit,
     member: &Member,
@@ -241,6 +232,7 @@ fn alternate_within(
     seen: &BitSet,
     reject: impl Fn(PlotId) -> bool,
 ) -> Option<PlotId> {
+    let r = s.rules();
     let b = s.board();
     let g = b.geometry();
     let def = r.unit(u.kind);
@@ -266,7 +258,6 @@ fn alternate_within(
     // tiles even when their land/water domain agrees.
     let area = super::exploration::area(b, seed);
     search_for(
-        r,
         s,
         (u, member),
         range,
@@ -279,7 +270,6 @@ fn alternate_within(
 /// FindAlternateLocation keeps the first tie in axial x-major order. During
 /// setup visibility is local to the units already placed for the current seat.
 pub(crate) fn search(
-    r: &CompiledRules,
     s: &GameState,
     u: &Unit,
     range: i32,
@@ -287,12 +277,11 @@ pub(crate) fn search(
     preferred: impl Fn(PlotId) -> bool,
     reject: impl Fn(PlotId) -> bool,
 ) -> Option<PlotId> {
-    let member = Member::resolve(r, s, u).ok()?;
-    search_for(r, s, (u, &member), range, seen, preferred, reject)
+    let member = Member::resolve(s, u).ok()?;
+    search_for(s, (u, &member), range, seen, preferred, reject)
 }
 
 fn search_for(
-    r: &CompiledRules,
     s: &GameState,
     (u, member): (&Unit, &Member),
     range: i32,
@@ -306,10 +295,10 @@ fn search_for(
         !reject(p)
             && seen.contains(p.index())
             && (b.is_passable_land(p) || b.is_navigable_water(p))
-            && admissible(r, s, u, member, p)
+            && admissible(s, u, member, p)
             // VALIDATE_NO_DEFENSIBLE_DISTRICTS applies to otherwise
             // permitted civilians too. Traders and spies bypass this test.
-            && (member.district_access || super::zoc::Site::live(r, s, p)
+            && (member.district_access || super::zoc::Site::live(s, p)
                 .guarded(u.owner, |host| s.is_at_war(u.owner, host)) != Some(true))
     })
 }
@@ -352,13 +341,8 @@ pub(super) fn ranked(
     best
 }
 
-pub(super) fn permitted(
-    r: &CompiledRules,
-    s: &GameState,
-    u: &Unit,
-    member: &Member,
-    p: PlotId,
-) -> bool {
+pub(super) fn permitted(s: &GameState, u: &Unit, member: &Member, p: PlotId) -> bool {
+    let r = s.rules();
     let b = s.board();
     let def = r.unit(u.kind);
     if (!member.ocean && b.terrain(p) == c6_rules::Terrain::Ocean)
@@ -368,33 +352,31 @@ pub(super) fn permitted(
     }
     if b.owner(p)
         .is_some_and(|id| member.blocked_by.contains(id.index()))
-        || (!borders::exempt(def, s, u.id) && !borders::can_enter(r, s, u.owner, b.owner(p)))
+        || (!borders::exempt(def, s, u.id) && !borders::can_enter(s, u.owner, b.owner(p)))
     {
         return false;
     }
     if member.blocked_district(
-        super::zoc::Site::live(r, s, p).guarded(u.owner, |host| s.is_at_war(u.owner, host)),
+        super::zoc::Site::live(s, p).guarded(u.owner, |host| s.is_at_war(u.owner, host)),
     ) {
         return false;
     }
     if def.domain == Domain::Land
         && b.terrain(p).is_water()
         && !member.can_embark
-        && !infrastructure::bridge(r, s, p)
+        && !infrastructure::bridge(s, p)
     {
         return false;
     }
-    if def.domain == Domain::Sea
-        && !b.terrain(p).is_water()
-        && !infrastructure::dual_domain(r, s, p)
-    {
+    if def.domain == Domain::Sea && !b.terrain(p).is_water() && !infrastructure::dual_domain(s, p) {
         return false;
     }
     true
 }
 
-fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: PlotId) -> bool {
-    if !permitted(r, s, u, member, p) {
+fn admissible(s: &GameState, u: &Unit, member: &Member, p: PlotId) -> bool {
+    let r = s.rules();
+    if !permitted(s, u, member, p) {
         return false;
     }
     let def = r.unit(u.kind);
@@ -414,23 +396,23 @@ fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: Pl
 
 /// A fresh unit has no map layer yet. IsValidLocation checks its domain,
 /// terrain and diplomatic access but cannot see defenders on another layer.
-pub(super) fn initial(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member) -> bool {
+pub(super) fn initial(s: &GameState, u: &Unit, member: &Member) -> bool {
     let b = s.board();
-    (b.is_passable_land(u.plot) || b.is_navigable_water(u.plot))
-        && permitted(r, s, u, member, u.plot)
+    (b.is_passable_land(u.plot) || b.is_navigable_water(u.plot)) && permitted(s, u, member, u.plot)
 }
 
 /// Direct placement checks the terrain and foreign defenders. Only the
 /// alternative search additionally excludes same-class friendly occupants.
-pub(crate) fn valid_at(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) -> bool {
+pub(crate) fn valid_at(s: &GameState, u: &Unit, p: PlotId) -> bool {
+    let r = s.rules();
     let b = s.board();
     if !(b.is_passable_land(p) || b.is_navigable_water(p)) {
         return false;
     }
-    let Ok(m) = Member::resolve(r, s, u) else {
+    let Ok(m) = Member::resolve(s, u) else {
         return false;
     };
-    permitted(r, s, u, &m, p)
+    permitted(s, u, &m, p)
         && !s.units().iter().any(|(_, v)| {
             v.owner != u.owner
                 && v.plot == p
@@ -456,7 +438,7 @@ pub(crate) fn queue_teleport(w: &mut WorldMut<'_>, id: UnitId, plot: PlotId) {
     if s.escort_group(id).first() != id {
         return;
     }
-    let Ok(member) = Member::resolve(r, s, u) else {
+    let Ok(member) = Member::resolve(s, u) else {
         return;
     };
     let g = b.geometry();
@@ -468,7 +450,7 @@ pub(crate) fn queue_teleport(w: &mut WorldMut<'_>, id: UnitId, plot: PlotId) {
     let range = (g.width().max(g.height()) / 2).min(9999);
     let candidates: Vec<_> = g
         .neighborhood(center, range)
-        .filter(|&p| teleport_exit(r, s, u, &member, p))
+        .filter(|&p| teleport_exit(s, u, &member, p))
         .take(37)
         .collect();
     if !candidates.is_empty() {
@@ -477,18 +459,18 @@ pub(crate) fn queue_teleport(w: &mut WorldMut<'_>, id: UnitId, plot: PlotId) {
     }
 }
 
-fn teleport_exit(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: PlotId) -> bool {
+fn teleport_exit(s: &GameState, u: &Unit, member: &Member, p: PlotId) -> bool {
     let b = s.board();
     p != u.plot
         && b.terrain(u.plot).is_water()
         && b.terrain(p) == c6_rules::Terrain::Ocean
         && b.feature(p) == c6_rules::Feature::None
         && b.natural_wonder(p).is_none()
-        && admissible(r, s, u, member, p)
+        && admissible(s, u, member, p)
 }
 
-pub(crate) fn can_teleport(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) -> bool {
-    Member::resolve(r, s, u).is_ok_and(|m| teleport_exit(r, s, u, &m, p))
+pub(crate) fn can_teleport(s: &GameState, u: &Unit, p: PlotId) -> bool {
+    Member::resolve(s, u).is_ok_and(|m| teleport_exit(s, u, &m, p))
 }
 
 /// A forced retreat needs both a legal location for the intact formation
@@ -498,7 +480,6 @@ pub(crate) fn retreat(
     u: &Unit,
     candidates: [PlotId; 3],
 ) -> Option<PlotId> {
-    let r = world.rules();
     let s = world.state;
     let rt = world.runtime;
     use super::{NavView, search};
@@ -510,9 +491,8 @@ pub(crate) fn retreat(
         .find(|&p| {
             s.escort_group(u.id).members().all(|id| {
                 let unit = s.units().get(id).unwrap();
-                Member::resolve(r, s, unit).is_ok_and(|m| admissible(r, s, unit, &m, p))
+                Member::resolve(s, unit).is_ok_and(|m| admissible(s, unit, &m, p))
             }) && search::run::<false>(
-                r,
                 s,
                 rt,
                 &mut nav,

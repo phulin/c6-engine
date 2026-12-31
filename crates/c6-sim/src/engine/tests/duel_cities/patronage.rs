@@ -76,7 +76,6 @@ fn visiting_informants_protect_the_host_once_and_only_after_establishment() {
 
 #[test]
 fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
-    let r = stock_rules();
     for minor in [BOLOGNA, MOHENJO] {
         let mut s = duel();
         let mut context = crate::SimRuntime::setup();
@@ -91,7 +90,7 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
         let plot = w.state().cities().get(city).unwrap().plot;
         spawn_unit(&mut w, minor, UnitKind::Warrior, plot, None);
         w.set_gold(ROME, 1_000_000);
-        let cost = diplomacy::levy::cost(r, w.state(), ROME, minor).unwrap();
+        let cost = diplomacy::levy::cost(w.state(), ROME, minor).unwrap();
         diplomacy::levy::apply(&mut w, ROME, minor, cost);
         w.set_free_luxuries(
             minor,
@@ -113,7 +112,7 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
         visibility::refresh_all(&mut w);
         let gold = |s: &GameState| diplomacy::congress::emergency::hostile::envoy_gold(s, CHINA);
         assert_eq!(gold(w.state()), 100);
-        let before = economy::treasury::budget(r, w.state(), CHINA, |_, _| {}).gold;
+        let before = economy::treasury::budget(w.state(), CHINA, |_, _| {}).gold;
         let mut sim = activate(w.state());
         let s = sim.state();
         assert_eq!(s.diplomacy().get(CHINA, minor).envoys_sent, 1);
@@ -122,7 +121,7 @@ fn messenger_ties_and_puppeteer_passes_the_incumbent_before_production() {
         assert!(s.diplomacy().levies().is_empty());
         assert_eq!(s.cities().get(home).unwrap().luxury_amenities, 2);
         assert_eq!(gold(s), 600);
-        assert!(economy::treasury::budget(r, s, CHINA, |_, _| {}).gold.net() > before.net());
+        assert!(economy::treasury::budget(s, CHINA, |_, _| {}).gold.net() > before.net());
         let assign = |city| {
             Command::Progression(ProgressionOrder::AssignGovernor {
                 governor: Amani,
@@ -184,7 +183,6 @@ fn train_quest_imports_are_live_for_growth_in_the_completing_city() {
 #[test]
 fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
     use crate::DiplomacyOrder;
-    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -203,7 +201,7 @@ fn inherited_peace_and_reversal_are_reported_once_per_token_after_restore() {
         .unwrap()
         .plot;
     spawn_unit(&mut w, BOLOGNA, UnitKind::Warrior, plot, None);
-    let cost = diplomacy::levy::cost(r, w.state(), ROME, BOLOGNA).unwrap();
+    let cost = diplomacy::levy::cost(w.state(), ROME, BOLOGNA).unwrap();
     diplomacy::levy::apply(&mut w, ROME, BOLOGNA, cost);
     w.set_war(ROME, CHINA, true);
     diplomacy::war::align_minors(&mut w);

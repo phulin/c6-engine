@@ -18,20 +18,14 @@ fn geothermal_plant_requires_a_fissure_and_gets_two_extra_power_from_reyna() {
         let builder = spawn(w, A, UnitKind::Builder, 2);
         w.set_terrain(plot(2), Terrain::Grassland, true);
         w.set_feature(plot(2), Feature::GeothermalFissure);
-        assert!(economy::can_build_improvement(r, w.state(), A, builder, plant.kind).is_err());
+        assert!(economy::can_build_improvement(w.state(), A, builder, plant.kind).is_err());
         w.grant_tech(A, plant.prereq_tech.unwrap());
         assert!(
-            economy::can_build_improvement(
-                r,
-                w.state(),
-                A,
-                builder,
-                c6_core::ImprovementKind::Mine
-            )
-            .is_err()
+            economy::can_build_improvement(w.state(), A, builder, c6_core::ImprovementKind::Mine)
+                .is_err()
         );
         let other = spawn(w, A, UnitKind::Builder, 4);
-        assert!(economy::can_build_improvement(r, w.state(), A, other, plant.kind).is_err());
+        assert!(economy::can_build_improvement(w.state(), A, other, plant.kind).is_err());
         for k in [
             c6_core::BuildingKind::ResearchLab,
             building("broadcast_center"),
@@ -54,7 +48,7 @@ fn geothermal_plant_requires_a_fissure_and_gets_two_extra_power_from_reyna() {
     let mut w = state.world_mut(&mut context);
     let read = |w: &mut WorldMut<'_>| {
         economy::power::settle(w, A);
-        let y = economy::plot_yields(r, w.state(), plot(2), Some(A));
+        let y = economy::plot_yields(w.state(), plot(2), Some(A));
         (
             w.state().cities().get(city).unwrap().power_supplied,
             y.science,
@@ -101,8 +95,8 @@ fn geothermal_campus_aqueduct_and_thermal_bath_have_different_ownership_checks()
         w.add_city_building(city, bath);
         let score = |s: &GameState| {
             (
-                economy::city_net_amenities(r, s, city),
-                player_tourism_per_turn(r, s, A),
+                economy::city_net_amenities(s, city),
+                player_tourism_per_turn(s, A),
             )
         };
         let (n, t) = score(w.state());
@@ -111,13 +105,8 @@ fn geothermal_campus_aqueduct_and_thermal_bath_have_different_ownership_checks()
         assert_eq!(score(w.state()), (n + 1, t));
         w.claim_plot_for_city(city, plot(6));
         assert_eq!(
-            economy::district_adjacency_yields(
-                r,
-                w.state(),
-                c6_core::DistrictKind::Campus,
-                plot(6)
-            )
-            .science,
+            economy::district_adjacency_yields(w.state(), c6_core::DistrictKind::Campus, plot(6))
+                .science,
             200
         );
         w.set_feature(plot(2), Feature::GeothermalFissure);

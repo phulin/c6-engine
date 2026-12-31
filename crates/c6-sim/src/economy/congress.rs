@@ -6,7 +6,7 @@ use crate::state::{
     congress::{Resolution, Target, UnitCost},
 };
 use c6_core::{BuildingKind, PlayerId};
-use c6_rules::{CompiledRules, FormationClass, UnitDef};
+use c6_rules::{FormationClass, UnitDef};
 
 pub(super) fn price(
     s: &GameState,
@@ -37,7 +37,8 @@ pub(super) fn price(
     }
 }
 
-pub(super) fn banned(r: &CompiledRules, s: &GameState, id: PlayerId, b: BuildingKind) -> bool {
+pub(super) fn banned(s: &GameState, id: PlayerId, b: BuildingKind) -> bool {
+    let r = s.rules();
     s.players()
         .get(id)
         .is_some_and(|p| p.kind == PlayerKind::Major)
@@ -51,7 +52,8 @@ pub(super) fn plant_percent(s: &GameState, b: BuildingKind) -> i64 {
     100 * i64::from(s.congress().outcome(Target::PowerPlant(b)) == Some(false))
 }
 
-pub(super) fn production_percent(r: &CompiledRules, s: &GameState, item: ProductionItem) -> i64 {
+pub(super) fn production_percent(s: &GameState, item: ProductionItem) -> i64 {
+    let r = s.rules();
     let c = s.congress();
     match item {
         ProductionItem::Building(b) | ProductionItem::RepairBuilding(b) => {
@@ -70,7 +72,6 @@ pub(super) fn production_percent(r: &CompiledRules, s: &GameState, item: Product
 /// building now. RemoveBuilding clears the site and the entire progress
 /// account, including the initial repair credit on a pillaged plant.
 pub(crate) fn ban_plant(w: &mut WorldMut<'_>, plant: BuildingKind) {
-    let r = w.rules();
     let matches_plant = |item| matches!(item, ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) if k == plant);
     let cities: Vec<_> = w
         .state()
@@ -78,7 +79,7 @@ pub(crate) fn ban_plant(w: &mut WorldMut<'_>, plant: BuildingKind) {
         .iter()
         .filter_map(|(id, c)| {
             (c.active_order().is_some_and(|o| matches_plant(o.item))
-                && banned(r, w.state(), c.owner, plant))
+                && banned(w.state(), c.owner, plant))
             .then_some(id)
         })
         .collect();

@@ -16,9 +16,8 @@ fn settler(s: &GameState, actor: PlayerId) -> UnitId {
 }
 
 fn capital(w: &mut WorldMut<'_>, actor: PlayerId) -> CityId {
-    let r = stock_rules();
     let unit = settler(w.state(), actor);
-    let site = lifecycle::can_found_city(r, w.state(), actor, unit).unwrap();
+    let site = lifecycle::can_found_city(w.state(), actor, unit).unwrap();
     lifecycle::apply_found_city(w, actor, unit, site, String::new())
 }
 
@@ -96,33 +95,24 @@ fn turn_500_orders_reverse_the_lead_and_replay_through_score_victory() {
     settle(&mut sim, B);
     let mut replay = restore(sim.state());
     for game in [&mut sim, &mut replay] {
-        let rome = c6_sim::lifecycle::live_score(game.rules(), game.state(), A);
-        let china = c6_sim::lifecycle::live_score(game.rules(), game.state(), B);
+        let rome = c6_sim::lifecycle::live_score(game.state(), A);
+        let china = c6_sim::lifecycle::live_score(game.state(), B);
         assert_eq!((rome.buildings, china.buildings), (2, 1));
         assert!(rome.total() > china.total(), "{rome:?} {china:?}");
-        let frozen = c6_sim::lifecycle::victory_score(game.rules(), game.state(), B);
+        let frozen = c6_sim::lifecycle::victory_score(game.state(), B);
         patronize(game, B);
-        assert_eq!(
-            c6_sim::lifecycle::victory_score(game.rules(), game.state(), B),
-            frozen
-        );
-        let revised = c6_sim::lifecycle::live_score(game.rules(), game.state(), B);
+        assert_eq!(c6_sim::lifecycle::victory_score(game.state(), B), frozen);
+        let revised = c6_sim::lifecycle::live_score(game.state(), B);
         assert_eq!(revised.great_people, 1);
         assert_eq!(revised.era_score, china.era_score + 3);
         assert_eq!(revised.total(), china.total() + 8);
         assert!(revised.total() > rome.total());
         game.execute(B, Command::EndTurn).unwrap();
-        let before = c6_sim::lifecycle::victory_score(game.rules(), game.state(), C);
+        let before = c6_sim::lifecycle::victory_score(game.state(), C);
         settle(game, C);
-        assert_eq!(
-            c6_sim::lifecycle::live_score(game.rules(), game.state(), C).era_score,
-            0
-        );
-        assert_eq!(
-            c6_sim::lifecycle::victory_score(game.rules(), game.state(), C),
-            before
-        );
-        assert!(c6_sim::lifecycle::live_score(game.rules(), game.state(), C).total() > before);
+        assert_eq!(c6_sim::lifecycle::live_score(game.state(), C).era_score, 0);
+        assert_eq!(c6_sim::lifecycle::victory_score(game.state(), C), before);
+        assert!(c6_sim::lifecycle::live_score(game.state(), C).total() > before);
     }
     replay = restore(replay.state());
     while sim.state().turn() == 500 {
@@ -162,8 +152,8 @@ fn a_pillaged_city_and_its_wonder_follow_their_owner_until_destruction() {
     let r = stock_rules();
     let city = capital(&mut w, A);
     capital(&mut w, B);
-    let base = lifecycle::live_score(r, w.state(), A);
-    let other = lifecycle::live_score(r, w.state(), B);
+    let base = lifecycle::live_score(w.state(), A);
+    let other = lifecycle::live_score(w.state(), B);
     let c = w.state().cities().get(city).unwrap();
     let center = *w.state().districts().get(c.districts[0]).unwrap();
     let plots = w.state().board().geometry().neighbors_raw(c.plot);
@@ -188,19 +178,19 @@ fn a_pillaged_city_and_its_wonder_follow_their_owner_until_destruction() {
     w.set_city_population(city, 5);
     w.pillage_building(city, c6_core::BuildingKind::Monument);
     w.complete_wonder(c6_core::WonderKind::Stonehenge, city, plots[3]);
-    let built = lifecycle::live_score(r, w.state(), A);
+    let built = lifecycle::live_score(w.state(), A);
     assert_eq!(built.specialty_districts, 1);
     assert_eq!((built.buildings, built.wonders), (3, 1));
     assert_eq!(built.total(), base.total() + 4 + 2 + 16);
     w.transfer_city(city, B);
-    let acquired = lifecycle::live_score(r, w.state(), B);
+    let acquired = lifecycle::live_score(w.state(), B);
     assert_eq!(acquired.total(), other.total() + 5 + 5 + 2 + 3 + 15);
     assert_eq!(
-        lifecycle::live_score(r, w.state(), A).total(),
+        lifecycle::live_score(w.state(), A).total(),
         base.total() - 8
     );
     w.remove_city(city).unwrap();
-    assert_eq!(lifecycle::live_score(r, w.state(), B), other);
+    assert_eq!(lifecycle::live_score(w.state(), B), other);
 }
 
 #[test]
@@ -208,7 +198,6 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
     let mut s = duel();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let r = stock_rules();
     let holy = capital(&mut w, A);
     let foreign = capital(&mut w, B);
     let minor = capital(&mut w, C);
@@ -235,7 +224,7 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
         BeliefId::WorkEthic,
     );
     assert!(w.state().units().get(prophet).is_none());
-    let start = lifecycle::live_score(r, w.state(), A);
+    let start = lifecycle::live_score(w.state(), A);
     assert_eq!(
         (start.great_people, start.beliefs, start.foreign_conversions),
         (1, 2, 0)
@@ -244,20 +233,17 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
         w.found_city_religion(city, faith);
     }
     assert_eq!(
-        lifecycle::live_score(r, w.state(), A).total(),
+        lifecycle::live_score(w.state(), A).total(),
         start.total() + 4
     );
     w.transfer_city(minor, A);
-    assert_eq!(
-        lifecycle::live_score(r, w.state(), A).foreign_conversions,
-        1
-    );
+    assert_eq!(lifecycle::live_score(w.state(), A).foreign_conversions, 1);
     w.transfer_city(minor, C);
     w.transfer_city(holy, B);
     w.set_turn(501);
     assert_eq!(lifecycle::reconcile_defeats(&mut w), [A]);
     let sim = restore(&s);
-    let dead = c6_sim::lifecycle::live_score(sim.rules(), sim.state(), A);
+    let dead = c6_sim::lifecycle::live_score(sim.state(), A);
     assert_eq!(
         (
             dead.cities,
@@ -267,7 +253,7 @@ fn a_spent_prophet_and_conversions_outlive_the_founders_last_city() {
         ),
         (0, 3, 1, 2)
     );
-    assert!(dead.total() > c6_sim::lifecycle::live_score(sim.rules(), sim.state(), B).total());
+    assert!(dead.total() > c6_sim::lifecycle::live_score(sim.state(), B).total());
     assert_eq!(lifecycle::evaluate_victory(sim.state()).unwrap().winner, B);
 }
 
@@ -284,13 +270,13 @@ fn future_repeats_and_history_add_to_prior_era_points_once() {
     w.set_techs(B, techs);
     w.set_civics(B, civics);
 
-    let base = lifecycle::live_score(r, w.state(), B);
+    let base = lifecycle::live_score(w.state(), B);
     let first = ages::Moment::First(MomentKey::FirstShip);
     ages::record(&mut w, B, first);
     ages::advance(&mut w, Era::Classical);
     ages::record(&mut w, B, first);
     assert_eq!(
-        lifecycle::live_score(r, w.state(), B).total(),
+        lifecycle::live_score(w.state(), B).total(),
         base.total() + 3
     );
     w.set_world_era(Era::Future);
@@ -305,7 +291,7 @@ fn future_repeats_and_history_add_to_prior_era_points_once() {
             progression::credit_culture(&mut w, B, 350000),
             Some(civic.kind)
         );
-        let score = lifecycle::live_score(r, w.state(), B);
+        let score = lifecycle::live_score(w.state(), B);
         assert_eq!(score.technologies, base.technologies + n);
         assert_eq!(score.civics, base.civics + n);
         assert_eq!(
@@ -349,12 +335,9 @@ fn tied_scores_and_cultural_claims_resolve_in_registration_order() {
         w.resize_tourism_flows(host, 2, Default::default());
         w.set_tourism_flow_visitors(host, rival, 1);
         let mut sim = restore(&s);
+        assert_eq!(c6_sim::lifecycle::victory_score(sim.state(), A), 4);
         assert_eq!(
-            c6_sim::lifecycle::victory_score(sim.rules(), sim.state(), A),
-            4
-        );
-        assert_eq!(
-            c6_sim::lifecycle::victory_score(sim.rules(), sim.state(), B),
+            c6_sim::lifecycle::victory_score(sim.state(), B),
             4 + i32::from(extra)
         );
         sim.execute(last_seat(&s), Command::EndTurn).unwrap();

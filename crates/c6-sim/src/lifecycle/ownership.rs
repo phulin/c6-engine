@@ -178,8 +178,8 @@ fn transfer_with_identity(
         improvements.iter().filter_map(|site| site.airstrip(rules)),
     );
     crate::progression::great_people::transfer_wonders(world, city, Some(recipient));
-    let layouts = city_slots(rules, world.state(), city)
-        .then(|| [old, recipient].map(|id| Layout::before(rules, world.state(), id)));
+    let layouts = city_slots(world.state(), city)
+        .then(|| [old, recipient].map(|id| Layout::before(world.state(), id)));
     let buildings = world.state().cities().get(city).unwrap().buildings;
     for i in buildings.iter_ones() {
         let tier = rules.buildings[i].government_tier;
@@ -192,11 +192,11 @@ fn transfer_with_identity(
     let c = world.state().cities().get(city).unwrap();
     let center = c.plot;
     let faith = crate::progression::religion::benefits::Majority::of(c);
-    let (initial, first) = super::placement_population(rules, world.state(), recipient, center);
+    let (initial, first) = super::placement_population(world.state(), recipient, center);
     crate::diplomacy::agendas::districts::changed(world, old);
     crate::diplomacy::neighbors::city_changed(world, old);
     crate::diplomacy::agendas::structure(world, city);
-    let guarantees = crate::diplomacy::loyalty::Guarantees::at_city(rules, world.state(), city);
+    let guarantees = crate::diplomacy::loyalty::Guarantees::at_city(world.state(), city);
     world.begin_city_replacement(city, recipient);
     crate::diplomacy::neighbors::city_changed(world, recipient);
     crate::progression::archaeology::district_completed(world, recipient, center);
@@ -343,9 +343,10 @@ fn apply_disposition(
             let s = world.state();
             if let Some(c) = s.cities().get(city) {
                 let previous = predecessor(s, c);
-                let claim = s.players().get(previous).is_some_and(|p| {
-                    super::survives(rules, s, p) && p.kind != PlayerKind::FreeCities
-                });
+                let claim = s
+                    .players()
+                    .get(previous)
+                    .is_some_and(|p| super::survives(s, p) && p.kind != PlayerKind::FreeCities);
                 let occupied = claim && s.is_at_war(c.owner, previous);
                 if claim {
                     world.set_occupation_claim(actor, previous, true);
@@ -372,8 +373,8 @@ fn apply_disposition(
             super::losing_city(world, city);
             crate::combat::air::evacuate_razed_city(world, city);
             crate::progression::great_people::transfer_wonders(world, city, None);
-            let layout = city_slots(rules, world.state(), city)
-                .then(|| Layout::before(rules, world.state(), actor));
+            let layout =
+                city_slots(world.state(), city).then(|| Layout::before(world.state(), actor));
             economy::stockpile::remove_front(world, city);
             remove(world, city);
             if let Some(layout) = layout {
@@ -428,7 +429,7 @@ pub(crate) fn remove(world: &mut WorldMut<'_>, city: CityId) {
         crate::diplomacy::agendas::districts::changed(world, owner);
         crate::diplomacy::neighbors::city_changed(world, owner);
     }
-    let guarantees = crate::diplomacy::loyalty::Guarantees::at_city(rules, world.state(), city);
+    let guarantees = crate::diplomacy::loyalty::Guarantees::at_city(world.state(), city);
     let Some(lost) = world.remove_city(city) else {
         return;
     };
@@ -457,7 +458,7 @@ pub(crate) fn remove(world: &mut WorldMut<'_>, city: CityId) {
                 && !s.units().iter().any(|(_, u)| {
                     u.plot == p
                         && rules.unit(u.kind).on_primary_layer()
-                        && movement::orders::friendly_slot(rules, s, ship, u)
+                        && movement::orders::friendly_slot(s, ship, u)
                 })
         };
         let destination = s
@@ -467,8 +468,8 @@ pub(crate) fn remove(world: &mut WorldMut<'_>, city: CityId) {
             .skip(1)
             .find(open);
         match destination {
-            Some(to) if movement::placement::valid_at(rules, s, ship, to) => {
-                let turns = movement::placement::fortification(rules, s, to);
+            Some(to) if movement::placement::valid_at(s, ship, to) => {
+                let turns = movement::placement::fortification(s, to);
                 world.move_one(id, to);
                 world.set_unit_fortified_turns(id, turns);
             }

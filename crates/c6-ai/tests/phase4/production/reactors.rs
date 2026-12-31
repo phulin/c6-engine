@@ -94,7 +94,6 @@ fn risk_uses_age_before_increment_and_fills_the_interval_between_storms_and_drou
 #[test]
 fn catastrophic_accident_damages_the_industrial_zone_only_and_preserves_reactor_for_recommissioning()
  {
-    let r = stock_rules();
     let (mut sim, (city, unit, worker)) = prepared(|w, city| {
         reactor(w, city, 31);
         (
@@ -135,13 +134,7 @@ fn catastrophic_accident_damages_the_industrial_zone_only_and_preserves_reactor_
     let district = sim.state().board().district(plot(3)).unwrap();
     assert!(sim.state().districts().get(district).unwrap().pillaged);
     assert!(
-        economy::can_produce(
-            r,
-            sim.state(),
-            city,
-            ProductionItem::RepairDistrict(district)
-        )
-        .is_err()
+        economy::can_produce(sim.state(), city, ProductionItem::RepairDistrict(district)).is_err()
     );
     // Recommissioning takes place at the city center, not in the zone.
     let order = project(None);
@@ -178,7 +171,6 @@ fn major_accident_cannot_shorten_existing_fallout() {
 
 #[test]
 fn conversion_consumes_on_completion_and_rebuilding_starts_a_new_reactor() {
-    let r = stock_rules();
     let (mut sim, city) = prepared(|w, city| {
         reactor(w, city, 28);
         city
@@ -190,7 +182,7 @@ fn conversion_consumes_on_completion_and_rebuilding_starts_a_new_reactor() {
         (BuildingKind::NuclearPowerPlant, 40000),
     ] {
         let order = project(Some(new));
-        assert!(economy::can_produce(r, sim.state(), city, project(Some(old))).is_err());
+        assert!(economy::can_produce(sim.state(), city, project(Some(old))).is_err());
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(
             view.iter_producible_items(city)
@@ -210,7 +202,6 @@ fn conversion_consumes_on_completion_and_rebuilding_starts_a_new_reactor() {
 
 #[test]
 fn ordinary_repairs_preserve_risk_but_city_transfer_registers_a_fresh_plant() {
-    let r = stock_rules();
     let (mut sim, city) = prepared(|w, city| {
         reactor(w, city, 27);
         w.set_reactor_accident_turn(0, Some(1));
@@ -218,7 +209,7 @@ fn ordinary_repairs_preserve_risk_but_city_transfer_registers_a_fresh_plant() {
         city
     });
     let repair = RepairBuilding(BuildingKind::NuclearPowerPlant);
-    let cost = economy::production_cost_hundredths(r, sim.state(), A, repair);
+    let cost = economy::production_cost_hundredths(sim.state(), A, repair);
     set(&mut sim, city, repair);
     assert_eq!(credit(&mut sim, city, cost), Some(repair));
     let reactor = sim.state().climate().disasters.reactors[0];
@@ -295,7 +286,7 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
         let (mut sim, city) = prepared(|w, city| {
             plant(w, city, k, 3);
             w.pillage_building(city, k);
-            assert!(economy::can_produce(r, w.state(), city, item).is_err());
+            assert!(economy::can_produce(w.state(), city, item).is_err());
             w.propose_competition(Competition {
                 kind: ClimateAccords,
                 stage: Stage::Active,
@@ -306,7 +297,7 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
                     score: 0,
                 }],
             });
-            assert!(economy::can_produce(r, w.state(), city, item).is_err());
+            assert!(economy::can_produce(w.state(), city, item).is_err());
             w.add_competition_entrant_at(
                 0,
                 Entrant {
@@ -352,6 +343,6 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
         assert_eq!(score(&sim), Some(100));
         assert!(!sim.state().cities().get(city).unwrap().has_building(k));
         assert!(sim.state().climate().disasters.reactors.is_empty());
-        assert!(economy::can_produce(r, sim.state(), city, item).is_err());
+        assert!(economy::can_produce(sim.state(), city, item).is_err());
     }
 }

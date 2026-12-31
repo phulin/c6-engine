@@ -22,14 +22,13 @@ fn damaged() -> (Simulator, CityId, [PlotId; 3]) {
 
 #[test]
 fn two_repairs_have_distinct_markers_and_only_the_current_one_owns_work() {
-    let r = stock_rules();
     let (mut sim, city, [a, b, c]) = damaged();
     let item = Wonder {
         kind: WonderKind::Pyramids,
         plot: a,
     };
     let center = sim.state().cities().get(city).unwrap().plot;
-    let appeal = |s: &GameState| crate::progression::parks::appeal(r, s, center);
+    let appeal = |s: &GameState| crate::progression::parks::appeal(s, center);
     let base = appeal(sim.state());
     sim.execute(ROME, request(city, Some(b), false)).unwrap();
     assert_eq!(appeal(sim.state()), base + 1);
@@ -51,7 +50,6 @@ fn two_repairs_have_distinct_markers_and_only_the_current_one_owns_work() {
     let s = sim.state();
     assert_eq!(
         economy::wonder_plots(
-            r,
             s,
             s.cities().get(city).unwrap(),
             s.players().get(ROME).unwrap(),
@@ -95,7 +93,7 @@ fn secondary_internal_district_extracts_iron_but_does_not_duplicate_the_building
     let mut w = sim.world_mut();
     w.grant_tech(ROME, c6_core::TechKind::BronzeWorking);
     let iron = |s: &GameState| {
-        economy::stockpile::accumulation(r, s, s.players().get(ROME).unwrap())
+        economy::stockpile::accumulation(s, s.players().get(ROME).unwrap())
             [ResourceKind::Iron.index()]
     };
     let base = iron(w.state());

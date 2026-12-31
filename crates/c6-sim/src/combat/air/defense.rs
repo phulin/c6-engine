@@ -17,17 +17,12 @@ pub struct Defense {
 
 impl Defense {
     /// Support participates in the exchange even outside the attacker's sight.
-    pub fn visible_to(
-        self,
-        rules: &CompiledRules,
-        state: &GameState,
-        observer: &crate::state::Player,
-    ) -> Self {
+    pub fn visible_to(self, state: &GameState, observer: &crate::state::Player) -> Self {
         let visible = |id: &UnitId| {
             state
                 .units()
                 .get(*id)
-                .is_some_and(|v| crate::visibility::sees_unit(rules, state, observer, v))
+                .is_some_and(|v| crate::visibility::sees_unit(state, observer, v))
         };
         Self {
             interceptor: self.interceptor.filter(visible),
@@ -43,7 +38,8 @@ fn patrols<'a>(state: &'a GameState, plot: PlotId) -> impl Iterator<Item = &'a U
         .filter_map(|id| state.units().get(id))
 }
 
-pub(crate) fn combat_base(rules: &CompiledRules, state: &GameState, u: &Unit) -> i32 {
+pub(crate) fn combat_base(state: &GameState, u: &Unit) -> i32 {
+    let rules = state.rules();
     let d = rules.unit(u.kind);
     let base = if u.embarked
         && !d.flags.fights_embarked
@@ -55,11 +51,11 @@ pub(crate) fn combat_base(rules: &CompiledRules, state: &GameState, u: &Unit) ->
     } else {
         i32::from(d.melee)
     };
-    let base = base + strength::melee_base_bonus(rules, state, u.owner, d);
+    let base = base + strength::melee_base_bonus(state, u.owner, d);
     if base == 0 {
         return 0;
     }
-    base + modifiers::unit_bonus(rules, state, u, Channel::FormationStrength)
+    base + modifiers::unit_bonus(state, u, Channel::FormationStrength)
 }
 
 pub(in crate::combat) fn target(
@@ -69,7 +65,7 @@ pub(in crate::combat) fn target(
 ) -> Option<CombatTarget> {
     let rules = world.rules();
     let state = world.state;
-    if let Some(target) = crate::combat::district::target(rules, state, attacker.owner, plot) {
+    if let Some(target) = crate::combat::district::target(state, attacker.owner, plot) {
         return Some(target);
     }
     let observer = state.players().get(attacker.owner)?;
@@ -79,14 +75,14 @@ pub(in crate::combat) fn target(
         .state
         .units_at(plot)
         .filter_map(|id| state.units().get(id))
-        .filter(|u| crate::visibility::sees_unit(rules, state, observer, u))
+        .filter(|u| crate::visibility::sees_unit(state, observer, u))
         .filter(|u| u.owner != attacker.owner && u.hp > 0 && rules.unit(u.kind).on_primary_layer());
     // TestAirAttackInto tests the strongest visible occupant, including
     // civilians. Execution then excludes aircraft from a bomber's targets.
     let mut strongest = None;
     let mut primary = None;
     for u in occupants {
-        let value = combat_base(rules, state, u);
+        let value = combat_base(state, u);
         if strongest.is_none_or(|(v, _)| value > v) {
             strongest = Some((value, u));
         }
@@ -109,18 +105,12 @@ pub(in crate::combat) fn target(
     // Both stock bomber types can validate against aircraft. AirAttackInto
     // then omits them from direct fire, leaving a location exchange with
     // any interceptor and battery. Only the pillage requires a valid asset.
-    (bomber && (strongest.is_some() || can_pillage(rules, state, attacker, plot, 0)))
+    (bomber && (strongest.is_some() || can_pillage(state, attacker, plot, 0)))
         .then_some(CombatTarget::Location(plot))
 }
 
-pub(super) fn can_pillage(
-    rules: &CompiledRules,
-    state: &GameState,
-    attacker: &Unit,
-    plot: PlotId,
-    incoming: i32,
-) -> bool {
-    if i32::from(attacker.hp) - incoming < required_hp(rules, state, attacker) {
+pub(super) fn can_pillage(state: &GameState, attacker: &Unit, plot: PlotId, incoming: i32) -> bool {
+    if i32::from(attacker.hp) - incoming < required_hp(state, attacker) {
         return false;
     }
     let board = state.board();
@@ -143,11 +133,8 @@ pub(super) fn can_pillage(
     improved || built
 }
 
-pub(super) fn pillage_target(
-    rules: &CompiledRules,
-    state: &GameState,
-    plot: PlotId,
-) -> Option<PillageTarget> {
+pub(super) fn pillage_target(state: &GameState, plot: PlotId) -> Option<PillageTarget> {
+    let rules = state.rules();
     if state.board().improvement(plot).is_some() {
         return Some(PillageTarget::Improvement);
     }
@@ -162,8 +149,7 @@ pub(super) fn pillage_target(
 
 // Air bombardment disables the asset without a ground pillager's plunder.
 pub(in crate::combat) fn pillage(w: &mut WorldMut<'_>, attacker: c6_core::UnitId, plot: PlotId) {
-    let rules = w.rules();
-    if let Some(target) = pillage_target(rules, w.state(), plot) {
+    if let Some(target) = pillage_target(w.state(), plot) {
         actions::unit_pillage(w, attacker, plot, target);
     }
 }
@@ -208,7 +194,7 @@ pub(in crate::combat) fn select(
         u.hp > 0
             && u.owner != owner
             && primary != Some(CombatTarget::Unit(u.id))
-            && projection.is_none_or(|p| p.observes(rules, state, u))
+            && projection.is_none_or(|p| p.observes(state, u))
     };
     let score = |u: &Unit| {
         strength::observed_strength_q8(
@@ -225,7 +211,7 @@ pub(in crate::combat) fn select(
     };
     // GetBestAntiAir prefers the target hex, even to a stronger neighbor.
     // Test the arriving formation there, after any stationary occupants.
-    let follows = |u: &Unit| projection.is_some_and(|p| p.follows(rules, state, u, plot));
+    let follows = |u: &Unit| projection.is_some_and(|p| p.follows(state, u, plot));
     let neighbors = state.board().geometry().neighbors_raw(plot);
     let (mut center_air, mut center_aa) = (!air, false);
     for tile in std::iter::once(plot).chain(neighbors.into_iter().filter_map(PlotId::into_option)) {
@@ -261,7 +247,7 @@ pub(in crate::combat) fn select(
                 continue;
             }
             let embarked = projection.filter(|_| follows(u)).map_or(u.embarked, |p| {
-                crate::movement::projected_embarked(rules, state, p.viewer, u, plot)
+                crate::movement::projected_embarked(state, p.viewer, u, plot)
             });
             if !embarked || d.flags.fights_embarked || matches!(source, CombatTarget::City(_)) {
                 let value = score(u);
@@ -282,13 +268,10 @@ pub(in crate::combat) fn select(
     result
 }
 
-pub(in crate::combat) fn anti_air_strength(
-    rules: &CompiledRules,
-    state: &GameState,
-    u: &Unit,
-) -> i32 {
+pub(in crate::combat) fn anti_air_strength(state: &GameState, u: &Unit) -> i32 {
+    let rules = state.rules();
     i32::from(rules.unit(u.kind).anti_air)
-        + modifiers::unit_bonus(rules, state, u, Channel::AntiAirStrength)
+        + modifiers::unit_bonus(state, u, Channel::AntiAirStrength)
 }
 
 pub(in crate::combat) fn support_bonus(
@@ -326,9 +309,7 @@ pub(in crate::combat) fn support_bonus(
             || u.id == defender.id
             || u.hp <= 0
             || projection.is_some_and(|p| {
-                p.primary == u.id
-                    || p.follows(rules, state, u, plot)
-                    || !p.observes(rules, state, u)
+                p.primary == u.id || p.follows(state, u, plot) || !p.observes(state, u)
             })
         {
             return 0;

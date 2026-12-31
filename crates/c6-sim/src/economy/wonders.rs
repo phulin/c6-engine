@@ -63,7 +63,6 @@ pub(super) fn reward(world: &mut WorldMut<'_>, city: CityId, kind: WonderKind, p
                         .filter(|b| !b.palace && !c.has_building(b.kind))
                         .filter(|b| {
                             super::can_produce(
-                                rules,
                                 world.state(),
                                 id,
                                 crate::state::ProductionItem::Building(b.kind),
@@ -153,7 +152,7 @@ fn grant_research(w: &mut WorldMut<'_>, owner: PlayerId, civic: bool, count: u8)
             .iter()
             .filter(|c| {
                 !w.state().players().get(owner).unwrap().has_civic(c.kind)
-                    && progression::can_research_civic(r, w.state(), owner, c.kind)
+                    && progression::can_research_civic(w.state(), owner, c.kind)
             })
             .collect();
         pool.sort_unstable_by_key(|c| c.collection_index);
@@ -170,7 +169,6 @@ fn grant_research(w: &mut WorldMut<'_>, owner: PlayerId, civic: bool, count: u8)
 // Roads include the bridge itself and passable approaches of any owner.
 // Only cliffs facing the bridge on an axis with two land ends disappear.
 pub(crate) fn bridge_approaches(w: &mut WorldMut<'_>, plot: PlotId) {
-    let r = w.rules();
     use c6_core::{Direction, RouteTier};
     let ring = w.state().board().geometry().neighbors_raw(plot);
     for p in ring
@@ -181,7 +179,7 @@ pub(crate) fn bridge_approaches(w: &mut WorldMut<'_>, plot: PlotId) {
         let b = w.state().board();
         if (p == plot
             || b.is_passable_land(p)
-            || crate::movement::infrastructure::dual_domain(r, w.state(), p))
+            || crate::movement::infrastructure::dual_domain(w.state(), p))
             && b.route_tier(p) < RouteTier::Modern
         {
             w.set_route(p, RouteTier::Modern);
@@ -295,8 +293,8 @@ pub(crate) fn set_damage(w: &mut WorldMut<'_>, plot: PlotId, damaged: bool) {
         }
         return;
     }
-    let layout = changes_slots(r.wonder(kind)).then(|| Layout::before(r, s, owner));
-    let guarantees = crate::diplomacy::loyalty::Guarantees::before(r, s, r.wonder(kind));
+    let layout = changes_slots(r.wonder(kind)).then(|| Layout::before(s, owner));
+    let guarantees = crate::diplomacy::loyalty::Guarantees::before(s, r.wonder(kind));
     w.set_wonder_pillaged(plot, damaged);
     guarantees.resolve(w);
     change_existing(w, owner, kind, !damaged);

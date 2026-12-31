@@ -5,7 +5,6 @@ use c6_sim::state::diplomacy::{Deal, Terms};
 
 #[test]
 fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {
-    let r = stock_rules();
     for (rank, expected) in [
         (MilitaryFormation::Single, MilitaryFormation::Corps),
         (MilitaryFormation::Corps, MilitaryFormation::Army),
@@ -55,7 +54,7 @@ fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {
             restored.state().unit_grants(primary).training.xp_bonus(),
             100
         );
-        assert_eq!(visibility::sight_range(r, restored.state(), u), 3);
+        assert_eq!(visibility::sight_range(restored.state(), u), 3);
         assert!(
             PlayerView::from_simulator(&restored, A)
                 .unwrap()
@@ -154,7 +153,7 @@ fn clear_start_checks_intrinsic_plot_cost_and_current_unit_ability() {
                 id
             })
         });
-        let actual = ids.map(|id| movement::max_movement(r, sim.state(), id));
+        let actual = ids.map(|id| movement::max_movement(sim.state(), id));
         assert_eq!(
             actual,
             [extra, extra, 0, 0, 0, extra].map(|n| MovementPoints::from_whole(base + n)),
@@ -194,11 +193,7 @@ fn siege_setup_and_projected_refills_use_diplomatic_territory_even_at_peace() {
             });
             let bonus = friendly == allied;
             assert_eq!(
-                combat::can_attack_after_moving(
-                    r,
-                    sim.state(),
-                    sim.state().units().get(id).unwrap()
-                ),
+                combat::can_attack_after_moving(sim.state(), sim.state().units().get(id).unwrap()),
                 bonus
             );
             let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -295,7 +290,7 @@ fn upgrading_a_veteran_recomputes_the_clear_start_tag_but_keeps_breakthrough() {
         id
     });
     assert_eq!(
-        movement::max_movement(r, sim.state(), unit),
+        movement::max_movement(sim.state(), unit),
         MovementPoints::from_whole(3)
     );
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
@@ -311,10 +306,10 @@ fn upgrading_a_veteran_recomputes_the_clear_start_tag_but_keeps_breakthrough() {
         (u.formation, u.level, u.xp),
         (MilitaryFormation::Corps, 4, 150)
     );
-    assert_eq!(combat::attacks_per_turn(r, restored.state(), u), 2);
+    assert_eq!(combat::attacks_per_turn(restored.state(), u), 2);
     assert!(u.movement.is_zero());
     assert_eq!(
-        movement::max_movement(r, restored.state(), id),
+        movement::max_movement(restored.state(), id),
         MovementPoints::from_whole(4)
     );
 }

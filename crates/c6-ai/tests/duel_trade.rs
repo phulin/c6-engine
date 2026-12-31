@@ -142,13 +142,13 @@ fn qin_trains_dispatches_and_gets_zanzibars_post_from_the_returning_trader() {
                 )
                 .unwrap();
                 assert_eq!(
-                    trade::city_trade_route_yields(sim.rules(), sim.state(), origin),
+                    trade::city_trade_route_yields(sim.state(), origin),
                     bid.dispatched_q8.hundredths()
                 );
                 return;
             } else {
                 assert!(!v.observed_trading_post(destination));
-                let income = trade::city_trade_route_yields(v.rules(), sim.state(), origin);
+                let income = trade::city_trade_route_yields(sim.state(), origin);
                 assert!(income.gold >= 300);
             }
         }

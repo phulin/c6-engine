@@ -53,7 +53,8 @@ fn available(r: &CompiledRules, c: &City, museum: BuildingKind) -> Option<Slot> 
         })
 }
 
-pub(crate) fn can_train(r: &CompiledRules, s: &GameState, c: &City, kind: UnitKind) -> bool {
+pub(crate) fn can_train(s: &GameState, c: &City, kind: UnitKind) -> bool {
+    let r = s.rules();
     let Some(def) = r.archaeology.filter(|a| a.archaeologist == kind) else {
         return true;
     };
@@ -76,7 +77,8 @@ pub(crate) fn assign(w: &mut WorldMut<'_>, city: c6_core::CityId, kind: UnitKind
     }
 }
 
-fn deposit(r: &CompiledRules, s: &GameState, actor: PlayerId, plot: PlotId) -> bool {
+fn deposit(s: &GameState, actor: PlayerId, plot: PlotId) -> bool {
+    let r = s.rules();
     let Some(d) = r.archaeology else { return false };
     let resource = s.board().resource(plot);
     resource == Some(d.antiquity)
@@ -90,12 +92,12 @@ fn deposit(r: &CompiledRules, s: &GameState, actor: PlayerId, plot: PlotId) -> b
 /// Unlike starting an extraction, previewing destinations does not require
 /// an idle excavator or a free museum slot. Travel is a separate order.
 pub fn activation_plots<'a>(
-    r: &'a CompiledRules,
     s: &'a GameState,
     actor: PlayerId,
     id: UnitId,
     range: Option<u16>,
 ) -> impl Iterator<Item = PlotId> + 'a {
+    let r = s.rules();
     let unit = s
         .units()
         .get(id)
@@ -111,20 +113,16 @@ pub fn activation_plots<'a>(
             .into_iter()
             .flat_map(move |radius| s.board().geometry().neighborhood(u.plot, radius))
             .filter(move |&p| known.contains(p.index()));
-        global.chain(nearby).filter(move |&p| {
-            deposit(r, s, actor, p) && crate::movement::placement::valid_at(r, s, u, p)
-        })
+        global
+            .chain(nearby)
+            .filter(move |&p| deposit(s, actor, p) && crate::movement::placement::valid_at(s, u, p))
     })
 }
 
 /// Excavation is permitted on foreign land. The peacetime incursion is
 /// recorded independently of which civilization is later credited.
-pub fn extractable(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    unit: UnitId,
-) -> Option<Record> {
+pub fn extractable(s: &GameState, actor: PlayerId, unit: UnitId) -> Option<Record> {
+    let r = s.rules();
     let d = r.archaeology?;
     let u = s.units().get(unit)?;
     let a = s.archaeology().assignment(unit)?;
@@ -135,7 +133,7 @@ pub fn extractable(
     {
         return None;
     }
-    if !deposit(r, s, actor, u.plot) {
+    if !deposit(s, actor, u.plot) {
         return None;
     }
     s.archaeology().site(u.plot)

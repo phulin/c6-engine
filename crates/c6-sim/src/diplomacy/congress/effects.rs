@@ -6,7 +6,6 @@ use crate::state::congress::{Resolution, Target};
 // Removing the old wildcard and adding a new one are separate BuildSlots
 // calls, even if exactly the same government wins both sessions.
 fn layouts(w: &WorldMut<'_>, target: Target) -> Vec<Layout> {
-    let r = w.rules();
     let Target::Government(gov) = target else {
         return Vec::new();
     };
@@ -14,7 +13,7 @@ fn layouts(w: &WorldMut<'_>, target: Target) -> Vec<Layout> {
         .players()
         .iter()
         .filter(|(id, p)| p.government == gov && super::major(w.state(), *id))
-        .map(|(id, _)| Layout::before_resolution(r, w.state(), id))
+        .map(|(id, _)| Layout::before_resolution(w.state(), id))
         .collect()
 }
 

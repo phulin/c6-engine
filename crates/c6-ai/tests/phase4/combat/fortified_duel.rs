@@ -43,7 +43,7 @@ fn stage<T>(
         let units = w.state().players().get(owner).unwrap().units.clone();
         for id in units {
             if w.state().units().get(id).unwrap().kind == UnitKind::Settler {
-                let p = lifecycle::can_found_city(r, w.state(), owner, id).unwrap();
+                let p = lifecycle::can_found_city(w.state(), owner, id).unwrap();
                 lifecycle::apply_found_city(&mut w, owner, id, p, String::new());
             } else if owner == A || owner == B {
                 w.remove_unit(id);

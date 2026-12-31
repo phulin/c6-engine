@@ -21,14 +21,7 @@ fn reload(s: &GameState) -> Simulator {
 
 fn reveal(w: &mut WorldMut<'_>, actor: PlayerId) {
     let memories: Vec<_> = (0..w.state().board().plot_count())
-        .map(|i| {
-            visibility::snapshot_plot_for_player(
-                stock_rules(),
-                w.state(),
-                actor,
-                PlotId::new(i as u32),
-            )
-        })
+        .map(|i| visibility::snapshot_plot_for_player(w.state(), actor, PlotId::new(i as u32)))
         .collect();
     for (i, memory) in memories.iter().copied().enumerate() {
         w.set_plot_discovered(actor, c6_core::PlotId::new((i) as u32), true);
@@ -47,7 +40,6 @@ fn pair(a: PlayerId, b: PlayerId) -> (GameState, [(CityId, UnitId, PlotId); 2]) 
     )
     .unwrap()
     .snapshot();
-    let r = stock_rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let ends = [a, b].map(|actor| {
@@ -58,7 +50,7 @@ fn pair(a: PlayerId, b: PlayerId) -> (GameState, [(CityId, UnitId, PlotId); 2]) 
             .find(|&&id| w.state().units().get(id).unwrap().kind == UnitKind::Settler)
             .unwrap();
         let mut trader = *w.state().units().get(settler).unwrap();
-        let plot = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
+        let plot = lifecycle::can_found_city(w.state(), actor, settler).unwrap();
         let city = lifecycle::apply_found_city(&mut w, actor, settler, plot, String::new());
         w.set_trade_capacity(actor, 1);
         trader.kind = UnitKind::Trader;
@@ -94,7 +86,6 @@ fn faster_rails(w: &mut WorldMut<'_>, old: &[PlotId]) {
 
 #[test]
 fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
-    let r = stock_rules();
     for (a, b) in [
         (ROME, AYUTTHAYA),
         (AYUTTHAYA, ROME),
@@ -118,7 +109,7 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
         let offer = v.trade_search().bid(home, dest, Some(&market)).unwrap();
         assert_eq!(
             offer.dispatched_q8.hundredths(),
-            trade::route_yields(r, sim.state(), home, dest)
+            trade::route_yields(sim.state(), home, dest)
         );
         assert_eq!(offer.dispatched_q8.hundredths().gold, 300);
         assert!(v.trade_search().can_send(second, dest, a, center));
@@ -131,7 +122,7 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
         assert_eq!(s.units().get(first).unwrap().plot, path[path.len() - 2]);
         for city in [home, dest] {
             assert_eq!(
-                trade::city_trade_route_yields(r, s, city),
+                trade::city_trade_route_yields(s, city),
                 Yields::whole(0, 0, 3, 0, 0, 0)
             );
             assert_eq!(
@@ -152,11 +143,11 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
         );
         w.remove_unit(first);
         assert_eq!(
-            trade::city_trade_route_yields(r, w.state(), dest),
+            trade::city_trade_route_yields(w.state(), dest),
             Yields::ZERO
         );
         assert_eq!(
-            trade::city_trade_route_yields(r, w.state(), home),
+            trade::city_trade_route_yields(w.state(), home),
             offer.dispatched_q8.hundredths()
         );
         w.transfer_city(dest, b);
@@ -171,11 +162,10 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
 // the tiles along the way changes nothing.
 #[test]
 fn quotes_follow_the_live_path_and_reverse_edge_through_fog() {
-    let r = stock_rules();
     let (mut s, [(home, trader, _), (dest, _, _)]) = pair(ROME, AYUTTHAYA);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    let mut path = trade::prepare_route(r, w.state(), ROME, trader, dest)
+    let mut path = trade::prepare_route(w.state(), ROME, trader, dest)
         .unwrap()
         .path;
     faster_rails(&mut w, &path);
@@ -199,7 +189,7 @@ fn quotes_follow_the_live_path_and_reverse_edge_through_fog() {
     assert!(price.gold > 3 * 256);
     assert_eq!(
         price.hundredths(),
-        trade::route_yields(r, w.state(), home, dest)
+        trade::route_yields(w.state(), home, dest)
     );
     reveal(&mut w, ROME);
     assert_eq!(quote(w.state()), price);
@@ -209,13 +199,12 @@ fn quotes_follow_the_live_path_and_reverse_edge_through_fog() {
 
 #[test]
 fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
-    let r = stock_rules();
     let (mut s, [(home, trader, _), (dest, _, _)]) = pair(ROME, AYUTTHAYA);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.transfer_city(dest, ROME);
     w.set_city_trading_post_index(dest, ROME.index(), true);
-    let path = trade::prepare_route(r, w.state(), ROME, trader, dest)
+    let path = trade::prepare_route(w.state(), ROME, trader, dest)
         .unwrap()
         .path;
     for &p in &path {
@@ -239,7 +228,7 @@ fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
         .unwrap();
     assert!(current.connected_by_road);
     assert_eq!(
-        trade::city_trade_route_yields(r, w.state(), home),
+        trade::city_trade_route_yields(w.state(), home),
         offer.dispatched_q8.hundredths()
     );
     w.set_route(path[1], RouteTier::None);

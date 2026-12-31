@@ -25,17 +25,16 @@ fn zhang_grants_only_the_already_triggered_eurekas() {
 
 #[test]
 fn campus_grants_affect_local_growth_and_existing_cities() {
-    let r = stock_rules();
     let (mut sim, city, gp) = setup("ibn_khaldun", Some(DistrictRole::Campus), |w, _| {
         found(w, A, 8);
     });
-    let housing = economy::city_housing(r, sim.state(), city);
-    let amenities = economy::city_net_amenities(r, sim.state(), city);
+    let housing = economy::city_housing(sim.state(), city);
+    let amenities = economy::city_net_amenities(sim.state(), city);
     activate(&mut sim, gp);
     let sim = restore(&sim, A);
     let s = sim.state();
-    assert_eq!(economy::city_housing(r, s, city), housing + 2);
-    assert_eq!(economy::city_net_amenities(r, s, city), amenities + 1);
+    assert_eq!(economy::city_housing(s, city), housing + 2);
+    assert_eq!(economy::city_net_amenities(s, city), amenities + 1);
     for (_, c) in s.cities().iter() {
         assert_eq!(c.engineers.happiness_yields, c.owner == A);
     }
@@ -43,11 +42,10 @@ fn campus_grants_affect_local_growth_and_existing_cities() {
 
 #[test]
 fn tange_uses_current_adjacency_of_districts_existing_at_activation() {
-    let r = stock_rules();
     let (mut sim, _, gp) = setup("kenzo_tange", Some(DistrictRole::Campus), |w, _| {
         w.set_terrain(plot(4), Terrain::Mountain, false)
     });
-    let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(r, s, A);
+    let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(s, A);
     let before = tourism(sim.state());
     activate(&mut sim, gp);
     assert_eq!(tourism(sim.state()), before + 1);
@@ -130,7 +128,7 @@ fn hanno_falls_back_to_the_galley_and_keeps_the_direct_movement_modifier() {
     assert_eq!(ship.plot, plot(3));
     assert_eq!(sim.state().unit_grants(id).sea_movement, 2);
     assert_eq!(
-        c6_sim::movement::max_movement(r, sim.state(), id),
+        c6_sim::movement::max_movement(sim.state(), id),
         MovementPoints::from_whole(r.unit(ship.kind).base_movement as u32 + 2)
     );
 }
@@ -252,11 +250,10 @@ fn raffles_requires_suzerainty_and_preserves_the_gifted_population() {
 #[test]
 fn fadlan_grants_faith_only_for_outgoing_minor_routes() {
     let (mut sim, city, gp) = minor("ibn_fadlan", 0);
-    let r = stock_rules();
     let faith = |s: &GameState| {
         let from = s.players().get(A).unwrap().capital;
         [city, s.players().get(B).unwrap().capital]
-            .map(|to| economy::trade::route_yields(r, s, from, to).faith)
+            .map(|to| economy::trade::route_yields(s, from, to).faith)
     };
     let before = faith(sim.state());
     activate(&mut sim, gp);
@@ -439,7 +436,6 @@ fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
 
 #[test]
 fn tange_reads_mali_center_faith_and_ignores_food() {
-    let r = stock_rules();
     let (mut sim, city, gp) = setup("kenzo_tange", Some(DistrictRole::Center), |w, _| {
         w.set_leader(A, Some(Leader::MansaMusa));
         // GOTM 226, second city at 2888. Its six neighbors are three
@@ -459,11 +455,11 @@ fn tange_reads_mali_center_faith_and_ignores_food() {
             }
         }
     });
-    let y = economy::district_adjacency_yields(r, sim.state(), DistrictKind::CityCenter, plot(2));
+    let y = economy::district_adjacency_yields(sim.state(), DistrictKind::CityCenter, plot(2));
     assert_eq!((y.food, y.faith), (500, 500));
-    assert_eq!(economy::city_yields(r, sim.state(), city).faith, 500);
+    assert_eq!(economy::city_yields(sim.state(), city).faith, 500);
     // Controlled activation. The save only gives aggregate Engineer counts.
-    let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(r, s, A);
+    let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(s, A);
     let before = tourism(sim.state());
     activate(&mut sim, gp);
     assert_eq!(tourism(sim.state()), before + 2);

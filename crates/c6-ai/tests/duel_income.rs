@@ -12,7 +12,6 @@ const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 
 fn start() -> GameState {
-    let r = stock_rules();
     let mut s = Simulator::new_stock_with_setup(
         Default::default(),
         c6_sim::StockSetup {
@@ -33,7 +32,7 @@ fn start() -> GameState {
         .iter()
         .find(|&&id| w.state().units().get(id).unwrap().kind == c6_core::UnitKind::Settler)
         .unwrap();
-    let plot = lifecycle::can_found_city(r, w.state(), QIN, settler).unwrap();
+    let plot = lifecycle::can_found_city(w.state(), QIN, settler).unwrap();
     let city = lifecycle::apply_found_city(&mut w, QIN, settler, plot, String::new());
     w.set_city_project_yields_q8(city, [1, 1, 1, 1]);
     s
@@ -54,7 +53,7 @@ fn checkpoint_one_tick_either_side_of_both_discoveries() {
     assert_eq!(rates, view.income_and_production().0);
     assert_eq!(
         rates.research(),
-        c6_sim::economy::treasury::research_yields(preview.rules(), preview.state(), QIN)
+        c6_sim::economy::treasury::research_yields(preview.state(), QIN)
     );
     assert_eq!(cities[0].yields().culture, 140);
     for extra in [-1, 0, 1] {
@@ -124,7 +123,7 @@ fn unused_points_and_projects_join_the_same_balances_before_rounding() {
     let rates = v.income_and_production().0;
     assert_eq!(rates.faith, 2);
     let gold = (255 + rates.gold) * TICK
-        - c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), QIN).maintenance * CENT;
+        - c6_sim::economy::treasury::gold_budget(sim.state(), QIN).maintenance * CENT;
     sim.execute(ROME, Command::EndTurn).unwrap();
     let sim = restore(sim.state());
     let p = sim.state().players().get(QIN).unwrap();

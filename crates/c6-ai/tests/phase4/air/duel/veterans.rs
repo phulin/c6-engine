@@ -84,11 +84,11 @@ fn deck_slots_block_both_merge_directions_including_empty_and_promoted_carriers(
         (a, b, planes)
     });
     assert_eq!(
-        c6_sim::combat::air::carrier_capacity(sim.rules(), sim.state(), view(&sim).actor(), a),
+        c6_sim::combat::air::carrier_capacity(sim.state(), view(&sim).actor(), a),
         Some((2, 2))
     );
     assert_eq!(
-        c6_sim::combat::air::carrier_capacity(sim.rules(), sim.state(), view(&sim).actor(), b),
+        c6_sim::combat::air::carrier_capacity(sim.state(), view(&sim).actor(), b),
         Some((4, 4))
     );
     for (primary, other) in [(a, b), (b, a)] {
@@ -107,11 +107,11 @@ fn deck_slots_block_both_merge_directions_including_empty_and_promoted_carriers(
         replay(&mut sim, Command::Unit(UnitOrder::Delete { unit: id }));
     }
     assert_eq!(
-        c6_sim::combat::air::carrier_capacity(sim.rules(), sim.state(), view(&sim).actor(), a),
+        c6_sim::combat::air::carrier_capacity(sim.state(), view(&sim).actor(), a),
         Some((0, 2))
     );
     assert_eq!(
-        c6_sim::combat::air::carrier_capacity(sim.rules(), sim.state(), view(&sim).actor(), b),
+        c6_sim::combat::air::carrier_capacity(sim.state(), view(&sim).actor(), b),
         Some((0, 4))
     );
     reject(&mut sim, merge(a, b));
@@ -187,7 +187,7 @@ fn names_depend_on_earned_levels_and_current_visibility() {
             .units()
             .get(band)
             .filter(|u| u.owner == view(&sim).actor()
-                || c6_sim::visibility::sees_unit(sim.rules(), sim.state(), view(&sim).player(), u))
+                || c6_sim::visibility::sees_unit(sim.state(), view(&sim).player(), u))
             .and_then(|_| sim.state().unit_name(band)),
         Some("The Seven Hills")
     );
@@ -196,8 +196,9 @@ fn names_depend_on_earned_levels_and_current_visibility() {
         sim.state()
             .units()
             .get(band)
-            .filter(|u| u.owner == B
-                || c6_sim::visibility::sees_unit(sim.rules(), sim.state(), enemy.player(), u))
+            .filter(
+                |u| u.owner == B || c6_sim::visibility::sees_unit(sim.state(), enemy.player(), u)
+            )
             .and_then(|_| sim.state().unit_name(band)),
         None
     );

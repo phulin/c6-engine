@@ -117,15 +117,7 @@ impl Simulator {
             mode,
             player.techs,
             |item| item.index(),
-            |kind, known| {
-                crate::progression::can_queue_tech(
-                    self.state.rules(),
-                    &self.state,
-                    player,
-                    kind,
-                    known,
-                )
-            },
+            |kind, known| crate::progression::can_queue_tech(&self.state, player, kind, known),
         )
     }
 
@@ -182,15 +174,7 @@ impl Simulator {
             mode,
             player.civics,
             |item| item.index(),
-            |kind, known| {
-                crate::progression::can_queue_civic(
-                    self.state.rules(),
-                    &self.state,
-                    player,
-                    kind,
-                    known,
-                )
-            },
+            |kind, known| crate::progression::can_queue_civic(&self.state, player, kind, known),
         )
     }
 }

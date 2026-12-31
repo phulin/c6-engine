@@ -11,7 +11,7 @@ fn mountain_jobs_and_terrace_adjacency_update_on_placement() {
         w.set_terrain(plot(6), Terrain::Mountain, false);
         w.set_terrain(plot(7), Terrain::Grassland, true);
         w.claim_plot_for_city(city, plot(7));
-        let jobs = economy::citizens::managed_plots(r, w.state(), A, city).unwrap();
+        let jobs = economy::citizens::managed_plots(w.state(), A, city).unwrap();
         assert_eq!(
             jobs.iter()
                 .find(|j| j.plot == plot(6))
@@ -21,14 +21,10 @@ fn mountain_jobs_and_terrace_adjacency_update_on_placement() {
             200
         );
         assert!(
-            economy::construction::improvement_site(r, w.state(), A, plot(7), I::TerraceFarm)
-                .is_ok()
+            economy::construction::improvement_site(w.state(), A, plot(7), I::TerraceFarm).is_ok()
         );
         w.set_improvement(plot(7), I::TerraceFarm);
-        assert_eq!(
-            economy::plot_yields(r, w.state(), plot(7), Some(A)).food,
-            400
-        );
+        assert_eq!(economy::plot_yields(w.state(), plot(7), Some(A)).food, 400);
         for k in [I::TerraceFarm, I::Stepwell] {
             assert_eq!(r.improvement(k).housing_hundredths, 100);
             assert_eq!(r.improvement(k).yields.food, 100);
@@ -40,17 +36,16 @@ fn mountain_jobs_and_terrace_adjacency_update_on_placement() {
 #[test]
 fn laurier_discounts_after_cards_and_doubles_extraction() {
     scenario(&[PlayerKind::Major], |w| {
-        let r = w.rules();
         w.set_leader(A, Some(Leader::Laurier));
         let c = found(w, A, 5);
         w.set_terrain(plot(7), Terrain::Snow, true);
         assert_eq!(
-            economy::plot_purchase_cost(r, w.state(), A, c, plot(7)),
+            economy::plot_purchase_cost(w.state(), A, c, plot(7)),
             Some(2500)
         );
         w.set_active_policies(A, vec![PolicyKind::LandSurveyors]);
         assert_eq!(
-            economy::plot_purchase_cost(r, w.state(), A, c, plot(7)),
+            economy::plot_purchase_cost(w.state(), A, c, plot(7)),
             Some(2000)
         );
         w.set_terrain(plot(6), Terrain::Tundra, true);
@@ -63,9 +58,9 @@ fn laurier_discounts_after_cards_and_doubles_extraction() {
             4
         );
         w.set_terrain(plot(6), Terrain::Snow, true);
-        let hills = economy::plot_yields(r, w.state(), plot(6), Some(A));
+        let hills = economy::plot_yields(w.state(), plot(6), Some(A));
         w.set_terrain(plot(6), Terrain::Snow, false);
-        let flat = economy::plot_yields(r, w.state(), plot(6), Some(A));
+        let flat = economy::plot_yields(w.state(), plot(6), Some(A));
         assert_eq!(hills.production - flat.production, 200);
     });
 }
@@ -217,12 +212,11 @@ fn robot_tags_distinguish_the_maya_and_gorgo() {
 #[test]
 fn terrain_bonuses_follow_civic_and_world_era_changes() {
     scenario(&[PlayerKind::Major], |w| {
-        let r = w.rules();
         found(w, A, 5);
         w.set_leader(A, Some(Leader::Laurier));
         w.set_terrain(plot(6), Terrain::Tundra, true);
         let farm = |w: &WorldMut<'_>| {
-            economy::construction::improvement_site(r, w.state(), A, plot(6), I::Farm)
+            economy::construction::improvement_site(w.state(), A, plot(6), I::Farm)
         };
         assert!(farm(w).is_err());
         w.grant_civic(A, CivicKind::CivilEngineering);
@@ -230,7 +224,7 @@ fn terrain_bonuses_follow_civic_and_world_era_changes() {
         w.set_leader(A, Some(Leader::Kupe));
         w.set_feature(plot(6), c6_rules::Feature::Woods);
         let production =
-            |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), plot(6), Some(A)).production;
+            |w: &WorldMut<'_>| economy::plot_yields(w.state(), plot(6), Some(A)).production;
         let ordinary = production(w);
         w.grant_civic(A, CivicKind::Mercantilism);
         assert_eq!(production(w), ordinary + 100);
@@ -240,7 +234,7 @@ fn terrain_bonuses_follow_civic_and_world_era_changes() {
         w.set_terrain(plot(4), Terrain::Mountain, false);
         w.set_world_era(Era::Industrial);
         assert_eq!(
-            economy::plot_yields(r, w.state(), plot(4), Some(A)).production,
+            economy::plot_yields(w.state(), plot(4), Some(A)).production,
             300
         );
     });

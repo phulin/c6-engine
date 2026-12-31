@@ -11,22 +11,21 @@ pub(super) struct Clearing {
 }
 
 pub(super) fn clearing(
-    rules: &CompiledRules,
     state: &GameState,
     player: &Player,
     required_features: u16,
     plot: PlotId,
 ) -> Result<Clearing, &'static str> {
-    clearable::<false>(rules, state, player, required_features, plot)
+    clearable::<false>(state, player, required_features, plot)
 }
 
 fn clearable<const FORECAST: bool>(
-    rules: &CompiledRules,
     state: &GameState,
     player: &Player,
     required_features: u16,
     plot: PlotId,
 ) -> Result<Clearing, &'static str> {
+    let rules = state.rules();
     let b = state.board();
     let feature = b.feature(plot);
     let remove = if required_features != 0 {
@@ -62,7 +61,7 @@ fn clearable<const FORECAST: bool>(
         && (!res
             .harvest
             .is_some_and(|h| FORECAST || player.has_tech(h.tech))
-            || !super::actions::resource_harvest_allowed(rules, state, player.id))
+            || !super::actions::resource_harvest_allowed(state, player.id))
     {
         return Err("resource cannot be harvested");
     }
@@ -122,12 +121,11 @@ pub(super) fn clear_site(
     required_features: u16,
     plot: PlotId,
 ) {
-    let rules = world.rules();
     let state = world.state();
     let Some(player) = state.players().get(owner) else {
         return;
     };
-    let Ok(clear) = clearing(rules, state, player, required_features, plot) else {
+    let Ok(clear) = clearing(state, player, required_features, plot) else {
         return;
     };
     if clear.feature {
@@ -202,12 +200,8 @@ fn dam(state: &GameState, kind: DistrictKind, plot: PlotId, owner: PlayerId) -> 
     })
 }
 
-pub(super) fn can_resume(
-    rules: &CompiledRules,
-    state: &GameState,
-    d: &District,
-    owner: PlayerId,
-) -> bool {
+pub(super) fn can_resume(state: &GameState, d: &District, owner: PlayerId) -> bool {
+    let rules = state.rules();
     if state
         .board()
         .wonder_sites()
@@ -231,37 +225,35 @@ pub(super) fn can_resume(
 }
 
 pub fn valid(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     player: &Player,
     def: &DistrictDef,
     plot: PlotId,
 ) -> Result<(), &'static str> {
-    district_site::<false>(rules, state, city, player, def, plot)
+    district_site::<false>(state, city, player, def, plot)
 }
 
 /// CityPlotEvaluation admits removable features and harvestable resources
 /// before their technologies. Permanent blockers still disqualify the site.
 pub fn forecast(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     player: &Player,
     def: &DistrictDef,
     plot: PlotId,
 ) -> Result<(), &'static str> {
-    district_site::<true>(rules, state, city, player, def, plot)
+    district_site::<true>(state, city, player, def, plot)
 }
 
 /// Requires a revealed maritime resource on a neighboring tile. A
 /// shipwreck is an artifact and cannot satisfy this adjacency.
 pub(super) fn require_adjacent_sea_resource(
-    r: &c6_rules::CompiledRules,
     s: &crate::state::GameState,
     player: &crate::state::Player,
     p: c6_core::PlotId,
 ) -> Result<(), &'static str> {
+    let r = s.rules();
     let board = s.board();
     if board
         .geometry()
@@ -298,7 +290,8 @@ pub(super) fn require_adjacent_sea_resource(
 
 /// CityPlots checks a water body of size one, so even a lake permits
 /// production. A complete naval district also qualifies an inland city.
-pub fn can_train_naval(r: &CompiledRules, s: &GameState, c: &crate::state::City) -> bool {
+pub fn can_train_naval(s: &GameState, c: &crate::state::City) -> bool {
+    let r = s.rules();
     s.board().center_sea_access(c.plot)
         || c.districts
             .iter()
@@ -308,7 +301,7 @@ pub fn can_train_naval(r: &CompiledRules, s: &GameState, c: &crate::state::City)
                     && !d.pillaged
                     && r.district(d.kind).role == DistrictRole::Harbor
                     && s.fallout(d.plot) == 0
-                    && !super::wonder_sites::occupied(r, s, c.owner, d.plot)
+                    && !super::wonder_sites::occupied(s, c.owner, d.plot)
             })
 }
 
@@ -316,12 +309,12 @@ pub fn can_train_naval(r: &CompiledRules, s: &GameState, c: &crate::state::City)
 /// domain. A religious unit then prefers a Holy Site. Both decisions use
 /// the formation class on the unit's own map layer.
 pub(super) fn unit_origin(
-    r: &CompiledRules,
     s: &GameState,
     c: &City,
     unit: &c6_rules::UnitDef,
     fallback: PlotId,
 ) -> PlotId {
+    let r = s.rules();
     let district = |role| {
         c.districts
             .iter()
@@ -332,7 +325,7 @@ pub(super) fn unit_origin(
                     && !d.pillaged
                     && r.district(d.kind).role == role
                     && s.fallout(d.plot) == 0
-                    && !super::wonder_sites::occupied(r, s, c.owner, d.plot)
+                    && !super::wonder_sites::occupied(s, c.owner, d.plot)
             })
             .map(|d| d.plot)
     };
@@ -368,12 +361,8 @@ pub(super) fn unit_origin(
 /// Gold::CanPlaceUnit is a separate preflight for both currencies. It
 /// checks the center even for an inland harbor city. Contamination affects
 /// CanTrain and CreateUnit, but not this occupancy check.
-pub(super) fn can_purchase_unit(
-    r: &CompiledRules,
-    s: &GameState,
-    c: &City,
-    def: &c6_rules::UnitDef,
-) -> bool {
+pub(super) fn can_purchase_unit(s: &GameState, c: &City, def: &c6_rules::UnitDef) -> bool {
+    let r = s.rules();
     if def.domain == c6_rules::Domain::Air || def.flags.is_trader {
         return true;
     }
@@ -403,19 +392,19 @@ pub(super) fn can_purchase_unit(
             d.completed
                 && !d.pillaged
                 && r.district(d.kind).role == role
-                && !super::wonder_sites::occupied(r, s, c.owner, d.plot)
+                && !super::wonder_sites::occupied(s, c.owner, d.plot)
                 && free(d.plot)
         })
 }
 
 fn district_site<const FORECAST: bool>(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     player: &Player,
     def: &DistrictDef,
     plot: PlotId,
 ) -> Result<(), &'static str> {
+    let rules = state.rules();
     if !rules.content.district_enabled(def.kind) {
         return Err("unknown district");
     }
@@ -455,7 +444,7 @@ fn district_site<const FORECAST: bool>(
     {
         return Err("permanent improvement");
     }
-    clearable::<FORECAST>(rules, state, player, feature_mask(rules, player, def), plot)?;
+    clearable::<FORECAST>(state, player, feature_mask(rules, player, def), plot)?;
     let no_adjacent_city = matches!(def.role, DistrictRole::Encampment | DistrictRole::Preserve)
         || def.specialty
             && rules

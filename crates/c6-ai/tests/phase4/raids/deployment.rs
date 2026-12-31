@@ -32,7 +32,7 @@ fn naval(w: &mut WorldMut<'_>) -> (TribeId, CityId) {
     (t, city)
 }
 fn remember(w: &mut WorldMut<'_>, p: PlotId) {
-    let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
+    let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, p);
     w.remember_plot(C, p, m)
 }
 #[test]

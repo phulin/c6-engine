@@ -94,7 +94,7 @@ pub(crate) fn destination(
         return None;
     }
     let b = s.board();
-    let m = Member::resolve(r, s, u).ok()?;
+    let m = Member::resolve(s, u).ok()?;
     let mut current_area = None;
     let mut outlook = Outlook::default();
     for a in q.exploration_reach(u.id, &danger) {
@@ -107,7 +107,7 @@ pub(crate) fn destination(
             || s.active_storms_at(p).next().is_some()
             || s.units_at(p)
                 .filter_map(|id| s.units().get(id))
-                .any(|other| visibility::sees_unit(r, s, player, other))
+                .any(|other| visibility::sees_unit(s, player, other))
         {
             continue;
         }
@@ -131,7 +131,7 @@ pub(crate) fn destination(
             return Some(p);
         }
         let (mut fresh, mut unseen, mut road) = (0, 0, false);
-        visibility::projected_sight(r, s, u.owner, u.id, p, |tile| {
+        visibility::projected_sight(s, u.owner, u.id, p, |tile| {
             if !player.discovered.contains(tile.index()) {
                 fresh += 1;
             } else if b.route_tier(tile) != RouteTier::None {
@@ -157,7 +157,6 @@ pub(super) fn regional_goal(
     m: &Member,
     mut current_area: Option<BitSet>,
 ) -> Option<PlotId> {
-    let r = world.rules();
     let s = world.state;
     let b = s.board();
     let player = s.players().get(u.owner)?;
@@ -194,10 +193,10 @@ pub(super) fn regional_goal(
                     .filter_map(|id| s.units().get(id))
                     .any(|other| {
                         player.kind == crate::state::PlayerKind::Barbarian
-                            || visibility::sees_unit(r, s, player, other)
+                            || visibility::sees_unit(s, player, other)
                     })
                 || !(b.is_passable_land(p) || b.is_navigable_water(p))
-                || !placement::permitted(r, s, u, m, p)
+                || !placement::permitted(s, u, m, p)
             {
                 continue;
             }

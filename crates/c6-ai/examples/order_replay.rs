@@ -287,8 +287,7 @@ fn command(sim: &Simulator, units: &Roster, o: &Order) -> Result<Command, String
                 "POLICY_",
                 &o.name,
             )?);
-            let mut placements =
-                c6_sim::progression::government::placements(sim.rules(), sim.state(), p);
+            let mut placements = c6_sim::progression::government::placements(sim.state(), p);
             if placements.iter().any(|card| card.position == position) {
                 return Err(unsupported());
             }

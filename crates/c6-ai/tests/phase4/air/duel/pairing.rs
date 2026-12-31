@@ -165,8 +165,7 @@ fn full_deck_and_full_center_can_each_use_the_other_receiver_at_the_same_port() 
         for g in [&mut sim, &mut resumed] {
             let order = Order::Rebase { unit, base: target };
             assert!(
-                c6_sim::combat::air::forecast_order(g.rules(), g.state(), view(g).actor(), order)
-                    .is_some()
+                c6_sim::combat::air::forecast_order(g.state(), view(g).actor(), order).is_some()
             );
             g.execute(A, Command::Air(order)).unwrap();
             assert_eq!(

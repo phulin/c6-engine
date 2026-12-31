@@ -143,13 +143,7 @@ fn plot_purchase_checks_borders_price_funds_and_ownership() {
             PlayerView::from_simulator(&sim, A)
                 .unwrap()
                 .is_visible(plot(4))
-                .then(|| c6_sim::economy::plot_purchase_cost(
-                    sim.rules(),
-                    sim.state(),
-                    A,
-                    city,
-                    plot(4)
-                ))
+                .then(|| c6_sim::economy::plot_purchase_cost(sim.state(), A, city, plot(4)))
                 .flatten(),
             Some(cost)
         );
@@ -169,7 +163,7 @@ fn plot_purchase_checks_borders_price_funds_and_ownership() {
         assert_eq!(sim.state().board().city_owner(plot(4)), Some(city));
         assert_eq!(sim.state().players().get(A).unwrap().gold, 0);
         assert_eq!(
-            economy::plot_purchase_cost(stock_rules(), sim.state(), A, city, plot(5)),
+            economy::plot_purchase_cost(sim.state(), A, city, plot(5)),
             Some(cost * 3 / 2)
         );
         assert!(sim.validate(A, &buy(5)).is_err());
@@ -194,7 +188,7 @@ fn great_person_cards_count_once_per_empire_and_per_operational_building() {
         assert_eq!(p.gp_points[G::Engineer as usize], 700);
         let general = spawn(w, A, UnitKind::GreatGeneral, 3);
         assert_eq!(
-            c6_sim::movement::max_movement(r, w.state(), general),
+            c6_sim::movement::max_movement(w.state(), general),
             MovementPoints::from_whole(u32::from(r.unit(UnitKind::GreatGeneral).base_movement) + 2)
         );
     });
@@ -218,7 +212,7 @@ fn military_upgrade_discounts_are_independent() {
             ("force_modernization", 5500, 10),
         ] {
             slot(w, &[key]);
-            let quote = economy::actions::prepare_upgrade(r, w.state(), A, unit).unwrap();
+            let quote = economy::actions::prepare_upgrade(w.state(), A, unit).unwrap();
             assert_eq!(quote.gold_cost_hundredths, gold);
             assert_eq!(quote.resource, Some((ResourceKind::Iron, iron)));
         }
@@ -292,7 +286,6 @@ fn native_conquest_uses_defeated_strength_and_strictly_earlier_era() {
 fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
     use c6_rules::{GovernorKind::Victor, GovernorPromotion::*};
     use c6_sim::diplomacy::loyalty::loyalty_per_turn_q8;
-    let r = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
@@ -320,16 +313,16 @@ fn governor_titles_apply_to_loyalty_before_establishment_and_prestige_after() {
     );
     assert!(sim.validate(A, &promote(GarrisonCommander)).is_err());
     sim.validate(A, &promote(Embrasure)).unwrap();
-    let housing = economy::city_housing(r, sim.state(), city);
-    let amenities = economy::city_net_amenities(r, sim.state(), city);
+    let housing = economy::city_housing(sim.state(), city);
+    let amenities = economy::city_net_amenities(sim.state(), city);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     for turn in 1..=3 {
         state.world_mut(&mut context).advance_governors(A);
         let active = i32::from(turn == 3);
-        assert_eq!(economy::city_housing(r, &state, city), housing + 2 * active);
+        assert_eq!(economy::city_housing(&state, city), housing + 2 * active);
         assert_eq!(
-            economy::city_net_amenities(r, &state, city),
+            economy::city_net_amenities(&state, city),
             amenities + active
         );
     }
@@ -451,10 +444,10 @@ fn censorship_blocks_foreign_bands_in_both_step_and_route_queries() {
             if block {
                 slot(w, &["music_censorship"]);
             }
-            let before = economy::city_net_amenities(r, w.state(), city);
+            let before = economy::city_net_amenities(w.state(), city);
             w.set_city_population(city, 10);
             assert_eq!(
-                economy::city_net_amenities(r, w.state(), city),
+                economy::city_net_amenities(w.state(), city),
                 before - 4 - i32::from(block)
             );
             spawn(w, B, band, 4)
@@ -642,7 +635,6 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
         });
         assert_eq!(
             economy::gold_purchase_cost_hundredths(
-                r,
                 sim.state(),
                 home,
                 c6_sim::state::ProductionItem::Unit(UnitKind::Warrior)
@@ -650,15 +642,13 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             Some(32000)
         );
         assert_eq!(
-            economy::faith_purchase_cost_hundredths(r, sim.state(), home, band.kind),
+            economy::faith_purchase_cost_hundredths(sim.state(), home, band.kind),
             Ok(60000)
         );
         let play = Command::Culture(CultureOrder::PerformConcert { unit });
         assert!(sim.validate(A, &play).is_err());
         let plot = sim.state().units().get(unit).unwrap().plot;
-        let status =
-            c6_sim::progression::concerts::status_at(sim.rules(), sim.state(), A, unit, plot)
-                .unwrap();
+        let status = c6_sim::progression::concerts::status_at(sim.state(), A, unit, plot).unwrap();
         assert_eq!(
             status.unmet,
             Some(c6_sim::progression::concerts::ConcertRequirement::Name)
@@ -672,8 +662,7 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             }),
         )
         .unwrap();
-        let quote =
-            c6_sim::progression::concerts::prepare(sim.rules(), sim.state(), A, unit).unwrap();
+        let quote = c6_sim::progression::concerts::prepare(sim.state(), A, unit).unwrap();
         assert_eq!(quote.base_tourism, 500);
         assert_eq!(quote.weights, [4, 16, 36, 52, 52, 36]);
         let save = serde_json::to_vec(sim.state()).unwrap();

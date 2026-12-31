@@ -2,7 +2,7 @@ use super::*;
 
 /// TeamHasHighestScore tests every tied row against the querying team's
 /// own raw line items. The rows stay tied, so the lowest team ID wins.
-pub(crate) fn score_leader(r: &CompiledRules, s: &GameState) -> Option<PlayerId> {
+pub(crate) fn score_leader(s: &GameState) -> Option<PlayerId> {
     s.players()
         .iter()
         .filter(|(id, p)| {
@@ -13,7 +13,7 @@ pub(crate) fn score_leader(r: &CompiledRules, s: &GameState) -> Option<PlayerId>
                 .players()
                 .iter()
                 .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major && p.team == leader.team)
-                .map(|(id, _)| i64::from(victory_score(r, s, id)))
+                .map(|(id, _)| i64::from(victory_score(s, id)))
                 .sum();
             (total, std::cmp::Reverse(leader.team))
         })
@@ -40,7 +40,7 @@ pub fn evaluate_victory(s: &GameState) -> Option<Victory> {
     first(
         s,
         [
-            score(c6_rules::stock_rules(), s),
+            score(s),
             conquest(s),
             crate::progression::culture::evaluate_culture_victory(s),
             crate::progression::religion::evaluate_religious_victory(s),
@@ -88,11 +88,11 @@ fn result(s: &GameState, winner: PlayerId, kind: VictoryKind) -> Victory {
     }
 }
 
-fn score(r: &CompiledRules, s: &GameState) -> Option<Victory> {
+fn score(s: &GameState) -> Option<Victory> {
     if !s.reached_turn_limit() || !s.victory_options().score {
         return None;
     }
-    score_leader(r, s).map(|winner| result(s, winner, VictoryKind::Score))
+    score_leader(s).map(|winner| result(s, winner, VictoryKind::Score))
 }
 
 fn diplomatic(s: &GameState, activating: Option<PlayerId>) -> Option<Victory> {
@@ -119,18 +119,14 @@ fn diplomatic(s: &GameState, activating: Option<PlayerId>) -> Option<Victory> {
 /// GameTurnMaxReached, TouristsExceedStaycationers and TeamDiplomaticVictory
 /// are notified before scoring and research. Cultural comparisons refresh
 /// for every major activation, diplomatic points only for the active team.
-pub(crate) fn activation_victory(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-) -> Option<Victory> {
+pub(crate) fn activation_victory(s: &GameState, actor: PlayerId) -> Option<Victory> {
     if s.victory().is_some() || s.pending_capture().is_some() {
         return None;
     }
     if let Some(v) = s.pending_victory() {
         return Some(v);
     }
-    let timed = score(r, s);
+    let timed = score(s);
     if s.players().get(actor)?.kind != PlayerKind::Major {
         return timed;
     }

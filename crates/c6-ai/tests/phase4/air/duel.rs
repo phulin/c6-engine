@@ -24,7 +24,7 @@ fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, CityId, CityId) -> T) -> (Simul
             .iter()
             .find(|&&id| w.state().units().get(id).unwrap().kind == UnitKind::Settler)
             .unwrap();
-        let site = lifecycle::can_found_city(r, w.state(), actor, settler).unwrap();
+        let site = lifecycle::can_found_city(w.state(), actor, settler).unwrap();
         lifecycle::apply_found_city(&mut w, actor, settler, site, String::new());
         if actor == A || actor == B {
             for id in units {
@@ -146,7 +146,7 @@ fn patrol_tracks_the_deployed_hex_until_the_carrier_exceeds_range() {
         w.patrol(jet, Some(patrol));
         (ship, jet, bomber, patrol, next, last)
     });
-    assert!(available_base(stock_rules(), sim.state(), A, Base::Carrier(ship)).is_none());
+    assert!(available_base(sim.state(), A, Base::Carrier(ship)).is_none());
     sim.execute(A, step(ship, next)).unwrap();
     assert_eq!(
         view(&sim)
@@ -391,10 +391,7 @@ fn patrol_closes_the_last_approach_without_projecting_zone_of_control() {
         unit: plane,
         plot: patrol,
     };
-    assert!(
-        c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), view(&sim).actor(), order)
-            .is_some()
-    );
+    assert!(c6_sim::combat::air::forecast_order(sim.state(), view(&sim).actor(), order).is_some());
     sim.execute(A, Command::Air(order)).unwrap();
     assert_eq!(siege(&sim), Some(true));
     assert!(sim.state().units_at(base).all(|id| id != plane));
@@ -460,7 +457,6 @@ fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasi
     );
     assert!(
         !c6_sim::combat::air::forecast_order(
-            sim.rules(),
             sim.state(),
             view(&sim).actor(),
             rebase(reinforcement)
@@ -506,7 +502,6 @@ fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasi
         );
         assert!(
             c6_sim::combat::air::forecast_order(
-                game.rules(),
                 game.state(),
                 view(game).actor(),
                 rebase(reinforcement)
@@ -516,13 +511,8 @@ fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasi
         game.execute(A, Command::Air(rebase(reinforcement)))
             .unwrap();
         assert!(
-            !c6_sim::combat::air::forecast_order(
-                game.rules(),
-                game.state(),
-                view(game).actor(),
-                rebase(spare)
-            )
-            .is_some()
+            !c6_sim::combat::air::forecast_order(game.state(), view(game).actor(), rebase(spare))
+                .is_some()
         );
         assert_eq!(view(game).own_unit(reinforcement).unwrap().plot, site);
         assert!(game.state().units_at(site).any(|id| id == infantry));
@@ -593,13 +583,8 @@ fn docking_resolves_the_center_before_the_carrier_and_a_full_deck_reserves_retur
         Base::Carrier(ship)
     );
     assert!(
-        !c6_sim::combat::air::forecast_order(
-            sim.rules(),
-            sim.state(),
-            view(&sim).actor(),
-            order(wing[2])
-        )
-        .is_some()
+        !c6_sim::combat::air::forecast_order(sim.state(), view(&sim).actor(), order(wing[2]))
+            .is_some()
     );
     let mut resumed = checkpoint(&sim);
     resumed
@@ -669,7 +654,6 @@ fn a_damaged_hangar_does_not_evict_the_patrol_or_allow_new_planes() {
     assert_eq!(view(&sim).aerodrome_capacity(rome), Some((3, 3)));
     assert!(
         !c6_sim::combat::air::forecast_order(
-            sim.rules(),
             sim.state(),
             view(&sim).actor(),
             Order::Rebase { unit: other, base }
@@ -677,10 +661,7 @@ fn a_damaged_hangar_does_not_evict_the_patrol_or_allow_new_planes() {
         .is_some()
     );
     let order = Order::Return { unit: fighter };
-    assert!(
-        c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), view(&sim).actor(), order)
-            .is_some()
-    );
+    assert!(c6_sim::combat::air::forecast_order(sim.state(), view(&sim).actor(), order).is_some());
     sim.execute(A, Command::Air(order)).unwrap();
     assert_eq!(
         view(&sim).own_unit(fighter).unwrap().plot,
@@ -775,22 +756,17 @@ fn concealed_scout_blocks_rebasing_only_when_resolving_the_order() {
         assert!(v.is_visible(plot));
         assert!(!v.iter_visible_foreign_units().any(|u| u.id == guard));
         assert!(
-            c6_sim::combat::air::rebase_targets(game.rules(), game.state(), v.actor(), unit)
-                .any(|b| b == base)
+            c6_sim::combat::air::rebase_targets(game.state(), v.actor(), unit).any(|b| b == base)
         );
-        assert!(
-            c6_sim::combat::air::forecast_order(game.rules(), game.state(), v.actor(), order)
-                .is_some()
-        );
+        assert!(c6_sim::combat::air::forecast_order(game.state(), v.actor(), order).is_some());
         assert_eq!(
-            c6_sim::combat::air::forecast_order(game.rules(), game.state(), v.actor(), order)
+            c6_sim::combat::air::forecast_order(game.state(), v.actor(), order)
                 .unwrap()
                 .base,
             base
         );
         assert!(
-            c6_sim::combat::air::patrol_targets(game.rules(), game.state(), v.actor(), unit)
-                .any(|p| p == plot)
+            c6_sim::combat::air::patrol_targets(game.state(), v.actor(), unit).any(|p| p == plot)
         );
         let before = game.snapshot();
         for attempt in [order, Order::Patrol { unit, plot }] {

@@ -20,12 +20,12 @@ impl Start {
     /// A forecast can supply a capped personal balance. Restore the
     /// formation from its profile without reapplying live movement locks.
     pub(in crate::movement) fn restored(
-        r: &CompiledRules,
         state: &GameState,
         u: &Unit,
         view: NavView,
         personal: Option<Mp>,
     ) -> Option<Self> {
+        let r = state.rules();
         let mut cursor = *u;
         cursor.moved_into_zoc = false;
         cursor.has_moved = false;
@@ -41,21 +41,20 @@ impl Start {
             landing_start: true,
             refill: None,
         };
-        let profile = &start.resolve(r, state, u, view)?.profile;
+        let profile = &start.resolve(state, u, view)?.profile;
         let moves = if u.escort.is_some() {
             let water = if profile.naval_lead() {
-                !TileNav::live(r, state, cursor.plot).land()
+                !TileNav::live(state, cursor.plot).land()
             } else {
                 u.embarked
             };
-            profile.initial(r, state, &cursor, view, water, false)
+            profile.initial(state, &cursor, view, water, false)
         } else {
-            personal.unwrap_or_else(|| profile.initial(r, state, u, view, u.embarked, false))
+            personal.unwrap_or_else(|| profile.initial(state, u, view, u.embarked, false))
         };
         start.land_remaining =
-            crate::movement::escorts::landing_in(r, state, &cursor, view).map(|land| {
+            crate::movement::escorts::landing_in(state, &cursor, view).map(|land| {
                 profile.initial(
-                    r,
                     state,
                     &Unit {
                         plot: land.plot,
@@ -71,17 +70,13 @@ impl Start {
         Some(start)
     }
 
-    pub(in crate::movement) fn new(
-        r: &CompiledRules,
-        state: &GameState,
-        u: &Unit,
-        view: NavView,
-    ) -> Option<Self> {
+    pub(in crate::movement) fn new(state: &GameState, u: &Unit, view: NavView) -> Option<Self> {
+        let r = state.rules();
         if !crate::movement::orders::accepts_move_to(r, u) {
             return None;
         }
-        let cursor = crate::movement::escorts::cursor_in(r, state, *u, view).ok()?;
-        let land = crate::movement::escorts::landing_in(r, state, u, view);
+        let cursor = crate::movement::escorts::cursor_in(state, *u, view).ok()?;
+        let land = crate::movement::escorts::landing_in(state, u, view);
         Some(Self {
             cursor,
             land_remaining: land.map(|m| m.movement),
@@ -90,17 +85,11 @@ impl Start {
         })
     }
 
-    fn resolve(
-        &mut self,
-        r: &CompiledRules,
-        state: &GameState,
-        u: &Unit,
-        view: NavView,
-    ) -> Option<&Refill> {
+    fn resolve(&mut self, state: &GameState, u: &Unit, view: NavView) -> Option<&Refill> {
         if self.refill.is_none() {
-            let profile = UnitMoveProfile::in_view(r, state, u, view)?;
+            let profile = UnitMoveProfile::in_view(state, u, view)?;
             let landing = profile.without_ships().map(Box::new);
-            let commanders: Vec<_> = commanders(r, state, u, view).collect();
+            let commanders: Vec<_> = commanders(state, u, view).collect();
             // Emergency movement applies to every member in the target's
             // territory. Keep the owner distinct from the diplomacy class.
             let mut emergencies = Vec::new();
@@ -140,24 +129,13 @@ impl Start {
         self.refill.as_ref()
     }
 
-    pub(in crate::movement) fn next_budget(
-        &mut self,
-        r: &CompiledRules,
-        state: &GameState,
-        u: &Unit,
-    ) -> Option<Mp> {
-        self.resolve(r, state, u, NavView::Observed(u.owner))
+    pub(in crate::movement) fn next_budget(&mut self, state: &GameState, u: &Unit) -> Option<Mp> {
+        self.resolve(state, u, NavView::Observed(u.owner))
             .map(|data| data.maximum)
     }
 
-    pub(super) fn finish(
-        &mut self,
-        r: &CompiledRules,
-        state: &GameState,
-        u: &Unit,
-        view: NavView,
-    ) -> Option<Refill> {
-        self.resolve(r, state, u, view)?;
+    pub(super) fn finish(&mut self, state: &GameState, u: &Unit, view: NavView) -> Option<Refill> {
+        self.resolve(state, u, view)?;
         self.refill.take()
     }
 }

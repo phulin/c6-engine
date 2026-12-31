@@ -130,11 +130,7 @@ fn moving_before_an_extra_shot_is_legal_but_moving_between_shots_is_not() {
             let u = spawn(w, A, unit_kind, 4);
             learn(w, u, promotion);
             assert_eq!(
-                combat::attacks_per_turn(
-                    stock_rules(),
-                    w.state(),
-                    w.state().units().get(u).unwrap()
-                ),
+                combat::attacks_per_turn(w.state(), w.state().units().get(u).unwrap()),
                 2
             );
             w.set_unit_attacks_remaining(u, 2);
@@ -164,14 +160,13 @@ fn moving_before_an_extra_shot_is_legal_but_moving_between_shots_is_not() {
 
 #[test]
 fn carrier_capacity_stacks_only_the_three_deck_upgrades() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         w.set_terrain(plot(5), Terrain::Coast, false);
         let carrier = spawn(w, A, UnitKind::AircraftCarrier, 5);
         let base = Base::Carrier(carrier);
         let fill = |w: &mut WorldMut<'_>| {
             assert_eq!(
-                combat::air::available_base(r, w.state(), A, base),
+                combat::air::available_base(w.state(), A, base),
                 Some(plot(5))
             );
             let plane = spawn(w, A, UnitKind::Fighter, 5);
@@ -180,12 +175,12 @@ fn carrier_capacity_stacks_only_the_three_deck_upgrades() {
         fill(w);
         fill(w);
         for key in ["flight_deck", "hangar_deck", "folding_wings"] {
-            assert!(combat::air::available_base(r, w.state(), A, base).is_none());
+            assert!(combat::air::available_base(w.state(), A, base).is_none());
             learn(w, carrier, key);
             fill(w);
         }
         learn(w, carrier, "super_carrier");
-        assert!(combat::air::available_base(r, w.state(), A, base).is_none());
+        assert!(combat::air::available_base(w.state(), A, base).is_none());
     });
 }
 

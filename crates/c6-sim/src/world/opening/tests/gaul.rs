@@ -58,10 +58,9 @@ fn gaesatae_replace_the_guard_and_train_before_iron_working() {
         at(3, 4),
         "Aduatuca".into(),
     );
-    assert!(construction::can_produce(r, &state, city, ProductionItem::Unit(kind)).is_ok());
+    assert!(construction::can_produce(&state, city, ProductionItem::Unit(kind)).is_ok());
     assert!(
-        construction::can_produce(r, &state, city, ProductionItem::Unit(UnitKind::Warrior))
-            .is_err()
+        construction::can_produce(&state, city, ProductionItem::Unit(UnitKind::Warrior)).is_err()
     );
 }
 
@@ -217,7 +216,7 @@ fn starting_unique_unit_scores_once_per_owner_even_before_founding() {
     assert_eq!(state.players().get(A).unwrap().units.len(), 6);
     assert_eq!(state.history(), &[(A, key), (human, key)]);
     for (id, expected) in [(A, 4), (PlayerId::new(1), 0), (human, 4)] {
-        assert_eq!(crate::lifecycle::victory_score(r, &state, id), expected);
+        assert_eq!(crate::lifecycle::victory_score(&state, id), expected);
     }
     for purchase in [true, false] {
         let mut s = opening();
@@ -228,7 +227,6 @@ fn starting_unique_unit_scores_once_per_owner_even_before_founding() {
 }
 
 fn train(s: &mut GameState, kind: UnitKind, purchase: bool) {
-    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let settler = w.state().players().get(A).unwrap().units[0];
@@ -237,7 +235,7 @@ fn train(s: &mut GameState, kind: UnitKind, purchase: bool) {
     if purchase {
         crate::economy::purchase(&mut w, city, item);
     } else {
-        let cost = construction::production_cost_hundredths(r, w.state(), A, item);
+        let cost = construction::production_cost_hundredths(w.state(), A, item);
         let order = crate::state::ProductionOrder {
             item,
             progress: 0,
@@ -328,7 +326,6 @@ fn training_adds_culture_to_existing_inspiration_progress() {
 
 #[test]
 fn mine_claims_vacant_land_only_within_three_tiles_of_its_city() {
-    let r = stock_rules();
     let b = PlayerId::new(1);
     for (leader, kind, claims) in [
         (Some(Leader::Ambiorix), ImprovementKind::Mine, true),
@@ -348,7 +345,7 @@ fn mine_claims_vacant_land_only_within_three_tiles_of_its_city() {
         w.set_terrain(site, Terrain::Grassland, kind == ImprovementKind::Mine);
         let builder = spawn_unit(&mut w, A, UnitKind::Builder, site, None);
         assert_eq!(
-            construction::can_build_improvement(r, w.state(), A, builder, kind),
+            construction::can_build_improvement(w.state(), A, builder, kind),
             Ok(site)
         );
         construction::apply_build_improvement(&mut w, builder, site, kind);
@@ -368,7 +365,6 @@ fn mine_claims_vacant_land_only_within_three_tiles_of_its_city() {
 
 #[test]
 fn gaul_suzerain_mine_claims_for_the_host_city_state() {
-    let r = stock_rules();
     let minor = PlayerId::new(1);
     let mut state = field(GameSpeed::Standard);
     let mut context = crate::SimRuntime::setup();
@@ -392,7 +388,7 @@ fn gaul_suzerain_mine_claims_for_the_host_city_state() {
     w.set_terrain(site, Terrain::Grassland, true);
     let builder = spawn_unit(&mut w, A, UnitKind::Builder, site, None);
     assert_eq!(
-        construction::can_build_improvement(r, w.state(), A, builder, ImprovementKind::Mine),
+        construction::can_build_improvement(w.state(), A, builder, ImprovementKind::Mine),
         Ok(site)
     );
     assert_eq!(w.state().board().owner(at(7, 4)), None);

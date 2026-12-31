@@ -49,8 +49,7 @@ fn capital(s: &GameState, owner: PlayerId) -> PlotId {
         .plot
 }
 fn archive(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
-    let memory =
-        visibility::snapshot_plot_for_player(c6_rules::stock_rules(), w.state(), owner, plot);
+    let memory = visibility::snapshot_plot_for_player(w.state(), owner, plot);
     w.remember_plot(owner, plot, memory);
 }
 
@@ -88,7 +87,7 @@ fn minor_archive_meets_plot_owners_and_the_new_patron_can_act_immediately() {
     assert!(!v.can_send_envoy(AYUTTHAYA));
     assert_eq!(
         v.has_met(ROME)
-            .then(|| c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), QIN, ROME)),
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), QIN, ROME)),
         None
     );
     assert!(sim.execute(QIN, envoy(AYUTTHAYA)).is_err());
@@ -98,10 +97,7 @@ fn minor_archive_meets_plot_owners_and_the_new_patron_can_act_immediately() {
     assert!(v.has_met(ROME) && view(&sim, ROME).has_met(QIN));
     assert_eq!(
         v.has_met(ROME)
-            .then(
-                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), QIN, ROME)
-                    .level()
-            ),
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), QIN, ROME).level()),
         Some(0)
     );
     assert_eq!(sim.world().intelligence().contact(QIN, ROME), None);
@@ -184,7 +180,6 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
     archive(&mut w, ZANZIBAR, remote);
     let mut sim = restore(&state);
     assert!(c6_sim::diplomacy::deals::can_offer_treaty(
-        sim.rules(),
         sim.state(),
         QIN,
         ROME,
@@ -199,18 +194,12 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
         assert!(v.is_visible(plot));
         assert!(
             v.has_met(other)
-                .then(|| c6_sim::diplomacy::intelligence::sources(
-                    sim.rules(),
-                    sim.state(),
-                    actor,
-                    other
-                ))
+                .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), actor, other))
                 .unwrap()
                 .sources()
                 .any(|s| s == Source::Alliance)
         );
         assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
-            sim.rules(),
             sim.state(),
             actor,
             other,
@@ -247,7 +236,6 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
     state.world_mut(&mut context).set_turn(expiry - 5);
     let mut sim = restore(&state);
     assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
-        sim.rules(),
         sim.state(),
         QIN,
         ROME,
@@ -321,13 +309,9 @@ fn last_alliance_level_grants_contact_before_expiry_and_preserves_private_gossip
         );
         assert_eq!(
             v.has_met(other)
-                .then(|| c6_sim::diplomacy::intelligence::sources(
-                    sim.rules(),
-                    sim.state(),
-                    actor,
-                    other
-                )
-                .level()),
+                .then(
+                    || c6_sim::diplomacy::intelligence::sources(sim.state(), actor, other).level()
+                ),
             Some(0)
         );
         assert_eq!(v.relation(other).unwrap().alliance_points, 320);
@@ -423,7 +407,7 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
     let v = view(&sim, QIN);
     assert!(v.has_met(ROME) && v.is_discovered(site) && !v.is_visible(site));
     assert_eq!(
-        c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), QIN, ZANZIBAR),
+        c6_sim::diplomacy::levy::cost(sim.state(), QIN, ZANZIBAR),
         None
     );
 }
@@ -459,7 +443,6 @@ fn defeat_breaks_a_delegation_tie_before_the_next_activation() {
     assert_eq!(view(&sim, ROME).player().visible.count_ones(), 0);
     assert_eq!(view(&sim, ROME).player().detection.count_ones(), 0);
     assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
-        sim.rules(),
         sim.state(),
         QIN,
         ROME,

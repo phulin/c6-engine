@@ -10,7 +10,7 @@ pub(crate) fn eligible(r: &CompiledRules, u: &Unit) -> bool {
     r.unit(u.kind).earns_experience() && !u.can_promote()
 }
 
-pub(crate) fn multiplier_q8(r: &CompiledRules, s: &GameState, u: &Unit, attacking: bool) -> i32 {
+pub(crate) fn multiplier_q8(s: &GameState, u: &Unit, attacking: bool) -> i32 {
     let ctx = modifiers::Evaluation::for_unit(s, u, u.plot);
     let mut multiplier = 256 + ctx.experience_q8();
     if attacking && s.has_city_state_bonus(u.owner, CityState::Kabul) {
@@ -54,7 +54,7 @@ pub(crate) fn recon(w: &mut WorldMut<'_>, id: UnitId, amount: u16) {
         return;
     };
     if r.unit(u.kind).promotion_class == UnitClass::Recon {
-        let xp = i32::from(amount) * multiplier_q8(r, w.state(), u, false) / 256;
+        let xp = i32::from(amount) * multiplier_q8(w.state(), u, false) / 256;
         change(w, id, xp as u16);
     }
 }

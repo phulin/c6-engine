@@ -19,7 +19,7 @@ fn embarkation_caps_before_charge_and_exit_cost_is_local_to_the_search_even_afte
         id
     });
     let mut rt = SimRuntime::rebuild(sim.state());
-    let reach = reachable_plots(r, sim.state(), &mut rt, unit);
+    let reach = reachable_plots(sim.state(), &mut rt, unit);
     assert!(reach.contains(&(plot(5), MovementPoints::ZERO)));
     sim.execute(
         A,
@@ -193,7 +193,6 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     assert!(prepare_step(sim.world(), A, ship, plot(5)).is_ok());
     let mut navigation = SimRuntime::rebuild(sim.state());
     let path = route(
-        r,
         sim.state(),
         &mut navigation,
         ship,
@@ -205,7 +204,6 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     assert_eq!(path.len(), 2);
     assert_eq!(path[0].plot, plot(5));
     let bridge = route(
-        r,
         sim.state(),
         &mut navigation,
         unit,
@@ -224,28 +222,8 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     w.set_district_pillaged(canal, true);
     w.remove_unit(guard);
     navigation = c6_sim::SimRuntime::rebuild(&state);
-    assert!(
-        route(
-            r,
-            &state,
-            &mut navigation,
-            ship,
-            plot(6),
-            NavView::Actual,
-            50
-        )
-        .is_none()
-    );
-    let bridge = route(
-        r,
-        &state,
-        &mut navigation,
-        unit,
-        plot(10),
-        NavView::Actual,
-        50,
-    )
-    .unwrap();
+    assert!(route(&state, &mut navigation, ship, plot(6), NavView::Actual, 50).is_none());
+    let bridge = route(&state, &mut navigation, unit, plot(10), NavView::Actual, 50).unwrap();
     assert_eq!(bridge[0].remaining.q8(), 384);
     assert!(
         prepare_step(
@@ -329,10 +307,10 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
             rt = c6_sim::SimRuntime::rebuild(&state);
         }
         assert_eq!(
-            c6_sim::movement::max_movement(rules, &state, unit),
+            c6_sim::movement::max_movement(&state, unit),
             MovementPoints::from_whole(moves)
         );
-        let path = route(rules, &state, &mut rt, unit, plot(4), NavView::Actual, 32).unwrap();
+        let path = route(&state, &mut rt, unit, plot(4), NavView::Actual, 32).unwrap();
         assert_eq!(
             (path[0].turn, path[0].remaining),
             (1, MovementPoints::from_whole(moves - 1))
@@ -540,7 +518,6 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
 
 #[test]
 fn mathematics_extends_next_turn_sea_routes_for_admirals_and_warships_only() {
-    let r = stock_rules();
     let (sim, units) = scenario(&[PlayerKind::Major; 2], |w| {
         for x in 2..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
@@ -564,7 +541,7 @@ fn mathematics_extends_next_turn_sea_routes_for_admirals_and_warships_only() {
             rt = c6_sim::SimRuntime::rebuild(&state);
         }
         for (id, mp) in units.into_iter().zip(moves) {
-            let path = route(r, &state, &mut rt, id, plot(4), NavView::Actual, 32).unwrap();
+            let path = route(&state, &mut rt, id, plot(4), NavView::Actual, 32).unwrap();
             assert_eq!(
                 (path[0].turn, path[0].remaining),
                 (1, MovementPoints::from_whole(mp - 1))

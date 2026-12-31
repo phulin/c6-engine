@@ -113,7 +113,7 @@ fn exact_preview_counts_a_fogged_site_and_guide_but_planning_uses_observed_suppo
         exact
     );
     let faith =
-        (economy::district_adjacency_yields(r, sim.state(), c6_core::DistrictKind::HolySite, SITE)
+        (economy::district_adjacency_yields(sim.state(), c6_core::DistrictKind::HolySite, SITE)
             .faith
             + r.building(BuildingKind::Shrine).yields.faith
             + r.building(BuildingKind::Temple).yields.faith)

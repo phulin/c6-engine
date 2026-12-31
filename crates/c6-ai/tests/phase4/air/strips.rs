@@ -121,7 +121,7 @@ fn neutral_strip_grants_sight_and_three_slots_across_a_snapshot() {
     for (n, unit) in planes.into_iter().enumerate() {
         let order = Order::Rebase { unit, base };
         assert_eq!(
-            c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), A, order).is_some(),
+            c6_sim::combat::air::forecast_order(sim.state(), A, order).is_some(),
             n < 3
         );
         assert_eq!(sim.execute(A, Command::Air(order)).is_ok(), n < 3);
@@ -129,7 +129,7 @@ fn neutral_strip_grants_sight_and_three_slots_across_a_snapshot() {
     let state: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     assert_eq!(state.board().outside_improvements(), &[plot(13)]);
-    assert_eq!(available_base(r, &state, A, base), None);
+    assert_eq!(available_base(&state, A, base), None);
     assert_eq!(state.flights().iter().filter(|f| f.base == base).count(), 3);
 }
 

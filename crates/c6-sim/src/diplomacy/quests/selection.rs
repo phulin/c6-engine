@@ -26,12 +26,8 @@ pub(super) fn upgrade_available(r: &CompiledRules, p: &Player, kind: UnitKind) -
         && d.prereq_civic.is_none_or(|c| p.has_civic(c))
 }
 
-pub(super) fn candidates(
-    r: &CompiledRules,
-    s: &GameState,
-    p: &Player,
-    minor: PlayerId,
-) -> [Vec<Quest>; 8] {
+pub(super) fn candidates(s: &GameState, p: &Player, minor: PlayerId) -> [Vec<Quest>; 8] {
+    let r = s.rules();
     let mut choices: [Vec<Quest>; 8] = Default::default();
     if let Some(religion) = p.religion
         && capital(s, minor).is_some_and(|c| c.majority_religion() != Some(religion))
@@ -107,7 +103,7 @@ pub(super) fn candidates(
     // Quests check for a valid spawn location, even before the actor
     // has enough points. Passing on the current individual is immaterial.
     for class in Class::TIMELINE {
-        if crate::progression::great_people::can_earn_here(r, s, p.id, class)
+        if crate::progression::great_people::can_earn_here(s, p.id, class)
             && let Some(person) = s
                 .great_people()
                 .offer(class)
@@ -138,7 +134,7 @@ pub(super) fn assign(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
         return;
     }
     let previous = s.quests().previous(actor, minor).as_ref().map(discriminant);
-    let mut options = candidates(r, s, p, minor);
+    let mut options = candidates(s, p, minor);
     let valid = |group: &[Quest]| {
         group
             .first()

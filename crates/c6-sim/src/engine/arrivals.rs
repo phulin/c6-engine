@@ -111,10 +111,10 @@ impl Simulator {
             let Some((to, pushed)) = w.front_teleport(id) else {
                 break;
             };
-            if !placement::can_teleport(w.rules(), w.state(), &u, to) {
+            if !placement::can_teleport(w.state(), &u, to) {
                 // A failed request from this turn is retained after moving.
                 if pushed == w.state().turn()
-                    && u.movement < allowance(w.rules(), w.state(), &u, u.plot, u.embarked)
+                    && u.movement < allowance(w.state(), &u, u.plot, u.embarked)
                 {
                     break;
                 }

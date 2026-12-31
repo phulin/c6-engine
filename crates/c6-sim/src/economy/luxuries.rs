@@ -5,7 +5,7 @@ pub(super) use monopolies::takeover;
 mod ranking;
 use crate::state::{GameState, Player, PlayerKind};
 use c6_core::{PlotId, ResourceKind};
-use c6_rules::{CompiledRules, ResourceClass};
+use c6_rules::ResourceClass;
 pub(super) use ranking::rank;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,13 +39,8 @@ pub(crate) fn copies_from(
         && !s.diplomacy().get(p.id, minor.id).influence_blocked
 }
 
-fn domestic(
-    r: &CompiledRules,
-    s: &GameState,
-    player: &Player,
-    bonus: bool,
-    mut add: impl FnMut(ResourceKind, i32),
-) {
+fn domestic(s: &GameState, player: &Player, bonus: bool, mut add: impl FnMut(ResourceKind, i32)) {
+    let r = s.rules();
     for &(k, n) in &player.free_luxuries {
         add(k, i32::from(n));
     }
@@ -64,7 +59,7 @@ fn domestic(
             {
                 continue;
             }
-            if b.wonder(plot).is_some() || extracted(r, s, plot, k) {
+            if b.wonder(plot).is_some() || extracted(s, plot, k) {
                 add(k, 1);
             }
         }
@@ -72,28 +67,26 @@ fn domestic(
 }
 
 /// UpdateSuzerain transfers non-accumulating resources only.
-pub(crate) fn has_imports_for_patron(r: &CompiledRules, s: &GameState, minor: &Player) -> bool {
-    gather(r, s, minor, true)
-        .iter()
-        .any(|item| item.domestic > 0)
+pub(crate) fn has_imports_for_patron(s: &GameState, minor: &Player) -> bool {
+    gather(s, minor, true).iter().any(|item| item.domestic > 0)
 }
 
-pub(crate) fn inventory(r: &CompiledRules, s: &GameState, p: &Player) -> [Supply; 64] {
-    gather(r, s, p, false)
+pub(crate) fn inventory(s: &GameState, p: &Player) -> [Supply; 64] {
+    gather(s, p, false)
 }
 
-pub(super) fn gather(r: &CompiledRules, s: &GameState, p: &Player, bonus: bool) -> [Supply; 64] {
-    if std::ptr::eq(r, s.rules())
-        && s.players().get(p.id).is_some_and(|pl| std::ptr::eq(pl, p))
+pub(super) fn gather(s: &GameState, p: &Player, bonus: bool) -> [Supply; 64] {
+    if s.players().get(p.id).is_some_and(|pl| std::ptr::eq(pl, p))
         && let Some(slots) = s.derived().supply.get(p.id.index())
     {
         return slots.rows[usize::from(bonus)];
     }
-    count(r, s, p, bonus)
+    count(s, p, bonus)
 }
-pub(crate) fn count(r: &CompiledRules, s: &GameState, p: &Player, bonus: bool) -> [Supply; 64] {
+pub(crate) fn count(s: &GameState, p: &Player, bonus: bool) -> [Supply; 64] {
+    let r = s.rules();
     let mut supply = [Supply::default(); 64];
-    domestic(r, s, p, bonus, |k, n| supply[k.index()].domestic += n);
+    domestic(s, p, bonus, |k, n| supply[k.index()].domestic += n);
     if p.kind == PlayerKind::Major {
         for m in crate::modifiers::Evaluation::for_player(s, p.id).matching(
             c6_rules::TargetKind::Player,
@@ -128,7 +121,7 @@ pub(crate) fn count(r: &CompiledRules, s: &GameState, p: &Player, bonus: bool) -
             let patron = s.effective_envoys(p.id, id) >= 3 && s.suzerain(id) == Some(p.id);
             let copy = copies_from(s, p, minor, c6_rules::GovernorPromotion::Affluence);
             if patron || copy {
-                domestic(r, s, minor, bonus && patron, |k, n| {
+                domestic(s, minor, bonus && patron, |k, n| {
                     let extra = copy && r.resource(k).class == ResourceClass::Luxury;
                     supply[k.index()].imported += n * (i32::from(patron) + i32::from(extra));
                 });
@@ -138,14 +131,16 @@ pub(crate) fn count(r: &CompiledRules, s: &GameState, p: &Player, bonus: bool) -
     supply
 }
 
-pub fn supply(r: &CompiledRules, s: &GameState, p: &Player, k: ResourceKind) -> Option<Supply> {
+pub fn supply(s: &GameState, p: &Player, k: ResourceKind) -> Option<Supply> {
+    let r = s.rules();
     if r.resources.get(k.index())?.class != ResourceClass::Luxury {
         return None;
     }
-    inventory(r, s, p).get(k.index()).copied()
+    inventory(s, p).get(k.index()).copied()
 }
 
-pub(crate) fn extracted(r: &CompiledRules, s: &GameState, plot: PlotId, k: ResourceKind) -> bool {
+pub(crate) fn extracted(s: &GameState, plot: PlotId, k: ResourceKind) -> bool {
+    let r = s.rules();
     let b = s.board();
     b.district(plot)
         .and_then(|d| s.districts().get(d))
@@ -162,7 +157,6 @@ pub(crate) fn extracted(r: &CompiledRules, s: &GameState, plot: PlotId, k: Resou
 /// Economic::Manager counts controlled deposits, including those of
 /// suzerained minors. Imports, grants and exports do not enter that count.
 pub(super) fn industry_site(
-    r: &CompiledRules,
     s: &GameState,
     player: &Player,
     plot: PlotId,
@@ -191,7 +185,7 @@ pub(super) fn industry_site(
         if b.improvement(plot) != Some(industry.kind) || b.is_improvement_pillaged(plot) {
             return Err("requires an intact Industry");
         }
-        return monopolies::corporation_site(r, s, player, industry, k).map(|_| plot);
+        return monopolies::corporation_site(s, player, industry, k).map(|_| plot);
     }
     let removed = clearing.then_some(plot);
     for c in player.cities.iter().filter_map(|&id| s.cities().get(id)) {
@@ -203,8 +197,7 @@ pub(super) fn industry_site(
             return Err("industry already established in city or on luxury");
         }
     }
-    if monopolies::holdings_after_removal(r, s, player, industry, removed).controlled[k.index()] < 2
-    {
+    if monopolies::holdings_after_removal(s, player, industry, removed).controlled[k.index()] < 2 {
         return Err("requires two controlled luxury deposits");
     }
     Ok(plot)

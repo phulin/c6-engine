@@ -125,12 +125,12 @@ fn prepare(
 ) -> Option<crate::state::Unit> {
     let rules = world.rules();
     let state = world.state();
-    let unit = rules.unit(super::clans::live::best(rules, state, owner, tribe, tag)?);
+    let unit = rules.unit(super::clans::live::best(state, owner, tribe, tag)?);
     let camp = state.tribes()[tribe.index()].camp;
     let board = state.board();
     // CreateUnits checks the primary layer and district before asking
     // Placement for a legal destination. Wonders occupy internal districts.
-    let mut recruit = super::super::fresh_unit(rules, state, owner, unit.kind, camp, Some(tribe));
+    let mut recruit = super::super::fresh_unit(state, owner, unit.kind, camp, Some(tribe));
     recruit.plot = board
         .geometry()
         .neighborhood(camp, range)
@@ -150,7 +150,7 @@ fn prepare(
                 return None;
             }
             recruit.plot = plot;
-            crate::movement::placement::recruit_location(rules, state, &recruit)
+            crate::movement::placement::recruit_location(state, &recruit)
         })?;
     Some(recruit)
 }

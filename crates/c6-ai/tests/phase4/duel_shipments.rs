@@ -67,7 +67,7 @@ pub(super) fn check(sim: &mut Simulator, order: deals::Order, legal: bool) {
     let actor = sim.state().active_player();
     let before = sim.snapshot();
     assert_eq!(
-        c6_sim::diplomacy::deals::can_order(sim.rules(), sim.state(), actor, order.clone()),
+        c6_sim::diplomacy::deals::can_order(sim.state(), actor, order.clone()),
         legal
     );
     let command = Command::Deal(order);
@@ -100,7 +100,6 @@ fn quotes_use_both_free_balances_without_map_reveal_or_third_party_access() {
             .sees_resource(s.rules().resource(ResourceKind::Iron))
     );
     let give = c6_sim::diplomacy::deals::tradable_resources(
-        s.rules(),
         s.state(),
         view(&s, A).player(),
         view(&s, B).player(),
@@ -283,7 +282,6 @@ fn two_exports_compete_with_city_yields_until_their_individual_expiry_dates() {
             remaining
         );
         assert!(c6_sim::diplomacy::deals::can_order(
-            s.rules(),
             s.state(),
             A,
             export(true)

@@ -99,7 +99,6 @@ fn sea_ice_melts_in_its_scheduled_phase_and_only_unprotected_lowlands_flood() {
 
 #[test]
 fn submerged_district_loses_buildings_but_keeps_oil_and_valid_occupants() {
-    let r = stock_rules();
     let (mut sim, (city, district, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 1);
         economy::complete_item(
@@ -133,13 +132,7 @@ fn submerged_district_loses_buildings_but_keeps_oil_and_valid_occupants() {
             .contains(BuildingKind::Library.index())
     );
     assert!(
-        economy::can_produce(
-            r,
-            sim.state(),
-            city,
-            ProductionItem::RepairDistrict(district)
-        )
-        .is_err()
+        economy::can_produce(sim.state(), city, ProductionItem::RepairDistrict(district)).is_err()
     );
     round(&mut sim, 3);
     round(&mut sim, 4);
@@ -178,7 +171,7 @@ fn barrier_reprices_in_progress_drains_floods_but_does_not_repair_or_raise_subme
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 1);
         w.grant_tech(A, barrier.prereq_tech.unwrap());
-        assert!(economy::can_produce(r, w.state(), city, item).is_err());
+        assert!(economy::can_produce(w.state(), city, item).is_err());
         w.set_lowland(plot(1), Lowland::OneMeter);
         w.set_lowland(plot(3), Lowland::TwoMeters);
         w.set_improvement(plot(3), ImprovementKind::Farm);

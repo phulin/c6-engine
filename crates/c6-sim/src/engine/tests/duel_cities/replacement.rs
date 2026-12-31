@@ -76,7 +76,6 @@ fn decide(city: CityId, disposition: CaptureDisposition) -> Command {
 
 #[test]
 fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlement() {
-    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let beijing = s.cities().get(home).unwrap().plot;
@@ -188,10 +187,7 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
         }),
     );
     let religion = sim.state().players().get(CHINA).unwrap().religion.unwrap();
-    assert_eq!(
-        culture::city_tourism_per_turn(r, sim.state(), city),
-        Some(16)
-    );
+    assert_eq!(culture::city_tourism_per_turn(sim.state(), city), Some(16));
     assert!(
         sim.state()
             .cities()
@@ -230,11 +226,11 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
     assert_eq!(returned.plot, beijing);
     assert!(returned.movement.is_zero());
     assert_eq!(c.works, [relic]);
-    assert_eq!(works::owner_output(r, s, c).0.faith, 400);
-    assert_eq!(culture::city_tourism_per_turn(r, s, city), Some(8));
+    assert_eq!(works::owner_output(s, c).0.faith, 400);
+    assert_eq!(culture::city_tourism_per_turn(s, city), Some(8));
     assert_eq!(s.religions().get(religion).unwrap().holy_city, city);
     assert_eq!(c.majority_religion(), Some(religion));
-    assert!(economy::city_yields(r, s, city).faith >= 400);
+    assert!(economy::city_yields(s, city).faith >= 400);
     assert!(
         sim.validate(ROME, &decide(city, CaptureDisposition::Liberate))
             .is_err()
@@ -290,7 +286,7 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
     assert!(c.works.is_empty() && c.majority_religion().is_none());
     assert!(c.has_building(BuildingKind::Monument) && !c.has_building(BuildingKind::Temple));
     assert_eq!(c.worked_plots.len(), 1);
-    assert_eq!(culture::city_tourism_per_turn(r, s, new), Some(0));
+    assert_eq!(culture::city_tourism_per_turn(s, new), Some(0));
     end(&mut sim);
     assert_eq!(sim.state().active_player(), CHINA);
     assert_eq!(
@@ -382,11 +378,8 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
         kind: WonderKind::Pyramids,
         plot: monument,
     };
-    assert!(economy::can_produce(r, s, city, repair).is_ok());
-    assert_eq!(
-        economy::city_production_cost_hundredths(r, s, c, repair),
-        5500
-    );
+    assert!(economy::can_produce(s, city, repair).is_ok());
+    assert_eq!(economy::city_production_cost_hundredths(s, c, repair), 5500);
     assert_eq!(s.operating_wonder_city(WonderKind::Pyramids), None);
     assert_eq!(s.board().city_owner(monument), Some(city));
     assert!(s.players().get(minor).unwrap().alive);
@@ -411,7 +404,6 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
 
 #[test]
 fn ships_can_share_an_exit_with_embarked_troops_but_not_another_galley() {
-    let r = stock_rules();
     let mut s = duel();
     let b = s.board();
     let plot = b
@@ -444,7 +436,7 @@ fn ships_can_share_an_exit_with_embarked_troops_but_not_another_galley() {
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let settler = spawn_unit(&mut w, CHINA, UnitKind::Settler, plot, None);
-    lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
+    lifecycle::can_found_city(w.state(), CHINA, settler).unwrap();
     let city = lifecycle::apply_found_city(&mut w, CHINA, settler, plot, String::new());
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);

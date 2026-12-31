@@ -55,7 +55,6 @@ fn immediate_resource_threshold_uses_available_stock_and_holds_from_other_cities
 
 #[test]
 fn active_queue_and_field_upgrades_traverse_all_unlocked_steps_and_retain_investment() {
-    let r = stock_rules();
     let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
@@ -72,7 +71,7 @@ fn active_queue_and_field_upgrades_traverse_all_unlocked_steps_and_retain_invest
         w.set_gold(A, 100000);
     }
     let mut sim = Simulator::from_snapshot(state);
-    let plan = economy::actions::prepare_upgrade(r, sim.state(), A, unit).unwrap();
+    let plan = economy::actions::prepare_upgrade(sim.state(), A, unit).unwrap();
     assert_eq!(plan.next_kind, UnitKind::Crossbowman);
     credit(&mut sim, city, 113);
     let c = sim.state().cities().get(city).unwrap();

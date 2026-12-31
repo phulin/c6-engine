@@ -4,18 +4,19 @@ use crate::state::{
     congress::{Issue, Target, UnitCost, WorkObject},
 };
 use c6_core::{EntityId, PlayerId, PlotId};
-use c6_rules::{CityStateCategory, CompiledRules, Feature, GreatPersonClass, Mission, UnitClass};
+use c6_rules::{CityStateCategory, Feature, GreatPersonClass, Mission, UnitClass};
 
 pub(super) fn map_luxuries<'a>(
-    r: &'a CompiledRules,
     s: &'a GameState,
 ) -> impl Iterator<Item = c6_core::ResourceKind> + 'a {
+    let r = s.rules();
     r.congress_luxuries().filter(|&k| {
         (0..s.board().plot_count()).any(|i| s.board().resource(PlotId::from_index(i)) == Some(k))
     })
 }
 
-pub(super) fn all(r: &CompiledRules, s: &GameState, issue: Issue) -> Vec<Target> {
+pub(super) fn all(s: &GameState, issue: Issue) -> Vec<Target> {
+    let r = s.rules();
     use Issue::*;
     let era = s.world_era();
     match issue {
@@ -38,7 +39,7 @@ pub(super) fn all(r: &CompiledRules, s: &GameState, issue: Issue) -> Vec<Target>
         }
         Luxury => match &s.congress().luxury_targets {
             Some(kinds) => kinds.iter().copied().map(Target::Luxury).collect(),
-            None => map_luxuries(r, s).map(Target::Luxury).collect(),
+            None => map_luxuries(s).map(Target::Luxury).collect(),
         },
         WorldReligion => s
             .religions()
@@ -116,20 +117,15 @@ pub(super) fn all(r: &CompiledRules, s: &GameState, issue: Issue) -> Vec<Target>
     }
 }
 
-pub fn choices(r: &CompiledRules, s: &GameState, actor: PlayerId, issue: Issue) -> Vec<Target> {
+pub fn choices(s: &GameState, actor: PlayerId, issue: Issue) -> Vec<Target> {
     if !super::major(s, actor) || !s.congress().pending(actor).any(|i| i == issue) {
         return vec![];
     }
-    available(r, s, actor, issue)
+    available(s, actor, issue)
 }
 
-pub(super) fn available(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    issue: Issue,
-) -> Vec<Target> {
-    let mut v = all(r, s, issue);
+pub(super) fn available(s: &GameState, actor: PlayerId, issue: Issue) -> Vec<Target> {
+    let mut v = all(s, issue);
     v.retain(|t| match *t {
         Target::Trade(id)
         | Target::Arms(id)

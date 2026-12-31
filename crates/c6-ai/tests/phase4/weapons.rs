@@ -26,17 +26,17 @@ fn projects_spend_uranium_and_launch_respects_radius_and_fallout_duration() {
             w.grant_tech(A, unlock.prereq_tech.unwrap());
             let program = ProductionItem::Project(unlock.kind);
             let item = ProductionItem::Project(build.kind);
-            assert!(economy::can_produce(rules, w.state(), home, item).is_err());
+            assert!(economy::can_produce(w.state(), home, item).is_err());
             if device == Device::Thermonuclear {
-                assert!(economy::can_produce(rules, w.state(), home, program).is_err());
+                assert!(economy::can_produce(w.state(), home, program).is_err());
                 w.set_weapon_program(A, Device::Nuclear, true);
             }
-            assert!(economy::can_produce(rules, w.state(), home, program).is_ok());
+            assert!(economy::can_produce(w.state(), home, program).is_ok());
             economy::complete_item(w, home, program);
-            assert!(economy::can_produce(rules, w.state(), home, program).is_err());
-            assert!(economy::can_produce(rules, w.state(), home, item).is_err());
+            assert!(economy::can_produce(w.state(), home, program).is_err());
+            assert!(economy::can_produce(w.state(), home, item).is_err());
             w.set_strategic_stock(A, ResourceKind::Uranium, device.cost());
-            assert!(economy::can_produce(rules, w.state(), home, item).is_ok());
+            assert!(economy::can_produce(w.state(), home, item).is_ok());
             economy::complete_item(w, home, item);
             let p = w.state().players().get(A).unwrap();
             assert_eq!(p.strategic_amount(ResourceKind::Uranium), 0);

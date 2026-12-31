@@ -213,8 +213,7 @@ mod tests {
                 if tile == plot(11) || tile == plot(21) {
                     continue;
                 }
-                let memory =
-                    visibility::snapshot_plot_for_player(stock_rules(), w.state(), BARB, tile);
+                let memory = visibility::snapshot_plot_for_player(w.state(), BARB, tile);
                 w.set_remembered_plot(BARB, tile, memory);
                 w.set_plot_discovered(BARB, tile, true);
             }

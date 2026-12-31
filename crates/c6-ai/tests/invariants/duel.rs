@@ -42,12 +42,7 @@ fn check_result(sim: &Simulator) {
             assert_eq!(result.turn, state.turn_limit() + 1);
             let (best, _) = majors
                 .filter(|(_, p)| p.alive)
-                .max_by_key(|(id, p)| {
-                    (
-                        lifecycle::victory_score(sim.rules(), state, *id),
-                        Reverse(p.team),
-                    )
-                })
+                .max_by_key(|(id, p)| (lifecycle::victory_score(state, *id), Reverse(p.team)))
                 .unwrap();
             assert_eq!(result.winner, best);
         }

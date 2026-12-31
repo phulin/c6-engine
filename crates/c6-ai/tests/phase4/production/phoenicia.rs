@@ -50,7 +50,6 @@ fn relocation() -> ProductionItem {
 #[test]
 fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreign_governors_from_old_capital()
  {
-    let r = stock_rules();
     let item = relocation();
     let (mut sim, (old, new, third, minor)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
@@ -90,7 +89,7 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
     assert!(view.iter_city_projects(new).any(|p| p == item));
     assert!(view.iter_city_projects(third).any(|p| p == item));
     set(&mut sim, new, item);
-    assert!(economy::can_produce(r, sim.state(), third, item).is_err());
+    assert!(economy::can_produce(sim.state(), third, item).is_err());
     assert_eq!(credit(&mut sim, new, 1_000_000), Some(item));
     let s = sim.state();
     let p = s.players().get(A).unwrap();
@@ -123,8 +122,8 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
     let floor =
         |city| Evaluation::for_city(s, A, city).sum_i32(TargetKind::City, Channel::LoyaltyFloor);
     assert_eq!((floor(old), floor(new)), (0, 100));
-    assert!(economy::can_produce(r, s, new, item).is_err());
-    assert!(economy::can_produce(r, s, third, item).is_ok());
+    assert!(economy::can_produce(s, new, item).is_err());
+    assert!(economy::can_produce(s, third, item).is_ok());
 
     // Only ownership of the new original capital can grant domination.
     for (id, owner, winner) in [(old, B, None), (new, C, None), (new, B, Some(B))] {
@@ -136,10 +135,7 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
             lifecycle::evaluate_victory(&after).map(|v| v.winner),
             winner
         );
-        assert_eq!(
-            economy::can_produce(r, &after, third, item).is_ok(),
-            id == old
-        );
+        assert_eq!(economy::can_produce(&after, third, item).is_ok(), id == old);
     }
     set(&mut sim, old, item);
     assert_eq!(credit(&mut sim, old, 1_000_000), Some(item));
@@ -152,7 +148,6 @@ fn relocation_moves_palace_works_home_and_conquest_target_but_only_evicts_foreig
 
 #[test]
 fn relocation_rejects_conquest_and_inactive_or_missing_cothon() {
-    let r = stock_rules();
     let item = relocation();
     let (sim, sites) = scenario(&[PlayerKind::Major; 2], |w| {
         dido(w);
@@ -167,7 +162,7 @@ fn relocation_rejects_conquest_and_inactive_or_missing_cothon() {
         [bare, damaged, conquered]
     });
     for id in sites {
-        assert!(economy::can_produce(r, sim.state(), id, item).is_err());
+        assert!(economy::can_produce(sim.state(), id, item).is_err());
     }
 }
 
@@ -298,11 +293,11 @@ fn settler_crosses_shores_normally_and_gains_two_sight_and_moves_only_at_sea() {
         assert_eq!(u.movement, path.remaining);
         assert_eq!(u.embarked, x == 7);
         assert_eq!(
-            c6_sim::visibility::sight_range(r, sim.state(), u),
+            c6_sim::visibility::sight_range(sim.state(), u),
             r.unit(UnitKind::Settler).sight as u32 + if x == 7 { 2 } else { 0 }
         );
         assert_eq!(
-            movement::max_movement(r, sim.state(), unit),
+            movement::max_movement(sim.state(), unit),
             MovementPoints::from_whole(if x == 7 { 4 } else { 2 })
         );
     }

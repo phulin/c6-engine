@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::state::{GameState, PlayerKind};
 use crate::{modifiers::Evaluation, progression};
 use c6_core::PlayerId;
-use c6_rules::{Alliance, Channel, CompiledRules, TargetKind};
+use c6_rules::{Alliance, Channel, TargetKind};
 
 pub(super) fn has_route(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
     s.trade_routes().iter().any(|(_, route)| {
@@ -16,7 +16,7 @@ pub(super) fn has_route(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
     })
 }
 
-pub fn points_per_turn(rules: &CompiledRules, s: &GameState, a: PlayerId, b: PlayerId) -> i32 {
+pub fn points_per_turn(s: &GameState, a: PlayerId, b: PlayerId) -> i32 {
     let bonus = |channel| {
         [a, b]
             .into_iter()
@@ -76,12 +76,7 @@ pub struct AllianceProgress {
     pub turns_remaining: u32,
 }
 
-pub fn progress(
-    rules: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    other: PlayerId,
-) -> Option<AllianceProgress> {
+pub fn progress(s: &GameState, actor: PlayerId, other: PlayerId) -> Option<AllianceProgress> {
     let d = s
         .diplomacy()
         .deals()
@@ -99,7 +94,7 @@ pub fn progress(
         level,
         points,
         points_for_level,
-        points_per_turn: points_per_turn(rules, s, actor, other),
+        points_per_turn: points_per_turn(s, actor, other),
         turns_remaining: d.expires.saturating_sub(s.turn()),
     })
 }
@@ -116,7 +111,6 @@ fn living_pair(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
 /// declarations in seat order. A level gained on the expiration sweep
 /// can still grant Chemistry or exchange maps before access closes.
 pub(super) fn advance(w: &mut WorldMut<'_>) {
-    let rules = w.rules();
     let s = w.state();
     let mut treaties: Vec<_> = s
         .diplomacy()
@@ -143,8 +137,8 @@ pub(super) fn advance(w: &mut WorldMut<'_>) {
         }
         let s = w.state();
         let old = s.diplomacy().get(a, b);
-        let points = old.alliance_points + points_per_turn(rules, s, a, b);
-        let shared = crate::visibility::allied_sight(rules, s, a, b);
+        let points = old.alliance_points + points_per_turn(s, a, b);
+        let shared = crate::visibility::allied_sight(s, a, b);
         let power = crate::economy::power::Cardiff::alliance(s, kind);
         w.set_alliance_points(a, b, points);
         let s = w.state();
@@ -194,7 +188,7 @@ pub(super) fn advance(w: &mut WorldMut<'_>) {
             // Research period and treaty duration are both half-scaled
             // 30. ResetAllianceDuration restarts both clocks together.
             for (id, other) in [(a, b), (b, a)] {
-                if let Some(tech) = crate::espionage::best_boost(rules, w.state(), id, other) {
+                if let Some(tech) = crate::espionage::best_boost(w.state(), id, other) {
                     progression::boost_tech(w, id, tech);
                 }
             }
@@ -203,7 +197,6 @@ pub(super) fn advance(w: &mut WorldMut<'_>) {
 }
 
 pub(crate) fn add_yields(
-    rules: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     total: &mut crate::economy::IncomeQ8,
@@ -221,7 +214,7 @@ pub(crate) fn add_yields(
             .cities
             .iter()
             .map(|&id| {
-                let culture = crate::economy::opening_yields(rules, s, id).income.culture;
+                let culture = crate::economy::opening_yields(s, id).income.culture;
                 culture * fraction / 256
             })
             .sum::<i64>();

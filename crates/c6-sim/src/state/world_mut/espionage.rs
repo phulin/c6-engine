@@ -268,7 +268,7 @@ impl WorldMut<'_> {
         {
             at.owner = c.owner;
         }
-        let plot = |at| crate::state::espionage::post_plot(self.state.rules(), self.state, at);
+        let plot = |at| crate::state::espionage::post_plot(self.state, at);
         let from = before.and_then(plot);
         let to = after.and_then(plot);
         // Counterspy starts with Placement::Set, and deactivation

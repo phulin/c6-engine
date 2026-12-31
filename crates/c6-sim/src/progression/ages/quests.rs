@@ -4,16 +4,10 @@ use crate::modifiers::Evaluation;
 use crate::state::{EraQuest, GameState, PlayerKind};
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{
-    BuildingDef, CompiledRules, Dedication, DistrictRole, Domain, Era, MilitaryFormation, RuleFlag,
-    UnitClass,
+    BuildingDef, Dedication, DistrictRole, Domain, Era, MilitaryFormation, RuleFlag, UnitClass,
 };
 
-pub(super) fn active(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    d: Dedication,
-) -> bool {
+pub(super) fn active(state: &GameState, actor: PlayerId, d: Dedication) -> bool {
     state.players().get(actor).is_some_and(|p| {
         p.ages.dedications.contains(d as usize)
             && p.alive
@@ -24,8 +18,7 @@ pub(super) fn active(
 }
 
 pub(crate) fn award(world: &mut WorldMut<'_>, actor: PlayerId, source: EraQuest) {
-    let rules = world.rules();
-    if active(rules, world.state(), actor, source.dedication()) {
+    if active(world.state(), actor, source.dedication()) {
         let score = match source {
             EraQuest::MapDiscovery => 3,
             EraQuest::Conversion | EraQuest::ArmyKilled => 2,

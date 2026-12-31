@@ -139,8 +139,7 @@ fn capital_damage_uses_owner_local_district_slots_and_persistent_hit_date() {
     let mut w = s.world_mut(&mut context);
     for owner in [0, 1].map(c6_core::PlayerId::new) {
         let settler = w.state().players().get(owner).unwrap().units[0];
-        let site =
-            c6_sim::lifecycle::can_found_city(sim.rules(), w.state(), owner, settler).unwrap();
+        let site = c6_sim::lifecycle::can_found_city(w.state(), owner, settler).unwrap();
         c6_sim::lifecycle::apply_found_city(&mut w, owner, settler, site, String::new());
     }
     let plot = c6_core::PlotId::new(741);

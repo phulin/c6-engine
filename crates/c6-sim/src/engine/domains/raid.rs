@@ -46,7 +46,7 @@ impl Dispatch<'_> {
     pub(in crate::engine) fn raid(self, command: &RaidOrder) -> Result<(), CommandError> {
         let actor = self.actor;
         let sim = self.sim();
-        let (r, s, rt) = (sim.rules(), &sim.state, &sim.runtime);
+        let (s, rt) = (&sim.state, &sim.runtime);
         match *command {
             RaidOrder::EndEscort { captor, civilian } => {
                 if !(s
@@ -69,7 +69,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             RaidOrder::ReleaseRaider { tribe, unit } => {
-                if !crate::world::can_release_raider(r, s, actor, tribe, unit) {
+                if !crate::world::can_release_raider(s, actor, tribe, unit) {
                     return Err("unit cannot leave this expedition".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -79,7 +79,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             RaidOrder::ReserveFreeCityUnit { city, unit } => {
-                if !crate::lifecycle::free_cities::can_mobilize(r, s, actor, city, &[unit]) {
+                if !crate::lifecycle::free_cities::can_mobilize(s, actor, city, &[unit]) {
                     return Err("invalid Free City recruit".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -89,7 +89,7 @@ impl Dispatch<'_> {
             }
             RaidOrder::MobilizeFreeCity { city, ref units } => {
                 if !(units.len() >= 2
-                    && crate::lifecycle::free_cities::can_mobilize(r, s, actor, city, units))
+                    && crate::lifecycle::free_cities::can_mobilize(s, actor, city, units))
                 {
                     return Err("invalid Free City retaliation".into());
                 }
@@ -139,7 +139,7 @@ impl Dispatch<'_> {
                 if s.tribes()
                     .get(tribe.index())
                     .is_some_and(|t| t.raid_return_due(s.turn(), s.game_speed()))
-                    && crate::world::barbarians::raids::rallied(r, s, actor, tribe)
+                    && crate::world::barbarians::raids::rallied(s, actor, tribe)
                 {
                     if let Some(w) = &mut self.world() {
                         crate::world::barbarians::raids::return_raid(w, tribe);
@@ -154,7 +154,7 @@ impl Dispatch<'_> {
                 ref recruits,
             } => {
                 let (needed, members) =
-                    crate::world::barbarians::raids::muster(r, s, actor, tribe, recruits)
+                    crate::world::barbarians::raids::muster(s, actor, tribe, recruits)
                         .ok_or("invalid raid recruitment")?;
                 if let Some(w) = &mut self.world() {
                     crate::world::barbarians::raids::recruit(w, tribe, needed, members);

@@ -3,9 +3,10 @@
 use super::Region;
 use crate::state::GameState;
 use c6_core::{EntityId, PlotId};
-use c6_rules::{CompiledRules, Era, Feature, ResourceClass, Terrain};
+use c6_rules::{Era, Feature, ResourceClass, Terrain};
 
-pub(super) fn base(r: &CompiledRules, s: &GameState, p: PlotId) -> u32 {
+pub(super) fn base(s: &GameState, p: PlotId) -> u32 {
+    let r = s.rules();
     let b = s.board();
     let t = b.terrain(p);
     if matches!(t, Terrain::Snow | Terrain::Mountain) {
@@ -46,7 +47,7 @@ pub(super) fn base(r: &CompiledRules, s: &GameState, p: PlotId) -> u32 {
         };
     }
     {
-        let y = yields(r, s, p);
+        let y = yields(s, p);
         score += (y.gold + 2 * (y.food + y.production + y.science + y.culture + y.faith)) / 100;
     }
     score.max(0) as u32
@@ -105,12 +106,13 @@ pub(super) fn weighted(
     base * 100u32.saturating_sub(penalty) / 100
 }
 
-pub(super) fn yields(r: &CompiledRules, s: &GameState, p: PlotId) -> c6_core::Yields {
+pub(super) fn yields(s: &GameState, p: PlotId) -> c6_core::Yields {
+    let r = s.rules();
     let b = s.board();
     if b.blocked_feature(p) || b.terrain(p) == Terrain::Mountain {
         return c6_core::Yields::ZERO;
     }
-    let mut y = crate::economy::plot_yields(r, s, p, None);
+    let mut y = crate::economy::plot_yields(s, p, None);
     // No observer means all resources are visible to the positioner.
     if let Some(k) = b.resource(p) {
         let d = r.resource(k);

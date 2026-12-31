@@ -36,7 +36,7 @@ fn tech(w: &mut WorldMut<'_>, key: &str) {
     );
 }
 fn tile(s: &GameState, p: PlotId) -> Yields {
-    economy::plot_yields(stock_rules(), s, p, Some(A))
+    economy::plot_yields(s, p, Some(A))
 }
 fn build(builder: UnitId, minor: CityState) -> Command {
     Command::Unit(UnitOrder::ImproveTile {
@@ -51,7 +51,6 @@ fn complete(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, p: 
 
 #[test]
 fn city_state_builds_its_own_improvement_without_a_suzerain() {
-    let r = stock_rules();
     scenario(&[Major, Minor], |w| {
         found(w, A, 3);
         w.set_city_state_identity(B, Some(RapaNui));
@@ -59,11 +58,11 @@ fn city_state_builds_its_own_improvement_without_a_suzerain() {
         let builder = spawn(w, B, UnitKind::Builder, 13);
         assert_eq!(w.state().suzerain(B), None);
         assert_eq!(
-            economy::can_build_improvement(r, w.state(), B, builder, site(RapaNui)),
+            economy::can_build_improvement(w.state(), B, builder, site(RapaNui)),
             Ok(plot(13))
         );
         assert_eq!(
-            economy::can_build_improvement(r, w.state(), B, builder, site(Cahokia)),
+            economy::can_build_improvement(w.state(), B, builder, site(Cahokia)),
             Err("city-state improvement is unavailable")
         );
     });
@@ -71,7 +70,6 @@ fn city_state_builds_its_own_improvement_without_a_suzerain() {
 
 #[test]
 fn construction_list_and_execution_follow_live_envoys_and_site_restrictions() {
-    let r = stock_rules();
     for (minor, hills, adjacent) in [
         (Armagh, true, false),
         (Granada, true, false),
@@ -97,7 +95,7 @@ fn construction_list_and_execution_follow_live_envoys_and_site_restrictions() {
             };
             w.set_terrain(plot(6), terrain, false);
             let legal = |w: &WorldMut<'_>| {
-                economy::can_build_improvement(r, w.state(), A, b, site(minor)).is_ok()
+                economy::can_build_improvement(w.state(), A, b, site(minor)).is_ok()
             };
             w.set_terrain(plot(4), terrain, false);
             assert!(!legal(w));
@@ -139,7 +137,6 @@ fn construction_list_and_execution_follow_live_envoys_and_site_restrictions() {
 
 #[test]
 fn feature_sites_precede_terrain_rows_but_moai_reject_neighboring_woods_and_jungle() {
-    let r = stock_rules();
     for (minor, feature) in [
         (LaVenta, Feature::VolcanicSoil),
         (Cahokia, Feature::Floodplains),
@@ -150,7 +147,7 @@ fn feature_sites_precede_terrain_rows_but_moai_reject_neighboring_woods_and_jung
             effect(w, C, minor);
             let b = spawn(w, A, UnitKind::Builder, 4);
             let legal = |w: &WorldMut<'_>| {
-                economy::can_build_improvement(r, w.state(), A, b, site(minor)).is_ok()
+                economy::can_build_improvement(w.state(), A, b, site(minor)).is_ok()
             };
             w.set_terrain(plot(4), Terrain::Snow, false);
             assert!(!legal(w));
@@ -192,9 +189,7 @@ fn nalanda_draws_one_researchable_technology_even_across_reload_and_new_builds()
         })
         .collect();
     assert_eq!(techs.len(), 1);
-    assert!(c6_sim::progression::can_research_tech(
-        r, &before, A, techs[0]
-    ));
+    assert!(c6_sim::progression::can_research_tech(&before, A, techs[0]));
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.nalanda_reward, NalandaReward::Granted);
     assert!(p.has_tech(techs[0]));
@@ -246,7 +241,6 @@ fn nalanda_permanent_attachment_can_pay_after_loss_once_a_pillaged_site_is_repai
 }
 #[test]
 fn monastery_and_mounds_count_completed_own_districts_and_apply_city_caps() {
-    let r = stock_rules();
     scenario(&[Major, Major], |w| {
         let city = found(w, A, 3);
         let other = found(w, B, 13);
@@ -254,8 +248,8 @@ fn monastery_and_mounds_count_completed_own_districts_and_apply_city_caps() {
             .map(|d| w.state().board().geometry().neighbor(plot(4), d).unwrap());
         complete(w, city, DistrictKind::Campus, own);
         complete(w, other, DistrictKind::TheaterSquare, foreign);
-        let housing = |w: &WorldMut<'_>| economy::city_housing(r, w.state(), city);
-        let amenities = |w: &WorldMut<'_>| economy::city_net_amenities(r, w.state(), city);
+        let housing = |w: &WorldMut<'_>| economy::city_housing(w.state(), city);
+        let amenities = |w: &WorldMut<'_>| economy::city_net_amenities(w.state(), city);
         let base = housing(w);
         let net = amenities(w);
         w.set_improvement(plot(4), site(Armagh));
@@ -292,7 +286,6 @@ fn monastery_and_mounds_count_completed_own_districts_and_apply_city_caps() {
 
 #[test]
 fn alcazar_fortifies_and_uses_integer_appeal_monastery_heals_only_on_an_owned_intact_site() {
-    let r = stock_rules();
     let (mut sim, (builder, guard, units)) = scenario(&[Major, Major, Minor], |w| {
         let (city, _, _) = setup(w, 12);
         found(w, C, 18);
@@ -325,10 +318,10 @@ fn alcazar_fortifies_and_uses_integer_appeal_monastery_heals_only_on_an_owned_in
     sim.execute(A, build(builder, Granada)).unwrap();
     assert_eq!(sim.state().units().get(guard).unwrap().fortified_turns, 2);
     assert_eq!(
-        c6_sim::combat::terrain_defense_bonus(r, sim.state(), plot(3)),
+        c6_sim::combat::terrain_defense_bonus(sim.state(), plot(3)),
         4
     );
-    let appeal = c6_sim::progression::parks::appeal(r, sim.state(), plot(3));
+    let appeal = c6_sim::progression::parks::appeal(sim.state(), plot(3));
     assert!(appeal >= 2);
     assert_eq!(
         tile(sim.state(), plot(3)) - before,
@@ -344,7 +337,6 @@ fn alcazar_fortifies_and_uses_integer_appeal_monastery_heals_only_on_an_owned_in
 
 #[test]
 fn nazca_lines_are_unworkable_and_stack_on_owned_neighbors_with_revealed_resources() {
-    let r = stock_rules();
     scenario(&[Major, Major], |w| {
         let home = found(w, A, 3);
         let other = found(w, B, 12);
@@ -378,7 +370,7 @@ fn nazca_lines_are_unworkable_and_stack_on_owned_neighbors_with_revealed_resourc
         assert_eq!(tile(w.state(), p).faith, 200);
         for q in [n, plot(5)] {
             assert!(
-                economy::citizens::managed_plots(r, w.state(), A, home)
+                economy::citizens::managed_plots(w.state(), A, home)
                     .unwrap()
                     .iter()
                     .all(|job| job.plot != q)
@@ -427,7 +419,6 @@ fn named_district_adjacencies_cross_borders_and_resource_adjacencies_follow_reve
 }
 #[test]
 fn colossal_heads_round_each_feature_row_and_flight_counts_faith() {
-    let r = stock_rules();
     scenario(&[Major, Major], |w| {
         found(w, A, 3);
         let p = plot(4);
@@ -435,9 +426,8 @@ fn colossal_heads_round_each_feature_row_and_flight_counts_faith() {
             .map(|d| w.state().board().geometry().neighbor(p, d).unwrap());
         w.set_feature(forest, Feature::Woods);
         w.set_feature(jungle, Feature::Rainforest);
-        let tourism = |w: &WorldMut<'_>| {
-            c6_sim::progression::culture::player_tourism_per_turn(r, w.state(), A)
-        };
+        let tourism =
+            |w: &WorldMut<'_>| c6_sim::progression::culture::player_tourism_per_turn(w.state(), A);
         w.grant_tech(A, c6_core::TechKind::Flight);
         let original = tourism(w);
         w.set_improvement(p, site(LaVenta));
@@ -485,7 +475,6 @@ fn moai_counts_intact_neighbors_and_applies_coast_and_volcanic_conditions_once()
 
 #[test]
 fn trading_domes_count_in_the_origin_radius_even_if_foreign_or_pillaged_only_while_suzerain() {
-    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let (city, target, _) = setup(w, 12);
         let domestic = found(w, A, 8);
@@ -496,7 +485,7 @@ fn trading_domes_count_in_the_origin_radius_even_if_foreign_or_pillaged_only_whi
             w.set_improvement(plot(x), site(Samarkand));
         }
         w.set_improvement_pillaged(plot(1), true);
-        let gold = |w: &WorldMut<'_>, to| economy::trade::route_yields(r, w.state(), city, to).gold;
+        let gold = |w: &WorldMut<'_>, to| economy::trade::route_yields(w.state(), city, to).gold;
         let baseline = gold(w, target);
         let internal = gold(w, domestic);
         effect(w, C, Samarkand);

@@ -88,7 +88,7 @@ impl Victory {
         let owner = a.owner;
         // XP2 selects a single award. The aura enables a search of all
         // uncredited commanders of the same class within two tiles.
-        if crate::progression::great_people::military::commanded(r, s, a, a.plot) {
+        if crate::progression::great_people::military::commanded(s, a, a.plot) {
             let class = if r.unit(a.kind).domain == Domain::Sea {
                 GreatPersonClass::Admiral
             } else {

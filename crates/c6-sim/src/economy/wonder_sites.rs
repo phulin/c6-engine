@@ -2,14 +2,10 @@
 use super::{CITY_WORK_RADIUS, placement};
 use crate::state::{City, GameState, Player, PlayerKind};
 use c6_core::{Direction, DistrictKind, EntityId, PlayerId, PlotId};
-use c6_rules::{CompiledRules, DistrictRole, Feature, Terrain, WonderDef};
+use c6_rules::{DistrictRole, Feature, Terrain, WonderDef};
 
-pub(super) fn occupied(
-    rules: &CompiledRules,
-    state: &GameState,
-    owner: PlayerId,
-    plot: PlotId,
-) -> bool {
+pub(super) fn occupied(state: &GameState, owner: PlayerId, plot: PlotId) -> bool {
+    let rules = state.rules();
     state
         .players()
         .get(owner)
@@ -28,12 +24,12 @@ pub(super) fn occupied(
 /// BuildQueue tests the district type across the host city. This is
 /// separate from the touching plot and applies until the first investment.
 pub(super) fn district_ready(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     player: &Player,
     required: DistrictKind,
 ) -> Result<(), &'static str> {
+    let rules = state.rules();
     let districts = || {
         city.districts
             .iter()
@@ -56,7 +52,7 @@ pub(super) fn district_ready(
         if matching().any(|d| state.fallout(d.plot) > 0) {
             return Err("required district contaminated");
         }
-        if occupied(rules, state, player.id, first.plot) {
+        if occupied(state, player.id, first.plot) {
             return Err("required district occupied");
         }
     }
@@ -77,11 +73,11 @@ fn bridge(state: &GameState, plot: PlotId) -> bool {
 /// Select the first legal axis. A free extension is tested as an ordinary
 /// Canal with the future center treated as water.
 pub(super) fn panama(
-    rules: &CompiledRules,
     state: &GameState,
     player: &Player,
     plot: PlotId,
 ) -> Option<(DistrictKind, [Option<PlotId>; 2])> {
+    let rules = state.rules();
     let b = state.board();
     let canal = rules
         .available_districts()
@@ -110,7 +106,7 @@ pub(super) fn panama(
                         && !b.has_structure(p)
                         && b.natural_wonder(p).is_none()
                         && b.city_owner(p).is_some()
-                        && placement::clearing(rules, state, player, 0, p).is_ok()
+                        && placement::clearing(state, player, 0, p).is_ok()
                         && placement::canal(state, canal, p, Some(plot)))))
     };
     let navigable = |p| shallow(p) || (state.city_at_plot(p).is_some() && b.center_sea_access(p));
@@ -142,13 +138,13 @@ pub(super) fn panama(
 }
 
 pub(super) fn valid(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     player: &Player,
     def: &WonderDef,
     plot: PlotId,
 ) -> Result<(), &'static str> {
+    let rules = state.rules();
     let b = state.board();
     if plot.index() >= b.plot_count()
         || state.fallout(plot) > 0
@@ -190,7 +186,7 @@ pub(super) fn valid(
     {
         return Err("wonder site requirements not met");
     }
-    placement::clearing(rules, state, player, def.feature_mask, plot)?;
+    placement::clearing(state, player, def.feature_mask, plot)?;
     if def.adjacent_capital
         && !state.cities().get(player.capital).is_some_and(|capital| {
             capital.owner == player.id && neighbors().any(|p| p == capital.plot)
@@ -221,15 +217,14 @@ pub(super) fn valid(
     if def.bridge && !bridge(state, plot) {
         return Err("bridge requires opposite passable shores");
     }
-    if def.canal && panama(rules, state, player, plot).is_none() {
+    if def.canal && panama(state, player, plot).is_none() {
         return Err("invalid canal wonder connection");
     }
     if def.adjacent_improvement.is_some_and(|i| {
         !neighbors().any(|p| {
             b.improvement(p) == Some(i)
                 && !b.is_improvement_pillaged(p)
-                && b.owner(p)
-                    .is_some_and(|owner| !occupied(rules, state, owner, p))
+                && b.owner(p).is_some_and(|owner| !occupied(state, owner, p))
         })
     }) {
         return Err("missing wonder adjacency");

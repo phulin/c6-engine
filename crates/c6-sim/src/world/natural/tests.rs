@@ -2,10 +2,7 @@ use super::*;
 use crate::state::{Board, GameState};
 use crate::{MapProfile, MatchConfig, SimRuntime, Simulator, movement, visibility};
 use c6_core::BitMask64;
-use c6_rules::{
-    natural::{Landmark, SITES},
-    stock_rules,
-};
+use c6_rules::natural::{Landmark, SITES};
 
 fn site(name: &str) -> &'static Landmark {
     &SITES.iter().find(|(n, _)| *n == name).unwrap().1
@@ -91,7 +88,6 @@ fn native_and_custom_rotations_validate_each_tile() {
 
 #[test]
 fn generated_footprints_match_sight_and_navigation_across_restart() {
-    let r = stock_rules();
     for profile in [MapProfile::DuelPangaea, MapProfile::StandardContinents] {
         for map_seed in [1, 17] {
             let mut state = Simulator::new_stock(MatchConfig {
@@ -132,8 +128,8 @@ fn generated_footprints_match_sight_and_navigation_across_restart() {
             let mut cold = SimRuntime::rebuild(&state);
             for (id, _) in state.units().iter() {
                 assert_eq!(
-                    movement::reachable_plots(r, &state, &mut rt, id),
-                    movement::reachable_plots(r, &state, &mut cold, id)
+                    movement::reachable_plots(&state, &mut rt, id),
+                    movement::reachable_plots(&state, &mut cold, id)
                 );
             }
         }

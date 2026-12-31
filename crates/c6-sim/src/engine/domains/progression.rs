@@ -79,7 +79,7 @@ impl Dispatch<'_> {
     ) -> Result<(), CommandError> {
         let actor = self.actor;
         let sim = self.sim();
-        let (r, s) = (sim.rules(), &sim.state);
+        let s = &sim.state;
         let player = s
             .players()
             .get(actor)
@@ -198,14 +198,14 @@ impl Dispatch<'_> {
                 );
             }
             ProgressionOrder::SetGovernment { government } => {
-                progression::can_adopt_government(r, s, actor, government)?;
+                progression::can_adopt_government(s, actor, government)?;
                 if let Some(w) = &mut self.world() {
                     progression::government::adopt(w, actor, government);
                 }
                 return Ok(());
             }
             ProgressionOrder::UnlockPolicies => {
-                let price = progression::policy_unlock_cost(r, s, actor);
+                let price = progression::policy_unlock_cost(s, actor);
                 if price <= 0
                     || player.last_policy_change == Some(s.turn())
                     || player.gold < price
@@ -232,7 +232,7 @@ impl Dispatch<'_> {
             ProgressionOrder::EditPolicySlots { ref clear, ref add } => Loadout::Edit(clear, add),
             ProgressionOrder::SetPolicySlots { ref placements } => Loadout::Explicit(placements),
         };
-        let change = government::prepare(r, s, player, loadout)?;
+        let change = government::prepare(s, player, loadout)?;
         if let Some(w) = &mut self.world() {
             if let Some(change) = change {
                 change.apply(w, actor);

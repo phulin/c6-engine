@@ -6,13 +6,14 @@ use crate::WorldMut;
 use crate::state::{GameState, disasters::Occurrence};
 use c6_core::{PlotId, Yields};
 use c6_rules::{
-    CompiledRules, DistrictRole,
+    DistrictRole,
     disasters::Source,
     weather::{DROUGHTS, STORMS, Weather},
 };
 pub(crate) use placement::footprint;
 
-pub(super) fn candidates(r: &CompiledRules, s: &GameState) -> impl Iterator<Item = (Weather, u32)> {
+pub(super) fn candidates(s: &GameState) -> impl Iterator<Item = (Weather, u32)> {
+    let r = s.rules();
     let intensity = s.climate().disasters.intensity;
     let warming = s.climate().temperature_change(r, s.game_speed());
     let plots = s.board().plot_count() as u32;
@@ -23,7 +24,8 @@ pub(super) fn candidates(r: &CompiledRules, s: &GameState) -> impl Iterator<Item
         .map(move |e| (e, e.weight(intensity, plots, warming)))
 }
 
-pub(crate) fn drought_penalty(r: &CompiledRules, s: &GameState, p: PlotId) -> bool {
+pub(crate) fn drought_penalty(s: &GameState, p: PlotId) -> bool {
+    let r = s.rules();
     if !s.climate().disasters.drought_at(p) {
         return false;
     }

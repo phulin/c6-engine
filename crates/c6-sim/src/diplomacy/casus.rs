@@ -3,20 +3,18 @@ use crate::modifiers::Evaluation;
 use crate::state::{GameState, PlayerKind, diplomacy::WarCause};
 use c6_core::CivicKind;
 use c6_core::PlayerId;
-use c6_rules::{CompiledRules, Dedication, RuleFlag};
+use c6_rules::{Dedication, RuleFlag};
 
 pub fn can_declare_war_with_cause(
-    r: &CompiledRules,
     s: &GameState,
     a: PlayerId,
     b: PlayerId,
     cause: WarCause,
 ) -> bool {
-    select(r, s, a, b, Some(cause)).is_ok()
+    select(s, a, b, Some(cause)).is_ok()
 }
 
 pub(crate) fn select(
-    r: &CompiledRules,
     s: &GameState,
     a: PlayerId,
     b: PlayerId,
@@ -27,7 +25,7 @@ pub(crate) fn select(
         return Err("have not met target");
     }
     let cause = requested.unwrap_or_else(|| default_cause(s, a, b));
-    justified(r, s, a, b, cause)
+    justified(s, a, b, cause)
         .then_some(cause)
         .ok_or("declaration unavailable")
 }
@@ -53,13 +51,8 @@ fn denounced(s: &GameState, a: PlayerId, b: PlayerId, delay: u32) -> bool {
             .is_some_and(|turn| s.turn().saturating_sub(turn) >= delay)
 }
 
-pub(super) fn justified(
-    r: &CompiledRules,
-    s: &GameState,
-    a: PlayerId,
-    b: PlayerId,
-    cause: WarCause,
-) -> bool {
+pub(super) fn justified(s: &GameState, a: PlayerId, b: PlayerId, cause: WarCause) -> bool {
+    let r = s.rules();
     use WarCause::*;
     let actor = s.players().get(a).unwrap();
     let target = s.players().get(b).unwrap();

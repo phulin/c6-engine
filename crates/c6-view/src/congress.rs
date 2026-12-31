@@ -13,7 +13,7 @@ impl<'a> PlayerView<'a> {
         &self,
         issue: c6_sim::state::congress::Issue,
     ) -> Vec<c6_sim::state::congress::Target> {
-        c6_sim::diplomacy::congress::choices(self.rules(), self.sim.state(), self.actor, issue)
+        c6_sim::diplomacy::congress::choices(self.sim.state(), self.actor, issue)
     }
 
     pub fn competitions(

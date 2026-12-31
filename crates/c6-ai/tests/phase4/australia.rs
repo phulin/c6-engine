@@ -26,7 +26,6 @@ fn baseline(s: &GameState) -> GameState {
 }
 #[test]
 fn coastal_housing_and_appeal_thresholds_apply_only_to_the_four_eligible_districts() {
-    let r = stock_rules();
     for (kind, bonus) in [
         (DistrictKind::Campus, Yields::whole(0, 0, 0, 1, 0, 0)),
         (DistrictKind::CommercialHub, Yields::whole(0, 0, 1, 0, 0, 0)),
@@ -51,23 +50,22 @@ fn coastal_housing_and_appeal_thresholds_apply_only_to_the_four_eligible_distric
         });
         let mut state = sim.snapshot();
         assert_eq!(
-            economy::city_housing(r, &state, city)
-                - economy::city_housing(r, &baseline(&state), city),
+            economy::city_housing(&state, city) - economy::city_housing(&baseline(&state), city),
             3
         );
         state
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .set_feature(plot(2), Feature::Lake);
         assert_eq!(
-            economy::city_housing(r, &state, city),
-            economy::city_housing(r, &baseline(&state), city)
+            economy::city_housing(&state, city),
+            economy::city_housing(&baseline(&state), city)
         );
         for (appeal, n) in [(1, 0), (2, 1), (3, 1), (4, 3)] {
             state
                 .world_mut(&mut c6_sim::SimRuntime::setup())
                 .set_city_engineer_appeal(city, appeal);
-            let delta = economy::city_yields(r, &state, city)
-                - economy::city_yields(r, &baseline(&state), city);
+            let delta =
+                economy::city_yields(&state, city) - economy::city_yields(&baseline(&state), city);
             let mut expected = Yields::ZERO;
             for _ in 0..n {
                 expected += bonus;
@@ -122,7 +120,7 @@ fn outback_building_checks_unrevealed_resources_and_desert_hills() {
         found(w, B, 19);
         let builder = spawn(w, A, UnitKind::Builder, 4);
         let legal =
-            |w: &WorldMut<'_>| economy::can_build_improvement(r, w.state(), A, builder, k).is_ok();
+            |w: &WorldMut<'_>| economy::can_build_improvement(w.state(), A, builder, k).is_ok();
         let guilds = r.improvement(k).prereq_civic.unwrap().index();
         w.grant_civic(A, c6_core::CivicKind::new(guilds as u16));
         assert!(!legal(w));
@@ -150,7 +148,7 @@ fn outback_building_checks_unrevealed_resources_and_desert_hills() {
         w.set_resource(plot(4), ResourceKind::Oil);
         assert!(legal(w));
         w.set_improvement(plot(2), k);
-        (builder, city, economy::city_housing(r, w.state(), city))
+        (builder, city, economy::city_housing(w.state(), city))
     });
     sim.execute(
         A,
@@ -160,7 +158,7 @@ fn outback_building_checks_unrevealed_resources_and_desert_hills() {
         }),
     )
     .unwrap();
-    assert_eq!(economy::city_housing(r, sim.state(), city), before + 1);
+    assert_eq!(economy::city_housing(sim.state(), city), before + 1);
 }
 
 #[test]
@@ -192,7 +190,7 @@ fn stations_and_pastures_count_intact_neighbors_using_the_new_owners_research() 
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let y = |w: &WorldMut<'_>| {
-        economy::plot_yields(r, w.state(), plot(4), w.state().board().owner(plot(4)))
+        economy::plot_yields(w.state(), plot(4), w.state().board().owner(plot(4)))
     };
     assert_eq!(y(&w), Yields::whole(5, 1, 0, 0, 0, 0));
     let steam = r
@@ -221,7 +219,7 @@ fn stations_and_pastures_count_intact_neighbors_using_the_new_owners_research() 
     assert_eq!(y(&w), Yields::whole(5, 1, 0, 0, 0, 0));
     w.claim_plot_for_city(foreign, ring[3]);
     let on_pasture =
-        |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), ring[3], Some(B)).production;
+        |w: &WorldMut<'_>| economy::plot_yields(w.state(), ring[3], Some(B)).production;
     let initial = on_pasture(&w);
     w.grant_tech(B, c6_core::TechKind::new(steam as u16));
     assert!(on_pasture(&w) > initial);
@@ -282,7 +280,6 @@ fn digger_replaces_infantry_without_oil_and_stacks_coastal_and_away_bonuses() {
 
 #[test]
 fn defense_and_liberation_refresh_production_without_stacking_through_the_tenth_turn() {
-    let r = stock_rules();
     let (mut sim, (home, city, unit)) = scenario(&[PlayerKind::Major; 3], |w| {
         australia(w);
         let home = found(w, A, 2);
@@ -299,8 +296,8 @@ fn defense_and_liberation_refresh_production_without_stacking_through_the_tenth_
     });
     let check = |s: &GameState, factor| {
         assert_eq!(
-            economy::city_yields(r, s, home).production,
-            economy::city_yields(r, &baseline(s), home).production * factor
+            economy::city_yields(s, home).production,
+            economy::city_yields(&baseline(s), home).production * factor
         )
     };
     check(sim.state(), 2);

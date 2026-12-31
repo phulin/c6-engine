@@ -113,7 +113,7 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
         assert!(heal.contains(&pair));
     }
     assert_eq!(
-        c6_sim::progression::religion::inquisition_cost(sim.rules(), sim.state(), A, apostle,).ok(),
+        c6_sim::progression::religion::inquisition_cost(sim.state(), A, apostle,).ok(),
         Some(1)
     );
     replay(
@@ -125,7 +125,7 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
         Command::Religion(ReligionOrder::LaunchInquisition { apostle }),
     );
     assert!(
-        c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), A, inq)
+        c6_sim::progression::religion::forecast_spread(sim.state(), A, inq)
             .unwrap()
             .remove_heresy
     );
@@ -319,7 +319,7 @@ fn mont_st_michel_grant_and_proposal_share_history_and_never_refill_a_duplicate(
     next(&mut sim, A);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
-        c6_sim::progression::religion::inquisition_cost(sim.rules(), sim.state(), A, id,).ok(),
+        c6_sim::progression::religion::inquisition_cost(sim.state(), A, id,).ok(),
         Some(5)
     );
     assert!(v.iter_legal_promotions(id).next().is_none());
@@ -419,7 +419,6 @@ fn captured_rome_uses_the_first_faith_on_the_site_for_terrain_only() {
             .unwrap();
         assert_eq!(action.target, CombatTarget::Unit(d));
         let site_faith = (economy::district_adjacency_yields(
-            r,
             sim.state(),
             c6_core::DistrictKind::HolySite,
             site,

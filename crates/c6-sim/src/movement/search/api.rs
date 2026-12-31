@@ -3,7 +3,6 @@ use super::*;
 /// Earliest legal stops within one or two activations, excluding the origin.
 /// The returned slice reuses runtime storage and lives until the next search.
 pub fn tactical_reach<'a>(
-    r: &CompiledRules,
     state: &GameState,
     rt: &'a mut SimRuntime,
     unit: UnitId,
@@ -15,7 +14,6 @@ pub fn tactical_reach<'a>(
     };
     rt.search(|rt, nav, paths| match turns {
         1 => run::<true>(
-            r,
             state,
             rt,
             nav,
@@ -27,7 +25,6 @@ pub fn tactical_reach<'a>(
             None,
         ),
         2 => run::<false>(
-            r,
             state,
             rt,
             nav,
@@ -43,13 +40,8 @@ pub fn tactical_reach<'a>(
     .unwrap_or_default()
 }
 
-pub fn reachable_plots(
-    r: &CompiledRules,
-    state: &GameState,
-    rt: &mut SimRuntime,
-    unit: UnitId,
-) -> Vec<(PlotId, Mp)> {
-    tactical_reach(r, state, rt, unit, NavView::Actual, 1)
+pub fn reachable_plots(state: &GameState, rt: &mut SimRuntime, unit: UnitId) -> Vec<(PlotId, Mp)> {
+    tactical_reach(state, rt, unit, NavView::Actual, 1)
         .iter()
         .map(|a| (a.plot, a.remaining))
         .collect()
@@ -57,7 +49,6 @@ pub fn reachable_plots(
 
 /// Includes transit-only steps and turn boundaries for validated execution.
 pub fn route<'a>(
-    r: &CompiledRules,
     state: &GameState,
     rt: &'a mut SimRuntime,
     unit: UnitId,
@@ -68,7 +59,6 @@ pub fn route<'a>(
     let u = state.units().get(unit)?;
     rt.search(|rt, nav, paths| {
         run::<false>(
-            r,
             state,
             rt,
             nav,
@@ -83,7 +73,6 @@ pub fn route<'a>(
 }
 
 pub fn find_path(
-    r: &CompiledRules,
     state: &GameState,
     rt: &mut SimRuntime,
     unit: UnitId,
@@ -97,7 +86,7 @@ pub fn find_path(
         NavView::Actual
     };
     Some(
-        route(r, state, rt, unit, goal, view, max_expansions)?
+        route(state, rt, unit, goal, view, max_expansions)?
             .iter()
             .map(|a| a.plot)
             .collect(),

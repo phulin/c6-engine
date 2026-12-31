@@ -254,7 +254,7 @@ mod tests {
         },
     };
     use c6_core::{Direction, MovementPoints as Mp, PlayerId, RouteTier};
-    use c6_rules::{Terrain, stock_rules};
+    use c6_rules::Terrain;
 
     #[test]
     fn boundary_tracks_discovery_rollback_and_different_wrapped_maps() {
@@ -292,7 +292,6 @@ mod tests {
 
     #[test]
     fn reverse_bounds_and_dial_match_dijkstra_arrival_cost_and_repeat_exactly() {
-        let rules = stock_rules();
         let actor = PlayerId::new(0);
         let mut counts = [0; 4];
         for seed in 1..=24 {
@@ -350,7 +349,7 @@ mod tests {
                             false,
                         );
                     }
-                    let m = crate::visibility::snapshot_plot_for_player(rules, w.state(), actor, p);
+                    let m = crate::visibility::snapshot_plot_for_player(w.state(), actor, p);
                     w.remember_plot(actor, p, m);
                 }
                 for &unit in &units {
@@ -375,7 +374,6 @@ mod tests {
                 for &unit in &units {
                     let u = state.units().get(unit).unwrap();
                     let success = search::run::<false>(
-                        rules,
                         &state,
                         &rt,
                         &mut crate::movement::navigation::Navigation::default(),

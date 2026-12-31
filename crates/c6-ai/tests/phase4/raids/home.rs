@@ -166,7 +166,7 @@ fn capture() -> (Simulator, UnitId, UnitId) {
         spawn(w, A, UnitKind::Builder, 9);
         for x in 8..=12 {
             let p = plot(x);
-            let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
+            let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, p);
             w.remember_plot(C, p, m);
         }
         guard
@@ -361,8 +361,7 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
             // the new target until the courier takes its first step.
             for x in 7..=10 {
                 let p = plot(x);
-                let prior =
-                    c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
+                let prior = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, p);
                 w.remember_plot(C, p, prior);
             }
             if civilian {
@@ -506,7 +505,7 @@ fn a_mountain_barrier_rules_out_the_nearer_camp_for_a_stolen_worker() {
     }
     for i in 0..192 {
         let p = PlotId::new(i);
-        let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
+        let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, p);
         w.remember_plot(C, p, m);
     }
     let mut sim = resume(s);

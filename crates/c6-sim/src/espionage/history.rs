@@ -1,8 +1,6 @@
 //! XP2 AddSpyMission snapshots the operation site before the agent returns
 //! to the center. Only offensive handlers count an unspent promotion.
-use super::{
-    CompiledRules, GameState, Mission, Outcome, PlayerId, Spy, heist, post_plot, sabotage,
-};
+use super::{GameState, Mission, Outcome, PlayerId, Spy, heist, post_plot, sabotage};
 use crate::state::espionage::{Loot, MissionRecord};
 
 pub(super) fn level(spy: Spy, mission: Mission) -> u8 {
@@ -10,7 +8,6 @@ pub(super) fn level(spy: Spy, mission: Mission) -> u8 {
 }
 
 pub(super) fn record(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     spy: Spy,
@@ -26,9 +23,9 @@ pub(super) fn record(
     let loot = match job.mission {
         Mission::SiphonFunds => Some(Loot::Gold(if success { job.siphon } else { 0 })),
         Mission::StealTechBoost if success => {
-            sabotage::best_boost(rules, state, actor, at.owner).map(Loot::Boost)
+            sabotage::best_boost(state, actor, at.owner).map(Loot::Boost)
         }
-        Mission::GreatWorkHeist if success => heist::target(rules, state, actor, at)
+        Mission::GreatWorkHeist if success => heist::target(state, actor, at)
             .and_then(|(work, _)| work.identity())
             .map(Loot::Work),
         _ => None,
@@ -42,7 +39,7 @@ pub(super) fn record(
         },
         target: at.owner,
         city: at.city,
-        plot: post_plot(rules, state, at)?,
+        plot: post_plot(state, at)?,
         turn: state.turn(),
         level: level(spy, job.mission),
         initial,

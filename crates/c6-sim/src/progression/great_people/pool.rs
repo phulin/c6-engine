@@ -14,7 +14,8 @@ fn cost(era: Era, world_era: Era, start: Era, speed: c6_rules::GameSpeed) -> i32
     speed.adjust(points) / 5 * 5
 }
 
-fn prophet_limit(rules: &CompiledRules, s: &GameState) -> usize {
+fn prophet_limit(s: &GameState) -> usize {
+    let rules = s.rules();
     let cap = match s.climate().map_size {
         Some(MapSize::Duel) => 2,
         Some(MapSize::Tiny) => 3,
@@ -47,10 +48,7 @@ fn past_prophets(s: &GameState) -> usize {
 fn draw(w: &mut WorldMut<'_>, class: Class, min: Era, ignore_limit: bool) -> Option<Offer> {
     let rules = w.rules();
     let state = w.state();
-    if class == Class::Prophet
-        && !ignore_limit
-        && past_prophets(state) >= prophet_limit(rules, state)
-    {
+    if class == Class::Prophet && !ignore_limit && past_prophets(state) >= prophet_limit(state) {
         return None;
     }
     // RollNewPerson scans eras in ascending order and draws once from the
@@ -120,11 +118,10 @@ pub(super) fn replace(w: &mut WorldMut<'_>, offer: Offer, recipient: Option<(Pla
 // Arabia receives the last Prophet once the outstanding offer fills the cap.
 // If no offer survives, the guarantee can draw outside the ordinary pool.
 pub(super) fn check_guarantee(w: &mut WorldMut<'_>) {
-    let rules = w.rules();
     let class = Class::Prophet;
     let s = w.state();
     let offered = s.great_people().offer(class);
-    if offered.is_some() && past_prophets(s) + 1 != prophet_limit(rules, s) {
+    if offered.is_some() && past_prophets(s) + 1 != prophet_limit(s) {
         return;
     }
     let Some(actor) = s.players().iter().find_map(|(id, p)| {
@@ -133,7 +130,7 @@ pub(super) fn check_guarantee(w: &mut WorldMut<'_>) {
             && p.religion.is_none()
             && !s.great_people().received(id, class)
             && Evaluation::for_player(s, id).has_flag(RuleFlag::LastProphet)
-            && spawn_plot(rules, s, id, class).is_some())
+            && spawn_plot(s, id, class).is_some())
         .then_some(id)
     }) else {
         return;
@@ -155,13 +152,12 @@ mod tests {
     #[test]
     fn babylon_changes_the_general_pool_without_changing_the_draw_count() {
         for (babylon, first, classical) in [(false, "sun_tzu", 3), (true, "trung_trac", 4)] {
-            let rules = c6_rules::Content {
+            let content = c6_rules::Content {
                 babylon,
                 ..Default::default()
-            }
-            .compiled();
+            };
             let board = crate::state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
-            let mut state = GameState::new(3, 1, 500, board, rules.content);
+            let mut state = GameState::new(3, 1, 500, board, content);
             let mut context = crate::SimRuntime::setup();
             let mut w = state.world_mut(&mut context);
             initialize(&mut w);

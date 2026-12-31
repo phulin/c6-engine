@@ -8,7 +8,7 @@ impl WorldMut<'_> {
         let mut known = p.plot_knowledge(plot);
         known.surveyed_without_resources &= !reveal_resources;
         // City-state reports depend on visibility before this sight gain.
-        known.refresh(self.state.rules(), self.state, p, plot);
+        known.refresh(self.state, p, plot);
         known.visible = true;
         known.discovered = true;
         self.set_plot_knowledge(player, plot, known);

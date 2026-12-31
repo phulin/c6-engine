@@ -200,7 +200,7 @@ fn duplicate_outgoing_route_is_blocked_and_rail_is_preserved() {
 }
 
 fn income(sim: &Simulator, city: CityId) -> c6_core::Yields {
-    economy::trade::city_trade_route_yields(sim.rules(), sim.state(), city)
+    economy::trade::city_trade_route_yields(sim.state(), city)
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn rail_ratio_uses_full_path_and_only_multiplies_district_gold() {
     });
     // One rail tile after origin, seven total tiles. 2 / 7 = 73 / 256.
     // District 3, post 1, Cleopatra 4, and 3 * 73 / 256.
-    let preview = economy::trade::route_yields(sim.rules(), sim.state(), origin, dest);
+    let preview = economy::trade::route_yields(sim.state(), origin, dest);
     assert_eq!(preview.gold, 885);
     send(&mut sim, trader, dest);
     assert_eq!(income(&sim, origin), preview);
@@ -323,9 +323,7 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
         PlayerView::from_simulator(sim, A)
             .unwrap()
             .has_met(B)
-            .then(|| {
-                c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B).level()
-            })
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), A, B).level())
     };
     assert_eq!(visibility(&sim), Some(0));
     sim.execute(
@@ -392,7 +390,6 @@ fn cree_claims_only_unowned_tiles_in_range_and_counts_destination_improvements_f
 
 #[test]
 fn pottery_and_capital_grant_one_cree_trader_in_either_order() {
-    let rules = stock_rules();
     for capital_first in [true, false] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             w.set_leader(A, Some(c6_rules::Leader::Poundmaker));
@@ -403,7 +400,7 @@ fn pottery_and_capital_grant_one_cree_trader_in_either_order() {
                 Some(TechKind::Pottery)
             );
             assert_eq!(
-                economy::trade::trade_capacity(rules, w.state(), A),
+                economy::trade::trade_capacity(w.state(), A),
                 usize::from(capital_first)
             );
             let city = first.unwrap_or_else(|| found(w, A, 2));
@@ -412,7 +409,7 @@ fn pottery_and_capital_grant_one_cree_trader_in_either_order() {
         });
         let p = sim.state().players().get(A).unwrap();
         assert_eq!(p.capital, city);
-        assert_eq!(economy::trade::trade_capacity(rules, sim.state(), A), 1);
+        assert_eq!(economy::trade::trade_capacity(sim.state(), A), 1);
         let plots: Vec<_> = sim
             .state()
             .units()
@@ -472,7 +469,6 @@ mod policies;
 
 #[test]
 fn reform_the_coinage_separates_route_completion_from_golden_income_and_protection() {
-    let r = stock_rules();
     let (mut sim, (start, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let t = setup(w, 8);
         w.set_dedication(A, c6_rules::Dedication::ReformTheCoinage);
@@ -494,7 +490,6 @@ fn reform_the_coinage_separates_route_completion_from_golden_income_and_protecti
     let golden = Simulator::from_snapshot(golden);
     assert_eq!(income(&golden, start).gold - income(&sim, start).gold, 300);
     assert!(c6_sim::modifiers::has_ability(
-        r,
         golden.state(),
         golden.state().units().get(trader).unwrap(),
         c6_rules::RuleFlag::TradePlunderImmunity

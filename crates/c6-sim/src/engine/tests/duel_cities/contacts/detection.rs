@@ -6,7 +6,6 @@ use c6_core::UnitKind;
 fn exposed(sim: &Simulator, id: UnitId) -> bool {
     let s = sim.state();
     visibility::sees_unit(
-        sim.rules(),
         s,
         s.players().get(ROME).unwrap(),
         s.units().get(id).unwrap(),

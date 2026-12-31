@@ -17,7 +17,6 @@ fn resume(s: &GameState, actor: PlayerId, turn: u32) -> Simulator {
 }
 
 fn outpost(w: &mut WorldMut<'_>) -> CityId {
-    let r = stock_rules();
     let s = w.state();
     let b = s.board();
     let center = s.cities().get(capital(s, ROME)).unwrap().plot;
@@ -41,7 +40,7 @@ fn outpost(w: &mut WorldMut<'_>) -> CityId {
         })
         .unwrap();
     let settler = spawn_unit(w, ROME, UnitKind::Settler, site, None);
-    lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();
+    lifecycle::can_found_city(w.state(), ROME, settler).unwrap();
     lifecycle::apply_found_city(w, ROME, settler, site, String::new())
 }
 
@@ -243,18 +242,17 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
     assert_eq!(s.diplomacy().get(ROME, CHINA).weariness, 16);
     assert_eq!(s.diplomacy().get(CHINA, ROME).weariness, 432);
 
-    let r = stock_rules();
     let mut s = sim.snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     w.set_current_tech(CHINA, None);
     w.set_science_overflow_precise(CHINA, 0);
 
-    let before = economy::treasury::income_with_production(r, w.state(), CHINA, |_, _, _, _| {});
+    let before = economy::treasury::income_with_production(w.state(), CHINA, |_, _, _, _| {});
     sim = resume(w.state(), ROME, 11);
     diplomacy::weariness::settle(&mut w, CHINA);
     economy::allocate_luxuries(&mut w, CHINA);
-    let after = economy::treasury::income_with_production(r, w.state(), CHINA, |_, _, _, _| {});
+    let after = economy::treasury::income_with_production(w.state(), CHINA, |_, _, _, _| {});
     assert!(after.science > before.science);
     let expected = diplomacy::loyalty::loyalty_per_turn_q8(
         crate::World::from_parts(w.state(), &SimRuntime::rebuild(w.state())),
@@ -307,7 +305,6 @@ fn equal_population_outposts_take_losses_in_acquisition_order_and_caps_shrink_at
 
 #[test]
 fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
-    let r = stock_rules();
     let (sim, _) = declare();
     let mut s = sim.snapshot();
     let mut context = crate::SimRuntime::setup();
@@ -330,19 +327,19 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
     // The previous two luxuries lift the capital into the happy band.
     // With both gone, one loss leaves it content.
     w.set_city_luxury_amenities(id, 2);
-    let before = economy::treasury::income_with_production(r, w.state(), CHINA, |_, _, _, _| {});
+    let before = economy::treasury::income_with_production(w.state(), CHINA, |_, _, _, _| {});
     let mut sim = resume(w.state(), ROME, 1);
     diplomacy::weariness::settle(&mut w, CHINA);
     economy::allocate_luxuries(&mut w, CHINA);
     let mut production = 0;
     let after =
-        economy::treasury::income_with_production(r, w.state(), CHINA, |city, _, net, rate| {
+        economy::treasury::income_with_production(w.state(), CHINA, |city, _, net, rate| {
             assert_eq!(city, id);
             assert_eq!(net, 0);
             production = rate;
         });
     assert!(before.gold > after.gold);
-    let food = economy::city_food_change_q8(r, w.state(), id).unwrap();
+    let food = economy::city_food_change_q8(w.state(), id).unwrap();
     assert!(food > 0);
     let balance = w.state().players().get(CHINA).unwrap().gold_precise();
     sim.finish_activation(ROME);
@@ -367,14 +364,13 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
 #[test]
 fn martial_law_ends_at_cession_but_the_revolt_penalty_lasts_until_diplomacy() {
     let (mut sim, city) = occupied();
-    let r = stock_rules();
     let loyalty = |s: &GameState| {
         diplomacy::loyalty::loyalty_per_turn_q8(
             crate::World::from_parts(s, &SimRuntime::rebuild(s)),
             city,
         )
     };
-    let net = |s: &GameState| economy::city_net_amenities(r, s, city);
+    let net = |s: &GameState| economy::city_net_amenities(s, city);
     let wartime = loyalty(sim.state());
     assert_eq!(net(sim.state()), -7);
     peace(&mut sim, city, CitySettlement::Cede);
@@ -383,7 +379,7 @@ fn martial_law_ends_at_cession_but_the_revolt_penalty_lasts_until_diplomacy() {
     // Cession removes the garrison bonus and repeats 75 grievances.
     assert_eq!(wartime - ceded, 8 * 256 + 75 * 6);
     assert_eq!(net(s), -7);
-    let before = economy::city_yields(r, s, city);
+    let before = economy::city_yields(s, city);
     let mut recovered = sim.snapshot();
     diplomacy::weariness::settle(
         &mut recovered.world_mut(&mut crate::SimRuntime::setup()),
@@ -391,14 +387,13 @@ fn martial_law_ends_at_cession_but_the_revolt_penalty_lasts_until_diplomacy() {
     );
     assert_eq!(net(&recovered), -2);
     assert_eq!(loyalty(&recovered) - ceded, 3 * 256);
-    let after = economy::city_yields(r, &recovered, city);
+    let after = economy::city_yields(&recovered, city);
     assert_eq!(before.food, after.food);
     assert!(before.production < after.production && before.science < after.science);
 }
 
 #[test]
 fn unchanged_luxuries_and_one_recovered_amenity_restore_happy_growth() {
-    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -411,12 +406,12 @@ fn unchanged_luxuries_and_one_recovered_amenity_restore_happy_growth() {
     w.set_met(CHINA, ROME);
     w.change_weariness(CHINA, ROME, 600);
     diplomacy::weariness::settle(&mut w, CHINA);
-    assert_eq!(economy::city_net_amenities(r, w.state(), city), 2);
-    let content = economy::city_food_change_q8(r, w.state(), city).unwrap();
+    assert_eq!(economy::city_net_amenities(w.state(), city), 2);
+    let content = economy::city_food_change_q8(w.state(), city).unwrap();
     let mut sim = resume(w.state(), ROME, 1);
     diplomacy::weariness::settle(&mut w, CHINA);
-    assert_eq!(economy::city_net_amenities(r, w.state(), city), 3);
-    let happy = economy::city_food_change_q8(r, w.state(), city).unwrap();
+    assert_eq!(economy::city_net_amenities(w.state(), city), 3);
+    let happy = economy::city_food_change_q8(w.state(), city).unwrap();
     assert_eq!(happy, content * 281 / 256);
     assert!(happy > content);
     sim.finish_activation(ROME);

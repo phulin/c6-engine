@@ -120,7 +120,7 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
             .find(|(_, u)| u.owner == actor && u.kind == c6_core::UnitKind::Settler)
             .unwrap()
             .0;
-        let plot = lifecycle::can_found_city(rules, w.state(), actor, settler).unwrap();
+        let plot = lifecycle::can_found_city(w.state(), actor, settler).unwrap();
         lifecycle::apply_found_city(&mut w, actor, settler, plot, String::new())
     });
     for (from, to) in [(A, B), (B, C), (A, C)] {
@@ -182,7 +182,6 @@ fn duel_peace_rechecks_collections_before_releasing_a_spy_and_restoring_a_minor(
         .remove_city_building(b, theater);
     let mut stale = Simulator::from_snapshot(stale);
     assert!(!c6_sim::diplomacy::deals::can_order(
-        stale.rules(),
         stale.state(),
         B,
         order.clone()
@@ -295,7 +294,6 @@ fn a_writing_moved_into_the_offered_city_follows_the_first_accepted_transfer() {
         replay(&mut branch, winner, accept(A));
         let mut branch = reload(&branch, loser, 1);
         assert!(!c6_sim::diplomacy::deals::can_order(
-            branch.rules(),
             branch.state(),
             loser,
             Accept { from: A }

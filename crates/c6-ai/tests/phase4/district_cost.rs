@@ -12,7 +12,7 @@ fn site(kind: DistrictKind, x: u32) -> ProductionItem {
     }
 }
 fn cost(s: &GameState, item: ProductionItem) -> i32 {
-    economy::production_cost_hundredths(stock_rules(), s, A, item)
+    economy::production_cost_hundredths(s, A, item)
 }
 fn kind(key: &str) -> DistrictKind {
     stock_rules()

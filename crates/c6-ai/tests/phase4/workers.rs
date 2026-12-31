@@ -41,7 +41,7 @@ fn worker_candidates_match_direct_placement_in_catalog_order() {
         let direct: Vec<_> = r
             .available_improvements()
             .map(|d| d.kind)
-            .filter(|&k| economy::can_build_improvement(r, sim.state(), C, builder, k).is_ok())
+            .filter(|&k| economy::can_build_improvement(sim.state(), C, builder, k).is_ok())
             .collect();
         assert_eq!(v.legal_improvements(builder), direct);
         let expected: Vec<_> = r

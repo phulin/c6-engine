@@ -15,7 +15,7 @@ fn purchase(city: CityId, unit: UnitKind) -> Command {
 
 fn quote(sim: &Simulator, city: CityId, kind: UnitKind) -> Option<economy::ReligiousPurchase> {
     let v = PlayerView::from_simulator(sim, A).unwrap();
-    let q = c6_sim::economy::religious_purchase(sim.rules(), sim.state(), A, city, kind);
+    let q = c6_sim::economy::religious_purchase(sim.state(), A, city, kind);
     assert_eq!(
         q.map(|q| q.faith_hundredths),
         v.purchase_cost(
@@ -177,10 +177,7 @@ fn occupied_holy_city_keeps_its_majority_but_uses_buyers_discounts_and_promotion
     );
     assert!(q.granted.contains(promotion("martyr").index()));
     assert!(!q.unlimited_choices);
-    assert!(
-        c6_sim::economy::religious_purchase(sim.rules(), sim.state(), B, city, UnitKind::Apostle)
-            .is_none()
-    );
+    assert!(c6_sim::economy::religious_purchase(sim.state(), B, city, UnitKind::Apostle).is_none());
     let a = recruit(&mut sim, city, UnitKind::Apostle);
     assert_eq!(sim.state().rng().gameplay.call_count() - before, 9);
     assert!(
@@ -228,8 +225,7 @@ fn domestic_purge_and_foreign_spread_preserve_fractional_pressure_and_retire_on_
             };
             (id, city, ours, theirs)
         });
-        let q = c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), A, id)
-            .unwrap();
+        let q = c6_sim::progression::religion::forecast_spread(sim.state(), A, id).unwrap();
         let old = sim.state().cities().get(city).unwrap();
         let rival = old.pressure_q8(theirs);
         let previous = old.pressure_q8(ours);
@@ -353,10 +349,7 @@ fn religious_unity_updates_rewards_and_future_ordination_without_redrawing_exist
                 (home, missionary, inq)
             },
         );
-        assert!(
-            c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), A, inq)
-                .is_none()
-        );
+        assert!(c6_sim::progression::religion::forecast_spread(sim.state(), A, inq).is_none());
         assert!(
             sim.validate(
                 A,

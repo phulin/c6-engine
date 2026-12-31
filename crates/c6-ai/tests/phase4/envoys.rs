@@ -82,44 +82,56 @@ fn tiers_include_replacements_and_pillaging_and_pre_ethiopia_trade() {
     assert!(!old.content.building_enabled(BuildingKind::Consulate));
     assert!(!old.content.building_enabled(BuildingKind::Chancery));
     assert_eq!(old.buildings.len(), r.buildings.len());
-    scenario(&[Major, Minor, Minor], |w| {
-        let city = found(w, A, 2);
-        minor(w, B, CityState::Hattusa);
-        minor(w, C, CityState::Hunza);
-        for key in [
-            "library",
-            "madrasa",
-            "research_lab",
-            "market",
-            "bank",
-            "lighthouse",
-            "shipyard",
-            "seaport",
-            "stock_exchange",
-        ] {
-            w.add_city_building(city, building(key));
-        }
-        let before = economy::city_yields(r, w.state(), city);
-        let old_before = economy::city_yields(old, w.state(), city);
-        for (n, science, gold, old_science, old_gold) in
-            [(1, 2, 6, 2, 4), (2, 4, 14, 4, 8), (3, 7, 26, 6, 12)]
-        {
-            for id in [B, C] {
-                w.add_envoys(A, id, n);
-            }
-            let diff = economy::city_yields(r, w.state(), city) - before;
-            let legacy = economy::city_yields(old, w.state(), city) - old_before;
-            assert_eq!(diff, Yields::whole(0, 0, gold, science, 0, 0));
-            assert_eq!(legacy, Yields::whole(0, 0, old_gold, old_science, 0, 0));
-        }
-        w.pillage_building(city, building("madrasa"));
-        let val = economy::city_yields(r, w.state(), city);
-        w.remove_envoys(A, B, 6);
-        assert_eq!(
-            val.science - economy::city_yields(r, w.state(), city).science,
-            500
+    for content in [r.content, old.content] {
+        scenario_with_content(
+            &[Major, Minor, Minor],
+            c6_rules::GameSpeed::Standard,
+            content,
+            |w| {
+                let city = found(w, A, 2);
+                minor(w, B, CityState::Hattusa);
+                minor(w, C, CityState::Hunza);
+                for key in [
+                    "library",
+                    "madrasa",
+                    "research_lab",
+                    "market",
+                    "bank",
+                    "lighthouse",
+                    "shipyard",
+                    "seaport",
+                    "stock_exchange",
+                ] {
+                    w.add_city_building(city, building(key));
+                }
+                let before = economy::city_yields(w.state(), city);
+                for (n, science, gold, old_science, old_gold) in
+                    [(1, 2, 6, 2, 4), (2, 4, 14, 4, 8), (3, 7, 26, 6, 12)]
+                {
+                    for id in [B, C] {
+                        w.add_envoys(A, id, n);
+                    }
+                    let diff = economy::city_yields(w.state(), city) - before;
+                    let (science, gold) = if content.ethiopia {
+                        (science, gold)
+                    } else {
+                        (old_science, old_gold)
+                    };
+                    assert_eq!(diff, Yields::whole(0, 0, gold, science, 0, 0));
+                }
+                if !content.ethiopia {
+                    return;
+                }
+                w.pillage_building(city, building("madrasa"));
+                let val = economy::city_yields(w.state(), city);
+                w.remove_envoys(A, B, 6);
+                assert_eq!(
+                    val.science - economy::city_yields(w.state(), city).science,
+                    500
+                );
+            },
         );
-    });
+    }
 }
 
 #[test]
@@ -143,25 +155,25 @@ fn quarter_is_one_per_player_and_consulate_and_chancery_serve_each_category() {
         };
         w.grant_tech(A, quarter.prereq_tech.unwrap());
         w.grant_civic(A, r.building(chancery).prereq_civic.unwrap());
-        assert!(economy::can_produce(r, w.state(), home, item(3)).is_ok());
+        assert!(economy::can_produce(w.state(), home, item(3)).is_ok());
         let first = w.state().players().get(A).unwrap().envoys_available;
         economy::complete_item(w, home, item(3));
         assert_eq!(
             w.state().players().get(A).unwrap().envoys_available,
             first + 1
         );
-        assert!(economy::can_produce(r, w.state(), other, item(10)).is_err());
-        assert!(economy::can_produce(r, w.state(), home, Item::Building(chancery)).is_err());
+        assert!(economy::can_produce(w.state(), other, item(10)).is_err());
+        assert!(economy::can_produce(w.state(), home, Item::Building(chancery)).is_err());
         for kind in [consulate, chancery] {
-            assert!(economy::can_produce(r, w.state(), home, Item::Building(kind)).is_ok());
+            assert!(economy::can_produce(w.state(), home, Item::Building(kind)).is_ok());
             economy::complete_item(w, home, Item::Building(kind));
         }
-        let before = economy::city_yields(r, w.state(), home);
+        let before = economy::city_yields(w.state(), home);
         for id in [B, C] {
             w.add_envoys(A, id, 6);
         }
         assert_eq!(
-            economy::city_yields(r, w.state(), home) - before,
+            economy::city_yields(w.state(), home) - before,
             Yields::whole(0, 0, 0, 0, 6, 6)
         );
         let income = |w: &mut WorldMut<'_>| {
@@ -179,7 +191,7 @@ fn quarter_is_one_per_player_and_consulate_and_chancery_serve_each_category() {
             (i32::from(r.government(GovernmentKind::Chiefdom).influence) + 3) * 100
         );
         assert_eq!(
-            economy::city_yields(r, w.state(), home) - before,
+            economy::city_yields(w.state(), home) - before,
             Yields::whole(0, 0, 0, 0, 4, 4)
         );
     });
@@ -200,7 +212,7 @@ fn kilwa_tracks_actual_suzerainties_not_ties_and_stacks_in_its_own_city() {
             w.add_envoys(B, id, 3);
         }
         w.complete_wonder(r.suzerainty_wonder.unwrap(), host, plot(3));
-        let culture = |w: &WorldMut<'_>, city| economy::city_yields(r, w.state(), city).culture;
+        let culture = |w: &WorldMut<'_>, city| economy::city_yields(w.state(), city).culture;
         let base = culture(w, host);
         let outside = culture(w, other);
         // Each city's citizen contributes 76 ticks before Kilwa and amenities.
@@ -226,7 +238,7 @@ fn production_is_filtered_before_chops_and_overflow_for_wonders_districts_and_un
         let city = found(w, A, 2);
         minor(w, B, CityState::Brussels);
         minor(w, C, CityState::Kabul);
-        let prod = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).production;
+        let prod = |w: &WorldMut<'_>| economy::city_yields(w.state(), city).production;
         let order = |w: &mut WorldMut<'_>, item| {
             w.set_city_queue(
                 city,
@@ -373,7 +385,7 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
         let rates = income.research();
         assert_eq!(
             rates,
-            c6_sim::economy::treasury::research_yields(sim.rules(), sim.state(), A)
+            c6_sim::economy::treasury::research_yields(sim.state(), A)
         );
         assert_eq!(forecasts.len(), 1);
         let forecast = forecasts[0];
@@ -381,7 +393,7 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
         assert_eq!(forecast.yields(), v.city_yields(city));
         let unit = Item::Unit(UnitKind::Warrior);
         assert_eq!(
-            economy::production_yield(r, sim.state(), city, unit) != forecast.yields().production,
+            economy::production_yield(sim.state(), city, unit) != forecast.yields().production,
             kind == Major
         );
         for item in [
@@ -424,14 +436,13 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
 
 #[test]
 fn envoy_tiers_wait_for_contact_and_resume_after_a_city_state_declares_war() {
-    let r = stock_rules();
     scenario(&[Major, Minor], |w| {
         let home = found(w, A, 2);
         w.set_city_state_identity(B, Some(CityState::Yerevan));
         for key in ["shrine", "temple", "consulate", "chancery"] {
             w.add_city_building(home, building(key));
         }
-        let faith = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), home).faith;
+        let faith = |w: &WorldMut<'_>| economy::city_yields(w.state(), home).faith;
         let base = faith(w);
         w.add_envoys(A, B, 6);
         assert_eq!(faith(w), base);

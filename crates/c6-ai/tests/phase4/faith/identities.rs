@@ -165,15 +165,9 @@ fn congress_breaks_ties_by_definition_but_city_ties_follow_arrival_across_transf
     );
     assert_eq!(s.religions().get(chinese).unwrap().holy_city, other);
     assert_eq!(s.religion_identity(chinese).unwrap().kind(), Custom8);
-    assert_eq!(
-        lifecycle::live_score(sim.rules(), s, A).foreign_conversions,
-        0
-    );
-    assert_eq!(
-        lifecycle::live_score(sim.rules(), s, B).foreign_conversions,
-        1
-    );
-    assert_eq!(lifecycle::live_score(sim.rules(), s, B).beliefs, 2);
+    assert_eq!(lifecycle::live_score(s, A).foreign_conversions, 0);
+    assert_eq!(lifecycle::live_score(s, B).foreign_conversions, 1);
+    assert_eq!(lifecycle::live_score(s, B).beliefs, 2);
 }
 
 fn select(belief: BeliefId) -> Command {
@@ -223,10 +217,7 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
         Some(home.turn())
     );
     assert_eq!(home.own_city(city).unwrap().majority_religion(), Some(id));
-    assert_eq!(
-        c6_sim::lifecycle::live_score(sim.rules(), sim.state(), A).beliefs,
-        0
-    );
+    assert_eq!(c6_sim::lifecycle::live_score(sim.state(), A).beliefs, 0);
     assert_eq!(home.pending_beliefs().count(), 9);
     assert!(
         home.pending_beliefs()
@@ -250,24 +241,15 @@ fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelizati
         }
     });
     for &apostle in &apostles[..2] {
-        assert!(
-            c6_sim::progression::religion::can_earn_belief(sim.rules(), sim.state(), A, apostle,)
-                .is_ok()
-        );
+        assert!(c6_sim::progression::religion::can_earn_belief(sim.state(), A, apostle,).is_ok());
         sim.execute(A, Command::Religion(ReligionOrder::Evangelize { apostle }))
             .unwrap();
         sim = checkpoint(&sim, |_| {});
         assert!(sim.state().units().get(apostle).is_none());
     }
     let home = PlayerView::from_simulator(&sim, A).unwrap();
-    assert!(
-        !c6_sim::progression::religion::can_earn_belief(sim.rules(), sim.state(), A, apostles[2],)
-            .is_ok()
-    );
-    assert_eq!(
-        c6_sim::lifecycle::live_score(sim.rules(), sim.state(), A).beliefs,
-        2
-    );
+    assert!(!c6_sim::progression::religion::can_earn_belief(sim.state(), A, apostles[2],).is_ok());
+    assert_eq!(c6_sim::lifecycle::live_score(sim.state(), A).beliefs, 2);
     assert_eq!(home.player().religion_progress.unspent_beliefs, 2);
     let before = home.player().ages.era_score;
     let enhancer = belief("scripture");

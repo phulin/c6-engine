@@ -81,26 +81,13 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
             b.own_city(china).map(|c| c.next_religion),
             Some(sim.state().cities().get(china).unwrap().next_religion)
         );
-        assert!(
-            c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), B, unit)
-                .is_none()
-        );
+        assert!(c6_sim::progression::religion::forecast_spread(sim.state(), B, unit).is_none());
         assert_eq!(
-            c6_sim::progression::religion::city_pressure_q8(
-                sim.rules(),
-                sim.state(),
-                china,
-                frontier
-            ),
+            c6_sim::progression::religion::city_pressure_q8(sim.state(), china, frontier),
             Some((qin, reverse))
         );
         assert_eq!(
-            c6_sim::progression::religion::city_pressure_q8(
-                sim.rules(),
-                sim.state(),
-                frontier,
-                china
-            ),
+            c6_sim::progression::religion::city_pressure_q8(sim.state(), frontier, china),
             Some((roman, forward))
         );
         if forward > 1024 {
@@ -135,8 +122,7 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
         sim.state().cities().get(china).unwrap().pressure_q8(roman),
         1408
     );
-    let forecast =
-        c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), A, unit).unwrap();
+    let forecast = c6_sim::progression::religion::forecast_spread(sim.state(), A, unit).unwrap();
     issue(&mut sim, spread(unit));
     issue(&mut restored, spread(unit));
     assert_eq!(sim.state(), restored.state());
@@ -185,7 +171,6 @@ fn reciprocal_routes_change_pressure_once_and_forecasts_survive_reload() {
 #[test]
 fn alliance_panel_multiplier_does_not_apply_to_founder_settlement() {
     let (sim, rome, frontier, china) = start();
-    let r = stock_rules();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -204,13 +189,10 @@ fn alliance_panel_multiplier_does_not_apply_to_founder_settlement() {
         active: true,
     });
     w.set_alliance_points(A, B, 960);
-    assert_eq!(
-        religion::city_pressure_q8(r, w.state(), frontier, china),
-        None
-    );
+    assert_eq!(religion::city_pressure_q8(w.state(), frontier, china), None);
     w.remove_city_religion_pressure(china, roman, 100);
     assert_eq!(
-        religion::city_pressure_q8(r, w.state(), frontier, china),
+        religion::city_pressure_q8(w.state(), frontier, china),
         Some((roman, 614))
     );
     religion::settle_pressure(&mut w, A);
@@ -223,19 +205,17 @@ fn alliance_panel_multiplier_does_not_apply_to_founder_settlement() {
 #[test]
 fn holy_city_follows_the_founding_plot_across_owners_and_resettlement() {
     let (sim, _, frontier, china) = start();
-    let r = stock_rules();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let roman = found_at(&mut w, A, frontier);
     let qin = found_at(&mut w, B, china);
-    let output =
-        |w: &WorldMut<'_>, city| culture::city_tourism_per_turn(r, w.state(), city).unwrap();
+    let output = |w: &WorldMut<'_>, city| culture::city_tourism_per_turn(w.state(), city).unwrap();
     assert_eq!(output(&w, frontier), 8);
     w.transfer_city(frontier, B);
     assert_eq!(output(&w, frontier), 0);
     assert_eq!(
-        religion::city_pressure_q8(r, w.state(), frontier, china),
+        religion::city_pressure_q8(w.state(), frontier, china),
         Some((roman, 1024))
     );
     let lost = w.remove_city(frontier).unwrap();
@@ -266,15 +246,15 @@ fn holy_city_follows_the_founding_plot_across_owners_and_resettlement() {
     assert_eq!(w.state().religions().get(roman).unwrap().holy_city, new);
     assert_eq!(w.state().religions().get(qin).unwrap().holy_city, china);
     assert_eq!(output(&w, new), 8);
-    assert_eq!(religion::city_pressure_q8(r, w.state(), new, china), None);
+    assert_eq!(religion::city_pressure_q8(w.state(), new, china), None);
     w.add_city_religion_pressure(new, roman, 100);
     assert_eq!(
-        religion::city_pressure_q8(r, w.state(), new, china),
+        religion::city_pressure_q8(w.state(), new, china),
         Some((roman, 1024))
     );
     w.add_city_religion_pressure(new, qin, 300);
     assert_eq!(
-        religion::city_pressure_q8(r, w.state(), new, china),
+        religion::city_pressure_q8(w.state(), new, china),
         Some((qin, 256))
     );
     assert_eq!(output(&w, new), 8);

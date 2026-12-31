@@ -5,9 +5,10 @@ use super::{sessions, statements};
 use crate::WorldMut;
 use crate::state::{GameState, PlayerKind, diplomacy::PromiseKind::Troops};
 use c6_core::{EntityId, PlayerId};
-use c6_rules::{CompiledRules, FormationClass, modifier::opinion::Opinion};
+use c6_rules::{FormationClass, modifier::opinion::Opinion};
 
-fn nearby(r: &CompiledRules, s: &GameState, owner: PlayerId, other: PlayerId) -> bool {
+fn nearby(s: &GameState, owner: PlayerId, other: PlayerId) -> bool {
+    let r = s.rules();
     let board = s.board();
     let mut outside = 0;
     let mut home = 0;
@@ -38,7 +39,6 @@ fn nearby(r: &CompiledRules, s: &GameState, owner: PlayerId, other: PlayerId) ->
 }
 
 pub(crate) fn start(w: &mut WorldMut<'_>, other: PlayerId) {
-    let r = w.rules();
     for index in 0..w.state().players().slot_count() {
         let owner = PlayerId::from_index(index);
         let s = w.state();
@@ -59,7 +59,7 @@ pub(crate) fn start(w: &mut WorldMut<'_>, other: PlayerId) {
         {
             req.ignore_border = true;
         }
-        let near = !req.ignore_border && nearby(r, s, owner, other);
+        let near = !req.ignore_border && nearby(s, owner, other);
         // Ally invalidates on this same subject signal. It gates the
         // warning, independently of NearCultureBorder's breach check.
         req.near_border = near && !s.diplomacy().get(owner, other).alliance;

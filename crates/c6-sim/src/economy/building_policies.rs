@@ -89,7 +89,7 @@ pub(crate) fn transfer(w: &mut WorldMut<'_>, city: CityId) {
             }
         }
     }
-    let faith = super::envoys::Schedule::new(r, s, c.owner).consulate_faith(r);
+    let faith = super::envoys::Schedule::new(s, c.owner).consulate_faith(r);
     if cards.count() != 0 || !percentages.is_empty() || faith != 0 {
         w.set_city_erased_building_cards(city, cards);
         w.set_city_erased_consulate_faith(city, faith);
@@ -142,7 +142,7 @@ fn sample(
             if d.pillaged && restoring != Some(d.plot) {
                 return 0;
             }
-            let raw = super::adjacency::at_event(r, s, d.kind, d.plot, restoring);
+            let raw = super::adjacency::at_event(s, d.kind, d.plot, restoring);
             super::yields::buildings::adjacency_value(role, raw)
         });
     w.set_policy_adjacency(owner, city, card, value);

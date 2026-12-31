@@ -44,8 +44,7 @@ pub(crate) fn building(w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind) {
 }
 
 pub(crate) fn district(w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind, plot: PlotId) {
-    let r = w.rules();
-    let counts = DistrictCounts::owned(r, w.state(), owner, None);
+    let counts = DistrictCounts::owned(w.state(), owner, None);
     counts.check(w, owner, kind, plot);
 }
 
@@ -55,7 +54,8 @@ struct DistrictCounts {
 }
 
 impl DistrictCounts {
-    fn owned(r: &CompiledRules, s: &GameState, owner: PlayerId, exclude: Option<CityId>) -> Self {
+    fn owned(s: &GameState, owner: PlayerId, exclude: Option<CityId>) -> Self {
+        let r = s.rules();
         let mut counts = Self {
             copies: [0; 128],
             specialties: c6_core::BitMask128::EMPTY,
@@ -100,7 +100,7 @@ impl DistrictCounts {
                 D::SpecialtyTypes(need) => self.specialties.count() as usize >= usize::from(need),
                 D::Appeal(base, minimum) => {
                     def.replaces.unwrap_or(kind) == base
-                        && super::super::parks::appeal(r, w.state(), plot) >= minimum
+                        && super::super::parks::appeal(w.state(), plot) >= minimum
                 }
                 D::ForeignAirbase => {
                     def.role == DistrictRole::Aerodrome && foreign(w.state(), owner, plot, true)
@@ -121,7 +121,7 @@ pub(crate) fn restored(w: &mut WorldMut<'_>, city: CityId) {
     let s = w.state();
     let c = s.cities().get(city).unwrap();
     let owner = c.owner;
-    let mut counts = DistrictCounts::owned(r, s, owner, Some(city));
+    let mut counts = DistrictCounts::owned(s, owner, Some(city));
     let mut structures: Vec<_> = c
         .buildings
         .iter_ones()
@@ -244,7 +244,7 @@ pub(crate) fn improvement(w: &mut WorldMut<'_>, plot: PlotId, built: bool) {
     let resource = s
         .players()
         .get(owner)
-        .and_then(|player| crate::visibility::live_resource_report(r, s, player, plot));
+        .and_then(|player| crate::visibility::live_resource_report(s, player, plot));
     for &(trigger, reward) in &b.improvement {
         let earned = match trigger {
             I::ImprovedTiles(need) => built && improved >= usize::from(need),

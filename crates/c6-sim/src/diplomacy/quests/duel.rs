@@ -23,7 +23,6 @@ fn duel() -> GameState {
         },
     )
     .unwrap();
-    let r = sim.rules();
     let mut state = sim.snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -40,7 +39,7 @@ fn duel() -> GameState {
             .iter()
             .find(|&&u| w.state().units().get(u).unwrap().kind == c6_core::UnitKind::Settler)
             .unwrap();
-        let plot = lifecycle::can_found_city(r, w.state(), id, settler).unwrap();
+        let plot = lifecycle::can_found_city(w.state(), id, settler).unwrap();
         lifecycle::apply_found_city(&mut w, id, settler, plot, String::new());
     }
     state
@@ -61,17 +60,16 @@ fn send(w: &mut WorldMut<'_>, major: PlayerId, minor: PlayerId, n: u16) {
 
 #[test]
 fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
-    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for (minor, first, second) in [(MOHENJO, ROME, CHINA), (BOLOGNA, CHINA, ROME)] {
         for major in [first, second] {
             let city = capital(&w, major);
-            let before = economy::city_yields(r, w.state(), city);
+            let before = economy::city_yields(w.state(), city);
             progression::boosts::met(&mut w, major, minor);
             assert!(w.state().quest(major, minor).is_some());
-            let after = economy::city_yields(r, w.state(), city);
+            let after = economy::city_yields(w.state(), city);
             // Prince adds 8% to the total before display rounding. Rome's
             // culture rises from 911 to 1,188 ticks (3.55 to 4.64).
             let tokens = i32::from(major == first);
@@ -90,7 +88,7 @@ fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
         let city = capital(&w, major);
         w.add_city_building(city, c6_core::BuildingKind::Library);
     }
-    let housing = |w: &WorldMut<'_>, major| economy::city_housing(r, w.state(), capital(w, major));
+    let housing = |w: &WorldMut<'_>, major| economy::city_housing(w.state(), capital(w, major));
     let scientist = |w: &mut WorldMut<'_>, major| {
         progression::great_people::settle_great_people(w, major);
         w.state().players().get(major).unwrap().gp_earned[GreatPersonClass::Scientist as usize]

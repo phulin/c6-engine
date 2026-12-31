@@ -96,20 +96,12 @@ fn main() {
     escort(state.clone(), unit);
     let mut rt = SimRuntime::rebuild(&state);
     measure("reach", 10000, |_| {
-        movement::reachable_plots(rules, &state, &mut rt, unit).len()
+        movement::reachable_plots(&state, &mut rt, unit).len()
     });
     for (label, x) in [("near", 17), ("far", 54), ("disconnected", 70)] {
         measure(label, 200, |i| {
-            movement::find_path(
-                rules,
-                &state,
-                &mut rt,
-                unit,
-                plot(x, 20 + i % 15),
-                false,
-                10000,
-            )
-            .map_or(0, |p| p.len())
+            movement::find_path(&state, &mut rt, unit, plot(x, 20 + i % 15), false, 10000)
+                .map_or(0, |p| p.len())
         });
     }
     let mut w = state.world_mut(&mut context);
@@ -118,23 +110,14 @@ fn main() {
     }
     let mut rt = SimRuntime::rebuild(&state);
     measure("rail", 200, |i| {
-        movement::find_path(
-            rules,
-            &state,
-            &mut rt,
-            unit,
-            plot(53, 24 + i % 7),
-            false,
-            10000,
-        )
-        .map_or(0, |p| p.len())
+        movement::find_path(&state, &mut rt, unit, plot(53, 24 + i % 7), false, 10000)
+            .map_or(0, |p| p.len())
     });
 }
 
 /// Four scouts share one observer and one search batch per activation.
 /// The mountain column at x=64 isolates the final strip of land.
 fn scouts(mut state: GameState, actor: PlayerId) {
-    let rules = stock_rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let mut scout = *w.state().units().iter().next().unwrap().1;
@@ -160,7 +143,7 @@ fn scouts(mut state: GameState, actor: PlayerId) {
         for y in 0..54 {
             for x in 0..columns {
                 let p = PlotId::new(y * 84 + x);
-                let m = c6_sim::visibility::snapshot_plot_for_player(rules, w.state(), actor, p);
+                let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), actor, p);
                 w.remember_plot(actor, p, m);
             }
         }
@@ -185,7 +168,6 @@ fn scouts(mut state: GameState, actor: PlayerId) {
 /// Compare solo and linked searches against the same terrain and opponents.
 /// The builder limits this formation to two movement points per turn.
 fn escort(mut state: GameState, unit: UnitId) {
-    let rules = stock_rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let mut builder = *w.state().units().get(unit).unwrap();
@@ -197,11 +179,10 @@ fn escort(mut state: GameState, unit: UnitId) {
     w.link_escort(unit, other);
     let mut rt = SimRuntime::rebuild(&state);
     measure("escort / reach", 2000, |_| {
-        movement::reachable_plots(rules, &state, &mut rt, unit).len()
+        movement::reachable_plots(&state, &mut rt, unit).len()
     });
     measure("escort / far", 200, |i| {
         movement::find_path(
-            rules,
             &state,
             &mut rt,
             unit,

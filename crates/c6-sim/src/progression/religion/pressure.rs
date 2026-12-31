@@ -4,15 +4,11 @@ use super::{benefits::player_bonus, *};
 use crate::state::City;
 use c6_rules::Alliance;
 
-pub(super) fn local_pressure(
-    rules: &CompiledRules,
-    s: &GameState,
-    city: &City,
-    holy: CityId,
-) -> i32 {
+pub(super) fn local_pressure(s: &GameState, city: &City, holy: CityId) -> i32 {
+    let rules = s.rules();
     let base = if city.id == holy {
         4
-    } else if has_holy_site(rules, s, city.id) {
+    } else if has_holy_site(s, city.id) {
         if s.has_city_state_bonus(city.owner, c6_rules::CityState::Jerusalem) {
             4
         } else {
@@ -21,7 +17,7 @@ pub(super) fn local_pressure(
     } else {
         1
     };
-    let player = player_bonus(rules, s, city.owner, Channel::PressurePercent);
+    let player = player_bonus(s, city.owner, Channel::PressurePercent);
     let local = city.inherited_religion.pressure_percent
         + Evaluation::for_city(s, city.owner, city.id)
             .sum_i32(TargetKind::City, Channel::PressurePercent);
@@ -67,7 +63,6 @@ impl TradePressure {
 }
 
 pub(super) fn route_pressure(
-    rules: &CompiledRules,
     s: &GameState,
     source: CityId,
     mut visit: impl FnMut(CityId, bool, i32),
@@ -83,29 +78,19 @@ pub(super) fn route_pressure(
         visit(
             target,
             outgoing,
-            player_bonus(rules, s, route.owner, Channel::TradePressurePercent),
+            player_bonus(s, route.owner, Channel::TradePressurePercent),
         );
     }
 }
 
-pub(super) fn radius(rules: &CompiledRules, s: &GameState, actor: PlayerId) -> u32 {
-    PASSIVE_PRESSURE_RADIUS.saturating_add_signed(player_bonus(
-        rules,
-        s,
-        actor,
-        Channel::PressureRange,
-    ))
+pub(super) fn radius(s: &GameState, actor: PlayerId) -> u32 {
+    PASSIVE_PRESSURE_RADIUS.saturating_add_signed(player_bonus(s, actor, Channel::PressureRange))
 }
 
 /// The city panel uses the source owner's range and religious alliance
 /// bonus. SpreadMyReligion instead uses the founder's range and bypasses
 /// this panel-only multiplier. Neither query predicts subsequent conversions.
-pub fn city_pressure_q8(
-    rules: &CompiledRules,
-    s: &GameState,
-    from: CityId,
-    to: CityId,
-) -> Option<(ReligionId, i32)> {
+pub fn city_pressure_q8(s: &GameState, from: CityId, to: CityId) -> Option<(ReligionId, i32)> {
     let source = s.cities().get(from)?;
     let target = s.cities().get(to)?;
     let faith = source.majority_religion()?;
@@ -114,14 +99,14 @@ pub fn city_pressure_q8(
         return None;
     }
     let mut route = TradePressure::default();
-    route_pressure(rules, s, from, |dest, outgoing, modifier| {
+    route_pressure(s, from, |dest, outgoing, modifier| {
         if dest == to {
             route.include(outgoing, modifier);
         }
     });
     let mut amount = route.total();
-    if s.board().geometry().distance(source.plot, target.plot) <= radius(rules, s, source.owner) {
-        amount += local_pressure(rules, s, source, religion.holy_city);
+    if s.board().geometry().distance(source.plot, target.plot) <= radius(s, source.owner) {
+        amount += local_pressure(s, source, religion.holy_city);
     }
     if s.ally_at_level(source.owner, Alliance::Religious, 3)
         .and_then(|id| s.players().get(id)?.religion)
@@ -133,7 +118,6 @@ pub fn city_pressure_q8(
 }
 
 pub fn settle_pressure(w: &mut WorldMut<'_>, actor: PlayerId) {
-    let rules = w.rules();
     let s = w.state();
     let Some(faith) = s.players().get(actor).and_then(|p| p.religion) else {
         return;
@@ -142,7 +126,7 @@ pub fn settle_pressure(w: &mut WorldMut<'_>, actor: PlayerId) {
         return;
     };
     let holy = religion.holy_city;
-    let range = radius(rules, s, actor);
+    let range = radius(s, actor);
 
     // Only the order is stable. Read the actual majority when visiting each city.
     let mut cities = Vec::with_capacity(s.cities().len());
@@ -163,7 +147,7 @@ pub fn settle_pressure(w: &mut WorldMut<'_>, actor: PlayerId) {
             continue;
         }
         let plot = source.plot;
-        let mut base = local_pressure(rules, s, source, holy);
+        let mut base = local_pressure(s, source, holy);
         let mut routes = None;
         for &to in &cities {
             if from == to {
@@ -184,7 +168,7 @@ pub fn settle_pressure(w: &mut WorldMut<'_>, actor: PlayerId) {
                 if Some(s.trade_routes().len()) != routes {
                     routes = Some(s.trade_routes().len());
                     trade.fill(TradePressure::default());
-                    route_pressure(rules, s, from, |dest, outgoing, modifier| {
+                    route_pressure(s, from, |dest, outgoing, modifier| {
                         trade[dest.index()].include(outgoing, modifier);
                     });
                 }
@@ -203,7 +187,7 @@ pub fn settle_pressure(w: &mut WorldMut<'_>, actor: PlayerId) {
                 // Holy Site multiplier before the very next destination.
                 if minor {
                     let s = w.state();
-                    base = local_pressure(rules, s, s.cities().get(from).unwrap(), holy);
+                    base = local_pressure(s, s.cities().get(from).unwrap(), holy);
                 }
             }
         }

@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::modifiers::Evaluation;
 use crate::state::{GameState, ProductionItem};
 use c6_core::{CityId, DistrictKind, PlayerId, PlotId};
-use c6_rules::{Channel, CompiledRules, GovernorPromotion, TargetKind};
+use c6_rules::{Channel, GovernorPromotion, TargetKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Currency {
@@ -17,7 +17,6 @@ impl Currency {
     /// Eligibility and price before checking the player's balance.
     pub fn quote(
         self,
-        r: &CompiledRules,
         s: &GameState,
         actor: PlayerId,
         city: CityId,
@@ -26,21 +25,21 @@ impl Currency {
         use ProductionItem::*;
         match (self, item) {
             (Self::Faith, District { kind, plot }) => {
-                faith_district_cost(r, s, actor, city, kind, plot)
+                faith_district_cost(s, actor, city, kind, plot)
                     .ok_or("district cannot be purchased with faith")
             }
             (Self::Faith, Building(kind)) => {
-                crate::progression::religion::benefits::building_cost(r, s, actor, city, kind)
+                crate::progression::religion::benefits::building_cost(s, actor, city, kind)
             }
             _ => {
                 if s.cities().get(city).ok_or("unknown city")?.owner != actor {
                     return Err("city not owned");
                 }
                 match self {
-                    Self::Faith => super::faith_order_cost(r, s, city, item),
+                    Self::Faith => super::faith_order_cost(s, city, item),
                     Self::Gold => {
-                        can_produce(r, s, city, item)?;
-                        super::gold_purchase_cost_hundredths(r, s, city, item)
+                        can_produce(s, city, item)?;
+                        super::gold_purchase_cost_hundredths(s, city, item)
                             .ok_or("item cannot be purchased with gold")
                     }
                 }
@@ -65,7 +64,6 @@ fn price(base: i32, discount: i32) -> i64 {
 }
 
 fn district(
-    r: &CompiledRules,
     s: &GameState,
     city: CityId,
     kind: DistrictKind,
@@ -92,16 +90,15 @@ fn district(
     {
         return None;
     }
-    can_produce(r, s, city, ProductionItem::District { kind, plot }).ok()?;
+    can_produce(s, city, ProductionItem::District { kind, plot }).ok()?;
     let discount = Evaluation::for_city(s, owner, city).sum_i32(TargetKind::City, channel);
     Some(price(
-        district_cost::current(r, s, owner, kind) * if gold { 4 } else { 2 },
+        district_cost::current(s, owner, kind) * if gold { 4 } else { 2 },
         discount,
     ))
 }
 
 pub fn faith_district_cost(
-    r: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     city: CityId,
@@ -109,17 +106,16 @@ pub fn faith_district_cost(
     plot: PlotId,
 ) -> Option<i64> {
     s.cities().get(city).filter(|c| c.owner == actor)?;
-    district(r, s, city, kind, plot, false)
+    district(s, city, kind, plot, false)
 }
 
 pub(super) fn gold_district_cost(
-    r: &CompiledRules,
     s: &GameState,
     city: CityId,
     kind: DistrictKind,
     plot: PlotId,
 ) -> Option<i64> {
-    district(r, s, city, kind, plot, true)
+    district(s, city, kind, plot, true)
 }
 
 #[cfg(test)]

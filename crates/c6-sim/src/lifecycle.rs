@@ -12,25 +12,20 @@ use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::economy;
 use crate::state::{City, District, GameState, PlayerKind, Victory, VictoryKind};
 use c6_core::{CityId, DistrictId, EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::CompiledRules;
 
 pub const CITY_MIN_RANGE: u32 = 3;
 
-pub(crate) fn settlement_disabled(
-    rules: &CompiledRules,
-    state: &GameState,
-    owner: PlayerId,
-) -> bool {
+pub(crate) fn settlement_disabled(state: &GameState, owner: PlayerId) -> bool {
     crate::modifiers::Evaluation::for_player(state, owner)
         .has_flag(c6_rules::RuleFlag::SettlementDisabled)
 }
 
 pub fn can_found_city(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     settler_id: UnitId,
 ) -> Result<PlotId, &'static str> {
+    let rules = state.rules();
     let unit = state.units().get(settler_id).ok_or("unknown unit")?;
     if unit.owner != actor {
         return Err("unit not owned");
@@ -39,21 +34,20 @@ pub fn can_found_city(
     if !def.flags.can_found_city {
         return Err("unit cannot found cities");
     }
-    if settlement_disabled(rules, state, actor) {
+    if settlement_disabled(state, actor) {
         return Err("city founding disabled");
     }
     if unit.movement.is_zero() || unit.embarked {
         return Err("settler cannot found here");
     }
     let plot = unit.plot;
-    settlement::site(rules, state, actor, plot, false)?;
+    settlement::site(state, actor, plot, false)?;
     Ok(plot)
 }
 
 /// City::Placement uses the player's home continent. A temporary
 /// replacement capital does not change it.
 pub(crate) fn placement_population(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     plot: PlotId,
@@ -104,7 +98,7 @@ pub(crate) fn create_city(
         world.set_feature(plot, c6_rules::Feature::None);
     }
     let colonization =
-        crate::progression::religion::benefits::colonial_religion(rules, world.state(), actor);
+        crate::progression::religion::benefits::colonial_religion(world.state(), actor);
 
     let first_acquisition = !world.state().ever_had_city(actor);
     let is_first_city = world
@@ -123,9 +117,8 @@ pub(crate) fn create_city(
     // Keep the previous working city indexed until its workers are released.
     let previous = world.state().board().city_owner(plot);
     let territory = previous.is_none().then_some(plot).into_iter().collect();
-    let (population, first_city_at_founding) =
-        placement_population(rules, world.state(), actor, plot);
-    let outer = crate::economy::defenses::player_capacity(rules, world.state(), actor);
+    let (population, first_city_at_founding) = placement_population(world.state(), actor, plot);
+    let outer = crate::economy::defenses::player_capacity(world.state(), actor);
     // Player::Cities records transfers too, but dispatches the first-settlement
     // signal only for new cities. Capture history is retained after loss.
     let continent = world.state().board().continent(plot);
@@ -256,7 +249,8 @@ pub(crate) fn create_city(
 
 /// PlayerDefaultDefeat checks the surviving cities before the captor
 /// decides whether to keep, raze or liberate the city.
-pub(crate) fn survives(rules: &CompiledRules, state: &GameState, p: &crate::state::Player) -> bool {
+pub(crate) fn survives(state: &GameState, p: &crate::state::Player) -> bool {
+    let rules = state.rules();
     if !p.alive {
         return false;
     }
@@ -282,7 +276,6 @@ pub fn reconcile_defeats(world: &mut WorldMut<'_>) -> Vec<PlayerId> {
 }
 
 pub(crate) fn defeats(world: &mut WorldMut<'_>, time: bool) -> Vec<PlayerId> {
-    let rules = world.rules();
     let mut defeated = Vec::new();
     for slot in 0..world.state().players().slot_count() {
         let pid = PlayerId::from_index(slot);
@@ -293,7 +286,7 @@ pub(crate) fn defeats(world: &mut WorldMut<'_>, time: bool) -> Vec<PlayerId> {
             && (if time {
                 p.kind == PlayerKind::Major
             } else {
-                !survives(rules, world.state(), p)
+                !survives(world.state(), p)
             })
         {
             eliminate(world, pid);
@@ -323,7 +316,7 @@ fn check_last_settler(world: &mut WorldMut<'_>, unit: &crate::state::Unit) {
     if rules.unit(unit.kind).flags.can_found_city
         && let Some(p) = world.state().players().get(unit.owner)
         && p.alive
-        && !survives(rules, world.state(), p)
+        && !survives(world.state(), p)
     {
         lose_seat(world, unit.owner, p.kind == PlayerKind::Major);
     }

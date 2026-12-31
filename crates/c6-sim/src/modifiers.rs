@@ -8,8 +8,7 @@ mod resources;
 use crate::state::{GameState, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, Yields};
 use c6_rules::{
-    AttackMode, Channel, CompiledModifier, CompiledRules, ModifierOp, ModifierSource, Predicate,
-    TargetKind,
+    AttackMode, Channel, CompiledModifier, ModifierOp, ModifierSource, Predicate, TargetKind,
 };
 mod tables;
 pub(crate) use tables::{Effects, UnitEffects};
@@ -36,12 +35,7 @@ mod movement;
 pub(crate) use movement::{MovementSite, movement_bonuses};
 mod conditions;
 #[inline]
-pub fn unit_bonus(
-    rules: &CompiledRules,
-    state: &GameState,
-    u: &crate::state::Unit,
-    channel: Channel,
-) -> i32 {
+pub fn unit_bonus(state: &GameState, u: &crate::state::Unit, channel: Channel) -> i32 {
     let value = Evaluation::for_unit(state, u, u.plot).sum_i32(TargetKind::Unit, channel);
     if channel == Channel::WoundPenaltyDiscount {
         value.min(100)
@@ -51,12 +45,7 @@ pub fn unit_bonus(
 }
 
 #[inline]
-pub fn has_ability(
-    rules: &CompiledRules,
-    state: &GameState,
-    u: &crate::state::Unit,
-    flag: c6_rules::RuleFlag,
-) -> bool {
+pub fn has_ability(state: &GameState, u: &crate::state::Unit, flag: c6_rules::RuleFlag) -> bool {
     Evaluation::for_unit(state, u, u.plot).has_flag(flag)
 }
 
@@ -306,18 +295,18 @@ impl Evaluation<'_> {
                     {
                         observed.map(|d| d.1).or_else(|| {
                             let (_, city) = state.city_at_plot(eval.plot?)?;
-                            Some(resources::specialties(rules, state, city, true))
+                            Some(resources::specialties(state, city, true))
                         })
                     } else {
                         eval.city
-                            .map(|city| resources::specialties(rules, state, city, trade))
+                            .map(|city| resources::specialties(state, city, trade))
                     };
                     for _ in 0..count.unwrap_or_default() {
                         total += y;
                     }
                 }
                 ModifierOp::PerReligion(metric, y) => {
-                    let scale = religion.scale_percent(rules, state, eval.owner(), metric);
+                    let scale = religion.scale_percent(state, eval.owner(), metric);
                     total += y.scale_percent(scale - 100);
                 }
                 // Player::Trade compares distinct techs and civics against a
@@ -341,7 +330,7 @@ impl Evaluation<'_> {
                     if deposits.is_none()
                         && let Some((_, city)) = eval.plot.and_then(|p| state.city_at_plot(p))
                     {
-                        deposits = Some(LocalResources::count(rules, state, city));
+                        deposits = Some(LocalResources::count(state, city));
                     }
                     if let Some(counts) = deposits {
                         for _ in 0..counts.get(class) {
@@ -352,7 +341,7 @@ impl Evaluation<'_> {
                 ModifierOp::PerOriginResource(class, y)
                 | ModifierOp::PerDestinationResource(class, y) => {
                     if let Some(city) = eval.city {
-                        for _ in 0..LocalResources::count(rules, state, city).get(class) {
+                        for _ in 0..LocalResources::count(state, city).get(class) {
                             total += y;
                         }
                     }
@@ -540,7 +529,7 @@ impl Evaluation<'_> {
                 }
                 ModifierOp::GreatWorks => {
                     if let Some(city) = eval.city {
-                        total += crate::progression::works::owner_output(rules, state, city).0;
+                        total += crate::progression::works::owner_output(state, city).0;
                     }
                 }
                 ModifierOp::PerWonder(y) => {
@@ -592,7 +581,7 @@ mod tests {
             let leader = s.players().get(owner).unwrap().leader;
             let target = TargetKind::Unit;
             let channel = Channel::MovementAllowance;
-            for (i, actual) in movement_bonuses(rules, s, u).into_iter().enumerate() {
+            for (i, actual) in movement_bonuses(s, u).into_iter().enumerate() {
                 let mut ctx = Evaluation::for_unit(s, u, u.plot);
                 ctx.movement = Some(MovementSite::ROWS[i]);
                 let expected = rules

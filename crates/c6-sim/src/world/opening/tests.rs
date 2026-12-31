@@ -205,7 +205,6 @@ fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
         actions::{self, BuilderAction},
     };
     use c6_rules::Feature;
-    let r = stock_rules();
     let mut state = field(GameSpeed::Standard);
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -226,19 +225,16 @@ fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
             .worked_plots
             .contains(&p)
     );
-    let food = |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), p, Some(A)).food;
+    let food = |w: &WorldMut<'_>| economy::plot_yields(w.state(), p, Some(A)).food;
     assert_eq!(food(&w), 300);
-    let with_plain = economy::city_yields(r, w.state(), city).food;
+    let with_plain = economy::city_yields(w.state(), city).food;
     w.set_feature(p, Feature::None);
-    assert_eq!(
-        with_plain - economy::city_yields(r, w.state(), city).food,
-        200
-    );
+    assert_eq!(with_plain - economy::city_yields(w.state(), city).food, 200);
     w.set_feature(p, Feature::Floodplains);
     w.grant_tech(A, TechKind::Pottery);
     let builder = spawn_unit(&mut w, A, UnitKind::Builder, p, None);
     let plan =
-        actions::prepare_builder_action(r, w.state(), A, builder, BuilderAction::HarvestResource)
+        actions::prepare_builder_action(w.state(), A, builder, BuilderAction::HarvestResource)
             .unwrap();
     actions::apply_builder_action(&mut w, A, plan);
     assert_eq!(w.state().board().resource(p), None);

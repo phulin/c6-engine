@@ -19,7 +19,6 @@ fn plan(
     to: PlotId,
     observed: bool,
 ) -> Result<StepPlan, &'static str> {
-    let r = world.rules();
     let s = world.state;
     let u = s
         .units()
@@ -27,8 +26,8 @@ fn plan(
         .filter(|u| u.owner == actor)
         .ok_or("invalid jumper")?;
     let b = s.board();
-    let range = modifiers::unit_bonus(r, s, u, Channel::JumpRange);
-    if range <= 0 || u.movement.is_zero() || u.movement < max_movement(r, s, id) {
+    let range = modifiers::unit_bonus(s, u, Channel::JumpRange);
+    if range <= 0 || u.movement.is_zero() || u.movement < max_movement(s, id) {
         return Err("jump requires full movement and a jump ability");
     }
     if is_in_enemy_zoc(world, id, u.plot, u.embarked) {
@@ -57,9 +56,9 @@ pub(super) fn landing(
     let s = world.state;
     let actor = u.owner;
     let b = s.board();
-    let member = profile::Member::resolve(r, s, u).map_err(|_| "invalid movement profile")?;
+    let member = profile::Member::resolve(s, u).map_err(|_| "invalid movement profile")?;
     if !(b.is_passable_land(to) || b.is_navigable_water(to))
-        || !placement::permitted(r, s, u, &member, to)
+        || !placement::permitted(s, u, &member, to)
     {
         return Err("invalid landing terrain");
     }
@@ -72,7 +71,7 @@ pub(super) fn landing(
             r.unit(other.kind).layer_mask() == def.layer_mask()
                 && (!observed
                     || other.owner == actor
-                    || crate::visibility::sees_unit(r, s, s.players().get(actor).unwrap(), other))
+                    || crate::visibility::sees_unit(s, s.players().get(actor).unwrap(), other))
         });
     // CanDropOnLocation checks the first unit in arrival order; placement
     // independently rejects enemy defenders anywhere on the plot.
@@ -115,6 +114,6 @@ pub(super) fn landing(
             u.movement
         },
         triggers_zoc: false,
-        next_embarked: b.terrain(to).is_water() && !infrastructure::bridge(r, s, to),
+        next_embarked: b.terrain(to).is_water() && !infrastructure::bridge(s, to),
     })
 }

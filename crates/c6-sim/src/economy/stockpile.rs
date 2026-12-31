@@ -6,7 +6,7 @@ use crate::climate::{Usage, consume};
 use crate::modifiers::{self, Evaluation};
 use crate::state::{City, GameState, Player, PlayerKind, ProductionItem};
 use c6_core::{CityId, EntityId, PlayerId, ResourceKind};
-use c6_rules::{Channel, CompiledRules, ResourceClass, SpaceProject, TargetKind, WeaponProject};
+use c6_rules::{Channel, ResourceClass, SpaceProject, TargetKind, WeaponProject};
 
 pub(super) fn unit_resource_cost(state: &GameState, unit: &c6_rules::UnitDef) -> i32 {
     let base = i32::from(unit.resource_cost);
@@ -14,18 +14,17 @@ pub(super) fn unit_resource_cost(state: &GameState, unit: &c6_rules::UnitDef) ->
 }
 
 fn cost(
-    rules: &CompiledRules,
     state: &GameState,
     player: &Player,
     city: CityId,
     item: ProductionItem,
 ) -> Option<(ResourceKind, i32)> {
+    let rules = state.rules();
     match item {
         ProductionItem::Unit(k) | ProductionItem::Formation { kind: k, .. } => {
             let unit = rules.units.get(k.index())?;
             let resource = unit.prereq_resource?;
             let mut amount = super::construction::formation_price(
-                rules,
                 state,
                 state.cities().get(city)?,
                 item,
@@ -58,7 +57,6 @@ fn cost(
 /// OnNewFrontUnit exempts invested work. OnNewFrontProject reserves the
 /// start cost on every activation, including a resumed project.
 pub(super) fn reserve_front(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) -> bool {
-    let rules = w.rules();
     let state = w.state();
     let Some(c) = state.cities().get(city) else {
         return false;
@@ -66,7 +64,7 @@ pub(super) fn reserve_front(w: &mut WorldMut<'_>, city: CityId, item: Production
     let Some(p) = state.players().get(c.owner) else {
         return false;
     };
-    let Some((resource, n)) = cost(rules, state, p, city, item) else {
+    let Some((resource, n)) = cost(state, p, city, item) else {
         return true;
     };
     if available(p, resource) < n {
@@ -95,14 +93,13 @@ pub(crate) fn remove_front(w: &mut WorldMut<'_>, city: CityId) {
 }
 
 pub(super) fn release(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    let rules = w.rules();
     let s = w.state();
     let Some(owner) = s.cities().get(city).map(|c| c.owner) else {
         return;
     };
     if let Some(p) = s.players().get(owner)
         && p.kind == PlayerKind::Major
-        && let Some((resource, amount)) = cost(rules, s, p, city, item)
+        && let Some((resource, amount)) = cost(s, p, city, item)
     {
         w.change_reserved_resource(owner, resource, -amount);
     }
@@ -127,7 +124,6 @@ pub(super) fn reserved(player: &Player) -> [i32; 64] {
 }
 
 pub(super) fn can_start(
-    rules: &CompiledRules,
     state: &GameState,
     player: &Player,
     city: &City,
@@ -139,7 +135,7 @@ pub(super) fn can_start(
     if check != OrderCheck::New {
         return true;
     }
-    let Some((resource, amount)) = cost(rules, state, player, city.id, item) else {
+    let Some((resource, amount)) = cost(state, player, city.id, item) else {
         return true;
     };
     if item.unit().is_some()
@@ -156,20 +152,18 @@ pub(super) fn can_start(
 }
 
 pub(super) fn can_purchase(
-    rules: &CompiledRules,
     state: &GameState,
     player: &Player,
     city: CityId,
     item: ProductionItem,
 ) -> bool {
     player.kind != PlayerKind::Major
-        || cost(rules, state, player, city, item).is_none_or(|(r, n)| available(player, r) >= n)
+        || cost(state, player, city, item).is_none_or(|(r, n)| available(player, r) >= n)
 }
 
 /// XP2 Purchase::Start charges even a non-major purchaser. Queued
 /// production and direct grants never charge a non-major for a unit.
 pub(super) fn spend_minor_purchase(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    let rules = w.rules();
     if item.unit().is_none() {
         return;
     }
@@ -182,7 +176,7 @@ pub(super) fn spend_minor_purchase(w: &mut WorldMut<'_>, city: CityId, item: Pro
         return;
     };
     if p.kind != PlayerKind::Major
-        && let Some((resource, n)) = cost(rules, state, p, city, item)
+        && let Some((resource, n)) = cost(state, p, city, item)
     {
         let owner = p.id;
         let remaining = (p.strategic_amount(resource) - n).max(0);
@@ -203,11 +197,10 @@ pub(super) fn spend(
     item: ProductionItem,
     source: Funding,
 ) {
-    let rules = world.rules();
     let Some(player) = world.state().players().get(owner) else {
         return;
     };
-    if let Some((resource, amount)) = cost(rules, world.state(), player, city, item) {
+    if let Some((resource, amount)) = cost(world.state(), player, city, item) {
         if !world.spend_stockpile_cost(
             owner,
             resource,
@@ -230,7 +223,7 @@ pub(super) fn spend(
 // All seven XP2 accumulable resources have the same standard-speed base.
 const BASE_CAP: i32 = 50;
 
-pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> i32 {
+pub fn capacity(state: &GameState, player: &Player) -> i32 {
     state.game_speed().adjust(BASE_CAP)
         + player
             .cities
@@ -244,7 +237,6 @@ pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> i3
 
 /// XP2 trims excess only at deactivation and excludes reserved amounts.
 pub(crate) fn trim(w: &mut WorldMut<'_>, actor: PlayerId) {
-    let rules = w.rules();
     let Some(p) = w.state().players().get(actor) else {
         return;
     };
@@ -252,7 +244,7 @@ pub(crate) fn trim(w: &mut WorldMut<'_>, actor: PlayerId) {
     if p.strategic_stock.iter().all(|&n| n <= base_cap) {
         return;
     }
-    let cap = capacity(rules, w.state(), p);
+    let cap = capacity(w.state(), p);
     let held = reserved(p);
     if p.strategic_stock
         .iter()
@@ -283,13 +275,12 @@ pub(crate) fn collect(world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
 }
 
 fn increment(world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
-    let rules = world.rules();
     let state = world.state();
     let Some(player) = state.players().get(actor) else {
         return [0; 64];
     };
-    let extracted = extraction(rules, state, player);
-    let gains = with_grants(rules, state, player, extracted);
+    let extracted = extraction(state, player);
+    let gains = with_grants(state, player, extracted);
     if gains.iter().any(|&n| n > 0) {
         credit(world, actor, gains);
     }
@@ -305,11 +296,8 @@ pub(crate) fn discover(
     plot: c6_core::PlotId,
     resource: ResourceKind,
 ) {
-    let rules = world.rules();
     let state = world.state();
-    if !super::luxuries::extracted(rules, state, plot, resource)
-        && state.board().wonder(plot).is_none()
-    {
+    if !super::luxuries::extracted(state, plot, resource) && state.board().wonder(plot).is_none() {
         return;
     }
     let mut gains = [0; 64];
@@ -365,14 +353,11 @@ pub struct StrategicBalance {
     pub city_states: i32,
 }
 
-pub fn balances(
-    rules: &CompiledRules,
-    state: &GameState,
-    player: &Player,
-) -> Vec<StrategicBalance> {
-    let cap = capacity(rules, state, player);
+pub fn balances(state: &GameState, player: &Player) -> Vec<StrategicBalance> {
+    let rules = state.rules();
+    let cap = capacity(state, player);
     let held = reserved(player);
-    let bonus = with_grants(rules, state, player, [0; 64]);
+    let bonus = with_grants(state, player, [0; 64]);
     let mut imports = [0; 64];
     for (id, minor) in state.players().iter() {
         // GetCityStateResourcesPerTurn only lists copies from subjects.
@@ -415,16 +400,12 @@ pub fn balances(
         .collect()
 }
 
-pub fn accumulation(rules: &CompiledRules, state: &GameState, player: &Player) -> [i32; 64] {
-    with_grants(rules, state, player, extraction(rules, state, player))
+pub fn accumulation(state: &GameState, player: &Player) -> [i32; 64] {
+    with_grants(state, player, extraction(state, player))
 }
 
-fn with_grants(
-    rules: &CompiledRules,
-    state: &GameState,
-    player: &Player,
-    mut gains: [i32; 64],
-) -> [i32; 64] {
+fn with_grants(state: &GameState, player: &Player, mut gains: [i32; 64]) -> [i32; 64] {
+    let rules = state.rules();
     let actor = player.id;
     if state.has_city_state_bonus(actor, c6_rules::CityState::Hattusa) {
         // Districts can extract stock, but Hattusa checks intact improvements
@@ -466,7 +447,8 @@ fn with_grants(
 
 /// Only extracted resources enter XP2's per-turn accumulation counters.
 /// Direct grants contribute to stock without breaking dispatch ties.
-pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Player) -> [i32; 64] {
+pub(super) fn extraction(state: &GameState, player: &Player) -> [i32; 64] {
+    let rules = state.rules();
     let actor = player.id;
     let b = state.board();
     let mut gains = [0i32; 64];

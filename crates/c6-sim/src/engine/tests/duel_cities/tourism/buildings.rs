@@ -77,7 +77,7 @@ fn heritage_skips_suppressed_objects_before_counting_duplicate_artist_tourism_on
         other.slot.index = index;
         w.insert_work(other);
     }
-    let output = |s: &GameState| works::owner_output(r, s, s.cities().get(city).unwrap());
+    let output = |s: &GameState| works::owner_output(s, s.cities().get(city).unwrap());
     let (base, tourism) = output(w.state());
     assert_eq!(tourism, 2 + 2 + 1 + 1);
     w.add_congress_resolution(Resolution {
@@ -179,7 +179,7 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
             .map(|row| (row.plot, row.lifetime, row.visitors))
             .collect::<Vec<_>>()
     };
-    assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 10);
+    assert_eq!(player_tourism_per_turn(w.state(), CHINA), 10);
     settle_tourism(&mut w, CHINA);
     assert_eq!(
         history(w.state(), CHINA),
@@ -198,7 +198,7 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
         w.set_wonder_pillaged(plot, true);
     }
     w.remove_district(d);
-    assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 8);
+    assert_eq!(player_tourism_per_turn(w.state(), CHINA), 8);
     let mut s = checkpoint(w.state()).snapshot();
     let mut w = s.world_mut(&mut context);
     lifecycle::ownership::transfer(&mut w, city, ROME, 100);
@@ -208,7 +208,7 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
         slot(w.state(), ROME, port),
         slot(w.state(), ROME, center) + 2
     );
-    assert_eq!(player_tourism_per_turn(r, w.state(), ROME), 6);
+    assert_eq!(player_tourism_per_turn(w.state(), ROME), 6);
     settle_tourism(&mut w, ROME);
     let sim = checkpoint(w.state());
     assert_eq!(

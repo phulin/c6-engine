@@ -79,7 +79,7 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
         view(&sim, A)
             .relation(B)
             .and_then(|r| r.alliance_kind)
-            .and_then(|_| c6_sim::diplomacy::alliances::progress(sim.rules(), sim.state(), A, B))
+            .and_then(|_| c6_sim::diplomacy::alliances::progress(sim.state(), A, B))
             .is_none()
     );
     agree(&mut sim, friendship());
@@ -98,14 +98,14 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
     let meter = v
         .relation(B)
         .and_then(|r| r.alliance_kind)
-        .and_then(|_| c6_sim::diplomacy::alliances::progress(sim.rules(), sim.state(), A, B))
+        .and_then(|_| c6_sim::diplomacy::alliances::progress(sim.state(), A, B))
         .unwrap();
     assert_eq!(
         meter,
         view(&sim, B)
             .relation(A)
             .and_then(|r| r.alliance_kind)
-            .and_then(|_| c6_sim::diplomacy::alliances::progress(sim.rules(), sim.state(), B, A))
+            .and_then(|_| c6_sim::diplomacy::alliances::progress(sim.state(), B, A))
             .unwrap()
     );
     assert_eq!(
@@ -124,21 +124,19 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
     assert!(v.player().tech_boosts.contains(TechKind::Sailing.index()));
     assert_eq!(
         v.has_met(B)
-            .then(|| c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B))
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), A, B))
             .unwrap()
             .sources()
             .collect::<Vec<_>>(),
         [Source::Mission, Source::Alliance]
     );
     assert!(c6_sim::diplomacy::deals::can_offer_treaty(
-        sim.rules(),
         sim.state(),
         A,
         B,
         Some(Research),
     ));
     assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
-        sim.rules(),
         sim.state(),
         A,
         B,
@@ -168,22 +166,14 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
     assert_eq!(
         view(&lapse, A)
             .has_met(B)
-            .then(
-                || c6_sim::diplomacy::intelligence::sources(lapse.rules(), lapse.state(), A, B)
-                    .level()
-            ),
+            .then(|| c6_sim::diplomacy::intelligence::sources(lapse.state(), A, B).level()),
         Some(1)
     );
     assert!(
         view(&lapse, A)
             .relation(B)
             .and_then(|r| r.alliance_kind)
-            .and_then(|_| c6_sim::diplomacy::alliances::progress(
-                lapse.rules(),
-                lapse.state(),
-                A,
-                B
-            ))
+            .and_then(|_| c6_sim::diplomacy::alliances::progress(lapse.state(), A, B))
             .is_none()
     );
     assert_ne!(
@@ -208,7 +198,7 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
     let next = v
         .relation(B)
         .and_then(|r| r.alliance_kind)
-        .and_then(|_| c6_sim::diplomacy::alliances::progress(lapse.rules(), lapse.state(), A, B))
+        .and_then(|_| c6_sim::diplomacy::alliances::progress(lapse.state(), A, B))
         .unwrap();
     assert_eq!(
         (next.kind, next.level, next.points, next.turns_remaining),
@@ -225,12 +215,7 @@ fn last_day_research_then_renewal_or_switch_replays_without_carrying_access_item
     assert_eq!(
         v.relation(B)
             .and_then(|r| r.alliance_kind)
-            .and_then(|_| c6_sim::diplomacy::alliances::progress(
-                renewed.rules(),
-                renewed.state(),
-                A,
-                B
-            ))
+            .and_then(|_| c6_sim::diplomacy::alliances::progress(renewed.state(), A, B))
             .unwrap()
             .turns_remaining,
         29
@@ -339,9 +324,8 @@ fn seeded_duel_each_treaty_publishes_both_trade_endpoints_then_loses_the_route()
         }));
         w.set_alliance_points(A, B, 960);
     });
-    let yields = |s: &Simulator| {
-        [a, b].map(|id| economy::trade::city_trade_route_yields(s.rules(), s.state(), id))
-    };
+    let yields =
+        |s: &Simulator| [a, b].map(|id| economy::trade::city_trade_route_yields(s.state(), id));
     let before = yields(&base);
     for (kind, bonus) in [
         (Economic, Yields::whole(0, 0, 4, 0, 0, 0)),
@@ -355,7 +339,7 @@ fn seeded_duel_each_treaty_publishes_both_trade_endpoints_then_loses_the_route()
         let q = view(&s, A)
             .relation(B)
             .and_then(|r| r.alliance_kind)
-            .and_then(|_| c6_sim::diplomacy::alliances::progress(s.rules(), s.state(), A, B))
+            .and_then(|_| c6_sim::diplomacy::alliances::progress(s.state(), A, B))
             .unwrap();
         assert_eq!(
             (
@@ -371,7 +355,7 @@ fn seeded_duel_each_treaty_publishes_both_trade_endpoints_then_loses_the_route()
             view(&s, C)
                 .relation(A)
                 .and_then(|r| r.alliance_kind)
-                .and_then(|_| c6_sim::diplomacy::alliances::progress(s.rules(), s.state(), C, A))
+                .and_then(|_| c6_sim::diplomacy::alliances::progress(s.state(), C, A))
                 .is_none()
         );
         assert_eq!(yields(&s), before.map(|y| y + bonus), "{kind:?}");
@@ -382,12 +366,7 @@ fn seeded_duel_each_treaty_publishes_both_trade_endpoints_then_loses_the_route()
             view(&without, A)
                 .relation(B)
                 .and_then(|r| r.alliance_kind)
-                .and_then(|_| c6_sim::diplomacy::alliances::progress(
-                    without.rules(),
-                    without.state(),
-                    A,
-                    B
-                ))
+                .and_then(|_| c6_sim::diplomacy::alliances::progress(without.state(), A, B))
                 .unwrap()
                 .points_per_turn,
             4
@@ -395,12 +374,7 @@ fn seeded_duel_each_treaty_publishes_both_trade_endpoints_then_loses_the_route()
         assert_eq!(
             view(&without, A)
                 .has_met(B)
-                .then(|| c6_sim::diplomacy::intelligence::sources(
-                    without.rules(),
-                    without.state(),
-                    A,
-                    B
-                ))
+                .then(|| c6_sim::diplomacy::intelligence::sources(without.state(), A, B))
                 .unwrap()
                 .sources()
                 .collect::<Vec<_>>(),
@@ -413,7 +387,6 @@ fn seeded_duel_each_treaty_publishes_both_trade_endpoints_then_loses_the_route()
 fn cultural_and_religious_contracts_release_different_pressure_on_expiry() {
     use c6_core::ReligionId;
     use c6_sim::{diplomacy::loyalty, progression::religion};
-    let rules = stock_rules();
     for kind in [Cultural, Religious] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let a = found(w, A, 3);
@@ -434,9 +407,9 @@ fn cultural_and_religious_contracts_release_different_pressure_on_expiry() {
             w.set_met(A, B);
             let read = |s: &GameState| {
                 (
-                    loyalty::identity_pressure_q8(rules, s, s.cities().get(a).unwrap()),
-                    religion::city_pressure_q8(rules, s, a, b),
-                    economy::treasury::income_with_production(rules, s, A, |_, _, _, _| {}).faith,
+                    loyalty::identity_pressure_q8(s, s.cities().get(a).unwrap()),
+                    religion::city_pressure_q8(s, a, b),
+                    economy::treasury::income_with_production(s, A, |_, _, _, _| {}).faith,
                 )
             };
             let base = read(w.state());

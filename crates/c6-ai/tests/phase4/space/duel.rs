@@ -101,7 +101,6 @@ fn setup() -> (Simulator, CityId, PlotId) {
         .copied()
         .find(|&plot| {
             economy::can_produce(
-                r,
                 w.state(),
                 city,
                 District {

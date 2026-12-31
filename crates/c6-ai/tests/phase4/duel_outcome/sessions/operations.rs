@@ -208,11 +208,10 @@ fn selection_fee_and_desire_do_not_create_a_duel_incident() {
 fn selections_stay_out_of_the_tally_and_remain_editable_until_the_segment_ends() {
     let mut sim = modern();
     let issue = Issue::DiplomaticVictory;
-    let choices: Vec<_> =
-        c6_sim::diplomacy::congress::selections(sim.rules(), sim.state(), A, issue)
-            .into_iter()
-            .flat_map(|target| [true, false].map(|support| Resolution { target, support }))
-            .collect();
+    let choices: Vec<_> = c6_sim::diplomacy::congress::selections(sim.state(), A, issue)
+        .into_iter()
+        .flat_map(|target| [true, false].map(|support| Resolution { target, support }))
+        .collect();
     assert_eq!(choices.len(), 4);
     for choice in choices.iter().copied() {
         checkpoint(&mut sim, A, Command::Congress(SelectResolution(choice)));
@@ -228,7 +227,7 @@ fn selections_stay_out_of_the_tally_and_remain_editable_until_the_segment_ends()
     );
     assert!(sim.state().congress().selections.is_empty());
     assert_eq!(
-        c6_sim::diplomacy::congress::selections(sim.rules(), sim.state(), A, issue)
+        c6_sim::diplomacy::congress::selections(sim.state(), A, issue)
             .into_iter()
             .flat_map(|target| [true, false].map(|support| Resolution { target, support }))
             .count(),

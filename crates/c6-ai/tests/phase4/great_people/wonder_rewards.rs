@@ -238,8 +238,7 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
         }),
     )
     .unwrap();
-    let rate =
-        economy::treasury::income_with_production(r, sim.state(), A, |_, _, _, _| {}).science;
+    let rate = economy::treasury::income_with_production(sim.state(), A, |_, _, _, _| {}).science;
     sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
     let p = sim.state().players().get(A).unwrap();

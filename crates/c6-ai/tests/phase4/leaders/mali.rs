@@ -3,7 +3,6 @@ use c6_core::ImprovementKind;
 
 #[test]
 fn mine_yield_uses_its_owner_even_for_a_foreign_observer() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         w.set_leader(A, Some(Leader::MansaMusa));
         let mali = found(w, A, 3);
@@ -13,7 +12,7 @@ fn mine_yield_uses_its_owner_even_for_a_foreign_observer() {
         w.set_terrain(p, Terrain::Desert, true);
         w.set_improvement(p, ImprovementKind::Mine);
         let output = |s: &GameState, viewer| {
-            let y = economy::plot_yields(r, s, p, viewer);
+            let y = economy::plot_yields(s, p, viewer);
             (y.production, y.gold)
         };
         assert_eq!(output(w.state(), Some(A)), (200, 0));

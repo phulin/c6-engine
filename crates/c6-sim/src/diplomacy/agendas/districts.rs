@@ -15,13 +15,13 @@ fn threshold(done: usize, possible: usize) -> Option<AgendaLead> {
     }
 }
 
-fn planner(r: &CompiledRules, s: &GameState, id: PlayerId) -> Option<AgendaLead> {
+fn planner(s: &GameState, id: PlayerId) -> Option<AgendaLead> {
     let p = s.players().get(id)?;
     let mut done = 0;
     let mut possible = 0;
     for city in p.cities.iter().filter_map(|&id| s.cities().get(id)) {
-        done += city_specialties(r, s, p, city) as usize;
-        possible += economy::district_capacity(r, s, city).limit;
+        done += city_specialties(s, p, city) as usize;
+        possible += economy::district_capacity(s, city).limit;
     }
     threshold(done, possible)
 }
@@ -29,7 +29,6 @@ fn planner(r: &CompiledRules, s: &GameState, id: PlayerId) -> Option<AgendaLead>
 /// OnCityDestroyed runs before erasure. District removal, building
 /// completion and gains of extra capacity alone do not invalidate.
 pub(crate) fn changed(w: &mut WorldMut<'_>, other: PlayerId) {
-    let r = w.rules();
     if !w
         .state()
         .players()
@@ -54,7 +53,7 @@ pub(crate) fn changed(w: &mut WorldMut<'_>, other: PlayerId) {
         else {
             continue;
         };
-        let sample = *result.get_or_insert_with(|| planner(r, s, other));
+        let sample = *result.get_or_insert_with(|| planner(s, other));
         let mut req = s.diplomacy().requirements(owner, other);
         if req.district_lead == sample {
             continue;
@@ -82,7 +81,8 @@ fn spread_score(cities: i32, full: i32, counts: impl Iterator<Item = i32>) -> i3
     (5 * full - 2 * (cities - full) + diversity).clamp(-15, 15)
 }
 
-fn spread(r: &CompiledRules, s: &GameState, other: PlayerId) -> i32 {
+fn spread(s: &GameState, other: PlayerId) -> i32 {
+    let r = s.rules();
     let p = s.players().get(other).unwrap();
     let mut full = 0;
     let mut counts = vec![0; r.districts.len() + 1];
@@ -99,7 +99,7 @@ fn spread(r: &CompiledRules, s: &GameState, other: PlayerId) -> i32 {
             done += usize::from(r.district(d.kind).specialty);
             counts[d.kind.index()] += 1;
         }
-        full += i32::from(done + 1 >= economy::district_capacity(r, s, city).limit);
+        full += i32::from(done + 1 >= economy::district_capacity(s, city).limit);
     }
     spread_score(p.cities.len() as i32, full, counts.into_iter())
 }
@@ -127,7 +127,6 @@ pub(super) fn capitals(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
 }
 
 pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
-    let r = w.rules();
     let Some(p) = w
         .state()
         .players()
@@ -163,7 +162,7 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
             capitals(w, owner, other);
         }
         if let Some(kind) = spread_kind {
-            let value = spread(r, w.state(), other);
+            let value = spread(w.state(), other);
             w.set_opinion(
                 owner,
                 other,

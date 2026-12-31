@@ -236,7 +236,6 @@ pub(crate) fn settle_route(world: &mut WorldMut<'_>, id: TradeRouteId, can_move:
 /// Move the trader and report whether CheckComplete should expire its route.
 /// FinishMoves still sees the route on the final step home.
 pub(crate) fn advance_route(world: &mut WorldMut<'_>, id: TradeRouteId, can_move: bool) -> bool {
-    let rules = world.rules();
     let Some(r) = world.state().trade_routes().get(id) else {
         return false;
     };
@@ -284,13 +283,13 @@ pub(crate) fn advance_route(world: &mut WorldMut<'_>, id: TradeRouteId, can_move
     // Placement checks the domain on arrival. A stored itinerary may now
     // cross a bridge, or a water tile that used to be dry land.
     let embarked = state.board().terrain(to).is_water()
-        && !crate::movement::infrastructure::dual_domain(rules, state, to)
+        && !crate::movement::infrastructure::dual_domain(state, to)
         && (state.units().get(trader).is_some_and(|u| u.embarked)
             || state
                 .players()
                 .get(actor)
-                .is_some_and(|p| super::path::water_allowed(rules, state, p)));
-    let fortification = crate::movement::placement::fortification(rules, state, to);
+                .is_some_and(|p| super::path::water_allowed(state, p)));
+    let fortification = crate::movement::placement::fortification(state, to);
     world.move_unit(trader, to);
     world.finish_trade_route_step(trader, fortification, embarked);
     crate::economy::routes::automatic(world, actor, to);

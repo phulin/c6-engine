@@ -52,7 +52,7 @@ impl SpatialQueries<'_> {
         if !self.can_explore_with_scout(unit) {
             return None;
         }
-        let member = Member::resolve(self.state.rules(), self.state, u).ok()?;
+        let member = Member::resolve(self.state, u).ok()?;
         let goal = exploration::regional_goal(
             self,
             crate::World::from_parts(self.state, self.runtime),

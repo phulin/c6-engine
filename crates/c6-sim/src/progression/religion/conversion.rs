@@ -13,7 +13,7 @@ pub fn targets(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Vec<Un
     if u.owner != actor
         || u.charges == 0
         || u.movement.is_zero()
-        || !crate::modifiers::has_ability(r, s, u, RuleFlag::ConvertBarbarians)
+        || !crate::modifiers::has_ability(s, u, RuleFlag::ConvertBarbarians)
     {
         return Vec::new();
     }

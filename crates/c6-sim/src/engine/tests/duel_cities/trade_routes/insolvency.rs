@@ -14,8 +14,7 @@ fn issue(sim: &mut Simulator, cmd: Command) {
 }
 
 fn bill(state: &GameState) -> i64 {
-    let r = stock_rules();
-    economy::treasury::gold_budget(r, state, ROME).maintenance
+    economy::treasury::gold_budget(state, ROME).maintenance
 }
 
 fn land(s: &GameState, owner: PlayerId) -> Vec<PlotId> {
@@ -59,7 +58,6 @@ fn opening_orders(sim: &mut Simulator) {
 
 #[test]
 fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() {
-    let r = stock_rules();
     let (mut state, origin, port, _, trader) = crossing();
     let plots = land(&state, ROME);
     let mut context = crate::SimRuntime::setup();
@@ -90,7 +88,7 @@ fn elite_forces_keeps_the_route_and_charges_the_disbanded_escort_for_oil_once() 
     opening_orders(&mut sim);
     issue(&mut sim, Command::EndTurn);
     opening_orders(&mut sim);
-    let budget = economy::treasury::budget(r, sim.state(), ROME, |_, _| {});
+    let budget = economy::treasury::budget(sim.state(), ROME, |_, _| {});
     issue(&mut sim, Command::EndTurn);
     while sim.state().active_player() != ROME {
         issue(&mut sim, Command::EndTurn);
@@ -201,7 +199,6 @@ fn levied_archer_replacement_is_free_but_remains_a_disband_candidate() {
 
 #[test]
 fn retainers_loss_reprices_culture_after_tax_at_the_same_deficit_tier() {
-    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, ROME);
     let center = s.cities().get(city).unwrap().plot;
@@ -210,7 +207,7 @@ fn retainers_loss_reprices_culture_after_tax_at_the_same_deficit_tier() {
     policy(&mut w, ROME, "retainers");
     let guard = spawn_unit(&mut w, ROME, UnitKind::Archer, center, None);
     w.set_treasury_precise(ROME, 0, 2);
-    let before = economy::treasury::budget(r, w.state(), ROME, |_, _| {});
+    let before = economy::treasury::budget(w.state(), ROME, |_, _| {});
     w.set_treasury_precise(ROME, -1000 * CENT - before.net_precise(), 2);
     let culture = w
         .state()
@@ -227,7 +224,7 @@ fn retainers_loss_reprices_culture_after_tax_at_the_same_deficit_tier() {
         .0;
     sim.finish_activation(previous);
     let s = sim.state();
-    let after = economy::treasury::budget(r, s, ROME, |_, _| {});
+    let after = economy::treasury::budget(s, ROME, |_, _| {});
     assert!(s.units().get(guard).is_none());
     assert!(before.total.culture > after.total.culture);
     let p = s.players().get(ROME).unwrap();

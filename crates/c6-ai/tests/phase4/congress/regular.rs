@@ -208,13 +208,12 @@ fn luxury_copies_wrap_to_the_same_city_and_bans_do_not_remove_the_resource() {
 
 #[test]
 fn unit_price_ballots_exclude_civilians_and_do_not_leak_across_currencies() {
-    let rules = stock_rules();
     let (sim, city) = pair(|_, home, _| home);
     let price = |s: &Simulator, k| {
         let item = ProductionItem::Unit(k);
         (
-            economy::production_cost_hundredths(rules, s.state(), A, item),
-            economy::gold_purchase_cost_hundredths(rules, s.state(), city, item).unwrap(),
+            economy::production_cost_hundredths(s.state(), A, item),
+            economy::gold_purchase_cost_hundredths(s.state(), city, item).unwrap(),
         )
     };
     let baseline = price(&sim, UnitKind::Warrior);
@@ -233,7 +232,6 @@ fn unit_price_ballots_exclude_civilians_and_do_not_leak_across_currencies() {
 
 #[test]
 fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
-    let rules = stock_rules();
     let (sim, city) = pair(|w, home, _| {
         w.append_city_order(
             home,
@@ -255,7 +253,7 @@ fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
     );
     assert!(s.state().cities().get(city).unwrap().queue.is_empty());
     let monument = ProductionItem::Building(BuildingKind::Monument);
-    assert!(economy::can_produce(rules, s.state(), city, monument).is_err());
+    assert!(economy::can_produce(s.state(), city, monument).is_err());
     let mut s = enact(&s, &[(District(DistrictKind::CityCenter), true)]);
     s.execute(
         A,
@@ -281,7 +279,6 @@ fn power_ban_interrupts_production_and_district_bonus_doubles_new_investment() {
 #[test]
 fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
     use c6_sim::state::works::{Slot, Venue, Work};
-    let r = stock_rules();
     let (sim, city) = pair(|w, home, _| {
         w.insert_work(Work {
             authorship: None,
@@ -303,11 +300,7 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
         home
     });
     let output = |s: &Simulator| {
-        c6_sim::progression::works::owner_output(
-            r,
-            s.state(),
-            s.state().cities().get(city).unwrap(),
-        )
+        c6_sim::progression::works::owner_output(s.state(), s.state().cities().get(city).unwrap())
     };
     let (y, t) = output(&sim);
     assert!(t > 0);
@@ -328,7 +321,6 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
 
 #[test]
 fn deforestation_applies_to_auto_clearing_but_second_growth_cannot_earn_bonus_gold() {
-    let r = stock_rules();
     let (sim, (city, builder)) = pair(|w, city, _| {
         w.grant_tech(A, TechKind::Mining);
         w.grant_tech(A, TechKind::Writing);
@@ -341,12 +333,12 @@ fn deforestation_applies_to_auto_clearing_but_second_growth_cannot_earn_bonus_go
         plot: plot(3),
     };
     let blocked = enact(&sim, &[(choice, true)]);
-    assert!(economy::can_produce(r, blocked.state(), city, item).is_err());
+    assert!(economy::can_produce(blocked.state(), city, item).is_err());
     let mut encouraged = enact(&sim, &[(choice, false)]);
-    economy::can_produce(r, encouraged.state(), city, item).unwrap();
+    economy::can_produce(encouraged.state(), city, item).unwrap();
     let action = c6_sim::BuilderAction::RemoveFeature;
-    let plan = economy::actions::prepare_builder_action(r, encouraged.state(), A, builder, action)
-        .unwrap();
+    let plan =
+        economy::actions::prepare_builder_action(encouraged.state(), A, builder, action).unwrap();
     assert_eq!(plan.yields, c6_core::Yields::ZERO);
     let gold = encouraged.state().players().get(A).unwrap().gold;
     encouraged
@@ -361,7 +353,6 @@ fn deforestation_applies_to_auto_clearing_but_second_growth_cannot_earn_bonus_go
 #[test]
 fn deforestation_uses_real_chop_amount_and_does_not_double_faith_credit() {
     use c6_sim::BuilderAction;
-    let r = stock_rules();
     let (sim, builder) = pair(|w, _, _| {
         w.grant_tech(A, TechKind::Mining);
         w.set_feature(plot(3), c6_rules::Feature::Woods);
@@ -376,7 +367,6 @@ fn deforestation_uses_real_chop_amount_and_does_not_double_faith_credit() {
     assert!(blocked.validate(A, &command).is_err());
     let mut s = enact(&sim, &[(choice, false)]);
     let plan = economy::actions::prepare_builder_action(
-        r,
         s.state(),
         A,
         builder,
@@ -399,18 +389,17 @@ fn trade_treaty_rewards_the_destination_and_recall_is_bidirectional() {
     use economy::trade::{city_trade_route_yields, trade_capacity};
     let (mut sim, (_, away, trader)) = scenario(&[PlayerKind::Major; 2], |w| setup(w, 10));
     send(&mut sim, trader, away);
-    let r = sim.rules();
-    let capacity = trade_capacity(r, sim.state(), B);
-    let income = city_trade_route_yields(r, sim.state(), away);
+    let capacity = trade_capacity(sim.state(), B);
+    let income = city_trade_route_yields(sim.state(), away);
     let s = enact(&sim, &[(Trade(B), true)]);
-    assert_eq!(trade_capacity(r, s.state(), B), capacity + 1);
+    assert_eq!(trade_capacity(s.state(), B), capacity + 1);
     assert_eq!(
-        city_trade_route_yields(r, s.state(), away).gold,
+        city_trade_route_yields(s.state(), away).gold,
         income.gold + 400
     );
     for target in [A, B] {
         let s = enact(&sim, &[(Trade(target), false)]);
-        assert_eq!(trade_capacity(r, s.state(), B), capacity);
+        assert_eq!(trade_capacity(s.state(), B), capacity);
         assert_eq!(s.state().trade_routes().iter().count(), 0);
         assert!(!allowed(&s, trader, away));
         let s = enact(&s, &[(Migration(A), true)]);
@@ -432,7 +421,7 @@ fn sovereignty_changes_flat_yields_or_suppresses_the_bonus_without_dislodging_th
             (home, minor)
         },
     );
-    let income = |s: &Simulator| economy::trade::route_yields(s.rules(), s.state(), home, minor);
+    let income = |s: &Simulator| economy::trade::route_yields(s.state(), home, minor);
     let target = CityStates(CityStateCategory::Scientific);
     let s = enact(&sim, &[(target, true), (Trade(A), false)]);
     assert_eq!(income(&s).science, income(&sim).science + 200);
@@ -654,7 +643,6 @@ fn target_tie_accumulates_spend_in_seat_order_and_b_uses_only_a_supporters() {
 #[test]
 fn city_state_retains_chopping_and_its_existing_production_quote() {
     use c6_sim::BuilderAction;
-    let r = stock_rules();
     let item = ProductionItem::Unit(UnitKind::Warrior);
     let (sim, cities) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
@@ -664,7 +652,7 @@ fn city_state_retains_chopping_and_its_existing_production_quote() {
                 let city = found(w, id, x);
                 w.grant_tech(id, TechKind::Mining);
                 w.set_feature(plot(x + 1), c6_rules::Feature::Woods);
-                let cost = economy::production_cost_hundredths(r, w.state(), id, item);
+                let cost = economy::production_cost_hundredths(w.state(), id, item);
                 w.append_city_order(
                     city,
                     ProductionOrder {
@@ -690,7 +678,7 @@ fn city_state_retains_chopping_and_its_existing_production_quote() {
         assert_eq!(quote.cost, if major { 2 * price } else { price });
         assert_eq!(quote.progress, 100);
         let chop =
-            economy::actions::harvest_at(r, sim.state(), id, plot(x), BuilderAction::RemoveFeature);
+            economy::actions::harvest_at(sim.state(), id, plot(x), BuilderAction::RemoveFeature);
         assert_eq!(chop.is_err(), major);
     }
 }

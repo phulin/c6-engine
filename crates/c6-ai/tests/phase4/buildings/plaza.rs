@@ -23,7 +23,7 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
         let other = found(w, A, 10);
         found(w, B, 19);
         let eligible = |w: &WorldMut<'_>, key: &str| {
-            economy::can_produce(r, w.state(), city, Building(building(key))).is_ok()
+            economy::can_produce(w.state(), city, Building(building(key))).is_ok()
         };
         let titles = |w: &WorldMut<'_>| w.state().players().get(A).unwrap().governor_titles;
         let loyalty = |w: &WorldMut<'_>| {
@@ -73,15 +73,14 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
 
 #[test]
 fn audience_chamber_tracks_established_governors_in_other_cities() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         let city = found(w, A, 10);
         found(w, B, 19);
         let values = |w: &WorldMut<'_>| {
             (
-                economy::city_housing(r, w.state(), city),
-                economy::city_net_amenities(r, w.state(), city),
+                economy::city_housing(w.state(), city),
+                economy::city_net_amenities(w.state(), city),
                 Evaluation::for_city(w.state(), A, city)
                     .sum_i32(TargetKind::City, Channel::LoyaltyPerTurn),
             )
@@ -165,7 +164,6 @@ fn ancestral_hall_grants_builders_empire_wide_but_accelerates_only_local_settler
 
 #[test]
 fn warlords_throne_uses_the_latest_occupation_inclusive_through_five_turns() {
-    let r = stock_rules();
     let (mut sim, (home, city, u)) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_turn(8);
         let home = found(w, A, 2);
@@ -211,7 +209,6 @@ fn warlords_throne_uses_the_latest_occupation_inclusive_through_five_turns() {
 
 #[test]
 fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
-    let r = stock_rules();
     for active in [false, true] {
         let (mut sim, u) = scenario(
             &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
@@ -236,7 +233,7 @@ fn foreign_ministry_supports_suzerain_units_before_and_after_levy() {
             if active { 3 } else { 0 }
         );
         assert_eq!(
-            c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), A, C),
+            c6_sim::diplomacy::levy::cost(sim.state(), A, C),
             Some(if active { 2000 } else { 4000 })
         );
         let strength = |sim: &Simulator, u| {
@@ -391,7 +388,6 @@ fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, 
 
 #[test]
 fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown() {
-    let r = stock_rules();
     for (leader, kind) in [
         (None, UnitKind::Builder),
         (Some(Leader::Seondeok), UnitKind::MilitaryEngineer),
@@ -401,16 +397,11 @@ fn royal_society_spends_every_charge_with_live_q8_cost_and_city_scoped_cooldown(
         s.world_mut(&mut c6_sim::SimRuntime::setup())
             .grant_tech(A, c6_core::TechKind::Writing);
         let c = s.cities().get(city).unwrap();
-        let price = economy::city_production_cost_hundredths(r, &s, c, research()) / 100;
+        let price = economy::city_production_cost_hundredths(&s, c, research()) / 100;
         let charges = i32::from(s.units().get(unit).unwrap().charges);
         let mut sim = Simulator::from_snapshot(s);
-        assert!(
-            c6_sim::economy::district_charge::prepare_project(sim.rules(), sim.state(), A, unit,)
-                .is_some()
-        );
-        assert!(
-            !c6_sim::economy::district_charge::prepare(sim.rules(), sim.state(), A, unit).is_some()
-        );
+        assert!(c6_sim::economy::district_charge::prepare_project(sim.state(), A, unit,).is_some());
+        assert!(!c6_sim::economy::district_charge::prepare(sim.state(), A, unit).is_some());
         sim.execute(A, project_command(unit)).unwrap();
         assert!(sim.state().units().get(unit).is_none());
         let c = sim.state().cities().get(city).unwrap();
@@ -454,8 +445,7 @@ fn royal_society_requires_a_matching_site_an_operating_building_and_actual_build
         let mut sim = Simulator::from_snapshot(s);
         let prior = sim.snapshot();
         assert!(
-            !c6_sim::economy::district_charge::prepare_project(sim.rules(), sim.state(), A, unit,)
-                .is_some()
+            !c6_sim::economy::district_charge::prepare_project(sim.state(), A, unit,).is_some()
         );
         assert!(sim.execute(A, project_command(unit)).is_err());
         assert_eq!(&prior, sim.state());
@@ -494,8 +484,7 @@ fn toa_charge_can_fund_research_but_park_and_spread_charges_cannot() {
         let charges = sim.state().units().get(unit).unwrap().charges;
         assert_ne!(charges, 0);
         assert_eq!(
-            c6_sim::economy::district_charge::prepare_project(sim.rules(), sim.state(), A, unit,)
-                .is_some(),
+            c6_sim::economy::district_charge::prepare_project(sim.state(), A, unit,).is_some(),
             kind == toa
         );
         assert_eq!(sim.execute(A, project_command(unit)).is_ok(), kind == toa);

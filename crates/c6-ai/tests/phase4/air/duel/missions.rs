@@ -120,12 +120,7 @@ fn carrier_patrol_intercepts_between_deployment_sortie_and_recovery() {
         None
     );
     assert_eq!(
-        c6_sim::combat::air::carrier_capacity(
-            game.rules(),
-            game.state(),
-            view(&game).actor(),
-            ship
-        ),
+        c6_sim::combat::air::carrier_capacity(game.state(), view(&game).actor(), ship),
         Some((1, 2))
     );
 }
@@ -164,13 +159,8 @@ fn rebuilder_has_its_own_slots_before_the_previous_owner_activates() {
     );
     for unit in wing {
         assert!(
-            c6_sim::combat::air::rebase_targets(
-                game.rules(),
-                game.state(),
-                view(&game).actor(),
-                unit
-            )
-            .any(|p| p == base)
+            c6_sim::combat::air::rebase_targets(game.state(), view(&game).actor(), unit)
+                .any(|p| p == base)
         );
         issue(&mut game, Command::Air(Order::Rebase { unit, base }));
     }
@@ -344,13 +334,7 @@ fn restored_strip_keeps_a_returning_patrol_in_its_original_slot() {
     });
     let order = Order::Return { unit: old };
     assert!(
-        !c6_sim::combat::air::forecast_order(
-            game.rules(),
-            game.state(),
-            view(&game).actor(),
-            order
-        )
-        .is_some()
+        !c6_sim::combat::air::forecast_order(game.state(), view(&game).actor(), order).is_some()
     );
     issue(
         &mut game,
@@ -361,7 +345,6 @@ fn restored_strip_keeps_a_returning_patrol_in_its_original_slot() {
     );
     assert!(
         !c6_sim::combat::air::forecast_order(
-            game.rules(),
             game.state(),
             view(&game).actor(),
             Order::Rebase {
@@ -372,8 +355,7 @@ fn restored_strip_keeps_a_returning_patrol_in_its_original_slot() {
         .is_some()
     );
     assert!(
-        c6_sim::combat::air::forecast_order(game.rules(), game.state(), view(&game).actor(), order)
-            .is_some()
+        c6_sim::combat::air::forecast_order(game.state(), view(&game).actor(), order).is_some()
     );
     pass_to(&mut game, A);
     issue(&mut game, Command::Air(order));

@@ -92,10 +92,9 @@ fn redeploy_then_evaluate_enemy_patrol_and_resting_flight_without_spending_an_ac
         plot: pos,
     };
     let plan =
-        c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), view(&sim).actor(), deploy)
-            .unwrap();
+        c6_sim::combat::air::forecast_order(sim.state(), view(&sim).actor(), deploy).unwrap();
     assert_eq!((plan.plot, plan.base, plan.patrol), (pos, base, true));
-    assert!(c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), B, deploy).is_none());
+    assert!(c6_sim::combat::air::forecast_order(sim.state(), B, deploy).is_none());
     let mut replay = checkpoint(&sim);
     for game in [&mut sim, &mut replay] {
         game.execute(A, Command::Air(deploy)).unwrap();
@@ -103,7 +102,6 @@ fn redeploy_then_evaluate_enemy_patrol_and_resting_flight_without_spending_an_ac
         assert!(c6_sim::combat::air::forecast(game.world(), v.actor(), ace, target).is_none());
         assert!(
             c6_sim::combat::air::forecast_order(
-                game.rules(),
                 game.state(),
                 v.actor(),
                 Order::Return { unit: ace }

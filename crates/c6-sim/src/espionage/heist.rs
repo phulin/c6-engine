@@ -1,19 +1,15 @@
 //! A heist checks the target's buildings in definition order, then slot
 //! order. The victim's works vector can be in any order after swaps.
-use super::{CompiledRules, GameState, Mission, PlayerId, PlayerKind, Station, WorldMut, district};
+use super::{GameState, Mission, PlayerId, PlayerKind, Station, WorldMut, district};
 use crate::progression::works::{inspire_if_themed, slots, vacancy};
 use crate::state::works::{Slot, Work};
 
-pub(super) fn target(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    station: Station,
-) -> Option<(Work, Slot)> {
+pub(super) fn target(state: &GameState, actor: PlayerId, station: Station) -> Option<(Work, Slot)> {
+    let rules = state.rules();
     if state.players().get(station.owner)?.kind == PlayerKind::CityState {
         return None;
     }
-    let id = district(rules, state, station.city, Mission::GreatWorkHeist)?;
+    let id = district(state, station.city, Mission::GreatWorkHeist)?;
     let site = state.districts().get(id)?;
     let theater = site.kind;
     let player = state.players().get(actor)?;
@@ -44,7 +40,7 @@ pub(super) fn target(
             };
             if let Some(slot) = player
                 .cities_in_slot_order()
-                .find_map(|id| vacancy(rules, state, state.cities().get(id)?, work))
+                .find_map(|id| vacancy(state, state.cities().get(id)?, work))
             {
                 return Some((work, slot));
             }
@@ -54,15 +50,13 @@ pub(super) fn target(
 }
 
 pub(super) fn transfer(w: &mut WorldMut<'_>, actor: PlayerId, station: Station) {
-    let rules = w.rules();
-    if let Some((work, slot)) = target(rules, w.state(), actor, station) {
+    if let Some((work, slot)) = target(w.state(), actor, station) {
         move_work(w, work, slot);
         inspire_if_themed(w, slot);
     }
 }
 
 pub(super) fn deliver(w: &mut WorldMut<'_>, actor: PlayerId, work: Work) -> bool {
-    let rules = w.rules();
     let Some(source) = w.state().cities().get(work.slot.city) else {
         return false;
     };
@@ -82,7 +76,7 @@ pub(super) fn deliver(w: &mut WorldMut<'_>, actor: PlayerId, work: Work) -> bool
     }
     if let Some(slot) = w.state().players().get(actor).and_then(|p| {
         p.cities_in_slot_order()
-            .find_map(|id| vacancy(rules, w.state(), w.state().cities().get(id)?, work))
+            .find_map(|id| vacancy(w.state(), w.state().cities().get(id)?, work))
     }) {
         w.insert_work(Work { slot, ..work });
         inspire_if_themed(w, slot);

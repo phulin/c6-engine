@@ -109,7 +109,6 @@ fn abundance_matches_stock_lua_on_a_two_continent_fixture() {
 
 #[test]
 fn duplicate_removal_is_immediate_wraps_and_only_targets_bonuses() {
-    let r = c6_rules::stock_rules();
     let mut state = GameState::new(
         1,
         17,
@@ -119,7 +118,7 @@ fn duplicate_removal_is_immediate_wraps_and_only_targets_bonuses() {
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let columns = Candidates::new(r, w.state()).columns;
+    let columns = Candidates::new(w.state()).columns;
     // A four-plot run across the seam. Clearing x=0 leaves x=1 with
     // only one matching neighbor by the time the scan reaches it.
     for (y, k) in [

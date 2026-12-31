@@ -11,16 +11,11 @@ const ONE: i64 = Q8::ONE;
 
 /// XP2 GetProgress excludes overflow and reports the entire building
 /// account, including the initial credit seeded when a building is pillaged.
-pub fn building_progress_q8(
-    r: &CompiledRules,
-    s: &GameState,
-    city: &City,
-    kind: c6_core::BuildingKind,
-) -> i64 {
+pub fn building_progress_q8(s: &GameState, city: &City, kind: c6_core::BuildingKind) -> i64 {
     let build = ProductionItem::Building(kind);
     let (item, credit) = if city.pillaged_buildings.contains(kind.index()) {
         let repair = ProductionItem::RepairBuilding(kind);
-        let cost = |item| super::city_production_cost_hundredths(r, s, city, item);
+        let cost = |item| super::city_production_cost_hundredths(s, city, item);
         (repair, cost(build) - cost(repair))
     } else {
         (build, 0)
@@ -48,8 +43,7 @@ pub(super) fn award_points(
     owner: c6_core::PlayerId,
     activity: &c6_rules::DistrictActivity,
 ) {
-    let rules = w.rules();
-    let progress = super::actions::progress_percent(rules, w.state(), owner) as i32;
+    let progress = super::actions::progress_percent(w.state(), owner) as i32;
     for &(class, base) in &activity.points {
         let points = scaled_value(i32::from(base), activity.points_target_percent, progress);
         crate::progression::great_people::project_points(w, owner, class, points * 100);
@@ -58,12 +52,7 @@ pub(super) fn award_points(
 
 /// The production bonus for a specific building also applies to a
 /// conversion project that creates it. District-wide bonuses do not.
-fn building_factor(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &City,
-    kind: c6_core::BuildingKind,
-) -> i64 {
+fn building_factor(state: &GameState, city: &City, kind: c6_core::BuildingKind) -> i64 {
     let mut ctx = Evaluation::for_city(state, city.owner, city.id);
     ctx.production = Some(ProductionItem::Building(kind));
     ONE + i64::from(ctx.production_bonus_q8(Channel::BuildingProductionPercent))
@@ -87,12 +76,12 @@ enum Calculation {
 // Update*Progress computes a single Q8 multiplier before applying it
 // to the credit. GetTurnsLeft instead scales the yield at every step.
 fn production_scale(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     item: ProductionItem,
     calculation: Calculation,
 ) -> i64 {
+    let rules = state.rules();
     let mut ctx = Evaluation::for_city(state, city.owner, city.id);
     ctx.production = Some(item);
     ctx.target = item.unit();
@@ -112,8 +101,8 @@ fn production_scale(
                     factor(Channel::RiverCrossingBuildingProductionPercent).max(ONE)
                 });
             let general = factor(Channel::NonWonderProductionPercent);
-            let building = building_factor(rules, state, city, k);
-            let district = 100 + super::congress::production_percent(rules, state, item);
+            let building = building_factor(state, city, k);
+            let district = 100 + super::congress::production_percent(state, item);
             return match calculation {
                 Calculation::Invest => river * general / ONE * building / ONE * district / 100,
                 Calculation::TurnsLeft { rate, extra } => {
@@ -131,7 +120,7 @@ fn production_scale(
             scale += i64::from(city.project_rounding.all);
             // Public Works, Space Station rewards and ordinary project
             // modifiers all change the same BuildQueue multiplier.
-            scale += ONE * super::congress::production_percent(rules, state, item) / 100;
+            scale += ONE * super::congress::production_percent(state, item) / 100;
             if rules.project(k).space.is_some() {
                 scale += i64::from(city.project_rounding.space);
                 if let Some(p) = state.players().get(city.owner) {
@@ -234,7 +223,7 @@ fn production_scale(
     if let ProductionItem::Project(k) = item
         && let Some(c6_rules::PlantProject::Convert { create, .. }) = rules.project(k).plant
     {
-        scale = scale * building_factor(rules, state, city, create) / ONE;
+        scale = scale * building_factor(state, city, create) / ONE;
     }
     match calculation {
         Calculation::Invest if matches!(item, ProductionItem::Wonder { .. }) => {
@@ -264,20 +253,18 @@ fn production_scale(
 /// investment and city modifiers with the actual queue. Overflow
 /// is credit already earned, so it does not increase the nominal rate.
 pub fn production_turns(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     item: ProductionItem,
     production_hundredths: i32,
 ) -> Option<i32> {
-    production_turns_with_bonus(rules, state, city, item, production_hundredths, 0)
+    production_turns_with_bonus(state, city, item, production_hundredths, 0)
 }
 
 /// For districts a nonzero preview percentage is the entire factor
 /// (150 means 1.5x). Other orders take an additive bonus. Neither
 /// operation scales existing investment or overflow.
 pub fn production_turns_with_bonus(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     item: ProductionItem,
@@ -285,7 +272,6 @@ pub fn production_turns_with_bonus(
     bonus_percent: u8,
 ) -> Option<i32> {
     production_turns_q8(
-        rules,
         state,
         city,
         item,
@@ -296,36 +282,26 @@ pub fn production_turns_with_bonus(
 
 /// Preview the city rate without first rounding it to display hundredths.
 pub fn forecast_turns(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     item: ProductionItem,
     bonus_percent: u8,
 ) -> Option<i32> {
-    let output = super::yields::forecast_output(rules, state, city.id, item);
-    production_turns_q8(
-        rules,
-        state,
-        city,
-        item,
-        output.production_q8,
-        bonus_percent,
-    )
+    let output = super::yields::forecast_output(state, city.id, item);
+    production_turns_q8(state, city, item, output.production_q8, bonus_percent)
 }
 
 /// The budget pass already has the exact production rate for cities
 /// without production-kind bonuses.
 pub fn production_turns_q8(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     item: ProductionItem,
     production_q8: i64,
     bonus_percent: u8,
 ) -> Option<i32> {
-    let item = super::zoning::forecast_site(rules, state, city, item);
+    let item = super::zoning::forecast_site(state, city, item);
     let rate = production_scale(
-        rules,
         state,
         city,
         item,
@@ -337,36 +313,35 @@ pub fn production_turns_q8(
     if rate <= 0 {
         return None;
     }
-    let invested =
-        if let Some((progress, fraction)) = super::zoning::forecast(rules, state, city, item) {
-            Precise::from_parts(progress, fraction).0
-        } else {
-            city.queue
-                .iter()
-                .chain(&city.suspended)
-                .find(|q| q.item.shares_progress(item) && q.has_balance())
-                .map(|q| Precise::from_parts(q.progress, q.fraction).0)
-                .or_else(|| {
-                    let site = match item {
-                        ProductionItem::District { kind, plot } => {
-                            let site = state
-                                .districts()
-                                .get(state.board().district(plot.into_option()?)?)?;
-                            if site.kind != kind {
-                                return None;
-                            }
-                            site
+    let invested = if let Some((progress, fraction)) = super::zoning::forecast(state, city, item) {
+        Precise::from_parts(progress, fraction).0
+    } else {
+        city.queue
+            .iter()
+            .chain(&city.suspended)
+            .find(|q| q.item.shares_progress(item) && q.has_balance())
+            .map(|q| Precise::from_parts(q.progress, q.fraction).0)
+            .or_else(|| {
+                let site = match item {
+                    ProductionItem::District { kind, plot } => {
+                        let site = state
+                            .districts()
+                            .get(state.board().district(plot.into_option()?)?)?;
+                        if site.kind != kind {
+                            return None;
                         }
-                        ProductionItem::RepairDistrict(id) => state.districts().get(id)?,
-                        _ => return None,
-                    };
-                    (site.city == city.id).then(|| {
-                        Precise::from_parts(site.suspended_progress, site.suspended_fraction).0
-                    })
+                        site
+                    }
+                    ProductionItem::RepairDistrict(id) => state.districts().get(id)?,
+                    _ => return None,
+                };
+                (site.city == city.id).then(|| {
+                    Precise::from_parts(site.suspended_progress, site.suspended_fraction).0
                 })
-                .unwrap_or(0)
-        };
-    let cost = super::city_production_cost_hundredths(rules, state, city, item);
+            })
+            .unwrap_or(0)
+    };
+    let cost = super::city_production_cost_hundredths(state, city, item);
     let done =
         Precise(invested + Precise::from_parts(city.production_overflow, city.overflow_fraction).0)
             .trunc_q8()
@@ -472,11 +447,11 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
             _ => false,
         };
     let cost = if variable {
-        super::city_production_cost_hundredths(rules, state, city, item)
+        super::city_production_cost_hundredths(state, city, item)
     } else {
         order.cost
     };
-    let scale = production_scale(rules, state, city, item, Calculation::Invest);
+    let scale = production_scale(state, city, item, Calculation::Invest);
     let credit = if scale == ONE {
         available
     } else {
@@ -490,7 +465,7 @@ pub(super) fn invest(w: &mut WorldMut<'_>, id: CityId, gain: Credit) -> Option<C
     // UpdateDistrictProgress pops an occupied zoning order, but the
     // current credit still enters that district's progress account.
     let district_plot = zoning_plot(state, item);
-    if district_plot.is_some_and(|plot| super::wonder_sites::occupied(rules, state, owner, plot)) {
+    if district_plot.is_some_and(|plot| super::wonder_sites::occupied(state, owner, plot)) {
         let order = *order;
         pause_after_credit(w, id, order, progress + credit);
         return None;

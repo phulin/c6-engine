@@ -83,13 +83,9 @@ fn promotion_and_cancel_preserve_the_local_post_and_spend_only_one_spys_moves() 
         assert_eq!(
             view(&sim, actor)
                 .has_met(host)
-                .then(|| c6_sim::diplomacy::intelligence::sources(
-                    sim.rules(),
-                    sim.state(),
-                    actor,
-                    host
-                )
-                .level()),
+                .then(
+                    || c6_sim::diplomacy::intelligence::sources(sim.state(), actor, host).level()
+                ),
             Some(1)
         );
         run(&mut sim, actor, CANCEL);
@@ -97,13 +93,9 @@ fn promotion_and_cancel_preserve_the_local_post_and_spend_only_one_spys_moves() 
         assert_eq!(
             view(&sim, actor)
                 .has_met(host)
-                .then(|| c6_sim::diplomacy::intelligence::sources(
-                    sim.rules(),
-                    sim.state(),
-                    actor,
-                    host
-                )
-                .level()),
+                .then(
+                    || c6_sim::diplomacy::intelligence::sources(sim.state(), actor, host).level()
+                ),
             Some(0)
         );
         check(&sim, actor, CANCEL, false);
@@ -182,12 +174,11 @@ fn copied_civics_cannot_open_a_city_state_spy_slot() {
     }
     let sim = restore(&state);
     assert_eq!(
-        c6_sim::espionage::capacity(sim.rules(), sim.state(), view(&sim, C).player()),
+        c6_sim::espionage::capacity(sim.state(), view(&sim, C).player()),
         0
     );
     assert!(
         economy::can_produce(
-            rules,
             sim.state(),
             capital(&state, C),
             ProductionItem::Unit(UnitKind::Spy)
@@ -288,13 +279,7 @@ fn ongoing_listening_post_can_be_cancelled_before_automation_for_promotion_or_tr
     assert_eq!(
         view(&continuing, A)
             .has_met(B)
-            .then(|| c6_sim::diplomacy::intelligence::sources(
-                continuing.rules(),
-                continuing.state(),
-                A,
-                B
-            )
-            .level()),
+            .then(|| c6_sim::diplomacy::intelligence::sources(continuing.state(), A, B).level()),
         Some(1)
     );
     // A pending choice is a separate control. An active assignment still
@@ -319,9 +304,7 @@ fn ongoing_listening_post_can_be_cancelled_before_automation_for_promotion_or_tr
     assert_eq!(
         view(&sim, A)
             .has_met(B)
-            .then(
-                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B).level()
-            ),
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), A, B).level()),
         Some(0)
     );
     run(&mut sim, A, CANCEL);

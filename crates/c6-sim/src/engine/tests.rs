@@ -344,9 +344,10 @@ struct Load {
     required: u16,
     missing: u16,
 }
-fn load(r: &c6_rules::CompiledRules, s: &crate::state::GameState, id: c6_core::CityId) -> Load {
+fn load(s: &crate::state::GameState, id: c6_core::CityId) -> Load {
+    let r = s.rules();
     let c = s.cities().get(id).unwrap();
-    let free = crate::economy::power::free_power(r, s, c).max(0) as u16;
+    let free = crate::economy::power::free_power(s, c).max(0) as u16;
     let temporary = c.temporary_power();
     let required = c.required_power(r);
     Load {

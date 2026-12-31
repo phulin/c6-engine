@@ -68,11 +68,10 @@ fn base_charge(s: &GameState, c: &City, cause: WarCause, raze: bool) -> i32 {
 /// The game applies a different percentage to a last-city conquest. The
 /// ordinary capture award is halved before rounding down the size discount.
 pub(crate) fn capture(w: &mut WorldMut<'_>, id: CityId, previous: PlayerId, raze: bool) {
-    let rules = w.rules();
     let city_owner = w.state().cities().get(id).unwrap().owner;
     let turn = w.state().turn();
     let old = w.state().players().get(previous).unwrap();
-    let last = !lifecycle::survives(rules, w.state(), old);
+    let last = !lifecycle::survives(w.state(), old);
     // OnCityOccupied stamps every diplomacy listener before checking
     // contact. OnLastCityOccupied and OnCityRazed stamp only the captor.
     if raze || last || old.kind == PlayerKind::FreeCities {

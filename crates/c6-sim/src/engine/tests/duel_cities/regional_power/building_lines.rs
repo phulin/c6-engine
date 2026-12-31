@@ -3,7 +3,7 @@ use c6_core::{BuildingKind, DistrictKind};
 use c6_rules::Era;
 
 fn neutral(w: &mut WorldMut<'_>, city: CityId) {
-    let net = economy::city_net_amenities(stock_rules(), w.state(), city);
+    let net = economy::city_net_amenities(w.state(), city);
     w.set_city_luxury_amenities(
         city,
         w.cities().get(city).unwrap().luxury_amenities - net as i16,
@@ -12,7 +12,6 @@ fn neutral(w: &mut WorldMut<'_>, city: CityId) {
 
 #[test]
 fn worship_age_precedes_simultaneum_and_belongs_to_the_building_after_transfer() {
-    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -27,8 +26,8 @@ fn worship_age_precedes_simultaneum_and_belongs_to_the_building_after_transfer()
     // Damage to the district suppresses adjacency. The operating building
     // still receives the population-based half of the policy.
     w.set_district_pillaged(site, true);
-    let faith = |s: &GameState| economy::city_yields(r, s, city).faith;
-    let preview = |s: &GameState| economy::building_output(r, s, city, k).unwrap().faith;
+    let faith = |s: &GameState| economy::city_yields(s, city).faith;
+    let preview = |s: &GameState| economy::building_output(s, city, k).unwrap().faith;
     // Prince adds 8% for China after Simultaneum. 4.5 becomes
     // 1,244 Q8 ticks and 7.5 becomes 2,073. Rome has the same bonus without the policy.
     let start = faith(w.state());
@@ -50,13 +49,12 @@ fn worship_age_precedes_simultaneum_and_belongs_to_the_building_after_transfer()
 
 #[test]
 fn preview_of_monument_checks_loyalty_before_purchase_and_repair() {
-    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let preview = |s: &GameState| {
-        economy::building_output(r, s, city, BuildingKind::Monument)
+        economy::building_output(s, city, BuildingKind::Monument)
             .unwrap()
             .culture
     };
@@ -70,7 +68,6 @@ fn preview_of_monument_checks_loyalty_before_purchase_and_repair() {
 
 #[test]
 fn camp_training_persists_but_capacity_and_housing_follow_operating_buildings() {
-    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let mut context = crate::SimRuntime::setup();
@@ -80,8 +77,8 @@ fn camp_training_persists_but_capacity_and_housing_follow_operating_buildings() 
     let academy = building("military_academy");
     let status = |s: &GameState| {
         (
-            economy::stockpile::capacity(r, s, s.players().get(CHINA).unwrap()),
-            economy::city_housing(r, s, city),
+            economy::stockpile::capacity(s, s.players().get(CHINA).unwrap()),
+            economy::city_housing(s, city),
         )
     };
     let (cap, housing) = status(w.state());

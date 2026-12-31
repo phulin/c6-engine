@@ -79,13 +79,7 @@ fn separate_civilian_layers_stack_but_do_not_swap_or_form_escorts() {
             )
             .is_err()
         );
-        assert!(!c6_sim::movement::can_escort(
-            sim.rules(),
-            sim.state(),
-            A,
-            guard,
-            other
-        ));
+        assert!(!c6_sim::movement::can_escort(sim.state(), A, guard, other));
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(
             v.spatial_queries(Default::default())

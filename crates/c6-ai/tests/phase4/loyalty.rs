@@ -315,7 +315,7 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
     w.clear_city_faiths(city);
     w.set_city_population(city, 2);
     w.set_city_worked_plots(city, Vec::new());
-    assert!(economy::city_yields(sim.rules(), w.state(), city).food < 400);
+    assert!(economy::city_yields(w.state(), city).food < 400);
     assert_eq!(raw(w.state()), baseline - 4 * 256);
 }
 
@@ -335,7 +335,7 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
             w.set_city_population(local, 2);
             w.set_city_loyalty_q8(local, 51 * 256 + 123);
             w.set_met(A, B);
-            assert!(economy::can_produce(rules, w.state(), local, item).is_err());
+            assert!(economy::can_produce(w.state(), local, item).is_err());
             if water {
                 w.set_terrain(plot(3), Terrain::Coast, false);
             }
@@ -365,8 +365,8 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
         let mut state = sim.snapshot();
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
-        economy::can_produce(rules, w.state(), local, item).unwrap();
-        let cost = economy::production_cost_hundredths(rules, w.state(), A, item);
+        economy::can_produce(w.state(), local, item).unwrap();
+        let cost = economy::production_cost_hundredths(w.state(), A, item);
         assert_eq!(cost, 2500);
         w.append_city_order(
             local,
@@ -394,7 +394,7 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
         assert_eq!(raw(w.state()), -5 * 256);
         w.grant_civic(A, CivicKind::new(0));
         assert_eq!(
-            economy::production_cost_hundredths(rules, w.state(), A, item),
+            economy::production_cost_hundredths(w.state(), A, item),
             2800
         );
         assert_eq!(economy::credit_production(&mut w, local, 2500), None);
@@ -404,7 +404,7 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
             71 * 256 + 123
         );
         assert_eq!(raw(w.state()), 0);
-        economy::can_produce(rules, w.state(), local, item).unwrap();
+        economy::can_produce(w.state(), local, item).unwrap();
         economy::complete_item(&mut w, local, item);
         economy::complete_item(&mut w, local, item);
         assert_eq!(

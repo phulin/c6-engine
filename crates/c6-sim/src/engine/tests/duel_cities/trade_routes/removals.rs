@@ -6,11 +6,10 @@ use crate::state::congress::{Issue, Resolution, Target, Vote};
 use c6_core::{BuildingKind, UnitKind};
 
 fn dispatch(w: &mut WorldMut<'_>, from: CityId, to: CityId) -> UnitId {
-    let r = stock_rules();
     let c = w.state().cities().get(from).unwrap();
     let (actor, plot) = (c.owner, c.plot);
     let trader = spawn_unit(w, actor, UnitKind::Trader, plot, None);
-    let route = trade::prepare_route(r, w.state(), actor, trader, to).unwrap();
+    let route = trade::prepare_route(w.state(), actor, trader, to).unwrap();
     trade::apply_establish_route(w, route);
     trader
 }
@@ -39,12 +38,12 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
         .map(|(a, b)| w.state().trade_itinerary(a, b).unwrap().to_vec());
     let visibility = |s: &GameState| {
         [
-            diplomacy::intelligence::visibility(r, s, ROME, CHINA),
-            diplomacy::intelligence::visibility(r, s, CHINA, ROME),
+            diplomacy::intelligence::visibility(s, ROME, CHINA),
+            diplomacy::intelligence::visibility(s, CHINA, ROME),
         ]
     };
     let old = visibility(w.state());
-    let minor_income = trade::city_trade_route_yields(r, w.state(), market);
+    let minor_income = trade::city_trade_route_yields(w.state(), market);
     {
         {
             w.set_congress_agenda(vec![Issue::TradeTreaty]);
@@ -71,8 +70,8 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
     for trader in [local, to_minor, from_minor] {
         assert!(trade::is_active_trader(s, trader));
     }
-    assert_eq!(trade::city_trade_route_yields(r, s, market), minor_income);
-    assert_eq!(trade::city_trade_route_yields(r, s, port), Yields::ZERO);
+    assert_eq!(trade::city_trade_route_yields(s, market), minor_income);
+    assert_eq!(trade::city_trade_route_yields(s, port), Yields::ZERO);
     assert_eq!(
         s.cities().get(port).unwrap().foreign_routes_passing_through,
         0
@@ -102,12 +101,12 @@ fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
         (ROME, spare, port),
     ] {
         assert_eq!(
-            trade::prepare_route(r, w.state(), actor, trader, to).unwrap_err(),
+            trade::prepare_route(w.state(), actor, trader, to).unwrap_err(),
             "international trade prohibited by Congress"
         );
     }
     w.remove_unit(local);
-    assert!(trade::prepare_route(r, w.state(), ROME, spare, domestic).is_ok());
+    assert!(trade::prepare_route(w.state(), ROME, spare, domestic).is_ok());
     w.clear_congress_resolutions();
     let mut sim = checkpoint(w.state());
     send(&mut sim, spare, port);
@@ -170,7 +169,6 @@ fn capture_and_raze_recall_roman_roads_in_edge_order_before_idle_traders() {
 #[test]
 fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
     use c6_rules::{GovernorKind::Magnus, GovernorPromotion::SurplusLogistics};
-    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -188,9 +186,9 @@ fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
     let raid = w.state().units().get(trader).unwrap().plot;
     let unit = spawn_unit(&mut w, CHINA, UnitKind::Warrior, raid, None);
     w.set_active_player(CHINA);
-    assert_eq!(trade::trade_capacity(r, w.state(), ROME), 1);
+    assert_eq!(trade::trade_capacity(w.state(), ROME), 1);
     w.pillage_building(origin, BuildingKind::Market);
-    assert_eq!(trade::trade_capacity(r, w.state(), ROME), 0);
+    assert_eq!(trade::trade_capacity(w.state(), ROME), 0);
     let loyalty = |s: &GameState| {
         diplomacy::loyalty::loyalty_per_turn_q8(
             crate::World::from_parts(s, &SimRuntime::rebuild(s)),
@@ -198,7 +196,7 @@ fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
         )
     };
     let supplied = loyalty(w.state());
-    assert!(trade::city_trade_route_yields(r, w.state(), origin).food >= 200);
+    assert!(trade::city_trade_route_yields(w.state(), origin).food >= 200);
     let mut sim = checkpoint(w.state());
     sim.execute(
         CHINA,
@@ -208,14 +206,13 @@ fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
     let s = sim.state();
     assert!(s.units().get(trader).is_none());
     assert!(s.trade_routes().is_empty());
-    assert_eq!(trade::city_trade_route_yields(r, s, origin), Yields::ZERO);
+    assert_eq!(trade::city_trade_route_yields(s, origin), Yields::ZERO);
     assert_eq!(loyalty(s), supplied - 4 * 256);
     assert!(s.trade_itinerary(origin, capital).is_some());
 }
 
 #[test]
 fn submerging_a_shared_tile_recalls_active_traders_to_their_own_homes_before_redispatch() {
-    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -237,7 +234,7 @@ fn submerging_a_shared_tile_recalls_active_traders_to_their_own_homes_before_red
         let trader = w.state().units().get(id).unwrap();
         assert_eq!(trader.plot, row(x));
         assert!(trader.movement.is_zero());
-        assert!(trade::legal_destinations(r, w.state(), ROME, id).is_empty());
+        assert!(trade::legal_destinations(w.state(), ROME, id).is_empty());
     }
     // The stored edge remains valid even when an idle search would now
     // have to detour. MoveTo places the unit directly on the old path.
@@ -256,12 +253,11 @@ fn submerging_a_shared_tile_recalls_active_traders_to_their_own_homes_before_red
 
 #[test]
 fn spent_trader_checks_actual_home_and_retains_cursor_after_path_refresh() {
-    let r = stock_rules();
     let (mut state, home, port, _, trader) = crossing();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     unlock(&mut w);
-    let route = trade::prepare_route(r, w.state(), ROME, trader, port).unwrap();
+    let route = trade::prepare_route(w.state(), ROME, trader, port).unwrap();
     let path = route.path.clone();
     let start = route.started_turn;
     trade::apply_establish_route(&mut w, route);

@@ -145,9 +145,7 @@ fn orders(
         });
     }
     for (unit, u) in v.owned_units().filter(|(_, u)| u.kind == a.archaeologist) {
-        if c6_sim::progression::archaeology::extractable(sim.rules(), sim.state(), v.actor(), unit)
-            .is_some()
-        {
+        if c6_sim::progression::archaeology::extractable(sim.state(), v.actor(), unit).is_some() {
             return Command::Culture(CultureOrder::ExtractArtifact { unit });
         }
         if !marched && !u.movement.is_zero() {

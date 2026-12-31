@@ -10,7 +10,6 @@ fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
     });
     let before = *view(&game).own_unit(unit).unwrap();
     assert!(c6_sim::movement::orders::can_target_unit(
-        game.rules(),
         game.state(),
         view(&game).actor(),
         unit,
@@ -18,7 +17,6 @@ fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
         false,
     ));
     assert!(!c6_sim::movement::orders::can_target_unit(
-        game.rules(),
         game.state(),
         view(&game).actor(),
         unit,
@@ -26,7 +24,6 @@ fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
         false,
     ));
     assert!(c6_sim::movement::orders::can_target_unit(
-        game.rules(),
         game.state(),
         view(&game).actor(),
         unit,
@@ -34,7 +31,6 @@ fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
         true,
     ));
     assert!(!c6_sim::movement::orders::can_target_unit(
-        game.rules(),
         game.state(),
         view(&game).actor(),
         unit,
@@ -42,7 +38,6 @@ fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
         true,
     ));
     assert!(!c6_sim::movement::orders::can_target_unit(
-        game.rules(),
         game.state(),
         view(&game).actor(),
         unit,
@@ -219,10 +214,9 @@ fn spent_engineer_finishes_a_route_in_start_and_retains_only_the_hold() {
     );
     let before = *view(&game).own_unit(unit).unwrap();
     assert!(before.has_pending_operation() && before.movement.is_zero());
-    let tier =
-        c6_sim::economy::routes::prepare(game.rules(), game.state(), view(&game).actor(), unit)
-            .map(|plan| plan.tier)
-            .unwrap();
+    let tier = c6_sim::economy::routes::prepare(game.state(), view(&game).actor(), unit)
+        .map(|plan| plan.tier)
+        .unwrap();
     let mut replay = restore(&game);
     let command = Command::Unit(UnitOrder::BuildRoute { engineer: unit });
     assert_eq!(

@@ -189,7 +189,7 @@ fn fully_powered_project_covers_partial_dispatch_shortfall() {
         }
         w.set_strategic_stock(CHINA, ResourceKind::Coal, 1);
         power::dispatch(&mut w, CHINA, None);
-        let load = crate::engine::tests::load(r, w.state(), home);
+        let load = crate::engine::tests::load(w.state(), home);
         assert_eq!(load.missing == 0, turn == 20);
     }
 }
@@ -216,7 +216,7 @@ fn late_factory_waits_for_a_government_that_changes_power() {
         ),
     ] {
         crate::progression::government::adopt(&mut w, CHINA, gov);
-        let panel = crate::engine::tests::load(r, w.state(), home);
+        let panel = crate::engine::tests::load(w.state(), home);
         assert_eq!((panel.required, panel.free), (demand, free));
     }
 }
@@ -225,7 +225,6 @@ fn late_factory_waits_for_a_government_that_changes_power() {
 fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
     use crate::state::diplomacy::{Deal, Terms};
     use c6_rules::Alliance;
-    let r = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
     let minor = PlayerId::new(2);
@@ -248,7 +247,7 @@ fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
     });
     w.set_alliance_points(ROME, CHINA, 959);
     let panel = |w: &WorldMut<'_>| {
-        let p = crate::engine::tests::load(r, w.state(), home);
+        let p = crate::engine::tests::load(w.state(), home);
         (p.free, p.required, p.missing)
     };
     economy::create_building(&mut w, home, BuildingKind::ResearchLab);

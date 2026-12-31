@@ -36,7 +36,7 @@ fn masonry_adds_the_canal_without_changing_ordinary_placement_or_steam_power() {
         let city = found(w, A, 2);
         found(w, B, 17);
         w.set_terrain(plot(4), Terrain::Coast, false);
-        let legal = |w: &WorldMut<'_>| economy::can_produce(r, w.state(), city, item).is_ok();
+        let legal = |w: &WorldMut<'_>| economy::can_produce(w.state(), city, item).is_ok();
         qin(w);
         assert!(!legal(w));
         w.grant_tech(A, TechKind::Masonry);
@@ -47,11 +47,11 @@ fn masonry_adds_the_canal_without_changing_ordinary_placement_or_steam_power() {
         city
     });
     let ordinary = edit(&sim, |w| w.set_leader(A, None));
-    assert!(economy::can_produce(r, ordinary.state(), city, item).is_err());
+    assert!(economy::can_produce(ordinary.state(), city, item).is_err());
     let steam = edit(&ordinary, |w| {
         w.grant_tech(A, TechKind::SteamPower);
     });
-    assert!(economy::can_produce(r, steam.state(), city, item).is_ok());
+    assert!(economy::can_produce(steam.state(), city, item).is_ok());
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
@@ -79,7 +79,7 @@ fn wall_requires_open_frontier_and_allows_bends_but_never_triangles_or_branches(
         w.claim_plot_for_city(city, target);
         let unit = spawn(w, A, UnitKind::Builder, 4);
         let legal =
-            |w: &WorldMut<'_>| economy::can_build_improvement(r, w.state(), A, unit, wall).is_ok();
+            |w: &WorldMut<'_>| economy::can_build_improvement(w.state(), A, unit, wall).is_ok();
         qin(w);
         assert!(!legal(w));
         w.grant_tech(A, TechKind::Masonry);
@@ -161,7 +161,7 @@ fn wall_build_fortifies_the_guard_and_castles_culture_becomes_flight_tourism() {
             spawn(w, A, UnitKind::Warrior, 3),
         )
     });
-    let tile = |s: &GameState| economy::plot_yields(r, s, plot(3), Some(A));
+    let tile = |s: &GameState| economy::plot_yields(s, plot(3), Some(A));
     let base = tile(sim.state());
     assert!(
         PlayerView::from_simulator(&sim, A)
@@ -187,7 +187,7 @@ fn wall_build_fortifies_the_guard_and_castles_culture_becomes_flight_tourism() {
         Yields::whole(0, 0, 4, 0, 2, 0)
     );
     let tourism =
-        |s: &Simulator| c6_sim::progression::culture::player_tourism_per_turn(r, s.state(), A);
+        |s: &Simulator| c6_sim::progression::culture::player_tourism_per_turn(s.state(), A);
     let flight = edit(&castles, |w| {
         w.grant_tech(A, TechKind::Flight);
     });
@@ -228,8 +228,7 @@ fn engineer_must_stand_on_the_active_barrier_and_uses_current_lowland_price() {
     let mut sim = edit(&sim, |w| w.set_lowland(plot(3), Lowland::TwoMeters));
     for (id, valid) in [(unit, true), (builder, false), (other, false)] {
         assert_eq!(
-            c6_sim::economy::district_charge::prepare_building(sim.rules(), sim.state(), A, id,)
-                .is_some(),
+            c6_sim::economy::district_charge::prepare_building(sim.state(), A, id,).is_some(),
             valid
         );
         assert_eq!(sim.validate(A, &cmd(id)).is_ok(), valid);
@@ -298,8 +297,7 @@ fn first_emperor_spends_a_single_charge_only_on_active_ancient_or_classical_wond
         let cmd = Command::Unit(UnitOrder::WonderProduction { unit });
         let check = |sim: &Simulator, ok| {
             assert_eq!(
-                c6_sim::economy::district_charge::prepare_wonder(sim.rules(), sim.state(), A, unit)
-                    .is_some(),
+                c6_sim::economy::district_charge::prepare_wonder(sim.state(), A, unit).is_some(),
                 ok,
                 "{key}"
             );
@@ -441,7 +439,7 @@ fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon(
         let home = found(w, A, 2);
         let rome = found(w, B, 17);
         w.grant_unique_unit_index(A, tiger.kind.index());
-        assert!(economy::can_produce(r, w.state(), home, Item::Unit(tiger.kind)).is_err());
+        assert!(economy::can_produce(w.state(), home, Item::Unit(tiger.kind)).is_err());
         for actor in [A, B] {
             w.grant_tech(actor, TechKind::Machinery);
             w.set_gold(actor, 100000);
@@ -454,16 +452,14 @@ fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon(
         (home, rome, archer, unit)
     });
     for city in [home, rome] {
-        assert!(
-            economy::can_produce(r, sim.state(), city, Item::Unit(UnitKind::Crossbowman)).is_ok()
-        );
+        assert!(economy::can_produce(sim.state(), city, Item::Unit(UnitKind::Crossbowman)).is_ok());
         assert_eq!(
-            economy::can_produce(r, sim.state(), city, Item::Unit(tiger.kind)).is_ok(),
+            economy::can_produce(sim.state(), city, Item::Unit(tiger.kind)).is_ok(),
             city == home
         );
     }
     assert_eq!(
-        economy::actions::prepare_upgrade(r, sim.state(), A, archer)
+        economy::actions::prepare_upgrade(sim.state(), A, archer)
             .unwrap()
             .next_kind,
         UnitKind::Crossbowman

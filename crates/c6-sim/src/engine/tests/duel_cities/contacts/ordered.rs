@@ -13,7 +13,6 @@ fn execute(sim: &mut Simulator, actor: PlayerId, order: Command) {
 
 fn visible(sim: &Simulator, id: UnitId) -> bool {
     visibility::sees_unit(
-        sim.rules(),
         sim.state(),
         sim.state.players().get(ROME).unwrap(),
         sim.state.units().get(id).unwrap(),

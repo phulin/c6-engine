@@ -99,7 +99,6 @@ fn bonus(w: &mut WorldMut<'_>, p: PlotId) -> bool {
 }
 
 pub(super) fn apply(w: &mut WorldMut<'_>, plots: &[PlotId], mode: StartPosition) {
-    let r = w.rules();
     if mode == StartPosition::Standard {
         return;
     }
@@ -119,7 +118,7 @@ pub(super) fn apply(w: &mut WorldMut<'_>, plots: &[PlotId], mode: StartPosition)
         // __AddLuxury searches by hash against resource indices. It
         // always has an empty pool, leaving all unused luxury points.
         if mode == StartPosition::Balanced {
-            let value = fertility::base(r, w.state(), p) as i32;
+            let value = fertility::base(w.state(), p) as i32;
             remaining = (value - 250 * i32::from(divide)) / 75;
         } else {
             // Both counters persist across legendary starts.

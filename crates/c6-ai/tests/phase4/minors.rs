@@ -21,11 +21,8 @@ fn levy_replaces_ids_and_returns_survivors_after_thirty_turns_or_lost_suzerainty
             )
         },
     );
-    let price = c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), A, C).unwrap();
-    assert_eq!(
-        c6_sim::diplomacy::levy::cost(sim.rules(), sim.state(), B, C),
-        None
-    );
+    let price = c6_sim::diplomacy::levy::cost(sim.state(), A, C).unwrap();
+    assert_eq!(c6_sim::diplomacy::levy::cost(sim.state(), B, C), None);
     assert_eq!(
         price,
         100 * i64::from(

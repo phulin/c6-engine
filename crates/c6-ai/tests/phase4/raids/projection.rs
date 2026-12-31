@@ -13,7 +13,7 @@ fn corridor(w: &mut WorldMut<'_>) {
 fn reveal(w: &mut WorldMut<'_>) {
     for x in 1..=18 {
         let p = plot(x);
-        let memory = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
+        let memory = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, p);
         w.remember_plot(C, p, memory);
     }
 }

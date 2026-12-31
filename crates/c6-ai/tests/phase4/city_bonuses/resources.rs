@@ -13,7 +13,7 @@ fn stock(s: &GameState, id: PlayerId, k: ResourceKind) -> i32 {
 }
 
 fn imports(s: &GameState, id: PlayerId, k: ResourceKind) -> i32 {
-    economy::luxuries::supply(stock_rules(), s, s.players().get(id).unwrap(), k)
+    economy::luxuries::supply(s, s.players().get(id).unwrap(), k)
         .unwrap()
         .imported
 }
@@ -74,7 +74,7 @@ fn zanzibar_imports_two_six_city_luxuries_without_exportable_stock_or_map_deposi
         for k in pair {
             assert!(!r.distribution.iter().any(|d| d.kind == k));
             let supply =
-                economy::luxuries::supply(r, w.state(), w.state().players().get(A).unwrap(), k)
+                economy::luxuries::supply(w.state(), w.state().players().get(A).unwrap(), k)
                     .unwrap();
             assert_eq!((supply.available(), supply.imported), (0, 1));
         }
@@ -95,7 +95,6 @@ fn zanzibar_imports_two_six_city_luxuries_without_exportable_stock_or_map_deposi
 
 #[test]
 fn buenos_aires_only_allocates_domestic_bonus_types_once_and_never_exports_them() {
-    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         found(w, A, 3);
         found(w, A, 8);
@@ -111,7 +110,6 @@ fn buenos_aires_only_allocates_domestic_bonus_types_once_and_never_exports_them(
         assert_eq!(amenities(w, A), 2);
         assert!(
             economy::luxuries::supply(
-                r,
                 w.state(),
                 w.state().players().get(A).unwrap(),
                 ResourceKind::Wheat
@@ -163,7 +161,7 @@ fn amani_copies_independently_then_stacks_with_suzerainty_and_stops_on_departure
     assert_eq!(imports(w.state(), A, ResourceKind::Diamonds), 1);
     economy::collect_strategic_resources(&mut w, C);
     let reported = |s: &GameState, id| {
-        economy::stockpile::balances(r, s, s.players().get(id).unwrap())
+        economy::stockpile::balances(s, s.players().get(id).unwrap())
             .into_iter()
             .find(|b| b.resource == ResourceKind::Iron)
             .unwrap()
@@ -234,12 +232,12 @@ fn patron_research_and_elimination_change_fresh_minor_snapshots() {
     s.world_mut(&mut context)
         .reveal_resource(A, ResourceKind::Iron);
     assert_eq!(
-        c6_sim::visibility::snapshot_plot_for_player(stock_rules(), &s, C, plot(12)).resource,
+        c6_sim::visibility::snapshot_plot_for_player(&s, C, plot(12)).resource,
         ResourceKind::Iron
     );
     s.world_mut(&mut context).set_alive(A, false);
     assert_eq!(
-        c6_sim::visibility::snapshot_plot_for_player(stock_rules(), &s, C, plot(12)).resource,
+        c6_sim::visibility::snapshot_plot_for_player(&s, C, plot(12)).resource,
         ResourceKind::NONE
     );
 }

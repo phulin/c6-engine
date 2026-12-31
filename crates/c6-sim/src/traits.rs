@@ -158,7 +158,7 @@ pub fn kill(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
             victor.owner,
             Event::Kill(
                 winner,
-                crate::combat::air::combat_base(rules, w.state(), defeated),
+                crate::combat::air::combat_base(w.state(), defeated),
                 crate::combat::unit_era(w.state(), victor.owner, rules.unit(victor.kind))
                     > crate::combat::unit_era(w.state(), defeated.owner, victim),
                 defeated.plot,
@@ -356,7 +356,7 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
                     })
                 {
                     // GrantYieldBasedOnCurrentYieldRate truncates only after scaling.
-                    let rate = crate::economy::treasury::science_rate_q8(rules, w.state(), owner);
+                    let rate = crate::economy::treasury::science_rate_q8(w.state(), owner);
                     let culture = (rate * i64::from(science_multiplier) / 256) as i32;
                     crate::progression::instant_culture(w, owner, culture * 100);
                 }
@@ -382,7 +382,6 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
                     .filter(|b| {
                         b.cost > 0
                             && crate::economy::construction::can_produce(
-                                rules,
                                 w.state(),
                                 city,
                                 crate::state::ProductionItem::Building(b.kind),

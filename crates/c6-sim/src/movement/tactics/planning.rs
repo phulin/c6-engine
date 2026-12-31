@@ -157,13 +157,7 @@ impl SpatialQueries<'_> {
             && (check_occupant
                 || self.next_activation
                 || self.actor != self.state.active_player()
-                || combat::strikes::assault_site(
-                    self.state.rules(),
-                    self.state,
-                    self.actor,
-                    target,
-                )
-                .is_none()
+                || combat::strikes::assault_site(self.state, self.actor, target).is_none()
                     && !crate::visibility::recent_enemies(self.state, player)
                         .any(|u| u.plot == target))
             || !self.plan(u)
@@ -191,7 +185,7 @@ impl SpatialQueries<'_> {
         {
             return &[];
         }
-        let can_move_fire = combat::can_attack_after_moving(self.state.rules(), self.state, u);
+        let can_move_fire = combat::can_attack_after_moving(self.state, u);
         let paths = &self.scratch.paths;
         let positions = &mut self.scratch.planned;
         positions.clear();
@@ -240,14 +234,9 @@ impl SpatialQueries<'_> {
             if fog && !capture {
                 if map.distance(plot, target) > 1 {
                     let mut seen = false;
-                    crate::visibility::projected_sight(
-                        self.state.rules(),
-                        self.state,
-                        self.actor,
-                        u.id,
-                        plot,
-                        |p| seen |= p == target,
-                    );
+                    crate::visibility::projected_sight(self.state, self.actor, u.id, plot, |p| {
+                        seen |= p == target
+                    });
                     if !seen {
                         continue;
                     }
@@ -258,15 +247,13 @@ impl SpatialQueries<'_> {
                 preview.embarked = source.embarked;
                 preview.has_moved = false;
                 preview.movement = super::super::allowance_in(
-                    self.state.rules(),
                     self.state,
                     &preview,
                     plot,
                     source.embarked,
                     NavView::Observed(self.actor),
                 );
-                preview.attacks_remaining =
-                    combat::attacks_per_turn(self.state.rules(), self.state, u);
+                preview.attacks_remaining = combat::attacks_per_turn(self.state, u);
                 let approach =
                     if u.escort.is_some() && source.land_remaining.is_none() && plot != u.plot {
                         combat::Approach::Landed

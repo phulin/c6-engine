@@ -116,7 +116,6 @@ fn market_needs_no_religion_and_discounts_both_currencies() {
 
 #[test]
 fn district_discount_adds_to_government_before_rounding() {
-    let r = stock_rules();
     for (promotion, government, multiplier) in [
         (Title::DivineArchitect, "theocracy", 2),
         (Title::Contractor, "democracy", 4),
@@ -133,7 +132,7 @@ fn district_discount_adds_to_government_before_rounding() {
             kind: DistrictKind::Campus,
             plot: plot(1),
         };
-        let base = economy::production_cost_hundredths(r, sim.state(), A, item) / 100;
+        let base = economy::production_cost_hundredths(sim.state(), A, item) / 100;
         let expected = i64::from(base) * multiplier * 65 / 100 / 5 * 500;
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let cost = if promotion == Title::DivineArchitect {

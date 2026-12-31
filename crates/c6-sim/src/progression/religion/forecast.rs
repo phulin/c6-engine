@@ -42,7 +42,6 @@ fn estimate(city: &City, rates: &[i64]) -> NextReligion {
 }
 
 pub(crate) fn update_forecasts(w: &mut WorldMut<'_>) {
-    let rules = w.rules();
     let s = w.state();
     let targets: Vec<_> = s
         .cities()
@@ -67,10 +66,10 @@ pub(crate) fn update_forecasts(w: &mut WorldMut<'_>) {
         };
         // GetTotalPressureOnCity calls the source player's query directly.
         // The panel's separate per-source alliance multiplier does not apply.
-        let range = radius(rules, s, source.owner);
-        let base = local_pressure(rules, s, source, rel.holy_city);
+        let range = radius(s, source.owner);
+        let base = local_pressure(s, source, rel.holy_city);
         routes.clear();
-        route_pressure(rules, s, from, |dest, outgoing, modifier| {
+        route_pressure(s, from, |dest, outgoing, modifier| {
             routes.push((dest, outgoing, modifier))
         });
         for (i, target) in targets.iter().enumerate() {

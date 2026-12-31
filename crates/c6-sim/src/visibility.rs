@@ -111,11 +111,11 @@ fn remembered_elevation(r: &CompiledRules, m: &RememberedPlot) -> u8 {
 /// resources redacted if `player` hasn't unlocked their reveal tech.
 #[inline]
 pub fn snapshot_plot_for_player(
-    rules: &CompiledRules,
     state: &GameState,
     player_id: PlayerId,
     plot: PlotId,
 ) -> RememberedPlot {
+    let rules = state.rules();
     snapshot(
         rules,
         state.board(),
@@ -199,13 +199,8 @@ impl PlotKnowledge {
     /// Visual refreshes can change terrain while the resource layer is
     /// still empty from a prior zero-count survey.
     #[inline]
-    pub(crate) fn refresh(
-        &mut self,
-        rules: &CompiledRules,
-        state: &GameState,
-        p: &Player,
-        plot: PlotId,
-    ) {
+    pub(crate) fn refresh(&mut self, state: &GameState, p: &Player, plot: PlotId) {
+        let rules = state.rules();
         let resources = state.resource_visibility(p.id).expect("live observer");
         let b = state.board();
         let mut memory = snapshot(rules, b, state.districts(), Some(resources), plot);
@@ -243,11 +238,11 @@ impl PlotKnowledge {
 /// Overlapping sight does not fill a prior survey's empty resource layer.
 #[inline]
 pub(crate) fn live_resource_report(
-    rules: &CompiledRules,
     state: &GameState,
     player: &Player,
     plot: PlotId,
 ) -> Option<c6_core::ResourceKind> {
+    let rules = state.rules();
     let resource = state.board().resource(plot)?;
     let known = player.plot_knowledge(plot);
     ((state.board().owner(plot) == Some(player.id) || known.visible)
@@ -312,12 +307,8 @@ fn snapshot(
     }
 }
 
-pub(crate) fn through_features(
-    rules: &CompiledRules,
-    state: &GameState,
-    u: &crate::state::Unit,
-) -> bool {
-    crate::modifiers::has_ability(rules, state, u, c6_rules::RuleFlag::SeeThroughFeatures)
+pub(crate) fn through_features(state: &GameState, u: &crate::state::Unit) -> bool {
+    crate::modifiers::has_ability(state, u, c6_rules::RuleFlag::SeeThroughFeatures)
 }
 
 fn unit_sight(
@@ -381,7 +372,6 @@ fn unit_sight(
 /// Observed queries use last-known elevation, even for hypothetical origins.
 /// As with sight paths, the same target may be visited along two clear rays.
 pub(crate) fn fire_arc(
-    r: &CompiledRules,
     s: &GameState,
     observer: &Player,
     origin: PlotId,
@@ -389,6 +379,7 @@ pub(crate) fn fire_arc(
     through: bool,
     mut hit: impl FnMut(usize),
 ) {
+    let r = s.rules();
     let b = s.board();
     let i = origin.index();
     let high = if observer.visible.contains(i) {
@@ -427,7 +418,6 @@ pub(crate) fn fire_arc(
 }
 
 pub(crate) fn clear_shot(
-    r: &CompiledRules,
     s: &GameState,
     observer: &Player,
     origin: PlotId,
@@ -440,19 +430,19 @@ pub(crate) fn clear_shot(
     }
     let mut clear = false;
     fire_arc(
-        r,
         s,
         observer,
         origin,
         distance,
-        unit.is_some_and(|u| through_features(r, s, u)),
+        unit.is_some_and(|u| through_features(s, u)),
         |i| clear |= i == target.index(),
     );
     clear
 }
 
-pub fn sight_range(rules: &CompiledRules, state: &GameState, unit: &crate::state::Unit) -> u32 {
-    let extra = crate::modifiers::unit_bonus(rules, state, unit, c6_rules::Channel::SightRange);
+pub fn sight_range(state: &GameState, unit: &crate::state::Unit) -> u32 {
+    let rules = state.rules();
+    let extra = crate::modifiers::unit_bonus(state, unit, c6_rules::Channel::SightRange);
     (rules.unit(unit.kind).sight as i32 + extra).max(0) as u32
 }
 
@@ -464,7 +454,8 @@ pub(crate) struct SightCount {
 
 /// Detection is an additional layer of sight, not a global visibility grant.
 #[inline]
-pub fn sees_unit(r: &CompiledRules, s: &GameState, p: &Player, u: &crate::state::Unit) -> bool {
+pub fn sees_unit(s: &GameState, p: &Player, u: &crate::state::Unit) -> bool {
+    let r = s.rules();
     let i = u.plot.index();
     if !p.visible.contains(i) {
         return false;
@@ -474,7 +465,7 @@ pub fn sees_unit(r: &CompiledRules, s: &GameState, p: &Player, u: &crate::state:
             && (p.detection.contains(i)
                 || s.unit_grants(u.id).concealment_forfeited
                 || !(r.unit(u.kind).flags.concealed
-                    || crate::modifiers::has_ability(r, s, u, c6_rules::RuleFlag::Concealed))))
+                    || crate::modifiers::has_ability(s, u, c6_rules::RuleFlag::Concealed))))
 }
 
 /// XP2's TeamVisibility flag is exclusive to the spy. Even the first
@@ -483,24 +474,14 @@ pub(crate) fn foreign_visible_with_detection(r: &CompiledRules, u: &crate::state
     !r.unit(u.kind).flags.spy
 }
 
-pub(crate) fn allied_sight(
-    rules: &CompiledRules,
-    state: &GameState,
-    a: PlayerId,
-    b: PlayerId,
-) -> bool {
+pub(crate) fn allied_sight(state: &GameState, a: PlayerId, b: PlayerId) -> bool {
     state
         .diplomacy()
         .get(a, b)
         .sight(state.game_speed())
-        .resolve(|| alliance_trait(rules, state, a, b))
+        .resolve(|| alliance_trait(state, a, b))
 }
-pub(crate) fn alliance_trait(
-    rules: &CompiledRules,
-    state: &GameState,
-    a: PlayerId,
-    b: PlayerId,
-) -> bool {
+pub(crate) fn alliance_trait(state: &GameState, a: PlayerId, b: PlayerId) -> bool {
     [a, b].into_iter().any(|id| {
         crate::modifiers::Evaluation::for_player(state, id)
             .has_flag(c6_rules::RuleFlag::ShareAllianceSight)
@@ -542,11 +523,11 @@ pub fn observed_units<'a>(
         .visible_units(&player.visible)
         .filter_map(move |id| {
             let u = state.units().get(id)?;
-            sees_unit(world.rules(), state, player, u).then_some((u, u.plot))
+            sees_unit(state, player, u).then_some((u, u.plot))
         })
 }
 
-fn shares_with(rules: &CompiledRules, state: &GameState, owner: PlayerId) -> BitMask64 {
+fn shares_with(state: &GameState, owner: PlayerId) -> BitMask64 {
     let mut recipients = BitMask64::EMPTY;
     // Permanent teams and hostile emergencies have no associated deal.
     // Incremental sight must use the same direct recipients as a rebuild.
@@ -555,7 +536,7 @@ fn shares_with(rules: &CompiledRules, state: &GameState, owner: PlayerId) -> Bit
             && p.alive
             && p.kind == crate::state::PlayerKind::Major
             && state.diplomacy().get(owner, ally).sight_blockers == 0
-            && allied_sight(rules, state, owner, ally)
+            && allied_sight(state, owner, ally)
         {
             recipients.insert(ally.index());
         }
@@ -572,16 +553,15 @@ fn shares_with(rules: &CompiledRules, state: &GameState, owner: PlayerId) -> Bit
     recipients
 }
 
-pub(crate) fn recipients(rules: &CompiledRules, state: &GameState, dirty: BitMask64) -> BitMask64 {
+pub(crate) fn recipients(state: &GameState, dirty: BitMask64) -> BitMask64 {
     let mut targets = dirty;
     for i in dirty.iter_ones() {
-        targets.0 |= shares_with(rules, state, PlayerId::from_index(i)).0;
+        targets.0 |= shares_with(state, PlayerId::from_index(i)).0;
     }
     targets
 }
 
 fn rebuild_paths(
-    rules: &CompiledRules,
     state: &GameState,
     player: &Player,
     paths: &mut [SightCount],
@@ -639,7 +619,7 @@ fn rebuild_paths(
             {
                 continue;
             }
-            if allied_sight(rules, state, player.id, id)
+            if allied_sight(state, player.id, id)
                 || (source.kind == crate::state::PlayerKind::CityState
                     && state.effective_envoys(player.id, id) >= 3
                     && state.suzerain(id) == Some(player.id))
@@ -713,7 +693,6 @@ fn add_rings(
 /// Visibility itself is unchanged for these players. Preserve the old
 /// snapshot under fog, and apply each observer's resource reveal rules.
 pub(crate) fn refresh_memory(world: &mut WorldMut<'_>, observers: BitMask64, plots: &[PlotId]) {
-    let rules = world.rules();
     for i in observers.iter_ones() {
         let player = PlayerId::from_index(i);
         for &plot in plots {
@@ -722,7 +701,7 @@ pub(crate) fn refresh_memory(world: &mut WorldMut<'_>, observers: BitMask64, plo
             };
             if p.visible.contains(plot.index()) {
                 let mut known = p.plot_knowledge(plot);
-                known.refresh(rules, world.state(), p, plot);
+                known.refresh(world.state(), p, plot);
                 world.set_plot_knowledge(player, plot, known);
             }
         }
@@ -738,7 +717,6 @@ pub fn refresh_player_mask(world: &mut WorldMut<'_>, player_mask: BitMask64) {
 /// Rebuild the affected footprints. Warm observers with unchanged reveal
 /// techs only need snapshots of new sight and edited, still-visible plots.
 pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, rescan: BitMask64) {
-    let rules = world.rules();
     let (state, runtime) = world.split();
     let plots = state.board().plot_count();
     let rebuild = if runtime.is_live() {
@@ -746,7 +724,7 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
     } else {
         BitMask64(u64::MAX)
     };
-    runtime.unit_sight.rebuild(rules, state, rebuild);
+    runtime.unit_sight.rebuild(state, rebuild);
     runtime
         .sight_paths
         .resize_with(state.players().slot_count(), Vec::new);
@@ -763,7 +741,6 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
         let visible = &mut runtime.scratch.sight_buf;
         let detection = &mut runtime.scratch.detection_buf;
         let districts_seen = rebuild_paths(
-            rules,
             state,
             player,
             paths,
@@ -814,14 +791,13 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
 }
 
 /// Recreate only derived counts when loading a snapshot. No discoveries or RNG.
-pub(crate) fn hydrate(r: &CompiledRules, s: &GameState, rt: &mut SimRuntime) {
+pub(crate) fn hydrate(s: &GameState, rt: &mut SimRuntime) {
     let n = s.board().plot_count();
-    rt.unit_sight.rebuild(r, s, BitMask64(u64::MAX));
+    rt.unit_sight.rebuild(s, BitMask64(u64::MAX));
     for (id, p) in s.players().iter().filter(|(_, p)| p.alive) {
         let row = &mut rt.sight_paths[id.index()];
         row.resize(n, SightCount::default());
         rebuild_paths(
-            r,
             s,
             p,
             row,
@@ -848,7 +824,7 @@ pub(crate) fn hydrate(r: &CompiledRules, s: &GameState, rt: &mut SimRuntime) {
             })
             || p.visible.iter_ones().any(|i| {
                 let plot = PlotId::from_index(i);
-                let mut expected = snapshot_plot_for_player(r, s, id, plot);
+                let mut expected = snapshot_plot_for_player(s, id, plot);
                 if p.surveyed_without_resources.contains(i)
                     || (p.kind == crate::state::PlayerKind::CityState
                         && (p.remembered[i].resource.is_none()
@@ -885,7 +861,7 @@ pub(crate) fn verify_sight(world: crate::World<'_>, mask: BitMask64) {
     let state = world.state;
     let runtime = world.runtime;
     let mut rebuilt = Footprints::default();
-    rebuilt.rebuild(rules, state, BitMask64(u64::MAX));
+    rebuilt.rebuild(state, BitMask64(u64::MAX));
     let mut expected = BitSet::new(state.board().plot_count());
     let mut paths = vec![SightCount::default(); expected.len()];
     let mut detection = BitSet::new(expected.len());
@@ -895,7 +871,6 @@ pub(crate) fn verify_sight(world: crate::World<'_>, mask: BitMask64) {
             continue;
         };
         let _ = rebuild_paths(
-            rules,
             state,
             player,
             &mut paths,
@@ -932,7 +907,7 @@ pub(crate) fn verify_sight(world: crate::World<'_>, mask: BitMask64) {
                     verify_contact(state, pid, unit.owner, plot);
                 }
             }
-            let mut report = snapshot_plot_for_player(rules, state, pid, plot);
+            let mut report = snapshot_plot_for_player(state, pid, plot);
             if player.surveyed_without_resources.contains(j) {
                 report.resource = c6_core::ResourceKind::NONE;
             } else if player.kind == crate::state::PlayerKind::CityState

@@ -7,7 +7,7 @@ use super::zoc::{self, Site};
 use crate::SimRuntime;
 use crate::state::GameState;
 use c6_core::{BitMask64, BitSet, EntityId, HexGeometry, MovementPoints as Mp, PlayerId, PlotId};
-use c6_rules::{CompiledRules, Domain};
+use c6_rules::Domain;
 
 mod live;
 pub(crate) use live::LiveMap;
@@ -337,7 +337,6 @@ impl Navigation {
     /// prepared this mover, use only the terrain.
     pub(super) fn view<'a>(
         &'a self,
-        r: &CompiledRules,
         s: &'a GameState,
         rt: &'a SimRuntime,
         actor: PlayerId,
@@ -348,7 +347,6 @@ impl Navigation {
                 .iter()
                 .find(|l| l.key == Some((actor, view.observer())))
                 .unwrap_or(&self.empty),
-            r,
             s,
             rt,
             actor,
@@ -358,18 +356,16 @@ impl Navigation {
 
     pub(super) fn prepare<'a>(
         &'a mut self,
-        r: &CompiledRules,
         s: &'a GameState,
         rt: &'a SimRuntime,
         actor: PlayerId,
         view: NavView,
     ) -> Option<Nav<'a>> {
-        Some(self.open(r, s, rt, actor, view)?.0)
+        Some(self.open(s, rt, actor, view)?.0)
     }
 
     pub(super) fn open<'a>(
         &'a mut self,
-        r: &CompiledRules,
         s: &'a GameState,
         rt: &'a SimRuntime,
         actor: PlayerId,
@@ -390,7 +386,7 @@ impl Navigation {
         let layer = &mut self.layers[i];
         let d = s.derived();
         if layer.branch != d.branch() || layer.tick != d.tick {
-            layer.refresh(r, s, rt, actor, view.observer())?;
+            layer.refresh(s, rt, actor, view.observer())?;
             layer.branch = d.branch();
             layer.tick = d.tick;
         }
@@ -399,7 +395,7 @@ impl Navigation {
             self.regions.resize_with(viewer + 1, Regions::default);
         }
         Some((
-            view_of(layer, r, s, rt, actor, view)?,
+            view_of(layer, s, rt, actor, view)?,
             &mut self.regions[viewer],
         ))
     }
@@ -407,7 +403,6 @@ impl Navigation {
 
 fn view_of<'a>(
     layer: &'a Layer,
-    r: &CompiledRules,
     s: &'a GameState,
     rt: &'a SimRuntime,
     actor: PlayerId,
@@ -418,7 +413,7 @@ fn view_of<'a>(
         .get(view.observer().unwrap_or(actor))?
         .discovered;
     let mut nav = Nav {
-        map: rt.live_map(r, s),
+        map: rt.live_map(s),
         layer,
         explored: view.observer().map(|_| exits),
         exits,
@@ -432,13 +427,13 @@ fn view_of<'a>(
 impl Layer {
     fn refresh(
         &mut self,
-        r: &CompiledRules,
         s: &GameState,
         rt: &SimRuntime,
         actor: PlayerId,
         observer: Option<PlayerId>,
     ) -> Option<()> {
-        let map = rt.live_map(r, s);
+        let r = s.rules();
+        let map = rt.live_map(s);
         let d = s.derived();
         let full = self.branch != d.branch()
             || self.tick < d.diplomacy
@@ -459,7 +454,7 @@ impl Layer {
                 // An observed threat estimate must not inspect the border
                 // enforcement of an unrelated, unmet third party.
                 let known = observer.is_none_or(|o| o == id || s.diplomacy().has_met(o, id));
-                if !known || super::borders::can_enter(r, s, actor, Some(id)) {
+                if !known || super::borders::can_enter(s, actor, Some(id)) {
                     self.open.insert(id.index());
                 }
             }
@@ -482,7 +477,7 @@ impl Layer {
             let religious = def.stack_bit() == c6_rules::UnitDef::RELIGIOUS;
             if u.owner == actor
                 || u.hp <= 0
-                || (!religious && (!enemy || !zoc::projects(r, s, u)))
+                || (!religious && (!enemy || !zoc::projects(s, u)))
                 // An actual arrival adds first-ring detection. Observed
                 // searches already filtered the roster before projection.
                 || !crate::visibility::foreign_visible_with_detection(r, u)
@@ -524,7 +519,7 @@ impl Layer {
                 self.occupants[p.index()] = Occupants::default();
                 for u in s.units_at(p).filter_map(|id| s.units().get(id)) {
                     if player.is_none_or(|pl| {
-                        pl.visible.contains(p.index()) && crate::visibility::sees_unit(r, s, pl, u)
+                        pl.visible.contains(p.index()) && crate::visibility::sees_unit(s, pl, u)
                     }) {
                         project(self, u);
                     }
@@ -571,7 +566,7 @@ impl Layer {
                 .visible_units(&player.visible)
                 .filter_map(|id| s.units().get(id))
             {
-                if crate::visibility::sees_unit(r, s, player, u) {
+                if crate::visibility::sees_unit(s, player, u) {
                     project(self, u);
                 }
             }
@@ -861,14 +856,9 @@ impl<'a> Nav<'a> {
 }
 
 /// The live plot if this player has explored it, else impassable.
-pub(super) fn observed_tile(
-    r: &CompiledRules,
-    s: &GameState,
-    viewer: &crate::state::Player,
-    p: PlotId,
-) -> TileNav {
+pub(super) fn observed_tile(s: &GameState, viewer: &crate::state::Player, p: PlotId) -> TileNav {
     if viewer.discovered.contains(p.index()) {
-        TileNav::live(r, s, p)
+        TileNav::live(s, p)
     } else {
         TileNav::unknown()
     }
@@ -877,7 +867,6 @@ pub(super) fn observed_tile(
 /// An attack ignores movement blockers on the destination. Keep the
 /// territory and district tests for each member of the attacking group.
 pub(super) fn attack_edge(
-    r: &CompiledRules,
     s: &GameState,
     viewer: &crate::state::Player,
     owner: PlayerId,
@@ -886,7 +875,7 @@ pub(super) fn attack_edge(
     dir: usize,
 ) -> Edge {
     let site = if viewer.discovered.contains(target.index()) {
-        Site::live(r, s, target)
+        Site::live(s, target)
     } else {
         Site::default()
     };
@@ -894,12 +883,12 @@ pub(super) fn attack_edge(
         from,
         // Attack legality calls entry only, without charging movement.
         source_claimed: false,
-        to: observed_tile(r, s, viewer, target),
+        to: observed_tile(s, viewer, target),
         dir,
         owner: site.owner,
         closed: site.owner.is_some_and(|host| {
             (owner == viewer.id || host == viewer.id || s.diplomacy().has_met(viewer.id, host))
-                && !super::borders::can_enter(r, s, owner, Some(host))
+                && !super::borders::can_enter(s, owner, Some(host))
         }),
         guarded: site.guarded(owner, |host| s.is_at_war(owner, host)),
         occupants: Default::default(),

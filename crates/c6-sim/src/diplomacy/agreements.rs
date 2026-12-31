@@ -7,7 +7,6 @@ use crate::state::{
     diplomacy::{Deal, Terms, WarAgreement, WarCause},
 };
 use c6_core::PlayerId;
-use c6_rules::CompiledRules;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -16,7 +15,6 @@ pub enum Kind {
 }
 
 pub fn available(
-    r: &CompiledRules,
     s: &GameState,
     from: PlayerId,
     to: PlayerId,
@@ -63,14 +61,14 @@ pub fn available(
     match kind {
         Kind::Joint => {
             war::eligible(s, to, target).is_ok()
-                && (casus::justified(r, s, from, target, cause)
-                    || casus::justified(r, s, to, target, cause))
+                && (casus::justified(s, from, target, cause)
+                    || casus::justified(s, to, target, cause))
         }
         Kind::ThirdParty => {
             d.at_war(to, target)
                 && (d.war_cause(to, target) == Some(cause)
                     || cause == WarCause::Formal
-                    || casus::justified(r, s, from, target, cause))
+                    || casus::justified(s, from, target, cause))
         }
     }
 }
@@ -88,10 +86,10 @@ fn items(d: &Deal) -> [(PlayerId, PlayerId, Kind, Option<WarAgreement>); 3] {
     ]
 }
 
-pub(super) fn validate(r: &CompiledRules, s: &GameState, d: &Deal) -> Result<(), &'static str> {
+pub(super) fn validate(s: &GameState, d: &Deal) -> Result<(), &'static str> {
     for (from, to, kind, item) in items(d) {
         if let Some(agreement) = item
-            && !available(r, s, from, to, kind, agreement)
+            && !available(s, from, to, kind, agreement)
         {
             return Err("war agreement unavailable");
         }

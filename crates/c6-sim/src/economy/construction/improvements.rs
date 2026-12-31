@@ -3,16 +3,15 @@ use crate::WorldMut;
 use crate::economy::{actions, culture_bomb, placement, reassign_citizens, routes};
 use crate::state::GameState;
 use c6_core::{EntityId, ImprovementKind, PlayerId, PlotId, UnitId};
-use c6_rules::CompiledRules;
 
 /// Check if a builder can build `improvement` on its current plot.
 pub fn can_build_improvement(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     builder_id: UnitId,
     kind: ImprovementKind,
 ) -> Result<PlotId, &'static str> {
+    let rules = state.rules();
     let unit = state.units().get(builder_id).ok_or("unknown unit")?;
     if unit.owner != actor {
         return Err("unit not owned");
@@ -45,7 +44,7 @@ pub fn can_build_improvement(
     if !workable_origin(state, unit.plot) {
         return Err("fallout prevents construction");
     }
-    improvement_site(rules, state, actor, unit.plot, kind)
+    improvement_site(state, actor, unit.plot, kind)
 }
 
 // XP2 checks the unit plot even for adjacent construction. Working
@@ -85,11 +84,11 @@ fn has_city_state_improvement(
 /// or special grant only. Fresh placement, technology and unit checks do
 /// not apply. A governor grant in any of the player's cities suffices.
 pub(crate) fn may_retain_improvement(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     kind: ImprovementKind,
 ) -> bool {
+    let rules = state.rules();
     let Some(player) = state.players().get(actor) else {
         return false;
     };
@@ -110,13 +109,12 @@ pub(crate) fn may_retain_improvement(
 }
 
 pub fn improvement_site(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     plot: PlotId,
     kind: ImprovementKind,
 ) -> Result<PlotId, &'static str> {
-    projected_improvement_site(rules, state, actor, plot, kind, None, false)
+    projected_improvement_site(state, actor, plot, kind, None, false)
 }
 
 pub fn apply_build_improvement(
@@ -221,7 +219,6 @@ pub(in crate::economy) fn spend_charge(
 /// Placement after a prospective clearing order. The clearing order itself
 /// must be validated separately, before any worker is sent to the site.
 pub fn projected_improvement_site(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     plot: PlotId,
@@ -229,6 +226,7 @@ pub fn projected_improvement_site(
     clearing: Option<actions::BuilderAction>,
     prospective: bool,
 ) -> Result<PlotId, &'static str> {
+    let rules = state.rules();
     if !rules.content.improvement_enabled(kind) {
         return Err("unknown improvement");
     }
@@ -264,7 +262,7 @@ pub fn projected_improvement_site(
     if idef.adjacent_sea_resource {
         // ValidAdjacentResource reads only neighbors. Check the target
         // below with the same projected resource and feature as other sites.
-        placement::require_adjacent_sea_resource(rules, state, player, plot)?;
+        placement::require_adjacent_sea_resource(state, player, plot)?;
     }
     // Economic::Manager checks the enterprise technology independently,
     // even for CanHaveImprovement's prospective site evaluation.
@@ -306,9 +304,7 @@ pub fn projected_improvement_site(
     if state.in_park(plot) {
         return Err("protected national park");
     }
-    if kind == ImprovementKind::Chemamull
-        && crate::progression::parks::appeal(rules, state, plot) < 4
-    {
+    if kind == ImprovementKind::Chemamull && crate::progression::parks::appeal(state, plot) < 4 {
         return Err("requires breathtaking appeal");
     }
     if kind == ImprovementKind::Polder
@@ -364,7 +360,6 @@ pub fn projected_improvement_site(
                         .get(host)
                         .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
                         && crate::movement::borders::influence_pass(
-                            rules,
                             state,
                             actor,
                             state.suzerain(host),
@@ -384,7 +379,6 @@ pub fn projected_improvement_site(
             return Err("requires an existing Industry");
         }
         return crate::economy::luxuries::industry_site(
-            rules,
             state,
             player,
             plot,
@@ -425,7 +419,7 @@ pub fn projected_improvement_site(
         return Err("excavate the site first");
     }
     if idef.seaside_resort
-        && (!b.is_coastal_land(plot) || crate::progression::parks::appeal(rules, state, plot) < 4)
+        && (!b.is_coastal_land(plot) || crate::progression::parks::appeal(state, plot) < 4)
     {
         return Err("requires breathtaking coast");
     }

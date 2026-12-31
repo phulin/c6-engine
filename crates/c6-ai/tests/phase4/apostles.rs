@@ -280,7 +280,7 @@ fn chaplain_and_medic_stack_for_regular_units_but_apostles_use_holy_site_faith()
         });
         let faith = (r.building(BuildingKind::Shrine).yields.faith
             + r.building(BuildingKind::Temple).yields.faith
-            + economy::district_adjacency_yields(r, sim.state(), DistrictKind::HolySite, plot(3))
+            + economy::district_adjacency_yields(sim.state(), DistrictKind::HolySite, plot(3))
                 .faith)
             / 100;
         end(&mut sim, A);

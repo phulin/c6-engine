@@ -211,14 +211,9 @@ fn live_access_cannot_be_resold_and_peaceful_elimination_keeps_dated_payments() 
         assert_eq!(s.diplomacy().deals().len(), expected);
         assert_eq!(s.diplomacy().has_open_borders(A, B), expected == 1);
         assert_eq!(
-            economy::luxuries::supply(
-                stock_rules(),
-                s,
-                s.players().get(B).unwrap(),
-                ResourceKind::Silk
-            )
-            .unwrap()
-            .imported,
+            economy::luxuries::supply(s, s.players().get(B).unwrap(), ResourceKind::Silk)
+                .unwrap()
+                .imported,
             expected as i32
         );
     }

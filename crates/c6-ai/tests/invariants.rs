@@ -449,7 +449,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
     )
     .unwrap();
     assert_eq!(sim.state().trade_routes().len(), 1);
-    assert!(c6_sim::economy::trade::city_trade_route_yields(sim.rules(), sim.state(), c0).gold > 0);
+    assert!(c6_sim::economy::trade::city_trade_route_yields(sim.state(), c0).gold > 0);
 
     // 2. Found Religion with Great Prophet at Holy Site -> Madrid becomes Holy City!
     sim.execute(

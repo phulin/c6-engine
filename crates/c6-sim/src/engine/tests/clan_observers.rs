@@ -279,7 +279,6 @@ fn arrivals_before_a_camp_or_its_first_tribe_receive_no_retroactive_credit() {
 
 #[test]
 fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
-    let r = stock_rules();
     for assigned in [false, true] {
         let Frontier {
             state,
@@ -301,7 +300,6 @@ fn only_the_assigned_scout_reports_a_farm_seen_on_placement() {
         );
         let mut w = sim.world_mut();
         let unit = crate::world::fresh_unit(
-            r,
             w.state(),
             barb,
             UnitKind::Scout,

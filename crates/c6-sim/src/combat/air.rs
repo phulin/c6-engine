@@ -24,10 +24,10 @@ pub struct Placement {
     pub patrol: bool,
 }
 
-fn landing(r: &CompiledRules, s: &GameState, u: &Unit, plot: PlotId) -> Placement {
+fn landing(s: &GameState, u: &Unit, plot: PlotId) -> Placement {
     // The placement pass takes the first receiver on the validated plot,
     // even when the order named another co-located base.
-    let base = receiver(r, s, u, plot, None, true).expect("validated rebase destination");
+    let base = receiver(s, u, plot, None, true).expect("validated rebase destination");
     Placement {
         unit: u.id,
         base,
@@ -36,23 +36,13 @@ fn landing(r: &CompiledRules, s: &GameState, u: &Unit, plot: PlotId) -> Placemen
     }
 }
 
-pub fn forecast_order(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    order: Order,
-) -> Option<Placement> {
-    prepare(r, s, actor, order, true).ok()
+pub fn forecast_order(s: &GameState, actor: PlayerId, order: Order) -> Option<Placement> {
+    prepare(s, actor, order, true).ok()
 }
 
-pub fn available_base(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    base: Base,
-) -> Option<PlotId> {
-    let plot = base_slot(rules, state, actor, base, None)?;
-    if !matches!(base, Base::Carrier(_)) && fields::occupied(rules, state, actor, plot) {
+pub fn available_base(state: &GameState, actor: PlayerId, base: Base) -> Option<PlotId> {
+    let plot = base_slot(state, actor, base, None)?;
+    if !matches!(base, Base::Carrier(_)) && fields::occupied(state, actor, plot) {
         return None;
     }
     Some(plot)
@@ -60,35 +50,20 @@ pub fn available_base(
 
 /// Occupied and total air slots at the city's operational Aerodrome.
 /// New production cannot use the separate city center base.
-pub fn aerodrome_capacity(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: CityId,
-) -> Option<(i32, i32)> {
-    capacity(rules, state, city, false)
+pub fn aerodrome_capacity(state: &GameState, city: CityId) -> Option<(i32, i32)> {
+    capacity(state, city, false)
 }
 
-pub fn observed_aerodrome_capacity(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: CityId,
-) -> Option<(i32, i32)> {
-    capacity(rules, state, city, true)
+pub fn observed_aerodrome_capacity(state: &GameState, city: CityId) -> Option<(i32, i32)> {
+    capacity(state, city, true)
 }
 
-fn capacity(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: CityId,
-    observed: bool,
-) -> Option<(i32, i32)> {
+fn capacity(state: &GameState, city: CityId, observed: bool) -> Option<(i32, i32)> {
     let c = state.cities().get(city)?;
     c.districts.iter().find_map(|&id| {
         let base = Base::Aerodrome(id);
-        let (plot, slots) = base_capacity(rules, state, c.owner, base, None)?;
-        if state.fallout(plot) > 0
-            || fields::check_occupation(rules, state, c.owner, plot, observed)
-        {
+        let (plot, slots) = base_capacity(state, c.owner, base, None)?;
+        if state.fallout(plot) > 0 || fields::check_occupation(state, c.owner, plot, observed) {
             return None;
         }
         Some((used_slots(state, c.owner, base), slots))
@@ -107,25 +82,19 @@ fn used_slots(state: &GameState, owner: PlayerId, base: Base) -> i32 {
 
 /// Deployed aircraft retain a slot even when another player can see
 /// their patrol and the carrier is out of sight.
-pub fn carrier_capacity(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    carrier: UnitId,
-) -> Option<(i32, i32)> {
+pub fn carrier_capacity(state: &GameState, actor: PlayerId, carrier: UnitId) -> Option<(i32, i32)> {
     let base = Base::Carrier(carrier);
-    let (_, slots) = base_capacity(rules, state, actor, base, None)?;
+    let (_, slots) = base_capacity(state, actor, base, None)?;
     Some((used_slots(state, actor, base), slots))
 }
 
 fn base_slot(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     base: Base,
     returning: Option<UnitId>,
 ) -> Option<PlotId> {
-    let (plot, slots) = base_capacity(rules, state, actor, base, returning)?;
+    let (plot, slots) = base_capacity(state, actor, base, returning)?;
     let reserved = returning
         .and_then(|id| state.flight(id))
         .is_some_and(|f| f.base == base);
@@ -135,11 +104,11 @@ fn base_slot(
 // AdjustDistrictAirSlots applies on the building's own district. The
 // retirement grant is attached independently of the buildings.
 pub(crate) fn district_slots(
-    r: &CompiledRules,
     s: &GameState,
     d: &crate::state::District,
     c: &crate::state::City,
 ) -> i32 {
+    let r = s.rules();
     let def = r.district(d.kind);
     let mut slots = i32::from(def.air_slots);
     if def.role == DistrictRole::Aerodrome {
@@ -160,12 +129,12 @@ pub(crate) fn district_slots(
 }
 
 fn base_capacity(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     base: Base,
     returning: Option<UnitId>,
 ) -> Option<(PlotId, i32)> {
+    let rules = state.rules();
     let (plot, slots) = match base {
         Base::Center(id) => {
             let c = state.cities().get(id).filter(|c| c.owner == actor)?;
@@ -173,14 +142,14 @@ fn base_capacity(
             if d.pillaged {
                 return None;
             }
-            (c.plot, district_slots(rules, state, d, c))
+            (c.plot, district_slots(state, d, c))
         }
         Base::Aerodrome(id) => {
             let d = state.districts().get(id).filter(|d| {
                 d.completed && !d.pillaged && rules.district(d.kind).role == DistrictRole::Aerodrome
             })?;
             let c = state.cities().get(d.city).filter(|c| c.owner == actor)?;
-            (d.plot, district_slots(rules, state, d, c))
+            (d.plot, district_slots(state, d, c))
         }
         Base::Airstrip(plot) => {
             let b = state.board();
@@ -201,45 +170,39 @@ fn base_capacity(
             }
             (
                 u.plot,
-                i32::from(def.air_slots)
-                    + modifiers::unit_bonus(rules, state, u, Channel::AirSlots),
+                i32::from(def.air_slots) + modifiers::unit_bonus(state, u, Channel::AirSlots),
             )
         }
     };
     Some((plot, slots))
 }
 
-pub fn can_train_aircraft(rules: &CompiledRules, state: &GameState, city: CityId) -> bool {
-    aerodrome_capacity(rules, state, city).is_some_and(|(used, slots)| used < slots)
+pub fn can_train_aircraft(state: &GameState, city: CityId) -> bool {
+    aerodrome_capacity(state, city).is_some_and(|(used, slots)| used < slots)
 }
 
-pub fn production_base(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: CityId,
-) -> Option<(Base, PlotId)> {
+pub fn production_base(state: &GameState, city: CityId) -> Option<(Base, PlotId)> {
     let c = state.cities().get(city)?;
     // CanTrain checks available slots. CreateUnit itself uses a positive
     // slot count, even for a grant when every slot already has a child.
     // Stackable aircraft never spill to the center due to occupancy.
     for &id in &c.districts {
         let base = Base::Aerodrome(id);
-        if let Some((plot, slots)) = base_capacity(rules, state, c.owner, base, None)
+        if let Some((plot, slots)) = base_capacity(state, c.owner, base, None)
             && slots > 0
             && state.fallout(plot) == 0
-            && !fields::occupied(rules, state, c.owner, plot)
+            && !fields::occupied(state, c.owner, plot)
         {
             return Some((base, plot));
         }
     }
     let d = state.districts().get(state.board().district(c.plot)?)?;
-    (d.completed && district_slots(rules, state, d, c) > 0).then_some((Base::Center(city), c.plot))
+    (d.completed && district_slots(state, d, c) > 0).then_some((Base::Center(city), c.plot))
 }
 
 /// MoveChildren leaves a patrol in place while the carrier is within
 /// deployment range. A forced return finishes the aircraft's moves.
 pub(crate) fn carrier_moved(w: &mut WorldMut<'_>, carrier: UnitId, destination: PlotId) {
-    let r = w.rules();
     // A recalled patrol can arrive before a resting sibling. Take the
     // snapshot before a docked return can change the parent.
     let children: Vec<_> = w
@@ -258,33 +221,33 @@ pub(crate) fn carrier_moved(w: &mut WorldMut<'_>, carrier: UnitId, destination: 
         };
         let s = w.state();
         let u = s.units().get(f.unit).unwrap();
-        let range = crate::movement::allowance(r, s, u, plot, false).q8() / 256;
+        let range = crate::movement::allowance(s, u, plot, false).q8() / 256;
         if s.board().geometry().distance(plot, destination) > range {
-            let placement = landing(r, s, u, destination);
+            let placement = landing(s, u, destination);
             apply(w, placement);
         }
     }
 }
 
 pub fn patrol_targets<'a>(
-    rules: &'a CompiledRules,
     state: &'a GameState,
     actor: PlayerId,
     unit: UnitId,
 ) -> impl Iterator<Item = PlotId> + 'a {
+    let rules = state.rules();
     state
         .units()
         .get(unit)
         .into_iter()
         .filter(move |u| u.owner == actor && rules.unit(u.kind).class == UnitClass::AirFighter)
         .flat_map(move |u| {
-            let range = crate::movement::allowance(rules, state, u, u.plot, false).q8() / 256;
+            let range = crate::movement::allowance(state, u, u.plot, false).q8() / 256;
             state
                 .board()
                 .geometry()
                 .neighborhood(u.plot, range as u16)
                 .filter_map(move |plot| {
-                    prepare(rules, state, actor, Order::Patrol { unit, plot }, true)
+                    prepare(state, actor, Order::Patrol { unit, plot }, true)
                         .ok()
                         .map(|_| plot)
                 })
@@ -292,12 +255,12 @@ pub fn patrol_targets<'a>(
 }
 
 pub(crate) fn prepare(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     order: Order,
     observed: bool,
 ) -> Result<Placement, &'static str> {
+    let rules = state.rules();
     let id = match order {
         Order::Rebase { unit, .. } | Order::Patrol { unit, .. } | Order::Return { unit } => unit,
     };
@@ -312,7 +275,7 @@ pub(crate) fn prepare(
         return Err("aircraft unavailable");
     }
     let current = u.plot;
-    let moves = crate::movement::allowance(rules, state, u, current, false).q8() / 256;
+    let moves = crate::movement::allowance(state, u, current, false).q8() / 256;
     // ChangeOwner creates the aircraft without its predecessor's pairing.
     // ReBase only requires movement and a legal receiving base.
     let flight = state.flight(id);
@@ -322,10 +285,9 @@ pub(crate) fn prepare(
     let rebase = |base| {
         // Orders ultimately target a location. Keep the requested identity
         // private to its owner, then consider every receiver at that plot.
-        let (destination, _) =
-            base_capacity(rules, state, actor, base, Some(id)).ok_or("invalid base")?;
+        let (destination, _) = base_capacity(state, actor, base, Some(id)).ok_or("invalid base")?;
         let patrolling = flight.is_some_and(|f| f.patrol.is_some());
-        if receiver(rules, state, u, destination, Some(observed), patrolling).is_none() {
+        if receiver(state, u, destination, Some(observed), patrolling).is_none() {
             return Err("no available slot");
         }
         if destination == current && flight.is_none_or(|f| f.patrol.is_none()) {
@@ -366,7 +328,6 @@ pub(crate) fn prepare(
                         && (!observed
                             || v.owner == actor
                             || crate::visibility::sees_unit(
-                                rules,
                                 state,
                                 state.players().get(actor).unwrap(),
                                 v,
@@ -395,27 +356,27 @@ pub(crate) fn prepare(
             patrol: true,
         }
     } else {
-        landing(rules, state, u, destination)
+        landing(state, u, destination)
     })
 }
 
 // ReBaseUnit tries the district, then carriers in plot arrival order,
 // then the improvement. Only explicit operation checks test occupation.
 fn receiver(
-    rules: &CompiledRules,
     state: &GameState,
     u: &Unit,
     plot: PlotId,
     explicit: Option<bool>,
     allow_return: bool,
 ) -> Option<Base> {
+    let rules = state.rules();
     let can_receive = |base| {
         if !allow_return && state.flight(u.id).is_some_and(|f| f.base == base) {
             return false;
         }
-        base_slot(rules, state, u.owner, base, Some(u.id)).is_some()
+        base_slot(state, u.owner, base, Some(u.id)).is_some()
             && explicit.is_none_or(|observed| {
-                !fields::blocked_destination(rules, state, u.owner, base, plot, observed)
+                !fields::blocked_destination(state, u.owner, base, plot, observed)
             })
     };
     if let Some(d) = state
@@ -455,7 +416,6 @@ fn arrival(w: &mut WorldMut<'_>, id: UnitId, from: PlotId) {
 }
 
 pub(crate) fn apply(world: &mut WorldMut<'_>, placement: Placement) {
-    let rules = world.rules();
     let Placement {
         unit,
         base,
@@ -476,7 +436,7 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, placement: Placement) {
     let eligible = if from == plot {
         u.eligible_to_heal
     } else {
-        crate::engine::healing::after_action(rules, world.state(), u)
+        crate::engine::healing::after_action(world.state(), u)
     };
     // Deploy and ReBaseUnit finish movement without spending an attack.
     world.finish_unit_air_action(unit, eligible);
@@ -495,9 +455,10 @@ mod strike;
 pub(super) use strike::{Exchange, simulate, support_exchange};
 pub use strike::{Forecast, forecast};
 
-pub(super) fn required_hp(rules: &CompiledRules, state: &GameState, unit: &Unit) -> i32 {
+pub(super) fn required_hp(state: &GameState, unit: &Unit) -> i32 {
+    let rules = state.rules();
     if rules.unit(unit.kind).flags.advanced_pillaging
-        || modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::AdvancedPillaging)
+        || modifiers::has_ability(state, unit, c6_rules::RuleFlag::AdvancedPillaging)
     {
         1
     } else {

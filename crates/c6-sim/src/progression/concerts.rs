@@ -4,7 +4,7 @@ use crate::diplomacy::intelligence::gossip;
 use crate::modifiers;
 use crate::state::{GameState, PlayerKind, Unit};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
-use c6_rules::{Channel, CompiledRules, ConcertEffect as Effect, ConcertResult, UnitClass, Venue};
+use c6_rules::{Channel, ConcertEffect as Effect, ConcertResult, UnitClass, Venue};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Concert {
@@ -67,23 +67,23 @@ pub struct ConcertStatus {
 /// Evaluate a revealed destination even when the band is unnamed or has
 /// already played here. Full placement failures exclude the operation.
 pub fn status_at(
-    r: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     id: UnitId,
     plot: PlotId,
 ) -> Option<ConcertStatus> {
+    let r = s.rules();
     let u = s.units().get(id)?;
     if u.owner != actor
         || r.unit(u.kind).promotion_class != UnitClass::RockBand
         || !s.players().get(actor)?.discovered.contains(plot.index())
         || s.city_at_plot(plot).is_some()
-        || !crate::movement::placement::valid_at(r, s, u, plot)
+        || !crate::movement::placement::valid_at(s, u, plot)
     {
         return None;
     }
-    let band = named_band(r, s, actor, id).map(|(_, band)| band);
-    let (base_tourism, level, valid) = details(r, s, u, band.map_or(1, |b| b.level), plot);
+    let band = named_band(s, actor, id).map(|(_, band)| band);
+    let (base_tourism, level, valid) = details(s, u, band.map_or(1, |b| b.level), plot);
     Some(ConcertStatus {
         base_tourism,
         retirement_percent: retirement_percent(weights(level)),
@@ -106,46 +106,40 @@ fn weights(level: i32) -> [u32; 6] {
     })
 }
 
-pub(crate) fn can_name(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) -> bool {
+pub(crate) fn can_name(s: &GameState, actor: PlayerId, id: UnitId) -> bool {
+    let r = s.rules();
     s.units()
         .get(id)
         .is_some_and(|u| u.owner == actor && r.unit(u.kind).promotion_class == UnitClass::RockBand)
         && s.unit_name(id).is_none()
 }
 
-pub fn prepare(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) -> Option<Concert> {
-    let (u, band) = named_band(r, s, actor, id)?;
+pub fn prepare(s: &GameState, actor: PlayerId, id: UnitId) -> Option<Concert> {
+    let (u, band) = named_band(s, actor, id)?;
     if u.movement.is_zero() {
         return None;
     }
-    quote(r, s, u, band, u.plot)
+    quote(s, u, band, u.plot)
 }
 
 /// Like activation_plots, this is a destination query. It neither commits
 /// a move nor requires movement to remain on the current turn.
-pub fn preview(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    id: UnitId,
-    plot: PlotId,
-) -> Option<Concert> {
-    let (u, band) = named_band(r, s, actor, id)?;
+pub fn preview(s: &GameState, actor: PlayerId, id: UnitId, plot: PlotId) -> Option<Concert> {
+    let (u, band) = named_band(s, actor, id)?;
     if !s.players().get(actor)?.discovered.contains(plot.index()) {
         return None;
     }
-    quote(r, s, u, band, plot)
+    quote(s, u, band, plot)
 }
 
 fn quote(
-    r: &CompiledRules,
     s: &GameState,
     u: &Unit,
     band: &crate::state::works::Band,
     plot: PlotId,
 ) -> Option<Concert> {
     let actor = u.owner;
-    let (city, target, base, level) = venue(r, s, u, band, plot)?;
+    let (city, target, base, level) = venue(s, u, band, plot)?;
     let peace_percent = if s
         .players()
         .iter()
@@ -153,7 +147,7 @@ fn quote(
     {
         0
     } else {
-        modifiers::unit_bonus(r, s, u, Channel::PeaceConcertPercent)
+        modifiers::unit_bonus(s, u, Channel::PeaceConcertPercent)
     };
     Some(Concert {
         unit: u.id,
@@ -170,11 +164,11 @@ fn quote(
 }
 
 fn named_band<'s>(
-    r: &CompiledRules,
     s: &'s GameState,
     actor: PlayerId,
     id: UnitId,
 ) -> Option<(&'s Unit, &'s crate::state::works::Band)> {
+    let r = s.rules();
     let u = s.units().get(id)?;
     if u.owner != actor || r.unit(u.kind).promotion_class != UnitClass::RockBand {
         return None;
@@ -192,12 +186,11 @@ fn named_band<'s>(
 /// GetActivationPlots tests revealed plots even after the band finishes
 /// its moves. It does not predict how many turns the trip would take.
 pub fn activation_plots<'a>(
-    r: &'a CompiledRules,
     s: &'a GameState,
     actor: PlayerId,
     id: UnitId,
 ) -> impl Iterator<Item = PlotId> + 'a {
-    named_band(r, s, actor, id)
+    named_band(s, actor, id)
         .into_iter()
         .flat_map(move |(u, band)| {
             s.players()
@@ -206,32 +199,30 @@ pub fn activation_plots<'a>(
                 .discovered
                 .iter_ones()
                 .map(|i| PlotId::new(i as u32))
-                .filter(move |&p| venue(r, s, u, band, p).is_some())
+                .filter(move |&p| venue(s, u, band, p).is_some())
         })
 }
 
 /// RockBand::GetActivationPlots uses IterateNeighbors for bounded queries.
 /// Its ring order differs from the map index order of the unbounded list.
 pub fn nearby_activation_plots<'a>(
-    r: &'a CompiledRules,
     s: &'a GameState,
     actor: PlayerId,
     id: UnitId,
     range: u16,
 ) -> impl Iterator<Item = PlotId> + 'a {
-    named_band(r, s, actor, id)
+    named_band(s, actor, id)
         .into_iter()
         .flat_map(move |(u, band)| {
             let known = &s.players().get(actor).unwrap().discovered;
             s.board()
                 .geometry()
                 .neighborhood(u.plot, range)
-                .filter(move |&p| known.contains(p.index()) && venue(r, s, u, band, p).is_some())
+                .filter(move |&p| known.contains(p.index()) && venue(s, u, band, p).is_some())
         })
 }
 
 fn venue(
-    r: &CompiledRules,
     s: &GameState,
     u: &Unit,
     band: &crate::state::works::Band,
@@ -242,9 +233,9 @@ fn venue(
         return None;
     }
     let city = s.board().city_owner(plot)?;
-    let (base, level, valid) = details(r, s, u, band.level, plot);
+    let (base, level, valid) = details(s, u, band.level, plot);
     // Policy expulsion can strand a band if no alternate plot is available.
-    (valid && crate::movement::placement::valid_at(r, s, u, plot))
+    (valid && crate::movement::placement::valid_at(s, u, plot))
         .then_some((city, target, base, level))
 }
 
@@ -271,13 +262,8 @@ fn requirement(
     Ok(target)
 }
 
-fn details(
-    r: &CompiledRules,
-    s: &GameState,
-    u: &Unit,
-    mut level: i32,
-    plot: PlotId,
-) -> (i32, i32, bool) {
+fn details(s: &GameState, u: &Unit, mut level: i32, plot: PlotId) -> (i32, i32, bool) {
+    let r = s.rules();
     let b = s.board();
     let city = b.city_owner(plot).and_then(|id| s.cities().get(id));
     let district = b.district(plot).and_then(|id| s.districts().get(id));

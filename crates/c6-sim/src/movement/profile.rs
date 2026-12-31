@@ -4,7 +4,7 @@ use super::{MoveError, infrastructure};
 use crate::modifiers::{self, MovementSite};
 use crate::state::{GameState, Unit};
 use c6_core::{MovementPoints as Mp, PlotId, RouteTier};
-use c6_rules::{CompiledRules, Domain, Feature, RuleFlag, Terrain, UnitDef};
+use c6_rules::{Domain, Feature, RuleFlag, Terrain, UnitDef};
 
 const WATER: u8 = 1;
 const OCEAN: u8 = 2;
@@ -96,7 +96,8 @@ impl TileNav {
                 },
         }
     }
-    pub fn live(r: &CompiledRules, s: &GameState, p: PlotId) -> Self {
+    pub fn live(s: &GameState, p: PlotId) -> Self {
+        let r = s.rules();
         let b = s.board();
         Self::new(
             b.terrain(p),
@@ -105,8 +106,8 @@ impl TileNav {
             s.city_at_plot(p).is_some(),
             b.route(p),
             b.edge_masks(p),
-            infrastructure::bridge(r, s, p),
-            infrastructure::dual_domain(r, s, p),
+            infrastructure::bridge(s, p),
+            infrastructure::dual_domain(s, p),
             b.district(p)
                 .and_then(|id| s.districts().get(id))
                 .filter(|d| d.completed)
@@ -311,23 +312,18 @@ pub(super) struct Melee {
     partners: Escorts,
 }
 impl Melee {
-    pub fn new(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<Self> {
-        Self::in_view(r, s, u, super::NavView::Actual)
+    pub fn new(s: &GameState, u: &Unit) -> Option<Self> {
+        Self::in_view(s, u, super::NavView::Actual)
     }
-    pub fn in_view(
-        r: &CompiledRules,
-        s: &GameState,
-        u: &Unit,
-        view: super::NavView,
-    ) -> Option<Self> {
-        let lead = Member::resolve(r, s, u).ok()?;
+    pub fn in_view(s: &GameState, u: &Unit, view: super::NavView) -> Option<Self> {
+        let lead = Member::resolve(s, u).ok()?;
         let mut partners = [None; CAPACITY - 1];
         if u.escort.is_some() {
             for (slot, id) in partners
                 .iter_mut()
-                .zip(super::escorts::members(r, s, u, view).filter(|&id| id != u.id))
+                .zip(super::escorts::members(s, u, view).filter(|&id| id != u.id))
             {
-                *slot = Some(Member::resolve(r, s, s.units().get(id)?).ok()?);
+                *slot = Some(Member::resolve(s, s.units().get(id)?).ok()?);
             }
         }
         Some(Self { lead, partners })
@@ -384,15 +380,15 @@ impl Member {
         !self.district_access && guarded.is_some_and(|hostile| !hostile || self.combat)
     }
     #[inline]
-    pub fn resolve(r: &CompiledRules, s: &GameState, u: &Unit) -> Result<Self, MoveError> {
-        Self::resolve_from(r, s, u, None)
+    pub fn resolve(s: &GameState, u: &Unit) -> Result<Self, MoveError> {
+        Self::resolve_from(s, u, None)
     }
     pub(super) fn resolve_from(
-        r: &CompiledRules,
         s: &GameState,
         u: &Unit,
         original: Option<c6_core::PlayerId>,
     ) -> Result<Self, MoveError> {
+        let r = s.rules();
         let def = r.unit(u.kind);
         let f = &def.flags;
         let p = s.players().get(u.owner).ok_or(MoveError::UnknownUnit)?;
@@ -407,7 +403,7 @@ impl Member {
                             .has_flag(RuleFlag::TraderEmbark)))
         };
 
-        let ability = |flag| modifiers::has_ability(r, s, u, flag);
+        let ability = |flag| modifiers::has_ability(s, u, flag);
         let zeal = def.religious_strength > 0 && ability(RuleFlag::MissionaryTerrain);
         Ok(Self {
             domain: def.domain,
@@ -443,7 +439,7 @@ impl Member {
                         * Exemptions::SHORES
                     | u8::from(zeal) * Exemptions::TERRAIN,
             ),
-            shares: u.escort.is_some() && super::shares_mobility(r, s, u),
+            shares: u.escort.is_some() && super::shares_mobility(s, u),
             open: super::borders::exempt(def, s, u.id),
             district_access: f.is_trader || f.spy,
             blocked_by: {
@@ -624,18 +620,19 @@ pub(super) struct Allowance {
 }
 
 impl Allowance {
-    pub fn new(r: &CompiledRules, s: &GameState, u: &Unit) -> Self {
+    pub fn new(s: &GameState, u: &Unit) -> Self {
+        let r = s.rules();
         let def = r.unit(u.kind);
         let base = Mp::from_whole(def.base_movement as u32);
         let water = if def.domain == Domain::Land && !def.flags.fights_embarked {
-            Mp::from_whole(super::embarked_base(r, s, u))
+            Mp::from_whole(super::embarked_base(s, u))
         } else {
             base
         };
         Self {
             base: [base, water],
-            bonus: modifiers::movement_bonuses(r, s, u),
-            clear: modifiers::unit_bonus(r, s, u, c6_rules::Channel::ClearTerrainStartMovement),
+            bonus: modifiers::movement_bonuses(s, u),
+            clear: modifiers::unit_bonus(s, u, c6_rules::Channel::ClearTerrainStartMovement),
         }
     }
 
@@ -647,7 +644,6 @@ impl Allowance {
 
     pub fn live(
         &self,
-        rules: &CompiledRules,
         state: &GameState,
         u: &Unit,
         plot: PlotId,
@@ -670,27 +666,21 @@ impl Allowance {
             owner == Some(u.owner),
         );
         let clear =
-            known && !embarked && self.clear > 0 && TileNav::live(rules, state, plot).clear_start();
-        let commander = crate::progression::great_people::military::commanded_from(
-            rules,
-            state,
-            u,
-            plot,
-            view.observer(),
-        ) || crate::progression::religion::guru::guided_in(
-            rules,
-            state,
-            u,
-            plot,
-            view.observer(),
-        );
+            known && !embarked && self.clear > 0 && TileNav::live(state, plot).clear_start();
+        let commander =
+            crate::progression::great_people::military::commanded_from(
+                state,
+                u,
+                plot,
+                view.observer(),
+            ) || crate::progression::religion::guru::guided_in(state, u, plot, view.observer());
         self.at(
             site as usize,
             embarked,
             clear,
             state.congress().emergency_movement(u.owner, owner)
                 + i32::from(commander)
-                + i32::from(super::search::supplied(rules, state, u, plot, view)),
+                + i32::from(super::search::supplied(state, u, plot, view)),
         )
     }
 }
@@ -708,16 +698,12 @@ pub(super) struct UnitMoveProfile {
 }
 
 impl UnitMoveProfile {
-    pub fn new(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<Self> {
-        Self::in_view(r, s, u, super::NavView::Actual)
+    pub fn new(s: &GameState, u: &Unit) -> Option<Self> {
+        Self::in_view(s, u, super::NavView::Actual)
     }
-    pub fn in_view(
-        r: &CompiledRules,
-        s: &GameState,
-        u: &Unit,
-        view: super::NavView,
-    ) -> Option<Self> {
-        let lead = Member::resolve(r, s, u).ok()?;
+    pub fn in_view(s: &GameState, u: &Unit, view: super::NavView) -> Option<Self> {
+        let r = s.rules();
+        let lead = Member::resolve(s, u).ok()?;
         let mut formations = lead.stack;
         let mut zoc = !lead.ignores_zoc;
         let mut path_base = [Mp::MAX; 2];
@@ -725,17 +711,17 @@ impl UnitMoveProfile {
         let mut escort = [None; CAPACITY - 1];
 
         for (index, id) in std::iter::once(u.id)
-            .chain(super::escorts::members(r, s, u, view).filter(|&id| id != u.id))
+            .chain(super::escorts::members(s, u, view).filter(|&id| id != u.id))
             .enumerate()
         {
             let member = s.units().get(id)?;
             if id != u.id {
-                let other = Member::resolve(r, s, member).ok()?;
+                let other = Member::resolve(s, member).ok()?;
                 formations |= other.stack;
                 zoc &= !other.ignores_zoc;
                 escort[index - 1] = Some(other);
             }
-            let allowance = Allowance::new(r, s, member);
+            let allowance = Allowance::new(s, member);
             allowances[index] = allowance;
             // A ship has no land budget when pricing a crossing into a city.
             let land = if r.unit(member.kind).domain == Domain::Sea {
@@ -802,7 +788,6 @@ impl UnitMoveProfile {
     /// remaining land members contribute to the formation budget.
     pub fn initial(
         &self,
-        r: &CompiledRules,
         s: &GameState,
         u: &Unit,
         view: super::NavView,
@@ -810,22 +795,16 @@ impl UnitMoveProfile {
         parked: bool,
     ) -> Mp {
         if u.escort.is_none() {
-            return self.allowances[0].live(r, s, u, u.plot, water, view);
+            return self.allowances[0].live(s, u, u.plot, water, view);
         }
         let mut budget = super::escorts::Budget::new();
         let ids = std::iter::once(u.id)
-            .chain(super::escorts::members(r, s, u, view).filter(|&id| id != u.id));
+            .chain(super::escorts::members(s, u, view).filter(|&id| id != u.id));
         for ((member, id), allowance) in self.moving_members().zip(ids).zip(&self.allowances) {
             if !parked || member.domain != Domain::Sea {
                 let m = s.units().get(id).unwrap();
-                let moves = allowance.live(
-                    r,
-                    s,
-                    m,
-                    u.plot,
-                    water && member.domain == Domain::Land,
-                    view,
-                );
+                let moves =
+                    allowance.live(s, m, u.plot, water && member.domain == Domain::Land, view);
                 budget.add(moves, member.shares);
             }
         }

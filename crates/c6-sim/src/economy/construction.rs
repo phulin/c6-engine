@@ -21,12 +21,11 @@ pub use training::trainable_unit_type;
 
 /// Check if `city_id` is legally allowed to produce/queue `item`.
 pub fn can_produce(
-    rules: &CompiledRules,
     state: &GameState,
     city_id: CityId,
     item: ProductionItem,
 ) -> Result<(), &'static str> {
-    check_item(rules, state, city_id, item, OrderCheck::New)
+    check_item(state, city_id, item, OrderCheck::New)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -39,22 +38,17 @@ pub(super) enum OrderCheck {
     Independence,
 }
 
-pub(crate) fn inherited_option(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: CityId,
-    item: ProductionItem,
-) -> bool {
-    check_item(rules, state, city, item, OrderCheck::Independence).is_ok()
+pub(crate) fn inherited_option(state: &GameState, city: CityId, item: ProductionItem) -> bool {
+    check_item(state, city, item, OrderCheck::Independence).is_ok()
 }
 
 pub(super) fn check_item(
-    rules: &CompiledRules,
     state: &GameState,
     city_id: CityId,
     item: ProductionItem,
     check: OrderCheck,
 ) -> Result<(), &'static str> {
+    let rules = state.rules();
     let city = state.cities().get(city_id).ok_or("unknown city")?;
     let player = state.players().get(city.owner).ok_or("unknown owner")?;
 
@@ -96,7 +90,7 @@ pub(super) fn check_item(
                 if rules.district(d.kind).role != c6_rules::DistrictRole::Center {
                     super::sites::unlocked(rules, player, d.kind)?;
                 }
-                super::zoning::check_existing(rules, state, city, d.kind)?;
+                super::zoning::check_existing(state, city, d.kind)?;
             }
             if state.board().is_flooded(d.plot) {
                 return Err("district flooded");
@@ -106,14 +100,13 @@ pub(super) fn check_item(
             }
             if check == OrderCheck::Front
                 && !rules.district(d.kind).repeatable
-                && super::wonder_sites::occupied(rules, state, city.owner, d.plot)
+                && super::wonder_sites::occupied(state, city.owner, d.plot)
             {
                 return Err("district occupied by enemy");
             }
             Ok(())
         }
         ProductionItem::Building(kind) | ProductionItem::RepairBuilding(kind) => buildings::check(
-            rules,
             state,
             city,
             player,
@@ -126,16 +119,16 @@ pub(super) fn check_item(
             },
         ),
         ProductionItem::Unit(_) | ProductionItem::Formation { .. } => {
-            training::check(rules, state, city, player, item, check, has_building)
+            training::check(state, city, player, item, check, has_building)
         }
         ProductionItem::District { kind, plot } => {
             if plot.index() >= state.board().plot_count() {
                 return Err("unknown district plot");
             }
-            super::sites::district(rules, state, city, player, kind, Some(plot), check).map(|_| ())
+            super::sites::district(state, city, player, kind, Some(plot), check).map(|_| ())
         }
         ProductionItem::Wonder { kind, plot } => {
-            super::sites::wonder(rules, state, city, player, kind, plot, check)
+            super::sites::wonder(state, city, player, kind, plot, check)
         }
         ProductionItem::Project(kind) => {
             let def = rules.project(kind);
@@ -172,8 +165,8 @@ pub(super) fn check_item(
             }
             if let Some((k, product)) = rules.industry.as_ref().and_then(|mode| mode.product(kind))
             {
-                products::eligible(rules, state, city, k, product)?;
-            } else if !projects::district_available(rules, state, city, player, def.district) {
+                products::eligible(state, city, k, product)?;
+            } else if !projects::district_available(state, city, player, def.district) {
                 return Err("missing required district for project");
             }
             if kind == c6_core::ProjectKind::CourtFestival
@@ -232,7 +225,7 @@ pub(super) fn check_item(
                     _ => {}
                 }
             }
-            if !stockpile::can_start(rules, state, player, city, item, check) {
+            if !stockpile::can_start(state, player, city, item, check) {
                 return Err("insufficient strategic resource");
             }
             if let Some(mission) = def.space {
@@ -265,7 +258,7 @@ pub(super) fn complete_immediate(
     let Some(player) = world.state().players().get(owner) else {
         return None;
     };
-    if !stockpile::can_purchase(rules, world.state(), player, city_id, item) {
+    if !stockpile::can_purchase(world.state(), player, city_id, item) {
         return None;
     }
     // Immediate project grants bypass queue checks. A conversion still
@@ -273,7 +266,7 @@ pub(super) fn complete_immediate(
     // expire independently of the city's production order.
     if let ProductionItem::Project(k) = item
         && rules.projects.get(k.index())?.plant.is_some()
-        && can_produce(rules, world.state(), city_id, item).is_err()
+        && can_produce(world.state(), city_id, item).is_err()
     {
         return None;
     }
@@ -328,13 +321,11 @@ pub(super) fn pay_population(world: &mut WorldMut<'_>, city: CityId, kind: UnitK
 /// GrantFreeBuildingIgnore requests a refund when CreateBuilding
 /// removes a queued order. Suspended work alone does not qualify.
 pub(crate) fn grant_building(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::BuildingKind) {
-    let rules = w.rules();
     let c = w.state().cities().get(city).unwrap();
     // Ignoring unlocks does not bypass a district construction ban.
     // A pillaged building can pass CanConstruct, but CreateBuilding
     // does not run the repair step in CheckIfBuildingFinished.
-    let Some(item) =
-        buildings::checked_item(rules, w.state(), c, kind, buildings::Check::GreatPerson)
+    let Some(item) = buildings::checked_item(w.state(), c, kind, buildings::Check::GreatPerson)
     else {
         return;
     };
@@ -350,7 +341,6 @@ pub(super) fn finish_building_grant(
     item: ProductionItem,
     refund_existing: bool,
 ) {
-    let rules = w.rules();
     let c = w.state().cities().get(city).unwrap();
     let queued = c.queue.iter().find(|o| o.item == item).copied();
     // SetPillaged seeds the building account with 75% of its full cost.
@@ -358,7 +348,7 @@ pub(super) fn finish_building_grant(
     // clears both parts, even when a queued repair has not yet started.
     let mut refund = queued.filter(|_| refund_existing);
     if let (Some(order), ProductionItem::RepairBuilding(kind)) = (&mut refund, item) {
-        let cost = |item| city_production_cost_hundredths(rules, w.state(), c, item);
+        let cost = |item| city_production_cost_hundredths(w.state(), c, item);
         order.progress += cost(ProductionItem::Building(kind)) - cost(item);
     }
     // CreateBuilding only resets a queued type. An unqueued account
@@ -432,7 +422,7 @@ fn post_create_building(
     let d = rules.building(kind);
     let new = !c.has_building(kind);
     let constructed = new || pillaged_grant;
-    if constructed && gossip::current(rules, world.state(), owner, d.prereq_tech, d.prereq_civic) {
+    if constructed && gossip::current(world.state(), owner, d.prereq_tech, d.prereq_civic) {
         gossip::notify(
             world,
             Gossip::Building(city, crate::state::works::Venue::Building(kind)),
@@ -471,11 +461,7 @@ fn post_create_building(
     let bdef = rules.building(kind);
     if new
         && bdef.outer_defense_hp > 0
-        && super::defenses::urban(
-            rules,
-            world.state(),
-            world.state().cities().get(city).unwrap(),
-        ) == 0
+        && super::defenses::urban(world.state(), world.state().cities().get(city).unwrap()) == 0
     {
         // Only the building's own district is restored when gaining
         // walls during an activation. Upgrading intact walls grants no shot.
@@ -504,7 +490,7 @@ fn commission(world: &mut WorldMut<'_>, city: CityId, kind: c6_core::BuildingKin
     if building.air_slots > 0
         && let Some(c) = world.state().cities().get(city)
         && c.pillaged_buildings.contains(kind.index())
-        && let Some(d) = buildings::district(rules, world.state(), c, kind)
+        && let Some(d) = buildings::district(world.state(), c, kind)
     {
         world.add_district_repair_air_slots(d.id, i32::from(building.air_slots));
     }
@@ -600,13 +586,7 @@ pub(super) fn finish_funded(
             super::wonder_construction::finish(world, city_id, kind, plot);
             world.record_wonder_construction(owner);
             let def = rules.wonder(kind);
-            if gossip::current(
-                rules,
-                world.state(),
-                owner,
-                def.prereq_tech,
-                def.prereq_civic,
-            ) {
+            if gossip::current(world.state(), owner, def.prereq_tech, def.prereq_civic) {
                 gossip::notify(
                     world,
                     Gossip::Building(city_id, crate::state::works::Venue::Wonder(kind)),
@@ -660,7 +640,7 @@ pub(super) fn finish_district(
     }
     let d = rules.district(kind);
     if d.role != c6_rules::DistrictRole::Center
-        && gossip::current(rules, world.state(), owner, d.prereq_tech, d.prereq_civic)
+        && gossip::current(world.state(), owner, d.prereq_tech, d.prereq_civic)
     {
         gossip::notify(world, Gossip::District(city_id, kind), owner, None);
     }

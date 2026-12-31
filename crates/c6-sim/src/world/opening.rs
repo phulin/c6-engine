@@ -174,7 +174,7 @@ pub(super) fn participants(
                 if w.state().board().terrain(start).is_water() {
                     w.set_unit_embarked(id, true);
                 }
-                reveal(r, w.state(), id, &mut seen, &mut discoveries);
+                reveal(w.state(), id, &mut seen, &mut discoveries);
                 let conflict = !first
                     && (forced
                         || (!r.unit(kind).flags.is_trader
@@ -192,7 +192,6 @@ pub(super) fn participants(
                     let s = w.state();
                     let u = s.units().get(id).unwrap();
                     if let Some(to) = movement::placement::search(
-                        r,
                         s,
                         u,
                         range,
@@ -202,11 +201,11 @@ pub(super) fn participants(
                     ) {
                         movement::placement::relocate(w, id, to);
                         {
-                            reveal(r, w.state(), id, &mut seen, &mut discoveries);
+                            reveal(w.state(), id, &mut seen, &mut discoveries);
                         }
                     }
                 }
-                let mp = movement::max_movement(r, w.state(), id);
+                let mp = movement::max_movement(w.state(), id);
                 w.set_unit_movement(id, mp);
                 w.set_unit_movement_start(id, mp);
             }
@@ -221,17 +220,12 @@ pub(super) fn participants(
 
 // The setup pass needs revealed tiles before SimRuntime publishes visibility.
 // Reuse the same unit footprint, including elevation and obscuring features.
-fn reveal(
-    r: &CompiledRules,
-    s: &GameState,
-    id: UnitId,
-    seen: &mut BitSet,
-    discoveries: &mut Vec<(PlayerId, PlotId)>,
-) {
+fn reveal(s: &GameState, id: UnitId, seen: &mut BitSet, discoveries: &mut Vec<(PlayerId, PlotId)>) {
+    let r = s.rules();
     let u = s.units().get(id).unwrap();
     let names = s.board().has_territory_map()
         && s.players().get(u.owner).unwrap().kind == PlayerKind::Major;
-    Source::resolve(r, s, u).visit(r, s.board(), s.districts(), |i, _| {
+    Source::resolve(s, u).visit(r, s.board(), s.districts(), |i, _| {
         if seen.insert(i) && names {
             discoveries.push((u.owner, PlotId::from_index(i)));
         }
@@ -253,7 +247,7 @@ pub(crate) fn founding(w: &mut WorldMut<'_>, owner: PlayerId, city: CityId) {
         p.kind == PlayerKind::CityState && p.difficulty().is_some_and(|d| d.ancient_minor().1)
     }) {
         // Minor walls ignore the prerequisite technology.
-        if crate::economy::defenses::player_capacity(r, w.state(), owner) == 0 {
+        if crate::economy::defenses::player_capacity(w.state(), owner) == 0 {
             construction::create_building(w, city, c6_core::BuildingKind::AncientWalls);
         }
     }
@@ -275,13 +269,8 @@ pub(crate) fn starting_buildings(w: &mut WorldMut<'_>, city: CityId, district: D
                 continue;
             }
             let k = leader.map_or(base, |l| l.building(base));
-            if construction::can_produce(
-                r,
-                w.state(),
-                city,
-                crate::state::ProductionItem::Building(k),
-            )
-            .is_ok()
+            if construction::can_produce(w.state(), city, crate::state::ProductionItem::Building(k))
+                .is_ok()
             {
                 construction::create_building(w, city, k);
             }

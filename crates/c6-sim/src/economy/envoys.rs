@@ -17,7 +17,8 @@ mod kilwa;
 pub(crate) use kilwa::{lost_patronage, retract_wonder};
 
 impl Schedule {
-    pub(crate) fn new(r: &CompiledRules, s: &GameState, owner: PlayerId) -> Self {
+    pub(crate) fn new(s: &GameState, owner: PlayerId) -> Self {
+        let r = s.rules();
         let mut schedule = Self::default();
         // AllPlayers drops a defeated recipient even if Messenger is still
         // established. Revival tests the retained tokens immediately.

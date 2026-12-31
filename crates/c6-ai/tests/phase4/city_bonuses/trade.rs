@@ -10,7 +10,6 @@ use economy::trade::route_yields;
 
 #[test]
 fn kumasi_counts_completed_origin_specialties_including_pillaged_districts() {
-    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 2);
         let town = found(w, C, 10);
@@ -30,7 +29,7 @@ fn kumasi_counts_completed_origin_specialties_including_pillaged_districts() {
             );
         }
         w.set_district_pillaged(w.state().board().district(plot(1)).unwrap(), true);
-        let income = |w: &WorldMut<'_>, to| route_yields(r, w.state(), home, to);
+        let income = |w: &WorldMut<'_>, to| route_yields(w.state(), home, to);
         let base = income(w, town);
         let other = income(w, away);
         effect(w, C, CityState::Kumasi);
@@ -41,22 +40,18 @@ fn kumasi_counts_completed_origin_specialties_including_pillaged_districts() {
 
 #[test]
 fn hunza_uses_both_endpoints_on_preview_and_the_active_itinerary() {
-    let r = stock_rules();
     for (end, extra) in [(5, 0), (6, 100), (10, 100), (11, 200)] {
         let (mut sim, (from, to, trader, baseline)) = scenario(&[Major, Major, Minor], |w| {
             let (from, to, trader) = setup(w, end);
             found(w, C, 20);
-            let base = route_yields(r, w.state(), from, to).gold;
+            let base = route_yields(w.state(), from, to).gold;
             effect(w, C, CityState::Hunza);
             (from, to, trader, base)
         });
-        assert_eq!(
-            route_yields(r, sim.state(), from, to).gold,
-            baseline + extra
-        );
+        assert_eq!(route_yields(sim.state(), from, to).gold, baseline + extra);
         send(&mut sim, trader, to);
         assert_eq!(
-            economy::trade::city_trade_route_yields(r, sim.state(), from).gold,
+            economy::trade::city_trade_route_yields(sim.state(), from).gold,
             baseline + extra
         );
     }
@@ -64,13 +59,12 @@ fn hunza_uses_both_endpoints_on_preview_and_the_active_itinerary() {
 
 #[test]
 fn venice_counts_each_local_luxury_and_bandar_brunei_requires_an_active_foreign_post() {
-    let r = stock_rules();
     scenario(&[Major, Major, Minor, Minor], |w| {
         let (from, to, _) = setup(w, 8);
         for x in [7, 9] {
             w.set_resource(plot(x), c6_core::ResourceKind::Silk);
         }
-        let gold = |w: &WorldMut<'_>| route_yields(r, w.state(), from, to).gold;
+        let gold = |w: &WorldMut<'_>| route_yields(w.state(), from, to).gold;
         let base = gold(w);
         effect(w, C, CityState::Venice);
         assert_eq!(gold(w), base + 200);
@@ -87,13 +81,12 @@ fn venice_counts_each_local_luxury_and_bandar_brunei_requires_an_active_foreign_
 
 #[test]
 fn chinguetti_prefers_founded_religion_over_the_majority_and_applies_domestically() {
-    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let (home, abroad, _) = setup(w, 8);
         let local = found(w, A, 13);
         effect(w, C, CityState::Chinguetti);
         let faith =
-            |w: &WorldMut<'_>| [abroad, local].map(|id| route_yields(r, w.state(), home, id).faith);
+            |w: &WorldMut<'_>| [abroad, local].map(|id| route_yields(w.state(), home, id).faith);
         let other = religion(w, B, abroad);
         w.found_city_religion(home, other);
         assert_eq!(faith(w), [0, 0]);
@@ -108,7 +101,6 @@ fn chinguetti_prefers_founded_religion_over_the_majority_and_applies_domesticall
 
 #[test]
 fn singapore_counts_distinct_foreign_major_partners_per_origin_outside_route_yields() {
-    let r = stock_rules();
     scenario(&[Major, Major, Minor, Major], |w| {
         let home = found(w, A, 2);
         let local = found(w, A, 6);
@@ -184,7 +176,6 @@ fn mogadishu_checks_the_plot_water_domain_for_both_view_and_execution() {
 
 #[test]
 fn shared_hunza_uses_the_saved_detour_until_the_route_is_replaced() {
-    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let (from, to, trader) = setup(w, 5);
         w.set_met(B, C);
@@ -193,7 +184,7 @@ fn shared_hunza_uses_the_saved_detour_until_the_route_is_replaced() {
         super::super::pacts::agreement(w, A, B, Some(Alliance::Economic));
         w.set_met(A, C);
         w.set_alliance_points(A, B, 959);
-        let income = |w: &WorldMut<'_>| route_yields(r, w.state(), from, to).gold;
+        let income = |w: &WorldMut<'_>| route_yields(w.state(), from, to).gold;
         let detour = PlotId::new(4 * 24 + 3);
         let id = w.add_trade_route(c6_sim::state::TradeRoute {
             owner: A,
@@ -208,7 +199,7 @@ fn shared_hunza_uses_the_saved_detour_until_the_route_is_replaced() {
         w.set_alliance_points(A, B, 960);
         assert_eq!(income(w), baseline + 100);
         assert_eq!(
-            economy::trade::city_trade_route_yields(r, w.state(), from).gold,
+            economy::trade::city_trade_route_yields(w.state(), from).gold,
             baseline + 100
         );
         w.remove_trade_route(id);

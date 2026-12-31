@@ -66,7 +66,6 @@ fn duel_at_speed(speed: c6_rules::GameSpeed) -> GameState {
     )
     .unwrap()
     .snapshot();
-    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let owner = CHINA;
@@ -76,7 +75,7 @@ fn duel_at_speed(speed: c6_rules::GameSpeed) -> GameState {
         .iter()
         .find(|&&id| w.state().units().get(id).unwrap().kind == c6_core::UnitKind::Settler)
         .unwrap();
-    let site = lifecycle::can_found_city(r, w.state(), owner, settler).unwrap();
+    let site = lifecycle::can_found_city(w.state(), owner, settler).unwrap();
     lifecycle::apply_found_city(&mut w, owner, settler, site, String::new());
     s
 }
@@ -155,7 +154,7 @@ fn replay(mut s: GameState, case: Case) {
         let promo = r.promotions.iter().find(|d| d.key == name(k)).unwrap().kind;
         crate::progression::choices::set(&mut w, unit, promo);
     }
-    let plan = prepare_upgrade(r, &s, CHINA, unit)
+    let plan = prepare_upgrade(&s, CHINA, unit)
         .unwrap_or_else(|e| panic!("{key} {} -> {}: {e}", old.kind, dst.kind));
     assert_eq!(r.unit(plan.next_kind).key, name(&dst.kind), "{key}");
     assert_eq!(plan.gold_cost_hundredths, src.upgrade_cost * 100, "{key}");

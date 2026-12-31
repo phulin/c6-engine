@@ -88,7 +88,7 @@ fn check_units(
                 has_copies(w.state(), owner, actual, need)
             }
             U::UnitAndImprovement(..) => {
-                created.is_some() && combined(r, w.state(), owner, trigger, reward)
+                created.is_some() && combined(w.state(), owner, trigger, reward)
             }
         };
         if earned {
@@ -101,13 +101,14 @@ pub(super) fn steel(w: &mut WorldMut<'_>, owner: PlayerId) {
     let r = w.rules();
     let Some(b) = &r.boosts else { return };
     for &(trigger, reward) in &b.unit {
-        if combined(r, w.state(), owner, trigger, reward) {
+        if combined(w.state(), owner, trigger, reward) {
             fire(w, owner, reward);
         }
     }
 }
 
-fn combined(r: &CompiledRules, s: &GameState, owner: PlayerId, trigger: U, reward: Reward) -> bool {
+fn combined(s: &GameState, owner: PlayerId, trigger: U, reward: Reward) -> bool {
+    let r = s.rules();
     let U::UnitAndImprovement(base, resource, improvement) = trigger else {
         return false;
     };

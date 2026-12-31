@@ -34,11 +34,11 @@ pub(in crate::economy) fn adjacency_value(role: DistrictRole, raw: Yields) -> i3
 // ApplyYieldModifiers reads the building's own plot before policy
 // percentages. Capturing the city changes the bonus, not the feature.
 pub(in crate::economy) fn feature_yields(
-    r: &CompiledRules,
     s: &GameState,
     city: &crate::state::City,
     b: &BuildingDef,
 ) -> Yields {
+    let r = s.rules();
     let Some(leader) = s
         .players()
         .get(city.owner)
@@ -48,7 +48,7 @@ pub(in crate::economy) fn feature_yields(
         return Yields::ZERO;
     };
     let Some(plot) = city.building_plot(b.kind).or_else(|| {
-        crate::economy::construction::buildings::district(r, s, city, b.kind).map(|d| d.plot)
+        crate::economy::construction::buildings::district(s, city, b.kind).map(|d| d.plot)
     }) else {
         return Yields::ZERO;
     };
@@ -62,11 +62,11 @@ pub(in crate::economy) fn feature_yields(
 
 // Apply the signed difference even for previews of unbuilt buildings.
 pub(in crate::economy) fn local_changes(
-    r: &CompiledRules,
     s: &GameState,
     city: &crate::state::City,
     b: &BuildingDef,
 ) -> Yields {
+    let r = s.rules();
     let mut y = Yields::ZERO;
     let Some(p) = s.players().get(city.owner) else {
         return y;
@@ -107,13 +107,8 @@ pub(in crate::economy) fn local_changes(
 
 // CalculateYieldFromOwnedBuilding adds elapsed world eras before policy
 // percentages. New construction and repairs start in the current era.
-pub(super) fn intrinsic(
-    r: &CompiledRules,
-    s: &GameState,
-    city: &crate::state::City,
-    b: &BuildingDef,
-) -> Yields {
-    let mut y = b.yields + feature_yields(r, s, city, b) + local_changes(r, s, city, b);
+pub(super) fn intrinsic(s: &GameState, city: &crate::state::City, b: &BuildingDef) -> Yields {
+    let mut y = b.yields + feature_yields(s, city, b) + local_changes(s, city, b);
     if b.faith_per_era > 0 && city.has_operating_building(b.kind) {
         let built = city
             .building_eras
@@ -127,14 +122,8 @@ pub(super) fn intrinsic(
 
 // ApplyYieldModifiers includes power and regular building changes before
 // percentages. The normal city modifier pass already credits these once.
-fn base(
-    r: &CompiledRules,
-    s: &GameState,
-    ctx: &Evaluation,
-    b: &BuildingDef,
-    powered: Option<bool>,
-) -> Yields {
-    let mut base = ctx.city.map_or(b.yields, |city| intrinsic(r, s, city, b));
+fn base(s: &GameState, ctx: &Evaluation, b: &BuildingDef, powered: Option<bool>) -> Yields {
+    let mut base = ctx.city.map_or(b.yields, |city| intrinsic(s, city, b));
     for m in &b.modifiers {
         if m.channel == YieldFlat
             && m.target == City
@@ -151,13 +140,13 @@ fn base(
 }
 
 pub(super) fn policy_bonus(
-    r: &CompiledRules,
     s: &GameState,
     ctx: &Evaluation,
     b: &BuildingDef,
     percent: i32,
 ) -> Yields {
-    multiply(r, b, base(r, s, ctx, b, None), percent)
+    let r = s.rules();
+    multiply(r, b, base(s, ctx, b, None), percent)
 }
 
 fn multiply(r: &CompiledRules, b: &BuildingDef, y: Yields, percent: i32) -> Yields {
@@ -175,35 +164,29 @@ fn multiply(r: &CompiledRules, b: &BuildingDef, y: Yields, percent: i32) -> Yiel
 /// Project this building's own output in the current city, before changing
 /// workers, power dispatch or amenities. Envoy grants follow building policy
 /// bonuses, and are subject to the city's own yield percentages.
-pub fn building_output(
-    r: &CompiledRules,
-    s: &GameState,
-    id: CityId,
-    kind: BuildingKind,
-) -> Option<Yields> {
+pub fn building_output(s: &GameState, id: CityId, kind: BuildingKind) -> Option<Yields> {
     let c = s.cities().get(id)?;
-    let happiness = super::happiness_yield(c, super::city_net_amenities(r, s, id));
-    project_building(r, s, id, kind, happiness)
+    let happiness = super::happiness_yield(c, super::city_net_amenities(s, id));
+    project_building(s, id, kind, happiness)
 }
 
 /// CityBuild reads the yield modifiers before the city applies its
 /// happiness adjustment. Amenities have a separate valuation.
 pub fn building_output_before_happiness(
-    r: &CompiledRules,
     s: &GameState,
     id: CityId,
     kind: BuildingKind,
 ) -> Option<Yields> {
-    project_building(r, s, id, kind, 0)
+    project_building(s, id, kind, 0)
 }
 
 fn project_building(
-    r: &CompiledRules,
     s: &GameState,
     id: CityId,
     kind: BuildingKind,
     happiness: i32,
 ) -> Option<Yields> {
+    let r = s.rules();
     let c = s.cities().get(id)?;
     let b = r.buildings.get(kind.index())?;
     let mut ctx = Evaluation::for_city(s, c.owner, id);
@@ -219,13 +202,13 @@ fn project_building(
             b.power_demand
         },
     );
-    let powered = b.power_demand > 0 && crate::economy::power::covers(r, s, c, demand);
+    let powered = b.power_demand > 0 && crate::economy::power::covers(s, c, demand);
     let role = r.district(b.district).role;
-    let district = crate::economy::construction::buildings::district(r, s, c, kind);
+    let district = crate::economy::construction::buildings::district(s, c, kind);
     let mut y = if b.regional.is_some() {
-        crate::economy::regional::output(r, s, c, b, district, true, powered)
+        crate::economy::regional::output(s, c, b, district, true, powered)
     } else {
-        base(r, s, &ctx, b, Some(powered))
+        base(s, &ctx, b, Some(powered))
     };
     // Some city grants depend on operating this building.
     // The city pass already credits YieldFlat once. Include the prospective
@@ -280,7 +263,7 @@ fn project_building(
     // Use the same production kind as the current city forecast. Kilwa
     // modifies both the building yield and its post-policy envoy grant.
     use crate::economy::envoys::Schedule;
-    let schedule = Schedule::new(r, s, c.owner);
+    let schedule = Schedule::new(s, c.owner);
     let order = c.active_order().map(|o| o.item);
     let production = Schedule::production_category(order);
     y += schedule.building(r, c, b, production);

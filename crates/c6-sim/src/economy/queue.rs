@@ -40,7 +40,7 @@ pub(super) fn reserve_district(
     {
         super::district_cost::refresh_all(world, owner);
     }
-    let construction_cost = super::district_cost::price(rules, world.state(), owner, kind, plot);
+    let construction_cost = super::district_cost::price(world.state(), owner, kind, plot);
     let hp = super::defenses::district_garrison(rules.district(kind));
     // Test the original improvement before clearing it. Returning to a
     // suspended site takes the existing-district path above.
@@ -85,7 +85,7 @@ pub(super) fn reserve_district(
     // the old improvement. PreCreateDistrict then removes terrain.
     super::placement::clear_improvement(world, plot);
     if per_appeal != 0 {
-        let appeal = crate::progression::parks::appeal(rules, world.state(), plot);
+        let appeal = crate::progression::parks::appeal(world.state(), plot);
         if appeal > 0 {
             world.change_gold(owner, i64::from(per_appeal) * i64::from(appeal) * 100);
         }
@@ -274,9 +274,8 @@ pub(crate) fn retain_orders(
 }
 
 fn admit_front(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) -> bool {
-    let rules = w.rules();
     use super::construction::{OrderCheck, check_item};
-    if check_item(rules, w.state(), city, item, OrderCheck::Front).is_ok() {
+    if check_item(w.state(), city, item, OrderCheck::Front).is_ok() {
         if item.unit().is_some()
             && w.state()
                 .cities()
@@ -322,7 +321,7 @@ pub(crate) fn activate_front(w: &mut WorldMut<'_>, city: CityId) {
             .find(|req| req.matches(order.item));
         let mut order = order;
         if let Some(req) = request {
-            let Ok(target) = super::construction_target(rules, w.state(), city, req) else {
+            let Ok(target) = super::construction_target(w.state(), city, req) else {
                 suspend(w, city, order);
                 w.remove_city_order(city, 0);
                 continue;
@@ -330,7 +329,6 @@ pub(crate) fn activate_front(w: &mut WorldMut<'_>, city: CityId) {
             if target != order.item {
                 order.item = target;
                 order.cost = super::city_production_cost_hundredths(
-                    rules,
                     w.state(),
                     w.state().cities().get(city).unwrap(),
                     target,
@@ -342,7 +340,7 @@ pub(crate) fn activate_front(w: &mut WorldMut<'_>, city: CityId) {
         if let ProductionItem::Wonder { kind, plot } = order.item {
             use super::construction::{OrderCheck, check_item};
             if request.is_some()
-                || check_item(rules, w.state(), city, order.item, OrderCheck::Front).is_ok()
+                || check_item(w.state(), city, order.item, OrderCheck::Front).is_ok()
             {
                 // A blast erases the initial repair credit. PreCreateBuilding
                 // can then start an internal district at the explicit target,
@@ -390,7 +388,7 @@ pub(crate) fn activate_front(w: &mut WorldMut<'_>, city: CityId) {
             // Waiting orders only carry quotes. Price the new front
             // after placement, using the locked district price if any.
             let c = w.state().cities().get(city).unwrap();
-            let cost = super::city_production_cost_hundredths(rules, w.state(), c, order.item);
+            let cost = super::city_production_cost_hundredths(w.state(), c, order.item);
             if cost != order.cost {
                 w.set_city_order_cost(city, 0, cost);
             }
@@ -410,7 +408,6 @@ pub(crate) fn activate_front(w: &mut WorldMut<'_>, city: CityId) {
 
 /// Interrupted construction resumes automatically after repairing the site.
 pub(crate) fn prioritize_repair(world: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
-    let rules = world.rules();
     let d = world.state().districts().get(id).unwrap();
     let c = world.state().cities().get(city).unwrap();
     let construction = ProductionItem::District {
@@ -419,7 +416,7 @@ pub(crate) fn prioritize_repair(world: &mut WorldMut<'_>, city: CityId, id: Dist
     };
     if let Some(index) = c.queue.iter().position(|o| o.item == construction) {
         let item = ProductionItem::RepairDistrict(id);
-        let cost = super::production_cost_hundredths(rules, world.state(), c.owner, item);
+        let cost = super::production_cost_hundredths(world.state(), c.owner, item);
         world.insert_city_order(
             city,
             index,

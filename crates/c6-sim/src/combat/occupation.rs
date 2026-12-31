@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::economy::trade;
 use crate::state::{GameState, StandingOrder, Unit};
 use c6_core::{MovementPoints, PlayerId, UnitId};
-use c6_rules::{CompiledRules, Domain, UnitClass};
+use c6_rules::{Domain, UnitClass};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Action {
@@ -16,28 +16,22 @@ pub enum Action {
 impl Action {
     /// Preview only accounts for protection sources the observer can see.
     /// An actual order checks all guards once the attacker shares the tile.
-    pub fn observed(
-        self,
-        r: &CompiledRules,
-        s: &GameState,
-        actor: PlayerId,
-        target: &Unit,
-    ) -> bool {
+    pub fn observed(self, s: &GameState, actor: PlayerId, target: &Unit) -> bool {
         let Some(player) = s.players().get(actor) else {
             return false;
         };
-        let known = |u: &Unit| crate::visibility::sees_unit(r, s, player, u);
-        known(target) && self.eligible(r, s, actor, target, known)
+        let known = |u: &Unit| crate::visibility::sees_unit(s, player, u);
+        known(target) && self.eligible(s, actor, target, known)
     }
 
     fn eligible(
         self,
-        r: &CompiledRules,
         s: &GameState,
         actor: PlayerId,
         target: &Unit,
         known: impl Fn(&Unit) -> bool,
     ) -> bool {
+        let r = s.rules();
         if target.owner == actor || target.hp <= 0 {
             return false;
         }
@@ -57,7 +51,7 @@ impl Action {
             Self::Plunder => {
                 def.flags.is_trader
                     && s.is_at_war(actor, target.owner)
-                    && !trade::protected(r, s, target, known)
+                    && !trade::protected(s, target, known)
             }
         }
     }
@@ -94,21 +88,20 @@ impl Action {
             .any(|other| {
                 s.units()
                     .get(other)
-                    .is_some_and(|target| self.eligible(r, s, actor, target, |_| true))
+                    .is_some_and(|target| self.eligible(s, actor, target, |_| true))
             })
             .then_some(())
             .ok_or("no eligible foreign unit on this plot")
     }
 
     pub(crate) fn apply(self, w: &mut WorldMut<'_>, actor: PlayerId, id: UnitId) {
-        let r = w.rules();
         let unit = *w.state().units().get(id).expect("validated military unit");
         // Each removal changes the stack being traversed.
         for other in w.state().units_at(unit.plot).collect::<Vec<_>>() {
             let Some(target) = w.state().units().get(other).copied() else {
                 continue;
             };
-            if !self.eligible(r, w.state(), actor, &target, |_| true) {
+            if !self.eligible(w.state(), actor, &target, |_| true) {
                 continue;
             }
             match self {

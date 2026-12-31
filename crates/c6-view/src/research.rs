@@ -47,9 +47,7 @@ impl PlayerView<'_> {
         self.rules()
             .techs
             .iter()
-            .filter(|t| {
-                progression::can_research_tech(self.rules(), self.sim.state(), self.actor, t.kind)
-            })
+            .filter(|t| progression::can_research_tech(self.sim.state(), self.actor, t.kind))
             .map(|t| t.kind)
     }
 
@@ -57,9 +55,7 @@ impl PlayerView<'_> {
         self.rules()
             .civics
             .iter()
-            .filter(|c| {
-                progression::can_research_civic(self.rules(), self.sim.state(), self.actor, c.kind)
-            })
+            .filter(|c| progression::can_research_civic(self.sim.state(), self.actor, c.kind))
             .map(|c| c.kind)
     }
 }

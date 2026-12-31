@@ -165,8 +165,7 @@ fn policy_unlock_uses_separate_speed_rows_and_charges_only_a_valid_change() {
             w.set_active_policies(A, vec![PolicyKind::Discipline, PolicyKind::UrbanPlanning]);
             w.set_gold(A, expected * 100 - 1);
         });
-        let cost =
-            |sim: &Simulator| c6_sim::progression::policy_unlock_cost(sim.rules(), sim.state(), A);
+        let cost = |sim: &Simulator| c6_sim::progression::policy_unlock_cost(sim.state(), A);
         assert_eq!(cost(&sim), expected * 100);
         let change = Command::Progression(ProgressionOrder::SetPolicies {
             policies: vec![PolicyKind::Discipline],
@@ -250,7 +249,6 @@ fn growth_research_and_boosts_scale_before_or_after_fractional_truncation() {
 #[test]
 fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units() {
     use c6_sim::state::ProductionItem::{Building, Project, Unit as Train};
-    let r = stock_rules();
     for (speed, build, gold, faith, train, unit_gold, project) in [
         (GameSpeed::Online, 32, 130, 65, 20, 80, 450),
         (GameSpeed::Quick, 43, 170, 85, 26, 100, 603),
@@ -274,7 +272,7 @@ fn production_and_purchases_use_distinct_speed_rounding_for_buildings_and_units(
                 city
             },
         );
-        let price = |item| economy::production_cost_hundredths(r, sim.state(), A, item);
+        let price = |item| economy::production_cost_hundredths(sim.state(), A, item);
         assert_eq!(price(Building(BuildingKind::Granary)), build * 100);
         assert_eq!(price(Train(UnitKind::Warrior)), train * 100);
         assert_eq!(
@@ -358,7 +356,7 @@ fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separ
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.available_strategic_resource(ResourceKind::Iron), 13);
     assert_eq!(
-        c6_sim::economy::stockpile::capacity(sim.rules(), sim.state(), v.player()),
+        c6_sim::economy::stockpile::capacity(sim.state(), v.player()),
         33 + 6 + 6
     );
     assert_eq!(
@@ -371,7 +369,7 @@ fn quick_upgrade_and_queue_hold_scaled_iron_and_each_capacity_grant_rounds_separ
             .cost,
         6000
     );
-    let plan = economy::actions::prepare_upgrade(r, sim.state(), A, unit).unwrap();
+    let plan = economy::actions::prepare_upgrade(sim.state(), A, unit).unwrap();
     assert_eq!(plan.gold_cost_hundredths, 7000);
     assert_eq!(plan.resource, Some((ResourceKind::Iron, 13)));
     sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
@@ -407,8 +405,7 @@ fn scaled_offer_and_nobel_grant_and_science_victory_fraction() {
         );
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         let offer =
-            c6_sim::progression::great_people::quote(sim.rules(), sim.state(), C, Class::Writer)
-                .unwrap();
+            c6_sim::progression::great_people::quote(sim.state(), C, Class::Writer).unwrap();
         assert_eq!(offer.points_cost, cost);
         assert_eq!(
             v.player().person_points_at_speed(Class::Writer, speed),

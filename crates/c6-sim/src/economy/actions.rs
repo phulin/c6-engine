@@ -15,12 +15,7 @@ pub struct UpgradePlan {
     pub resource: Option<(c6_core::ResourceKind, i32)>,
 }
 
-fn upgrade_discount(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    channel: c6_rules::Channel,
-) -> i32 {
+fn upgrade_discount(state: &GameState, actor: PlayerId, channel: c6_rules::Channel) -> i32 {
     crate::modifiers::Evaluation::for_player(state, actor)
         .sum_i32(c6_rules::TargetKind::Player, channel)
         .clamp(0, 100)
@@ -28,18 +23,13 @@ fn upgrade_discount(
 
 /// Price a future upgrade to the standard replacement, ignoring unit-level
 /// discounts and formation multipliers. No ownership or research checks.
-pub fn base_upgrade_price(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    old: UnitKind,
-) -> Option<i64> {
+pub fn base_upgrade_price(state: &GameState, actor: PlayerId, old: UnitKind) -> Option<i64> {
+    let rules = state.rules();
     let target = rules.units.get(old.index())?.upgrade_to?;
-    Some(upgrade_cost(rules, state, actor, old, target, 1, false).0)
+    Some(upgrade_cost(state, actor, old, target, 1, false).0)
 }
 
 fn upgrade_cost(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     old: UnitKind,
@@ -47,11 +37,11 @@ fn upgrade_cost(
     size: i32,
     levied: bool,
 ) -> (i64, i32) {
-    let cost = |kind| super::construction::current_unit_cost(rules, state, actor, kind);
+    let cost = |kind| super::construction::current_unit_cost(state, actor, kind);
     let diff = (cost(next_kind) - cost(old)).max(0);
     let speed = state.game_speed();
     // Upgrade costs use different rounding and discount order for gold and resources.
-    let discount = |channel| upgrade_discount(rules, state, actor, channel);
+    let discount = |channel| upgrade_discount(state, actor, channel);
     let base_q8 = (speed.adjust_q8(10 * 256) + 2 * diff * 256) * size;
     // Rules::Units::GetUpgradeCost applies the levy multiplier after
     // the normal gold minimum, before truncating to PURCHASE_DIVISOR.
@@ -75,12 +65,11 @@ fn upgrade_cost(
 
 /// Compute upgrade cost from the production difference and formation size.
 pub fn prepare_upgrade(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     unit_id: UnitId,
 ) -> Result<UpgradePlan, &'static str> {
-    let plan = upgrade_terms(rules, state, actor, unit_id)?;
+    let plan = upgrade_terms(state, actor, unit_id)?;
     if state.units().get(unit_id).unwrap().movement.is_zero() {
         return Err("unit has no movement to upgrade");
     }
@@ -89,11 +78,11 @@ pub fn prepare_upgrade(
 
 /// Upgrade manager before the command adds its remaining movement test.
 pub fn upgrade_terms(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     unit_id: UnitId,
 ) -> Result<UpgradePlan, &'static str> {
+    let rules = state.rules();
     let unit = state.units().get(unit_id).ok_or("unknown unit")?;
     if unit.owner != actor {
         return Err("unit not owned");
@@ -118,7 +107,6 @@ pub fn upgrade_terms(
         .ok_or("upgrade unavailable")?;
     let new_def = rules.unit(next_kind);
     let (gold_cost, levy_rate) = upgrade_cost(
-        rules,
         state,
         actor,
         unit.kind,
@@ -147,12 +135,8 @@ pub fn upgrade_terms(
         };
         let need = cost
             - cost
-                * (upgrade_discount(
-                    rules,
-                    state,
-                    actor,
-                    c6_rules::Channel::UpgradeResourceDiscount,
-                ) * 256
+                * (upgrade_discount(state, actor, c6_rules::Channel::UpgradeResourceDiscount)
+                    * 256
                     / 100)
                 / 256;
         let need = if cost > 0 { need.max(1) } else { 0 };
@@ -187,7 +171,7 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
     // adjustment on the fresh unit. Permanent abilities reapply separately.
     let source = world.state().units().get(plan.unit).unwrap();
     let experience_percent =
-        crate::progression::experience::multiplier_q8(rules, world.state(), source, false) / 256;
+        crate::progression::experience::multiplier_q8(world.state(), source, false) / 256;
 
     let flight = world.state().flight(plan.unit).copied();
     let original = world.state().captured_from(plan.unit);
@@ -295,21 +279,20 @@ pub(crate) fn pillageable_building(
 }
 
 pub fn prepare_pillage(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     unit_id: UnitId,
 ) -> Result<PillagePlan, &'static str> {
-    let (plot, cost) = pillage_cost(rules, state, actor, unit_id)?;
-    prepare_plunder(rules, state, actor, unit_id, plot, cost)
+    let (plot, cost) = pillage_cost(state, actor, unit_id)?;
+    prepare_plunder(state, actor, unit_id, plot, cost)
 }
 
 pub(super) fn pillage_cost(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     unit_id: UnitId,
 ) -> Result<(PlotId, MovementPoints), &'static str> {
+    let rules = state.rules();
     use crate::modifiers;
     use c6_rules::{Domain, RuleFlag};
     let unit = state.units().get(unit_id).ok_or("unknown unit")?;
@@ -338,10 +321,10 @@ pub(super) fn pillage_cost(
         return Err("must be at war with plot owner to pillage");
     }
     let advanced = def.flags.advanced_pillaging
-        || modifiers::has_ability(rules, state, unit, RuleFlag::AdvancedPillaging);
+        || modifiers::has_ability(state, unit, RuleFlag::AdvancedPillaging);
     let cost = MovementPoints::from_whole(if advanced { 1 } else { 3 });
     if unit.movement < cost
-        && unit.movement < crate::movement::allowance(rules, state, unit, unit.plot, unit.embarked)
+        && unit.movement < crate::movement::allowance(state, unit, unit.plot, unit.embarked)
     {
         return Err("insufficient movement to pillage");
     }
@@ -350,13 +333,13 @@ pub(super) fn pillage_cost(
 }
 
 pub(super) fn prepare_plunder(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     unit_id: UnitId,
     plot: PlotId,
     cost: MovementPoints,
 ) -> Result<PillagePlan, &'static str> {
+    let rules = state.rules();
     use crate::modifiers::Evaluation;
     use c6_rules::{Channel, TargetKind};
     let b = state.board();
@@ -386,7 +369,7 @@ pub(super) fn prepare_plunder(
         (target, def.plunder, def.plunder_amount)
     };
     // Standard speed. Apply the policy after truncating the progress bonus.
-    let progress = progress_percent(rules, state, actor);
+    let progress = progress_percent(state, actor);
     let bonus = Evaluation::for_player(state, actor)
         .sum_i32(TargetKind::Player, Channel::PillageYieldPercent);
     let scale = |kind, base: i32| {
@@ -509,7 +492,8 @@ fn award(world: &mut WorldMut<'_>, actor: PlayerId, kind: PlunderKind, n: i32) {
     }
 }
 
-pub fn progress_percent(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i64 {
+pub fn progress_percent(state: &GameState, actor: PlayerId) -> i64 {
+    let rules = state.rules();
     let Some(p) = state.players().get(actor) else {
         return 0;
     };
@@ -537,30 +521,22 @@ pub struct BuilderPlan {
     pub yields: c6_core::Yields,
 }
 
-pub(super) fn resource_harvest_allowed(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-) -> bool {
+pub(super) fn resource_harvest_allowed(state: &GameState, actor: PlayerId) -> bool {
     !crate::modifiers::Evaluation::for_player(state, actor)
         .has_flag(c6_rules::RuleFlag::PreventResourceHarvest)
 }
 
 pub(super) fn available_builder<'a>(
-    rules: &CompiledRules,
     state: &'a GameState,
     actor: PlayerId,
     id: UnitId,
 ) -> Option<&'a Unit> {
-    charged_worker(rules, state, actor, id).filter(|u| !rules.unit(u.kind).great_person)
+    let rules = state.rules();
+    charged_worker(state, actor, id).filter(|u| !rules.unit(u.kind).great_person)
 }
 
-fn charged_worker<'a>(
-    rules: &CompiledRules,
-    state: &'a GameState,
-    actor: PlayerId,
-    id: UnitId,
-) -> Option<&'a Unit> {
+fn charged_worker<'a>(state: &'a GameState, actor: PlayerId, id: UnitId) -> Option<&'a Unit> {
+    let rules = state.rules();
     state
         .units()
         .get(id)
@@ -569,12 +545,12 @@ fn charged_worker<'a>(
 
 /// Validate the site and technology independently of the unit's current position.
 pub fn harvest_at(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     plot: PlotId,
     action: BuilderAction,
 ) -> Result<c6_rules::HarvestDef, &'static str> {
+    let rules = state.rules();
     let b = state.board();
     if !matches!(
         action,
@@ -595,7 +571,7 @@ pub fn harvest_at(
     if action == BuilderAction::RemoveFeature && b.has_structure(plot) {
         return Err("district or wonder blocks removal");
     }
-    if action == BuilderAction::HarvestResource && !resource_harvest_allowed(rules, state, actor) {
+    if action == BuilderAction::HarvestResource && !resource_harvest_allowed(state, actor) {
         return Err("resource harvest prohibited");
     }
     let chop = crate::diplomacy::congress::major_effects(state, actor)
@@ -635,18 +611,18 @@ pub(crate) fn can_plant_woods(
 }
 
 pub fn prepare_builder_action(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     builder: UnitId,
     action: BuilderAction,
 ) -> Result<BuilderPlan, &'static str> {
+    let rules = state.rules();
     // XP2 Repair accepts a Great Person with build charges. Removal,
     // decontamination, route repair and production contributions exclude them.
     let u = if action == BuilderAction::RepairImprovement {
-        charged_worker(rules, state, actor, builder)
+        charged_worker(state, actor, builder)
     } else {
-        available_builder(rules, state, actor, builder)
+        available_builder(state, actor, builder)
     }
     .ok_or("builder unavailable")?;
     let b = state.board();
@@ -730,18 +706,17 @@ pub fn prepare_builder_action(
         }
         return Ok(plan);
     }
-    let harvest = harvest_at(rules, state, actor, plot, action)?;
+    let harvest = harvest_at(state, actor, plot, action)?;
     let chop = crate::diplomacy::congress::major_effects(state, actor)
         .and_then(|c| c.outcome(crate::state::congress::Target::Feature(b.feature(plot))));
     if action == BuilderAction::RemoveFeature && b.has_feature_been_added(plot) {
         return Ok(plan);
     }
-    let scale = |v| harvest_amount(rules, state, actor, plan.city, v);
+    let scale = |v| harvest_amount(state, actor, plan.city, v);
     plan.yields.food = scale(harvest.yields.food);
     plan.yields.production = scale(harvest.yields.production);
     plan.yields.gold = scale(harvest.yields.gold);
     harvest_rewards(
-        rules,
         state,
         actor,
         action == BuilderAction::RemoveFeature && chop == Some(false),
@@ -750,17 +725,11 @@ pub fn prepare_builder_action(
     Ok(plan)
 }
 
-fn harvest_amount(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    city: c6_core::CityId,
-    value: i32,
-) -> i32 {
+fn harvest_amount(state: &GameState, actor: PlayerId, city: c6_core::CityId, value: i32) -> i32 {
     if value == 0 {
         return 0;
     }
-    let factor = 100 + 9 * progress_percent(rules, state, actor) as i32;
+    let factor = 100 + 9 * progress_percent(state, actor) as i32;
     // XP2 truncates the progression amount, applies game speed, then
     // rounds down again after applying the local harvest bonus.
     let bonus = crate::modifiers::Evaluation::for_city(state, actor, city).sum_i32(
@@ -771,7 +740,6 @@ fn harvest_amount(
 }
 
 fn harvest_rewards(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     extra_gold: bool,
@@ -854,13 +822,12 @@ pub fn apply_builder_action(world: &mut WorldMut<'_>, actor: PlayerId, mut plan:
             .iter()
             .find(|(f, _)| *f == feature)
             .unwrap();
-        plan.yields.food =
-            harvest_amount(rules, world.state(), actor, plan.city, harvest.yields.food);
+        plan.yields.food = harvest_amount(world.state(), actor, plan.city, harvest.yields.food);
         let extra_gold = crate::diplomacy::congress::major_effects(world.state(), actor)
             .and_then(|c| c.outcome(crate::state::congress::Target::Feature(feature)))
             == Some(false);
         plan.yields.gold = 0;
-        harvest_rewards(rules, world.state(), actor, extra_gold, &mut plan.yields);
+        harvest_rewards(world.state(), actor, extra_gold, &mut plan.yields);
     }
     if plan.yields.food > 0 {
         super::settlement::credit_food(world, plan.city, plan.yields.food);

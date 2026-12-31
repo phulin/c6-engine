@@ -93,11 +93,11 @@ fn sukiennice_replaces_market_and_pays_origin_only_for_each_route_type() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     complete(&mut w, home, Building(k));
-    let before = economy::trade::trade_capacity(r, sim.state(), A);
-    assert_eq!(economy::trade::trade_capacity(r, w.state(), A), before + 1);
+    let before = economy::trade::trade_capacity(sim.state(), A);
+    assert_eq!(economy::trade::trade_capacity(w.state(), A), before + 1);
     let diff = |from, to| {
-        economy::trade::route_yields(r, w.state(), from, to)
-            - economy::trade::route_yields(r, sim.state(), from, to)
+        economy::trade::route_yields(w.state(), from, to)
+            - economy::trade::route_yields(sim.state(), from, to)
     };
     assert_eq!(diff(home, domestic), Yields::whole(0, 0, 4, 0, 0, 0));
     assert_eq!(diff(home, abroad), Yields::whole(0, 2, 0, 0, 0, 0));
@@ -115,7 +115,6 @@ fn sukiennice_replaces_market_and_pays_origin_only_for_each_route_type() {
 
 #[test]
 fn holy_site_full_adjacency_and_extra_relic_yields_leave_tourism_unchanged() {
-    let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         poland(w);
         let city = found(w, A, 3);
@@ -145,14 +144,14 @@ fn holy_site_full_adjacency_and_extra_relic_yields_leave_tourism_unchanged() {
     });
     let s = sim.state();
     assert_eq!(
-        economy::district_adjacency_yields(r, s, DistrictKind::HolySite, plot(4)).faith,
+        economy::district_adjacency_yields(s, DistrictKind::HolySite, plot(4)).faith,
         100
     );
     let c = s.cities().get(city).unwrap();
     use c6_sim::progression::works;
     let (base, t) = works::output(c);
     assert_eq!(
-        works::owner_output(r, s, c),
+        works::owner_output(s, c),
         (base + Yields::whole(0, 0, 4, 0, 2, 2), t)
     );
 }
@@ -255,7 +254,7 @@ fn mercantilism_and_ten_iron_unlock_training_and_knight_upgrades() {
             .contains(&ProductionItem::Unit(k))
     );
     assert_eq!(
-        economy::actions::prepare_upgrade(r, sim.state(), A, knight)
+        economy::actions::prepare_upgrade(sim.state(), A, knight)
             .unwrap()
             .next_kind,
         k

@@ -313,7 +313,7 @@ fn formation_grants_signal_only_new_promotions_after_restoring_the_higher_level(
                 .is_empty()
         );
         assert_eq!(
-            visibility::sight_range(sim.rules(), sim.state(), u),
+            visibility::sight_range(sim.state(), u),
             u32::from(sim.rules().unit(k).sight) + u32::from(sea)
         );
     }
@@ -477,10 +477,10 @@ fn active_duel_lines_unlock_their_last_tier_and_keep_prior_effects() {
             (4, 81, 150, 225)
         );
         assert!(u.movement.is_zero());
-        let flag = |f| has_ability(r, s, u, f);
-        let bonus = |c| unit_bonus(r, s, u, c);
+        let flag = |f| has_ability(s, u, f);
+        let bonus = |c| unit_bonus(s, u, c);
         assert_eq!(
-            combat::attacks_per_turn(r, s, u),
+            combat::attacks_per_turn(s, u),
             1 + u8::from(matches!(
                 d.promotion_class,
                 Melee | Ranged | HeavyCavalry | NavalRaider
@@ -511,9 +511,9 @@ fn active_duel_lines_unlock_their_last_tier_and_keep_prior_effects() {
                 ),
                 (100, 10)
             ),
-            Siege => assert!(
-                combat::can_attack_after_moving(r, s, u) && bonus(Channel::AttackRange) == 1
-            ),
+            Siege => {
+                assert!(combat::can_attack_after_moving(s, u) && bonus(Channel::AttackRange) == 1)
+            }
             NavalMelee => assert_eq!(
                 (
                     bonus(Channel::SightRange),
@@ -524,7 +524,7 @@ fn active_duel_lines_unlock_their_last_tier_and_keep_prior_effects() {
             NavalRanged => assert_eq!(bonus(Channel::AttackRange), 1),
             NavalCarrier => assert_eq!(bonus(Channel::AirSlots), 3),
             NavalRaider => assert_eq!(bonus(Channel::NavalKillGoldPercent), 100),
-            HeavyCavalry => assert_eq!(combat::attacks_per_turn(r, s, u), 2),
+            HeavyCavalry => assert_eq!(combat::attacks_per_turn(s, u), 2),
             _ => unreachable!(),
         }
     }

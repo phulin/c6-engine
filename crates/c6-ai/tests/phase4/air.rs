@@ -19,7 +19,6 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
 
 #[test]
 fn carrier_moves_and_sinks_with_its_aircraft() {
-    let r = stock_rules();
     let (mut sim, (carrier, plane, home)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 18);
@@ -30,7 +29,7 @@ fn carrier_moves_and_sinks_with_its_aircraft() {
         let plane = train(w, home, UnitKind::Fighter);
         (carrier, plane, home)
     });
-    assert!(available_base(r, sim.state(), A, Base::Center(home)).is_none());
+    assert!(available_base(sim.state(), A, Base::Center(home)).is_none());
     assert!(
         sim.execute(
             A,
@@ -49,7 +48,7 @@ fn carrier_moves_and_sinks_with_its_aircraft() {
         }),
     )
     .unwrap();
-    assert!(available_base(r, sim.state(), A, Base::Center(home)).is_some());
+    assert!(available_base(sim.state(), A, Base::Center(home)).is_some());
     assert!(sim.state().units().get(plane).unwrap().movement.is_zero());
     sim.execute(
         A,
@@ -213,7 +212,7 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
             city
         });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        assert!(available_base(rules, sim.state(), A, Base::Center(city)).is_some());
+        assert!(available_base(sim.state(), A, Base::Center(city)).is_some());
         assert_eq!(
             v.aerodrome_capacity(city),
             (district && !pillaged).then_some((used, 2))

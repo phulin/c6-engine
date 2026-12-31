@@ -4,7 +4,6 @@ use crate::WorldMut;
 use crate::progression;
 use crate::state::{GameState, PlayerKind, diplomacy::WarCause};
 use c6_core::{EntityId, PlayerId};
-use c6_rules::CompiledRules;
 
 /// Team declarations run in ascending player order. An unteamed side
 /// (notably a city-state) makes the declaration strictly bilateral.
@@ -79,8 +78,7 @@ pub fn can_declare_war(
     actor: PlayerId,
     target: PlayerId,
 ) -> Result<(), &'static str> {
-    let rules = c6_rules::stock_rules();
-    super::casus::select(rules, s, actor, target, None).map(|_| ())
+    super::casus::select(s, actor, target, None).map(|_| ())
 }
 
 pub fn can_make_peace(
@@ -238,7 +236,6 @@ fn begin(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
 }
 
 fn finish(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, treaty: bool) {
-    let rules = w.rules();
     let links = [(b, a), (a, b)].map(|(donor, viewer)| {
         (
             donor,
@@ -254,7 +251,7 @@ fn finish(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, treaty: bool) {
         if before != 0
             && s.diplomacy().get(donor, viewer).sight_blockers == 0
             && (w.sight_patron(donor) == Some(viewer)
-                || crate::visibility::allied_sight(rules, s, donor, viewer))
+                || crate::visibility::allied_sight(s, donor, viewer))
         {
             crate::visibility::grant_map(w, donor, viewer);
         }
@@ -267,9 +264,7 @@ fn finish(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, treaty: bool) {
 }
 
 pub(crate) fn declare_with_cause(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
-    let rules = w.rules();
-    if eligible(w.state(), a, b).is_err() || !super::casus::justified(rules, w.state(), a, b, cause)
-    {
+    if eligible(w.state(), a, b).is_err() || !super::casus::justified(w.state(), a, b, cause) {
         return;
     }
     declare_agreed(w, a, b, cause);
@@ -299,7 +294,6 @@ fn expand(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
 }
 
 fn individual(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
-    let rules = w.rules();
     let minor = w.state().players().get(b).unwrap().kind == PlayerKind::CityState;
     begin(w, a, b, cause);
     if matches!(cause, WarCause::DefensivePact | WarCause::Emergency) {
@@ -313,7 +307,7 @@ fn individual(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
             _ => {}
         }
     }
-    let amount = warmonger_percent(rules, w.state(), a, cause);
+    let amount = warmonger_percent(w.state(), a, cause);
     let patron = minor.then(|| w.state().suzerain(b)).flatten();
     // Each OnWarDeclared listener handles its own defensive pact before
     // checking contact and sampling the signed grievance balance.
@@ -336,12 +330,7 @@ fn individual(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
 
 /// The player's maximum affects declarations and combat weariness.
 /// City capture uses a separate table of grievance percentages.
-pub(super) fn warmonger_percent(
-    r: &CompiledRules,
-    s: &GameState,
-    player: PlayerId,
-    cause: WarCause,
-) -> i32 {
+pub(super) fn warmonger_percent(s: &GameState, player: PlayerId, cause: WarCause) -> i32 {
     let base = cause.warmonger_percent();
     let limit = crate::modifiers::Evaluation::for_player(s, player).sum_i32(
         c6_rules::TargetKind::Player,

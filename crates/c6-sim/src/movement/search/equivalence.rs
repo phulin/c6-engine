@@ -29,16 +29,19 @@ fn solo_and_group_loops_agree_on_every_label() {
                 w.set_route(PlotId::from_index(i), RouteTier::Railroad);
             }
         }
-        w.replace_unit_kind(id, if seed % 4 == 0 {
+        w.replace_unit_kind(
+            id,
+            if seed % 4 == 0 {
                 UnitKind::Horseman
             } else {
                 UnitKind::Scout
-            });
+            },
+        );
         let u = state.units().get(id).unwrap();
-        let profile = UnitMoveProfile::new(r, &state, u).unwrap();
+        let profile = UnitMoveProfile::new(&state, u).unwrap();
         let mut nav = Navigation::default();
         let rt = SimRuntime::rebuild(&state);
-        let (nav, regions) = nav.open(r, &state, &rt, actor, NavView::Actual).unwrap();
+        let (nav, regions) = nav.open(&state, &rt, actor, NavView::Actual).unwrap();
         let geom = state.board().geometry();
         for (bound, goal) in [
             (Some(1), None),
@@ -47,7 +50,8 @@ fn solo_and_group_loops_agree_on_every_label() {
         ] {
             for mp in [0, 29, 512, 768, 70_000] {
                 let remaining = Mp::from_q8(mp);
-                let q = Query { costs:None,
+                let q = Query {
+                    costs: None,
                     hazard_sight: None,
                     avoid_hostile: false,
                     avoid: None,

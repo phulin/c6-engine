@@ -38,7 +38,6 @@ fn open(leader: Leader) -> (Simulator, CityId) {
             .filter(|&p| b.is_passable_land(p) && b.natural_wonder(p).is_none())
             .find_map(|goal| {
                 c6_sim::movement::route(
-                    sim.rules(),
                     sim.state(),
                     &mut rt,
                     settler,
@@ -154,7 +153,7 @@ fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload()
         .collect::<Vec<_>>();
     assert!(items.contains(&Unit(legion)) && !items.contains(&Unit(UnitKind::Swordsman)));
     assert!(!items.contains(&Unit(UnitKind::Warrior)));
-    let plan = economy::actions::prepare_upgrade(rules, sim.state(), A, warrior).unwrap();
+    let plan = economy::actions::prepare_upgrade(sim.state(), A, warrior).unwrap();
     assert_eq!(plan.next_kind, legion);
 }
 
@@ -321,9 +320,9 @@ fn babylon_city_science_penalty_and_full_eureka_leave_inspirations_unchanged() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 18);
-        let base = economy::city_yields(r, w.state(), city);
+        let base = economy::city_yields(w.state(), city);
         w.set_leader(A, Some(Leader::Hammurabi));
-        let reduced = economy::city_yields(r, w.state(), city);
+        let reduced = economy::city_yields(w.state(), city);
         assert_eq!(reduced.science, base.science / 2);
         assert_eq!(reduced.culture, base.culture);
         assert!(c6_sim::progression::boost_tech(w, A, TechKind::Writing));

@@ -16,14 +16,14 @@ fn check_city(keys: &[&str]) -> (i32, i32) {
     let site = district(&mut w, city, kind);
     neutral(&mut w, city);
     let income = |s: &GameState| {
-        let y = economy::city_yields(r, s, city);
+        let y = economy::city_yields(s, city);
         (y.gold, y.science)
     };
     let base = income(w.state());
     for &key in keys {
         let k = building(key);
         let preview = |s: &GameState| {
-            let y = economy::building_output(r, s, city, k).unwrap();
+            let y = economy::building_output(s, city, k).unwrap();
             (y.gold, y.science)
         };
         assert_eq!(preview(w.state()), (200, 100));
@@ -71,7 +71,7 @@ fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
     let academy = building("military_academy");
     economy::create_building(&mut w, city, academy);
     let preview = |s: &GameState| {
-        let y = economy::building_output(r, s, city, academy).unwrap();
+        let y = economy::building_output(s, city, academy).unwrap();
         (y.gold, y.science, y.culture)
     };
     policy(&mut w, "military_research");
@@ -87,7 +87,7 @@ fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
     assert_eq!(preview(w.state()), (0, 0, 0));
     w.set_policy_slots(CHINA, &[]);
     assert_eq!(preview(w.state()), (-400, -200, -200));
-    let income = |s: &GameState| economy::opening_yields(r, s, city).income;
+    let income = |s: &GameState| economy::opening_yields(s, city).income;
     let before = income(w.state());
     w.pillage_building(city, academy);
     let after = income(w.state());

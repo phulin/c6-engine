@@ -90,13 +90,7 @@ fn china(sim: &Simulator, v: &PlayerView<'_>) -> Option<Command> {
             .own_city(city)
             .into_iter()
             .flat_map(|c| {
-                c6_sim::economy::wonder_plots(
-                    sim.rules(),
-                    sim.state(),
-                    c,
-                    v.player(),
-                    WonderKind::Stonehenge,
-                )
+                c6_sim::economy::wonder_plots(sim.state(), c, v.player(), WonderKind::Stonehenge)
             })
             .next()
         {
@@ -117,13 +111,7 @@ fn china(sim: &Simulator, v: &PlayerView<'_>) -> Option<Command> {
                 && v.distance(home.plot, plot) == 2
                 && v.is_visible(plot)
                     .then(|| {
-                        c6_sim::economy::plot_purchase_cost(
-                            sim.rules(),
-                            sim.state(),
-                            v.actor(),
-                            city,
-                            plot,
-                        )
+                        c6_sim::economy::plot_purchase_cost(sim.state(), v.actor(), city, plot)
                     })
                     .flatten()
                     .is_some_and(|cost| cost <= v.player().gold)
@@ -589,18 +577,9 @@ fn check_opening(mut sim: Simulator, neighbor: CityState) {
             second = Some(offer.person);
             for who in [ROME, QIN] {
                 let view = PlayerView::from_simulator(&sim, who).unwrap();
-                assert!(
-                    !Order::Recruit(first.person)
-                        .cost(sim.rules(), sim.state(), who)
-                        .is_ok()
-                );
-                let choice = c6_sim::progression::great_people::quote(
-                    sim.rules(),
-                    sim.state(),
-                    who,
-                    Prophet,
-                )
-                .unwrap();
+                assert!(!Order::Recruit(first.person).cost(sim.state(), who).is_ok());
+                let choice =
+                    c6_sim::progression::great_people::quote(sim.state(), who, Prophet).unwrap();
                 let missing = 60 - view.player().gp_points[GP] / 100;
                 assert_eq!(
                     choice.faith_cost,
@@ -730,7 +709,7 @@ fn mission(
         if u.movement.is_zero() || u.moved_into_zoc {
             return None;
         }
-        if c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), v.actor(), unit)
+        if c6_sim::progression::religion::forecast_spread(sim.state(), v.actor(), unit)
             .is_some_and(|f| f.city == target.id)
         {
             return Some(Command::Religion(ReligionOrder::SpreadReligion { unit }));
@@ -780,9 +759,7 @@ fn spread_at_rome(sim: &mut Simulator, unit: c6_core::UnitId, war: bool) -> bool
     use c6_sim::state::{MomentKey, VictoryKind};
     let s = sim.state();
     let v = PlayerView::from_simulator(sim, QIN).unwrap();
-    let forecast =
-        c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), QIN, unit)
-            .unwrap();
+    let forecast = c6_sim::progression::religion::forecast_spread(sim.state(), QIN, unit).unwrap();
     let u = v.own_unit(unit).unwrap();
     let charges = u.charges;
     let rome = s.players().get(ROME).unwrap();
@@ -935,14 +912,9 @@ fn qin_converts_rome() {
             }
             Command::Religion(ReligionOrder::SpreadReligion { unit }) => {
                 spreads += 1;
-                if c6_sim::progression::religion::forecast_spread(
-                    sim.rules(),
-                    sim.state(),
-                    QIN,
-                    unit,
-                )
-                .unwrap()
-                .majority
+                if c6_sim::progression::religion::forecast_spread(sim.state(), QIN, unit)
+                    .unwrap()
+                    .majority
                     == p.religion
                 {
                     reload(&mut sim, &mut npc, &mut rng);

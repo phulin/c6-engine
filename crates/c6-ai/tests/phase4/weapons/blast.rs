@@ -101,7 +101,7 @@ fn blast_reaches_workers_outside_center_and_respects_resistance_and_existing_con
         assert_eq!(c.population, (initial - 1).max(1));
         assert_eq!(c.hp, 200);
         assert!(
-            economy::citizens::managed_plots(sim.rules(), s, B, city)
+            economy::citizens::managed_plots(s, B, city)
                 .unwrap()
                 .iter()
                 .any(|job| job.plot == plot(11) && job.yields.food == 200)

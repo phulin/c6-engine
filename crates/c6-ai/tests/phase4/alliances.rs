@@ -115,7 +115,7 @@ fn alliance_routes_count_once_per_direction_and_add_both_players_modifiers() {
     let rules = stock_rules();
     scenario(&[PlayerKind::Major; 3], |w| {
         let (a, b) = pair(w, Alliance::Cultural, 0);
-        let points = |w: &WorldMut<'_>| alliances::points_per_turn(rules, w.state(), A, B);
+        let points = |w: &WorldMut<'_>| alliances::points_per_turn(w.state(), A, B);
         assert_eq!(points(w), 4);
         route(w, a, b);
         route(w, a, b);
@@ -196,7 +196,6 @@ fn alliance_renewal_requires_consent_and_restarts_the_research_timer() {
 
 #[test]
 fn alliance_military_production_requires_a_major_war_and_promotions_require_level_three() {
-    let rules = stock_rules();
     scenario(&[PlayerKind::Major; 3], |w| {
         let (a, _) = pair(w, Alliance::Military, 320);
         let bonus = |w: &WorldMut<'_>, kind| {
@@ -276,7 +275,6 @@ fn alliance_cultural_points_require_an_outgoing_route_and_poundmaker_shares_sigh
 
 #[test]
 fn alliance_science_requires_same_or_already_known_research() {
-    let rules = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         pair(w, Alliance::Research, 960);
         let extra = |w: &WorldMut<'_>, id| {
@@ -303,10 +301,10 @@ fn democracy_and_its_legacy_supply_both_trade_endpoints_and_quarter_points() {
         let (a, b) = pair(w, Alliance::Cultural, 0);
         route(w, a, b);
         let read = |w: &WorldMut<'_>| {
-            [a, b].map(|id| economy::trade::city_trade_route_yields(r, w.state(), id))
+            [a, b].map(|id| economy::trade::city_trade_route_yields(w.state(), id))
         };
         let before = read(w);
-        let base = alliances::points_per_turn(r, w.state(), A, B);
+        let base = alliances::points_per_turn(w.state(), A, B);
         let democracy = r
             .governments
             .iter()
@@ -326,7 +324,7 @@ fn democracy_and_its_legacy_supply_both_trade_endpoints_and_quarter_points() {
                 w.set_government_legacy_index(A, democracy.index(), true);
                 w.add_active_policy(A, legacy);
             }
-            assert_eq!(alliances::points_per_turn(r, w.state(), A, B), base + 1);
+            assert_eq!(alliances::points_per_turn(w.state(), A, B), base + 1);
             assert_eq!(read(w), before.map(|y| y + Yields::whole(4, 4, 0, 0, 0, 0)));
         }
     });

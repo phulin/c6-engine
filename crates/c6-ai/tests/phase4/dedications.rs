@@ -195,14 +195,13 @@ fn golden_quests_require_the_georgian_trait() {
 
 #[test]
 fn golden_monumentality_prices_civilian_purchases_and_preserves_population_requirement() {
-    let r = stock_rules();
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 18);
         w.set_faith(A, 30000);
         dedicate(w, Age::Golden, &[Monumentality]);
         assert!(
-            economy::faith_purchase_cost_hundredths(r, w.state(), city, UnitKind::Settler).is_err()
+            economy::faith_purchase_cost_hundredths(w.state(), city, UnitKind::Settler).is_err()
         );
         w.set_city_population(city, 2);
         city
@@ -234,7 +233,6 @@ fn golden_monumentality_prices_civilian_purchases_and_preserves_population_requi
     );
     assert_eq!(
         economy::gold_purchase_cost_hundredths(
-            r,
             sim.state(),
             city,
             ProductionItem::Unit(UnitKind::Builder)
@@ -253,14 +251,13 @@ fn golden_monumentality_prices_civilian_purchases_and_preserves_population_requi
     assert_eq!(sim.state().players().get(A).unwrap().faith, 23000);
     let u = sim.state().players().get(A).unwrap().units[0];
     assert_eq!(
-        c6_sim::movement::max_movement(r, sim.state(), u),
+        c6_sim::movement::max_movement(sim.state(), u),
         MovementPoints::from_whole(4)
     );
 }
 
 #[test]
 fn golden_adjacency_mirrors_and_culture_require_intact_specialties() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         w.set_river(plot(3), c6_core::Direction::East);
@@ -272,14 +269,14 @@ fn golden_adjacency_mirrors_and_culture_require_intact_specialties() {
                 plot: plot(3),
             },
         );
-        let before = economy::city_yields(r, w.state(), city);
+        let before = economy::city_yields(w.state(), city);
         dedicate(w, Age::Heroic, &[FreeInquiry, PenBrushAndVoice]);
-        let after = economy::city_yields(r, w.state(), city);
+        let after = economy::city_yields(w.state(), city);
         assert_eq!(after.science - before.science, 200);
         assert_eq!(after.culture - before.culture, 100);
         let d = w.state().board().district(plot(3)).unwrap();
         w.set_district_pillaged(d, true);
-        let ruined = economy::city_yields(r, w.state(), city);
+        let ruined = economy::city_yields(w.state(), city);
         assert_eq!(ruined.science, before.science);
         assert_eq!(ruined.culture, before.culture);
     });
@@ -312,7 +309,7 @@ fn exodus_spreads_belong_to_new_units_and_prophet_points_are_per_empire() {
             assert_eq!(w.state().units().get(uid).unwrap().charges, 5);
             w.move_unit(uid, plot(x));
             assert_eq!(
-                c6_sim::movement::max_movement(r, w.state(), uid),
+                c6_sim::movement::max_movement(w.state(), uid),
                 MovementPoints::from_whole(6)
             );
         }
@@ -405,7 +402,6 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
         let fighter = spawn(&mut w, A, UnitKind::Fighter, 2);
         assert_eq!(
             c6_sim::modifiers::unit_bonus(
-                r,
                 w.state(),
                 w.state().units().get(fighter).unwrap(),
                 c6_rules::Channel::ExperiencePercent
@@ -417,7 +413,6 @@ fn space_boosts_and_automaton_grant_fire_once_in_the_game_era() {
 
 #[test]
 fn overseas_settlements_naval_and_embarked_units_use_exploration_bonuses() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         for (x, continent) in [(2, 1), (9, 1), (17, 2)] {
             w.set_continent(plot(x), continent);
@@ -440,11 +435,11 @@ fn overseas_settlements_naval_and_embarked_units_use_exploration_bonuses() {
         let land = spawn(w, A, UnitKind::Warrior, 5);
         w.set_unit_embarked(land, true);
         for unit in [galley, land] {
-            let boosted = c6_sim::movement::max_movement(r, w.state(), unit);
+            let boosted = c6_sim::movement::max_movement(w.state(), unit);
             dedicate(w, Age::Normal, &[HicSuntDracones]);
             assert_eq!(
                 boosted,
-                c6_sim::movement::max_movement(r, w.state(), unit).add_signed_whole(2)
+                c6_sim::movement::max_movement(w.state(), unit).add_signed_whole(2)
             );
             dedicate(w, Age::Golden, &[HicSuntDracones]);
         }
@@ -453,12 +448,11 @@ fn overseas_settlements_naval_and_embarked_units_use_exploration_bonuses() {
 
 #[test]
 fn wonder_tourism_requires_governor_park_tourism_does_not() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         w.complete_wonder(WonderKind::Pyramids, city, plot(3));
         let tourism =
-            |w: &WorldMut<'_>| progression::culture::player_tourism_per_turn(r, w.state(), A);
+            |w: &WorldMut<'_>| progression::culture::player_tourism_per_turn(w.state(), A);
         let base = tourism(w);
         let plots = [plot(4), plot(5), plot(6), plot(7)];
         for p in plots {
@@ -551,9 +545,9 @@ fn industrial_bonuses_mirror_science_and_distinguish_combat_units() {
                 plot: plot(3),
             },
         );
-        let before = economy::city_yields(r, w.state(), city);
+        let before = economy::city_yields(w.state(), city);
         dedicate(w, Age::Heroic, &[HeartbeatOfSteam, ToArms]);
-        let after = economy::city_yields(r, w.state(), city);
+        let after = economy::city_yields(w.state(), city);
         assert_eq!(after.production - before.production, 100);
         let mut ctx = c6_sim::modifiers::Evaluation::for_city(w.state(), A, city);
         for (kind, pct) in [(UnitKind::Warrior, 15), (UnitKind::Builder, 0)] {
@@ -674,7 +668,6 @@ fn sky_and_stars_doubles_air_strike_experience_before_the_cap() {
 
 #[test]
 fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
-    let r = stock_rules();
     let fish = ResourceKind::Fish;
     let shore = plot(6);
     let sea = plot(7);
@@ -727,16 +720,13 @@ fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
             amount
         );
         let district = restored.board().district(shore).unwrap();
-        let output = economy::district_output(r, s, district).unwrap();
+        let output = economy::district_output(s, district).unwrap();
         assert_eq!((output.gold, output.science), (amount, amount));
-        assert_eq!(
-            Some(output),
-            economy::district_output(r, &restored, district)
-        );
+        assert_eq!(Some(output), economy::district_output(&restored, district));
         let city = s.board().city_owner(shore).unwrap();
         assert_eq!(
-            economy::city_yields(r, s, city),
-            economy::city_yields(r, &restored, city)
+            economy::city_yields(s, city),
+            economy::city_yields(&restored, city)
         );
     };
     check(&s, 0, false);

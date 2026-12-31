@@ -224,7 +224,6 @@ fn concealed_arrival_introduces_without_becoming_a_target() {
     let unit = spawn_unit(&mut sim.world_mut(), CHINA, raider, to, None);
     writing(&sim.state);
     assert!(!visibility::sees_unit(
-        r,
         &sim.state,
         sim.state.players().get(ROME).unwrap(),
         sim.state.units().get(unit).unwrap()

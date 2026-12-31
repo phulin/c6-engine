@@ -1,7 +1,6 @@
 //! XP2 Player::Scoring and the enabled ScoringLineItems.
 use crate::state::{GameState, PlayerKind};
 use c6_core::PlayerId;
-use c6_rules::CompiledRules;
 
 /// Raw counts before line-item multipliers. Completed wonders also count
 /// as buildings. Research counts include each repeat completion.
@@ -38,17 +37,18 @@ impl ScoreBreakdown {
 
 /// Player::Scoring::GetScore uses the cached total only during its own
 /// game turn. A player still waiting for activation contributes live counts.
-pub fn victory_score(r: &CompiledRules, s: &GameState, id: PlayerId) -> i32 {
+pub fn victory_score(s: &GameState, id: PlayerId) -> i32 {
     if let Some(p) = s.players().get(id)
         && p.score_turn == Some(s.turn())
     {
         return p.score;
     }
-    live_score(r, s, id).total()
+    live_score(s, id).total()
 }
 
 /// Recalculate from current ownership and history without updating the cache.
-pub fn live_score(r: &CompiledRules, s: &GameState, id: PlayerId) -> ScoreBreakdown {
+pub fn live_score(s: &GameState, id: PlayerId) -> ScoreBreakdown {
+    let r = s.rules();
     let Some(p) = s.players().get(id) else {
         return ScoreBreakdown::default();
     };
@@ -64,7 +64,7 @@ pub fn live_score(r: &CompiledRules, s: &GameState, id: PlayerId) -> ScoreBreakd
         score.cities += 1;
         score.population += u32::from(c.population);
         score.buildings += c.buildings.count();
-        score.specialty_districts += city_specialties(r, s, p, c);
+        score.specialty_districts += city_specialties(s, p, c);
     }
     score.wonders = r
         .wonders
@@ -96,11 +96,11 @@ pub fn live_score(r: &CompiledRules, s: &GameState, id: PlayerId) -> ScoreBreakd
 }
 
 pub(crate) fn city_specialties(
-    r: &CompiledRules,
     s: &GameState,
     p: &crate::state::Player,
     c: &crate::state::City,
 ) -> u32 {
+    let r = s.rules();
     let mut count = 0;
     for d in c
         .districts

@@ -15,7 +15,7 @@ fn activate(w: &mut WorldMut<'_>, capacity: u8) {
             let p = plot(x);
             (
                 p,
-                c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p),
+                c6_sim::visibility::snapshot_plot_for_player(w.state(), C, p),
             )
         })
         .collect();
@@ -355,7 +355,7 @@ fn pillaged_rail_keeps_its_path_cost_and_repair_in_fog_restores_its_gold() {
             let p = plot(x + 24);
             w.set_route(p, c6_core::RouteTier::Railroad);
             w.set_route_pillaged(p, x != 3);
-            let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
+            let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, p);
             w.remember_plot(C, p, m);
         }
         activate(w, 1);

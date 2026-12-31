@@ -139,7 +139,7 @@ pub(crate) fn district(w: &mut WorldMut<'_>, owner: PlayerId, kind: DistrictKind
             Neighborhood => Key::Neighborhood,
             Canal => Key::Canal,
             Campus | HolySite | TheaterSquare | Harbor | CommercialHub | IndustrialZone => {
-                let y = crate::economy::district_adjacency_yields(r, s, kind, plot);
+                let y = crate::economy::district_adjacency_yields(s, kind, plot);
                 let qualifies = match d.role {
                     Campus => y.science >= 300,
                     HolySite => y.faith >= 300,

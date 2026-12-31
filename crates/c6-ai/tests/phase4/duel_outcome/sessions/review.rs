@@ -80,7 +80,7 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
     // Qin wins each ordinary item. Both delegates vote against Rome.
     for actor in [A, B] {
         for issue in sim.state().congress().agenda.clone() {
-            let target = congress::choices(r, sim.state(), actor, issue)[0];
+            let target = congress::choices(sim.state(), actor, issue)[0];
             let support = actor == B && issue != Issue::DiplomaticVictory;
             sim.execute(
                 actor,

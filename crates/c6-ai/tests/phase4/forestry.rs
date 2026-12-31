@@ -37,15 +37,15 @@ fn planting_adjusts_neighbor_appeal_but_never_gives_old_growth_or_chop_credit() 
     });
     let tile = plot(4);
     let adjacent = plot(3);
-    let before = appeal(r, sim.state(), tile);
-    let nearby = appeal(r, sim.state(), adjacent);
+    let before = appeal(sim.state(), tile);
+    let nearby = appeal(sim.state(), adjacent);
     let mut native = sim.snapshot();
     native
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_feature(tile, Feature::Woods);
-    assert_eq!(appeal(r, &native, tile), before + 1);
+    assert_eq!(appeal(&native, tile), before + 1);
     assert!(
-        economy::actions::prepare_builder_action(r, &native, A, builder, RemoveFeature)
+        economy::actions::prepare_builder_action(&native, A, builder, RemoveFeature)
             .unwrap()
             .yields
             .production
@@ -64,22 +64,22 @@ fn planting_adjusts_neighbor_appeal_but_never_gives_old_growth_or_chop_credit() 
     assert!(unit.acted_this_turn);
     assert_eq!(sim.state().board().feature(tile), Feature::Woods);
     assert!(sim.state().board().has_feature_been_added(tile));
-    assert_eq!(appeal(r, sim.state(), tile), before);
-    assert_eq!(appeal(r, sim.state(), adjacent), nearby + 1);
+    assert_eq!(appeal(sim.state(), tile), before);
+    assert_eq!(appeal(sim.state(), adjacent), nearby + 1);
     assert_eq!(preview(&sim, RemoveFeature), None);
     let mut sim = rested(&sim, builder);
     assert_eq!(preview(&sim, RemoveFeature), Some(Yields::ZERO));
     sim.execute(A, command(builder, RemoveFeature)).unwrap();
     assert_eq!(sim.state().board().feature(tile), Feature::None);
     assert!(sim.state().board().has_feature_been_added(tile));
-    assert_eq!(appeal(r, sim.state(), adjacent), nearby);
+    assert_eq!(appeal(sim.state(), adjacent), nearby);
     let mut sim = rested(&sim, builder);
     sim.execute(A, command(builder, PlantForest)).unwrap();
     assert!(sim.state().units().get(builder).is_none());
     let restored: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     assert_eq!(&restored, sim.state());
-    assert_eq!(appeal(r, &restored, tile), before);
+    assert_eq!(appeal(&restored, tile), before);
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn planting_checks_conservation_terrain_floods_and_only_visible_resources() {
         let builder = spawn(w, A, UnitKind::Builder, 4);
         let tile = plot(4);
         let can = |w: &WorldMut<'_>, builder| {
-            economy::actions::prepare_builder_action(r, w.state(), A, builder, PlantForest).is_ok()
+            economy::actions::prepare_builder_action(w.state(), A, builder, PlantForest).is_ok()
         };
         assert!(!can(w, builder));
         w.grant_civic(A, r.forest_planting.unwrap());
@@ -153,8 +153,7 @@ fn parks_allow_planting_but_protect_both_woods_and_resources_from_removal() {
         }
         w.set_resource(plot(5), ResourceKind::Wheat);
         let harvest = |w: &WorldMut<'_>| {
-            economy::actions::prepare_builder_action(r, w.state(), A, farmer, HarvestResource)
-                .is_ok()
+            economy::actions::prepare_builder_action(w.state(), A, farmer, HarvestResource).is_ok()
         };
         assert!(harvest(w));
         w.create_park(Park {
@@ -224,7 +223,7 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
         w.set_feature(plot(2), Feature::Woods);
         w.set_resource(plot(4), ResourceKind::Wheat);
         for (builder, action) in [(wood, RemoveFeature), (wheat, HarvestResource)] {
-            let y = economy::actions::prepare_builder_action(r, w.state(), A, builder, action)
+            let y = economy::actions::prepare_builder_action(w.state(), A, builder, action)
                 .unwrap()
                 .yields;
             assert_eq!(y.production + y.food, scaled * 100);

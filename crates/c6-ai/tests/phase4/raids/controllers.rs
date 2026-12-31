@@ -35,8 +35,7 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
         w.add_tribe_delivered_report(tribe, target(city));
         w.set_tribe_boldness(tribe, 40);
         for x in 8..=12 {
-            let m =
-                c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, plot(x));
+            let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, plot(x));
             w.remember_plot(C, plot(x), m);
         }
         (tribe, guard, ally)

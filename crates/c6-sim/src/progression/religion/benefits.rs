@@ -23,22 +23,13 @@ pub(crate) fn combat_pressure_allowed(
     protected_religion(s, city).is_none_or(|own| own == faith)
 }
 
-pub(super) fn player_bonus(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    ch: Channel,
-) -> i32 {
+pub(super) fn player_bonus(state: &GameState, actor: PlayerId, ch: Channel) -> i32 {
     Evaluation::for_player(state, actor).sum_i32(TargetKind::Player, ch)
 }
 
 /// The empire vote precedes the new city's addition and may select
 /// another player's religion. The enhancer belongs to that founder.
-pub(crate) fn colonial_religion(
-    rules: &CompiledRules,
-    s: &GameState,
-    owner: PlayerId,
-) -> Option<ReligionId> {
+pub(crate) fn colonial_religion(s: &GameState, owner: PlayerId) -> Option<ReligionId> {
     let rel = crate::progression::culture::majority_religion(s, s.players().get(owner)?)?;
     let founder = s.religions().get(rel)?.founder;
     Evaluation::for_player(s, founder)
@@ -136,8 +127,7 @@ pub(crate) fn remove_pressure(
 }
 
 pub(crate) fn on_envoy(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId) {
-    let rules = w.rules();
-    let pressure = player_bonus(rules, w.state(), actor, Channel::EnvoyPressure);
+    let pressure = player_bonus(w.state(), actor, Channel::EnvoyPressure);
     if pressure <= 0 {
         return;
     }
@@ -217,7 +207,7 @@ impl Majority {
                 .and_then(|faith| w.state().religions().get(faith))
                 .map(|rel| rel.founder)
         {
-            let n = player_bonus(rules, w.state(), actor, Channel::ConversionEnvoys);
+            let n = player_bonus(w.state(), actor, Channel::ConversionEnvoys);
             for _ in 0..n {
                 crate::diplomacy::give_free_envoy(w, actor, owner);
             }
@@ -299,17 +289,17 @@ pub(crate) fn report_followers(w: &mut WorldMut<'_>, city: CityId, majority: Opt
 }
 
 pub fn building_cost(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     city: CityId,
     building: BuildingKind,
 ) -> Result<i64, &'static str> {
+    let rules = state.rules();
     let c = state.cities().get(city).ok_or("unknown city")?;
     if c.owner != actor {
         return Err("city not owned");
     }
-    crate::economy::can_produce(rules, state, city, ProductionItem::Building(building))?;
+    crate::economy::can_produce(state, city, ProductionItem::Building(building))?;
     let b = rules.building(building);
     let mut ctx = Evaluation::for_city(state, actor, city);
     ctx.production = Some(ProductionItem::Building(building));
@@ -326,7 +316,7 @@ pub fn building_cost(
                 .and_then(|id| rules.belief(id).worship_building)
                 == Some(building)
         {
-            discount += player_bonus(rules, state, religion.founder, Channel::WorshipDiscount);
+            discount += player_bonus(state, religion.founder, Channel::WorshipDiscount);
         }
     } else if matches!(role, DistrictRole::Center | DistrictRole::Encampment)
         && state.has_city_state_bonus(actor, c6_rules::CityState::Valletta)

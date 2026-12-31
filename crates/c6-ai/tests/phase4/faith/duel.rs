@@ -195,7 +195,7 @@ fn founding_with_an_enhancer_scores_two_beliefs_and_scripture_spreads_in_order()
     assert!(sim.validate(A, &founding).is_err());
     sim.execute(A, pantheon(BeliefId::GodOfCraftsmen)).unwrap();
     let score = |s: &Simulator| {
-        lifecycle::victory_score(s.rules(), s.state(), A)
+        lifecycle::victory_score(s.state(), A)
             - s.state().players().get(A).unwrap().ages.era_score as i32
     };
     let start = score(&sim);
@@ -298,7 +298,6 @@ fn conquest_refreshes_the_religious_vote_only_when_followers_change() {
 fn city_patron_goddess_counts_completed_specialty_districts_even_if_pillaged() {
     use c6_rules::{Channel, TargetKind};
     use c6_sim::modifiers::Evaluation;
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 17);

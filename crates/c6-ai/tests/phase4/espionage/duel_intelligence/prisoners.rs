@@ -165,7 +165,7 @@ fn exposed_agent_and_direct_interception_trade_back_after_round_wrap() {
         assert!(p.captives_held_by(host).eq([0]));
         assert_eq!(
             p.espionage.occupied_slots(),
-            espionage::capacity(r, sim.state(), p) - 1
+            espionage::capacity(sim.state(), p) - 1
         );
         assert!(!p.unit_instances().any(|u| u == UnitInstance::Spy(0)));
     }
@@ -207,7 +207,6 @@ fn imprison(w: &mut WorldMut<'_>, owner: PlayerId, i: usize, jailer: PlayerId) {
 
 #[test]
 fn destruction_returns_in_prison_order_and_leaves_indefinite_capacity_records() {
-    let r = stock_rules();
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -233,7 +232,7 @@ fn destruction_returns_in_prison_order_and_leaves_indefinite_capacity_records() 
     w.transfer_city(city, B);
     w.remove_spy(A, 1);
     let home = capital(w.state(), A);
-    assert!(economy::can_produce(r, w.state(), home, ProductionItem::Unit(UnitKind::Spy)).is_err());
+    assert!(economy::can_produce(w.state(), home, ProductionItem::Unit(UnitKind::Spy)).is_err());
     assert_eq!(
         w.state()
             .players()
@@ -317,7 +316,6 @@ fn simultaneous_escapes_follow_replacement_slots_before_and_after_restoration() 
 }
 
 fn second_roman_city() -> GameState {
-    let r = stock_rules();
     let mut state = setup();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -337,7 +335,7 @@ fn second_roman_city() -> GameState {
         })
         .unwrap();
     let settler = spawn_at(&mut w, A, UnitKind::Settler, site);
-    lifecycle::can_found_city(r, w.state(), A, settler).unwrap();
+    lifecycle::can_found_city(w.state(), A, settler).unwrap();
     let mut sim = restore(&state);
     command(
         &mut sim,
@@ -440,27 +438,21 @@ fn first_live_listener_supplies_the_level_even_when_a_senior_agent_was_released(
     assert_eq!(
         view(&sim, B)
             .has_met(A)
-            .then(
-                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), B, A).level()
-            ),
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), B, A).level()),
         Some(2)
     );
     command(&mut sim, order(1, Mission::ListeningPost));
     assert_eq!(
         view(&sim, B)
             .has_met(A)
-            .then(
-                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), B, A).level()
-            ),
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), B, A).level()),
         Some(1)
     );
     command(&mut sim, Command::Espionage(Order::Recall { spy: 1 }));
     assert_eq!(
         view(&sim, B)
             .has_met(A)
-            .then(
-                || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), B, A).level()
-            ),
+            .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), B, A).level()),
         Some(2)
     );
 }

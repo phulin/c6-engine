@@ -27,10 +27,10 @@ impl<'a> SpatialQueries<'a> {
         if !super::super::orders::accepts_move_to(self.state.rules(), u) {
             return false;
         }
-        let Ok(cursor) = super::super::formation_cursor(self.state.rules(), self.state, *u) else {
+        let Ok(cursor) = super::super::formation_cursor(self.state, *u) else {
             return false;
         };
-        let Some(profile) = UnitMoveProfile::new(self.state.rules(), self.state, u) else {
+        let Some(profile) = UnitMoveProfile::new(self.state, u) else {
             return false;
         };
         let Some(nav) = self
@@ -69,7 +69,7 @@ impl<'a> SpatialQueries<'a> {
             return None;
         }
         if u.plot != plot {
-            let profile = UnitMoveProfile::new(self.state.rules(), self.state, u)?;
+            let profile = UnitMoveProfile::new(self.state, u)?;
             let nav = self.nav()?;
             if !nav.passable(&profile, plot) || nav.conflict(&profile, plot) {
                 return None;
@@ -130,7 +130,7 @@ impl<'a> SpatialQueries<'a> {
         ) {
             return;
         }
-        let range = crate::visibility::sight_range(self.state.rules(), self.state, u);
+        let range = crate::visibility::sight_range(self.state, u);
         for a in &self.scratch.paths.results {
             let p = a.plot;
             if !a.can_stop
@@ -139,19 +139,14 @@ impl<'a> SpatialQueries<'a> {
                 || self.state.units_at(p).any(|id| {
                     self.state.units().get(id).is_some_and(|other| {
                         self.state.rules().unit(other.kind).on_primary_layer()
-                            && crate::visibility::sees_unit(
-                                self.state.rules(),
-                                self.state,
-                                player,
-                                other,
-                            )
+                            && crate::visibility::sees_unit(self.state, player, other)
                     })
                 })
             {
                 continue;
             }
             let (fresh, unseen, road) =
-                crate::visibility::scout_counts(self.state.rules(), self.state, player, p, range);
+                crate::visibility::scout_counts(self.state, player, p, range);
             visit(p, fresh, unseen, road);
         }
     }

@@ -6,19 +6,14 @@ use crate::state::PlayerKind;
 
 mod improvements;
 
-pub(super) fn occupied(r: &CompiledRules, s: &GameState, actor: PlayerId, p: PlotId) -> bool {
-    check_occupation(r, s, actor, p, false)
+pub(super) fn occupied(s: &GameState, actor: PlayerId, p: PlotId) -> bool {
+    check_occupation(s, actor, p, false)
 }
 
 // IsOccupiedByEnemy inspects the full primary layer. An order preview
 // may only rule out a base using known occupants.
-pub(super) fn check_occupation(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    p: PlotId,
-    observed: bool,
-) -> bool {
+pub(super) fn check_occupation(s: &GameState, actor: PlayerId, p: PlotId, observed: bool) -> bool {
+    let r = s.rules();
     let Some(player) = s
         .players()
         .get(actor)
@@ -32,11 +27,12 @@ pub(super) fn check_occupation(
             && r.unit(u.kind).on_primary_layer()
             && r.unit(u.kind).is_combat()
             && u.plot == p
-            && (!observed || crate::visibility::sees_unit(r, s, player, u))
+            && (!observed || crate::visibility::sees_unit(s, player, u))
     })
 }
 
-fn is_strip(r: &CompiledRules, s: &GameState, actor: PlayerId, p: PlotId) -> bool {
+fn is_strip(s: &GameState, actor: PlayerId, p: PlotId) -> bool {
+    let r = s.rules();
     let b = s.board();
     b.improvement_owner(p) == Some(actor)
         && b.improvement(p)
@@ -46,7 +42,6 @@ fn is_strip(r: &CompiledRules, s: &GameState, actor: PlayerId, p: PlotId) -> boo
 // ReBase and GetReBaseLocations pass the improvement collection index as
 // the owned improvement plot ID. Activation checks the actual airstrip.
 pub(crate) fn blocked_destination(
-    r: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     base: Base,
@@ -63,9 +58,9 @@ pub(crate) fn blocked_destination(
             let check = PlotId::new(k.index() as u32);
             check.index() < b.plot_count()
                 && b.improvement_owner(check) == Some(actor)
-                && check_occupation(r, s, actor, check, observed)
+                && check_occupation(s, actor, check, observed)
         }
-        _ => check_occupation(r, s, actor, p, observed),
+        _ => check_occupation(s, actor, p, observed),
     }
 }
 
@@ -89,7 +84,6 @@ impl Loss {
 }
 
 fn destination(
-    r: &CompiledRules,
     s: &GameState,
     u: &Unit,
     origin: PlotId,
@@ -97,18 +91,18 @@ fn destination(
 ) -> Option<(Base, PlotId)> {
     let player = s.players().get(u.owner)?;
 
-    destinations(r, s, u, player, origin, exclude, false).next()
+    destinations(s, u, player, origin, exclude, false).next()
 }
 
 /// GetReBaseLocations lists districts, carriers and visible intact
 /// improvements in that order. Explicit ReBase validation separately
 /// checks occupation at the receiving district.
 pub fn rebase_targets<'a>(
-    r: &'a CompiledRules,
     s: &'a GameState,
     actor: PlayerId,
     unit: UnitId,
 ) -> impl Iterator<Item = Base> + 'a {
+    let r = s.rules();
     s.units()
         .get(unit)
         .filter(move |u| {
@@ -116,13 +110,12 @@ pub fn rebase_targets<'a>(
         })
         .into_iter()
         .flat_map(move |u| {
-            destinations(r, s, u, s.players().get(actor).unwrap(), u.plot, None, true)
+            destinations(s, u, s.players().get(actor).unwrap(), u.plot, None, true)
                 .map(|(base, _)| base)
         })
 }
 
 fn destinations<'a>(
-    r: &'a CompiledRules,
     s: &'a GameState,
     u: &'a Unit,
     player: &'a crate::state::Player,
@@ -130,11 +123,12 @@ fn destinations<'a>(
     exclude: Option<Loss>,
     observed: bool,
 ) -> impl Iterator<Item = (Base, PlotId)> + 'a {
+    let r = s.rules();
     let current = u.plot;
     let map = s.board().geometry();
-    let range = 2 * (crate::movement::allowance(r, s, u, current, false).q8() / 256);
+    let range = 2 * (crate::movement::allowance(s, u, current, false).q8() / 256);
     let attempt = move |base| {
-        let p = base_slot(r, s, u.owner, base, Some(u.id))?;
+        let p = base_slot(s, u.owner, base, Some(u.id))?;
         if matches!(base, Base::Airstrip(_)) && s.board().is_improvement_pillaged(p) {
             return None;
         }
@@ -145,7 +139,7 @@ fn destinations<'a>(
     };
     // The forced relocation path checks the *current* base for an
     // occupying enemy before listing district destinations.
-    let districts = (!check_occupation(r, s, u.owner, origin, observed))
+    let districts = (!check_occupation(s, u.owner, origin, observed))
         .then_some(())
         .into_iter()
         .flat_map(move |_| player.districts_in_slot_order())
@@ -155,15 +149,14 @@ fn destinations<'a>(
     let strips = map.neighborhood(origin, range as u16).filter_map(move |p| {
         let base = Base::Airstrip(p);
         (player.visible.contains(p.index())
-            && is_strip(r, s, u.owner, p)
-            && !blocked_destination(r, s, u.owner, base, p, observed))
+            && is_strip(s, u.owner, p)
+            && !blocked_destination(s, u.owner, base, p, observed))
         .then_some(base)
     });
     districts.chain(carriers).chain(strips).filter_map(attempt)
 }
 
 fn evacuate(w: &mut WorldMut<'_>, unit: UnitId, exclude: Option<Loss>) {
-    let r = w.rules();
     let Some(u) = w.state().units().get(unit) else {
         return;
     };
@@ -172,8 +165,8 @@ fn evacuate(w: &mut WorldMut<'_>, unit: UnitId, exclude: Option<Loss>) {
         .flight(unit)
         .and_then(|f| f.base.plot(w.state()))
         .unwrap_or(u.plot);
-    if let Some((_, destination)) = destination(r, w.state(), u, origin, exclude) {
-        let placement = landing(r, w.state(), u, destination);
+    if let Some((_, destination)) = destination(w.state(), u, origin, exclude) {
+        let placement = landing(w.state(), u, destination);
         super::apply(w, placement);
     } else {
         w.delay_unit_death(unit);
@@ -214,7 +207,6 @@ pub(crate) fn evacuate_city(
 }
 
 pub(crate) fn evacuate_razed_city(w: &mut WorldMut<'_>, city: CityId) {
-    let r = w.rules();
     let s = w.state();
     if s.flights().is_empty() {
         return;
@@ -227,7 +219,7 @@ pub(crate) fn evacuate_razed_city(w: &mut WorldMut<'_>, city: CityId) {
         .territory
         .iter()
         .copied()
-        .filter(|&p| is_strip(r, s, c.owner, p))
+        .filter(|&p| is_strip(s, c.owner, p))
         .collect();
     strips.sort_unstable_by_key(|&p| std::cmp::Reverse(p));
     evacuate_sites(w, city, Loss::Raze(city), strips.into_iter())
@@ -295,7 +287,7 @@ pub(crate) fn opening(w: &mut WorldMut<'_>, actor: PlayerId) {
             .filter_map(|id| s.districts().get(id))
             .filter_map(|d| {
                 let base = district_base(r, d)?;
-                (d.completed && (d.pillaged || occupied(r, s, actor, d.plot))).then_some(base)
+                (d.completed && (d.pillaged || occupied(s, actor, d.plot))).then_some(base)
             })
             .collect();
         // Lost improvement sites are absent from the live acquisition list.
@@ -304,7 +296,7 @@ pub(crate) fn opening(w: &mut WorldMut<'_>, actor: PlayerId) {
             .iter()
             .filter_map(|f| match f.base {
                 Base::Airstrip(p)
-                    if !is_strip(r, s, actor, p) && s.units().get(f.unit)?.owner == actor =>
+                    if !is_strip(s, actor, p) && s.units().get(f.unit)?.owner == actor =>
                 {
                     Some(p)
                 }
@@ -326,7 +318,6 @@ pub(crate) fn opening(w: &mut WorldMut<'_>, actor: PlayerId) {
 /// Aircraft are checked after their carriers. Carrier children return
 /// without spending movement. Others rebase from the current patrol hex.
 pub(crate) fn expel(w: &mut WorldMut<'_>, id: UnitId, kill: bool) {
-    let r = w.rules();
     let s = w.state();
     let Some(u) = s.units().get(id) else { return };
     if let Some(f) = s.flight(id)
@@ -336,7 +327,7 @@ pub(crate) fn expel(w: &mut WorldMut<'_>, id: UnitId, kill: bool) {
         // ExpelFromPlot uses a validated Set for a carrier child. When
         // even its parent is stranded, the child wakes at its own plot.
         let to = parent.plot;
-        if crate::movement::placement::valid_at(r, s, u, to) {
+        if crate::movement::placement::valid_at(s, u, to) {
             let base = f.base;
             w.move_formation(id, to);
             w.base_aircraft(id, base);
@@ -345,8 +336,8 @@ pub(crate) fn expel(w: &mut WorldMut<'_>, id: UnitId, kill: bool) {
             w.base_aircraft(id, f.base);
         }
         crate::movement::orders::clear(w, id, true);
-    } else if let Some((_, destination)) = destination(r, s, u, u.plot, None) {
-        let placement = landing(r, w.state(), u, destination);
+    } else if let Some((_, destination)) = destination(s, u, u.plot, None) {
+        let placement = landing(w.state(), u, destination);
         super::apply(w, placement);
     } else if kill {
         w.delay_unit_death(id);

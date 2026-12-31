@@ -48,22 +48,21 @@ impl Simulator {
         let Some(u) = self.state.units().get(id) else {
             return;
         };
-        let max_mp = movement::individual_movement(self.state.rules(), &self.state, u);
-        let attacks = crate::combat::attacks_per_turn(self.state.rules(), &self.state, u);
+        let max_mp = movement::individual_movement(&self.state, u);
+        let attacks = crate::combat::attacks_per_turn(&self.state, u);
         let eligible = self
             .state
             .players()
             .get(u.owner)
             .is_some_and(|p| p.kind != crate::state::PlayerKind::Barbarian)
             && (self.state.flight(id).is_none_or(|f| f.patrol.is_none())
-                || super::super::healing::after_action(self.state.rules(), &self.state, u));
+                || super::super::healing::after_action(&self.state, u));
         let wake = match u.standing_order {
             StandingOrder::HeldHeal
             | StandingOrder::FortifyUntilHealed
             | StandingOrder::HeldRestRepair
             | StandingOrder::RestRepair => {
-                u.hp >= Unit::MAX_HP
-                    || movement::orders::healing_blocked(self.state.rules(), &self.state, u)
+                u.hp >= Unit::MAX_HP || movement::orders::healing_blocked(&self.state, u)
             }
             _ if u.is_on_alert() => movement::orders::enemy_in_sight(self.world(), u),
             _ => false,
@@ -271,8 +270,7 @@ impl Simulator {
         // turn-start check can wake the unit but never adds defense.
         // Continue runs before CheckComplete in closing automation.
         let healing = u.standing_order == StandingOrder::FortifyUntilHealed;
-        let blocked =
-            healing && movement::orders::healing_blocked(self.state.rules(), &self.state, u);
+        let blocked = healing && movement::orders::healing_blocked(&self.state, u);
         movement::orders::fortify(&mut self.world_mut(), id, healing);
         if blocked {
             self.finish_front_operation(id);
@@ -590,7 +588,7 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
     let u = sim.state.units().get(id).unwrap();
     assert_eq!(u.kind, UnitKind::Settler);
     assert_eq!(u.attacks_remaining, 1);
-    assert_eq!(combat::attacks_per_turn(sim.rules(), sim.state(), u), 1);
+    assert_eq!(combat::attacks_per_turn(sim.state(), u), 1);
     for mode in [Melee, Ranged, Bombard, Theological] {
         for approach in [Approach::Formation, Approach::Projected] {
             assert!(matches!(

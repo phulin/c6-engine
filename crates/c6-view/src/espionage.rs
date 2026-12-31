@@ -4,7 +4,7 @@ use c6_sim::{Command, espionage::Order};
 
 impl PlayerView<'_> {
     pub fn spy_escape_routes(&self, spy: u16) -> impl Iterator<Item = c6_core::DistrictKind> + '_ {
-        c6_sim::espionage::escape_routes(self.rules(), self.sim.state(), self.actor, spy)
+        c6_sim::espionage::escape_routes(self.sim.state(), self.actor, spy)
             .filter(move |&route| self.can_order_spy(Order::Escape { spy, route }))
     }
 

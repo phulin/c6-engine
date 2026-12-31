@@ -76,14 +76,15 @@ pub(crate) fn survey(world: &mut WorldMut<'_>, actor: PlayerId, activation: bool
                 || def.formation != c6_rules::FormationClass::Civilian)
                 && u.owner != actor
                 && def.on_primary_layer()
-                && crate::visibility::sees_unit(rules, state, p, u)
+                && crate::visibility::sees_unit(state, p, u)
         })
     }));
     world.observe_armies(actor, &seen, activation);
     world.runtime_mut().scratch.spotted = seen;
 }
 
-pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> usize {
+pub fn capacity(state: &GameState, player: &Player) -> usize {
+    let rules = state.rules();
     // Player::Espionage::ChangeSpyCapacity discards grants to minors,
     // including civics copied from the majors.
     if player.kind != PlayerKind::Major {
@@ -94,15 +95,11 @@ pub fn capacity(rules: &CompiledRules, state: &GameState, player: &Player) -> us
         .iter_ones()
         .filter(|&i| rules.civics.get(i).is_some_and(|c| c.grants_spy))
         .count()
-        + bonus(rules, state, player.id, Channel::SpyCapacity).max(0) as usize
+        + bonus(state, player.id, Channel::SpyCapacity).max(0) as usize
 }
 
-pub fn validate(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    order: Order,
-) -> Result<(), &'static str> {
+pub fn validate(state: &GameState, actor: PlayerId, order: Order) -> Result<(), &'static str> {
+    let rules = state.rules();
     let id = match order {
         // A rejected prisoner exchange must not confirm the existence of
         // a foreign agent, its roster slot, or another player's prisoner.
@@ -134,7 +131,7 @@ pub fn validate(
         return Err("spy held prisoner");
     }
     if let Order::Escape { route, .. } = order {
-        return escape_routes(rules, state, actor, id)
+        return escape_routes(state, actor, id)
             .any(|k| k == route)
             .then_some(())
             .ok_or("escape route unavailable");
@@ -200,7 +197,7 @@ pub fn validate(
         Order::Operate { mission, .. } => {
             if !spy
                 .station
-                .is_some_and(|s| mission_allowed(rules, state, actor, s, mission))
+                .is_some_and(|s| mission_allowed(state, actor, s, mission))
             {
                 return Err("invalid mission or missing district");
             }
@@ -210,17 +207,12 @@ pub fn validate(
     Ok(())
 }
 
-fn bonus(rules: &CompiledRules, state: &GameState, actor: PlayerId, channel: Channel) -> i32 {
+fn bonus(state: &GameState, actor: PlayerId, channel: Channel) -> i32 {
     modifiers::Evaluation::for_player(state, actor).sum_i32(TargetKind::Player, channel)
 }
 
 fn counter_yield(world: &mut WorldMut<'_>, owner: PlayerId, rank: u8) {
-    let science = bonus(
-        world.rules(),
-        world.state(),
-        owner,
-        Channel::CounterspySciencePerLevel,
-    );
+    let science = bonus(world.state(), owner, Channel::CounterspySciencePerLevel);
     if science > 0 {
         let amount =
             world.state().game_speed().adjust_q8(science * 256) * (1 + i32::from(rank)) * 100 / 256;
@@ -228,13 +220,8 @@ fn counter_yield(world: &mut WorldMut<'_>, owner: PlayerId, rank: u8) {
     }
 }
 
-fn mission_duration(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    agent: Spy,
-    mission: Mission,
-) -> u32 {
+fn mission_duration(state: &GameState, actor: PlayerId, agent: Spy, mission: Mission) -> u32 {
+    let rules = state.rules();
     if matches!(mission, Mission::Counterspy | Mission::GuardDistrict(_)) {
         return state.game_speed().adjust(16) as u32;
     }
@@ -265,7 +252,6 @@ fn mission_duration(
 }
 
 pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, order: Order) {
-    let rules = world.rules();
     let turn = world.state().turn();
     match order {
         Order::Escape { spy, route } => escape::resolve(world, actor, spy, route),
@@ -290,7 +276,7 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, order: Order) {
         Order::Operate { spy, mission } => {
             let state = world.state();
             let agent = state.players().get(actor).unwrap().espionage.spies[spy as usize].unwrap();
-            let duration = mission_duration(rules, state, actor, agent, mission);
+            let duration = mission_duration(state, actor, agent, mission);
             world.set_spy_moves_spent(actor, spy as usize, true);
             world.set_spy_assignment(
                 actor,
@@ -335,14 +321,12 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, order: Order) {
 }
 
 fn dispatch(world: &mut WorldMut<'_>, actor: PlayerId, spy: u16, city: CityId) {
-    let rules = world.rules();
     let state = world.state();
     let turn = state.turn();
     let target = state.cities().get(city).unwrap();
     let owner = target.owner;
     let agent = state.players().get(actor).unwrap().espionage.spies[spy as usize].unwrap();
-    let briefing::TravelTime { travel, establish } =
-        briefing::journey(rules, state, actor, agent, target);
+    let briefing::TravelTime { travel, establish } = briefing::journey(state, actor, agent, target);
     world.set_spy_station(
         actor,
         spy as usize,
@@ -391,7 +375,6 @@ fn effects(rules: &CompiledRules, spy: Spy) -> impl Iterator<Item = Effect> + '_
 }
 
 fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment, spy: Spy) {
-    let rules = world.rules();
     let rank = spy.rank;
     let m = job.mission;
     match m {
@@ -435,9 +418,9 @@ fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment
             }
         }
         Mission::StealTechBoost => {
-            let count = briefing::boost_count(rules, world.state(), actor);
+            let count = briefing::boost_count(world.state(), actor);
             for _ in 0..count {
-                let Some(tech) = sabotage::best_boost(rules, world.state(), actor, s.owner) else {
+                let Some(tech) = sabotage::best_boost(world.state(), actor, s.owner) else {
                     break;
                 };
                 progression::boost_tech(world, actor, tech);
@@ -453,7 +436,7 @@ fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment
             }
         }
         Mission::BreachDam => {
-            if let Some(id) = district(rules, world.state(), s.city, m) {
+            if let Some(id) = district(world.state(), s.city, m) {
                 crate::disasters::breach_dam(world, id);
             }
         }
@@ -461,7 +444,7 @@ fn reward(world: &mut WorldMut<'_>, actor: PlayerId, s: Station, job: Assignment
         Mission::DisruptRocketry | Mission::RecruitPartisans => {
             // Districts::SetPillaged resolves by the unit location even
             // when the operation definition still specifies Neighborhood.
-            let site = post_plot(rules, world.state(), s);
+            let site = post_plot(world.state(), s);
             if m == Mission::RecruitPartisans
                 && let Some(plot) = site
             {
@@ -677,7 +660,6 @@ pub(crate) fn finish_operation(world: &mut WorldMut<'_>, actor: PlayerId, index:
 
 /// Unit::Operations::TurnStartCheck runs after city settlement and transfers.
 pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: u16) {
-    let rules = world.rules();
     let turn = world.state().turn();
     let index = usize::from(index);
     let Some(mut spy) = world.state().players().get(actor).unwrap().espionage.spies[index] else {
@@ -705,7 +687,7 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
         | Mission::Counterspy
         | Mission::GuardDistrict(_) => true,
         Mission::SabotageProduction | Mission::DisruptRocketry | Mission::StealTechBoost => {
-            sabotage::can_continue(rules, world.state(), actor, s, mission)
+            sabotage::can_continue(world.state(), actor, s, mission)
         }
         Mission::NeutralizeGovernor => world
             .state()
@@ -713,9 +695,9 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
             .get(s.owner)
             .is_some_and(|p| p.governor_at(s.city).is_some()),
         Mission::FabricateScandal => scandal::available(world.state(), actor, s.owner),
-        Mission::GreatWorkHeist => heist::target(rules, world.state(), actor, s).is_some(),
+        Mission::GreatWorkHeist => heist::target(world.state(), actor, s).is_some(),
         Mission::RecruitPartisans | Mission::BreachDam => {
-            placement::district_ready(rules, world.state(), s.city, mission)
+            placement::district_ready(world.state(), s.city, mission)
         }
     };
     if job.completes > turn && valid {
@@ -724,8 +706,8 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
             // TurnStartCheck resamples the full duration, even if a time
             // modifier changed after the end turn was set. A gain of one
             // gold or a falling yield leaves the recorded payout alone.
-            let duration = mission_duration(rules, world.state(), actor, spy, mission) as i32;
-            let amount = briefing::siphon(rules, world.state(), s.city, duration);
+            let duration = mission_duration(world.state(), actor, spy, mission) as i32;
+            let amount = briefing::siphon(world.state(), s.city, duration);
             if amount - job.siphon >= 2 {
                 s.assignment = Some(Assignment {
                     siphon: amount,
@@ -765,7 +747,7 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
     };
     let escaping = matches!(outcome, Outcome::MustEscape | Outcome::SuccessMustEscape);
     let success = matches!(outcome, Outcome::Success | Outcome::SuccessMustEscape);
-    let mut record = history::record(rules, world.state(), actor, original, outcome);
+    let mut record = history::record(world.state(), actor, original, outcome);
     if interrupted && let Some(record) = &mut record {
         record.plot = world.state().cities().get(s.city).unwrap().plot;
     }
@@ -773,7 +755,7 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
         spy.escape = Some(if interrupted {
             Escape::InterruptedPartisans { success }
         } else {
-            escape::pending(rules, world.state(), actor, s, job, success)
+            escape::pending(world.state(), actor, s, job, success)
         });
     }
     if success
@@ -782,7 +764,7 @@ pub(crate) fn check_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: 
             None | Some(Escape::Applied | Escape::InterruptedPartisans { .. })
         )
     {
-        let notice = disclosure::prepare_success(rules, world.state(), actor, s, job, spy.rank);
+        let notice = disclosure::prepare_success(world.state(), actor, s, job, spy.rank);
         reward(world, actor, spy.station.unwrap(), job, spy);
         if mission == Mission::FabricateScandal {
             crate::diplomacy::war::align_minors(world);

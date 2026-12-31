@@ -5,7 +5,6 @@ use super::super::portal_area::{Links, Terrain as Part};
 use super::super::{profile::TileNav, zoc::Site};
 use crate::state::GameState;
 use c6_core::{EntityId, MovementPoints as Mp, PlotId};
-use c6_rules::CompiledRules;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Equal stamps imply equal contents, including across forked runtimes.
@@ -61,14 +60,9 @@ impl LiveMap {
         });
     }
 
-    pub(crate) fn include_unit(
-        map: &mut Arc<Self>,
-        r: &CompiledRules,
-        s: &GameState,
-        unit: &crate::state::Unit,
-    ) {
+    pub(crate) fn include_unit(map: &mut Arc<Self>, s: &GameState, unit: &crate::state::Unit) {
         if unit.plot.is_some()
-            && let Ok(m) = Member::resolve(r, s, unit)
+            && let Ok(m) = Member::resolve(s, unit)
             && map.costs(m).is_none()
         {
             Arc::make_mut(map).add_class(s, m);
@@ -99,12 +93,12 @@ impl LiveMap {
         costs
     }
 
-    pub fn build(r: &CompiledRules, s: &GameState) -> Self {
+    pub fn build(s: &GameState) -> Self {
         let plots = (0..s.board().plot_count()).map(PlotId::from_index);
         let mut map = Self {
             prices: Vec::new(),
-            tiles: plots.clone().map(|p| TileNav::live(r, s, p)).collect(),
-            sites: plots.clone().map(|p| Site::live(r, s, p)).collect(),
+            tiles: plots.clone().map(|p| TileNav::live(s, p)).collect(),
+            sites: plots.clone().map(|p| Site::live(s, p)).collect(),
             sources: Vec::new(),
             portals: Links::default(),
             links: Vec::new(),
@@ -114,10 +108,10 @@ impl LiveMap {
         };
         map.sources = plots.filter(|&p| is_source(map.site(p))).collect();
         map.rescan_minimum();
-        map.link(r, s);
+        map.link(s);
         for (_, unit) in s.units().iter() {
             if unit.plot.is_some()
-                && let Ok(m) = Member::resolve(r, s, unit)
+                && let Ok(m) = Member::resolve(s, unit)
                 && map.costs(m).is_none()
             {
                 map.add_class(s, m);
@@ -128,17 +122,17 @@ impl LiveMap {
 
     /// Whether the plot differs from the stored copy. Lets a shared map
     /// stay shared through edits that don't concern movement.
-    pub fn stale(&self, r: &CompiledRules, s: &GameState, p: PlotId) -> bool {
-        self.tile(p) != TileNav::live(r, s, p) || self.site(p) != Site::live(r, s, p)
+    pub fn stale(&self, s: &GameState, p: PlotId) -> bool {
+        self.tile(p) != TileNav::live(s, p) || self.site(p) != Site::live(s, p)
     }
 
-    pub fn refresh(&mut self, r: &CompiledRules, s: &GameState, plots: &[PlotId]) {
+    pub fn refresh(&mut self, s: &GameState, plots: &[PlotId]) {
         let mut relink = false;
         let mut raised = false;
         let mut reshaped = false;
         for &p in plots {
             let i = p.index();
-            let (tile, site) = (TileNav::live(r, s, p), Site::live(r, s, p));
+            let (tile, site) = (TileNav::live(s, p), Site::live(s, p));
             let old = std::mem::replace(&mut self.tiles[i], tile);
             let was = std::mem::replace(&mut self.sites[i], site);
             reshaped |= old.land() != tile.land() || old.sea() != tile.sea();
@@ -166,7 +160,7 @@ impl LiveMap {
             self.rescan_minimum();
         }
         if relink || reshaped && !self.links.is_empty() {
-            self.link(r, s);
+            self.link(s);
             reshaped = true;
         }
         if reshaped {
@@ -183,7 +177,8 @@ impl LiveMap {
             .unwrap_or(Mp::ONE.q8());
     }
 
-    fn link(&mut self, r: &CompiledRules, s: &GameState) {
+    fn link(&mut self, s: &GameState) {
+        let r = s.rules();
         let (tiles, sites) = (&self.tiles, &self.sites);
         self.portals.build(
             r,
@@ -217,8 +212,8 @@ impl LiveMap {
     }
 
     #[cfg(test)]
-    fn verify(&self, r: &CompiledRules, s: &GameState) -> Result<(), String> {
-        let fresh = Self::build(r, s);
+    fn verify(&self, s: &GameState) -> Result<(), String> {
+        let fresh = Self::build(s);
         for i in 0..fresh.tiles.len() {
             if self.tiles[i] != fresh.tiles[i] || self.sites[i] != fresh.sites[i] {
                 return Err(format!(
@@ -315,11 +310,10 @@ mod tests {
 
     #[test]
     fn synced_edits_match_a_rebuild_and_move_the_topology_only_when_reshaped() {
-        let r = stock_rules();
         let mut s = board();
 
         let mut rt = SimRuntime::live(&s);
-        rt.live_map(r, &s);
+        rt.live_map(&s);
         let p = PlotId::new;
         // The initial map had no classes. Spawning registers the class and
         // every subsequent edit must maintain its entry costs.
@@ -331,7 +325,7 @@ mod tests {
             p(20),
             None,
         );
-        assert!(!rt.live_map(r, &s).prices.is_empty());
+        assert!(!rt.live_map(&s).prices.is_empty());
         // Each edit, and whether it changes where a unit could ever go.
         type Edit = fn(&mut crate::WorldMut<'_>, PlotId);
         let edits: [(u32, bool, Edit); 6] = [
@@ -346,13 +340,13 @@ mod tests {
         ];
         for (i, (plot, reshapes, edit)) in edits.into_iter().enumerate() {
             let (version, topology) = {
-                let map = rt.live_map(r, &s);
+                let map = rt.live_map(&s);
                 (map.version(), map.topology())
             };
             edit(&mut s.world_mut(&mut rt), p(plot));
 
-            let map = rt.live_map(r, &s);
-            map.verify(r, &s).unwrap();
+            let map = rt.live_map(&s);
+            map.verify(&s).unwrap();
             assert_ne!(map.version(), version, "edit {i}");
             assert_eq!(map.topology() != topology, reshapes, "edit {i}");
         }
@@ -363,29 +357,25 @@ mod tests {
             crate::lifecycle::apply_found_city(&mut w, actor, u, p(30), String::new())
         };
 
-        rt.live_map(r, &s).verify(r, &s).unwrap();
-        assert!(rt.live_map(r, &s).tile(p(30)).city());
+        rt.live_map(&s).verify(&s).unwrap();
+        assert!(rt.live_map(&s).tile(p(30)).city());
         assert!(s.cities().get(settler).is_some());
     }
 
     #[test]
     fn a_fork_shares_the_map_until_either_side_changes_it() {
-        let r = stock_rules();
         let mut s = board();
 
         let mut rt = SimRuntime::live(&s);
-        rt.live_map(r, &s);
+        rt.live_map(&s);
         let (before, fork) = (s.clone(), rt.clone());
-        assert!(std::ptr::eq(rt.live_map(r, &s), fork.live_map(r, &before)));
+        assert!(std::ptr::eq(rt.live_map(&s), fork.live_map(&before)));
         let plot = PlotId::new(40);
         s.world_mut(&mut rt)
             .set_terrain(plot, Terrain::Mountain, false);
 
-        rt.live_map(r, &s).verify(r, &s).unwrap();
-        fork.live_map(r, &before).verify(r, &before).unwrap();
-        assert_ne!(
-            rt.live_map(r, &s).version(),
-            fork.live_map(r, &before).version()
-        );
+        rt.live_map(&s).verify(&s).unwrap();
+        fork.live_map(&before).verify(&before).unwrap();
+        assert_ne!(rt.live_map(&s).version(), fork.live_map(&before).version());
     }
 }

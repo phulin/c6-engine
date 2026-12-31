@@ -126,7 +126,6 @@ fn capture_accepts_more_ranged_defenders_than_attackers_and_uses_promotion_class
         (A, 25, plot(8), Some(B))
     );
     assert!(!c6_sim::modifiers::has_ability(
-        sim.rules(),
         sim.state(),
         u,
         c6_rules::RuleFlag::CaptureCavalry
@@ -192,7 +191,7 @@ fn keshig_uses_ordu_movement_to_escort_a_builder_through_enemy_control() {
     for id in [guard, charge] {
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            c6_sim::movement::max_movement(r, sim.state(), id),
+            c6_sim::movement::max_movement(sim.state(), id),
             MovementPoints::from_whole(5)
         );
         let step = view

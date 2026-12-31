@@ -110,7 +110,7 @@ fn agreements_recheck_balances_and_expire_without_a_second_lump_sum() {
 #[test]
 fn alliance_requires_consent_friendship_and_blocks_war() {
     let (mut sim, (origin, dest)) = partners();
-    let base = economy::trade::route_yields(sim.rules(), sim.state(), origin, dest);
+    let base = economy::trade::route_yields(sim.state(), origin, dest);
     let alliance = Terms {
         alliance: Some(c6_rules::Alliance::Research),
         ..Default::default()
@@ -168,7 +168,7 @@ fn alliance_requires_consent_friendship_and_blocks_war() {
         .is_err()
     );
     assert_eq!(
-        economy::trade::route_yields(sim.rules(), sim.state(), origin, dest).science,
+        economy::trade::route_yields(sim.state(), origin, dest).science,
         base.science + 200
     );
 }

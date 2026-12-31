@@ -22,7 +22,6 @@ use c6_rules::{
 };
 
 pub(super) fn settlement() -> (GameState, CityId, Vec<PlotId>) {
-    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -53,7 +52,7 @@ pub(super) fn settlement() -> (GameState, CityId, Vec<PlotId>) {
         .unwrap();
     let ring = g.neighborhood(plot, 1).skip(1).collect();
     let settler = spawn_unit(&mut w, CHINA, UnitKind::Settler, plot, None);
-    lifecycle::can_found_city(r, w.state(), CHINA, settler).unwrap();
+    lifecycle::can_found_city(w.state(), CHINA, settler).unwrap();
     let city = lifecycle::apply_found_city(&mut w, CHINA, settler, plot, String::new());
     w.set_city_population(city, 16);
     (s, city, ring)
@@ -332,7 +331,7 @@ fn first_power_is_local_to_each_rebuilt_city_and_never_copies_dispatched_fuel() 
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.temporary_power(), 0);
         assert_eq!(c.ever_generated_power, !damaged);
-        assert_eq!(economy::power::fully_powered(r, w.state(), c), !damaged);
+        assert_eq!(economy::power::fully_powered(w.state(), c), !damaged);
         if damaged {
             economy::complete_item(&mut w, city, ProductionItem::RepairBuilding(hydro.kind));
         }

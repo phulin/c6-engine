@@ -8,11 +8,12 @@ use crate::state::{
 };
 use c6_core::{CityId, ResourceKind, UnitId};
 use c6_rules::{
-    CompiledRules, WorkKind,
+    WorkKind,
     works::{Collection, Product},
 };
 
-fn destination(r: &CompiledRules, s: &GameState, c: &City) -> Option<Slot> {
+fn destination(s: &GameState, c: &City) -> Option<Slot> {
+    let r = s.rules();
     let others = s
         .players()
         .get(c.owner)?
@@ -20,7 +21,7 @@ fn destination(r: &CompiledRules, s: &GameState, c: &City) -> Option<Slot> {
         .filter(|&id| id != c.id);
     std::iter::once(c.id).chain(others).find_map(|id| {
         let host = s.cities().get(id)?;
-        receiving_slots(r, s, host).find(|slot| {
+        receiving_slots(s, host).find(|slot| {
             matches!(slot.venue, Venue::Building(k) if r.building(k).collection == Collection::Products)
                 && !host.works.iter().any(|w| w.slot == *slot)
         })
@@ -28,12 +29,12 @@ fn destination(r: &CompiledRules, s: &GameState, c: &City) -> Option<Slot> {
 }
 
 pub(super) fn eligible(
-    r: &CompiledRules,
     s: &GameState,
     c: &City,
     k: ResourceKind,
     product: Product,
 ) -> Result<(), &'static str> {
+    let r = s.rules();
     let mode = r.industry.as_ref().ok_or("Corporations unavailable")?;
     let b = s.board();
     if !c.territory.iter().any(|&site| {
@@ -46,15 +47,14 @@ pub(super) fn eligible(
     if s.available_products(product) == 0 {
         return Err("all Products of this luxury have been created");
     }
-    destination(r, s, c)
+    destination(s, c)
         .ok_or("requires a free Product slot")
         .map(|_| ())
 }
 
 pub(super) fn finish(w: &mut WorldMut<'_>, city: CityId, product: Product) {
-    let r = w.rules();
     let s = w.state();
-    let Some(slot) = s.cities().get(city).and_then(|c| destination(r, s, c)) else {
+    let Some(slot) = s.cities().get(city).and_then(|c| destination(s, c)) else {
         return;
     };
     let pool = s.available_products(product);

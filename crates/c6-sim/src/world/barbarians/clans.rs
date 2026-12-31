@@ -32,7 +32,6 @@ pub(crate) fn refresh_conversion(w: &mut WorldMut<'_>) -> Option<PlayerId> {
 }
 
 fn eligible(w: &WorldMut<'_>, barb: PlayerId, id: TribeId) -> bool {
-    let r = w.rules();
     let s = w.state();
     let t = &s.tribes()[id.index()];
     // Conversion validity depends on the location and available seats.
@@ -40,7 +39,7 @@ fn eligible(w: &WorldMut<'_>, barb: PlayerId, id: TribeId) -> bool {
     !s.clan_seats().is_empty()
         && s.players().slot_count() < 64
         && s.board().owner(t.camp).is_none()
-        && lifecycle::settlement::site(r, s, barb, t.camp, false).is_ok()
+        && lifecycle::settlement::site(s, barb, t.camp, false).is_ok()
 }
 
 pub(super) fn advance(w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
@@ -91,7 +90,7 @@ pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
     let roles = match t.name.kind {
         c6_rules::barbarians::TribeKind::Clan(k) => k
             .roles()
-            .map(|tag| tag.and_then(|tag| live::best(r, w.state(), barb, id, tag))),
+            .map(|tag| tag.and_then(|tag| live::best(w.state(), barb, id, tag))),
         _ => clan.best_units,
     };
     let (&(identity, difficulty), rest) = w.state().clan_seats().split_first().unwrap();

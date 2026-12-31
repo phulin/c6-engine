@@ -59,7 +59,7 @@ impl Dispatch<'_> {
         let actor = self.actor;
         use CombatOrder::*;
         let sim = self.sim();
-        let (r, s) = (sim.rules(), &sim.state);
+        let s = &sim.state;
         match *command {
             RangeAttack { attacker, plot } | AirAttack { attacker, plot } => {
                 let air = matches!(command, AirAttack { .. });
@@ -115,15 +115,14 @@ impl Dispatch<'_> {
                 Ok(())
             }
             ClanDeal { camp, deal } => {
-                let plan =
-                    deals::prepare(r, s, actor, camp, deal).ok_or("unavailable clan deal")?;
+                let plan = deals::prepare(s, actor, camp, deal).ok_or("unavailable clan deal")?;
                 if let Some(w) = &mut self.world() {
                     plan.apply(w);
                 }
                 Ok(())
             }
             RaidClan { unit } | DisperseClan { unit } => {
-                let options = interaction::clan_options(r, s, actor, unit)
+                let options = interaction::clan_options(s, actor, unit)
                     .ok_or("cannot perform clan action")?;
                 let raid = if matches!(command, RaidClan { .. }) {
                     Some(options.raid.ok_or("cannot perform clan action")?)
@@ -136,14 +135,14 @@ impl Dispatch<'_> {
                 Ok(())
             }
             PillageRoute { unit } => {
-                let plan = economy::routes::pillage(r, s, actor, unit)?;
+                let plan = economy::routes::pillage(s, actor, unit)?;
                 if let Some(w) = &mut self.world() {
                     plan.apply(w);
                 }
                 Ok(())
             }
             Pillage { unit } => {
-                let plan = economy::actions::prepare_pillage(r, s, actor, unit)?;
+                let plan = economy::actions::prepare_pillage(s, actor, unit)?;
                 if let Some(w) = &mut self.world() {
                     economy::actions::apply_pillage(w, actor, plan);
                 }

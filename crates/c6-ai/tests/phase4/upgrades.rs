@@ -77,7 +77,7 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                 w.grant_tech(A, TechKind::IronWorking);
                 w.set_strategic_stock(A, ResourceKind::Iron, 20);
                 w.set_met(A, host);
-                assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
+                assert!(economy::actions::prepare_upgrade(w.state(), A, old).is_err());
                 if host == B {
                     w.add_deal(Deal {
                         from: A,

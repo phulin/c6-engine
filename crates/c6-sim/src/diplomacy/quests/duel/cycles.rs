@@ -151,13 +151,11 @@ fn ring(w: &WorldMut<'_>, owner: PlayerId) -> Vec<PlotId> {
 
 #[test]
 fn admiral_requires_a_spawn_district_but_no_points_or_finished_harbor() {
-    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let pool = |s: &GameState| {
-        super::super::selection::candidates(r, s, s.players().get(ROME).unwrap(), BOLOGNA)[7]
-            .clone()
+        super::super::selection::candidates(s, s.players().get(ROME).unwrap(), BOLOGNA)[7].clone()
     };
     // The Roman capital itself is a valid naval fallback. Move the
     // shoreline to the second ring to isolate district eligibility.

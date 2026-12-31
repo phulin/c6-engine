@@ -56,8 +56,7 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
         .find(|d| d.role == c6_rules::DistrictRole::TheaterSquare)
         .unwrap()
         .kind;
-    let adjacency =
-        |s: &GameState| economy::district_adjacency_yields(r, s, theater, center).culture;
+    let adjacency = |s: &GameState| economy::district_adjacency_yields(s, theater, center).culture;
     let initial = adjacency(w.state());
     for (k, plot) in [(library, sites[0]), (oxford, sites[1])] {
         w.complete_wonder(k, id, plot);
@@ -77,22 +76,22 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
             movable_on: 0,
         });
     }
-    let work = |s: &GameState| works::owner_output(r, s, s.cities().get(id).unwrap());
-    let tourism = |s: &GameState| culture::city_tourism_per_turn(r, s, id).unwrap();
+    let work = |s: &GameState| works::owner_output(s, s.cities().get(id).unwrap());
+    let tourism = |s: &GameState| culture::city_tourism_per_turn(s, id).unwrap();
     let output = work(w.state());
     assert!(output.1 > 0);
     assert_eq!(tourism(w.state()), output.1 + 4);
     assert_eq!(rate(w.state(), id).science, 28);
     assert!(scientist(w.state(), ROME));
     assert_eq!(adjacency(w.state()), initial + 400);
-    let appeal = parks::appeal(r, w.state(), center);
+    let appeal = parks::appeal(w.state(), center);
     crate::disasters::damage_structures(&mut w, sites[0]);
     assert!(scientist(w.state(), ROME));
     strike(&mut w, center);
     let mut s = reload(w.state());
     assert_eq!(adjacency(&s), initial + 400);
     // The pillaged center itself costs a point of appeal.
-    assert_eq!(parks::appeal(r, &s, center), appeal - 1);
+    assert_eq!(parks::appeal(&s, center), appeal - 1);
     assert_eq!(work(&s), output);
     assert_eq!(tourism(&s), output.1);
     assert_eq!(rate(&s, id).science, 8);
@@ -100,7 +99,7 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
     for (k, p) in [(library, sites[0]), (oxford, sites[1])] {
         assert_eq!(s.wonder_city(k), Some(id));
         assert_eq!(s.operating_wonder_city(k), None);
-        assert_eq!(economy::plot_yields(r, &s, p, Some(ROME)), Yields::ZERO);
+        assert_eq!(economy::plot_yields(&s, p, Some(ROME)), Yields::ZERO);
     }
     let mut w = s.world_mut(&mut context);
     capture(&mut w, id, CHINA);
@@ -112,7 +111,7 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
     };
     let civic = r.wonder(library).prereq_civic.unwrap();
     w.grant_civic(CHINA, civic);
-    assert!(economy::can_produce(r, w.state(), id, repair).is_err());
+    assert!(economy::can_produce(w.state(), id, repair).is_err());
     w.add_city_building(id, c6_core::BuildingKind::Library);
     assert_eq!(price(w.state(), id, repair), 10000);
     queue(&mut w, id, repair, false);
@@ -149,7 +148,7 @@ fn kilwa_repair_restores_bologna_without_repeating_envoys_or_random_draws() {
     w.add_envoys(ROME, bologna, 3);
     w.grant_tech(ROME, c6_core::TechKind::Machinery);
     let science = |s: &GameState| {
-        economy::envoys::Schedule::new(r, s, ROME)
+        economy::envoys::Schedule::new(s, ROME)
             .yields(r, s.cities().get(id).unwrap(), None)
             .1
             .science
@@ -168,7 +167,7 @@ fn kilwa_repair_restores_bologna_without_repeating_envoys_or_random_draws() {
     assert_eq!(price(w.state(), id, item), 71000);
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(
-        economy::wonder_plots(r, w.state(), c, w.state().players().get(ROME).unwrap(), k)
+        economy::wonder_plots(w.state(), c, w.state().players().get(ROME).unwrap(), k)
             .collect::<Vec<_>>(),
         [plot]
     );
@@ -207,7 +206,6 @@ fn kilwa_repair_restores_bologna_without_repeating_envoys_or_random_draws() {
 
 #[test]
 fn ruhr_eiffel_and_forbidden_city_move_together_and_stop_on_blast() {
-    let r = stock_rules();
     let mut s = duel();
     let id = capital(&s, CHINA);
     let center = s.cities().get(id).unwrap().plot;
@@ -233,7 +231,7 @@ fn ruhr_eiffel_and_forbidden_city_move_together_and_stop_on_blast() {
             100 * n
         );
         let player = s.players().get(owner).unwrap();
-        assert_eq!(government::policy_slots(r, s, player)[3], n as u8);
+        assert_eq!(government::policy_slots(s, player)[3], n as u8);
     };
     check(w.state(), CHINA, true);
     w.set_war(ROME, CHINA, true);
@@ -268,7 +266,7 @@ fn unfinished_wonder_blocks_plot_yields_and_keeps_its_investment_through_fallout
     w.set_resource(plot, ResourceKind::Iron);
     assert_eq!(invest(&mut w, id, 1250), None);
     assert_eq!(
-        economy::plot_yields(r, w.state(), plot, Some(ROME)),
+        economy::plot_yields(w.state(), plot, Some(ROME)),
         Yields::ZERO
     );
     strike(&mut w, plot);
@@ -287,7 +285,7 @@ fn unfinished_wonder_blocks_plot_yields_and_keeps_its_investment_through_fallout
             .progress,
         1250
     );
-    assert!(economy::can_produce(r, w.state(), id, item).is_err());
+    assert!(economy::can_produce(w.state(), id, item).is_err());
     w.set_fallout(plot, 0);
     w.set_resource(plot, ResourceKind::NONE);
     queue(&mut w, id, item, false);
@@ -311,14 +309,14 @@ fn blast_disables_the_bridge_in_live_and_remembered_navigation_but_not_panama() 
     let canal = r.wonders.iter().find(|d| d.canal).unwrap().kind;
     w.complete_wonder(bridge, id, plots[0]);
     w.complete_wonder(canal, id, plots[1]);
-    assert!(infrastructure::bridge(r, w.state(), plots[0]));
-    let before = visibility::snapshot_plot_for_player(r, w.state(), ROME, plots[0]);
+    assert!(infrastructure::bridge(w.state(), plots[0]));
+    let before = visibility::snapshot_plot_for_player(w.state(), ROME, plots[0]);
     assert!(!before.wonder_pillaged);
     let target = w.state().cities().get(id).unwrap().plot;
     strike(&mut w, target);
-    assert!(!infrastructure::bridge(r, w.state(), plots[0]));
-    assert!(infrastructure::canal(r, w.state(), plots[1]));
-    let seen = visibility::snapshot_plot_for_player(r, w.state(), ROME, plots[0]);
+    assert!(!infrastructure::bridge(w.state(), plots[0]));
+    assert!(infrastructure::canal(w.state(), plots[1]));
+    let seen = visibility::snapshot_plot_for_player(w.state(), ROME, plots[0]);
     assert_eq!(seen.wonder, bridge);
     assert!(seen.wonder_pillaged);
     w.remember_plot(ROME, plots[0], seen);
@@ -344,8 +342,8 @@ fn powered_biosphere_and_regional_colosseum_drop_and_reactivate_without_losing_t
         .unwrap()
         .kind;
     w.add_city_building(id, hydro);
-    let free = |s: &GameState| economy::power::free_power(r, s, s.cities().get(id).unwrap());
-    let amenities = |s: &GameState| economy::city_net_amenities(r, s, id);
+    let free = |s: &GameState| economy::power::free_power(s, s.cities().get(id).unwrap());
+    let amenities = |s: &GameState| economy::city_net_amenities(s, id);
     let initial = (free(w.state()), amenities(w.state()));
     assert!(initial.0 > 0);
     w.complete_wonder(kind("biosphere"), id, plots[0]);

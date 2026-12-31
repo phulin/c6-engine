@@ -4,10 +4,7 @@ use crate::WorldMut;
 use crate::movement::{orders, placement};
 use crate::state::{ClanTransaction, GameState, PlayerKind};
 use c6_core::{EntityId, PlayerId, PlotId, TribeId, UnitId, UnitKind};
-use c6_rules::{
-    CompiledRules,
-    barbarians::{ClanDeal, ClanKind, TribeKind},
-};
+use c6_rules::barbarians::{ClanDeal, ClanKind, TribeKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClanOffer {
@@ -29,13 +26,8 @@ pub(crate) struct Plan {
     interval: u32,
 }
 
-fn hire(
-    r: &CompiledRules,
-    s: &GameState,
-    barb: PlayerId,
-    id: TribeId,
-    kind: ClanKind,
-) -> Option<UnitKind> {
+fn hire(s: &GameState, barb: PlayerId, id: TribeId, kind: ClanKind) -> Option<UnitKind> {
+    let r = s.rules();
     let roles = kind.roles();
     let clan = s.tribes()[id.index()].clan?;
     let mut best = None;
@@ -44,7 +36,7 @@ fn hire(
     for k in [roles[0], roles[5], roles[1]]
         .into_iter()
         .flatten()
-        .filter_map(|tag| clans::live::best(r, s, barb, id, tag))
+        .filter_map(|tag| clans::live::best(s, barb, id, tag))
     {
         let u = r.unit(k);
         let rank = (u.melee.max(u.ranged), u.base_movement);
@@ -65,12 +57,12 @@ fn members(s: &GameState, barb: PlayerId, tribe: TribeId) -> impl Iterator<Item 
 }
 
 fn plans(
-    r: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     camp: PlotId,
     explicit: Option<PlayerId>,
 ) -> Option<Vec<Plan>> {
+    let r = s.rules();
     s.clan_claim_counter()?;
     let id = interaction::tribe(s, camp)?;
     let t = &s.tribes()[id.index()];
@@ -133,11 +125,11 @@ fn plans(
         });
     };
     // FixedPointT<8>(0.6f) truncates to 153 ticks before multiplication.
-    let price = |k, scalar| crate::economy::current_unit_cost(r, s, actor, k) * 4 * scalar / 256;
+    let price = |k, scalar| crate::economy::current_unit_cost(s, actor, k) * 4 * scalar / 256;
     if let Some(center) = city
-        && let Some(k) = hire(r, s, barb, id, kind)
+        && let Some(k) = hire(s, barb, id, kind)
     {
-        let fresh = crate::world::fresh_unit(r, s, actor, k, center, None);
+        let fresh = crate::world::fresh_unit(s, actor, k, center, None);
         let plot = g
             .city_plots(center)
             .filter(|&plot| {
@@ -146,14 +138,14 @@ fn plans(
                     && !s
                         .units_at(plot)
                         .any(|id| r.unit(s.units().get(id).unwrap().kind).on_primary_layer())
-                    && placement::valid_at(r, s, &fresh, plot)
+                    && placement::valid_at(s, &fresh, plot)
             })
             .min_by_key(|&plot| g.distance(plot, camp))
             .unwrap_or(center);
-        if let Some(spawn) = if placement::valid_at(r, s, &fresh, plot) {
+        if let Some(spawn) = if placement::valid_at(s, &fresh, plot) {
             Some(plot)
         } else {
-            placement::alternate_for_member(r, s, &fresh, plot, &p.discovered, |_| false)
+            placement::alternate_for_member(s, &fresh, plot, &p.discovered, |_| false)
         } {
             add(ClanDeal::Hire, Some(k), price(k, 153), Some(spawn), None);
         }
@@ -202,12 +194,7 @@ fn plans(
     Some(out)
 }
 
-pub fn clan_offers(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    camp: PlotId,
-) -> Vec<ClanOffer> {
+pub fn clan_offers(s: &GameState, actor: PlayerId, camp: PlotId) -> Vec<ClanOffer> {
     // Player operations take a plot index directly. Only enumerate offers
     // for a camp in the player's current or last observed map.
     let Some(p) = s.players().get(actor) else {
@@ -224,7 +211,7 @@ pub fn clan_offers(
     if !known_camp {
         return Vec::new();
     }
-    plans(r, s, actor, camp, None)
+    plans(s, actor, camp, None)
         .unwrap_or_default()
         .into_iter()
         .map(|p| p.offer)
@@ -232,14 +219,12 @@ pub fn clan_offers(
 }
 
 pub(crate) fn prepare(
-    r: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     camp: PlotId,
     deal: ClanDeal,
 ) -> Option<Plan> {
     plans(
-        r,
         s,
         actor,
         camp,
@@ -292,7 +277,6 @@ impl Plan {
 }
 
 fn expel(w: &mut WorldMut<'_>, barb: PlayerId, tribe: TribeId, host: PlayerId) {
-    let r = w.rules();
     for id in members(w.state(), barb, tribe).collect::<Vec<_>>() {
         let s = w.state();
         let Some(u) = s.units().get(id) else { continue };
@@ -300,7 +284,7 @@ fn expel(w: &mut WorldMut<'_>, barb: PlayerId, tribe: TribeId, host: PlayerId) {
             continue;
         }
         let seen = &s.players().get(barb).unwrap().discovered;
-        if let Some(to) = placement::alternate_for_member(r, s, u, u.plot, &seen, |p| {
+        if let Some(to) = placement::alternate_for_member(s, u, u.plot, &seen, |p| {
             s.board().owner(p) == Some(host)
         }) {
             placement::place_valid_prefix(w, id, to);
@@ -324,14 +308,13 @@ pub(crate) fn city_built(w: &mut WorldMut<'_>, owner: PlayerId) {
 mod tests {
     use super::super::scenarios::{BARB, CAMP, setup};
     use super::*;
-    use c6_rules::{barbarians::TribeName, stock_rules};
+    use c6_rules::barbarians::TribeName;
 
     #[test]
     fn bribe_timer_counts_activations_and_cooldown_counts_turns() {
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let r = stock_rules();
         let actor = PlayerId::new(1);
         w.set_clan_claim_counter(0);
         let id = w
@@ -345,7 +328,7 @@ mod tests {
             .unwrap();
         clans::refresh_conversion(&mut w);
         w.set_gold(actor, 50000);
-        let bribe = |s: &GameState| prepare(r, s, actor, CAMP, ClanDeal::Bribe);
+        let bribe = |s: &GameState| prepare(s, actor, CAMP, ClanDeal::Bribe);
         w.set_turn(181);
         bribe(w.state()).unwrap().apply(&mut w);
         for elapsed in 1..=20 {
@@ -367,7 +350,6 @@ mod tests {
 
     #[test]
     fn reused_site_directs_operations_and_adjacent_movement_to_original_tribe() {
-        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -388,8 +370,8 @@ mod tests {
             .unwrap();
         w.remove_camp(CAMP);
         w.set_turn(181);
-        assert!(clan_offers(r, w.state(), actor, CAMP).is_empty());
-        let bribe = |s: &GameState| prepare(r, s, actor, CAMP, ClanDeal::Bribe);
+        assert!(clan_offers(w.state(), actor, CAMP).is_empty());
+        let bribe = |s: &GameState| prepare(s, actor, CAMP, ClanDeal::Bribe);
         w.set_treasury_precise(actor, 50 * 6400 - 25, 0);
         assert!(bribe(w.state()).is_none());
         w.set_treasury(actor, 10000, 0);
@@ -403,7 +385,7 @@ mod tests {
             },
         );
         assert!(
-            clan_offers(r, w.state(), actor, CAMP)
+            clan_offers(w.state(), actor, CAMP)
                 .iter()
                 .any(|o| o.deal == ClanDeal::Bribe)
         );
@@ -437,7 +419,6 @@ mod tests {
 
     #[test]
     fn bribe_after_dispersal_can_finish_conversion_on_an_open_site() {
-        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -459,7 +440,7 @@ mod tests {
         w.set_clan_conversion_points(id, 112);
         w.remove_camp(CAMP);
         w.set_treasury(actor, 5000, 0);
-        prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
+        prepare(w.state(), actor, CAMP, ClanDeal::Bribe)
             .unwrap()
             .apply(&mut w);
         clans::convert(&mut w, BARB);
@@ -475,7 +456,6 @@ mod tests {
 
     #[test]
     fn a_stranded_survivor_does_not_cancel_a_retired_tribes_payment() {
-        let r = stock_rules();
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
@@ -504,7 +484,7 @@ mod tests {
         let guard = crate::world::spawn_unit(&mut w, BARB, UnitKind::Warrior, edge, None);
         w.set_unit_tribe(guard, Some(id));
         w.set_treasury(actor, 10000, 0);
-        prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
+        prepare(w.state(), actor, CAMP, ClanDeal::Bribe)
             .unwrap()
             .apply(&mut w);
         assert_eq!(w.state().units().get(guard).unwrap().plot, edge);
@@ -515,7 +495,6 @@ mod tests {
     #[test]
     fn bribe_cancels_active_force_and_queues_a_returning_scout_without_erasing_sight() {
         use super::super::raids;
-        let r = stock_rules();
         for assault in [false, true] {
             let mut s = setup();
             let mut context = crate::SimRuntime::setup();
@@ -554,7 +533,7 @@ mod tests {
             w.add_tribe_incite_target(id, actor);
             w.begin_tribe_muster(id, target, 180, assault);
             w.set_treasury(actor, 50000, 0);
-            prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
+            prepare(w.state(), actor, CAMP, ClanDeal::Bribe)
                 .unwrap()
                 .apply(&mut w);
             let t = &w.state().tribes()[id.index()];

@@ -25,7 +25,6 @@ fn faith(w: &mut WorldMut<'_>, founder: PlayerId, holy_city: CityId) -> Religion
 
 #[test]
 fn kandy_gives_one_relic_per_wonder_and_scales_only_faith_with_reliquaries() {
-    let r = stock_rules();
     let (sim, home) = scenario(&[Major, Major, Minor, Minor], |w| {
         let home = found(w, A, 2);
         found(w, B, 18);
@@ -41,7 +40,7 @@ fn kandy_gives_one_relic_per_wonder_and_scales_only_faith_with_reliquaries() {
     });
     let city = sim.state().cities().get(home).unwrap();
     assert_eq!(city.works.len(), 1);
-    let (y, t) = works::owner_output(r, sim.state(), city);
+    let (y, t) = works::owner_output(sim.state(), city);
     assert_eq!((y.science, y.faith, t), (100, 1800, 24));
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
@@ -53,7 +52,7 @@ fn kandy_gives_one_relic_per_wonder_and_scales_only_faith_with_reliquaries() {
     assert_eq!(city.works.len(), 2);
     assert_ne!(city.works[0].relic, city.works[1].relic);
     w.add_envoys(B, C, 3);
-    let (y, t) = works::owner_output(r, w.state(), w.state().cities().get(home).unwrap());
+    let (y, t) = works::owner_output(w.state(), w.state().cities().get(home).unwrap());
     assert_eq!((y.science, y.faith, t), (200, 2400, 48));
 }
 
@@ -72,7 +71,6 @@ fn kandy_cannot_bank_an_unplaced_relic_before_founding_a_capital() {
 
 #[test]
 fn vatican_uses_foreign_majority_at_publication_and_anshan_grants_writing_science() {
-    let r = stock_rules();
     let (mut sim, (home, near, far, rel, author)) = scenario(&[Major, Major, Minor, Minor], |w| {
         let home = found(w, A, 2);
         let near = found(w, B, 8);
@@ -96,7 +94,7 @@ fn vatican_uses_foreign_majority_at_publication_and_anshan_grants_writing_scienc
         [400, 400, 0]
     );
     let city = sim.state().cities().get(home).unwrap();
-    assert_eq!(works::owner_output(r, sim.state(), city).0.science, 200);
+    assert_eq!(works::owner_output(sim.state(), city).0.science, 200);
 }
 
 #[test]

@@ -5,11 +5,7 @@ use c6_rules::DistrictRole::*;
 
 /// Includes direct changes and adjacency mirrors. Placement previews use
 /// raw adjacency alone, before the district exists.
-pub fn district_output(
-    rules: &CompiledRules,
-    state: &GameState,
-    id: c6_core::DistrictId,
-) -> Option<Yields> {
+pub fn district_output(state: &GameState, id: c6_core::DistrictId) -> Option<Yields> {
     let district = state.districts().get(id)?;
     let city = state.cities().get(district.city)?;
     if !district.completed || district.pillaged {
@@ -26,7 +22,7 @@ pub fn district_output(
 pub(super) fn output(d: &District, ctx: Evaluation) -> (Yields, Yields) {
     let (rules, state) = (ctx.state.rules(), ctx.state);
     let role = rules.district(d.kind).role;
-    let (raw, mut adj) = adjacency(rules, state, d, ctx);
+    let (raw, mut adj) = adjacency(state, d, ctx);
     if role == HolySite && adj.faith > 0 {
         adj.food +=
             adj.faith * ctx.sum_i32(TargetKind::City, Channel::FaithAdjacencyFoodPercent) / 100;
@@ -50,14 +46,9 @@ pub(super) fn output(d: &District, ctx: Evaluation) -> (Yields, Yields) {
     (raw, adj)
 }
 
-fn adjacency(
-    rules: &CompiledRules,
-    state: &GameState,
-    d: &District,
-    ctx: Evaluation,
-) -> (Yields, Yields) {
+fn adjacency(state: &GameState, d: &District, ctx: Evaluation) -> (Yields, Yields) {
     let pct = ctx.sum_i32(TargetKind::City, Channel::DistrictAdjacencyPercent);
-    let raw = crate::economy::district_adjacency_yields(rules, state, d.kind, d.plot);
+    let raw = crate::economy::district_adjacency_yields(state, d.kind, d.plot);
     let production_pct = if raw.production == 0 {
         0
     } else {
@@ -80,12 +71,8 @@ fn adjacency(
 
 /// GetAdjacencyYield includes multipliers but excludes mirrors and flat
 /// grants. Sum the modifier on each yield before truncating separately.
-pub(crate) fn adjacency_tourism(
-    r: &CompiledRules,
-    s: &GameState,
-    d: &District,
-    mut ctx: Evaluation,
-) -> i32 {
+pub(crate) fn adjacency_tourism(s: &GameState, d: &District, mut ctx: Evaluation) -> i32 {
+    let r = s.rules();
     let copies = s
         .great_people()
         .adjacency_tourism
@@ -104,7 +91,7 @@ pub(crate) fn adjacency_tourism(
         return 0;
     }
     ctx.plot = Some(d.plot);
-    let (_, y) = adjacency(r, s, d, ctx);
+    let (_, y) = adjacency(s, d, ctx);
     i32::from(culture) * (y.culture / 100)
         + (y.production / 100 + y.culture / 100 + y.science / 100) * copies
         + y.gold / 100 * copies / 2

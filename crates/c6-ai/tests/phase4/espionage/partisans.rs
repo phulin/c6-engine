@@ -126,9 +126,7 @@ fn rebellion_levels_use_fractional_loyalty_and_original_ownership() {
                 .next()
                 .is_some()
         );
-        assert!(
-            economy::can_produce(sim.rules(), s, city, ProductionItem::RepairDistrict(d)).is_ok()
-        );
+        assert!(economy::can_produce(s, city, ProductionItem::RepairDistrict(d)).is_ok());
     }
 }
 

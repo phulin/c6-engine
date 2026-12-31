@@ -61,7 +61,7 @@ impl Dispatch<'_> {
     pub(in crate::engine) fn diplomacy(self, command: &DiplomacyOrder) -> Result<(), CommandError> {
         let actor = self.actor;
         let sim = self.sim();
-        let (r, s) = (sim.rules(), &sim.state);
+        let s = &sim.state;
         match *command {
             DiplomacyOrder::AnswerFirstMeeting {
                 sender,
@@ -117,7 +117,7 @@ impl Dispatch<'_> {
                 } else {
                     None
                 };
-                let cause = diplomacy::casus::select(r, s, actor, target, requested)?;
+                let cause = diplomacy::casus::select(s, actor, target, requested)?;
                 if let Some(w) = &mut self.world() {
                     diplomacy::war::declare_with_cause(w, actor, target, cause);
                 }
@@ -149,7 +149,6 @@ impl Dispatch<'_> {
                 diplomacy::can_make_peace(s, actor, target)?;
                 if let Some(terms) = diplomacy::conquest::peace_terms(s, actor, target) {
                     let plan = diplomacy::deals::prepare(
-                        r,
                         s,
                         actor,
                         diplomacy::deals::Order::Offer { to: target, terms },
@@ -166,7 +165,7 @@ impl Dispatch<'_> {
                 }
             }
             DiplomacyOrder::Levy { city_state } => {
-                let cost = diplomacy::levy::prepare(r, s, actor, city_state)?;
+                let cost = diplomacy::levy::prepare(s, actor, city_state)?;
                 if let Some(w) = &mut self.world() {
                     diplomacy::levy::apply(w, actor, city_state, cost);
                 }
@@ -232,7 +231,7 @@ impl Dispatch<'_> {
             }
             SelectResolution(choice) | VoteResolution { choice, .. } => {
                 let issue = choice.target.issue();
-                if !congress::selections(sim.rules(), s, id, issue).contains(&choice.target) {
+                if !congress::selections(s, id, issue).contains(&choice.target) {
                     return Err("unavailable resolution target".into());
                 }
                 let VoteResolution { votes, .. } = order else {

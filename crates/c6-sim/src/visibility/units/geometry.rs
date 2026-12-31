@@ -41,12 +41,8 @@ impl Footprints {
         units.chain(spies)
     }
 
-    pub(in crate::visibility) fn rebuild(
-        &mut self,
-        r: &CompiledRules,
-        s: &GameState,
-        players: BitMask64,
-    ) {
+    pub(in crate::visibility) fn rebuild(&mut self, s: &GameState, players: BitMask64) {
+        let r = s.rules();
         self.units.resize(s.units().slot_count(), None);
         self.spies.resize_with(s.players().slot_count(), Vec::new);
         for i in players.iter_ones() {
@@ -58,10 +54,9 @@ impl Footprints {
                 let plots = slot.take().map(|f| f.plots).unwrap_or_default();
                 if let Some(unit) = s.units().get(id).filter(|u| u.plot.is_some()) {
                     *slot = Some(restore(
-                        r,
                         s,
                         UnitInstance::Unit(id),
-                        Source::resolve(r, s, unit),
+                        Source::resolve(s, unit),
                         plots,
                     ));
                 }
@@ -72,16 +67,10 @@ impl Footprints {
             for (idx, spy) in p.espionage.spies.iter().enumerate() {
                 if let Some(agent) = spy.filter(|a| a.on_map())
                     && let Some(at) = agent.station
-                    && let Some(plot) = crate::espionage::post_plot(r, s, at)
+                    && let Some(plot) = crate::espionage::post_plot(s, at)
                     && let Some(src) = spy_source(r, p.id, plot)
                 {
-                    row[idx] = Some(restore(
-                        r,
-                        s,
-                        UnitInstance::Spy(idx as u16),
-                        src,
-                        Vec::new(),
-                    ));
+                    row[idx] = Some(restore(s, UnitInstance::Spy(idx as u16), src, Vec::new()));
                 }
             }
         }
@@ -100,12 +89,12 @@ fn stored(s: &GameState, key: UnitInstance, source: Source) -> Option<&PlacedSig
 }
 
 fn restore(
-    r: &CompiledRules,
     s: &GameState,
     key: UnitInstance,
     source: Source,
     mut plots: Vec<(PlotId, bool)>,
 ) -> Footprint {
+    let r = s.rules();
     plots.clear();
     if let Some(record) = stored(s, key, source) {
         plots.extend_from_slice(&record.plots);

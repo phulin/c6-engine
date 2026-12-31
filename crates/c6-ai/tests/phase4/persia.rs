@@ -21,7 +21,6 @@ fn complete(w: &mut WorldMut<'_>, city: CityId, kind: c6_core::DistrictKind, p: 
 
 #[test]
 fn surprise_declaration_caps_grievances_and_combat_weariness_without_refreshing_current_moves() {
-    let r = stock_rules();
     let (mut sim, (guard, worker)) = scenario(&[PlayerKind::Major; 2], |w| {
         persia(w, A);
         found(w, A, 2);
@@ -48,7 +47,7 @@ fn surprise_declaration_caps_grievances_and_combat_weariness_without_refreshing_
         s.units().get(guard).unwrap().movement,
         MovementPoints::from_whole(2)
     );
-    assert_eq!(max_movement(r, s, guard), MovementPoints::from_whole(4));
+    assert_eq!(max_movement(s, guard), MovementPoints::from_whole(4));
     attack(&mut sim, guard, 8);
     assert_eq!(sim.state().diplomacy().get(A, B).weariness, 2 * (16 + 6));
     for (turn, moves) in [(14, 4), (15, 2)] {
@@ -58,7 +57,7 @@ fn surprise_declaration_caps_grievances_and_combat_weariness_without_refreshing_
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .end_war(A, B, false);
         assert_eq!(
-            max_movement(r, &state, worker),
+            max_movement(&state, worker),
             MovementPoints::from_whole(moves)
         );
     }
@@ -79,10 +78,7 @@ fn movement_is_reserved_for_major_surprise_wars() {
             w.begin_war(A, B, cause);
             spawn(w, A, UnitKind::Warrior, 7)
         });
-        assert_eq!(
-            max_movement(sim.rules(), sim.state(), u),
-            MovementPoints::from_whole(2)
-        );
+        assert_eq!(max_movement(sim.state(), u), MovementPoints::from_whole(2));
     }
 }
 
@@ -117,7 +113,6 @@ fn martial_law_needs_both_garrison_and_occupation() {
 }
 #[test]
 fn satrapies_grants_capacity_only_with_political_philosophy_and_pays_only_domestic_routes() {
-    let r = stock_rules();
     let (sim, (home, other, foreign)) = scenario(&[PlayerKind::Major; 2], |w| {
         persia(w, A);
         (found(w, A, 2), found(w, A, 9), found(w, B, 17))
@@ -127,13 +122,13 @@ fn satrapies_grants_capacity_only_with_political_philosophy_and_pays_only_domest
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_leader(A, None);
     let route = |to| {
-        economy::trade::route_yields(r, sim.state(), home, to)
-            - economy::trade::route_yields(r, &baseline, home, to)
+        economy::trade::route_yields(sim.state(), home, to)
+            - economy::trade::route_yields(&baseline, home, to)
     };
     assert_eq!(route(other), Yields::whole(0, 0, 2, 0, 1, 0));
     assert_eq!(route(foreign), Yields::ZERO);
     let mut state = sim.snapshot();
-    let capacity = |s: &GameState| economy::trade::trade_capacity(r, s, A);
+    let capacity = |s: &GameState| economy::trade::trade_capacity(s, A);
     assert_eq!(capacity(&state), capacity(&baseline));
     for s in [&mut baseline, &mut state] {
         s.world_mut(&mut c6_sim::SimRuntime::setup())
@@ -156,8 +151,7 @@ fn road_tier_follows_plot_owner_including_foreign_engineers() {
             .zip([RouteTier::Ancient, RouteTier::Ancient, RouteTier::Classical])
     {
         assert_eq!(
-            c6_sim::economy::routes::prepare(sim.rules(), sim.state(), A, engineer)
-                .map(|plan| plan.tier),
+            c6_sim::economy::routes::prepare(sim.state(), A, engineer).map(|plan| plan.tier),
             Some(tier)
         );
         let plot = sim.state().units().get(engineer).unwrap().plot;
@@ -169,7 +163,6 @@ fn road_tier_follows_plot_owner_including_foreign_engineers() {
 
 #[test]
 fn immortal_replaces_swordsman_and_can_use_both_attack_modes() {
-    let r = stock_rules();
     let (sim, (city, warrior, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
         persia(w, A);
         let home = found(w, A, 2);
@@ -193,7 +186,7 @@ fn immortal_replaces_swordsman_and_can_use_both_attack_modes() {
             && !items.contains(&ProductionItem::Unit(UnitKind::Swordsman))
     );
     assert_eq!(
-        economy::actions::prepare_upgrade(r, sim.state(), A, warrior)
+        economy::actions::prepare_upgrade(sim.state(), A, warrior)
             .unwrap()
             .next_kind,
         immortal()
@@ -219,7 +212,6 @@ fn immortal_replaces_swordsman_and_can_use_both_attack_modes() {
 
 #[test]
 fn pairidaeza_uses_named_operating_districts_across_borders_and_flight_counts_only_its_culture() {
-    let r = stock_rules();
     let (mut sim, (builder, holy, adjacent)) = scenario(&[PlayerKind::Major; 2], |w| {
         persia(w, A);
         let home = found(w, A, 3);
@@ -243,11 +235,11 @@ fn pairidaeza_uses_named_operating_districts_across_borders_and_flight_counts_on
         w.set_terrain(plot(4), Terrain::Plains, true);
         (spawn(w, A, UnitKind::Builder, 4), holy, adjacent)
     });
-    let tile = |s: &GameState| economy::plot_yields(r, s, plot(4), Some(A));
-    let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(r, s, A);
+    let tile = |s: &GameState| economy::plot_yields(s, plot(4), Some(A));
+    let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(s, A);
     let base = tile(sim.state());
     let original = tourism(sim.state());
-    let appeal = c6_sim::progression::parks::appeal(r, sim.state(), adjacent);
+    let appeal = c6_sim::progression::parks::appeal(sim.state(), adjacent);
     sim.execute(
         A,
         Command::Unit(UnitOrder::ImproveTile {
@@ -259,7 +251,7 @@ fn pairidaeza_uses_named_operating_districts_across_borders_and_flight_counts_on
     assert_eq!(tile(sim.state()) - base, Yields::whole(0, 0, 4, 0, 3, 0));
     assert_eq!(tourism(sim.state()), original);
     assert_eq!(
-        c6_sim::progression::parks::appeal(r, sim.state(), adjacent),
+        c6_sim::progression::parks::appeal(sim.state(), adjacent),
         appeal + 1
     );
     let mut state = sim.snapshot();
@@ -277,14 +269,12 @@ fn pairidaeza_uses_named_operating_districts_across_borders_and_flight_counts_on
 }
 #[test]
 fn pairidaeza_requires_early_empire_clear_land_and_no_adjacent_copy_even_if_pillaged() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 17);
         let unit = spawn(w, A, UnitKind::Builder, 4);
         let legal = |w: &WorldMut<'_>| {
-            economy::can_build_improvement(r, w.state(), A, unit, ImprovementKind::Pairidaeza)
-                .is_ok()
+            economy::can_build_improvement(w.state(), A, unit, ImprovementKind::Pairidaeza).is_ok()
         };
         persia(w, A);
         assert!(!legal(w));
@@ -309,7 +299,6 @@ fn pairidaeza_requires_early_empire_clear_land_and_no_adjacent_copy_even_if_pill
 
 #[test]
 fn new_units_start_with_diplomatic_moves_while_existing_units_wait_for_refill() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         persia(w, A);
         let city = found(w, A, 2);
@@ -325,6 +314,6 @@ fn new_units_start_with_diplomatic_moves_while_existing_units_wait_for_refill() 
             .find(|(_, u)| u.kind == UnitKind::Builder)
             .unwrap();
         assert_eq!(u.movement, MovementPoints::from_whole(4));
-        assert_eq!(u.movement_start, max_movement(r, w.state(), u.id));
+        assert_eq!(u.movement_start, max_movement(w.state(), u.id));
     });
 }

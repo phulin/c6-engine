@@ -77,7 +77,6 @@ fn taruga_counts_distinct_visible_resources_with_intact_local_improvements() {
 
 #[test]
 fn vilnius_uses_only_highest_alliance_and_only_theater_adjacency() {
-    let r = stock_rules();
     let d = PlayerId::new(3);
     scenario(&[Major, Major, Minor, Major], |w| {
         let home = found(w, A, 4);

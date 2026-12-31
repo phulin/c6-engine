@@ -3,7 +3,7 @@ use crate::WorldMut;
 use crate::modifiers::Evaluation;
 use crate::state::{GameState, ProductionItem};
 use c6_core::{CityId, PlayerId, UnitId};
-use c6_rules::{Channel, CompiledRules, DistrictRole, TargetKind};
+use c6_rules::{Channel, DistrictRole, TargetKind};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Contribution {
@@ -14,26 +14,18 @@ pub struct Contribution {
     project: bool,
 }
 
-fn worker<'a>(
-    r: &CompiledRules,
-    s: &'a GameState,
-    actor: PlayerId,
-    unit: UnitId,
-) -> Option<&'a crate::state::Unit> {
-    let u = super::actions::available_builder(r, s, actor, unit)?;
+fn worker<'a>(s: &'a GameState, actor: PlayerId, unit: UnitId) -> Option<&'a crate::state::Unit> {
+    let r = s.rules();
+    let u = super::actions::available_builder(s, actor, unit)?;
     if r.unit(u.kind).great_person || s.board().owner(u.plot).is_some_and(|p| p != actor) {
         return None;
     }
     Some(u)
 }
 
-pub fn prepare(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    unit: UnitId,
-) -> Option<Contribution> {
-    let u = worker(r, s, actor, unit)?;
+pub fn prepare(s: &GameState, actor: PlayerId, unit: UnitId) -> Option<Contribution> {
+    let r = s.rules();
+    let u = worker(s, actor, unit)?;
     let district = s.districts().get(s.board().district(u.plot)?)?;
     let d = r.district(district.kind);
     if district.completed || d.role == DistrictRole::Center {
@@ -57,18 +49,14 @@ pub fn prepare(
         city: district.city,
         unit,
         project: false,
-        cost: super::district_cost::price(r, s, actor, d.kind, u.plot),
+        cost: super::district_cost::price(s, actor, d.kind, u.plot),
         percent,
     })
 }
 
-pub fn prepare_building(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    unit: UnitId,
-) -> Option<Contribution> {
-    let u = worker(r, s, actor, unit)?;
+pub fn prepare_building(s: &GameState, actor: PlayerId, unit: UnitId) -> Option<Contribution> {
+    let r = s.rules();
+    let u = worker(s, actor, unit)?;
     let district = s.districts().get(s.board().district(u.plot)?)?;
     if !district.completed || !r.unit(u.kind).flags.engineer {
         return None;
@@ -87,19 +75,14 @@ pub fn prepare_building(
         city: city.id,
         unit,
         project: false,
-        cost: super::city_production_cost_hundredths(r, s, city, ProductionItem::Building(kind))
-            / 100,
+        cost: super::city_production_cost_hundredths(s, city, ProductionItem::Building(kind)) / 100,
         percent,
     })
 }
 
-pub fn prepare_wonder(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    unit: UnitId,
-) -> Option<Contribution> {
-    let u = worker(r, s, actor, unit)?;
+pub fn prepare_wonder(s: &GameState, actor: PlayerId, unit: UnitId) -> Option<Contribution> {
+    let r = s.rules();
+    let u = worker(s, actor, unit)?;
     let site = super::wonder_construction::contributor_site(s, actor, u.plot)?;
     let city = s.cities().get(site.city)?;
     let item = city.active_order()?.item;
@@ -119,20 +102,16 @@ pub fn prepare_wonder(
         city: city.id,
         unit,
         project: false,
-        cost: super::production_cost_hundredths(r, s, city.owner, item) / 100,
+        cost: super::production_cost_hundredths(s, city.owner, item) / 100,
         percent,
     })
 }
 
 /// Royal Society uses every remaining build charge. The price is queried at
 /// contribution time, even if research has advanced since the order was set.
-pub fn prepare_project(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    unit: UnitId,
-) -> Option<Contribution> {
-    let u = worker(r, s, actor, unit)?;
+pub fn prepare_project(s: &GameState, actor: PlayerId, unit: UnitId) -> Option<Contribution> {
+    let r = s.rules();
+    let u = worker(s, actor, unit)?;
     let district = s.districts().get(s.board().district(u.plot)?)?;
     let city = s.cities().get(district.city)?;
     if city.owner != actor || city.used_project_charge {
@@ -156,7 +135,7 @@ pub fn prepare_project(
         city: city.id,
         unit,
         project: true,
-        cost: super::city_production_cost_hundredths(r, s, city, item) / 100,
+        cost: super::city_production_cost_hundredths(s, city, item) / 100,
         percent: per_charge * i32::from(u.charges),
     })
 }

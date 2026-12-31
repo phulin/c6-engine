@@ -17,10 +17,10 @@ impl Dispatch<'_> {
     pub(in crate::engine) fn culture(self, command: &CultureOrder) -> Result<(), CommandError> {
         let actor = self.actor;
         let sim = self.sim();
-        let (r, s) = (sim.rules(), &sim.state);
+        let s = &sim.state;
         match *command {
             CultureOrder::NameBand { unit, ref name } => {
-                if !progression::concerts::can_name(r, s, actor, unit) || name.trim().is_empty() {
+                if !progression::concerts::can_name(s, actor, unit) || name.trim().is_empty() {
                     return Err("cannot name this band".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -38,15 +38,15 @@ impl Dispatch<'_> {
                 Ok(())
             }
             CultureOrder::PerformConcert { unit } => {
-                let plan = progression::concerts::prepare(r, s, actor, unit)
-                    .ok_or("concert unavailable")?;
+                let plan =
+                    progression::concerts::prepare(s, actor, unit).ok_or("concert unavailable")?;
                 if let Some(w) = &mut self.world() {
                     progression::concerts::apply(w, plan);
                 }
                 Ok(())
             }
             CultureOrder::ExtractArtifact { unit } => {
-                let site = crate::progression::archaeology::extractable(r, s, actor, unit)
+                let site = crate::progression::archaeology::extractable(s, actor, unit)
                     .ok_or("cannot excavate this site")?;
                 if let Some(w) = &mut self.world() {
                     progression::archaeology::extract(w, actor, unit, site);
@@ -54,7 +54,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             CultureOrder::CreatePark { naturalist, north } => {
-                let site = progression::parks::prepare(r, s, actor, naturalist, north)
+                let site = progression::parks::prepare(s, actor, naturalist, north)
                     .ok_or("invalid park")?;
                 if let Some(w) = &mut self.world() {
                     progression::parks::apply(w, actor, naturalist, site);

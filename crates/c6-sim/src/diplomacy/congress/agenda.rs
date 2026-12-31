@@ -5,7 +5,6 @@ use crate::state::congress::Issue;
 use c6_rules::Era;
 
 pub(super) fn select(w: &mut WorldMut<'_>) -> Vec<Issue> {
-    let r = w.rules();
     use Era::*;
     use Issue::*;
     let era = w.state().world_era();
@@ -35,7 +34,7 @@ pub(super) fn select(w: &mut WorldMut<'_>) -> Vec<Issue> {
         era >= lo
             && era <= hi
             && match issue {
-                Luxury => super::targets::map_luxuries(r, w.state()).next().is_some(),
+                Luxury => super::targets::map_luxuries(w.state()).next().is_some(),
                 WorldReligion => !w.state().religions().is_empty(),
                 _ => true,
             }

@@ -56,7 +56,7 @@ impl Ledger {
                 ship(w, from, to, kind, i32::from(n));
             }
             Item::Alliance => {
-                let shared = crate::visibility::allied_sight(r, w.state(), from, to);
+                let shared = crate::visibility::allied_sight(w.state(), from, to);
                 let power = crate::economy::power::Cardiff::alliance(w.state(), d.terms.alliance);
                 w.add_deal(Deal {
                     terms: Terms {

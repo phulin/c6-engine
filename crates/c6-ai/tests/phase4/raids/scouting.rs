@@ -23,11 +23,11 @@ fn exploration_forecast_and_choice_do_not_consult_unknown_elevations() {
     let forecast = |sim: &Simulator| {
         let v = PlayerView::from_simulator(sim, C).unwrap();
         assert!(!v.is_discovered(plot(12)));
-        c6_sim::visibility::projected_sight(sim.rules(), sim.state(), C, scout, plot(12), |_| {
+        c6_sim::visibility::projected_sight(sim.state(), C, scout, plot(12), |_| {
             panic!("unexplored origin")
         });
         let mut plots = vec![];
-        c6_sim::visibility::projected_sight(sim.rules(), sim.state(), C, scout, plot(11), |p| {
+        c6_sim::visibility::projected_sight(sim.state(), C, scout, plot(11), |p| {
             assert!(!plots.contains(&p));
             plots.push(p)
         });
@@ -130,7 +130,7 @@ fn assault_pairs_the_ram_then_moves_the_nearest_member_first() {
         );
         for i in 0..192 {
             let p = PlotId::new(i);
-            let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, p);
+            let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, p);
             w.remember_plot(C, p, m);
         }
         (guard, charge, near)
@@ -175,7 +175,7 @@ fn operation_paradrop_chooses_first_closest_visible_landing_and_does_not_walk_on
             );
             for i in 0..192 {
                 let p = PlotId::new(i);
-                let m = c6_sim::visibility::snapshot_plot_for_player(rules, w.state(), C, p);
+                let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, p);
                 w.remember_plot(C, p, m);
             }
             unit

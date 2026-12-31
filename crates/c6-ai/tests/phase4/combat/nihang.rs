@@ -96,7 +96,7 @@ fn faith_only_cost_scales_by_research_and_ties_remove_the_unlock() {
             )
             .is_err()
         );
-        assert!(economy::can_produce(r, sim.state(), home, ProductionItem::Unit(unit)).is_err());
+        assert!(economy::can_produce(sim.state(), home, ProductionItem::Unit(unit)).is_err());
         assert_eq!(
             PlayerView::from_simulator(&sim, A).unwrap().purchase_cost(
                 home,
@@ -179,7 +179,6 @@ fn empire_building_grants_are_distinct_and_live_without_suzerainty() {
 
 #[test]
 fn special_tree_checks_flanks_wounds_movement_and_actual_lahore_control() {
-    let r = stock_rules();
     let (sim, id) = scenario(&[Major, Major, Minor], |w| {
         cities(w);
         let unit = spawn(w, A, kind(), 7);
@@ -207,7 +206,7 @@ fn special_tree_checks_flanks_wounds_movement_and_actual_lahore_control() {
     }
     w.set_unit_hp(id, 20);
     assert_eq!(
-        c6_sim::movement::max_movement(r, w.state(), id),
+        c6_sim::movement::max_movement(w.state(), id),
         MovementPoints::from_whole(3)
     );
     assert_eq!(

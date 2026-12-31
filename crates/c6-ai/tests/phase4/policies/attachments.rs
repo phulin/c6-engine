@@ -72,21 +72,21 @@ fn public_transport_pays_once_at_reservation_and_measures_appeal_after_removal()
             assert_eq!(sim.state(), replay.state());
             assert_eq!(sim.state().players().get(A).unwrap().gold, before + reward);
             assert_eq!(
-                c6_sim::progression::parks::appeal(r, sim.state(), plot(3)),
+                c6_sim::progression::parks::appeal(sim.state(), plot(3)),
                 appeal
             );
         }
         let mut s = sim.snapshot();
         let id = s.board().district(plot(3)).unwrap();
         assert_eq!(
-            economy::district_output(r, &s, id).unwrap(),
+            economy::district_output(&s, id).unwrap(),
             c6_core::Yields::ZERO
         );
         let mut context = c6_sim::SimRuntime::setup();
         s.world_mut(&mut context).set_district_completed(id, true);
-        let y = economy::district_output(r, &s, id).unwrap();
+        let y = economy::district_output(&s, id).unwrap();
         slot(&mut s.world_mut(&mut context), &[]);
-        let base = economy::district_output(r, &s, id).unwrap();
+        let base = economy::district_output(&s, id).unwrap();
         let charming = i32::from(active && appeal >= 2);
         assert_eq!(
             y,

@@ -3,7 +3,6 @@ use c6_core::UnitKind;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 
 fn fork(reverse: bool, reopen: bool, visible: bool) -> (Simulator, UnitId) {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         for i in 0..192 {
             w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
@@ -24,7 +23,7 @@ fn fork(reverse: bool, reopen: bool, visible: bool) -> (Simulator, UnitId) {
         }
         for i in 0..192 {
             let p = PlotId::new(i);
-            let memory = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), A, p);
+            let memory = c6_sim::visibility::snapshot_plot_for_player(w.state(), A, p);
             w.remember_plot(A, p, memory);
         }
         if visible {

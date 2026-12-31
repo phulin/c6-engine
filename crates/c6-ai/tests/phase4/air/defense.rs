@@ -294,7 +294,6 @@ fn deployment_requires_sight_free_air_slot_and_reach_from_base() {
     });
     let legal = |x| {
         c6_sim::combat::air::forecast_order(
-            sim.rules(),
             sim.state(),
             A,
             Order::Patrol {
@@ -509,11 +508,10 @@ fn air_reward_a_docked_return_forecasts_the_city_slot_before_the_carrier() {
         (city, ship, ace)
     });
     let order = Order::Return { unit: ace };
-    let placement =
-        c6_sim::combat::air::forecast_order(sim.rules(), sim.state(), A, order).unwrap();
+    let placement = c6_sim::combat::air::forecast_order(sim.state(), A, order).unwrap();
     assert_eq!(placement.base, Base::Center(city));
     assert_eq!(
-        c6_sim::combat::air::carrier_capacity(sim.rules(), sim.state(), A, ship),
+        c6_sim::combat::air::carrier_capacity(sim.state(), A, ship),
         Some((1, 2))
     );
     sim.execute(A, Command::Air(order)).unwrap();
@@ -527,7 +525,7 @@ fn air_reward_a_docked_return_forecasts_the_city_slot_before_the_carrier() {
     );
     assert_eq!(a.own_unit(ace).unwrap().plot, placement.plot);
     assert_eq!(
-        c6_sim::combat::air::carrier_capacity(sim.rules(), sim.state(), A, ship),
+        c6_sim::combat::air::carrier_capacity(sim.state(), A, ship),
         Some((0, 2))
     );
 }

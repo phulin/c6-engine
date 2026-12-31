@@ -374,7 +374,7 @@ fn reported_at_speed(difficulty: c6_rules::Difficulty, speed: c6_rules::GameSpee
 fn a_raid_replaces_the_spawn_interval_at_the_current_game_speed() {
     use super::raids::{muster, recruit};
     let mut s = reported_at_speed(c6_rules::Difficulty::Prince, c6_rules::GameSpeed::Marathon);
-    let (needed, members) = muster(stock_rules(), &s, BARB, ID, &[]).unwrap();
+    let (needed, members) = muster(&s, BARB, ID, &[]).unwrap();
     recruit(
         &mut s.world_mut(&mut crate::SimRuntime::setup()),
         ID,
@@ -393,15 +393,14 @@ fn a_raid_replaces_the_spawn_interval_at_the_current_game_speed() {
 fn raid_orders_keep_elapsed_ticks_and_leave_the_ordinary_unit_count_alone() {
     use super::raids::{muster, recruit};
     use c6_rules::Difficulty::*;
-    let r = stock_rules();
     for (difficulty, required, interval) in [(Prince, [2, 1, 0, 0], 2), (Immortal, [3, 2, 0, 0], 1)]
     {
         let mut s = reported(difficulty);
         let mut log = crate::SimRuntime::setup();
-        let (needed, members) = muster(r, &s, BARB, ID, &[]).unwrap();
+        let (needed, members) = muster(&s, BARB, ID, &[]).unwrap();
         assert_eq!(needed, required);
         recruit(&mut s.world_mut(&mut log), ID, needed, members);
-        assert!(muster(r, &s, BARB, ID, &[]).is_none());
+        assert!(muster(&s, BARB, ID, &[]).is_none());
         let mut recruits = Vec::new();
         for i in 0..required[0] + required[1] {
             run(&mut s, if i == 0 { 1 } else { interval });
@@ -429,10 +428,10 @@ fn raid_orders_keep_elapsed_ticks_and_leave_the_ordinary_unit_count_alone() {
         for &id in previous {
             w.set_unit_acted(id, false);
         }
-        assert!(muster(r, w.state(), BARB, ID, previous).is_some());
-        assert!(muster(r, w.state(), BARB, ID, &recruits).is_none());
+        assert!(muster(w.state(), BARB, ID, previous).is_some());
+        assert!(muster(w.state(), BARB, ID, &recruits).is_none());
         w.set_unit_acted(last, false);
-        let (needed, members) = muster(r, &s, BARB, ID, &recruits).unwrap();
+        let (needed, members) = muster(&s, BARB, ID, &recruits).unwrap();
         assert_eq!(needed, [0; 4]);
         recruit(&mut s.world_mut(&mut log), ID, needed, members);
         assert!(s.tribes()[0].muster.is_none());
@@ -667,7 +666,7 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
             .contains(plot.index())
     );
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
-    assert!(crate::visibility::snapshot_plot_for_player(r, &s, major, plot).has_camp());
+    assert!(crate::visibility::snapshot_plot_for_player(&s, major, plot).has_camp());
     let mut w = s.world_mut(&mut log);
     w.remove_camp(plot);
     let mut mask = c6_core::BitMask64::default();
@@ -740,7 +739,7 @@ fn activation_reserves_a_target_and_refreshes_difficulty_before_recruitment() {
         w.set_tribe_boldness(ID, 0);
         w.change_tribe_raid_score(ID, 5);
     }
-    let (needed, members) = super::raids::muster(stock_rules(), &s, BARB, ID, &[]).unwrap();
+    let (needed, members) = super::raids::muster(&s, BARB, ID, &[]).unwrap();
     assert_eq!(needed, [3, 2, 0, 0]);
     super::raids::recruit(&mut s.world_mut(&mut log), ID, needed, members);
     let t = &s.tribes()[0];

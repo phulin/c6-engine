@@ -7,19 +7,14 @@ use crate::state::{
     intelligence::{CitizenId, Contact, Source, Visibility},
 };
 use c6_core::{EntityId, PlayerId};
-use c6_rules::{Channel, CompiledRules, Mission, Predicate, TargetKind};
+use c6_rules::{Channel, Mission, Predicate, TargetKind};
 pub(crate) mod gossip;
 
-pub fn visibility(r: &CompiledRules, s: &GameState, observer: PlayerId, target: PlayerId) -> u8 {
-    sources(r, s, observer, target).level()
+pub fn visibility(s: &GameState, observer: PlayerId, target: PlayerId) -> u8 {
+    sources(s, observer, target).level()
 }
 
-pub fn sources(
-    r: &CompiledRules,
-    s: &GameState,
-    observer: PlayerId,
-    target: PlayerId,
-) -> Visibility {
+pub fn sources(s: &GameState, observer: PlayerId, target: PlayerId) -> Visibility {
     let mut active = Visibility::default();
     if observer == target
         || !s
@@ -120,7 +115,6 @@ pub(crate) fn citizen(w: &mut WorldMut<'_>, id: PlayerId, female: bool) -> Citiz
 }
 
 pub(crate) fn deactivate(w: &mut WorldMut<'_>, observer: PlayerId) {
-    let r = w.rules();
     if !w
         .state()
         .players()
@@ -141,7 +135,7 @@ pub(crate) fn deactivate(w: &mut WorldMut<'_>, observer: PlayerId) {
         {
             continue;
         }
-        let active = sources(r, s, observer, target);
+        let active = sources(s, observer, target);
         let level = active.level();
         let source = active.sources().next_back();
         if s.intelligence()
@@ -173,12 +167,7 @@ pub(crate) fn deactivate(w: &mut WorldMut<'_>, observer: PlayerId) {
         );
     }
 }
-pub(crate) fn combat_bonus(
-    rules: &CompiledRules,
-    state: &GameState,
-    owner: PlayerId,
-    rival: PlayerId,
-) -> i32 {
+pub(crate) fn combat_bonus(state: &GameState, owner: PlayerId, rival: PlayerId) -> i32 {
     if ![owner, rival].into_iter().all(|p| {
         state
             .players()
@@ -187,8 +176,8 @@ pub(crate) fn combat_bonus(
     }) {
         return 0;
     }
-    let difference = visibility(rules, state, owner, rival)
-        .saturating_sub(visibility(rules, state, rival, owner));
+    let difference =
+        visibility(state, owner, rival).saturating_sub(visibility(state, rival, owner));
     if difference == 0 {
         return 0;
     }

@@ -4,14 +4,13 @@ use c6_core::{DistrictKind, ResourceKind, TechKind};
 pub(super) fn observe(w: &mut WorldMut<'_>, origin: CityId, port: CityId) -> trade::ForeignMarket {
     let plot = w.state().cities().get(port).unwrap().plot;
     w.set_plot_visible(ROME, plot, true);
-    let market = trade::ForeignMarket::observe(w.rules(), w.state(), origin, port).unwrap();
+    let market = trade::ForeignMarket::observe(w.state(), origin, port).unwrap();
     w.set_plot_visible(ROME, plot, false);
     serde_json::from_slice(&serde_json::to_vec(&market).unwrap()).unwrap()
 }
 
 #[test]
 fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes() {
-    let r = stock_rules();
     let (mut s, origin, port, inland, trader) = crossing();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -50,7 +49,7 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
     let mut sim = checkpoint(w.state());
     send(&mut sim, trader, port);
     assert_eq!(
-        trade::city_trade_route_yields(r, sim.state(), origin),
+        trade::city_trade_route_yields(sim.state(), origin),
         Yields::whole(0, 0, 7, 1, 1, 0)
     );
     let mut s = sim.snapshot();
@@ -66,7 +65,7 @@ fn market_economy_reprices_observed_deposits_across_policy_and_resource_changes(
     );
     assert_eq!(
         revised.dispatched_q8.hundredths(),
-        trade::city_trade_route_yields(r, w.state(), origin)
+        trade::city_trade_route_yields(w.state(), origin)
     );
 }
 
@@ -110,7 +109,7 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
             Yields::ZERO
         };
         assert_eq!(offer.received_q8.hundredths(), bonus);
-        assert_eq!(trade::city_trade_route_yields(r, s, port), bonus);
+        assert_eq!(trade::city_trade_route_yields(s, port), bonus);
         assert_eq!(
             offer.dispatched_q8.hundredths().gold,
             if alliance {
@@ -139,7 +138,7 @@ fn expiry_in_foreign_territory_keeps_the_route_and_renewal_prices_the_completed_
     let mut sim = checkpoint(w.state());
     send(&mut sim, trader, port);
     assert_eq!(
-        trade::city_trade_route_yields(r, sim.state(), origin).gold,
+        trade::city_trade_route_yields(sim.state(), origin).gold,
         1300
     );
     sim.execute(
@@ -256,7 +255,6 @@ fn center_resurvey_retires_old_terms_but_a_lost_post_stops_refueling_at_once() {
 #[test]
 fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() {
     use c6_rules::{Age, Dedication};
-    let r = stock_rules();
     let (mut s, origin, port, _, _) = crossing();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -299,7 +297,7 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
     assert_eq!(live.dispatched_q8.gold - fog.dispatched_q8.gold, 3 * 256);
     assert_eq!(
         live.dispatched_q8.hundredths(),
-        trade::route_yields(r, w.state(), origin, port)
+        trade::route_yields(w.state(), origin, port)
     );
     w.set_age(ROME, Age::Normal);
     let normal = crate::economy::trade::Search::new(w.state(), ROME)
@@ -309,6 +307,6 @@ fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() 
     assert_eq!(normal.dispatched_q8.gold, ordinary.dispatched_q8.gold);
     assert_eq!(
         normal.dispatched_q8.hundredths(),
-        trade::route_yields(r, w.state(), origin, port)
+        trade::route_yields(w.state(), origin, port)
     );
 }

@@ -14,8 +14,7 @@ use crate::state::{
 };
 use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::{
-    Channel, CompiledRules, GreatPersonClass as Class, RuleFlag, TargetKind,
-    great_people::IndividualId,
+    Channel, GreatPersonClass as Class, RuleFlag, TargetKind, great_people::IndividualId,
 };
 pub use pool::initialize;
 use serde::{Deserialize, Serialize};
@@ -54,17 +53,13 @@ pub(super) fn finish_activation(w: &mut WorldMut<'_>, unit: UnitId, expended: bo
 
 /// DoReligion samples last turn's earnings before the Great People step.
 /// Project earnings join this balance and recruitment refunds do not.
-pub(crate) fn unused_faith_q8(
-    rules: &CompiledRules,
-    s: &GameState,
-    p: &crate::state::Player,
-) -> i64 {
+pub(crate) fn unused_faith_q8(s: &GameState, p: &crate::state::Player) -> i64 {
     Class::ALL
         .into_iter()
         .map(|class| {
             let i = class as usize;
             let units = i64::from(p.gp_earned[i]) * CENT + i64::from(p.gp_fractions.earned[i]);
-            if units > 0 && !can_earn_class(rules, s, p.id, class) {
+            if units > 0 && !can_earn_class(s, p.id, class) {
                 units
             } else {
                 0
@@ -91,8 +86,7 @@ pub fn settle_great_people(world: &mut WorldMut<'_>, actor: PlayerId) {
 
 /// Replace last activation's earnings after Faith has been paid.
 fn record_earnings(world: &mut WorldMut<'_>, actor: PlayerId) -> Option<[i32; Class::COUNT]> {
-    let rules = world.rules();
-    let gains = recurring_points(rules, world.state(), actor)?;
+    let gains = recurring_points(world.state(), actor)?;
     let p = world.state().players().get(actor)?;
     let mut fractions = p.gp_fractions;
     fractions.earned = gains.map(|v| (v * 25 % 64) as u8);
@@ -116,12 +110,8 @@ pub struct PointAccount {
 }
 
 /// Report all classes in timeline order without making claims or drawing successors.
-pub fn point_accounts(
-    rules: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-) -> impl Iterator<Item = PointAccount> {
-    let gains = recurring_points(rules, s, actor);
+pub fn point_accounts(s: &GameState, actor: PlayerId) -> impl Iterator<Item = PointAccount> {
+    let gains = recurring_points(s, actor);
     s.players()
         .get(actor)
         .into_iter()
@@ -145,11 +135,8 @@ pub fn point_accounts(
         })
 }
 
-fn recurring_points(
-    rules: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-) -> Option<[i32; Class::COUNT]> {
+fn recurring_points(s: &GameState, actor: PlayerId) -> Option<[i32; Class::COUNT]> {
+    let rules = s.rules();
     let p = s.players().get(actor)?;
     if !p.alive || p.kind != PlayerKind::Major {
         return None;
@@ -224,7 +211,7 @@ fn recurring_points(
                         } else {
                             Class::Engineer
                         };
-                        let net = crate::economy::city_net_amenities(rules, s, cid);
+                        let net = crate::economy::city_net_amenities(s, cid);
                         local[class as usize] += i32::from(net >= 3) + i32::from(net >= 5);
                     }
                     _ => {}
@@ -303,12 +290,8 @@ pub struct Choice {
     pub faith_cost: Option<i32>,
 }
 
-fn spawn_plot(
-    rules: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    class: Class,
-) -> Option<PlotId> {
+fn spawn_plot(s: &GameState, actor: PlayerId, class: Class) -> Option<PlotId> {
+    let rules = s.rules();
     let player = s.players().get(actor)?;
     let cities = player
         .cities_in_slot_order()
@@ -339,7 +322,7 @@ fn spawn_plot(
         .filter_map(|id| s.districts().get(id))
     {
         if !s.board().terrain(d.plot).is_water()
-            && !crate::movement::infrastructure::dual_domain(rules, s, d.plot)
+            && !crate::movement::infrastructure::dual_domain(s, d.plot)
         {
             continue;
         }
@@ -357,12 +340,8 @@ fn spawn_plot(
     harbor.map(|(_, plot)| plot).or(fallback)
 }
 
-pub(crate) fn can_earn_class(
-    rules: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    class: Class,
-) -> bool {
+pub(crate) fn can_earn_class(s: &GameState, actor: PlayerId, class: Class) -> bool {
+    let rules = s.rules();
     let Some(p) = s.players().get(actor) else {
         return false;
     };
@@ -380,34 +359,17 @@ pub(crate) fn can_earn_class(
     !ctx.has_flag(RuleFlag::ExcludeGreatPerson)
 }
 
-pub(crate) fn can_earn_here(
-    rules: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    class: Class,
-) -> bool {
-    can_earn_class(rules, s, actor, class) && spawn_plot(rules, s, actor, class).is_some()
+pub(crate) fn can_earn_here(s: &GameState, actor: PlayerId, class: Class) -> bool {
+    can_earn_class(s, actor, class) && spawn_plot(s, actor, class).is_some()
 }
 
-fn eligible(
-    rules: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    class: Class,
-    offer: Offer,
-) -> bool {
+fn eligible(s: &GameState, actor: PlayerId, class: Class, offer: Offer) -> bool {
     offer.claimant.is_none_or(|id| id == actor)
         && !offer.passed.contains(actor.index())
-        && can_earn_here(rules, s, actor, class)
+        && can_earn_here(s, actor, class)
 }
 
-fn price(
-    rules: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    currency: Currency,
-    missing: i32,
-) -> i32 {
+fn price(s: &GameState, actor: PlayerId, currency: Currency, missing: i32) -> i32 {
     match currency {
         Currency::Gold => 200 + 15 * missing.max(0),
         Currency::Faith => {
@@ -420,14 +382,9 @@ fn price(
     }
 }
 
-pub fn quote(
-    rules: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    class: Class,
-) -> Option<Choice> {
+pub fn quote(s: &GameState, actor: PlayerId, class: Class) -> Option<Choice> {
     let offer = s.great_people().offer(class)?;
-    let allowed = eligible(rules, s, actor, class, offer);
+    let allowed = eligible(s, actor, class, offer);
     let points = s
         .players()
         .get(actor)?
@@ -435,7 +392,7 @@ pub fn quote(
         / 100;
     let claimed_by_you = offer.claimant == Some(actor);
     let patronage = |currency| {
-        (allowed && !claimed_by_you).then(|| price(rules, s, actor, currency, offer.cost - points))
+        (allowed && !claimed_by_you).then(|| price(s, actor, currency, offer.cost - points))
     };
     Some(Choice {
         person: offer.person,
@@ -457,16 +414,11 @@ impl Order {
     }
 
     /// Whole points for recruitment and passing, whole currency for patronage.
-    pub fn cost(
-        self,
-        rules: &CompiledRules,
-        s: &GameState,
-        actor: PlayerId,
-    ) -> Result<i32, &'static str> {
+    pub fn cost(self, s: &GameState, actor: PlayerId) -> Result<i32, &'static str> {
         let person = self.person();
         let unavailable = "individual no longer available";
         let class = person.definition().ok_or(unavailable)?.class;
-        let choice = quote(rules, s, actor, class)
+        let choice = quote(s, actor, class)
             .filter(|c| c.person == person)
             .ok_or(unavailable)?;
         let player = s.players().get(actor).unwrap();
@@ -484,12 +436,12 @@ impl Order {
     }
 }
 
-fn highest(rules: &CompiledRules, s: &GameState, class: Class, offer: Offer) -> Option<PlayerId> {
+fn highest(s: &GameState, class: Class, offer: Offer) -> Option<PlayerId> {
     s.players()
         .iter()
         .filter(|(id, p)| {
             p.person_points_at_speed(class, s.game_speed()) / 100 >= offer.cost
-                && eligible(rules, s, *id, class, offer)
+                && eligible(s, *id, class, offer)
         })
         .max_by_key(|(id, p)| {
             (
@@ -519,7 +471,6 @@ pub(crate) fn change_points(w: &mut WorldMut<'_>, actor: PlayerId, class: Class,
 }
 
 fn change_precise(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, delta: i64) {
-    let rules = w.rules();
     initialize(w);
     if !w
         .state()
@@ -541,39 +492,37 @@ fn change_precise(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, delta: i6
             .person_points_at_speed(class, w.state().game_speed())
             / 100
             >= offer.cost
-        && highest(rules, w.state(), class, offer) == Some(actor)
+        && highest(w.state(), class, offer) == Some(actor)
     {
         claim(w, actor, class, offer);
     }
 }
 
 fn pass(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, mut offer: Offer, fee: i32) {
-    let rules = w.rules();
     offer.claimant = None;
     offer.passed.insert(actor.index());
     offer.cost -= fee;
     w.set_great_person_offer(class, Some(offer));
     w.change_person_points(actor, class, -100 * fee);
-    if let Some(other) = highest(rules, w.state(), class, offer) {
+    if let Some(other) = highest(w.state(), class, offer) {
         claim(w, other, class, offer);
     } else if !w
         .state()
         .players()
         .iter()
-        .any(|(id, _)| eligible(rules, w.state(), id, class, offer))
+        .any(|(id, _)| eligible(w.state(), id, class, offer))
     {
         pool::replace(w, offer, None);
     }
 }
 
 pub(crate) fn begin_round(w: &mut WorldMut<'_>) {
-    let rules = w.rules();
     initialize(w);
     pool::check_guarantee(w);
     for class in Class::TIMELINE {
         if let Some(offer) = w.state().great_people().offer(class)
             && let Some(actor) = offer.claimant
-            && quote(rules, w.state(), actor, class).is_some_and(|c| c.can_recruit)
+            && quote(w.state(), actor, class).is_some_and(|c| c.can_recruit)
         {
             recruit(w, actor, offer, Recruitment::Points, offer.cost);
         }
@@ -584,9 +533,8 @@ pub(crate) fn free_prophet(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
     free_person(w, actor, Class::Prophet)
 }
 pub(crate) fn free_person(w: &mut WorldMut<'_>, actor: PlayerId, class: Class) -> bool {
-    let rules = w.rules();
     initialize(w);
-    if class == Class::Prophet && !can_earn_class(rules, w.state(), actor, class) {
+    if class == Class::Prophet && !can_earn_class(w.state(), actor, class) {
         return false;
     }
     let Some(offer) = w.state().great_people().offer(class) else {
@@ -706,11 +654,11 @@ fn grant(world: &mut WorldMut<'_>, actor: PlayerId, offer: Offer, method: Recrui
     let Some(kind) = rules.great_people_units[class as usize] else {
         return false;
     };
-    let Some(plot) = spawn_plot(rules, world.state(), actor, class) else {
+    let Some(plot) = spawn_plot(world.state(), actor, class) else {
         return false;
     };
     let def = rules.unit(kind);
-    let mp = crate::movement::initial_movement(rules, world.state(), actor, def);
+    let mp = crate::movement::initial_movement(world.state(), actor, def);
     let depleted = match method {
         Recruitment::Points => false,
         Recruitment::Free => class == Class::Prophet,

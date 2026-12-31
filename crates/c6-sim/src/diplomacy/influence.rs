@@ -111,7 +111,6 @@ impl Influence {
     }
 
     pub(crate) fn resolve(self, w: &mut WorldMut<'_>, actor: PlayerId) {
-        let r = w.rules();
         let Self {
             minor,
             previous,
@@ -168,7 +167,7 @@ impl Influence {
             // Only an actual non-accumulating resource transfer calls
             // ChangeResourceAmount. An empty inventory leaves grants alone.
             let host = w.state().players().get(minor).unwrap();
-            if crate::economy::luxuries::has_imports_for_patron(r, w.state(), host) {
+            if crate::economy::luxuries::has_imports_for_patron(w.state(), host) {
                 for id in previous.into_iter().chain(patron) {
                     let prior =
                         district_amenities.map(|(kind, mask)| (kind, mask.contains(id.index())));

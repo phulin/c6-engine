@@ -78,7 +78,7 @@ fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
         w.set_gold(A, 100000);
         w.set_active_policies(A, vec![PolicyKind::Discipline, PolicyKind::GodKing]);
     });
-    let price = c6_sim::progression::policy_unlock_cost(sim.rules(), sim.state(), A);
+    let price = c6_sim::progression::policy_unlock_cost(sim.state(), A);
     assert!(price > 0);
     assert!(sim.validate(A, &govern(GovernmentKind::Autocracy)).is_err());
     sim.execute(A, Command::Progression(ProgressionOrder::UnlockPolicies))
@@ -101,8 +101,7 @@ fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
             .governments
             .iter()
             .filter(|g| {
-                c6_sim::progression::can_adopt_government(sim.rules(), sim.state(), A, g.kind)
-                    .is_ok()
+                c6_sim::progression::can_adopt_government(sim.state(), A, g.kind).is_ok()
             })
             .next()
             .is_none()
@@ -268,7 +267,6 @@ fn the_same_card_survives_removing_military_slots_only_when_assigned_to_wildcard
         let mut sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap());
         assert_eq!(
             c6_sim::progression::government::placements(
-                sim.rules(),
                 sim.state(),
                 PlayerView::from_simulator(&sim, A).unwrap().player()
             ),
@@ -313,7 +311,7 @@ fn slot_swaps_validate_the_complete_assignment_before_charging_or_replacing_card
             ],
         );
     });
-    let price = c6_sim::progression::policy_unlock_cost(sim.rules(), sim.state(), A);
+    let price = c6_sim::progression::policy_unlock_cost(sim.state(), A);
     assert!(price > 0);
     let before = sim.snapshot();
     for invalid in [
@@ -348,7 +346,7 @@ fn slot_swaps_validate_the_complete_assignment_before_charging_or_replacing_card
     sim.execute(A, arrange(reversed)).unwrap();
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
-        c6_sim::progression::government::placements(sim.rules(), sim.state(), v.player()),
+        c6_sim::progression::government::placements(sim.state(), v.player()),
         cards
     );
     assert_eq!(v.player().gold, 1000000 - price);
@@ -481,7 +479,6 @@ fn exhausted_great_person_class_releases_exactly_its_own_slot_during_culture() {
     }
     assert_eq!(
         c6_sim::progression::government::placements(
-            sim.rules(),
             sim.state(),
             PlayerView::from_simulator(&sim, A).unwrap().player()
         ),
@@ -582,7 +579,7 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
     assert!(p.has_policy(ilkum.kind) && p.has_enacted_policy(ilkum.kind));
     assert!(!p.has_policy_effects(ilkum.kind));
     assert_eq!(p.unit_production_rounding_q8(UnitKind::Builder), -1);
-    let before = economy::city_yields(r, sim.state(), city).production;
+    let before = economy::city_yields(sim.state(), city).production;
     sim.execute(A, policies(&[ilkum.kind, PolicyKind::Discipline]))
         .unwrap();
     assert!(
@@ -604,7 +601,7 @@ fn restored_slots_only_reattach_effects_when_enacted_again() {
     assert!(p.has_policy_effects(ilkum.kind));
     assert_eq!(p.unit_production_rounding_q8(UnitKind::Builder), -1);
     assert_eq!(
-        economy::city_yields(r, sim.state(), city).production,
+        economy::city_yields(sim.state(), city).production,
         before + 100
     );
 }

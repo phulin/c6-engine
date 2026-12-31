@@ -135,10 +135,10 @@ impl Dispatch<'_> {
     pub(in crate::engine) fn movement(self, command: &MovementOrder) -> Result<(), CommandError> {
         let actor = self.actor;
         let sim = self.sim();
-        let (r, s) = (sim.rules(), &sim.state);
+        let s = &sim.state;
         let step = match *command {
             MovementOrder::FinishMoves { unit } => {
-                if !movement::orders::can_finish_moves(r, s, actor, unit) {
+                if !movement::orders::can_finish_moves(s, actor, unit) {
                     return Err("unit cannot finish tactical movement".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -158,7 +158,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::Escort { guard, charge } => {
-                if !movement::can_escort(r, s, actor, guard, charge) {
+                if !movement::can_escort(s, actor, guard, charge) {
                     return Err(movement::MoveError::InvalidEscort.into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -217,7 +217,7 @@ impl Dispatch<'_> {
             MovementOrder::MoveToUnit { unit, target }
             | MovementOrder::WaitFor { unit, target } => {
                 let waiting = matches!(command, MovementOrder::WaitFor { .. });
-                if !movement::orders::can_target_unit(r, s, actor, unit, target, waiting) {
+                if !movement::orders::can_target_unit(s, actor, unit, target, waiting) {
                     return Err("invalid unit operation target".into());
                 }
                 let order = if !s.units().get(unit).unwrap().movement.is_zero() {
@@ -243,7 +243,7 @@ impl Dispatch<'_> {
             | MovementOrder::MoveVia {
                 unit, destination, ..
             } => {
-                if !movement::orders::can_move_to(r, s, actor, unit, destination) {
+                if !movement::orders::can_move_to(s, actor, unit, destination) {
                     return Err("unit cannot queue this destination".into());
                 }
                 let mut steps = Vec::new();
@@ -482,7 +482,6 @@ impl Simulator {
             }
             let from = u.plot;
             let Some(to) = movement::placement::alternate_for_member(
-                self.state.rules(),
                 s,
                 u,
                 from,

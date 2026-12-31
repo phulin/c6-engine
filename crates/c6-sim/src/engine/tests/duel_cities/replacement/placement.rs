@@ -151,7 +151,7 @@ fn commando_still_adds_a_move_after_upgrading_across_multiple_eras() {
             .is_zero()
     );
     assert_eq!(
-        crate::movement::max_movement(r, sim.state(), successor).q8(),
+        crate::movement::max_movement(sim.state(), successor).q8(),
         768
     );
 }
@@ -255,7 +255,6 @@ fn airstrip_loss_selects_a_plot_by_roster_then_the_first_carrier_to_arrive() {
 #[test]
 fn alternate_rejects_a_hostile_center_for_civilians_but_honors_trader_passage() {
     use c6_core::BitSet;
-    let r = stock_rules();
     let (mut s, city, ring) = grants::settlement();
     let center = s.cities().get(city).unwrap().plot;
     let mut context = crate::SimRuntime::setup();
@@ -267,9 +266,9 @@ fn alternate_rejects_a_hostile_center_for_civilians_but_honors_trader_passage() 
     seen.insert(center.index());
     for (id, expected) in [(worker, None), (trader, Some(center))] {
         let u = s.units().get(id).unwrap();
-        assert!(placement::valid_at(r, &s, u, center));
+        assert!(placement::valid_at(&s, u, center));
         assert_eq!(
-            placement::alternate_for_member(r, &s, u, u.plot, &seen, |_| false),
+            placement::alternate_for_member(&s, u, u.plot, &seen, |_| false),
             expected
         );
     }

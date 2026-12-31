@@ -21,7 +21,7 @@ fn found(w: &mut WorldMut<'_>, owner: PlayerId, x: u32) -> CityId {
 
 fn survey(w: &mut WorldMut<'_>, plots: impl Iterator<Item = PlotId>) {
     for p in plots {
-        let m = visibility::snapshot_plot_for_player(stock_rules(), w.state(), ROME, p);
+        let m = visibility::snapshot_plot_for_player(w.state(), ROME, p);
         w.set_plot_discovered(ROME, p, true);
         w.set_remembered_plot(ROME, p, m);
     }
@@ -73,10 +73,9 @@ fn send(sim: &mut Simulator, trader: UnitId, destination: CityId) {
 
 #[test]
 fn surveyed_destination_harbor_supplies_the_last_three_steps_after_reload() {
-    let r = stock_rules();
     let (mut s, origin, port, inland, trader) = crossing();
     assert!(!trade::Search::new(&s, ROME).connected(origin, port));
-    assert!(trade::prepare_route(r, &s, ROME, trader, port).is_err());
+    assert!(trade::prepare_route(&s, ROME, trader, port).is_err());
     unlock(&mut s.world_mut(&mut crate::SimRuntime::setup()));
     let mut sim = checkpoint(&s);
     let s = sim.state();
@@ -85,7 +84,7 @@ fn surveyed_destination_harbor_supplies_the_last_three_steps_after_reload() {
     assert_eq!(p.remembered[row(7).index()].district_city, Some(port));
     assert!(trade::Search::new(s, ROME).connected(origin, port));
     assert!(!trade::Search::new(s, ROME).connected(origin, inland));
-    assert!(trade::prepare_route(r, s, ROME, trader, inland).is_err());
+    assert!(trade::prepare_route(s, ROME, trader, inland).is_err());
     send(&mut sim, trader, port);
     let path: Vec<_> = (37..44).chain(0..=10).map(row).collect();
     assert_eq!(
@@ -133,19 +132,18 @@ fn surveyed_destination_harbor_supplies_the_last_three_steps_after_reload() {
     assert!(w.state().trade_routes().is_empty());
     assert_eq!(w.state().board().route(row(8)), RouteTier::Classical);
     assert_eq!(w.state().board().route(row(7)), RouteTier::None);
-    assert!(trade::prepare_route(r, w.state(), ROME, trader, inland).is_err()); // spent
+    assert!(trade::prepare_route(w.state(), ROME, trader, inland).is_err()); // spent
 }
 
 #[test]
 fn harbor_refuels_from_the_live_post_whatever_is_in_sight() {
     let (mut s, origin, port, inland, trader) = crossing();
-    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     unlock(&mut w);
     let reachable = |w: &WorldMut<'_>| {
         let connected = trade::Search::new(w.state(), ROME).connected(origin, inland);
-        let sent = trade::prepare_route(r, w.state(), ROME, trader, inland).is_ok();
+        let sent = trade::prepare_route(w.state(), ROME, trader, inland).is_ok();
         assert_eq!(connected, sent);
         sent
     };
@@ -164,7 +162,6 @@ fn harbor_refuels_from_the_live_post_whatever_is_in_sight() {
 #[test]
 fn alliance_market_remembers_both_endpoints_and_war_recalls_embarked_trader() {
     let (mut s, origin, port, _, trader) = crossing();
-    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     unlock(&mut w);
@@ -179,7 +176,7 @@ fn alliance_market_remembers_both_endpoints_and_war_recalls_embarked_trader() {
         expires: 30,
     });
     w.set_plot_visible(ROME, row(10), true);
-    let market = trade::ForeignMarket::observe(r, w.state(), origin, port).unwrap();
+    let market = trade::ForeignMarket::observe(w.state(), origin, port).unwrap();
     w.set_plot_visible(ROME, row(10), false);
     let offer = crate::economy::trade::Search::new(w.state(), ROME)
         .bid(origin, port, Some(&market))
@@ -197,7 +194,7 @@ fn alliance_market_remembers_both_endpoints_and_war_recalls_embarked_trader() {
         (origin, offer.dispatched_q8.hundredths()),
         (port, offer.received_q8.hundredths()),
     ] {
-        assert_eq!(trade::city_trade_route_yields(r, sim.state(), id), amount);
+        assert_eq!(trade::city_trade_route_yields(sim.state(), id), amount);
     }
     let (mut s, origin, port, _, trader) = crossing();
     unlock(&mut s.world_mut(&mut context));
@@ -212,7 +209,7 @@ fn alliance_market_remembers_both_endpoints_and_war_recalls_embarked_trader() {
     assert_eq!(u.plot, row(37));
     assert!(!u.embarked && u.movement.is_zero());
     assert_eq!(
-        trade::city_trade_route_yields(r, sim.state(), origin),
+        trade::city_trade_route_yields(sim.state(), origin),
         Yields::ZERO
     );
     assert_eq!(
@@ -227,7 +224,6 @@ fn alliance_market_remembers_both_endpoints_and_war_recalls_embarked_trader() {
 
 #[test]
 fn roman_road_registers_a_directed_itinerary_and_capture_recovers_both_traders() {
-    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -248,7 +244,7 @@ fn roman_road_registers_a_directed_itinerary_and_capture_recovers_both_traders()
     let mut sim = checkpoint(w.state());
     send(&mut sim, a, dest);
     assert_eq!(
-        trade::city_trade_route_yields(r, sim.state(), origin).gold,
+        trade::city_trade_route_yields(sim.state(), origin).gold,
         100
     );
     let mut s = sim.snapshot();
@@ -275,7 +271,7 @@ fn land_plunder_pays_fractional_rail_income_and_clamps_only_the_balance() {
     visibility::survey_world(&mut w, ROME);
     w.set_trade_capacity(ROME, 1);
     let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
-    let route = trade::prepare_route(r, w.state(), ROME, trader, dest).unwrap();
+    let route = trade::prepare_route(w.state(), ROME, trader, dest).unwrap();
     let raid = route.path[1];
     w.set_route(raid, RouteTier::Railroad);
     w.set_city_trading_post(dest, ROME, true);
@@ -312,7 +308,7 @@ fn land_plunder_pays_fractional_rail_income_and_clamps_only_the_balance() {
     );
     assert!(sim.state().units().get(trader).is_none());
     assert_eq!(
-        trade::city_trade_route_yields(r, sim.state(), dest),
+        trade::city_trade_route_yields(sim.state(), dest),
         Yields::ZERO
     );
 }
@@ -368,7 +364,6 @@ fn policy(w: &mut WorldMut<'_>, owner: PlayerId, key: &str) {
 #[test]
 fn minor_route_replays_real_activations_then_reports_the_post_at_home() {
     use crate::{CityOrder, ProgressionOrder};
-    let r = stock_rules();
     let mut s = duel();
     let minor = PlayerId::new(2);
     let origin = capital(&s, ROME);
@@ -426,7 +421,7 @@ fn minor_route_replays_real_activations_then_reports_the_post_at_home() {
     }
     assert_eq!(sim.state().units().get(trader).unwrap().plot, path[2]);
     assert_eq!(
-        trade::city_trade_route_yields(r, sim.state(), origin).gold,
+        trade::city_trade_route_yields(sim.state(), origin).gold,
         300
     );
     let mut s = sim.snapshot();
@@ -445,14 +440,14 @@ fn minor_route_replays_real_activations_then_reports_the_post_at_home() {
     let restored = checkpoint(w.state());
     let s = restored.state();
     assert!(s.trade_routes().is_empty());
-    assert_eq!(trade::city_trade_route_yields(r, s, origin), Yields::ZERO);
+    assert_eq!(trade::city_trade_route_yields(s, origin), Yields::ZERO);
     let offer = trade::Search::new(s, ROME)
         .bid(origin, dest, Some(&market))
         .unwrap();
     assert_eq!(offer.dispatched_q8.hundredths().gold, 400);
     assert_eq!(
         offer.dispatched_q8.hundredths(),
-        trade::route_yields(r, s, origin, dest)
+        trade::route_yields(s, origin, dest)
     );
 }
 
@@ -493,8 +488,8 @@ fn roman_post_and_half_domestic_yields_survive_growth_and_training() {
         false,
         None,
     );
-    let growth = economy::city_food_change_q8(r, w.state(), origin).unwrap();
-    let opening = economy::opening_yields(r, w.state(), origin);
+    let growth = economy::city_food_change_q8(w.state(), origin).unwrap();
+    let opening = economy::opening_yields(w.state(), origin);
     assert_eq!(opening.food_q8 % 256, 128);
     economy::settle_city_activation(&mut w, origin);
     let city = w.state().cities().get(origin).unwrap();
@@ -512,13 +507,12 @@ fn roman_post_and_half_domestic_yields_survive_growth_and_training() {
 #[test]
 fn hidden_port_reprices_sender_cards_and_alliance_without_refreshing_the_receiver() {
     let (mut s, origin, port, _, trader) = crossing();
-    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     unlock(&mut w);
     policy(&mut w, CHINA, "letters_of_marque");
     w.set_plot_visible(ROME, row(10), true);
-    let market = trade::ForeignMarket::observe(r, w.state(), origin, port).unwrap();
+    let market = trade::ForeignMarket::observe(w.state(), origin, port).unwrap();
     w.set_plot_visible(ROME, row(10), false);
     policy(&mut w, ROME, "wisselbanken");
     policy(&mut w, ROME, "letters_of_marque");
@@ -546,11 +540,11 @@ fn hidden_port_reprices_sender_cards_and_alliance_without_refreshing_the_receive
     let mut sim = checkpoint(w.state());
     send(&mut sim, trader, port);
     assert_eq!(
-        trade::city_trade_route_yields(r, sim.state(), origin),
+        trade::city_trade_route_yields(sim.state(), origin),
         offer.dispatched_q8.hundredths()
     );
     assert_eq!(
-        trade::city_trade_route_yields(r, sim.state(), port),
+        trade::city_trade_route_yields(sim.state(), port),
         offer.received_q8.hundredths()
     );
     let mut s = sim.snapshot();
@@ -565,7 +559,7 @@ fn hidden_port_reprices_sender_cards_and_alliance_without_refreshing_the_receive
         offer.received_q8.hundredths()
     );
     assert_eq!(
-        trade::city_trade_route_yields(r, w.state(), port),
+        trade::city_trade_route_yields(w.state(), port),
         offer.received_q8.hundredths() + offer.received_q8.hundredths()
     );
     w.remove_deal(0);
@@ -576,7 +570,7 @@ fn hidden_port_reprices_sender_cards_and_alliance_without_refreshing_the_receive
     assert_eq!(revised.dispatched_q8.science, 128);
     assert_eq!(
         revised.dispatched_q8.hundredths(),
-        trade::city_trade_route_yields(r, w.state(), origin)
+        trade::city_trade_route_yields(w.state(), origin)
     );
 }
 
@@ -584,7 +578,6 @@ fn hidden_port_reprices_sender_cards_and_alliance_without_refreshing_the_receive
 fn incoming_connection_and_visiting_rights_stack_once_for_online_communities() {
     use crate::progression::culture::trade_tourism_q8;
     let (mut s, _, port, _, trader) = crossing();
-    let r = stock_rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     unlock(&mut w);
@@ -595,18 +588,18 @@ fn incoming_connection_and_visiting_rights_stack_once_for_online_communities() {
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     // Qin receives the route, and the Great Work supplies two tourism.
-    assert_eq!(trade_tourism_q8(r, w.state(), CHINA), [640]);
+    assert_eq!(trade_tourism_q8(w.state(), CHINA), [640]);
     w.set_open_borders(CHINA, ROME, true);
-    assert_eq!(trade_tourism_q8(r, w.state(), CHINA), [640]);
+    assert_eq!(trade_tourism_q8(w.state(), CHINA), [640]);
     w.set_open_borders(ROME, CHINA, true);
-    assert_eq!(trade_tourism_q8(r, w.state(), CHINA), [768]);
+    assert_eq!(trade_tourism_q8(w.state(), CHINA), [768]);
     policy(&mut w, CHINA, "online_communities");
     assert_eq!(
-        trade_tourism_q8(r, checkpoint(w.state()).state(), CHINA),
+        trade_tourism_q8(checkpoint(w.state()).state(), CHINA),
         [1024]
     );
     trade::cancel_routes_between(&mut w, ROME, CHINA);
-    assert!(trade_tourism_q8(r, w.state(), CHINA).is_empty());
+    assert!(trade_tourism_q8(w.state(), CHINA).is_empty());
 }
 
 mod insolvency;

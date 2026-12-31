@@ -71,22 +71,17 @@ fn restore_sites(w: &mut WorldMut<'_>, city: CityId, created: bool) {
     }
 }
 
-pub fn origin(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    site: Site,
-) -> Option<(CityId, PlotId)> {
-    origin_for(rules, state, actor, site, false)
+pub fn origin(state: &GameState, actor: PlayerId, site: Site) -> Option<(CityId, PlotId)> {
+    origin_for(state, actor, site, false)
 }
 
 pub(crate) fn origin_for(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     site: Site,
     next: bool,
 ) -> Option<(CityId, PlotId)> {
+    let rules = state.rules();
     match site {
         Site::City(id) => {
             let c = state.cities().get(id)?;
@@ -135,7 +130,7 @@ pub fn prepare(
 ) -> Result<StrikePlan, CombatError> {
     let rules = world.rules();
     let state = world.state;
-    let (city, plot) = origin(rules, state, actor, site).ok_or(CombatError::CityCannotStrike)?;
+    let (city, plot) = origin(state, actor, site).ok_or(CombatError::CityCannotStrike)?;
     let defender = state
         .units()
         .get(target)
@@ -144,7 +139,7 @@ pub fn prepare(
         .players()
         .get(actor)
         .ok_or(CombatError::CityCannotStrike)?;
-    if !crate::visibility::sees_unit(rules, state, p, defender) {
+    if !crate::visibility::sees_unit(state, p, defender) {
         return Err(CombatError::NotVisible);
     }
     if !state.is_at_war(actor, defender.owner) {
@@ -162,7 +157,7 @@ pub fn prepare(
     if !(1..=2).contains(&state.board().geometry().distance(plot, defender.plot)) {
         return Err(CombatError::OutOfRange);
     }
-    if !crate::visibility::clear_shot(rules, state, p, plot, defender.plot, None) {
+    if !crate::visibility::clear_shot(state, p, plot, defender.plot, None) {
         return Err(CombatError::CannotAttack);
     }
     Ok(StrikePlan {
@@ -179,7 +174,6 @@ fn numbers(
     roll: i32,
     projected: Option<PlotId>,
 ) -> CombatForecast {
-    let rules = world.rules();
     let state = world.state;
     let defender = state.units().get(plan.target).unwrap();
     let c = state.cities().get(plan.city).unwrap();
@@ -194,14 +188,14 @@ fn numbers(
     let garrison = district::garrison(world, plan.plot, true);
     let penalty = garrison.map_or_else(
         || strength::damage_fraction_q8(percent) * 10,
-        |u| strength::wound_q8(rules, state, u, percent),
+        |u| strength::wound_q8(state, u, percent),
     );
     // XP2 includes the strike bonus in the district rating and again
     // in the attack modifier for ordinary ranged combat.
     let atk = 256
-        * (city_strike_strength(rules, state, plan.city)
-            + strength::strike_bonus(rules, state, plan.city)
-            + strength::player_strength(rules, state, c.owner, None)
+        * (city_strike_strength(state, plan.city)
+            + strength::strike_bonus(state, plan.city)
+            + strength::player_strength(state, c.owner, None)
             + state.congress().emergency_strike(c.owner, defender.owner))
         - penalty;
     let def = strength::unit_strength_q8(
@@ -313,12 +307,7 @@ pub struct AssaultSite {
     pub support: super::formations::SiegeSupport,
 }
 
-pub fn assault_site(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    plot: PlotId,
-) -> Option<AssaultSite> {
+pub fn assault_site(s: &GameState, actor: PlayerId, plot: PlotId) -> Option<AssaultSite> {
     if plot.index() >= s.board().plot_count()
         || !s.players().get(actor).is_some_and(|p| {
             p.visible.contains(plot.index())
@@ -327,7 +316,7 @@ pub fn assault_site(
     {
         return None;
     }
-    let target = district::target(r, s, actor, plot)?;
+    let target = district::target(s, actor, plot)?;
     let (site, city, max_hp) = match target {
         CombatTarget::City(id) => (Site::City(id), id, s.cities().get(id)?.max_hp),
         CombatTarget::District(id) => {
@@ -338,12 +327,12 @@ pub fn assault_site(
     };
     let c = s.cities().get(city)?;
     let strike_strength =
-        origin_for(r, s, c.owner, site, true).map_or(0, |_| city_strike_strength(r, s, city));
+        origin_for(s, c.owner, site, true).map_or(0, |_| city_strike_strength(s, city));
     let armed = strike_strength > 0;
     if matches!(target, CombatTarget::District(_)) && !armed {
         return None;
     }
-    let support = super::formations::SiegeSupport::for_city(r, s, c);
+    let support = super::formations::SiegeSupport::for_city(s, c);
     Some(AssaultSite {
         target,
         max_hp,
@@ -365,7 +354,7 @@ pub fn projected_return(
     let r = world.rules();
     let s = world.state;
     let defender = s.units().get(unit)?;
-    let info = assault_site(r, s, defender.owner, plot)?;
+    let info = assault_site(s, defender.owner, plot)?;
     if !info.armed || !eligible_defender(r, defender) {
         return None;
     }

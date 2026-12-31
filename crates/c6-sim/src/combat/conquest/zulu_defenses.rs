@@ -82,7 +82,7 @@ fn capture(breached_camp: bool) {
         (d.construction_cost, d.strikes_remaining, d.outer_hp),
         (176, 1, if breached_camp { 0 } else { 400 })
     );
-    let ready = |s: &GameState, site| strikes::origin(r, s, owner, site).is_some();
+    let ready = |s: &GameState, site| strikes::origin(s, owner, site).is_some();
     assert!(!ready(w.state(), Site::City(city)));
     assert_eq!(ready(w.state(), Site::District(fort)), !breached_camp);
     // Repair restores access to the saved shot. Ordinary turn refresh

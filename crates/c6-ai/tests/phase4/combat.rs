@@ -47,7 +47,7 @@ fn promotions_check_any_parent_class_high_indices_and_snapshot_compatibility() {
     )
     .unwrap();
     assert_eq!(
-        c6_sim::movement::max_movement(r, sim.state(), warrior),
+        c6_sim::movement::max_movement(sim.state(), warrior),
         MovementPoints::from_whole(3)
     );
     let loaded: GameState =

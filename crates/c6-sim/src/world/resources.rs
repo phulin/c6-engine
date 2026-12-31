@@ -70,7 +70,8 @@ fn bit(kind: ResourceKind) -> u64 {
 }
 
 impl Candidates {
-    fn new(r: &CompiledRules, s: &GameState) -> Self {
+    fn new(s: &GameState) -> Self {
+        let r = s.rules();
         let b = s.board();
         let g = b.geometry();
         let n = b.plot_count();
@@ -436,8 +437,7 @@ pub(super) fn place(
     abundance: ResourceAbundance,
     mode: StartPosition,
 ) {
-    let r = w.rules();
-    let mut c = Candidates::new(r, w.state());
+    let mut c = Candidates::new(w.state());
     let target = abundance.target(w);
     land_luxuries(w, &mut c, target);
     water(

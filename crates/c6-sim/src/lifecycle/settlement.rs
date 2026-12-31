@@ -4,22 +4,17 @@ use super::*;
 use c6_core::BitSet;
 use c6_rules::{DistrictRole, Feature};
 
-pub fn observed_found_site(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    plot: PlotId,
-) -> bool {
-    site(r, s, actor, plot, true).is_ok()
+pub fn observed_found_site(s: &GameState, actor: PlayerId, plot: PlotId) -> bool {
+    site(s, actor, plot, true).is_ok()
 }
 
 pub(crate) fn site(
-    r: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     plot: PlotId,
     observed: bool,
 ) -> Result<(), &'static str> {
+    let r = s.rules();
     let b = s.board();
     let p = s.players().get(actor).ok_or("unknown player")?;
     if plot.index() >= b.plot_count() || observed && !p.discovered.contains(plot.index()) {

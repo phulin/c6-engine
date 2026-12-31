@@ -24,7 +24,6 @@ pub fn trainable_unit_type(
 }
 
 pub(super) fn check(
-    rules: &CompiledRules,
     state: &GameState,
     city: &crate::state::City,
     player: &crate::state::Player,
@@ -32,19 +31,19 @@ pub(super) fn check(
     check: OrderCheck,
     has_building: impl Fn(c6_core::BuildingKind) -> bool,
 ) -> Result<(), &'static str> {
+    let rules = state.rules();
     let city_id = city.id;
     let kind = item.unit().ok_or("not a unit order")?;
     let def = rules.unit(kind);
     if let ProductionItem::Formation { rank, .. } = item
-        && !can_train_formation(rules, state, city, kind, rank)
+        && !can_train_formation(state, city, kind, rank)
     {
         return Err("formation training unavailable");
     }
     if !trainable_unit_type(rules, player, kind)
         || def.prereq_building.is_some_and(|b| !has_building(b))
-        || !crate::progression::archaeology::can_train(rules, state, city, kind)
-        || (def.flags.can_found_city
-            && crate::lifecycle::settlement_disabled(rules, state, city.owner))
+        || !crate::progression::archaeology::can_train(state, city, kind)
+        || (def.flags.can_found_city && crate::lifecycle::settlement_disabled(state, city.owner))
     {
         return Err("unit cannot be trained via production");
     }
@@ -58,8 +57,7 @@ pub(super) fn check(
     {
         return Err("missing prerequisite civic");
     }
-    if def.flags.is_trader && !crate::economy::trade::can_train(rules, state, player, city_id, kind)
-    {
+    if def.flags.is_trader && !crate::economy::trade::can_train(state, player, city_id, kind) {
         return Err("no available trade route slot");
     }
     if def.flags.spy {
@@ -77,31 +75,29 @@ pub(super) fn check(
                         .is_some_and(|order| order.item.unit() == Some(kind))
             })
             .count();
-        if training + player.espionage.occupied_slots()
-            >= crate::espionage::capacity(rules, state, player)
+        if training + player.espionage.occupied_slots() >= crate::espionage::capacity(state, player)
         {
             return Err("no available spy slot");
         }
     }
     if player.unit_obsolete(def)
-        || crate::economy::successors::superseded(rules, state, city, player, item)
+        || crate::economy::successors::superseded(state, city, player, item)
     {
         return Err("unit is obsolete");
     }
     if def.population_cost > 0 && city.population <= def.population_cost as u16 {
         return Err("city population too low");
     }
-    if !stockpile::can_start(rules, state, player, city, item, check) {
+    if !stockpile::can_start(state, player, city, item, check) {
         return Err("insufficient strategic resource");
     }
-    if def.domain == Domain::Air && !crate::combat::air::can_train_aircraft(rules, state, city_id) {
+    if def.domain == Domain::Air && !crate::combat::air::can_train_aircraft(state, city_id) {
         return Err("requires a free slot at an operational aerodrome");
     }
-    if def.domain != Domain::Air && !training_site(rules, state, city, def) {
+    if def.domain != Domain::Air && !training_site(state, city, def) {
         return Err("training district unavailable");
     }
-    if def.domain == Domain::Sea && !crate::economy::placement::can_train_naval(rules, state, city)
-    {
+    if def.domain == Domain::Sea && !crate::economy::placement::can_train_naval(state, city) {
         return Err("naval unit requires coastal city or harbor");
     }
     Ok(())
@@ -111,11 +107,11 @@ pub(super) fn check(
 // Charged units can clean a contaminated training site, even if pillaged.
 // Once cleaned, the district must be repaired for ordinary training.
 pub(super) fn training_site(
-    r: &CompiledRules,
     s: &GameState,
     c: &crate::state::City,
     unit: &c6_rules::UnitDef,
 ) -> bool {
+    let r = s.rules();
     use c6_rules::DistrictRole;
     let center_pillaged = s
         .board()
@@ -139,7 +135,7 @@ pub(super) fn training_site(
         {
             // With no matching district the center-only branch checks
             // damage and fallout. With two sites occupancy must affect both.
-            let occupied = |plot| super::super::wonder_sites::occupied(r, s, c.owner, plot);
+            let occupied = |plot| super::super::wonder_sites::occupied(s, c.owner, plot);
             if occupied(c.plot) && occupied(d.plot) {
                 return false;
             }

@@ -17,8 +17,7 @@ fn reload(s: &GameState) -> GameState {
 }
 
 fn queue(w: &mut WorldMut<'_>, id: CityId, item: ProductionItem, append: bool) {
-    let r = stock_rules();
-    economy::can_produce(r, w.state(), id, item).unwrap();
+    economy::can_produce(w.state(), id, item).unwrap();
     let cost = price(w.state(), id, item);
     economy::queue::place_request(
         w,
@@ -35,7 +34,7 @@ fn queue(w: &mut WorldMut<'_>, id: CityId, item: ProductionItem, append: bool) {
 }
 
 fn price(s: &GameState, id: CityId, item: ProductionItem) -> i32 {
-    economy::city_production_cost_hundredths(stock_rules(), s, s.cities().get(id).unwrap(), item)
+    economy::city_production_cost_hundredths(s, s.cities().get(id).unwrap(), item)
 }
 
 fn invest(w: &mut WorldMut<'_>, id: CityId, amount: i32) -> Option<ProductionItem> {
@@ -94,7 +93,7 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     let c = w.state().cities().get(id).unwrap();
     assert!(c.queue.is_empty() && c.suspended[0].progress == 350);
     assert_eq!(price(w.state(), id, repair), price(w.state(), id, build));
-    assert!(economy::can_produce(r, w.state(), id, repair).is_err());
+    assert!(economy::can_produce(w.state(), id, repair).is_err());
     let mut s = reload(w.state());
     let mut w = s.world_mut(&mut context);
     w.set_fallout(center, 0);
@@ -103,7 +102,7 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     let c = w.state().cities().get(id).unwrap();
     assert!(c.suspended.is_empty() && c.queue.is_empty());
     assert!(!w.state().board().is_flooded(farm));
-    assert!(economy::can_produce(r, w.state(), id, repair).is_err());
+    assert!(economy::can_produce(w.state(), id, repair).is_err());
     w.grant_tech(CHINA, barrier.prereq_tech.unwrap());
     let full = price(w.state(), id, build);
     assert!(full >= 8000);
@@ -121,7 +120,7 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     let order = w.state().cities().get(id).unwrap().queue[0];
     assert_eq!((order.cost, order.progress), (due, 250));
     let engineer = spawn_unit(&mut w, CHINA, UnitKind::MilitaryEngineer, center, None);
-    let charge = economy::district_charge::prepare_building(r, w.state(), CHINA, engineer).unwrap();
+    let charge = economy::district_charge::prepare_building(w.state(), CHINA, engineer).unwrap();
     assert_eq!(charge.apply(&mut w), None);
     let invested = 250 + 2 * full / 5;
     assert_eq!(
@@ -133,7 +132,7 @@ fn transfer_reseeds_a_blasted_barrier_once_before_prices_change_and_repairs_resu
     assert!(c.has_operating_building(barrier.kind));
     assert!(c.barrier_repair_credit.is_none());
     assert_eq!(c.production_overflow, 0);
-    assert!(economy::can_produce(r, w.state(), id, repair).is_err());
+    assert!(economy::can_produce(w.state(), id, repair).is_err());
 }
 
 #[test]

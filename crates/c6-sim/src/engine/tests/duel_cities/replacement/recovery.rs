@@ -99,7 +99,7 @@ fn returning_a_walled_occupation_restores_each_outer_pool_only_after_damage_is_c
             (c.outer_hp, d.outer_hp),
             if steel { (325, 300) } else { (100, 100) }
         );
-        assert_eq!(economy::can_produce(r, s, city, repair()).is_ok(), steel);
+        assert_eq!(economy::can_produce(s, city, repair()).is_ok(), steel);
         assert_ne!(
             s.board().city_owner(s.units().get(unit).unwrap().plot),
             Some(city)

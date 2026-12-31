@@ -6,7 +6,7 @@ use crate::state::{
     diplomacy::{Attachment, Payment, Terms},
 };
 use c6_core::{BitMask64, ResourceKind};
-use c6_rules::{CompiledRules, ResourceClass, ResourceDef};
+use c6_rules::{ResourceClass, ResourceDef};
 
 #[derive(Default)]
 struct Inventory {
@@ -20,7 +20,6 @@ impl Inventory {
     // (locked city yields) consume supply, but do not occupy incoming room.
     fn limit(
         &mut self,
-        rules: &CompiledRules,
         s: &GameState,
         from: &Player,
         to: &Player,
@@ -32,49 +31,44 @@ impl Inventory {
             ResourceClass::Luxury => {
                 let copies = self
                     .copies
-                    .get_or_insert_with(|| luxuries::inventory(rules, s, from));
+                    .get_or_insert_with(|| luxuries::inventory(s, from));
                 copies[k.index()].available() - linked
             }
             ResourceClass::Strategic => {
                 let cap = *self
                     .sender_cap
-                    .get_or_insert_with(|| stockpile::capacity(rules, s, from));
+                    .get_or_insert_with(|| stockpile::capacity(s, from));
                 let supply = stockpile::available(from, k).min(cap) - linked;
-                supply.min(self.room(rules, s, to, k))
+                supply.min(self.room(s, to, k))
             }
             _ => 0,
         }
     }
 
-    fn room(&mut self, rules: &CompiledRules, s: &GameState, to: &Player, k: ResourceKind) -> i32 {
+    fn room(&mut self, s: &GameState, to: &Player, k: ResourceKind) -> i32 {
         let cap = *self
             .receiver_cap
-            .get_or_insert_with(|| stockpile::capacity(rules, s, to));
+            .get_or_insert_with(|| stockpile::capacity(s, to));
         cap - stockpile::available(to, k)
     }
 }
 
 /// Positive shipment limits before adding city concessions. Map reveal
 /// controls extraction, not whether an existing stock can be negotiated.
-pub fn tradable_resources(
-    rules: &CompiledRules,
-    s: &GameState,
-    from: &Player,
-    to: &Player,
-) -> Vec<(ResourceKind, u16)> {
+pub fn tradable_resources(s: &GameState, from: &Player, to: &Player) -> Vec<(ResourceKind, u16)> {
+    let rules = s.rules();
     let mut inventory = Inventory::default();
     rules
         .resources
         .iter()
         .filter_map(|r| {
-            let n = inventory.limit(rules, s, from, to, r, 0);
+            let n = inventory.limit(s, from, to, r, 0);
             (n > 0).then_some((r.kind, n.min(i32::from(u16::MAX)) as u16))
         })
         .collect()
 }
 
 pub(super) fn check(
-    rules: &CompiledRules,
     s: &GameState,
     from: &Player,
     to: &Player,
@@ -82,6 +76,7 @@ pub(super) fn check(
     payment: &Payment,
     accepting: bool,
 ) -> Result<(), &'static str> {
+    let rules = s.rules();
     let mut inventory = Inventory::default();
     let mut seen = BitMask64::EMPTY;
     for &(kind, n) in &payment.resources {
@@ -97,7 +92,7 @@ pub(super) fn check(
         // zero-duration item. Enact credits the agreed quantity even if
         // the seller spent the stock or the buyer's room has shrunk.
         if accepting && resource.class == ResourceClass::Strategic {
-            if inventory.room(rules, s, to, kind) <= 0 {
+            if inventory.room(s, to, kind) <= 0 {
                 return Err("recipient stockpile full");
             }
             continue;
@@ -116,7 +111,7 @@ pub(super) fn check(
                 _ => None,
             })
             .sum();
-        if i32::from(n) > inventory.limit(rules, s, from, to, resource, linked) {
+        if i32::from(n) > inventory.limit(s, from, to, resource, linked) {
             return Err("resource shipment unavailable");
         }
     }

@@ -142,8 +142,8 @@ fn access_is_checked_when_the_city_changes_hands_and_closes_after_tax() {
         assert_eq!(view.luxury_supply(ResourceKind::Silk).unwrap().imported, 1);
         let mut sim = reload(&sim, B, 30);
         let v = PlayerView::from_simulator(&sim, A).unwrap();
-        let expected = v.player().gold
-            + c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A).net();
+        let expected =
+            v.player().gold + c6_sim::economy::treasury::gold_budget(sim.state(), A).net();
         replay(&mut sim, B, Command::ForceEndTurn);
         let s = sim.state();
         assert_eq!(s.turn(), 31);
@@ -379,8 +379,8 @@ fn peace_settles_suzerains_before_payments_and_both_treasuries_replay_to_expiry(
         for actor in [B, C, minor, A] {
             assert_eq!(sim.state().active_player(), actor);
             let payer = PlayerView::from_simulator(&sim, A).unwrap();
-            let expected = payer.player().gold
-                + c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A).net();
+            let expected =
+                payer.player().gold + c6_sim::economy::treasury::gold_budget(sim.state(), A).net();
             replay(&mut sim, actor, Command::ForceEndTurn);
             if actor == minor {
                 assert_eq!(sim.state().turn(), turn + 1);
@@ -427,8 +427,7 @@ fn locked_stock_moves_in_city_item_order_even_when_the_direct_payments_are_empty
                 ..Default::default()
             },
         };
-        let preview =
-            c6_sim::diplomacy::deals::proposal(sim.rules(), sim.state(), A, order.clone()).unwrap();
+        let preview = c6_sim::diplomacy::deals::proposal(sim.state(), A, order.clone()).unwrap();
         assert_eq!(
             preview
                 .terms
@@ -500,7 +499,6 @@ fn default_cession_visits_initiator_then_recipient_in_local_acquisition_order() 
     invalid.peace.as_mut().unwrap().pop();
     assert!(
         c6_sim::diplomacy::deals::proposal(
-            sim.rules(),
             sim.state(),
             A,
             Offer {
@@ -511,8 +509,7 @@ fn default_cession_visits_initiator_then_recipient_in_local_acquisition_order() 
         .is_none()
     );
     let expected =
-        c6_sim::diplomacy::deals::proposal(sim.rules(), sim.state(), A, Offer { to: B, terms })
-            .unwrap();
+        c6_sim::diplomacy::deals::proposal(sim.state(), A, Offer { to: B, terms }).unwrap();
     replay(
         &mut sim,
         A,
@@ -585,12 +582,12 @@ fn cancellation_keeps_only_the_recurring_order_and_never_reopens_access() {
     );
     assert!(!v.relation(B).unwrap().open_borders);
     let before = v.player().gold;
-    let net = c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A).net();
+    let net = c6_sim::economy::treasury::gold_budget(sim.state(), A).net();
     replay(&mut sim, B, Command::ForceEndTurn);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.player().gold, before + net);
     assert_eq!(
-        c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A).outgoing,
+        c6_sim::economy::treasury::gold_budget(sim.state(), A).outgoing,
         0
     );
     assert_eq!(

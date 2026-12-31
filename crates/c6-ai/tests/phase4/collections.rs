@@ -242,29 +242,23 @@ fn museum_needs_matching_subtypes_and_art_lock_uses_creation_time() {
     let view = PlayerView::from_simulator(&s, A).unwrap();
     assert_eq!(
         view.own_city(city)
-            .and_then(|c| c6_sim::progression::works::museum_progress(
-                s.rules(),
-                s.state(),
-                c,
-                museum
-            ))
+            .and_then(|c| c6_sim::progression::works::museum_progress(s.state(), c, museum))
             .unwrap()
             .matching,
         2
     );
     assert_eq!(
-        c6_sim::progression::works::move_status(s.rules(), s.state(), A, replacement.slot),
+        c6_sim::progression::works::move_status(s.state(), A, replacement.slot),
         Some(works::MoveStatus::Available)
     );
     assert_eq!(
-        c6_sim::progression::works::move_status(s.rules(), s.state(), A, sculpture.slot),
+        c6_sim::progression::works::move_status(s.state(), A, sculpture.slot),
         Some(works::MoveStatus::ArtLocked { turns: 1 })
     );
     assert!(
         !view
             .iter_work_slots()
             .filter(|&to| c6_sim::progression::works::prepare_move(
-                s.rules(),
                 s.state(),
                 A,
                 replacement.slot,
@@ -274,54 +268,30 @@ fn museum_needs_matching_subtypes_and_art_lock_uses_creation_time() {
             .any(|to| to == sculpture.slot)
     );
     assert!(
-        !c6_sim::progression::works::prepare_move(
-            s.rules(),
-            s.state(),
-            A,
-            replacement.slot,
-            sculpture.slot
-        )
-        .is_ok()
+        !c6_sim::progression::works::prepare_move(s.state(), A, replacement.slot, sculpture.slot)
+            .is_ok()
     );
     assert!(s.execute(A, swap.clone()).is_err());
     s = advance(&s, turn + 12, |_| {});
     assert!(
-        c6_sim::progression::works::prepare_move(
-            s.rules(),
-            s.state(),
-            A,
-            replacement.slot,
-            sculpture.slot
-        )
-        .is_ok()
+        c6_sim::progression::works::prepare_move(s.state(), A, replacement.slot, sculpture.slot)
+            .is_ok()
     );
     assert!(
-        !c6_sim::progression::works::prepare_move(
-            s.rules(),
-            s.state(),
-            B,
-            replacement.slot,
-            sculpture.slot
-        )
-        .is_ok()
+        !c6_sim::progression::works::prepare_move(s.state(), B, replacement.slot, sculpture.slot)
+            .is_ok()
     );
     s.execute(A, swap.clone()).unwrap();
     let view = PlayerView::from_simulator(&s, A).unwrap();
     assert!(
         view.own_city(city)
-            .and_then(|c| c6_sim::progression::works::museum_progress(
-                s.rules(),
-                s.state(),
-                c,
-                museum
-            ))
+            .and_then(|c| c6_sim::progression::works::museum_progress(s.state(), c, museum))
             .unwrap()
             .themed
     );
     assert!(
         view.iter_work_slots()
             .filter(|&to| c6_sim::progression::works::prepare_move(
-                s.rules(),
                 s.state(),
                 A,
                 replacement.slot,
@@ -495,17 +465,9 @@ fn mixed_wonder_slots_enforce_object_and_city_in_commands_and_view() {
             .count(),
         5
     );
-    assert!(
-        !c6_sim::progression::works::prepare_move(s.rules(), s.state(), A, music.slot, empty)
-            .is_ok()
-    );
-    assert!(
-        !c6_sim::progression::works::prepare_move(s.rules(), s.state(), A, book.slot, forged)
-            .is_ok()
-    );
-    assert!(
-        c6_sim::progression::works::prepare_move(s.rules(), s.state(), A, book.slot, empty).is_ok()
-    );
+    assert!(!c6_sim::progression::works::prepare_move(s.state(), A, music.slot, empty).is_ok());
+    assert!(!c6_sim::progression::works::prepare_move(s.state(), A, book.slot, forged).is_ok());
+    assert!(c6_sim::progression::works::prepare_move(s.state(), A, book.slot, empty).is_ok());
     assert!(s.execute(A, command(music.slot, empty)).is_err());
     assert!(s.execute(A, command(book.slot, forged)).is_err());
     s.execute(A, command(book.slot, empty)).unwrap();
@@ -548,8 +510,7 @@ fn automatic_theme_applies_to_full_two_slot_wonder_only() {
         (home, creator(w, 4, "homer"))
     });
     let output = |s: &Simulator| {
-        let (y, t) =
-            works::owner_output(s.rules(), s.state(), s.state().cities().get(home).unwrap());
+        let (y, t) = works::owner_output(s.state(), s.state().cities().get(home).unwrap());
         (y.culture, t)
     };
     create(&mut s, writer);
@@ -676,9 +637,7 @@ fn museum_progress_uses_artist_order_and_counts_every_slot_for_automatic_themes(
         PlayerView::from_simulator(sim, A)
             .unwrap()
             .own_city(city)
-            .and_then(|c| {
-                c6_sim::progression::works::museum_progress(sim.rules(), sim.state(), c, museum)
-            })
+            .and_then(|c| c6_sim::progression::works::museum_progress(sim.state(), c, museum))
             .unwrap()
     };
     let turn = sim.state().turn();

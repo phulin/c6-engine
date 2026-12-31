@@ -8,10 +8,10 @@ use crate::{
 };
 use c6_core::{BitSet, CityId, EntityId, MovementPoints, PlayerId, PlotId, RouteTier, UnitId};
 use c6_core::{ResourceKind, TechKind};
-use c6_rules::{CompiledRules, Era};
+use c6_rules::Era;
 
-pub fn repair(r: &CompiledRules, s: &GameState, actor: PlayerId, unit: UnitId) -> Option<PlotId> {
-    let builder = super::actions::available_builder(r, s, actor, unit)?;
+pub fn repair(s: &GameState, actor: PlayerId, unit: UnitId) -> Option<PlotId> {
+    let builder = super::actions::available_builder(s, actor, unit)?;
     s.board()
         .is_route_pillaged(builder.plot)
         .then_some(builder.plot)
@@ -23,13 +23,8 @@ pub struct PillageRoute {
     cost: MovementPoints,
 }
 
-pub fn pillage(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    unit: UnitId,
-) -> Result<PillageRoute, &'static str> {
-    let (plot, cost) = super::actions::pillage_cost(r, s, actor, unit)?;
+pub fn pillage(s: &GameState, actor: PlayerId, unit: UnitId) -> Result<PillageRoute, &'static str> {
+    let (plot, cost) = super::actions::pillage_cost(s, actor, unit)?;
     let b = s.board();
     // PillageRoute excludes every district, including the internal
     // district underlying both active and completed wonders.
@@ -57,7 +52,7 @@ fn road(era: Era) -> RouteTier {
 
 // Only the owner of the plot supplies improved roads. Satrapies does
 // not extend to railroads, which are marked BuildOnlyWithUnit.
-fn best_road(r: &CompiledRules, s: &GameState, era: Era, plot: PlotId) -> Option<RouteTier> {
+fn best_road(s: &GameState, era: Era, plot: PlotId) -> Option<RouteTier> {
     let b = s.board();
     let base = road(era);
     if b.terrain(plot).is_water() || b.route_tier(plot) > base {
@@ -84,7 +79,6 @@ fn best_road(r: &CompiledRules, s: &GameState, era: Era, plot: PlotId) -> Option
 // No responsible player is attributed to this route change, so it
 // cannot fire a railroad connection moment.
 pub(super) fn tunnel(w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
-    let r = w.rules();
     let s = w.state();
     let Some(player) = s.players().get(actor) else {
         return;
@@ -92,7 +86,7 @@ pub(super) fn tunnel(w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
     let tier = if player.has_tech(TechKind::SteamPower) {
         RouteTier::Railroad
     } else {
-        best_road(r, s, player.era, plot).unwrap_or(RouteTier::None)
+        best_road(s, player.era, plot).unwrap_or(RouteTier::None)
     };
     if s.board().route_tier(plot) != tier {
         w.set_route(plot, tier);
@@ -100,10 +94,9 @@ pub(super) fn tunnel(w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
 }
 
 pub(crate) fn automatic(w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
-    let r = w.rules();
     let s = w.state();
     if let Some(era) = s.players().get(actor).map(|p| p.era)
-        && let Some(tier) = best_road(r, s, era, plot)
+        && let Some(tier) = best_road(s, era, plot)
     {
         install(w, actor, plot, tier);
     }
@@ -116,12 +109,8 @@ pub struct BuildRoute {
     plot: PlotId,
 }
 
-pub fn prepare(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    unit: UnitId,
-) -> Option<BuildRoute> {
+pub fn prepare(s: &GameState, actor: PlayerId, unit: UnitId) -> Option<BuildRoute> {
+    let r = s.rules();
     let u = s.units().get(unit)?;
     let plot = u.plot;
     let b = s.board();
@@ -141,7 +130,7 @@ pub fn prepare(
         if u.charges == 0 {
             return None;
         }
-        best_road(r, s, player.era, plot)?
+        best_road(s, player.era, plot)?
     };
     (tier > b.route_tier(plot)).then_some(BuildRoute { unit, plot, tier })
 }
@@ -226,7 +215,6 @@ fn install(w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId, tier: RouteTier)
 /// Player era changes upgrade existing roads on owned plots. Pillage is
 /// preserved by this pass, unlike ordinary construction.
 pub(crate) fn upgrade(w: &mut WorldMut<'_>, actor: PlayerId, era: Era) {
-    let r = w.rules();
     if !matches!(era, Era::Classical | Era::Industrial | Era::Modern) {
         return;
     }
@@ -235,7 +223,7 @@ pub(crate) fn upgrade(w: &mut WorldMut<'_>, actor: PlayerId, era: Era) {
         let b = w.state().board();
         if b.owner(p) == Some(actor)
             && b.route_tier(p) != RouteTier::None
-            && let Some(tier) = best_road(r, w.state(), era, p)
+            && let Some(tier) = best_road(w.state(), era, p)
             && b.route_tier(p) < tier
         {
             let pillaged = b.is_route_pillaged(p);

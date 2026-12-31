@@ -337,13 +337,7 @@ fn minor_and_free_cities_cannot_buy_visible_neutral_resource_plots() {
         assert!(view.is_visible(plot(13)));
         assert_eq!(
             view.is_visible(plot(13))
-                .then(|| c6_sim::economy::plot_purchase_cost(
-                    sim.rules(),
-                    sim.state(),
-                    C,
-                    city,
-                    plot(13)
-                ))
+                .then(|| c6_sim::economy::plot_purchase_cost(sim.state(), C, city, plot(13)))
                 .flatten(),
             None
         );

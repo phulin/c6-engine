@@ -99,7 +99,7 @@ fn containment_switch_returns_survivors_before_new_patron_war_expulsion() {
     {
         spawn_unit(&mut w, BOLOGNA, unit, plot, None);
     }
-    let cost = levy::cost(r, w.state(), ROME, BOLOGNA).unwrap();
+    let cost = levy::cost(w.state(), ROME, BOLOGNA).unwrap();
     assert_eq!(
         cost,
         100 * i64::from(
@@ -198,14 +198,13 @@ fn sovereignty(w: &mut WorldMut<'_>, category: CityStateCategory, support: bool)
 
 #[test]
 fn sovereignty_expires_on_resolution_and_never_transfers_command() {
-    let r = stock_rules();
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.set_world_era(Era::Medieval);
     let rome = capital(&w, ROME);
     w.add_city_building(rome, c6_core::BuildingKind::Library);
-    let housing = |w: &WorldMut<'_>| economy::city_housing(r, w.state(), rome);
+    let housing = |w: &WorldMut<'_>| economy::city_housing(w.state(), rome);
     let points = |w: &mut WorldMut<'_>| {
         progression::great_people::settle_great_people(w, ROME);
         w.state().players().get(ROME).unwrap().gp_earned[GreatPersonClass::Scientist as usize]
@@ -220,7 +219,7 @@ fn sovereignty_expires_on_resolution_and_never_transfers_command() {
     w.set_gold(ROME, 100_000);
     sovereignty(&mut w, CityStateCategory::Cultural, false);
     assert_eq!((housing(&w), points(&mut w)), (base.0, base.1 + 100));
-    let cost = levy::cost(r, w.state(), ROME, MOHENJO).unwrap();
+    let cost = levy::cost(w.state(), ROME, MOHENJO).unwrap();
     levy::apply(&mut w, ROME, MOHENJO, cost);
     let mut state = reload(w.state());
     let mut w = state.world_mut(&mut context);

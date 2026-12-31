@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::state::{City, GameState, PlayerKind};
 use crate::{economy, modifiers::Evaluation, runtime::SimRuntime};
 use c6_core::{CityId, PlayerId};
-use c6_rules::{Alliance, Channel, CompiledRules, GovernorKind, RuleFlag, TargetKind};
+use c6_rules::{Alliance, Channel, GovernorKind, RuleFlag, TargetKind};
 
 pub const LOYALTY_RADIUS: u32 = 9;
 
@@ -137,19 +137,14 @@ enum Origin {
     Work,
 }
 
-fn pressure(rules: &CompiledRules, state: &GameState, city: &City) -> Pressure {
-    pressure_for_owner(rules, state, city, city.owner, |_, _, _| {})
+fn pressure(state: &GameState, city: &City) -> Pressure {
+    pressure_for_owner(state, city, city.owner, |_, _, _| {})
 }
 
 /// The captured source still supplies its original age, population and
 /// capital modifiers, but counts on the captor's side of the ratio.
-pub fn captured_identity_pressure_q8(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &City,
-    captor: PlayerId,
-) -> i32 {
-    pressure_for_owner(rules, state, city, captor, |_, _, _| {}).delta()
+pub fn captured_identity_pressure_q8(state: &GameState, city: &City, captor: PlayerId) -> i32 {
+    pressure_for_owner(state, city, captor, |_, _, _| {}).delta()
 }
 
 pub(crate) fn nearby(state: &GameState, city: &City) -> Vec<(CityId, u32)> {
@@ -166,12 +161,12 @@ pub(crate) fn nearby(state: &GameState, city: &City) -> Vec<(CityId, u32)> {
 }
 
 fn pressure_for_owner(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     owner: PlayerId,
     mut credit: impl FnMut(PlayerId, i64, Origin),
 ) -> Pressure {
+    let rules = state.rules();
     let liberator = city.identity.liberator.filter(|_| owner == city.owner);
     let mut result = Pressure::default();
     // Governor pressure is independent of population, first contact and the
@@ -313,12 +308,12 @@ fn pressure_for_owner(
 }
 
 fn local(
-    rules: &CompiledRules,
     state: &GameState,
     runtime: Option<&SimRuntime>,
     city: &City,
     opening: economy::OpeningYields,
 ) -> i32 {
+    let rules = state.rules();
     let owner = city.owner;
     let Some(p) = state.players().get(owner) else {
         return 0;
@@ -366,7 +361,7 @@ fn local(
     // garrison requirement can instead select the arriving unit alone.
     let arrival = economy::center_arrival(state, city);
     let defender = if arrival.is_none() || city.occupied {
-        economy::garrisons(rules, state, city, runtime).max_by_key(|u| u.formation as u8)
+        economy::garrisons(state, city, runtime).max_by_key(|u| u.formation as u8)
     } else {
         None
     };
@@ -409,35 +404,27 @@ fn local(
     raw
 }
 
-fn opening(rules: &CompiledRules, state: &GameState, city_id: CityId) -> economy::OpeningYields {
-    economy::opening_yields(rules, state, city_id)
+fn opening(state: &GameState, city_id: CityId) -> economy::OpeningYields {
+    economy::opening_yields(state, city_id)
 }
 
 /// Identity pressure at an existing city, before local loyalty effects
 /// such as amenities, garrison, governors and envoy bonuses.
-pub fn identity_pressure_q8(rules: &CompiledRules, state: &GameState, city: &City) -> i32 {
-    pressure(rules, state, city).delta()
+pub fn identity_pressure_q8(state: &GameState, city: &City) -> i32 {
+    pressure(state, city).delta()
 }
 
 pub fn loyalty_per_turn_q8(world: crate::World<'_>, city_id: CityId) -> i32 {
-    let rules = world.rules();
     let state = world.state;
     let Some(c) = state.cities().get(city_id) else {
         return 0;
     };
     // The cache displays zero under a full loyalty guarantee. The turn
     // update can still restore a shortfall left by an immediate effect.
-    if loyalty_floor(rules, state, c) == 100 {
+    if loyalty_floor(state, c) == 100 {
         return 0;
     }
-    identity_pressure_q8(rules, state, c)
-        + local(
-            rules,
-            state,
-            Some(world.runtime),
-            c,
-            opening(rules, state, city_id),
-        )
+    identity_pressure_q8(state, c) + local(state, Some(world.runtime), c, opening(state, city_id))
 }
 
 pub use crate::state::entities::LoyaltyTrend;
@@ -473,7 +460,7 @@ pub(crate) fn accumulate(c: &mut City, id: PlayerId, n: i64) {
     }
 }
 
-fn loyalty_floor(rules: &CompiledRules, state: &GameState, city: &City) -> i32 {
+fn loyalty_floor(state: &GameState, city: &City) -> i32 {
     Evaluation::for_city(state, city.owner, city.id)
         .sum_i32(TargetKind::City, Channel::LoyaltyFloor)
         .clamp(0, 100)
@@ -486,7 +473,7 @@ fn loyalty_floor(rules: &CompiledRules, state: &GameState, city: &City) -> i32 {
 pub(crate) struct Guarantees(Vec<(CityId, i32)>);
 
 impl Guarantees {
-    pub(crate) fn before(r: &CompiledRules, s: &GameState, wonder: &c6_rules::WonderDef) -> Self {
+    pub(crate) fn before(s: &GameState, wonder: &c6_rules::WonderDef) -> Self {
         if !wonder
             .modifiers
             .iter()
@@ -497,12 +484,13 @@ impl Guarantees {
         Self(
             s.cities()
                 .iter()
-                .map(|(id, c)| (id, loyalty_floor(r, s, c)))
+                .map(|(id, c)| (id, loyalty_floor(s, c)))
                 .collect(),
         )
     }
 
-    pub(crate) fn at_city(r: &CompiledRules, s: &GameState, city: CityId) -> Self {
+    pub(crate) fn at_city(s: &GameState, city: CityId) -> Self {
+        let r = s.rules();
         r.wonders
             .iter()
             .find(|d| {
@@ -511,15 +499,14 @@ impl Guarantees {
                         .iter()
                         .any(|m| m.channel == Channel::LoyaltyFloor)
             })
-            .map(|d| Self::before(r, s, d))
+            .map(|d| Self::before(s, d))
             .unwrap_or_default()
     }
 
     pub(crate) fn resolve(self, w: &mut WorldMut<'_>) {
-        let r = w.rules();
         for (id, prior) in self.0 {
             if let Some(c) = w.state().cities().get(id)
-                && loyalty_floor(r, w.state(), c) != prior
+                && loyalty_floor(w.state(), c) != prior
             {
                 refresh_trend(w, id);
             }
@@ -530,15 +517,14 @@ impl Guarantees {
 /// XP2 caches the direction and timer on city events. Pressure changes
 /// elsewhere can alter the live rate without updating this forecast.
 pub(crate) fn refresh_trend(w: &mut WorldMut<'_>, id: CityId) {
-    let r = w.rules();
     let s = w.state();
     let Some(c) = s.cities().get(id) else { return };
-    let trend = if loyalty_floor(r, s, c) == 100 {
+    let trend = if loyalty_floor(s, c) == 100 {
         LoyaltyTrend::Stable
     } else {
         LoyaltyTrend::at_rate(
             c.loyalty_q8(),
-            identity_pressure_q8(r, s, c) + local(r, s, None, c, opening(r, s, id)),
+            identity_pressure_q8(s, c) + local(s, None, c, opening(s, id)),
         )
     };
     if c.identity.trend != trend {
@@ -552,16 +538,15 @@ pub(crate) fn settle(
     id: CityId,
     opening: economy::OpeningYields,
 ) -> Option<Rebellion> {
-    let rules = world.rules();
     let state = world.state();
     let city = state.cities().get(id)?;
     let free = state.players().get(city.owner)?.kind == PlayerKind::FreeCities;
     let mut totals = [0; 64];
-    let floor = loyalty_floor(rules, state, city);
+    let floor = loyalty_floor(state, city);
     // Independent cities accumulate foreign contributions even while
     // protected. A guarantee restores only the missing balance.
     let mut newcomers = Vec::new();
-    let pressure = pressure_for_owner(rules, state, city, city.owner, |player, amount, origin| {
+    let pressure = pressure_for_owner(state, city, city.owner, |player, amount, origin| {
         totals[player.index()] += amount;
         if free && amount > 0 && !city.identity.accumulated.iter().any(|&(p, _)| p == player) {
             let rank = match origin {
@@ -581,7 +566,7 @@ pub(crate) fn settle(
     let delta = if floor == 100 {
         100 * ONE - city.loyalty_q8()
     } else {
-        pressure.delta() + local(rules, state, Some(world.runtime()), city, opening)
+        pressure.delta() + local(state, Some(world.runtime()), city, opening)
     };
     let next = (city.loyalty_q8() + delta).clamp(floor * ONE, 100 * ONE);
     let trend = if floor == 100 {
@@ -632,6 +617,6 @@ pub(crate) fn settle(
 }
 
 pub fn settle_city_loyalty(world: &mut WorldMut<'_>, id: CityId) -> bool {
-    let yields = opening(world.rules(), world.state(), id);
+    let yields = opening(world.state(), id);
     settle(world, id, yields).is_some()
 }

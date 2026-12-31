@@ -370,7 +370,7 @@ fn vote_all(sim: &mut Simulator) {
     let agenda = sim.state().congress().agenda.clone();
     for actor in [A, B] {
         for &issue in &agenda {
-            let target = congress::choices(sim.rules(), sim.state(), actor, issue)[0];
+            let target = congress::choices(sim.state(), actor, issue)[0];
             let cmd = ballot(
                 target,
                 !matches!(issue, Issue::Sovereignty | Issue::DiplomaticVictory),
@@ -564,7 +564,7 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
         let c = s.cities().get(id).unwrap();
         assert_eq!(c.queue[0].item, next);
         assert!(!c.queue.iter().chain(&c.suspended).any(|o| o.item == item));
-        assert!(economy::can_produce(sim.rules(), s, id, item).is_err());
+        assert!(economy::can_produce(s, id, item).is_err());
     }
 }
 

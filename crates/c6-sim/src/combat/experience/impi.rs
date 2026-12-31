@@ -64,7 +64,6 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
     let u = s.units().get(unit).unwrap();
     assert_eq!(
         versus_unit(
-            r,
             s,
             u,
             s.units().get(enemy).unwrap(),
@@ -74,13 +73,13 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
         ),
         xp
     );
-    assert_eq!(modified(r, s, u, 4, false), xp);
+    assert_eq!(modified(s, u, 4, false), xp);
     w.grant_civic(owner, r.flanking_civic.unwrap());
     for (rank, bonus) in [(Single, 0), (Corps, 15), (Army, 22)] {
         w.set_unit_formation(unit, rank);
         let u = w.state().units().get(unit).unwrap();
         assert_eq!(
-            weapon_strength(r, w.state(), u, AttackMode::Melee),
+            weapon_strength(w.state(), u, AttackMode::Melee),
             base + bonus
         );
         assert_eq!(strength(w.state(), true), base + bonus + flank);
@@ -140,7 +139,7 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
         assert_eq!(p.land_military_strength, melee.max(ranged));
         assert_eq!(i32::from(p.highest_bombard_strength), bombard);
         if ranged > 0 {
-            assert_eq!(city_strike_strength(r, w.state(), city), ranged);
+            assert_eq!(city_strike_strength(w.state(), city), ranged);
         }
         let defense = |s: &GameState| {
             let (rating, bonus) =
@@ -157,11 +156,8 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
         let mut context = crate::SimRuntime::setup();
         let mut w = restored.world_mut(&mut context);
         let u = w.state().units().get(unit).unwrap();
-        assert_eq!(weapon_strength(r, w.state(), u, AttackMode::Ranged), ranged);
-        assert_eq!(
-            weapon_strength(r, w.state(), u, AttackMode::Bombard),
-            bombard
-        );
+        assert_eq!(weapon_strength(w.state(), u, AttackMode::Ranged), ranged);
+        assert_eq!(weapon_strength(w.state(), u, AttackMode::Bombard), bombard);
         if rank == Corps && ranged > 0 {
             // A Musketman's 55 melee matches the Corps' ranged weapon.
             // A 50-strength weapon would earn an extra point of XP.
@@ -170,7 +166,6 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
             let s = w.state();
             assert_eq!(
                 versus_unit(
-                    r,
                     s,
                     s.units().get(unit).unwrap(),
                     s.units().get(guard).unwrap(),

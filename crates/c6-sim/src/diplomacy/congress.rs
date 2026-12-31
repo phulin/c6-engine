@@ -13,12 +13,11 @@ use crate::WorldMut;
 use crate::state::congress::{Issue, Resolution, Vote};
 use crate::state::{GameState, PlayerKind};
 use c6_core::PlayerId;
-use c6_rules::{CompiledRules, Era};
+use c6_rules::Era;
 pub use targets::choices;
 
 /// A resolution's target can still be changed after voting.
 pub fn selections(
-    r: &CompiledRules,
     s: &GameState,
     id: PlayerId,
     issue: Issue,
@@ -29,7 +28,7 @@ pub fn selections(
     {
         return vec![];
     }
-    targets::available(r, s, id, issue)
+    targets::available(s, id, issue)
 }
 
 pub const INTERVAL: u32 = 30;
@@ -51,11 +50,10 @@ pub(crate) fn major_effects(
 }
 
 pub fn validate(s: &GameState, actor: PlayerId, vote: Vote) -> Result<(), &'static str> {
-    validate_with_rules(c6_rules::stock_rules(), s, actor, vote)
+    validate_with_rules(s, actor, vote)
 }
 
 pub(crate) fn validate_with_rules(
-    r: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     vote: Vote,
@@ -75,7 +73,7 @@ pub(crate) fn validate_with_rules(
     if vote.votes == 0 || vote.cost(state.game_speed()) > player.diplomatic_favor {
         return Err("invalid count or insufficient diplomatic favor");
     }
-    if !choices(r, state, actor, vote.choice.target.issue()).contains(&vote.choice.target) {
+    if !choices(state, actor, vote.choice.target.issue()).contains(&vote.choice.target) {
         return Err("unavailable resolution target");
     }
     Ok(())
@@ -98,10 +96,9 @@ pub(crate) fn cast(world: &mut WorldMut<'_>, actor: PlayerId, vote: Vote) {
 }
 
 pub(crate) fn resolve(world: &mut WorldMut<'_>) {
-    let rules = world.rules();
     let speed = world.state().game_speed();
     let mut ballots = world.take_congress_ballots();
-    operations::defaults(rules, world.state(), &mut ballots);
+    operations::defaults(world.state(), &mut ballots);
     let agenda = world.take_congress_agenda();
     ballots.retain(|(id, _)| major(world.state(), *id));
     if matches!(agenda.first(), Some(Issue::Emergency(_))) {
@@ -121,7 +118,7 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>) {
         .into_iter()
         .filter(|issue| !matches!(issue, Issue::Competition(_)))
         .filter_map(|issue| {
-            let targets = targets::all(rules, world.state(), issue);
+            let targets = targets::all(world.state(), issue);
             ballots::tally(world.state(), &ballots, issue, &targets)
         })
         .collect();
@@ -174,7 +171,6 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>) {
 }
 
 pub fn advance(world: &mut WorldMut<'_>) {
-    let rules = world.rules();
     let turn = world.state().turn();
     let interval = world.state().game_speed().half(INTERVAL as i32) as u32;
     let era = world.state().world_era();
@@ -198,7 +194,7 @@ pub fn advance(world: &mut WorldMut<'_>) {
     let mut selection = agenda::select(world);
     selection.extend(competitions::propose(world));
     if selection.contains(&Issue::Luxury) && world.state().congress().luxury_targets.is_none() {
-        let kinds = targets::map_luxuries(rules, world.state()).collect();
+        let kinds = targets::map_luxuries(world.state()).collect();
         world.set_congress_luxury_targets(kinds);
     }
     world.begin_regular_congress(turn, interval, selection);

@@ -6,7 +6,6 @@ use c6_core::{StockRng, Yields};
 
 #[test]
 fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
-    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let farm = PlotId::new(492);
@@ -57,7 +56,7 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
         assert_eq!(jobs(s), [farm]);
     }
     assert_eq!(live.state(), resumed.state());
-    let growth = economy::city_food_change_q8(r, live.state(), city).unwrap();
+    let growth = economy::city_food_change_q8(live.state(), city).unwrap();
     resumed = checkpoint(live.state());
     let repair = Command::Unit(UnitOrder::BuilderAction {
         builder,
@@ -72,7 +71,7 @@ fn river_damage_reprices_the_worked_farm_before_qin_moves_the_worker() {
             growth * 25
         );
         assert_eq!(jobs(s), [bank]);
-        assert!(economy::city_food_change_q8(r, s, city).unwrap() > growth);
+        assert!(economy::city_food_change_q8(s, city).unwrap() > growth);
         let charges = s.units().get(builder).unwrap().charges;
         sim.execute(CHINA, repair.clone()).unwrap();
         let s = sim.state();

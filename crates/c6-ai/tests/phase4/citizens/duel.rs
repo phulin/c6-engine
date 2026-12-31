@@ -29,7 +29,6 @@ fn restore(s: &GameState) -> Simulator {
 }
 
 fn setup(owner: PlayerId, pop: u16) -> (GameState, CityId, Vec<PlotId>) {
-    let r = stock_rules();
     let mut s = start().snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -40,7 +39,7 @@ fn setup(owner: PlayerId, pop: u16) -> (GameState, CityId, Vec<PlotId>) {
         .find(|(_, u)| u.owner == owner && u.kind == UnitKind::Settler)
         .unwrap()
         .0;
-    let center = lifecycle::can_found_city(r, w.state(), owner, settler).unwrap();
+    let center = lifecycle::can_found_city(w.state(), owner, settler).unwrap();
     let city = lifecycle::apply_found_city(&mut w, owner, settler, center, String::new());
     let b = w.state().board();
     let ring: Vec<_> = b
@@ -235,18 +234,18 @@ fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
     let mut sim = restore(&s);
     for n in 1..=3 {
         assert_eq!(
-            c6_sim::economy::citizens::next_lock(sim.rules(), sim.state(), B, city, p),
+            c6_sim::economy::citizens::next_lock(sim.state(), B, city, p),
             Some(n)
         );
         sim.execute(B, manage(city, p)).unwrap();
     }
-    let loss = -c6_sim::economy::city_food_change_q8(sim.rules(), sim.state(), city).unwrap();
+    let loss = -c6_sim::economy::city_food_change_q8(sim.state(), city).unwrap();
     assert!(loss > 0);
     assert!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()
             .own_city(city)
-            .and_then(|_| c6_sim::economy::city_food_change_q8(sim.rules(), sim.state(), city))
+            .and_then(|_| c6_sim::economy::city_food_change_q8(sim.state(), city))
             .is_none()
     );
     for delta in [-1, 0, 1] {
@@ -258,7 +257,7 @@ fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
         w.set_city_food_fraction(city, (food % CENT) as u8);
         w.set_city_loyalty(city, 25);
         let mut test = restore(&s);
-        let f = c6_sim::economy::city_food_change_q8(test.rules(), test.state(), city).unwrap();
+        let f = c6_sim::economy::city_food_change_q8(test.state(), city).unwrap();
         assert_eq!(f, -loss);
         replay(&mut test, A, Command::EndTurn);
         let c = test.state().cities().get(city).unwrap();
@@ -296,8 +295,8 @@ fn district_entertainment_and_half_housing_change_rates_only_while_operating() {
         let (mut s, city, plots) = setup(A, 5);
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let housing = |s: &GameState| economy::city_housing(r, s, city);
-        let net = |s: &GameState| economy::city_net_amenities(r, s, city);
+        let housing = |s: &GameState| economy::city_housing(s, city);
+        let net = |s: &GameState| economy::city_net_amenities(s, city);
         let h = housing(w.state());
         assert_eq!(net(w.state()), -1);
         w.set_improvement(plots[0], ImprovementKind::Farm);
@@ -397,8 +396,7 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
         let decision = if v.player().kind == PlayerKind::Major {
             let city = v.player().capital;
             if let Some(c) = v.own_city(city) {
-                let rate =
-                    c6_sim::economy::city_food_change_q8(sim.rules(), sim.state(), city).unwrap();
+                let rate = c6_sim::economy::city_food_change_q8(sim.state(), city).unwrap();
                 let stored = i64::from(c.food_stored) * CENT + i64::from(c.food_fraction);
                 if let Some((pop, bank, change, borders, eta)) = previous[k].take() {
                     assert_eq!(c.worked_plots.len(), usize::from(c.population));
@@ -433,17 +431,15 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
             if cmd == Command::EndTurn {
                 settler_completed[k] = false;
                 let c = v.own_city(city).unwrap();
-                let f =
-                    c6_sim::economy::city_food_change_q8(sim.rules(), sim.state(), city).unwrap();
+                let f = c6_sim::economy::city_food_change_q8(sim.state(), city).unwrap();
                 let stored = i64::from(c.food_stored) * CENT + i64::from(c.food_fraction);
                 previous[k] = Some((
                     c.population,
                     stored,
                     f,
                     c.culture_border_count,
-                    v.own_city(city).and_then(|_| {
-                        c6_sim::economy::border_turns(sim.rules(), sim.state(), city)
-                    }),
+                    v.own_city(city)
+                        .and_then(|_| c6_sim::economy::border_turns(sim.state(), city)),
                 ));
             }
             cmd.into()
@@ -554,15 +550,12 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
     w.set_city_order_near_complete(city, 100);
     let mut sim = restore(&s);
     let v = PlayerView::from_simulator(&sim, B).unwrap();
-    let f = c6_sim::economy::city_food_change_q8(sim.rules(), sim.state(), city).unwrap();
+    let f = c6_sim::economy::city_food_change_q8(sim.state(), city).unwrap();
     assert_eq!(f, 512);
     assert_eq!(v.production_turns(city, item), Some(1));
     assert_eq!(
-        v.own_city(city).and_then(|_| c6_sim::economy::border_turns(
-            sim.rules(),
-            sim.state(),
-            city
-        )),
+        v.own_city(city)
+            .and_then(|_| c6_sim::economy::border_turns(sim.state(), city)),
         Some(1)
     );
     replay(&mut sim, A, Command::EndTurn);
@@ -662,7 +655,7 @@ fn production_priority_can_replace_a_fed_bundle_and_food_focus_recovers_it() {
         let c = v.own_city(city).unwrap();
         assert_eq!(c.locked_plots, [lock]);
         assert_eq!(c.worked_plots, [lock, expected]);
-        let f = c6_sim::economy::city_food_change_q8(sim.rules(), sim.state(), city).unwrap();
+        let f = c6_sim::economy::city_food_change_q8(sim.state(), city).unwrap();
         // Dry Rome has one free housing. Only the positive surplus is halved.
         assert_eq!(v.city_housing(city), Some(3));
         assert_eq!(f, delta);

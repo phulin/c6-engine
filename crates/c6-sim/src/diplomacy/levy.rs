@@ -4,13 +4,10 @@ use crate::WorldMut;
 use crate::movement::ownership::{Source, change};
 use crate::state::{GameState, PlayerKind, diplomacy::Levy};
 use c6_core::{PlayerId, UnitId};
-use c6_rules::{CompiledRules, FormationClass};
+use c6_rules::FormationClass;
 
-fn troops<'a>(
-    rules: &'a CompiledRules,
-    state: &'a GameState,
-    city_state: PlayerId,
-) -> impl Iterator<Item = UnitId> + 'a {
+fn troops<'a>(state: &'a GameState, city_state: PlayerId) -> impl Iterator<Item = UnitId> + 'a {
+    let rules = state.rules();
     state
         .players()
         .get(city_state)
@@ -25,12 +22,7 @@ fn troops<'a>(
         })
 }
 
-pub fn cost(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    city_state: PlayerId,
-) -> Option<i64> {
+pub fn cost(state: &GameState, actor: PlayerId, city_state: PlayerId) -> Option<i64> {
     let minor = state.players().get(city_state)?;
     if !minor.alive
         || minor.kind != PlayerKind::CityState
@@ -44,7 +36,7 @@ pub fn cost(
     {
         return None;
     }
-    let mut eligible = troops(rules, state, city_state).peekable();
+    let mut eligible = troops(state, city_state).peekable();
     eligible.peek()?;
     // The stock levy charges 25% of the unit type gold price, even for
     // veterans already grouped into corps or armies. Stack each discount
@@ -53,7 +45,7 @@ pub fn cost(
         .map(|id| {
             let kind = state.units().get(id).unwrap().kind;
             4 * i64::from(crate::economy::construction::current_unit_cost(
-                rules, state, actor, kind,
+                state, actor, kind,
             ))
         })
         .sum();
@@ -73,12 +65,11 @@ pub fn cost(
 /// CanLevyMilitary compares against the precise balance, strictly even
 /// when the price is zero. Keep an unaffordable quote visible separately.
 pub fn prepare(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     city_state: PlayerId,
 ) -> Result<i64, &'static str> {
-    let cost = cost(rules, state, actor, city_state).ok_or("levy unavailable")?;
+    let cost = cost(state, actor, city_state).ok_or("levy unavailable")?;
     let player = state.players().get(actor).ok_or("unknown player")?;
     if player.gold_precise() <= cost * crate::state::income::CENT {
         return Err("insufficient gold");
@@ -121,8 +112,7 @@ pub(crate) fn apply(
     city_state: PlayerId,
     cost: i64,
 ) {
-    let rules = world.rules();
-    let units: Vec<_> = troops(rules, world.state(), city_state).collect();
+    let units: Vec<_> = troops(world.state(), city_state).collect();
     world.change_gold(commander, -(cost));
     let units = units
         .into_iter()

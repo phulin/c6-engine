@@ -103,9 +103,8 @@ fn survey<I: Iterator<Item = usize>>(
     plots: impl Fn() -> I,
     direct: Option<&BitSet>,
 ) {
-    let r = w.rules();
     let recipients = if direct.is_none() {
-        shares_with(r, w.state(), actor)
+        shares_with(w.state(), actor)
     } else {
         c6_core::BitMask64::EMPTY
     };
@@ -131,7 +130,6 @@ pub(crate) fn survey_world(w: &mut WorldMut<'_>, actor: PlayerId) {
 /// AddOutgoingVisibility copies the donor's combined map once. Only the
 /// donor's own sources confer vision, including on already explored tiles.
 pub(crate) fn grant_map(w: &mut WorldMut<'_>, donor: PlayerId, observer: PlayerId) {
-    let r = w.rules();
     let s = w.state();
     let Some(source) = s.players().get(donor).filter(|p| p.alive) else {
         return;
@@ -147,7 +145,7 @@ pub(crate) fn grant_map(w: &mut WorldMut<'_>, donor: PlayerId, observer: PlayerI
         &w.runtime().unit_sight
     } else {
         detached = super::Footprints::default();
-        detached.rebuild(r, s, c6_core::BitMask64::bit(donor.index()));
+        detached.rebuild(s, c6_core::BitMask64::bit(donor.index()));
         &detached
     };
     add_sources(s, source, sources, |i, _, _, _, _| {
@@ -161,8 +159,7 @@ pub(crate) fn grant_map(w: &mut WorldMut<'_>, donor: PlayerId, observer: PlayerI
 /// Multiple concurrent agreements use the same sight link. A renewal
 /// extends the existing link and must not issue another map exchange.
 pub(crate) fn grant_pair(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, was_shared: bool) {
-    let r = w.rules();
-    if !was_shared && allied_sight(r, w.state(), a, b) {
+    if !was_shared && allied_sight(w.state(), a, b) {
         grant_map(w, a, b);
         grant_map(w, b, a);
     }

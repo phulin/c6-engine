@@ -26,13 +26,13 @@ pub fn policy_available(
         }
 }
 
-pub fn eligible(r: &CompiledRules, s: &GameState, p: &Player, def: &c6_rules::PolicyDef) -> bool {
+pub fn eligible(s: &GameState, p: &Player, def: &c6_rules::PolicyDef) -> bool {
     (!matches!(def.restriction, c6_rules::PolicyRestriction::DarkAge(..))
         || s.world_era() != s.start_era())
         && policy_available(p, s.world_era(), def)
         && def
             .requires_available_person
-            .is_none_or(|class| super::great_people::can_earn_class(r, s, p.id, class))
+            .is_none_or(|class| super::great_people::can_earn_class(s, p.id, class))
 }
 
 mod projects;
@@ -101,7 +101,7 @@ pub(crate) fn expire_policies(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
             || def.alternate_obsolete_civic.is_some_and(|c| p.has_civic(c))
             || def
                 .requires_available_person
-                .is_some_and(|class| !super::great_people::can_earn_class(r, s, actor, class));
+                .is_some_and(|class| !super::great_people::can_earn_class(s, actor, class));
         // XP2 tests age loss and the era ceiling independently even
         // after clearing the slot. Only the first signal detaches effects.
         let mut reports = u8::from(obsolete);
@@ -134,17 +134,13 @@ pub(crate) fn needs_review(s: &GameState, p: &Player) -> bool {
                 && s.elapsed_turns() <= 1)
 }
 
-pub fn policy_slots(rules: &CompiledRules, state: &GameState, p: &crate::state::Player) -> [u8; 4] {
-    SlotPlan::new(rules, state, p).counts()
+pub fn policy_slots(state: &GameState, p: &crate::state::Player) -> [u8; 4] {
+    SlotPlan::new(state, p).counts()
 }
 
 /// Physical slot order used by XP2 SlotPolicy, including vacant positions.
-pub fn policy_positions(
-    r: &CompiledRules,
-    s: &GameState,
-    p: &Player,
-) -> Vec<crate::state::PolicyPosition> {
-    let plan = SlotPlan::new(r, s, p);
+pub fn policy_positions(s: &GameState, p: &Player) -> Vec<crate::state::PolicyPosition> {
+    let plan = SlotPlan::new(s, p);
     plan.positions(&plan.grants(p.additional_policy_slots()))
 }
 
@@ -153,21 +149,21 @@ use slots::SlotPlan;
 
 /// Gold in hundredths. XP2 escalates and truncates each speed parameter
 /// separately, then rounds the final price down to a multiple of five.
-pub fn policy_unlock_cost(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i64 {
+pub fn policy_unlock_cost(state: &GameState, actor: PlayerId) -> i64 {
     let Some(p) = state.players().get(actor) else {
         return 0;
     };
     if p.government.is_none()
         || p.policy_unlocked_this_turn
         || p.active_policies.len()
-            < policy_slots(rules, state, p)
+            < policy_slots(state, p)
                 .into_iter()
                 .map(usize::from)
                 .sum::<usize>()
     {
         return 0;
     }
-    let progress = crate::economy::actions::progress_percent(rules, state, actor);
+    let progress = crate::economy::actions::progress_percent(state, actor);
     let [max, drop, min] = state
         .game_speed()
         .policy_costs()
@@ -194,8 +190,9 @@ fn unlocked(s: &GameState, p: &Player, def: &c6_rules::PolicyDef) -> bool {
 }
 
 /// Reserve the dedicated slots before assigning wildcards.
-pub(crate) fn needs_cards(rules: &CompiledRules, s: &GameState, p: &Player) -> bool {
-    let slots = policy_slots(rules, s, p);
+pub(crate) fn needs_cards(s: &GameState, p: &Player) -> bool {
+    let rules = s.rules();
+    let slots = policy_slots(s, p);
     let total = capacity(slots);
     if p.active_policies.len() >= total {
         return false;
@@ -211,11 +208,11 @@ pub(crate) fn needs_cards(rules: &CompiledRules, s: &GameState, p: &Player) -> b
 }
 
 pub fn can_adopt_government(
-    rules: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     gov: GovernmentKind,
 ) -> Result<(), &'static str> {
+    let rules = s.rules();
     let p = s.players().get(actor).ok_or("unknown player")?;
     let def = rules
         .governments
@@ -242,8 +239,8 @@ pub fn anarchy_turns(p: &Player, gov: GovernmentKind) -> u32 {
     }
 }
 
-fn assignments(r: &CompiledRules, s: &GameState, p: &Player) -> Vec<(Slot, PolicyKind)> {
-    placements(r, s, p)
+fn assignments(s: &GameState, p: &Player) -> Vec<(Slot, PolicyKind)> {
+    placements(s, p)
         .into_iter()
         .map(|entry| (entry.position.slot, entry.policy))
         .collect()
@@ -258,9 +255,9 @@ pub(crate) fn adopt(w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) 
     let s = w.state();
     let turn = s.turn();
     let p = s.players().get(actor).unwrap();
-    let prior = crate::economy::power::pending_supply(r, s, actor);
+    let prior = crate::economy::power::pending_supply(s, actor);
     let turns = anarchy_turns(p, gov);
-    let previous = assignments(r, s, p);
+    let previous = assignments(s, p);
     let former = p.government;
     if former.is_some() {
         projects::retract(w, actor, &r.government(former).modifiers);
@@ -294,7 +291,6 @@ pub(crate) fn adopt(w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) 
 }
 
 pub(crate) fn restore(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
-    let r = w.rules();
     let s = w.state();
     let Some(pending) = s
         .players()
@@ -305,7 +301,7 @@ pub(crate) fn restore(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
         return false;
     };
     let (gov, previous) = (pending.government, pending.previous.clone());
-    let prior = crate::economy::power::pending_supply(r, w.state(), actor);
+    let prior = crate::economy::power::pending_supply(w.state(), actor);
     enact(w, actor, gov, previous, &prior);
     true
 }
@@ -342,16 +338,16 @@ pub(crate) struct Layout {
     wonder_slots: Option<Vec<Slot>>,
 }
 impl Layout {
-    pub(crate) fn before(r: &CompiledRules, s: &GameState, actor: PlayerId) -> Self {
-        let mut layout = Self::before_resolution(r, s, actor);
+    pub(crate) fn before(s: &GameState, actor: PlayerId) -> Self {
+        let mut layout = Self::before_resolution(s, actor);
         let p = s.players().get(actor).unwrap();
-        layout.wonder_slots = Some(SlotPlan::new(r, s, p).grants(p.additional_policy_slots()));
+        layout.wonder_slots = Some(SlotPlan::new(s, p).grants(p.additional_policy_slots()));
         layout
     }
-    pub(crate) fn before_resolution(r: &CompiledRules, s: &GameState, actor: PlayerId) -> Self {
+    pub(crate) fn before_resolution(s: &GameState, actor: PlayerId) -> Self {
         Self {
             actor,
-            previous: assignments(r, s, s.players().get(actor).unwrap()),
+            previous: assignments(s, s.players().get(actor).unwrap()),
             wonder_slots: None,
         }
     }
@@ -366,7 +362,7 @@ impl Layout {
         // least one opening even when every previous card would still fit.
         let s = w.state();
         let p = s.players().get(actor).unwrap();
-        let plan = SlotPlan::new(r, s, p);
+        let plan = SlotPlan::new(s, p);
         let previous_grants = wonder_slots
             .as_deref()
             .unwrap_or(p.additional_policy_slots());
@@ -409,7 +405,7 @@ impl Layout {
                 .iter()
                 .filter(|(kind, _)| *kind == position.slot)
                 .nth(position.index as usize)
-                && eligible(r, s, p, r.policy(card))
+                && eligible(s, p, r.policy(card))
             {
                 cards.push(PolicyPlacement {
                     position,
@@ -431,7 +427,8 @@ pub(crate) fn changes_slots(def: &c6_rules::WonderDef) -> bool {
         )
     })
 }
-pub(crate) fn city_slots(r: &CompiledRules, s: &GameState, city: c6_core::CityId) -> bool {
+pub(crate) fn city_slots(s: &GameState, city: c6_core::CityId) -> bool {
+    let r = s.rules();
     r.wonders
         .iter()
         .any(|def| s.operating_wonder_city(def.kind) == Some(city) && changes_slots(def))

@@ -196,7 +196,7 @@ fn raw_adjacency_checks_each_threshold_before_policy_scaling() {
                 }
                 let before = score(w.state(), A);
                 complete(w, city, District { kind, plot: n });
-                let y = economy::district_adjacency_yields(r, w.state(), kind, n);
+                let y = economy::district_adjacency_yields(w.state(), kind, n);
                 assert_eq!(
                     y.total(),
                     (threshold - i32::from(!high)) * 100,
@@ -216,7 +216,6 @@ fn raw_adjacency_checks_each_threshold_before_policy_scaling() {
 
 #[test]
 fn replacements_earn_unique_once_and_stack_only_the_dedication() {
-    let r = stock_rules();
     let kind = district("seowon");
     let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let one = found(w, A, 3);
@@ -235,7 +234,7 @@ fn replacements_earn_unique_once_and_stack_only_the_dedication() {
             },
         );
         assert_eq!(
-            economy::district_adjacency_yields(r, w.state(), kind, plot(4)).science,
+            economy::district_adjacency_yields(w.state(), kind, plot(4)).science,
             300
         );
         assert_eq!(score(w.state(), A), 5);
@@ -336,7 +335,6 @@ fn wonders_use_world_era_instead_of_the_owners_research() {
 
 #[test]
 fn industrial_rows_round_separately_and_count_resources_only_when_revealed() {
-    let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         let target = plot(4);
@@ -357,7 +355,7 @@ fn industrial_rows_round_separately_and_count_resources_only_when_revealed() {
         w.set_improvement(y, ImprovementKind::LumberMill);
         w.set_resource(x, ResourceKind::Iron);
         let production = |w: &WorldMut<'_>| {
-            economy::district_adjacency_yields(r, w.state(), DistrictKind::IndustrialZone, target)
+            economy::district_adjacency_yields(w.state(), DistrictKind::IndustrialZone, target)
                 .production
         };
         assert_eq!(production(w), 0);
@@ -369,7 +367,7 @@ fn industrial_rows_round_separately_and_count_resources_only_when_revealed() {
         assert_eq!(production(w), 100);
         w.set_resource(z, ResourceKind::Wheat);
         assert_eq!(
-            economy::district_adjacency_yields(r, w.state(), district("hansa"), target).production,
+            economy::district_adjacency_yields(w.state(), district("hansa"), target).production,
             200
         );
     });
@@ -377,7 +375,6 @@ fn industrial_rows_round_separately_and_count_resources_only_when_revealed() {
 
 #[test]
 fn exclusion_rows_replace_half_adjacencies_including_odd_counts() {
-    let r = stock_rules();
     for (leader, n) in [(None, 1), (Some(Leader::Pedro), 3), (Some(Leader::Hojo), 2)] {
         scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
@@ -402,8 +399,7 @@ fn exclusion_rows_replace_half_adjacencies_including_odd_counts() {
                 },
             );
             assert_eq!(
-                economy::district_adjacency_yields(r, w.state(), DistrictKind::Campus, target)
-                    .science,
+                economy::district_adjacency_yields(w.state(), DistrictKind::Campus, target).science,
                 n * 100
             );
             assert_eq!(score(w.state(), A), if n >= 3 { 3 } else { 0 });

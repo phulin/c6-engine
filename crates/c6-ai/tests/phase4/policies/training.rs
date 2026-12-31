@@ -121,7 +121,7 @@ fn direct_type_bonuses_do_not_follow_the_broad_combat_role() {
         }
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(
-            economy::production_turns(r, w.state(), c, carrier, 100),
+            economy::production_turns(w.state(), c, carrier, 100),
             Some(360)
         );
     });

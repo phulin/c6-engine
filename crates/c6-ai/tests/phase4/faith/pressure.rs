@@ -68,7 +68,6 @@ fn growth_uses_previous_majority_and_shrinkage_keeps_pressure() {
 
 #[test]
 fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
-    let r = stock_rules();
     let (mut sim, (holy, other, unfinished, foreign, prophet)) =
         scenario(&[PlayerKind::Major; 2], |w| {
             let holy = found(w, A, 2);
@@ -93,7 +92,6 @@ fn prophet_checks_its_tile_but_founding_converts_all_completed_sites() {
             let prophet = spawn(w, A, c6_core::UnitKind::GreatProphet, 3);
             let valid = |w: &WorldMut<'_>| {
                 religion::can_found_religion(
-                    r,
                     w.state(),
                     A,
                     prophet,

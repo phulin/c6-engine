@@ -93,7 +93,6 @@ fn blocked(s: &Simulator, responder: PlayerId) {
             b
         ));
         assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
-            s.rules(),
             s.state(),
             a,
             b,
@@ -179,7 +178,6 @@ fn either_seat_can_reply_to_the_same_session_without_starting_a_second_one() {
                 terms: gift(4),
             };
             assert!(c6_sim::diplomacy::deals::can_order(
-                sim.rules(),
                 sim.state(),
                 b,
                 counter.clone()
@@ -187,7 +185,6 @@ fn either_seat_can_reply_to_the_same_session_without_starting_a_second_one() {
             execute(&mut sim, b, Command::Deal(counter));
             blocked(&sim, a);
             assert!(!c6_sim::diplomacy::deals::can_order(
-                sim.rules(),
                 sim.state(),
                 b,
                 AcceptOffer { proposal }
@@ -195,7 +192,6 @@ fn either_seat_can_reply_to_the_same_session_without_starting_a_second_one() {
             execute(&mut sim, a, Command::Deal(Accept { from: b }));
             assert_eq!(view(&sim, a).player().gold, 7900);
             assert!(c6_sim::diplomacy::deals::can_offer_treaty(
-                sim.rules(),
                 sim.state(),
                 b,
                 a,
@@ -250,7 +246,6 @@ fn declaration_defeat_and_forced_round_close_unanswered_offers_without_settlemen
                 w.revive(defeated);
                 let restored = Simulator::from_snapshot(s);
                 assert!(c6_sim::diplomacy::deals::can_offer_treaty(
-                    restored.rules(),
                     restored.state(),
                     a,
                     b,
@@ -357,7 +352,6 @@ fn peace_closes_before_the_border_requirement_reapplies_and_replies_obey_capture
         blocked(&sim, b);
         let accept = Accept { from: a };
         assert!(c6_sim::diplomacy::deals::can_order(
-            sim.rules(),
             sim.state(),
             b,
             accept.clone()
@@ -406,7 +400,6 @@ fn unfunded_acceptance_leaves_the_offer_open_for_decline_or_withdrawal() {
         let mut sim = Simulator::from_snapshot(s);
         let accept = Accept { from: a };
         assert!(!c6_sim::diplomacy::deals::can_order(
-            sim.rules(),
             sim.state(),
             b,
             accept.clone()
@@ -419,7 +412,6 @@ fn unfunded_acceptance_leaves_the_offer_open_for_decline_or_withdrawal() {
             let mut closed = Simulator::from_snapshot(before.clone());
             execute(&mut closed, actor, Command::Deal(order));
             assert!(c6_sim::diplomacy::deals::can_offer_treaty(
-                closed.rules(),
                 closed.state(),
                 a,
                 b,

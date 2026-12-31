@@ -215,7 +215,7 @@ impl Simulator {
         }
         let Some(plot) = spy
             .station
-            .and_then(|post| crate::espionage::post_plot(self.state.rules(), s, post))
+            .and_then(|post| crate::espionage::post_plot(s, post))
         else {
             return;
         };
@@ -223,8 +223,7 @@ impl Simulator {
             spy.damage
                 + crate::combat::weapons::fallout_damage(self.state.rules().unit(UnitKind::Spy))
         } else if spy.damage > 0 {
-            let mut unit =
-                crate::world::fresh_unit(self.state.rules(), s, actor, UnitKind::Spy, plot, None);
+            let mut unit = crate::world::fresh_unit(s, actor, UnitKind::Spy, plot, None);
             unit.hp -= spy.damage;
             unit.promotions = spy.promotions;
             spy.damage - super::healing::rate(self.world(), &unit).clamp(0, spy.damage)
@@ -390,13 +389,13 @@ impl Simulator {
 
             return;
         }
-        if let Some(result) = lifecycle::activation_victory(w.rules(), w.state(), actor) {
+        if let Some(result) = lifecycle::activation_victory(w.state(), actor) {
             declare_victory(&mut w, result);
         }
         // TurnManager freezes every seat, including minors and barbarians.
         {
             let turn = w.state().turn();
-            let score = lifecycle::victory_score(w.rules(), w.state(), actor);
+            let score = lifecycle::victory_score(w.state(), actor);
             w.save_score(actor, turn, score);
         }
         if player_kind != PlayerKind::Barbarian {

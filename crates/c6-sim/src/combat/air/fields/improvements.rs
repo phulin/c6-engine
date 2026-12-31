@@ -15,8 +15,8 @@ pub(super) fn opening(w: &mut WorldMut<'_>, actor: PlayerId) {
     if !w.state().flights().is_empty() {
         for &p in &sites {
             let s = w.state();
-            if is_strip(r, s, actor, p)
-                && (s.board().is_improvement_pillaged(p) || occupied(r, s, actor, p))
+            if is_strip(s, actor, p)
+                && (s.board().is_improvement_pillaged(p) || occupied(s, actor, p))
             {
                 evacuate_base(w, actor, Base::Airstrip(p), None);
             }
@@ -36,7 +36,7 @@ pub(super) fn opening(w: &mut WorldMut<'_>, actor: PlayerId) {
             continue;
         };
         let def = r.improvement(kind);
-        if !def.neutral_site || b.improvement_owner(p) != Some(actor) || !occupied(r, s, actor, p) {
+        if !def.neutral_site || b.improvement_owner(p) != Some(actor) || !occupied(s, actor, p) {
             continue;
         }
         // Capture checks air children again before the owning-city veto.

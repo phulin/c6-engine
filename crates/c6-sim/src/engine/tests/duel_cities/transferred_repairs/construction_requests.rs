@@ -377,7 +377,7 @@ fn occupied_district_repair_keeps_its_last_credit_before_promoting_the_successor
         w.state().districts().get(d).unwrap().suspended_progress,
         123
     );
-    assert!(economy::can_produce(r, w.state(), city, RepairDistrict(d)).is_err());
+    assert!(economy::can_produce(w.state(), city, RepairDistrict(d)).is_err());
     w.remove_unit(invader);
     queue(&mut w, city, RepairDistrict(d), false);
     assert_eq!(w.state().cities().get(city).unwrap().queue[0].progress, 123);
@@ -402,7 +402,7 @@ fn transferred_wonder_repair_keeps_the_credit_and_never_starts_the_proposed_mark
         kind: WonderKind::Pyramids,
         plot: Some(b),
     };
-    let target = economy::construction_target(r, w.state(), city, request).unwrap();
+    let target = economy::construction_target(w.state(), city, request).unwrap();
     assert_eq!(target, item);
     let cost = price(w.state(), city, target);
     economy::queue::place_request(

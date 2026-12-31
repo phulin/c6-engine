@@ -90,8 +90,8 @@ fn taxes_are_independent_and_the_first_tax_on_the_end_date_precedes_expiry() {
     for actor in [B, A, B, A] {
         let next = if actor == B { A } else { B };
         let player = view(&sim, next);
-        let expected = player.player().gold
-            + c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), next).net();
+        let expected =
+            player.player().gold + c6_sim::economy::treasury::gold_budget(sim.state(), next).net();
         let unchanged = view(&sim, actor).player().gold;
         let mut restored = switch(&sim, actor);
         sim.execute(actor, Command::EndTurn).unwrap();
@@ -136,7 +136,7 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
             }),
         );
     });
-    let budget = c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A);
+    let budget = c6_sim::economy::treasury::gold_budget(sim.state(), A);
     assert_eq!(
         (budget.income, budget.maintenance, budget.tradable()),
         (0, 200, 0)
@@ -165,7 +165,7 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
             spawn(w, A, UnitKind::Knight, x);
         }
     });
-    let due = -c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A).net();
+    let due = -c6_sim::economy::treasury::gold_budget(sim.state(), A).net();
     assert!(due > 0);
     sim.execute(B, Command::EndTurn).unwrap();
     assert_eq!(view(&sim, A).player().bankruptcy_amenities, 1);
@@ -196,8 +196,8 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
             .available(),
         0
     );
-    let expected = view(&sim, B).player().gold
-        + c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), B).net();
+    let expected =
+        view(&sim, B).player().gold + c6_sim::economy::treasury::gold_budget(sim.state(), B).net();
     let mut restored = edit(&war, |_| {});
     let report = war.execute(A, Command::EndTurn).unwrap();
     assert_eq!(report, restored.execute(A, Command::EndTurn).unwrap());
@@ -226,7 +226,7 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
         4
     );
     assert_eq!(
-        c6_sim::economy::treasury::gold_budget(war.rules(), war.state(), A).outgoing,
+        c6_sim::economy::treasury::gold_budget(war.state(), A).outgoing,
         0
     );
 
@@ -243,10 +243,10 @@ fn quote_and_tax_round_corps_upkeep_and_only_tax_deducts_siphoned_gold() {
         let city = w.state().players().get(A).unwrap().capital;
         w.set_city_siphoned_gold(city, 1);
     });
-    let budget = c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A);
+    let budget = c6_sim::economy::treasury::gold_budget(sim.state(), A);
     assert_eq!((budget.maintenance, budget.siphoned), (300, 100));
     assert_eq!(
-        c6_sim::economy::treasury::tradable_income(sim.rules(), sim.state(), A),
+        c6_sim::economy::treasury::tradable_income(sim.state(), A),
         (budget.income / 100 - 3) as u32
     );
     sim.execute(B, Command::EndTurn).unwrap();
@@ -255,7 +255,7 @@ fn quote_and_tax_round_corps_upkeep_and_only_tax_deducts_siphoned_gold() {
     assert_eq!(tax.net, view(&sim, A).player().gold_precise() - 10000 * 64);
     assert_eq!(tax.excluding_trade - tax.net, 5 * 6400);
     assert_eq!(
-        c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), A).siphoned,
+        c6_sim::economy::treasury::gold_budget(sim.state(), A).siphoned,
         0
     );
 }
@@ -309,7 +309,7 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     let before = view(&sim, A);
     assert_eq!(before.net_military_supply(ResourceKind::Oil), Some(-1));
     assert_eq!(before.player().strategic_amount(ResourceKind::Oil), 3);
-    let rate = c6_sim::economy::treasury::research_yields(sim.rules(), sim.state(), A).science;
+    let rate = c6_sim::economy::treasury::research_yields(sim.state(), A).science;
     sim.execute(B, Command::EndTurn).unwrap();
     let after = view(&sim, A);
     assert_eq!(
@@ -321,7 +321,7 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     assert_eq!((balance.extracted, balance.units, balance.power), (0, 1, 2));
     assert_eq!(balance.net(), -3);
     assert_eq!(after.player().strategic_amount(ResourceKind::Oil), 0);
-    assert!(c6_sim::economy::treasury::research_yields(sim.rules(), sim.state(), A).science > rate);
+    assert!(c6_sim::economy::treasury::research_yields(sim.state(), A).science > rate);
 }
 
 #[test]
@@ -336,8 +336,7 @@ fn only_expiring_payer_items_refresh_the_trade_sample_after_tax() {
         let initial = party(&sim, payer);
         assert_eq!(
             initial.excluding_trade / 64,
-            c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), payer)
-                .income_excluding_trade()
+            c6_sim::economy::treasury::gold_budget(sim.state(), payer).income_excluding_trade()
         );
         let mut sim = edit(&sim, |w| w.set_turn(30));
         let a = view(&sim, A).player().gold_precise();
@@ -365,7 +364,7 @@ fn only_expiring_payer_items_refresh_the_trade_sample_after_tax() {
             assert_eq!(party(&sim, B), initial);
             assert_eq!(
                 initial.excluding_trade / 64,
-                c6_sim::economy::treasury::gold_budget(sim.rules(), sim.state(), B).income + 200
+                c6_sim::economy::treasury::gold_budget(sim.state(), B).income + 200
             );
         }
         assert_eq!(party(&edit(&sim, |_| {}), A), tax);

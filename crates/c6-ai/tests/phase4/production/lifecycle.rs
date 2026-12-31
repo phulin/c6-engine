@@ -24,18 +24,17 @@ fn settle(sim: &Simulator, city: CityId) -> GameState {
 
 #[test]
 fn unhappy_city_keeps_signed_q8_rate_through_forecast_credit_and_overflow() {
-    let r = stock_rules();
     let (mut sim, city) = setup(|w, city| {
         w.set_city_population(city, 5);
         w.set_city_worked_plots(city, Vec::new());
         assert_eq!(
-            economy::amenity_modifiers(economy::city_net_amenities(r, w.state(), city)).1,
+            economy::amenity_modifiers(economy::city_net_amenities(w.state(), city)).1,
             -10
         );
     });
     let item = Train(UnitKind::Warrior);
     set(&mut sim, city, item);
-    let display = economy::city_yields(r, sim.state(), city).production;
+    let display = economy::city_yields(sim.state(), city).production;
     let raw = display / 90 * 256;
     let ticks = raw - raw / 10;
     assert!(ticks > display * 256 / 100);
@@ -99,7 +98,6 @@ fn buying_a_builder_reprices_training_without_spending_the_investment() {
 
 #[test]
 fn invalidated_last_building_banks_only_the_untyped_city_rate() {
-    let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major, PlayerKind::CityState], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
@@ -118,8 +116,8 @@ fn invalidated_last_building_banks_only_the_untyped_city_rate() {
         w.set_fallout(plot(2), 1);
         city
     });
-    let base = economy::production_yield(r, sim.state(), city, Train(UnitKind::Warrior));
-    assert!(economy::city_yields(r, sim.state(), city).production > base);
+    let base = economy::production_yield(sim.state(), city, Train(UnitKind::Warrior));
+    assert!(economy::city_yields(sim.state(), city).production > base);
     let state = settle(&sim, city);
     let c = state.cities().get(city).unwrap();
     assert!(c.queue.is_empty());
@@ -160,14 +158,11 @@ fn projects_preview_the_current_kind_then_use_untyped_production_and_repeat_once
     );
     let item = Project(project.kind);
     set(&mut sim, city, Train(UnitKind::Warrior));
-    let active = economy::city_yields(r, sim.state(), city).production;
-    assert_eq!(
-        economy::production_yield(r, sim.state(), city, item),
-        active
-    );
+    let active = economy::city_yields(sim.state(), city).production;
+    assert_eq!(economy::production_yield(sim.state(), city, item), active);
     set(&mut sim, city, item);
     queue(&mut sim, city, item);
-    assert!(economy::city_yields(r, sim.state(), city).production < active);
+    assert!(economy::city_yields(sim.state(), city).production < active);
     assert_eq!(credit(&mut sim, city, 5200), Some(item));
     assert_eq!(work(&sim, city), (0, 0));
     let c = sim.state().cities().get(city).unwrap();
@@ -233,7 +228,7 @@ fn reserved_site_applies_natural_wonder_adjacency_to_the_locked_district_quote()
         plot: plot(3),
     };
     let turns = |state: &GameState| {
-        economy::production_turns(r, state, state.cities().get(city).unwrap(), item, 100)
+        economy::production_turns(state, state.cities().get(city).unwrap(), item, 100)
     };
     let quote = PlayerView::from_simulator(&sim, A)
         .unwrap()

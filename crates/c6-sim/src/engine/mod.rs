@@ -135,7 +135,7 @@ impl Simulator {
     }
 
     pub fn iter_obligations(&self, actor: PlayerId) -> impl Iterator<Item = Obligation> + '_ {
-        iter_obligations(self.state.rules(), &self.state, actor)
+        iter_obligations(&self.state, actor)
     }
 
     pub fn obligations(&self, actor: PlayerId) -> Vec<Obligation> {
@@ -146,10 +146,10 @@ impl Simulator {
 /// Single source for end-turn validation and player-facing choices.
 /// A pending capture temporarily supersedes every other decision.
 pub fn iter_obligations<'a>(
-    rules: &'a CompiledRules,
     state: &'a GameState,
     actor: PlayerId,
 ) -> impl Iterator<Item = Obligation> + 'a {
+    let rules = state.rules();
     let player = state
         .players()
         .get(actor)
@@ -170,7 +170,7 @@ pub fn iter_obligations<'a>(
             .filter_map(move |class| {
                 let offer = state.great_people().offer(class)?;
                 (offer.claimant == Some(actor)
-                    && progression::great_people::quote(rules, state, actor, class)?.can_recruit)
+                    && progression::great_people::quote(state, actor, class)?.can_recruit)
                     .then_some(Obligation::ClaimGreatPerson(offer.person))
             })
     });
@@ -182,12 +182,12 @@ pub fn iter_obligations<'a>(
                 && rules
                     .techs
                     .iter()
-                    .any(|t| progression::can_research_tech(rules, state, actor, t.kind));
+                    .any(|t| progression::can_research_tech(state, actor, t.kind));
             let civic = p.current_civic.is_none()
                 && rules
                     .civics
                     .iter()
-                    .any(|c| progression::can_research_civic(rules, state, actor, c.kind));
+                    .any(|c| progression::can_research_civic(state, actor, c.kind));
             let production = p
                 .cities
                 .iter()
@@ -203,7 +203,7 @@ pub fn iter_obligations<'a>(
                         .then_some(Obligation::ConsiderGovernment),
                 )
                 .chain(
-                    progression::government::needs_cards(rules, state, p)
+                    progression::government::needs_cards(state, p)
                         .then_some(Obligation::ChoosePolicies),
                 )
         });

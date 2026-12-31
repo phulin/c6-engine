@@ -63,7 +63,7 @@ impl Dispatch<'_> {
     pub(in crate::engine) fn religion(self, command: &ReligionOrder) -> Result<(), CommandError> {
         let actor = self.actor;
         let sim = self.sim();
-        let (r, s) = (sim.rules(), &sim.state);
+        let s = &sim.state;
 
         let identity = |kind: c6_rules::ReligionKind, name: Option<&str>| {
             if !s.available_religions().any(|k| k == kind) {
@@ -73,7 +73,7 @@ impl Dispatch<'_> {
         };
         match *command {
             ReligionOrder::ActivateProphet { prophet } => {
-                let city = religion::founding_site(r, s, actor, prophet)?;
+                let city = religion::founding_site(s, actor, prophet)?;
                 if let Some(w) = &mut self.world() {
                     religion::activate_prophet(w, actor, prophet, city);
                 }
@@ -93,21 +93,21 @@ impl Dispatch<'_> {
                 Ok(())
             }
             ReligionOrder::AddBelief { belief } => {
-                let id = religion::can_add_belief(r, s, actor, belief)?;
+                let id = religion::can_add_belief(s, actor, belief)?;
                 if let Some(w) = &mut self.world() {
                     religion::add_belief(w, id, belief);
                 }
                 Ok(())
             }
             ReligionOrder::Evangelize { apostle } => {
-                religion::can_earn_belief(r, s, actor, apostle)?;
+                religion::can_earn_belief(s, actor, apostle)?;
                 if let Some(w) = &mut self.world() {
                     religion::earn_belief(w, actor, apostle);
                 }
                 Ok(())
             }
             ReligionOrder::LaunchInquisition { apostle } => {
-                let cost = religion::inquisition_cost(r, s, actor, apostle)?;
+                let cost = religion::inquisition_cost(s, actor, apostle)?;
                 if let Some(w) = &mut self.world() {
                     {
                         w.set_launched_inquisition(actor, true);
@@ -127,7 +127,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             ReligionOrder::EvangelizeBelief { apostle, belief } => {
-                let id = religion::can_evangelize(r, s, actor, apostle, belief)?;
+                let id = religion::can_evangelize(s, actor, apostle, belief)?;
                 if let Some(w) = &mut self.world() {
                     religion::earn_belief(w, actor, apostle);
                     religion::add_belief(w, id, belief);
@@ -135,7 +135,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             ReligionOrder::FoundPantheon { belief } => {
-                religion::can_found_pantheon(r, s, actor, belief)?;
+                religion::can_found_pantheon(s, actor, belief)?;
                 if let Some(w) = &mut self.world() {
                     religion::found_pantheon(w, actor, belief);
                 }
@@ -153,7 +153,6 @@ impl Dispatch<'_> {
                 ..
             } => {
                 let holy_city = religion::can_found_religion(
-                    r,
                     s,
                     actor,
                     prophet,
@@ -198,14 +197,14 @@ impl Dispatch<'_> {
                 Ok(())
             }
             ReligionOrder::SpreadReligion { unit } => {
-                let (city, religion) = religion::can_spread_religion(r, s, actor, unit)?;
+                let (city, religion) = religion::can_spread_religion(s, actor, unit)?;
                 if let Some(w) = &mut self.world() {
                     religion::apply_spread(w, unit, city, religion);
                 }
                 Ok(())
             }
             ReligionOrder::RemoveHeresy { inquisitor } => {
-                let (city, religion) = religion::spread_target(r, s, actor, inquisitor, true)?;
+                let (city, religion) = religion::spread_target(s, actor, inquisitor, true)?;
                 if let Some(w) = &mut self.world() {
                     religion::apply_spread(w, inquisitor, city, religion);
                 }

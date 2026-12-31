@@ -52,7 +52,7 @@ fn flat_and_domestic_cards_apply_to_the_correct_route_types() {
             policies(w, A, &[card]);
             (t, found(w, A, 14))
         });
-        let preview = |city| economy::trade::route_yields(sim.rules(), sim.state(), origin, city);
+        let preview = |city| economy::trade::route_yields(sim.state(), origin, city);
         assert_eq!(
             preview(home),
             domestic + Yields::whole(1, 1, 0, 0, 0, 0),
@@ -79,17 +79,12 @@ fn isolationism_disables_training_and_settling_with_existing_units() {
             (t.0, spawn(w, A, UnitKind::Settler, 16))
         });
         assert_eq!(
-            lifecycle::can_found_city(sim.rules(), sim.state(), A, settler).is_err(),
+            lifecycle::can_found_city(sim.state(), A, settler).is_err(),
             restricted
         );
         assert_eq!(
-            economy::can_produce(
-                sim.rules(),
-                sim.state(),
-                city,
-                ProductionItem::Unit(UnitKind::Settler)
-            )
-            .is_err(),
+            economy::can_produce(sim.state(), city, ProductionItem::Unit(UnitKind::Settler))
+                .is_err(),
             restricted
         );
     }
@@ -205,18 +200,13 @@ fn destination_can_reward_sender_and_both_players_benefit_from_trade_tourism() {
     assert_eq!(income(&sim, dest), Yields::whole(0, 0, 2, 0, 0, 0));
     let mut state = sim.snapshot();
     for (actor, other, pct) in [(A, B, 125), (B, A, 175)] {
-        let base = player_tourism_per_turn(sim.rules(), &state, actor);
+        let base = player_tourism_per_turn(&state, actor);
         let view = PlayerView::from_simulator(&sim, actor).unwrap();
         assert_eq!(
-            c6_sim::progression::culture::extra_trade_route_tourism_modifier(
-                sim.rules(),
-                sim.state(),
-                actor,
-            ),
+            c6_sim::progression::culture::extra_trade_route_tourism_modifier(sim.state(), actor,),
             pct - 125
         );
-        let ledger =
-            c6_sim::progression::culture::international_tourism(sim.rules(), sim.state(), actor);
+        let ledger = c6_sim::progression::culture::international_tourism(sim.state(), actor);
         assert_eq!(ledger.len(), 1);
         assert!(ledger[0].trading);
         assert_eq!(ledger[0].source, other);

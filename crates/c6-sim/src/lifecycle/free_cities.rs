@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::state::{GameState, PlayerKind, ProductionItem, entities::FreeCity};
 use crate::{combat, economy, movement, visibility};
 use c6_core::{CityId, PlayerId, UnitId};
-use c6_rules::{CompiledRules, barbarians::RecruitTag};
+use c6_rules::barbarians::RecruitTag;
 use std::cmp::Reverse;
 
 /// OnCityTransferred runs while the old districts and units still occupy
@@ -36,7 +36,7 @@ pub(super) fn establish(w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
         };
         let kind = leader.map_or(d.kind, |l| l.unit(d.kind));
         if r.unit(kind).flags.major_civ_only
-            || !economy::inherited_option(r, s, id, ProductionItem::Unit(kind))
+            || !economy::inherited_option(s, id, ProductionItem::Unit(kind))
         {
             continue;
         }
@@ -49,7 +49,7 @@ pub(super) fn establish(w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
     }
     for d in r.available_buildings() {
         if d.outer_defense_hp > 0
-            && economy::inherited_option(r, s, id, ProductionItem::Building(d.kind))
+            && economy::inherited_option(s, id, ProductionItem::Building(d.kind))
         {
             f.walls.push(d.kind);
         }
@@ -146,7 +146,7 @@ fn needs_repair(world: crate::World<'_>, city: CityId) -> bool {
                     distance
                         <= combat::observed_range(world, u, c6_rules::AttackMode::Ranged, c.owner)
                 } else {
-                    distance * 256 < 2 * movement::max_movement(r, s, u.id).q8()
+                    distance * 256 < 2 * movement::max_movement(s, u.id).q8()
                 }
             })
     })
@@ -236,13 +236,8 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
     }
 }
 
-pub(crate) fn can_mobilize(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    home: CityId,
-    units: &[UnitId],
-) -> bool {
+pub(crate) fn can_mobilize(s: &GameState, actor: PlayerId, home: CityId, units: &[UnitId]) -> bool {
+    let r = s.rules();
     let Some(f) = s
         .cities()
         .get(home)

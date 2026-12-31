@@ -25,21 +25,20 @@ fn at(x: usize, y: usize) -> PlotId {
 
 #[test]
 fn strategic_reveal_fresh_water_and_ice_feed_native_fertility() {
-    let r = stock_rules();
     let mut s = field();
     let p = at(3, 8);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
-    assert_eq!(fertility::base(r, w.state(), p), 4);
+    assert_eq!(fertility::base(w.state(), p), 4);
     w.set_resource(p, ResourceKind::Horses);
-    assert_eq!(fertility::base(r, w.state(), p), 13);
+    assert_eq!(fertility::base(w.state(), p), 13);
     w.set_river(p, Direction::East);
     w.recompute_fresh_water();
     w.set_terrain(at(2, 8), Terrain::Mountain, false);
-    assert_eq!(fertility::base(r, w.state(), p), 17);
+    assert_eq!(fertility::base(w.state(), p), 17);
     w.set_terrain(at(4, 8), Terrain::Coast, false);
     w.set_feature(at(4, 8), Feature::Ice);
-    assert_eq!(fertility::base(r, w.state(), p), 0);
+    assert_eq!(fertility::base(w.state(), p), 0);
 }
 
 #[test]
@@ -432,15 +431,15 @@ fn duel_desert_floodplain_has_two_food_and_seven_start_fertility() {
         },
     )
     .unwrap();
-    let (s, r) = (sim.state(), sim.rules());
+    let s = sim.state();
     let p = PlotId::new(762);
     assert_eq!(s.board().terrain(p), Terrain::Desert);
     assert_eq!(s.board().feature(p), Feature::Floodplains);
     // XP2 overrides the base game's three food. The river adds one
     // fertility, fresh water two and the two food contribute four.
     assert_eq!(
-        fertility::yields(r, s, p),
+        fertility::yields(s, p),
         c6_core::Yields::whole(2, 0, 0, 0, 0, 0)
     );
-    assert_eq!(fertility::base(r, s, p), 7);
+    assert_eq!(fertility::base(s, p), 7);
 }

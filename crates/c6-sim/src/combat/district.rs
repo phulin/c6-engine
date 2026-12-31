@@ -19,11 +19,11 @@ pub(super) struct Defenses {
 }
 
 impl Defenses {
-    pub(super) fn against(&self, r: &CompiledRules, s: &GameState, attacker: PlayerId) -> i32 {
+    pub(super) fn against(&self, s: &GameState, attacker: PlayerId) -> i32 {
         self.strength
             + self.battle
             + 256
-                * (strength::player_strength(r, s, self.owner, None)
+                * (strength::player_strength(s, self.owner, None)
                     + s.congress().emergency_strength(self.owner, attacker, false))
     }
 
@@ -77,7 +77,7 @@ pub(crate) fn garrison<'a>(
         .units_at(plot)
         .filter_map(|id| s.units().get(id))
         .filter(|u| can_garrison(rules, u, include_air))
-        .min_by_key(|u| std::cmp::Reverse(air::combat_base(rules, s, u)))
+        .min_by_key(|u| std::cmp::Reverse(air::combat_base(s, u)))
 }
 
 pub(super) fn defenses(world: crate::World<'_>, target: CombatTarget) -> Defenses {
@@ -108,8 +108,8 @@ pub(super) fn defenses(world: crate::World<'_>, target: CombatTarget) -> Defense
     let ground = garrison(world, plot, false);
 
     if let Some(u) = ground {
-        let rating = air::combat_base(rules, s, u) * 256
-            - strength::wound_q8(rules, s, u, i32::from(Unit::MAX_HP - u.hp));
+        let rating =
+            air::combat_base(s, u) * 256 - strength::wound_q8(s, u, i32::from(Unit::MAX_HP - u.hp));
         base = base.max(rating);
     }
     let ctx = Evaluation::for_city(s, city.owner, city.id);
@@ -144,7 +144,7 @@ pub(super) fn defenses(world: crate::World<'_>, target: CombatTarget) -> Defense
     } else {
         garrison(world, plot, true).map_or_else(
             || strength::damage_fraction_q8(percent) * 10,
-            |u| strength::wound_q8(rules, s, u, percent),
+            |u| strength::wound_q8(s, u, percent),
         )
     };
     let mitigation = if city.outer_max_hp > 0 {
@@ -157,7 +157,7 @@ pub(super) fn defenses(world: crate::World<'_>, target: CombatTarget) -> Defense
         capacity: city.outer_max_hp,
         base: militia_base,
         strength: base + bonus * 256,
-        battle: strength::terrain_defense_bonus(rules, s, plot) * 256 - wound,
+        battle: strength::terrain_defense_bonus(s, plot) * 256 - wound,
         walls: outer_hp > 0,
         bonus,
         hp,
@@ -201,12 +201,8 @@ pub(super) fn apply(w: &mut WorldMut<'_>, target: CombatTarget, hit: &CombatFore
     }
 }
 
-pub(crate) fn target(
-    rules: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    plot: PlotId,
-) -> Option<CombatTarget> {
+pub(crate) fn target(s: &GameState, actor: PlayerId, plot: PlotId) -> Option<CombatTarget> {
+    let rules = s.rules();
     let b = s.board();
     if !s.is_at_war(actor, b.owner(plot)?) {
         return None;
@@ -219,13 +215,8 @@ pub(crate) fn target(
         .then_some(CombatTarget::District(d.id))
 }
 
-pub(super) fn experience(
-    r: &CompiledRules,
-    s: &GameState,
-    id: UnitId,
-    owner: PlayerId,
-    captured: bool,
-) -> u16 {
+pub(super) fn experience(s: &GameState, id: UnitId, owner: PlayerId, captured: bool) -> u16 {
+    let r = s.rules();
     let u = s.units().get(id).unwrap();
     if !super::experience::eligible(r, u) {
         return 0;
@@ -241,7 +232,7 @@ pub(super) fn experience(
     } else {
         3
     };
-    super::experience::modified(r, s, u, xp, true)
+    super::experience::modified(s, u, xp, true)
 }
 
 /// District::ChangeDamage applies CanRaze to the defending city, before
@@ -271,7 +262,6 @@ pub(super) fn simulate(
     plan: AttackPlan,
     mut roll: impl FnMut() -> i32,
 ) -> (CombatForecast, air::Exchange) {
-    let r = world.rules();
     let s = world.state;
     let u = s.units().get(plan.attacker).unwrap();
     let site = defenses(world, plan.target);
@@ -286,10 +276,10 @@ pub(super) fn simulate(
         plan.target_plot,
         strength::StrengthRole::Primary,
     );
-    let mut defense = site.against(r, s, u.owner);
+    let mut defense = site.against(s, u.owner);
     if melee
         && s.board().crosses_river(u.plot, plan.target_plot)
-        && !modifiers::has_ability(r, s, u, c6_rules::RuleFlag::IgnoresRiverPenalty)
+        && !modifiers::has_ability(s, u, c6_rules::RuleFlag::IgnoresRiverPenalty)
     {
         defense += 5 * 256;
     }
@@ -312,7 +302,7 @@ pub(super) fn simulate(
     let center = matches!(plan.target, CombatTarget::City(_));
     let damage = garrison_damage(s, u.owner, plan.target, damage);
     let attacker_xp = if melee || site.hp > 0 {
-        experience(r, s, u.id, site.owner, captured && center)
+        experience(s, u.id, site.owner, captured && center)
     } else {
         0
     };
@@ -362,7 +352,7 @@ pub fn besieged(world: crate::World<'_>, id: DistrictId) -> bool {
                     && def.is_combat()
                     && def.on_primary_layer()
                     && s.is_at_war(c.owner, u.owner)
-                    && crate::visibility::sees_unit(r, s, owner, u)
+                    && crate::visibility::sees_unit(s, owner, u)
             })
     };
     occupied(d.plot)

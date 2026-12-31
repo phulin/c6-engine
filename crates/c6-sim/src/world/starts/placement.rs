@@ -158,7 +158,7 @@ pub(super) fn boost(w: &mut WorldMut<'_>, p: PlotId) {
     let b = w.state().board();
     let (mut food, mut prod, mut max_food, mut max_prod) = (0, 0, 0, 0);
     for n in neighbors(b, p) {
-        let y = fertility::yields(r, w.state(), n);
+        let y = fertility::yields(w.state(), n);
         food += y.food;
         prod += y.production;
         max_food = max_food.max(y.food);

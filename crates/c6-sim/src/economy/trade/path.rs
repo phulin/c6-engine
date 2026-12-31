@@ -8,7 +8,7 @@ use crate::movement::{
 };
 use crate::state::{GameState, Player, PlayerKind};
 use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, RouteTier};
-use c6_rules::{CompiledRules, Terrain};
+use c6_rules::Terrain;
 use std::sync::{Arc, Mutex};
 
 // IsRouteAllowed checks these before consulting either directed edge.
@@ -18,7 +18,8 @@ pub(super) fn endpoints_revealed(player: &Player, start: PlotId, goal: PlotId) -
         && (player.kind != PlayerKind::Major || player.discovered.contains(goal.index()))
 }
 
-pub(super) fn water_allowed(rules: &CompiledRules, state: &GameState, player: &Player) -> bool {
+pub(super) fn water_allowed(state: &GameState, player: &Player) -> bool {
+    let rules = state.rules();
     rules.embark_tech.is_some_and(|t| player.has_tech(t))
         || rules.trader_embark_tech.is_some_and(|t| player.has_tech(t))
         || crate::modifiers::Evaluation::for_player(state, player.id)
@@ -102,7 +103,7 @@ impl Map<'_> {
                 .free_embark
                 .then_some(district.city)
         });
-        let domain = if dual_domain(self.state.rules(), self.state, p) {
+        let domain = if dual_domain(self.state, p) {
             Domain::Both
         } else if t.is_water() {
             if !self.water {
@@ -432,7 +433,6 @@ pub struct Search<'a> {
 
 impl<'a> Search<'a> {
     pub fn new(state: &'a GameState, actor: PlayerId) -> Self {
-        let rules = state.rules();
         let player = state
             .players()
             .get(actor)
@@ -447,7 +447,7 @@ impl<'a> Search<'a> {
             map: Map {
                 state,
                 player,
-                water: water_allowed(rules, state, player),
+                water: water_allowed(state, player),
                 sea_range,
                 tiles: vec![None; state.board().plot_count()],
                 portals: None,
@@ -470,13 +470,8 @@ impl<'a> Search<'a> {
     }
 
     pub fn can_establish(&mut self, trader: c6_core::UnitId, destination: CityId) -> bool {
-        super::origin(
-            self.map.state.rules(),
-            self.map.state,
-            self.map.player.id,
-            trader,
-        )
-        .is_ok_and(|origin| self.find(origin, destination).is_ok())
+        super::origin(self.map.state, self.map.player.id, trader)
+            .is_ok_and(|origin| self.find(origin, destination).is_ok())
     }
 
     /// CanStartRoute, apart from the trader and capacity.

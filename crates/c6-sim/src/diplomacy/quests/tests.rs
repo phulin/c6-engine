@@ -15,14 +15,18 @@ const HOME: PlotId = PlotId::new(103);
 const CAPITAL: PlotId = PlotId::new(112);
 
 fn setup(seed: u64) -> GameState {
-    let r = stock_rules();
+    setup_with_content(seed, c6_rules::Content::INSTALLED)
+}
+
+fn setup_with_content(seed: u64, content: c6_rules::Content) -> GameState {
     let mut s = GameState::new(
         seed,
         1,
         500,
         Board::new(20, 12, false, Terrain::Grassland),
-        r.content,
+        content,
     );
+    let r = s.rules();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for kind in [PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState] {
@@ -164,15 +168,17 @@ fn quest_draws_and_retention_follow_collection_order_and_survive_reload() {
 // targets and earned an envoy on completing the Government Plaza at 98245.
 #[test]
 fn ancient_district_quests_use_the_installed_district_pool() {
-    let s = setup(46);
     for vietnam_kublai_khan in [false, true] {
-        let r = c6_rules::Content {
-            vietnam_kublai_khan,
-            ..Default::default()
-        }
-        .compiled();
-        let mut choices = selection::candidates(&r, &s, s.players().get(A).unwrap(), M);
-        selection::order_targets(&r, &mut choices[4]);
+        let s = setup_with_content(
+            46,
+            c6_rules::Content {
+                vietnam_kublai_khan,
+                ..Default::default()
+            },
+        );
+        let r = s.rules();
+        let mut choices = selection::candidates(&s, s.players().get(A).unwrap(), M);
+        selection::order_targets(r, &mut choices[4]);
         let mut expected = vec![
             Quest::ZoneDistrict(DistrictKind::HolySite),
             Quest::ZoneDistrict(DistrictKind::Campus),
@@ -206,12 +212,11 @@ fn ancient_district_quests_use_the_installed_district_pool() {
 
 #[test]
 fn eligible_targets_use_prerequisite_eras_not_current_unlocks() {
-    let r = stock_rules();
     let mut s = setup(0);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     progression::great_people::initialize(&mut w);
-    let pool = |s: &GameState| selection::candidates(r, s, s.players().get(A).unwrap(), M);
+    let pool = |s: &GameState| selection::candidates(s, s.players().get(A).unwrap(), M);
     let choices = pool(w.state());
     assert!(!choices[3].contains(&Quest::TrainUnit(UnitKind::Warrior)));
     assert!(choices[3].contains(&Quest::TrainUnit(UnitKind::Archer)));
@@ -252,7 +257,6 @@ fn quest_rewards_on_unit_grant_boosts_and_great_person_join_do_not_spend_tokens(
 
 #[test]
 fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
-    let r = stock_rules();
     let mut s = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -262,7 +266,7 @@ fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
     let trader = spawn_unit(&mut w, A, UnitKind::Trader, HOME, None);
     let dest = home(&w, M);
     crate::visibility::survey_world(&mut w, A);
-    let route = economy::trade::prepare_route(r, w.state(), A, trader, dest).unwrap();
+    let route = economy::trade::prepare_route(w.state(), A, trader, dest).unwrap();
     economy::trade::apply_establish_route(&mut w, route);
     assert_eq!(w.state().effective_envoys(A, M), 1);
     assert_eq!(w.state().quest(B, M), Some(Quest::SendTradeRoute));
@@ -275,7 +279,7 @@ fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
         worship: None,
         enhancer: None,
     });
-    let pool = selection::candidates(r, w.state(), w.state().players().get(A).unwrap(), M);
+    let pool = selection::candidates(w.state(), w.state().players().get(A).unwrap(), M);
     assert_eq!(pool[0], [Quest::ConvertCapital(religion)]);
     assert!(pool[1].is_empty());
     assign(&mut w, A, Quest::ConvertCapital(religion));
@@ -331,21 +335,20 @@ fn finishing_unboosted_or_unlocking_an_upgrade_cancels_until_world_era_change() 
 
 #[test]
 fn inbound_trade_does_not_fulfil_or_block_a_send_quest_and_cancellation_restores_eligibility() {
-    let r = stock_rules();
     let mut s = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     assign(&mut w, A, Quest::SendTradeRoute);
     let eligible = |w: &WorldMut<'_>| {
-        selection::candidates(r, w.state(), w.state().players().get(A).unwrap(), M)[1]
+        selection::candidates(w.state(), w.state().players().get(A).unwrap(), M)[1]
             .contains(&Quest::SendTradeRoute)
     };
     for (actor, start, recipient) in [(M, CAPITAL, A), (A, HOME, M)] {
         w.set_trade_capacity(actor, 1);
         crate::visibility::survey_world(&mut w, actor);
         let trader = spawn_unit(&mut w, actor, UnitKind::Trader, start, None);
-        let route = economy::trade::prepare_route(r, w.state(), actor, trader, home(&w, recipient))
-            .unwrap();
+        let route =
+            economy::trade::prepare_route(w.state(), actor, trader, home(&w, recipient)).unwrap();
         economy::trade::apply_establish_route(&mut w, route);
         assert_eq!(eligible(&w), actor == M);
         assert_eq!(
@@ -421,7 +424,6 @@ fn viewing_contact_before_a_wonder_can_complete_astrology_in_the_same_footprint(
 
 #[test]
 fn trade_quest_rewards_precede_the_new_routes_currency_eureka() {
-    let r = stock_rules();
     let mut s = setup(1);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -429,7 +431,7 @@ fn trade_quest_rewards_precede_the_new_routes_currency_eureka() {
     w.set_trade_capacity(A, 1);
     let trader = spawn_unit(&mut w, A, UnitKind::Trader, HOME, None);
     crate::visibility::survey_world(&mut w, A);
-    let route = economy::trade::prepare_route(r, w.state(), A, trader, home(&w, M)).unwrap();
+    let route = economy::trade::prepare_route(w.state(), A, trader, home(&w, M)).unwrap();
     let mut context = crate::SimRuntime::setup();
     economy::trade::apply_establish_route(&mut s.world_mut(&mut context), route);
     assert_eq!(s.effective_envoys(A, M), 1);
@@ -447,7 +449,7 @@ fn renaissance_train_unit_draw_places_hwacha_before_pike_and_shot() {
         r.leader(Some(c6_rules::Leader::Seondeok)).unwrap(),
     );
     w.set_era(A, Era::Renaissance);
-    let mut options = selection::candidates(r, w.state(), w.state().players().get(A).unwrap(), M);
+    let mut options = selection::candidates(w.state(), w.state().players().get(A).unwrap(), M);
     let units = &mut options[3];
     selection::order_targets(r, units);
     let keys: Vec<_> = units

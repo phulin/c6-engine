@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::modifiers::Evaluation;
 use crate::state::{GameState, PlayerKind};
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, RuleFlag, UnitDef};
+use c6_rules::{RuleFlag, UnitDef};
 pub(crate) use expulsion::{annexed, center, submerging, transferred};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -34,17 +34,13 @@ pub(crate) fn territory_of(s: &GameState, actor: PlayerId, owner: Option<PlayerI
     }
 }
 
-fn enforces(r: &CompiledRules, s: &GameState, host: PlayerId) -> bool {
+fn enforces(s: &GameState, host: PlayerId) -> bool {
+    let r = s.rules();
     r.border_civic
         .is_some_and(|civic| s.players().get(host).is_some_and(|p| p.has_civic(civic)))
 }
 
-pub(crate) fn influence_pass(
-    r: &CompiledRules,
-    s: &GameState,
-    guest: PlayerId,
-    patron: Option<PlayerId>,
-) -> bool {
+pub(crate) fn influence_pass(s: &GameState, guest: PlayerId, patron: Option<PlayerId>) -> bool {
     patron == Some(guest)
         || Evaluation::for_player(s, guest).has_flag(RuleFlag::CityStateOpenBorders)
 }
@@ -52,24 +48,19 @@ pub(crate) fn influence_pass(
 /// Enforcement is independent of diplomatic access. Before Early Empire a
 /// visitor does not need an agreement, but gets no treaty benefits either.
 #[inline]
-pub(super) fn can_enter(
-    r: &CompiledRules,
-    s: &GameState,
-    guest: PlayerId,
-    host: Option<PlayerId>,
-) -> bool {
+pub(super) fn can_enter(s: &GameState, guest: PlayerId, host: Option<PlayerId>) -> bool {
     let Some(host) = host else {
         return true;
     };
     guest == host
         || s.is_at_war(guest, host)
         || s.diplomacy().has_open_borders(host, guest)
-        || !enforces(r, s, host)
+        || !enforces(s, host)
         || (s
             .players()
             .get(host)
             .is_some_and(|p| p.kind == PlayerKind::CityState)
-            && influence_pass(r, s, guest, s.suzerain(host)))
+            && influence_pass(s, guest, s.suzerain(host)))
 }
 
 pub(super) fn exempt(def: &UnitDef, s: &GameState, id: UnitId) -> bool {
@@ -102,13 +93,12 @@ pub(crate) fn closed(w: &mut WorldMut<'_>, host: PlayerId, guest: PlayerId) {
 }
 
 pub(crate) fn enforce(w: &mut WorldMut<'_>, host: PlayerId) {
-    let r = w.rules();
-    if !enforces(r, w.state(), host) {
+    if !enforces(w.state(), host) {
         return;
     }
     for i in 0..w.state().players().slot_count() {
         let guest = PlayerId::from_index(i);
-        if !can_enter(r, w.state(), guest, Some(host)) {
+        if !can_enter(w.state(), guest, Some(host)) {
             expulsion::visit(w, guest, host, false);
         }
     }
@@ -126,7 +116,6 @@ pub(crate) fn liberated(w: &mut WorldMut<'_>, city: CityId, actor: PlayerId) {
 /// Maintain a single grant for a city-state even when suzerainty and
 /// Gunboat Diplomacy overlap. Only loss of the last grant closes the border.
 pub(crate) fn minor(w: &mut WorldMut<'_>, host: PlayerId, patron: Option<PlayerId>) {
-    let r = w.rules();
     for i in 0..w.state().players().slot_count() {
         let guest = PlayerId::from_index(i);
         let s = w.state();
@@ -139,7 +128,7 @@ pub(crate) fn minor(w: &mut WorldMut<'_>, host: PlayerId, patron: Option<PlayerI
         }
         let grant = !s.is_at_war(guest, host)
             && s.players().get(guest).unwrap().alive
-            && influence_pass(r, s, guest, patron);
+            && influence_pass(s, guest, patron);
         if s.diplomacy().has_open_borders(host, guest) != grant {
             w.set_open_borders(host, guest, grant);
             if !grant {

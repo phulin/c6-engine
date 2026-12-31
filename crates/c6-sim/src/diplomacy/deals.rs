@@ -6,7 +6,6 @@ use crate::WorldMut;
 use crate::state::diplomacy::{Deal, Payment, Terms};
 use crate::state::{GameState, PlayerKind};
 use c6_core::PlayerId;
-use c6_rules::CompiledRules;
 pub use resources::tradable_resources;
 use serde::{Deserialize, Serialize};
 
@@ -107,7 +106,6 @@ pub fn tradable_favor(player: &crate::state::Player) -> u16 {
 }
 
 fn check_payment(
-    rules: &CompiledRules,
     state: &GameState,
     from: PlayerId,
     to: PlayerId,
@@ -126,52 +124,40 @@ fn check_payment(
         return Err("insufficient gold or favor");
     }
     if payment.gold_per_turn > 0
-        && u32::from(payment.gold_per_turn)
-            > crate::economy::treasury::tradable_income(rules, state, from)
+        && u32::from(payment.gold_per_turn) > crate::economy::treasury::tradable_income(state, from)
     {
         return Err("insufficient recurring gold income");
     }
 
-    resources::check(rules, state, payer, payee, terms, payment, accepting)
+    resources::check(state, payer, payee, terms, payment, accepting)
 }
 
 /// Full turn and item checks for the observing player, including replies
 /// to a proposal whose participants' balances may have changed.
-pub fn can_order(rules: &CompiledRules, s: &GameState, actor: PlayerId, order: Order) -> bool {
-    checked_order(rules, s, actor, order).is_some()
+pub fn can_order(s: &GameState, actor: PlayerId, order: Order) -> bool {
+    checked_order(s, actor, order).is_some()
 }
 
 /// Preview the exact working deal including its locked items. Replies
 /// that close or enact the proposal have no new working deal.
-pub fn proposal(
-    rules: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    order: Order,
-) -> Option<Deal> {
-    match checked_order(rules, s, actor, order)? {
+pub fn proposal(s: &GameState, actor: PlayerId, order: Order) -> Option<Deal> {
+    match checked_order(s, actor, order)? {
         Plan::Propose { deal, .. } => Some(deal),
         _ => None,
     }
 }
 
-fn checked_order(
-    rules: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-    order: Order,
-) -> Option<Plan> {
+fn checked_order(s: &GameState, actor: PlayerId, order: Order) -> Option<Plan> {
     ((s.active_player() == actor || order.is_reply())
         && s.phase() != crate::state::Phase::Finished
         && s.players().get(actor).is_some_and(|p| p.alive)
         && s.pending_capture().is_none()
         && s.congress().pending(actor).next().is_none())
-    .then(|| prepare(rules, s, actor, order).ok())
+    .then(|| prepare(s, actor, order).ok())
     .flatten()
 }
 
 pub fn can_offer_treaty(
-    rules: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     to: PlayerId,
@@ -182,11 +168,10 @@ pub fn can_offer_treaty(
         alliance,
         ..Default::default()
     };
-    prepare(rules, s, actor, Order::Offer { to, terms }).is_ok()
+    prepare(s, actor, Order::Offer { to, terms }).is_ok()
 }
 
 pub(crate) fn prepare(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     order: Order,
@@ -212,7 +197,7 @@ pub(crate) fn prepare(
         let steps = if validate_terms(state, deal)?.is_some() {
             Vec::new()
         } else {
-            payments(rules, state, deal, true)?
+            payments(state, deal, true)?
         };
         Ok(Plan::Accept { index, steps })
     };
@@ -234,8 +219,8 @@ pub(crate) fn prepare(
         if let Some(limit) = validate_terms(state, &deal)? {
             deal.expires = deal.expires.min(limit);
         } else {
-            assets::bind(rules, state, &mut deal)?;
-            payments(rules, state, &deal, false)?;
+            assets::bind(state, &mut deal)?;
+            payments(state, &deal, false)?;
         }
         Ok(Plan::Propose {
             deal,
@@ -383,17 +368,12 @@ fn validate_terms(state: &GameState, deal: &Deal) -> Result<Option<u32>, &'stati
     Ok(None)
 }
 
-fn payments(
-    rules: &CompiledRules,
-    state: &GameState,
-    deal: &Deal,
-    accepting: bool,
-) -> Result<Vec<Step>, &'static str> {
+fn payments(state: &GameState, deal: &Deal, accepting: bool) -> Result<Vec<Step>, &'static str> {
     let (from, to, t) = (deal.from, deal.to, &deal.terms);
-    check_payment(rules, state, from, to, t, &t.give, accepting)?;
-    check_payment(rules, state, to, from, t, &t.request, accepting)?;
-    super::agreements::validate(rules, state, deal)?;
-    assets::prepare(rules, state, deal, accepting)
+    check_payment(state, from, to, t, &t.give, accepting)?;
+    check_payment(state, to, from, t, &t.request, accepting)?;
+    super::agreements::validate(state, deal)?;
+    assets::prepare(state, deal, accepting)
 }
 
 pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {

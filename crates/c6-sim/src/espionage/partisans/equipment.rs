@@ -16,7 +16,8 @@ struct Score {
     all: i64,
 }
 
-fn score(rules: &CompiledRules, state: &GameState, p: &Player, unit: &UnitDef) -> Score {
+fn score(state: &GameState, p: &Player, unit: &UnitDef) -> Score {
+    let rules = state.rules();
     let mut sums = Score::default();
     let mut counts = Score::default();
     for report in p.espionage.armies() {
@@ -92,17 +93,13 @@ fn eligible(rules: &CompiledRules, p: &Player, u: &UnitDef) -> bool {
     true
 }
 
-pub(super) fn choose(
-    rules: &CompiledRules,
-    state: &GameState,
-    p: &Player,
-    tag: RecruitTag,
-) -> Option<UnitKind> {
+pub(super) fn choose(state: &GameState, p: &Player, tag: RecruitTag) -> Option<UnitKind> {
+    let rules = state.rules();
     let mut ranked: Vec<_> = rules
         .units
         .iter()
         .filter(|u| u.rebel_role == Some(tag) && eligible(rules, p, u))
-        .map(|u| (u, score(rules, state, p, u)))
+        .map(|u| (u, score(state, p, u)))
         .collect();
     // The rebellion passes the host as the opponent. Prefer counters to
     // its own army first, then compare wartime and overall efficiency.
@@ -153,7 +150,7 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     let tank = r.units.iter().find(|u| u.key == "tank").unwrap().kind;
     w.grant_tech(a, gun.prereq_tech.unwrap());
     w.grant_tech(a, r.resource(ResourceKind::Oil).reveal_tech.unwrap());
-    let chosen = |s: &GameState| choose(r, s, s.players().get(a).unwrap(), RecruitTag::Ranged);
+    let chosen = |s: &GameState| choose(s, s.players().get(a).unwrap(), RecruitTag::Ranged);
     let rate = |s: &GameState| s.players().get(a).unwrap().resource_rate(ResourceKind::Oil);
     for q in [52, 53, 54] {
         let unit = world::spawn_unit(&mut w, a, tank, PlotId::new(q), None);

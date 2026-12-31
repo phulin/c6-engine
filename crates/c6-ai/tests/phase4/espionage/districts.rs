@@ -229,14 +229,14 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
     state
         .world_mut(&mut context)
         .add_city_building(city, BuildingKind::Market);
-    let payout = (economy::city_yields(rules, &state, city).gold / 100 + 1) * 8;
+    let payout = (economy::city_yields(&state, city).gold / 100 + 1) * 8;
     let sim = advance(state, 10);
     let mut state: GameState =
         bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
     state
         .world_mut(&mut context)
         .pillage_building(city, BuildingKind::Market);
-    assert!((economy::city_yields(rules, &state, city).gold / 100 + 1) * 8 < payout);
+    assert!((economy::city_yields(&state, city).gold / 100 + 1) * 8 < payout);
     let sim = advance(state, 15);
     let sim = advance(sim.snapshot(), 16);
     assert_eq!(
@@ -265,7 +265,7 @@ fn siphon_records_peak_before_completion_then_charges_future_city_income() {
         w.set_current_tech(A, Some(TechKind::Rocketry));
         w.set_current_civic(A, Some(rules.civics.last().unwrap().kind));
     }
-    let income = economy::city_yields(rules, &state, city).gold / 100;
+    let income = economy::city_yields(&state, city).gold / 100;
     assert!(income > 1);
     let activation = |mut state: GameState, owed: i32| {
         state
@@ -291,8 +291,7 @@ fn siphon_does_not_sample_the_completion_turn() {
     let (sim, city) = siphon_mission();
     let sim = advance(sim.snapshot(), 15);
     let mut state = sim.snapshot();
-    let rules = stock_rules();
-    let payout = (economy::city_yields(rules, &state, city).gold / 100 + 1) * 8;
+    let payout = (economy::city_yields(&state, city).gold / 100 + 1) * 8;
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .add_city_building(city, BuildingKind::Market);
@@ -608,7 +607,7 @@ fn displacement_cancels_pending_escape_and_restores_the_home_post() {
         assert!(station.assignment.is_none());
         assert!(w.state().cities().get(home).unwrap().works.is_empty());
         assert!(
-            !c6_sim::engine::iter_obligations(sim.rules(), w.state(), A)
+            !c6_sim::engine::iter_obligations(w.state(), A)
                 .any(|ob| matches!(ob, Obligation::EscapeSpy(_)))
         );
     }

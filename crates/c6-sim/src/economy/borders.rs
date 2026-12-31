@@ -13,7 +13,8 @@ use c6_rules::{Channel, CompiledRules, TargetKind};
 const RANGE: i32 = 5;
 const MINOR_START: i32 = 5;
 
-pub(crate) fn candidates(r: &CompiledRules, s: &GameState, city: CityId) -> Vec<PlotId> {
+pub(crate) fn candidates(s: &GameState, city: CityId) -> Vec<PlotId> {
+    let r = s.rules();
     let mut ties = Vec::new();
     let Some(c) = s.cities().get(city) else {
         return ties;
@@ -79,7 +80,7 @@ pub(crate) fn candidates(r: &CompiledRules, s: &GameState, city: CityId) -> Vec<
             if b.natural_wonder(p).is_some() {
                 cost -= 105
             }
-            let output = super::plot_yields(r, s, p, Some(c.owner));
+            let output = super::plot_yields(s, p, Some(c.owner));
             cost -= [
                 output.food,
                 output.production,
@@ -115,7 +116,7 @@ pub(crate) fn candidates(r: &CompiledRules, s: &GameState, city: CityId) -> Vec<
 }
 
 fn pick(w: &mut WorldMut<'_>, city: CityId) -> Option<PlotId> {
-    let ties = candidates(w.rules(), w.state(), city);
+    let ties = candidates(w.state(), city);
     (!ties.is_empty()).then(|| ties[w.draw_gameplay_index(ties.len())])
 }
 
@@ -206,7 +207,6 @@ impl FormerImprovement {
     /// City transfers and culture bombs use the trait-only eligibility
     /// check. Normal annexation instead checks capturability.
     pub(crate) fn restore(self, w: &mut WorldMut<'_>, city_transfer: bool) {
-        let r = w.rules();
         let Self {
             plot,
             kind,
@@ -215,7 +215,7 @@ impl FormerImprovement {
         let Some(owner) = w.state().board().owner(plot) else {
             return;
         };
-        if !super::may_retain_improvement(r, w.state(), owner, kind) {
+        if !super::may_retain_improvement(w.state(), owner, kind) {
             return;
         }
         w.set_improvement(plot, kind);
@@ -308,9 +308,9 @@ fn remaining(s: &GameState, c: &crate::state::City) -> i64 {
 
 /// City::Culture::GetTurnsLeft uses the raw city yield, even when
 /// DoBorderExpansion applies a separate expansion bonus. No RNG is drawn.
-pub fn border_turns(r: &CompiledRules, s: &GameState, city: CityId) -> Option<u32> {
+pub fn border_turns(s: &GameState, city: CityId) -> Option<u32> {
     let c = s.cities().get(city)?;
-    let rate = super::opening_yields(r, s, city).income.culture * TICK;
+    let rate = super::opening_yields(s, city).income.culture * TICK;
     (rate > 0).then(|| ((remaining(s, c).max(1) + rate - 1) / rate) as u32)
 }
 

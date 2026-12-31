@@ -31,14 +31,13 @@ fn unit(key: &str) -> UnitKind {
 }
 
 fn delta_with_leader(s: &GameState, leader: Leader, origin: CityId, dest: CityId) -> Yields {
-    let r = stock_rules();
-    let base = economy::trade::route_yields(r, s, origin, dest);
+    let base = economy::trade::route_yields(s, origin, dest);
     let mut copy = s.clone();
     choose(
         &mut copy.world_mut(&mut c6_sim::SimRuntime::setup()),
         leader,
     );
-    economy::trade::route_yields(r, &copy, origin, dest) - base
+    economy::trade::route_yields(&copy, origin, dest) - base
 }
 
 #[test]
@@ -94,20 +93,19 @@ fn grand_embassy_ceilings_compare_distinct_completions_in_each_tree_for_major_pa
 
 #[test]
 fn grand_embassy_live_route_loses_science_when_its_owner_catches_up() {
-    let r = stock_rules();
     let (mut sim, (origin, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
         let t = setup(w, 8);
         choose(w, Leader::Peter);
         w.grant_tech(B, TechKind::Mining);
         t
     });
-    let before = economy::trade::route_yields(r, sim.state(), origin, dest);
+    let before = economy::trade::route_yields(sim.state(), origin, dest);
     send(&mut sim, trader, dest);
     assert_eq!(income(&sim, origin), before);
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .grant_tech(A, TechKind::Mining);
-    let after = economy::trade::route_yields(r, &s, origin, dest);
+    let after = economy::trade::route_yields(&s, origin, dest);
     assert_eq!(before.science - after.science, 100);
 }
 
@@ -280,7 +278,7 @@ fn every_completed_dockyard_gives_victoria_the_strongest_ship_but_repairs_do_not
             assert_eq!(u.movement, MovementPoints::from_whole(base));
             assert_eq!(u.movement_start, u.movement);
             assert_eq!(
-                c6_sim::movement::max_movement(r, w.state(), id),
+                c6_sim::movement::max_movement(w.state(), id),
                 MovementPoints::from_whole(base + 1)
             );
             let district = w.state().board().district(site).unwrap();
@@ -367,8 +365,7 @@ fn ortoo_counts_post_owners_once_and_follows_city_transfers() {
     send(&mut sim, trader, dest);
     let mut s = sim.snapshot();
     let scores = |s: &GameState| {
-        [B, C]
-            .map(|target| c6_sim::diplomacy::intelligence::visibility(stock_rules(), s, A, target))
+        [B, C].map(|target| c6_sim::diplomacy::intelligence::visibility(s, A, target))
     };
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

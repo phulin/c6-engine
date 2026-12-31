@@ -6,7 +6,6 @@ use c6_rules::Difficulty;
 
 #[test]
 fn native_galley_hits_and_rome_repairs_after_barbarians() {
-    let r = stock_rules();
     let start = Simulator::new_stock_with_setup(
         Default::default(),
         StockSetup {
@@ -29,7 +28,7 @@ fn native_galley_hits_and_rome_repairs_after_barbarians() {
         let mut w = s.world_mut(&mut context);
         let p = w.state().players().get(ROME).unwrap();
         let (settler, warrior) = (p.units[0], p.units[1]);
-        let site = lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();
+        let site = lifecycle::can_found_city(w.state(), ROME, settler).unwrap();
         lifecycle::apply_found_city(&mut w, ROME, settler, site, String::new());
         w.move_unit(warrior, plot);
         let city = capital(w.state(), ROME);

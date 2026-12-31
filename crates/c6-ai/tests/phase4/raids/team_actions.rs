@@ -134,8 +134,7 @@ fn scout_returns_along_known_corridor_with_a_future_blocker() {
             }),
         );
         for x in 3..=13 {
-            let m =
-                c6_sim::visibility::snapshot_plot_for_player(stock_rules(), w.state(), C, plot(x));
+            let m = c6_sim::visibility::snapshot_plot_for_player(w.state(), C, plot(x));
             w.remember_plot(C, plot(x), m);
         }
         scout

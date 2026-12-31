@@ -38,7 +38,7 @@ pub(crate) fn prepare_swap_order(
     if a.movement.is_zero() || b.movement.is_zero() || a.moved_into_zoc || b.moved_into_zoc {
         return Err(MoveError::NoMovement);
     }
-    if b.movement < allowance(rules, state, b, b.plot, b.embarked) {
+    if b.movement < allowance(state, b, b.plot, b.embarked) {
         // The returning unit must also afford the origin's raw plot cost,
         // before road discounts and personal movement exemptions.
         let board = state.board();

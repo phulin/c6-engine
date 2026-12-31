@@ -7,7 +7,6 @@ use c6_sim::{modifiers, progression::parks};
 
 #[test]
 fn extra_districts_go_to_the_host_and_eurekas_go_to_the_owner() {
-    let r = stock_rules();
     for (key, tech) in [
         ("bi_sheng", TechKind::Printing),
         ("ada_lovelace", TechKind::Computers),
@@ -27,9 +26,9 @@ fn extra_districts_go_to_the_host_and_eurekas_go_to_the_owner() {
             kind: DistrictKind::Campus,
             plot: plot(3),
         };
-        assert!(economy::can_produce(r, sim.state(), city, item).is_err());
+        assert!(economy::can_produce(sim.state(), city, item).is_err());
         activate(&mut sim, u);
-        economy::can_produce(r, sim.state(), city, item).unwrap();
+        economy::can_produce(sim.state(), city, item).unwrap();
         assert!(
             sim.state()
                 .players()
@@ -43,7 +42,6 @@ fn extra_districts_go_to_the_host_and_eurekas_go_to_the_owner() {
 
 #[test]
 fn local_housing_amenities_and_appeal_affect_actual_outputs() {
-    let r = stock_rules();
     for (key, housing, amenities, appeal) in [
         ("john_a_roebling", 2, 1, 0),
         ("jane_drew", 4, 3, 0),
@@ -53,9 +51,9 @@ fn local_housing_amenities_and_appeal_affect_actual_outputs() {
         let (mut sim, city, unit) = setup(key, Some(Center), |_, _| {});
         let output = |s: &GameState| {
             [
-                economy::city_housing(r, s, city),
-                economy::city_net_amenities(r, s, city),
-                parks::appeal(r, s, plot(3)),
+                economy::city_housing(s, city),
+                economy::city_net_amenities(s, city),
+                parks::appeal(s, plot(3)),
             ]
         };
         let [h, a, p] = output(sim.state());
@@ -78,7 +76,6 @@ fn james_builds_both_walls_and_cannot_return_to_the_same_castle() {
     });
     assert!(
         economy::construction::forecast_building(
-            stock_rules(),
             sim.state(),
             sim.state().cities().get(city).unwrap(),
             BuildingKind::MedievalWalls
@@ -174,7 +171,6 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
 
 #[test]
 fn space_engineers_grant_bonuses_and_require_active_projects_for_direct_production() {
-    let r = stock_rules();
     for (key, role, percent) in [
         ("robert_goddard", IndustrialZone, 20),
         ("wernher_von_braun", Spaceport, 100),
@@ -227,10 +223,10 @@ fn da_vinci_and_watt_modify_workshop_and_factory_outputs() {
     let (mut sim, city, unit) = setup("leonardo_da_vinci", Some(IndustrialZone), |w, c| {
         w.add_city_building(c, BuildingKind::Workshop);
     });
-    let before = economy::city_yields(r, sim.state(), city);
+    let before = economy::city_yields(sim.state(), city);
     activate(&mut sim, unit);
     assert_eq!(
-        economy::city_yields(r, sim.state(), city).culture - before.culture,
+        economy::city_yields(sim.state(), city).culture - before.culture,
         300
     );
     let p = sim.state().players().get(A).unwrap();
@@ -246,8 +242,8 @@ fn da_vinci_and_watt_modify_workshop_and_factory_outputs() {
         w.add_city_building(recipient, BuildingKind::Arena);
     });
     let recipient = sim.state().players().get(A).unwrap().cities[1];
-    let source_before = economy::city_yields(r, sim.state(), city);
-    let recipient_before = economy::city_yields(r, sim.state(), recipient);
+    let source_before = economy::city_yields(sim.state(), city);
+    let recipient_before = economy::city_yields(sim.state(), recipient);
     activate(&mut sim, unit);
     let c = sim.state().cities().get(city).unwrap();
     assert!(c.has_building(BuildingKind::Workshop) && c.has_building(BuildingKind::Factory));
@@ -255,11 +251,11 @@ fn da_vinci_and_watt_modify_workshop_and_factory_outputs() {
     // receive powered Factory output. Only the host adds Watt's +2.
     let check = |s: &GameState, factory| {
         assert_eq!(
-            economy::city_yields(r, s, city).production - source_before.production,
+            economy::city_yields(s, city).production - source_before.production,
             factory + 200 + r.building(BuildingKind::Workshop).yields.production
         );
         assert_eq!(
-            economy::city_yields(r, s, recipient).production - recipient_before.production,
+            economy::city_yields(s, recipient).production - recipient_before.production,
             factory
         );
     };
@@ -302,18 +298,18 @@ fn tesla_and_paxton_extend_effects_from_district_not_city_center() {
             w.add_city_building(recipient, BuildingKind::Arena);
         });
         let recipient = sim.state().players().get(A).unwrap().cities[1];
-        let before = economy::city_yields(r, sim.state(), recipient);
-        let amenities = economy::city_net_amenities(r, sim.state(), recipient);
+        let before = economy::city_yields(sim.state(), recipient);
+        let amenities = economy::city_net_amenities(sim.state(), recipient);
         activate(&mut sim, unit);
         let sim = restore(&sim, A);
         if kind == DistrictKind::IndustrialZone {
             assert_eq!(
-                economy::city_yields(r, sim.state(), recipient).production - before.production,
+                economy::city_yields(sim.state(), recipient).production - before.production,
                 800
             );
         } else {
             assert_eq!(
-                economy::city_net_amenities(r, sim.state(), recipient) - amenities,
+                economy::city_net_amenities(sim.state(), recipient) - amenities,
                 6
             );
         }
@@ -322,7 +318,6 @@ fn tesla_and_paxton_extend_effects_from_district_not_city_center() {
 
 #[test]
 fn magnus_stacks_production_by_plant_and_factory_and_only_improves_local_power_plant() {
-    let r = stock_rules();
     let (sim, target) = scenario(&[PlayerKind::Major; 2], |w| {
         let target = found(w, A, 2);
         let source = found(w, A, 8);
@@ -344,7 +339,7 @@ fn magnus_stacks_production_by_plant_and_factory_and_only_improves_local_power_p
         }
         target
     });
-    let before = economy::city_yields(r, sim.state(), target);
+    let before = economy::city_yields(sim.state(), target);
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -354,10 +349,10 @@ fn magnus_stacks_production_by_plant_and_factory_and_only_improves_local_power_p
         w.add_governor_site(A, g, target, g.turns_to_establish());
         w.set_governor_earned(A, g, GovernorPromotion::Industrialist.bit());
     }
-    let industrialist = economy::city_yields(r, w.state(), target);
+    let industrialist = economy::city_yields(w.state(), target);
     assert_eq!(industrialist.production - before.production, 100);
     w.add_governor_earned_bits(A, g, GovernorPromotion::VerticalIntegration.bit());
-    let vertical = economy::city_yields(r, w.state(), target);
+    let vertical = economy::city_yields(w.state(), target);
     assert_eq!(vertical.production - industrialist.production, 700);
     assert_eq!(vertical.science, before.science);
 }

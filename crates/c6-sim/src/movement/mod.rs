@@ -41,14 +41,14 @@ use crate::WorldMut;
 use crate::modifiers::{self, Evaluation};
 use crate::state::{GameState, StandingOrder};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
-use c6_rules::{Channel, CompiledRules, Domain, TargetKind};
+use c6_rules::{Channel, Domain, TargetKind};
 
 /// Effective permission for a single unit, independent of the remaining
 /// movement balance and the destination's ocean restriction.
-pub fn can_embark(r: &CompiledRules, s: &GameState, id: UnitId) -> bool {
+pub fn can_embark(s: &GameState, id: UnitId) -> bool {
     s.units()
         .get(id)
-        .is_some_and(|u| profile::Member::resolve(r, s, u).is_ok_and(|m| m.can_embark))
+        .is_some_and(|u| profile::Member::resolve(s, u).is_ok_and(|m| m.can_embark))
 }
 
 pub use search::{Arrival, find_path, reachable_plots, route, tactical_reach};
@@ -57,11 +57,11 @@ pub use search::{Arrival, find_path, reachable_plots, route, tactical_reach};
 /// Diplomatic movement already belongs to the player, whereas unit abilities,
 /// training, auras and territory bonuses cannot top up the new unit's moves.
 pub(crate) fn initial_movement(
-    r: &CompiledRules,
     s: &GameState,
     owner: PlayerId,
     def: &c6_rules::UnitDef,
 ) -> MovementPoints {
+    let r = s.rules();
     use c6_rules::{ModifierOp, Predicate};
     let leader = s.players().get(owner).and_then(|p| p.leader);
     let ctx = Evaluation::for_player(s, owner);
@@ -90,32 +90,25 @@ pub(crate) fn initial_movement(
 
 /// Moves restored to one unit on activation, before limiting a route by
 /// the other members of its formation. XP2 reports this per unit at 0x3a3a00.
-pub fn individual_movement(
-    rules: &CompiledRules,
-    state: &GameState,
-    u: &crate::state::Unit,
-) -> MovementPoints {
-    allowance(rules, state, u, u.plot, u.embarked)
+pub fn individual_movement(state: &GameState, u: &crate::state::Unit) -> MovementPoints {
+    allowance(state, u, u.plot, u.embarked)
 }
 
 /// Maximum movement for the formation containing `unit_id`.
 #[inline]
-pub fn max_movement(rules: &CompiledRules, state: &GameState, unit_id: UnitId) -> MovementPoints {
+pub fn max_movement(state: &GameState, unit_id: UnitId) -> MovementPoints {
     let Some(u) = state.units().get(unit_id) else {
         return MovementPoints::ZERO;
     };
     if u.escort.is_none() {
-        return individual_movement(rules, state, u);
+        return individual_movement(state, u);
     }
     // GetMaxMoves reads each member at its own placement. A partial
     // expulsion can leave just the land unit on shore.
     let mut budget = escorts::Budget::new();
     for id in state.escort_group(unit_id).members() {
         let m = state.units().get(id).unwrap();
-        budget.add(
-            individual_movement(rules, state, m),
-            shares_mobility(rules, state, m),
-        );
+        budget.add(individual_movement(state, m), shares_mobility(state, m));
     }
     budget.get()
 }
@@ -123,66 +116,64 @@ pub fn max_movement(rules: &CompiledRules, state: &GameState, unit_id: UnitId) -
 /// Maximum for an identified foreign unit. Exclude unseen escorts and
 /// commander auras just as next-turn reach does.
 pub fn observed_max_movement(
-    rules: &CompiledRules,
     state: &GameState,
     u: &crate::state::Unit,
     observer: PlayerId,
 ) -> MovementPoints {
+    let rules = state.rules();
     let view = NavView::Observed(observer);
     if u.escort.is_none() {
-        return allowance_in(rules, state, u, u.plot, u.embarked, view);
+        return allowance_in(state, u, u.plot, u.embarked, view);
     }
     let water = if rules.unit(u.kind).domain == Domain::Sea {
-        !profile::TileNav::live(rules, state, u.plot).land()
+        !profile::TileNav::live(state, u.plot).land()
     } else {
         u.embarked
     };
-    profile::UnitMoveProfile::in_view(rules, state, u, view)
-        .map_or(MovementPoints::ZERO, |profile| {
-            profile.initial(rules, state, u, view, water, false)
-        })
+    profile::UnitMoveProfile::in_view(state, u, view).map_or(MovementPoints::ZERO, |profile| {
+        profile.initial(state, u, view, water, false)
+    })
 }
 
-fn shares_mobility(r: &CompiledRules, s: &GameState, u: &crate::state::Unit) -> bool {
-    modifiers::has_ability(r, s, u, c6_rules::RuleFlag::EscortMobility)
+fn shares_mobility(s: &GameState, u: &crate::state::Unit) -> bool {
+    modifiers::has_ability(s, u, c6_rules::RuleFlag::EscortMobility)
 }
-fn embarked_base(r: &CompiledRules, s: &GameState, u: &crate::state::Unit) -> u32 {
+fn embarked_base(s: &GameState, u: &crate::state::Unit) -> u32 {
     let owner = u.owner;
     let bonus =
         Evaluation::for_player(s, owner).sum_i32(TargetKind::Player, Channel::EmbarkedMovement);
-    let bonus = bonus + modifiers::unit_bonus(r, s, u, Channel::EmbarkedMovement);
+    let bonus = bonus + modifiers::unit_bonus(s, u, Channel::EmbarkedMovement);
     2 + bonus.max(0) as u32
 }
 
 /// Current domain's base moves before individual bonuses and escort limits.
-pub fn base_moves(rules: &CompiledRules, state: &GameState, u: &crate::state::Unit) -> u32 {
+pub fn base_moves(state: &GameState, u: &crate::state::Unit) -> u32 {
+    let rules = state.rules();
     let def = rules.unit(u.kind);
     if u.embarked && !def.flags.fights_embarked {
-        embarked_base(rules, state, u)
+        embarked_base(state, u)
     } else {
         u32::from(def.base_movement)
     }
 }
 
 pub(crate) fn allowance(
-    rules: &CompiledRules,
     state: &GameState,
     u: &crate::state::Unit,
     plot: PlotId,
     embarked: bool,
 ) -> MovementPoints {
-    allowance_in(rules, state, u, plot, embarked, NavView::Actual)
+    allowance_in(state, u, plot, embarked, NavView::Actual)
 }
 
 pub(crate) fn allowance_in(
-    rules: &CompiledRules,
     state: &GameState,
     u: &crate::state::Unit,
     plot: PlotId,
     embarked: bool,
     view: NavView,
 ) -> MovementPoints {
-    profile::Allowance::new(rules, state, u).live(rules, state, u, plot, embarked, view)
+    profile::Allowance::new(state, u).live(state, u, plot, embarked, view)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -219,7 +210,7 @@ pub fn can_enter_territory(
     actor: PlayerId,
     plot_owner: Option<PlayerId>,
 ) -> bool {
-    borders::can_enter(c6_rules::stock_rules(), state, actor, plot_owner)
+    borders::can_enter(state, actor, plot_owner)
 }
 
 /// Checks whether `dest` is in enemy Zone of Control for `unit_id`.
@@ -290,20 +281,19 @@ pub fn evaluate_step(
     embarked: bool,
     allow_pass_through_friendly: bool,
 ) -> Result<StepCost, MoveError> {
-    let rules = world.rules();
     let state = world.state;
     let mut parked = false;
     let mut lead = unit_id;
     let mut water = embarked;
     if to.index() < state.board().plot_count()
         && let Some(u) = state.units().get(unit_id)
-        && let Some(land) = escorts::landing(rules, state, u)
+        && let Some(land) = escorts::landing(state, u)
     {
-        let tile = profile::TileNav::live(rules, state, to);
+        let tile = profile::TileNav::live(state, to);
         if tile.land() && !tile.sea() {
             parked = true;
             lead = land.id;
-            water = !profile::TileNav::live(rules, state, from).land();
+            water = !profile::TileNav::live(state, from).land();
         }
     }
     group_step(
@@ -320,7 +310,6 @@ pub fn evaluate_step(
 }
 
 fn movement_edge(
-    rules: &CompiledRules,
     state: &GameState,
     unit: &crate::state::Unit,
     from: PlotId,
@@ -331,13 +320,13 @@ fn movement_edge(
     use profile::{Edge, TileNav};
     let b = state.board();
     Edge {
-        from: TileNav::live(rules, state, from),
+        from: TileNav::live(state, from),
         source_claimed: b.owner(from).is_some(),
-        to: TileNav::live(rules, state, to),
+        to: TileNav::live(state, to),
         dir,
         owner: b.owner(to),
-        closed: !borders::can_enter(rules, state, unit.owner, b.owner(to)),
-        guarded: zoc::Site::live(rules, state, to)
+        closed: !borders::can_enter(state, unit.owner, b.owner(to)),
+        guarded: zoc::Site::live(state, to)
             .guarded(unit.owner, |host| state.is_at_war(unit.owner, host)),
         occupants,
     }
@@ -363,7 +352,7 @@ fn group_step(
     use profile::{Member, Occupants};
     let b = state.board();
     let dir = if tunnel {
-        if !infrastructure::connected(rules, state, unit.owner, from, to) {
+        if !infrastructure::connected(state, unit.owner, from, to) {
             return Err(MoveError::Impassable);
         }
         6
@@ -386,12 +375,12 @@ fn group_step(
             );
         }
     }
-    let edge = movement_edge(rules, state, unit, from, to, dir, occupants);
+    let edge = movement_edge(state, unit, from, to, dir, occupants);
     let step = if unit.escort.is_none() {
-        Member::resolve(rules, state, unit)?.step(edge, embarked, allow_pass_through_friendly)?
+        Member::resolve(state, unit)?.step(edge, embarked, allow_pass_through_friendly)?
     } else {
         let mut profile =
-            profile::UnitMoveProfile::new(rules, state, unit).ok_or(MoveError::InvalidEscort)?;
+            profile::UnitMoveProfile::new(state, unit).ok_or(MoveError::InvalidEscort)?;
         if parked {
             profile = profile.without_ships().ok_or(MoveError::InvalidEscort)?.0;
         }
@@ -435,14 +424,13 @@ fn prepare_directed_step(
     to: PlotId,
     swapping: bool,
 ) -> Result<StepPlan, MoveError> {
-    let rules = world.rules();
     let state = world.state;
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
     if unit.owner != actor {
         return Err(MoveError::NotOwned);
     }
-    let mut cursor = Cursor::new(rules, state, *unit)?;
-    cursor.select(rules, state, to)?;
+    let mut cursor = Cursor::new(state, *unit)?;
+    cursor.select(state, to)?;
     prepare_from(world, &cursor, to, swapping, false)
 }
 
@@ -596,7 +584,7 @@ fn enter_plot(world: &mut WorldMut<'_>, plan: StepPlan, visit: bool) {
         let u = world.state().units().get(id).unwrap();
         let embarked = if u.escort.is_some() {
             rules.unit(u.kind).domain == Domain::Land
-                && !profile::TileNav::live(rules, world.state(), plan.to).land()
+                && !profile::TileNav::live(world.state(), plan.to).land()
         } else {
             plan.next_embarked
         };
@@ -608,13 +596,12 @@ fn enter_plot(world: &mut WorldMut<'_>, plan: StepPlan, visit: bool) {
 }
 
 fn spend_move(world: &mut WorldMut<'_>, plan: StepPlan, charge_formation: bool, exhaust: bool) {
-    let rules = world.rules();
     let group = world.state().escort_group(plan.unit);
-    let turns = placement::fortification(rules, world.state(), plan.to);
+    let turns = placement::fortification(world.state(), plan.to);
     for id in group.members() {
         let u = world.state().units().get(id).unwrap();
         let eligible = if charge_formation {
-            crate::engine::healing::after_action(rules, world.state(), u)
+            crate::engine::healing::after_action(world.state(), u)
         } else {
             u.eligible_to_heal
         };
@@ -641,10 +628,10 @@ fn spend_move(world: &mut WorldMut<'_>, plan: StepPlan, charge_formation: bool, 
 /// A formation may be ordered through its civilian member. All
 /// members enter the tile, but its improvement can trigger only once.
 pub(crate) fn activating_unit<'a>(
-    rules: &CompiledRules,
     state: &'a GameState,
     id: UnitId,
 ) -> Option<&'a crate::state::Unit> {
+    let rules = state.rules();
     let u = state.units().get(id)?;
     state
         .escort_group(id)
@@ -672,32 +659,27 @@ pub fn has_friendly_formation_conflict(
 
 /// Proposed placements use the current bridge on explored water.
 pub(crate) fn projected_embarked(
-    r: &CompiledRules,
     s: &GameState,
     viewer: PlayerId,
     u: &crate::state::Unit,
     to: PlotId,
 ) -> bool {
+    let r = s.rules();
     if u.plot == to {
         return u.embarked;
     }
     r.unit(u.kind).domain == Domain::Land
         && s.players().get(viewer).is_some_and(|p| {
-            let tile = navigation::observed_tile(r, s, p, to);
+            let tile = navigation::observed_tile(s, p, to);
             tile.water() && !tile.land()
         })
 }
 
 /// Mixed formations park their ships on landing, except on plots
 /// like a coastal city center where both domains may enter.
-pub(crate) fn projected_mooring(
-    r: &CompiledRules,
-    s: &GameState,
-    viewer: PlayerId,
-    to: PlotId,
-) -> bool {
+pub(crate) fn projected_mooring(s: &GameState, viewer: PlayerId, to: PlotId) -> bool {
     s.players().get(viewer).is_some_and(|p| {
-        let tile = navigation::observed_tile(r, s, p, to);
+        let tile = navigation::observed_tile(s, p, to);
         tile.land() && !tile.sea()
     })
 }
@@ -705,7 +687,6 @@ pub(crate) fn projected_mooring(
 /// Test the attack edge independently of occupancy. The defender itself
 /// would make a normal movement step fail. Embarkation cannot be an attack.
 pub(crate) fn melee_approach(
-    r: &CompiledRules,
     s: &GameState,
     viewer: &crate::state::Player,
     u: &crate::state::Unit,
@@ -715,16 +696,15 @@ pub(crate) fn melee_approach(
     let Some(dir) = s.board().geometry().direction_between(u.plot, target) else {
         return false;
     };
-    let Some(member) = profile::Melee::new(r, s, u) else {
+    let Some(member) = profile::Melee::new(s, u) else {
         return false;
     };
     member.can_attack(
         navigation::attack_edge(
-            r,
             s,
             viewer,
             u.owner,
-            navigation::observed_tile(r, s, viewer, u.plot),
+            navigation::observed_tile(s, viewer, u.plot),
             target,
             dir as usize,
         ),
@@ -736,19 +716,18 @@ pub(crate) fn melee_approach(
 /// TestAttackInto validates placement before resolving a religious defender.
 /// The rival occupies the destination but other layers do not block entry.
 pub(crate) fn religious_approach(
-    r: &CompiledRules,
     s: &GameState,
     u: &crate::state::Unit,
     target: PlotId,
 ) -> Option<profile::TerrainStep> {
     let dir = s.board().geometry().direction_between(u.plot, target)?;
-    let edge = movement_edge(r, s, u, u.plot, target, dir as usize, Default::default());
+    let edge = movement_edge(s, u, u.plot, target, dir as usize, Default::default());
     if u.escort.is_some() {
-        profile::UnitMoveProfile::new(r, s, u)?
+        profile::UnitMoveProfile::new(s, u)?
             .checked_step(edge, u.embarked, false)
             .ok()
     } else {
-        profile::Member::resolve(r, s, u)
+        profile::Member::resolve(s, u)
             .ok()?
             .step(edge, u.embarked, false)
             .ok()
@@ -776,9 +755,9 @@ pub(crate) fn combat_edge(
         }
     }
     let edge = Edge {
-        from: TileNav::live(r, s, u.plot),
+        from: TileNav::live(s, u.plot),
         source_claimed: s.board().owner(u.plot).is_some(),
-        to: TileNav::live(r, s, to),
+        to: TileNav::live(s, to),
         dir: s
             .board()
             .geometry()
@@ -800,9 +779,9 @@ pub(crate) fn combat_edge(
         }
     };
     if u.escort.is_none() {
-        charge(Member::resolve(r, s, u).unwrap(), u.embarked);
+        charge(Member::resolve(s, u).unwrap(), u.embarked);
     } else {
-        let profile = profile::UnitMoveProfile::new(r, s, u).unwrap();
+        let profile = profile::UnitMoveProfile::new(s, u).unwrap();
         for m in profile.moving_members() {
             charge(m, m.embarked_at(edge.from));
         }

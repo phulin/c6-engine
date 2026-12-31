@@ -59,11 +59,8 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     w.set_open_borders(ROME, CHINA, true);
-    assert_eq!(city_tourism_per_turn(r, w.state(), city), Some(20));
-    assert_eq!(
-        trade_tourism_q8(r, w.state(), CHINA),
-        [14 * 180 * 256 / 100]
-    );
+    assert_eq!(city_tourism_per_turn(w.state(), city), Some(20));
+    assert_eq!(trade_tourism_q8(w.state(), CHINA), [14 * 180 * 256 / 100]);
     settle_tourism(&mut w, CHINA);
     let q = w.state().players().get(CHINA).unwrap();
     assert_eq!(
@@ -77,7 +74,7 @@ fn music_and_holy_city_keep_earning_after_the_last_trader_is_recalled() {
         Command::Diplomacy(DiplomacyOrder::DeclareWar { target: CHINA }),
     )
     .unwrap();
-    assert!(trade_tourism_q8(r, sim.state(), CHINA).is_empty());
+    assert!(trade_tourism_q8(sim.state(), CHINA).is_empty());
     assert!(!sim.state().diplomacy().has_open_borders(ROME, CHINA));
     let mut sim = checkpoint(sim.state());
     sim.finish_activation(ROME);

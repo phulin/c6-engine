@@ -105,7 +105,7 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
         let voting = !s.congress().agenda.is_empty();
         if before.space_stage == 4
             && matches!(cmd, Command::EndTurn | Command::Vote(_))
-            && distance + c6_sim::progression::space::speed(sim.rules(), s, ROME) >= 50
+            && distance + c6_sim::progression::space::speed(s, ROME) >= 50
         {
             finish::replay(&mut sim, decision)
         } else {
@@ -907,13 +907,8 @@ fn units(
         }
         if u.kind == UnitKind::Builder {
             if let Some(destination) = launch_site {
-                if c6_sim::economy::district_charge::prepare_project(
-                    sim.rules(),
-                    sim.state(),
-                    v.actor(),
-                    unit,
-                )
-                .is_some()
+                if c6_sim::economy::district_charge::prepare_project(sim.state(), v.actor(), unit)
+                    .is_some()
                 {
                     return Some(Command::Unit(UnitOrder::ProjectProduction { unit }));
                 }

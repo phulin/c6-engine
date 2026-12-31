@@ -3,9 +3,10 @@
 use crate::WorldMut;
 use crate::state::{GameState, Player};
 use c6_core::{BitMask64, DistrictKind, PlayerId, PlotId};
-use c6_rules::{CompiledRules, DistrictCost};
+use c6_rules::DistrictCost;
 
-fn discounts(rules: &CompiledRules, state: &GameState, p: &Player) -> BitMask64 {
+fn discounts(state: &GameState, p: &Player) -> BitMask64 {
+    let rules = state.rules();
     // Stats::GetAverageNumConstructableDistricts only counts specialties.
     // RecomputeCost compares every under-average district to that average,
     // including those which do not consume a population slot.
@@ -57,11 +58,10 @@ fn discounts(rules: &CompiledRules, state: &GameState, p: &Player) -> BitMask64 
 }
 
 pub(crate) fn refresh_all(w: &mut WorldMut<'_>, owner: PlayerId) {
-    let rules = w.rules();
     let Some(p) = w.state().players().get(owner) else {
         return;
     };
-    let mask = discounts(rules, w.state(), p);
+    let mask = discounts(w.state(), p);
     if p.district_discounts != Some(mask) {
         w.set_district_discounts(owner, Some(mask));
     }
@@ -78,7 +78,7 @@ pub(super) fn refresh_type(w: &mut WorldMut<'_>, owner: PlayerId, kind: District
     let Some(mut previous) = p.district_discounts else {
         return refresh_all(w, owner);
     };
-    let eligible = discounts(rules, w.state(), p).contains(kind.index());
+    let eligible = discounts(w.state(), p).contains(kind.index());
     if eligible == previous.contains(kind.index()) {
         return;
     }
@@ -92,13 +92,7 @@ pub(super) fn refresh_type(w: &mut WorldMut<'_>, owner: PlayerId, kind: District
     }
 }
 
-pub(super) fn price(
-    rules: &CompiledRules,
-    state: &GameState,
-    owner: PlayerId,
-    kind: DistrictKind,
-    plot: PlotId,
-) -> i32 {
+pub(super) fn price(state: &GameState, owner: PlayerId, kind: DistrictKind, plot: PlotId) -> i32 {
     if plot.index() < state.board().plot_count()
         && let Some(city) = state
             .board()
@@ -106,36 +100,27 @@ pub(super) fn price(
             .and_then(|id| state.cities().get(id))
         && city.owner == owner
     {
-        return city_price(rules, state, city, kind);
+        return city_price(state, city, kind);
     }
-    current(rules, state, owner, kind)
+    current(state, owner, kind)
 }
 
 // GetDistrictProductionCost looks up the city's first exact type even
 // when a preview supplies no plot or a different candidate site.
-pub(super) fn city_price(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &crate::state::City,
-    kind: DistrictKind,
-) -> i32 {
+pub(super) fn city_price(state: &GameState, city: &crate::state::City, kind: DistrictKind) -> i32 {
     city.districts
         .iter()
         .filter_map(|&id| state.districts().get(id))
         .find(|d| d.kind == kind)
         .map(|d| d.construction_cost)
         .filter(|&cost| cost > 0)
-        .unwrap_or_else(|| current(rules, state, city.owner, kind))
+        .unwrap_or_else(|| current(state, city.owner, kind))
 }
 
 /// District purchases quote the player price, independent of invested
 /// production or a historical reservation price on a district site.
-pub(super) fn current(
-    rules: &CompiledRules,
-    state: &GameState,
-    owner: PlayerId,
-    kind: DistrictKind,
-) -> i32 {
+pub(super) fn current(state: &GameState, owner: PlayerId, kind: DistrictKind) -> i32 {
+    let rules = state.rules();
     let def = rules.district(kind);
     let mut base = def.cost;
     match def.pricing {
@@ -148,7 +133,7 @@ pub(super) fn current(
         DistrictCost::UnderAverage(reduction)
             if state.players().get(owner).is_some_and(|p| {
                 p.district_discounts
-                    .unwrap_or_else(|| discounts(rules, state, p))
+                    .unwrap_or_else(|| discounts(state, p))
                     .contains(kind.index())
             }) =>
         {
@@ -156,7 +141,7 @@ pub(super) fn current(
         }
         _ => {}
     }
-    let progress = super::actions::progress_percent(rules, state, owner) as i32;
+    let progress = super::actions::progress_percent(state, owner) as i32;
     state
         .start_era()
         .opening()

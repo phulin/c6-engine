@@ -368,8 +368,8 @@ mod tests {
         let clean = w.spawn_unit(*w.unit(id));
         for ch in [MovementAllowance, ExperiencePercent] {
             assert_eq!(
-                unit_bonus(w.rules(), w.state(), w.unit(id), ch),
-                unit_bonus(w.rules(), w.state(), w.unit(clean), ch)
+                unit_bonus(w.state(), w.unit(id), ch),
+                unit_bonus(w.state(), w.unit(clean), ch)
             );
         }
     }

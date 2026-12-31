@@ -11,7 +11,6 @@ pub(super) fn training() -> (Simulator, CityId) {
 }
 
 pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityId) {
-    let rules = stock_rules();
     scenario_at_speed(&[PlayerKind::Major; 2], speed, |w| {
         let home = found(w, A, 2);
         let target = found(w, B, 16);
@@ -19,9 +18,9 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
         w.grant_civic(A, c6_core::CivicKind::DiplomaticService);
         w.set_plot_discovered(A, plot(16), true);
         let spy = ProductionItem::Unit(UnitKind::Spy);
-        assert!(economy::can_produce(rules, w.state(), home, spy).is_ok());
+        assert!(economy::can_produce(w.state(), home, spy).is_ok());
         economy::complete_item(w, home, spy);
-        assert!(economy::can_produce(rules, w.state(), home, spy).is_err());
+        assert!(economy::can_produce(w.state(), home, spy).is_err());
         economy::complete_item(
             w,
             target,
@@ -592,10 +591,7 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
             view.has_met(B)
-                .then(
-                    || c6_sim::diplomacy::intelligence::sources(sim.rules(), sim.state(), A, B)
-                        .level()
-                ),
+                .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), A, B).level()),
             Some(levels)
         );
         assert_eq!(completion(&sim), 16);
@@ -626,13 +622,7 @@ fn listening_posts_add_levels_during_the_assignment_and_only_the_advantage_affec
             PlayerView::from_simulator(&after, A)
                 .unwrap()
                 .has_met(B)
-                .then(|| c6_sim::diplomacy::intelligence::sources(
-                    after.rules(),
-                    after.state(),
-                    A,
-                    B
-                )
-                .level()),
+                .then(|| c6_sim::diplomacy::intelligence::sources(after.state(), A, B).level()),
             Some(levels - if rank >= 2 { 2 } else { 1 })
         );
     }
@@ -651,7 +641,7 @@ fn flying_squadron_castles_grant_and_intelligence_agency_use_distinct_capacity_s
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let capacity =
-        |w: &WorldMut| espionage::capacity(rules, w.state(), w.state().players().get(A).unwrap());
+        |w: &WorldMut| espionage::capacity(w.state(), w.state().players().get(A).unwrap());
     assert_eq!(capacity(&w), 0);
     w.set_current_tech(A, Some(TechKind::Castles));
     assert_eq!(

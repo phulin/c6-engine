@@ -20,7 +20,7 @@ fn record(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kind: Opinion,
     );
 }
 
-fn spy_strength(r: &CompiledRules, s: &GameState, id: PlayerId) -> i32 {
+fn spy_strength(s: &GameState, id: PlayerId) -> i32 {
     // GetNumUnitsOfType walks the unit collection. Prisoners and traveling spies have
     // records in Espionage but no longer occupy a slot in Units.
     let agents = s
@@ -37,7 +37,7 @@ fn spy_strength(r: &CompiledRules, s: &GameState, id: PlayerId) -> i32 {
         .players()
         .iter()
         .filter(|(target, p)| *target != id && p.alive && p.kind == PlayerKind::Major)
-        .map(|(target, _)| i32::from(crate::diplomacy::intelligence::visibility(r, s, id, target)))
+        .map(|(target, _)| i32::from(crate::diplomacy::intelligence::visibility(s, id, target)))
         .sum();
     10 * agents as i32 + access
 }
@@ -113,7 +113,6 @@ pub(super) fn fleet(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kind
 }
 
 pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
-    let r = w.rules();
     let s = w.state();
     let player = s.players().get(owner).unwrap();
     let history = player.leader.and_then(c6_rules::Leader::strength_opinion);
@@ -136,7 +135,7 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
             (
                 id,
                 if history == Some(BlackQueen) {
-                    spy_strength(r, s, id)
+                    spy_strength(s, id)
                 } else {
                     0
                 },

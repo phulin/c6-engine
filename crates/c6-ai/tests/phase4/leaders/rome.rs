@@ -112,7 +112,7 @@ fn founding_uses_trade_range_and_refuels_at_intermediate_posts() {
             );
             assert_eq!(
                 offer.dispatched_q8.hundredths(),
-                economy::trade::route_yields(sim.rules(), s, capital, target)
+                economy::trade::route_yields(s, capital, target)
             );
         }
     }
@@ -166,7 +166,7 @@ fn capture_connects_the_new_post_and_converts_an_aqueduct_to_a_bath() {
             .trading_posts
             .contains(A.index())
     );
-    assert_eq!(economy::trade::route_yields(r, s, capital, city).gold, 100);
+    assert_eq!(economy::trade::route_yields(s, capital, city).gold, 100);
     for x in 2..=9 {
         assert_eq!(s.board().route(plot(x)), RouteTier::Ancient);
     }
@@ -203,14 +203,12 @@ fn bath_adds_housing_and_amenities_separately_from_water_and_geothermal_bonuses(
                 kind,
                 plot: plot(4),
             };
-            assert!(economy::can_produce(r, w.state(), city, site(bath)).is_err());
+            assert!(economy::can_produce(w.state(), city, site(bath)).is_err());
             w.grant_tech(A, TechKind::Engineering);
-            assert!(
-                economy::can_produce(r, w.state(), city, site(DistrictKind::Aqueduct)).is_err()
-            );
-            economy::can_produce(r, w.state(), city, site(bath)).unwrap();
-            let housing = |s: &GameState| economy::city_housing(r, s, city);
-            let amenities = |s: &GameState| economy::city_net_amenities(r, s, city);
+            assert!(economy::can_produce(w.state(), city, site(DistrictKind::Aqueduct)).is_err());
+            economy::can_produce(w.state(), city, site(bath)).unwrap();
+            let housing = |s: &GameState| economy::city_housing(s, city);
+            let amenities = |s: &GameState| economy::city_net_amenities(s, city);
             let h = housing(w.state());
             let n = amenities(w.state());
             economy::complete_item(w, city, site(bath));
@@ -254,10 +252,10 @@ fn upgrade_buys_a_fort_charge_with_ten_iron_and_the_next_upgrade_needs_no_more_i
         let old = spawn(w, A, UnitKind::Warrior, 3);
         w.set_gold(A, 26000);
         w.set_strategic_stock(A, ResourceKind::Iron, 10);
-        assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
+        assert!(economy::actions::prepare_upgrade(w.state(), A, old).is_err());
         w.grant_tech(A, TechKind::IronWorking);
         w.set_strategic_stock(A, ResourceKind::Iron, 9);
-        assert!(economy::actions::prepare_upgrade(r, w.state(), A, old).is_err());
+        assert!(economy::actions::prepare_upgrade(w.state(), A, old).is_err());
         w.set_strategic_stock(A, ResourceKind::Iron, 10);
         old
     });

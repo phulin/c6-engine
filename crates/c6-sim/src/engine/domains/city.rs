@@ -65,7 +65,7 @@ impl Dispatch<'_> {
     pub(in crate::engine) fn city(self, command: &CityOrder) -> Result<(), CommandError> {
         let actor = self.actor;
         let sim = self.sim();
-        let (r, s) = (sim.rules(), &sim.state);
+        let s = &sim.state;
         let player = s
             .players()
             .get(actor)
@@ -113,7 +113,7 @@ impl Dispatch<'_> {
                 item,
                 currency,
             } => {
-                let cost = currency.quote(r, s, actor, city, item)?;
+                let cost = currency.quote(s, actor, city, item)?;
 
                 match currency {
                     Currency::Gold if player.gold < cost => return Err("insufficient gold".into()),
@@ -152,7 +152,7 @@ impl Dispatch<'_> {
                         .iter()
                         .any(|req| req.matches(c.queue[from].item))
                 {
-                    economy::can_produce(r, s, city, c.queue[from].item)?;
+                    economy::can_produce(s, city, c.queue[from].item)?;
                 }
                 if let Some(w) = &mut self.world() {
                     let changes_front = (from == 0 || to == Some(0)) && to != Some(from);
@@ -176,26 +176,23 @@ impl Dispatch<'_> {
                 append,
             } => {
                 let c = owned(city)?;
-                let item = economy::construction_target(r, s, city, request)?;
+                let item = economy::construction_target(s, city, request)?;
                 (c, item, append, Some(request))
             }
             CityOrder::Produce { city, item, append } => {
                 let c = owned(city)?;
-                economy::can_produce(r, s, city, item)?;
+                economy::can_produce(s, city, item)?;
                 (c, item, append, None)
             }
             CityOrder::PurchasePlot { city, plot } => {
-                let cost = economy::plot_purchase_cost(r, s, actor, city, plot)
+                let cost = economy::plot_purchase_cost(s, actor, city, plot)
                     .ok_or("plot cannot be purchased")?;
                 if player.gold < cost {
                     return Err("insufficient gold".into());
                 }
                 // CanStart needs at least one offer on the purchasing city's
                 // own border. Start can then target a sister city's border.
-                if economy::purchasable_plots(r, s, actor, city)
-                    .next()
-                    .is_none()
-                {
+                if economy::purchasable_plots(s, actor, city).next().is_none() {
                     return Err("city has no purchasable plots".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -204,7 +201,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             CityOrder::SwapTileOwner { city, plot } => {
-                if !economy::citizens::can_swap(r, s, actor, city, plot) {
+                if !economy::citizens::can_swap(s, actor, city, plot) {
                     return Err("cannot swap tile owner".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -213,7 +210,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             CityOrder::ManageCitizen { city, plot } => {
-                let locked = economy::citizens::next_lock(r, s, actor, city, plot)
+                let locked = economy::citizens::next_lock(s, actor, city, plot)
                     .ok_or("cannot assign citizen to plot")?;
                 if let Some(w) = &mut self.world() {
                     economy::citizens::lock(w, city, plot, locked);
@@ -231,7 +228,7 @@ impl Dispatch<'_> {
         };
 
         let city = c.id;
-        let cost = economy::city_production_cost_hundredths(r, s, c, item);
+        let cost = economy::city_production_cost_hundredths(s, c, item);
         if !matches!(
             item,
             ProductionItem::Unit(_) | ProductionItem::Formation { .. } | ProductionItem::Project(_)

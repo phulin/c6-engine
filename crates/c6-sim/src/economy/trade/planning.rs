@@ -32,12 +32,7 @@ pub struct ForeignMarket {
 }
 
 impl ForeignMarket {
-    pub fn observe(
-        rules: &CompiledRules,
-        state: &GameState,
-        origin: CityId,
-        destination: CityId,
-    ) -> Option<Self> {
+    pub fn observe(state: &GameState, origin: CityId, destination: CityId) -> Option<Self> {
         let orig = state.cities().get(origin)?;
         let dest = state.cities().get(destination)?;
         if orig.owner == dest.owner
@@ -49,8 +44,7 @@ impl ForeignMarket {
         {
             return None;
         }
-        let (base, district_gold, minor_offer) =
-            income::destination_terms(rules, state, orig, dest);
+        let (base, district_gold, minor_offer) = income::destination_terms(state, orig, dest);
         let mut eval = crate::modifiers::Evaluation::for_city(state, orig.owner, orig.id);
         eval.plot = Some(dest.plot);
         Some(Self {
@@ -59,19 +53,13 @@ impl ForeignMarket {
             destination,
             owner: dest.owner,
             plot: dest.plot,
-            resources: crate::modifiers::LocalResources::surveyed(rules, state, dest),
-            specialties: crate::modifiers::specialties(rules, state, dest, true),
+            resources: crate::modifiers::LocalResources::surveyed(state, dest),
+            specialties: crate::modifiers::specialties(state, dest, true),
             fixed: base + income::sent(eval, None, |private| private),
             district_gold,
             minor_offer,
-            received: income::route_modifiers(
-                rules,
-                state,
-                dest,
-                orig,
-                c6_rules::Channel::TradeReceived,
-            ),
-            rates: income::Rates::new(rules, state, dest, true),
+            received: income::route_modifiers(state, dest, orig, c6_rules::Channel::TradeReceived),
+            rates: income::Rates::new(state, dest, true),
         })
     }
 }
@@ -84,7 +72,7 @@ impl Search<'_> {
         destination: CityId,
         market: Option<&ForeignMarket>,
     ) -> Option<Offer> {
-        let (rules, state, player) = (self.map.state.rules(), self.map.state, self.map.player);
+        let (state, player) = (self.map.state, self.map.player);
         let orig = state.cities().get(origin)?;
         if origin == destination || orig.owner != player.id {
             return None;
@@ -123,16 +111,16 @@ impl Search<'_> {
         let established = matches!(route, path::Itinerary::Forward(_));
         let path = route.plots();
         let (forecast_q8, dispatched_q8, bonus) =
-            income::price(rules, state, orig, destination_data, &path);
+            income::price(state, orig, destination_data, &path);
         let (received, rates) = match destination_data {
             income::Destination::Remembered(m) => (m.received, m.rates),
             income::Destination::Live(dest) => (
-                income::route_modifiers(rules, state, dest, orig, c6_rules::Channel::TradeReceived),
-                income::Rates::new(rules, state, dest, orig.owner != dest.owner),
+                income::route_modifiers(state, dest, orig, c6_rules::Channel::TradeReceived),
+                income::Rates::new(state, dest, orig.owner != dest.owner),
             ),
         };
         let received_q8 = rates.apply(
-            received + income::sent_to_partner(rules, state, orig, owner) + bonus,
+            received + income::sent_to_partner(state, orig, owner) + bonus,
             0,
         );
         let connected_by_road = orig.owner == owner

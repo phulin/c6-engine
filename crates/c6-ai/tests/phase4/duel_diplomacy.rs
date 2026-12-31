@@ -101,7 +101,6 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
             .is_none()
     );
     assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
-        sim.rules(),
         sim.state(),
         A,
         B,
@@ -158,7 +157,6 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
         Some(Delegation)
     );
     assert!(c6_sim::diplomacy::deals::can_offer_treaty(
-        r.sim.rules(),
         r.sim.state(),
         A,
         B,
@@ -199,7 +197,6 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
         ..Default::default()
     };
     assert!(c6_sim::diplomacy::deals::can_offer_treaty(
-        r.sim.rules(),
         r.sim.state(),
         A,
         B,
@@ -209,7 +206,6 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
     let declared = start + 1;
     through(&mut r, declared + 23);
     assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
-        r.sim.rules(),
         r.sim.state(),
         A,
         B,
@@ -229,7 +225,6 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
     );
     through(&mut r, declared + 24);
     assert!(c6_sim::diplomacy::deals::can_offer_treaty(
-        r.sim.rules(),
         r.sim.state(),
         A,
         B,
@@ -324,7 +319,6 @@ fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
         Some(notice + 5)
     );
     assert!(c6_sim::diplomacy::deals::can_offer_treaty(
-        r.sim.rules(),
         r.sim.state(),
         A,
         B,
@@ -533,7 +527,6 @@ fn standalone_friendship_and_denouncement_end_after_the_inclusive_deadline() {
     assert!(!view(&sim, B).can_declare_war(A));
     let mut sim = advance(&sim, 33);
     assert!(c6_sim::diplomacy::deals::can_offer_treaty(
-        sim.rules(),
         sim.state(),
         B,
         A,
@@ -556,7 +549,6 @@ fn standalone_friendship_and_denouncement_end_after_the_inclusive_deadline() {
         None
     );
     assert!(!c6_sim::diplomacy::deals::can_offer_treaty(
-        sim.rules(),
         sim.state(),
         B,
         A,
@@ -577,7 +569,6 @@ fn standalone_friendship_and_denouncement_end_after_the_inclusive_deadline() {
         Some(Delegation)
     );
     assert!(c6_sim::diplomacy::deals::can_offer_treaty(
-        sim.rules(),
         sim.state(),
         B,
         A,

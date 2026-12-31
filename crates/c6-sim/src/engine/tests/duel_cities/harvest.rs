@@ -178,8 +178,8 @@ fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
     assert!(sim.validate(ROME, &act(unit, HarvestResource)).is_err());
     assert!(sim.validate(ROME, &act(unit, PlantForest)).is_err());
     let before = sim.state().cities().get(city).unwrap().worked_plots.clone();
-    let plan = economy::actions::prepare_builder_action(r, sim.state(), ROME, unit, RemoveFeature)
-        .unwrap();
+    let plan =
+        economy::actions::prepare_builder_action(sim.state(), ROME, unit, RemoveFeature).unwrap();
     assert_eq!(plan.yields.production, 3400);
     let mut resumed = load(sim.state());
     let cmd = act(unit, RemoveFeature);
@@ -204,7 +204,6 @@ fn legion_chop_uses_magnus_then_agoge_and_replays_through_activation() {
 
 #[test]
 fn swapped_rainforest_rewards_its_new_owner_and_only_assigns_the_new_worker() {
-    let r = stock_rules();
     let mut state = duel();
     let first = capital(&state, ROME);
     let home = state.cities().get(first).unwrap().plot;
@@ -237,7 +236,7 @@ fn swapped_rainforest_rewards_its_new_owner_and_only_assigns_the_new_worker() {
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let settler = spawn_unit(&mut w, ROME, UnitKind::Settler, outpost, None);
-    lifecycle::can_found_city(r, w.state(), ROME, settler).unwrap();
+    lifecycle::can_found_city(w.state(), ROME, settler).unwrap();
     let city = lifecycle::apply_found_city(&mut w, ROME, settler, outpost, String::new());
     w.claim_plot_for_city(first, plot);
     w.set_terrain(plot, Terrain::Grassland, false);
@@ -248,7 +247,7 @@ fn swapped_rainforest_rewards_its_new_owner_and_only_assigns_the_new_worker() {
     magnus(&mut w, city);
     let mut sim = load(w.state());
     let preview = |s: &GameState| {
-        economy::actions::prepare_builder_action(r, s, ROME, builder, RemoveFeature).unwrap()
+        economy::actions::prepare_builder_action(s, ROME, builder, RemoveFeature).unwrap()
     };
     assert_eq!(preview(sim.state()).yields.food, 1000);
     sim.execute(ROME, Command::City(CityOrder::SwapTileOwner { city, plot }))
@@ -306,7 +305,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
     w.set_city_worked_plots(city, vec![poor]);
     let builder = spawn_unit(&mut w, ROME, UnitKind::Builder, plot, None);
     let mut sim = load(w.state());
-    let before = economy::plot_yields(r, sim.state(), plot, Some(ROME));
+    let before = economy::plot_yields(sim.state(), plot, Some(ROME));
     sim.execute(
         ROME,
         Command::Unit(UnitOrder::ImproveTile {
@@ -318,7 +317,7 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
 
     assert_eq!(sim.state().cities().get(city).unwrap().worked_plots, [plot]);
     assert_eq!(
-        economy::plot_yields(r, sim.state(), plot, Some(ROME)),
+        economy::plot_yields(sim.state(), plot, Some(ROME)),
         before + r.improvement(ImprovementKind::Camp).yields
     );
     let mut s = sim.snapshot();

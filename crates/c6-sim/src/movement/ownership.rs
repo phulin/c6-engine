@@ -18,21 +18,20 @@ pub(crate) enum Source {
 }
 
 fn destination(w: &WorldMut<'_>, u: &Unit, original: PlayerId, source: Source) -> Option<PlotId> {
-    let r = w.rules();
     let s = w.state();
     // ChangeOwner sets the original owner before validating either location.
-    let member = Member::resolve_from(r, s, u, Some(original)).ok()?;
+    let member = Member::resolve_from(s, u, Some(original)).ok()?;
     // XP2 checks the location before the new unit has a map layer. Its
     // defender query therefore sees no occupants at the original location.
     // Alternative sites, in contrast, explicitly use the default layer.
-    if placement::initial(r, s, u, &member) {
+    if placement::initial(s, u, &member) {
         return Some(u.plot);
     }
     // A Great Person's AdjustUnitOwner validates only the original tile.
     if source == Source::GreatPerson {
         return None;
     }
-    placement::alternate_for(r, s, u, &member, 10)
+    placement::alternate_for(s, u, &member, 10)
 }
 
 pub(crate) fn change(
@@ -50,12 +49,12 @@ pub(crate) fn change(
     // encounter their IDs later in the frozen list of eligible units.
     super::change_escort(w, id, None);
     let old = crate::lifecycle::destroy_unit(w, id)?;
-    let mut replacement = crate::world::fresh_unit(r, w.state(), recipient, old.kind, pos, None);
+    let mut replacement = crate::world::fresh_unit(w.state(), recipient, old.kind, pos, None);
     let location = destination(w, &replacement, original, source);
     if let Some(plot) = location {
         replacement.plot = plot;
         replacement.embarked = r.unit(old.kind).domain == c6_rules::Domain::Land
-            && !TileNav::live(r, w.state(), plot).land();
+            && !TileNav::live(w.state(), plot).land();
     }
     let new = if location.is_some() {
         w.spawn_unit(replacement)

@@ -26,8 +26,7 @@ fn bermuda_moves_to_empty_deep_water_and_grants_currents_even_without_an_exit() 
             spawn(w, A, UnitKind::Galley, 4)
         });
         let mut rt = SimRuntime::rebuild(sim.state());
-        let path =
-            |rt: &mut SimRuntime, p| movement::find_path(r, sim.state(), rt, u, p, false, 100);
+        let path = |rt: &mut SimRuntime, p| movement::find_path(sim.state(), rt, u, p, false, 100);
         assert!(path(&mut rt, plot(5)).is_some());
         assert!(path(&mut rt, plot(6)).is_none());
         let calls = sim.state().rng().gameplay.call_count();
@@ -43,20 +42,19 @@ fn bermuda_moves_to_empty_deep_water_and_grants_currents_even_without_an_exit() 
         let s = sim.state();
         assert_eq!(s.rng().gameplay.call_count() - calls, u32::from(exit));
         assert_eq!(
-            movement::max_movement(r, s, u),
+            movement::max_movement(s, u),
             start + MovementPoints::from_whole(1)
         );
         let ship = s.units().get(u).unwrap();
         assert_eq!(ship.plot, plot(if exit { 13 } else { 5 }));
         assert_eq!(ship.movement, start - MovementPoints::from_whole(1));
-        assert_eq!(unit_bonus(r, s, ship, Channel::MovementAllowance), 1);
+        assert_eq!(unit_bonus(s, ship, Channel::MovementAllowance), 1);
         assert!(s.unit_grants(u).training.has(Training::MysteriousCurrents));
     }
 }
 
 #[test]
 fn land_training_and_healing_survive_departure_and_ignore_civilians() {
-    let r = stock_rules();
     for kind_id in [UnitKind::Warrior, UnitKind::Builder] {
         let (mut sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
@@ -79,7 +77,7 @@ fn land_training_and_healing_survive_departure_and_ignore_civilians() {
         let eligible = i32::from(kind_id == UnitKind::Warrior);
         assert_eq!(s.unit_grants(u).training.strength(false), eligible * 5);
         assert_eq!(
-            unit_bonus(r, s, s.units().get(u).unwrap(), Channel::Healing),
+            unit_bonus(s, s.units().get(u).unwrap(), Channel::Healing),
             eligible * 10
         );
     }
@@ -124,7 +122,6 @@ fn lysefjord_grants_only_the_first_promotion_on_repeated_visits() {
 
 #[test]
 fn paititi_pays_the_origin_once_for_international_routes() {
-    let r = stock_rules();
     let yields = |tiles, owner| {
         let (sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
             let a = found(w, A, 2);
@@ -134,7 +131,7 @@ fn paititi_pays_the_origin_once_for_international_routes() {
             }
             (a, b)
         });
-        economy::trade::route_yields(r, sim.state(), a, b).gold
+        economy::trade::route_yields(sim.state(), a, b).gold
     };
     assert_eq!(yields(2, B), yields(0, B) + 400);
     assert_eq!(yields(2, A), yields(0, A));

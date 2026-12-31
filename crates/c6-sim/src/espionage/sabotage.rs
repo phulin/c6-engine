@@ -1,14 +1,10 @@
 //! Eligibility after the spy has reached the chosen district.
-use super::{CompiledRules, GameState, Mission, PlayerId, Station, WorldMut, district};
+use super::{GameState, Mission, PlayerId, Station, WorldMut, district};
 use crate::economy::actions::pillageable_building;
 use c6_core::{BuildingKind, CityId, TechKind};
 
-pub(crate) fn best_boost(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    target: PlayerId,
-) -> Option<TechKind> {
+pub(crate) fn best_boost(state: &GameState, actor: PlayerId, target: PlayerId) -> Option<TechKind> {
+    let rules = state.rules();
     let us = state.players().get(actor)?;
     let rival = state.players().get(target)?;
     rules
@@ -24,34 +20,28 @@ pub(crate) fn best_boost(
         .map(|t| t.kind)
 }
 
-fn next_building(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: CityId,
-    mission: Mission,
-) -> Option<BuildingKind> {
-    let id = district(rules, state, city, mission)?;
+fn next_building(state: &GameState, city: CityId, mission: Mission) -> Option<BuildingKind> {
+    let rules = state.rules();
+    let id = district(state, city, mission)?;
     pillageable_building(rules, state.cities().get(city)?, state.districts().get(id)?)
 }
 
 pub(super) fn can_continue(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     s: Station,
     mission: Mission,
 ) -> bool {
     match mission {
-        Mission::StealTechBoost => best_boost(rules, state, actor, s.owner).is_some(),
-        Mission::SabotageProduction => next_building(rules, state, s.city, mission).is_some(),
-        Mission::DisruptRocketry => district(rules, state, s.city, mission).is_some(),
+        Mission::StealTechBoost => best_boost(state, actor, s.owner).is_some(),
+        Mission::SabotageProduction => next_building(state, s.city, mission).is_some(),
+        Mission::DisruptRocketry => district(state, s.city, mission).is_some(),
         _ => true,
     }
 }
 
 pub(super) fn pillage_buildings(world: &mut WorldMut<'_>, city: CityId, mission: Mission) {
-    let rules = world.rules();
-    while let Some(kind) = next_building(rules, world.state(), city, mission) {
+    while let Some(kind) = next_building(world.state(), city, mission) {
         crate::progression::government::pillage_building(world, city, kind);
     }
 }

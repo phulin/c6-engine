@@ -3,11 +3,11 @@ use super::*;
 // SUPPLY_CONVOY_BONUS_MOVEMENT uses COLLECTION_PLAYER_UNITS and the
 // definition domain. It includes the source and embarked land units.
 fn supplies<'a>(
-    r: &'a CompiledRules,
     s: &'a GameState,
     u: &Unit,
     view: NavView,
 ) -> impl Iterator<Item = (PlotId, bool)> + 'a {
+    let r = s.rules();
     let (id, escort, owner) = (u.id, u.escort, u.owner);
     let observer = view
         .observer()
@@ -22,7 +22,7 @@ fn supplies<'a>(
             let source = s.units().get(other)?;
             (r.unit(source.kind).flags.grants_land_movement
                 && source.hp > 0
-                && observer.is_none_or(|p| crate::visibility::sees_unit(r, s, p, source)))
+                && observer.is_none_or(|p| crate::visibility::sees_unit(s, p, source)))
             .then_some((
                 source.plot,
                 id == other || escort.is_some() && source.escort == escort,
@@ -30,14 +30,8 @@ fn supplies<'a>(
         })
 }
 
-pub(in crate::movement) fn supplied(
-    r: &CompiledRules,
-    s: &GameState,
-    u: &Unit,
-    plot: PlotId,
-    view: NavView,
-) -> bool {
-    supplies(r, s, u, view).any(|(p, linked)| {
+pub(in crate::movement) fn supplied(s: &GameState, u: &Unit, plot: PlotId, view: NavView) -> bool {
+    supplies(s, u, view).any(|(p, linked)| {
         s.board().geometry().distance(p, plot) <= 1
             || linked && s.units().get(u.id).is_some_and(|live| live.plot != plot)
     })
@@ -79,20 +73,19 @@ impl Query<'_> {
 }
 
 pub(super) fn commanders<'a>(
-    r: &'a CompiledRules,
     state: &'a GameState,
     u: &'a Unit,
     view: NavView,
 ) -> impl Iterator<Item = Source> + 'a {
     std::iter::once(u)
         .chain(
-            crate::movement::escorts::members(r, state, u, view)
+            crate::movement::escorts::members(state, u, view)
                 .filter(move |&id| id != u.id)
                 .filter_map(move |id| state.units().get(id)),
         )
         .enumerate()
         .flat_map(move |(index, m)| {
-            crate::progression::great_people::military::commanders(r, state, m, view.observer())
+            crate::progression::great_people::military::commanders(state, m, view.observer())
                 .map(move |(plot, linked)| Source {
                     member: index,
                     origin: (!linked).then_some(plot),
@@ -100,26 +93,19 @@ pub(super) fn commanders<'a>(
                     bonus: COMMAND,
                 })
                 .chain(
-                    crate::progression::religion::guru::observed_sources(
-                        r,
-                        state,
-                        m,
-                        view.observer(),
-                    )
-                    .map(move |source| Source {
-                        member: index,
-                        origin: source,
-                        radius: 1,
-                        bonus: COMMAND,
-                    }),
+                    crate::progression::religion::guru::observed_sources(state, m, view.observer())
+                        .map(move |source| Source {
+                            member: index,
+                            origin: source,
+                            radius: 1,
+                            bonus: COMMAND,
+                        }),
                 )
-                .chain(
-                    supplies(r, state, m, view).map(move |(plot, linked)| Source {
-                        member: index,
-                        origin: (!linked).then_some(plot),
-                        radius: 1,
-                        bonus: SUPPLY,
-                    }),
-                )
+                .chain(supplies(state, m, view).map(move |(plot, linked)| Source {
+                    member: index,
+                    origin: (!linked).then_some(plot),
+                    radius: 1,
+                    bonus: SUPPLY,
+                }))
         })
 }

@@ -429,11 +429,11 @@ fn religious_formation_counts_faith_across_owners_and_defends_with_local_site_yi
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let forecast = view.iter_legal_attacks(attacker).next().unwrap().forecast;
-    let site =
-        (economy::district_adjacency_yields(r, sim.state(), DistrictKind::HolySite, plot(9)).faith
-            + r.building(BuildingKind::Shrine).yields.faith
-            + r.building(BuildingKind::Temple).yields.faith)
-            / 100;
+    let site = (economy::district_adjacency_yields(sim.state(), DistrictKind::HolySite, plot(9))
+        .faith
+        + r.building(BuildingKind::Shrine).yields.faith
+        + r.building(BuildingKind::Temple).yields.faith)
+        / 100;
     assert_eq!(forecast.attacker_strength, 75 + 2);
     // Q8 wound penalty rounds to one, even below ten damage.
     assert_eq!(forecast.defender_strength, 75 + 35 + 15 + site + 2 - 1);
@@ -550,13 +550,9 @@ fn visible_spread_forecasts_match_wounded_promotions_missionary_and_purge() {
             (unit, city, faith, rival)
         });
         let snapshot = sim.snapshot();
-        assert!(
-            c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), B, unit)
-                .is_none()
-        );
+        assert!(c6_sim::progression::religion::forecast_spread(sim.state(), B, unit).is_none());
         let forecast =
-            c6_sim::progression::religion::forecast_spread(sim.rules(), sim.state(), A, unit)
-                .unwrap();
+            c6_sim::progression::religion::forecast_spread(sim.state(), A, unit).unwrap();
         assert_eq!(sim.state(), &snapshot);
         assert_eq!(
             (forecast.city, forecast.religion, forecast.remove_heresy),
@@ -596,7 +592,7 @@ fn founding_and_inquisition_choices_refresh_on_movement_and_consumption() {
         .find(|&id| sim.state().units().get(id).unwrap().kind == UnitKind::GreatProphet)
         .unwrap();
     let choices = |s: &Simulator| {
-        if c6_sim::progression::religion::founding_site(s.rules(), s.state(), A, prophet).is_err() {
+        if c6_sim::progression::religion::founding_site(s.state(), A, prophet).is_err() {
             return Vec::new();
         }
         s.rules()
@@ -632,9 +628,8 @@ fn founding_and_inquisition_choices_refresh_on_movement_and_consumption() {
     assert!(choices(&sim).is_empty());
     let first = buy(&mut sim, rome, UnitKind::Apostle);
     let second = buy(&mut sim, rome, UnitKind::Apostle);
-    let can_launch = |s: &Simulator, u| {
-        c6_sim::progression::religion::can_launch_inquisition(s.rules(), s.state(), A, u)
-    };
+    let can_launch =
+        |s: &Simulator, u| c6_sim::progression::religion::can_launch_inquisition(s.state(), A, u);
     assert!(!can_launch(&sim, first) && !can_launch(&sim, second));
     next(&mut sim, A);
     assert!(can_launch(&sim, first) && can_launch(&sim, second));

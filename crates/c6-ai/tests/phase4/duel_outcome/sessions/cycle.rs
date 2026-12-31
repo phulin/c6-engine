@@ -183,7 +183,7 @@ fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_age
         assert_eq!(c.construction_plot(BuildingKind::CoalPowerPlant), None);
         assert_eq!(c.has_building(BuildingKind::CoalPowerPlant), repair);
         assert!(!c.suspended.iter().any(|o| o.item == item));
-        assert!(economy::can_produce(r, sim.state(), city, item).is_err());
+        assert!(economy::can_produce(sim.state(), city, item).is_err());
 
         let mut s = sim.snapshot();
         let mut w = s.world_mut(&mut context);

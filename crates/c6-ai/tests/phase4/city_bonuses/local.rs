@@ -22,14 +22,13 @@ pub(super) fn district(
 
 #[test]
 fn mohenjo_daro_changes_water_housing_without_granting_physical_freshwater() {
-    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         w.set_terrain(plot(9), Terrain::Coast, false);
         w.set_terrain(plot(15), Terrain::Coast, false);
         w.set_feature(plot(15), Feature::Lake);
         w.recompute_fresh_water();
         let towns = [2, 8, 14].map(|x| found(w, A, x));
-        let housing = |w: &WorldMut<'_>| towns.map(|id| economy::city_housing(r, w.state(), id));
+        let housing = |w: &WorldMut<'_>| towns.map(|id| economy::city_housing(w.state(), id));
         let before = housing(w);
         effect(w, C, CityState::MohenjoDaro);
         assert_eq!(housing(w), [before[0] + 3, before[1] + 2, before[2]]);
@@ -45,7 +44,6 @@ fn mohenjo_daro_changes_water_housing_without_granting_physical_freshwater() {
 
 #[test]
 fn auckland_uses_player_era_and_coast_terrain_including_lakes() {
-    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         found(w, A, 3);
         for x in [2, 4] {
@@ -54,7 +52,7 @@ fn auckland_uses_player_era_and_coast_terrain_including_lakes() {
         w.set_feature(plot(2), Feature::Lake);
         w.set_terrain(plot(5), Terrain::Ocean, false);
         let output = |w: &WorldMut<'_>| {
-            [2, 4, 5].map(|x| economy::plot_yields(r, w.state(), plot(x), Some(A)).production)
+            [2, 4, 5].map(|x| economy::plot_yields(w.state(), plot(x), Some(A)).production)
         };
         let baseline = output(w);
         effect(w, C, CityState::Auckland);
@@ -73,14 +71,13 @@ fn auckland_uses_player_era_and_coast_terrain_including_lakes() {
 
 #[test]
 fn nan_madol_counts_the_center_and_each_operating_coastal_district_once() {
-    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 3);
         w.set_terrain(plot(4), Terrain::Coast, false);
         w.set_terrain(plot(5), Terrain::Coast, false);
         let port = district(w, home, DistrictKind::Harbor, 4);
         district(w, home, DistrictKind::Campus, 2);
-        let culture = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), home).culture;
+        let culture = |w: &WorldMut<'_>| economy::city_yields(w.state(), home).culture;
         effect(w, C, CityState::NanMadol);
         let with = culture(w);
         w.add_envoys(B, C, 3);
@@ -94,14 +91,13 @@ fn nan_madol_counts_the_center_and_each_operating_coastal_district_once() {
 
 #[test]
 fn mitla_and_muscat_require_functioning_districts() {
-    let r = stock_rules();
     scenario(&[Major, Major, Minor, Minor], |w| {
         let home = found(w, A, 3);
         effect(w, C, CityState::Mitla);
         effect(w, PlayerId::new(3), CityState::Muscat);
         let output = |w: &WorldMut<'_>| {
             (
-                economy::city_net_amenities(r, w.state(), home),
+                economy::city_net_amenities(w.state(), home),
                 Evaluation::for_city(w.state(), A, home)
                     .sum_i32(TargetKind::City, Channel::GrowthPercent),
             )
@@ -162,7 +158,6 @@ fn cardiff_offsets_local_demand_before_fuel_and_loses_pillaged_buildings() {
 
 #[test]
 fn mexico_city_extends_regional_yields_and_power_from_the_district() {
-    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 2);
         let near = found(w, A, 12);
@@ -172,9 +167,8 @@ fn mexico_city_extends_regional_yields_and_power_from_the_district() {
         for id in [near, far] {
             w.add_city_building(id, BuildingKind::ResearchLab);
         }
-        let production = |w: &WorldMut<'_>| {
-            [near, far].map(|id| economy::city_yields(r, w.state(), id).production)
-        };
+        let production =
+            |w: &WorldMut<'_>| [near, far].map(|id| economy::city_yields(w.state(), id).production);
         let [p, q] = production(w);
         effect(w, C, CityState::MexicoCity);
         // The receiving city is one amenity short, reducing the factory by 10%.
@@ -195,7 +189,6 @@ fn mexico_city_extends_regional_yields_and_power_from_the_district() {
 
 #[test]
 fn antananarivo_caps_claimed_people_at_thirty_percent_empire_wide() {
-    let r = stock_rules();
     scenario(&[Major, Major, Minor], |w| {
         let home = found(w, A, 3);
         effect(w, C, CityState::Antananarivo);
@@ -204,7 +197,7 @@ fn antananarivo_caps_claimed_people_at_thirty_percent_empire_wide() {
                 .sum_yields(TargetKind::Player, Channel::LocalYieldPercent)
                 .culture
         };
-        let local = economy::city_yields(r, w.state(), home).culture;
+        let local = economy::city_yields(w.state(), home).culture;
         for n in 0..20 {
             w.record_great_person_past(c6_sim::state::great_people::Past {
                 cost: 0,
@@ -218,7 +211,7 @@ fn antananarivo_caps_claimed_people_at_thirty_percent_empire_wide() {
             });
             assert_eq!(pct(w), (2 * i32::from(n.saturating_sub(1))).min(30));
         }
-        assert_eq!(economy::city_yields(r, w.state(), home).culture, local);
+        assert_eq!(economy::city_yields(w.state(), home).culture, local);
     });
 }
 
@@ -235,7 +228,7 @@ fn mexico_city_stretches_zoo_and_aquarium_ranges_independently() {
             }
             let source = district(w, home, b.district, 3);
             w.add_city_building(home, b.kind);
-            let amenities = |w: &WorldMut<'_>| economy::city_net_amenities(r, w.state(), dest);
+            let amenities = |w: &WorldMut<'_>| economy::city_net_amenities(w.state(), dest);
             let base = amenities(w);
             effect(w, C, CityState::MexicoCity);
             assert_eq!(amenities(w), base + 1);

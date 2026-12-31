@@ -72,7 +72,6 @@ fn breach_follows_a_tributary_to_another_owners_shared_bank_then_repairs_restore
     let mut w = sim.world_mut();
     let repair = |s: &GameState| {
         economy::actions::prepare_builder_action(
-            r,
             s,
             CHINA,
             builder,

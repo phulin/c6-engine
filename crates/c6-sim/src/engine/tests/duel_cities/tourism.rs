@@ -30,7 +30,7 @@ pub(super) fn create(w: &mut WorldMut<'_>, plot: PlotId, person: IndividualId) -
         person,
         recipient: Some((CHINA, creator)),
     });
-    let work = works::creation(r, w.state(), CHINA, creator).unwrap();
+    let work = works::creation(w.state(), CHINA, creator).unwrap();
     works::create(w, work);
     assert!(
         w.state()
@@ -186,7 +186,7 @@ fn capture_keeps_themed_museum_but_destroys_palace_writing_before_transfer() {
         let work = create(&mut w, old_theater, person);
         assert_eq!(work.slot.venue, Venue::Building(museum));
     }
-    assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 14);
+    assert_eq!(player_tourism_per_turn(w.state(), CHINA), 14);
     settle_tourism(&mut w, CHINA);
     w.set_met(ROME, CHINA);
     // Without combat destruction, the same work moves to the oldest
@@ -205,14 +205,11 @@ fn capture_keeps_themed_museum_but_destroys_palace_writing_before_transfer() {
     w.set_war(ROME, CHINA, true);
     capture(&mut w, city, ROME);
     assert!(w.state().cities().get(successor).unwrap().works.is_empty());
-    assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 0);
+    assert_eq!(player_tourism_per_turn(w.state(), CHINA), 0);
     let museum_city = w.state().cities().get(city).unwrap();
     assert_eq!(museum_city.works.len(), 3);
-    assert_eq!(
-        works::owner_output(r, w.state(), museum_city).0.culture,
-        1800
-    );
-    assert_eq!(player_tourism_per_turn(r, w.state(), ROME), 12);
+    assert_eq!(works::owner_output(w.state(), museum_city).0.culture, 1800);
+    assert_eq!(player_tourism_per_turn(w.state(), ROME), 12);
     for actor in [ROME, CHINA] {
         settle_tourism(&mut w, actor);
     }
@@ -287,7 +284,6 @@ fn district_and_collection_round_separately_before_plot_distribution() {
 #[test]
 fn alliance_share_samples_at_application_and_preserves_q8_carry() {
     use crate::state::diplomacy::{Deal, Terms};
-    let r = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
     let destination = capital(&s, ROME);
@@ -315,16 +311,13 @@ fn alliance_share_samples_at_application_and_preserves_q8_carry() {
         started_turn: 1,
         trader_unit: c6_core::UnitId::NONE,
     });
-    assert_eq!(trade_tourism_q8(r, w.state(), ROME), [0]);
+    assert_eq!(trade_tourism_q8(w.state(), ROME), [0]);
     settle_tourism(&mut w, ROME);
-    assert_eq!(trade_tourism_q8(r, w.state(), ROME), [102]);
+    assert_eq!(trade_tourism_q8(w.state(), ROME), [102]);
     w.grant_tech(CHINA, TechKind::Printing);
-    assert_eq!(
-        trade_tourism_q8(r, checkpoint(w.state()).state(), ROME),
-        [102]
-    );
+    assert_eq!(trade_tourism_q8(checkpoint(w.state()).state(), ROME), [102]);
     settle_tourism(&mut w, ROME);
-    assert_eq!(trade_tourism_q8(r, w.state(), ROME), [204]);
+    assert_eq!(trade_tourism_q8(w.state(), ROME), [204]);
     let p = w.state().players().get(ROME).unwrap();
     assert_eq!(
         (p.cumulative_tourism[1], p.tourism.from[1].fraction_q8),
@@ -337,7 +330,6 @@ fn alliance_share_samples_at_application_and_preserves_q8_carry() {
 fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building() {
     use crate::state::works::Slot;
     use c6_core::UnitId;
-    let r = stock_rules();
     let mut s = duel();
     let original = capital(&s, CHINA);
     let plot = s.cities().get(original).unwrap().plot;
@@ -371,7 +363,7 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
         w.state().players().get(CHINA).unwrap().cities,
         [next, original]
     );
-    assert_eq!(works::relic_slot(r, w.state(), CHINA, plot), None);
+    assert_eq!(works::relic_slot(w.state(), CHINA, plot), None);
     let old = Slot {
         city: original,
         venue: Venue::Building(BuildingKind::Palace),
@@ -379,13 +371,13 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
     };
     let c = w.state().cities().get(original).unwrap();
     assert!(!c.has_building(BuildingKind::Palace));
-    assert_eq!(works::vacancy(r, w.state(), c, first), Some(old));
+    assert_eq!(works::vacancy(w.state(), c, first), Some(old));
     let from = w.state().cities().get(next).unwrap().works[0].slot;
     let order = (from, old);
-    works::prepare_move(r, w.state(), CHINA, order.0, order.1)
+    works::prepare_move(w.state(), CHINA, order.0, order.1)
         .unwrap()
         .apply(&mut w);
-    assert_eq!(works::relic_slot(r, w.state(), CHINA, plot), Some(from));
+    assert_eq!(works::relic_slot(w.state(), CHINA, plot), Some(from));
     works::relic(
         &mut w,
         CHINA,
@@ -401,7 +393,7 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
         .map(|row| (row.plot, row.lifetime))
         .collect::<Vec<_>>();
     assert_eq!(history, [(PlotId::NONE, 8), (site, 8)]);
-    assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 16);
+    assert_eq!(player_tourism_per_turn(w.state(), CHINA), 16);
     // After the occupation ends, the recaptured city can be the seat again.
     w.end_war(ROME, CHINA, true);
     lifecycle::ownership::reset_occupation(&mut w, ROME, Some(CHINA));
@@ -412,12 +404,9 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
     assert_eq!(capital(w.state(), CHINA), original);
     assert_eq!(c.works.len(), 2);
     assert_eq!(c.works[1].slot, Slot { index: 1, ..old });
-    assert_eq!(
-        works::city_slots(r, w.state(), c).collect::<Vec<_>>(),
-        [old]
-    );
-    assert_eq!(works::owner_output(r, w.state(), c).0.faith, 1600);
-    assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 32);
+    assert_eq!(works::city_slots(w.state(), c).collect::<Vec<_>>(), [old]);
+    assert_eq!(works::owner_output(w.state(), c).0.faith, 1600);
+    assert_eq!(player_tourism_per_turn(w.state(), CHINA), 32);
 }
 mod buildings;
 

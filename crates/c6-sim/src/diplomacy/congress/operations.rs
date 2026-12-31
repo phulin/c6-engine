@@ -7,7 +7,6 @@ use crate::state::{
     congress::{EmergencyKey, Issue, Resolution, Target, Vote},
 };
 use c6_core::PlayerId;
-use c6_rules::CompiledRules;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,7 +48,7 @@ pub(crate) fn discussion(
 
 /// Resolution defaults replace even a selected option with zero votes.
 /// An uncast competition vote is a single no. Special sessions abstain.
-pub(super) fn defaults(r: &CompiledRules, s: &GameState, ballots: &mut Vec<(PlayerId, Vote)>) {
+pub(super) fn defaults(s: &GameState, ballots: &mut Vec<(PlayerId, Vote)>) {
     ballots.retain(|(_, v)| v.votes != 0);
     for (id, _) in s.players().iter().filter(|(id, _)| major(s, *id)) {
         for &issue in &s.congress().agenda {
@@ -75,7 +74,7 @@ pub(super) fn defaults(r: &CompiledRules, s: &GameState, ballots: &mut Vec<(Play
                     }
                 }
                 _ => {
-                    let Some(&target) = targets::available(r, s, id, issue).first() else {
+                    let Some(&target) = targets::available(s, id, issue).first() else {
                         continue;
                     };
                     Resolution {

@@ -13,14 +13,13 @@ fn sovereignty(w: &mut WorldMut<'_>, support: bool) {
 
 #[test]
 fn sovereignty_applies_only_to_a_major_sending_to_the_selected_category() {
-    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let destination = capital(w.state(), PlayerId::new(2));
     let minor = capital(w.state(), PlayerId::new(3));
     let major = capital(w.state(), ROME);
-    let quote = |s: &GameState, origin| trade::route_yields(r, s, origin, destination);
+    let quote = |s: &GameState, origin| trade::route_yields(s, origin, destination);
     let before = quote(w.state(), minor);
     let base = quote(w.state(), major);
     sovereignty(&mut w, true);
@@ -33,7 +32,6 @@ fn sovereignty_applies_only_to_a_major_sending_to_the_selected_category() {
 
 #[test]
 fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transfer() {
-    let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -46,7 +44,7 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
     let trader = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
     visibility::survey_world(&mut w, ROME);
     w.set_plot_visible(ROME, plot, true);
-    let market = trade::ForeignMarket::observe(r, w.state(), origin, destination).unwrap();
+    let market = trade::ForeignMarket::observe(w.state(), origin, destination).unwrap();
     visibility::refresh_all(&mut w);
     assert!(
         !w.state()
@@ -77,13 +75,13 @@ fn remembered_market_reprices_congress_but_keeps_last_survey_after_hidden_transf
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     assert_eq!(
-        trade::city_trade_route_yields(r, w.state(), origin),
+        trade::city_trade_route_yields(w.state(), origin),
         offer.dispatched_q8.hundredths()
     );
     sovereignty(&mut w, false);
     assert_eq!(quote(w.state()).dispatched_q8.hundredths().culture, 0);
     assert_eq!(
-        trade::city_trade_route_yields(r, w.state(), origin),
+        trade::city_trade_route_yields(w.state(), origin),
         quote(w.state()).dispatched_q8.hundredths()
     );
     w.transfer_city(destination, CHINA);
@@ -139,18 +137,18 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     assert_eq!(
-        trade::city_trade_route_yields(r, w.state(), origin),
+        trade::city_trade_route_yields(w.state(), origin),
         offer.dispatched_q8.hundredths()
     );
     assert_eq!(
-        trade::city_trade_route_yields(r, w.state(), destination),
+        trade::city_trade_route_yields(w.state(), destination),
         offer.received_q8.hundredths()
     );
     // The displayed city rate must reflect the Q8 queue credit even
     // when the route contributes only half a production point.
     for n in 0..=6 {
         w.set_treasury_precise(ROME, 0, n);
-        let opening = economy::opening_yields(r, w.state(), origin);
+        let opening = economy::opening_yields(w.state(), origin);
         assert_eq!(
             i64::from(opening.yields.production),
             opening.production_q8 * 100 / 256
@@ -163,7 +161,7 @@ fn magnus_and_sankore_feed_the_sender_until_the_capital_is_transferred() {
     assert_eq!(capital(s, ROME), origin);
     assert_eq!(s.units().get(trader).unwrap().plot, row(32));
     assert!(s.units().get(trader).unwrap().movement.is_zero());
-    assert_eq!(trade::city_trade_route_yields(r, s, origin), Yields::ZERO);
+    assert_eq!(trade::city_trade_route_yields(s, origin), Yields::ZERO);
     assert!(s.trade_itinerary(origin, destination).is_none());
     assert!(
         !s.cities()

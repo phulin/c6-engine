@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::state::{GameState, Player};
 use crate::{economy, visibility};
 use c6_core::{CityId, PlayerId};
-use c6_rules::{CompiledRules, SpaceProject};
+use c6_rules::SpaceProject;
 
 pub(crate) fn can_launch(p: &Player, mission: SpaceProject) -> Result<(), &'static str> {
     if p.space.space_stage != mission.required_stage() {
@@ -14,7 +14,6 @@ pub(crate) fn can_launch(p: &Player, mission: SpaceProject) -> Result<(), &'stat
 }
 
 pub(crate) fn complete(world: &mut WorldMut<'_>, city: CityId, mission: SpaceProject) {
-    let rules = world.rules();
     let state = world.state();
     let owner = state.cities().get(city).unwrap().owner;
     let player = state.players().get(owner).unwrap();
@@ -42,7 +41,7 @@ pub(crate) fn complete(world: &mut WorldMut<'_>, city: CityId, mission: SpacePro
         SpaceProject::MoonLanding => {
             // GrantYieldBasedOnCurrentYieldRate converts to whole culture
             // only after multiplying the live fixed-point science rate.
-            let science = economy::treasury::science_rate_q8(rules, world.state(), owner);
+            let science = economy::treasury::science_rate_q8(world.state(), owner);
             let culture = science * 10 / 256;
             if culture > 0 {
                 super::instant_culture_q8(world, owner, culture * 256);
@@ -62,7 +61,7 @@ pub(crate) fn complete(world: &mut WorldMut<'_>, city: CityId, mission: SpacePro
 
 /// CITY_IS_POWERED is the only ongoing requirement on ground lasers.
 /// Pillaging the port prevents new orders but does not cancel launches.
-pub fn speed(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> u16 {
+pub fn speed(state: &GameState, actor: PlayerId) -> u16 {
     let Some(p) = state.players().get(actor) else {
         return 0;
     };
@@ -75,7 +74,7 @@ pub fn speed(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> u16 {
             continue;
         };
         speed = speed.saturating_add(c.orbital_speed);
-        if c.terrestrial_lasers > 0 && crate::economy::power::fully_powered(rules, state, c) {
+        if c.terrestrial_lasers > 0 && crate::economy::power::fully_powered(state, c) {
             speed = speed.saturating_add(c.terrestrial_lasers);
         }
     }
@@ -85,8 +84,7 @@ pub fn speed(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> u16 {
 /// Player Stats credits the entire rate before city turns. The victory
 /// requirement compares against the threshold without capping points.
 pub(crate) fn advance(world: &mut WorldMut<'_>, actor: PlayerId) {
-    let rules = world.rules();
-    let speed = speed(rules, world.state(), actor);
+    let speed = speed(world.state(), actor);
     if speed == 0 {
         return;
     }

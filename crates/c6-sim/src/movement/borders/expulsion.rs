@@ -5,7 +5,7 @@ use crate::WorldMut;
 use crate::state::{GameState, PlayerKind, Unit};
 use crate::{combat::air, diplomacy::war, movement::orders};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, Domain};
+use c6_rules::Domain;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Cause {
@@ -19,7 +19,8 @@ enum Cause {
 }
 
 impl Cause {
-    fn excludes(self, r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) -> bool {
+    fn excludes(self, s: &GameState, u: &Unit, p: PlotId) -> bool {
+        let r = s.rules();
         if exempt(r.unit(u.kind), s, u.id) {
             return false;
         }
@@ -51,7 +52,7 @@ fn check(w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
     let Some(first) = group
         .members()
         .filter_map(|m| s.units().get(m))
-        .find(|m| cause.excludes(r, s, m, plot) || !placement::valid_at(r, s, m, plot))
+        .find(|m| cause.excludes(s, m, plot) || !placement::valid_at(s, m, plot))
     else {
         return;
     };
@@ -64,9 +65,9 @@ fn check(w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
     // Rank for the first invalid member alone. An unplaceable member
     // prevents checking the rest, even if the group has a different captain.
     let seen = &s.players().get(first.owner).unwrap().discovered;
-    let Some(to) = placement::alternate_for_member(r, s, first, plot, &seen, |p| {
-        cause.excludes(r, s, first, p)
-    }) else {
+    let Some(to) =
+        placement::alternate_for_member(s, first, plot, &seen, |p| cause.excludes(s, first, p))
+    else {
         if cause.lethal() {
             crate::lifecycle::destroy_unit(w, id);
         }

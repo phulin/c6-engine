@@ -146,7 +146,6 @@ fn gold_buys_a_corps_after_truncating_discount_and_prefers_a_free_encampment() {
 
 #[test]
 fn shaka_unlocks_land_formations_early_and_ikanda_stacks_with_academy() {
-    let r = stock_rules();
     for academy in [false, true] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = military_city(w, Some(Leader::Shaka));
@@ -156,7 +155,6 @@ fn shaka_unlocks_land_formations_early_and_ikanda_stacks_with_academy() {
             civic(w, "mercenaries");
             let can = |w: &WorldMut<'_>, rank| {
                 economy::can_produce(
-                    r,
                     w.state(),
                     city,
                     Formation {
@@ -178,7 +176,7 @@ fn shaka_unlocks_land_formations_early_and_ikanda_stacks_with_academy() {
         eligible(&sim, city, item, true);
         let s = sim.state();
         assert_eq!(
-            economy::city_production_cost_hundredths(r, s, s.cities().get(city).unwrap(), item),
+            economy::city_production_cost_hundredths(s, s.cities().get(city).unwrap(), item),
             if academy { 6000 } else { 9000 }
         );
     }
@@ -375,7 +373,6 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
 
 #[test]
 fn predecessor_uses_the_same_rank_and_discount_as_the_successor_order() {
-    let r = stock_rules();
     for iron in [44, 45] {
         let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = military_city(w, None);
@@ -389,7 +386,7 @@ fn predecessor_uses_the_same_rank_and_discount_as_the_successor_order() {
         for kind in [UnitKind::Warrior, UnitKind::Swordsman] {
             let army = Formation { kind, rank: Army };
             assert_eq!(
-                economy::can_produce(r, sim.state(), city, army).is_ok(),
+                economy::can_produce(sim.state(), city, army).is_ok(),
                 (iron == 45) == (kind == UnitKind::Swordsman)
             );
         }

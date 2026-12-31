@@ -181,7 +181,6 @@ impl OpeningBudget {
 }
 
 fn base_income(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     mut record: impl FnMut(c6_core::CityId, economy::OpeningYields),
@@ -192,7 +191,7 @@ fn base_income(
     );
     // TurnManager activates cities in this same order after settling income.
     for cid in player.cities_in_slot_order() {
-        let opening = economy::opening_yields(rules, state, cid);
+        let opening = economy::opening_yields(state, cid);
         record(cid, opening);
         total += opening.income;
     }
@@ -221,11 +220,11 @@ fn base_income(
 
 /// Player::Techs::GetScienceYield samples current city and empire modifiers,
 /// independent of the opening research credit, overflow and treasury costs.
-pub(crate) fn science_rate_q8(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i64 {
+pub(crate) fn science_rate_q8(state: &GameState, actor: PlayerId) -> i64 {
     if state.players().get(actor).unwrap().anarchy.is_some() {
         return 0;
     }
-    let (mut total, pct) = base_income(rules, state, actor, |_, _| {});
+    let (mut total, pct) = base_income(state, actor, |_, _| {});
     total.modify(pct, 0);
     total.science
 }
@@ -249,11 +248,11 @@ fn agreements(state: &GameState, actor: PlayerId) -> (i64, i64) {
     (incoming, outgoing)
 }
 
-fn empire_gold(rules: &CompiledRules, state: &GameState, actor: PlayerId, incoming: i64) -> i64 {
+fn empire_gold(state: &GameState, actor: PlayerId, incoming: i64) -> i64 {
     let player = state.players().get(actor).unwrap();
     let envoy = diplomacy::congress::emergency::hostile::envoy_gold(state, actor);
     Q8::from_hundredths(incoming + envoy).0
-        + i64::from(economy::luxuries::monopolies::bonus(rules, state, player).gold) * 256
+        + i64::from(economy::luxuries::monopolies::bonus(state, player).gold) * 256
 }
 
 fn excluding_trade(gross_q8: i64, incoming: i64, outgoing: i64) -> i64 {
@@ -263,7 +262,6 @@ fn excluding_trade(gross_q8: i64, incoming: i64, outgoing: i64) -> i64 {
 /// Gold::Enact and the payer's Gold::DoTurn refresh both parties at this
 /// item, before subsequent exchanges. Neither settles a second tax.
 pub(crate) fn agreement_changed(world: &mut WorldMut<'_>, parties: [PlayerId; 2]) {
-    let rules = world.rules();
     for actor in parties {
         let s = world.state();
         let Some(p) = s.players().get(actor) else {
@@ -273,8 +271,8 @@ pub(crate) fn agreement_changed(world: &mut WorldMut<'_>, parties: [PlayerId; 2]
         let gross = if p.anarchy.is_some() {
             0
         } else {
-            let (mut total, pct) = base_income(rules, s, actor, |_, _| {});
-            total.gold += empire_gold(rules, s, actor, incoming);
+            let (mut total, pct) = base_income(s, actor, |_, _| {});
+            total.gold += empire_gold(s, actor, incoming);
             total.modify(pct, 0);
             total.gold
         };
@@ -287,18 +285,18 @@ pub(crate) fn agreement_changed(world: &mut WorldMut<'_>, parties: [PlayerId; 2]
 /// Trade quotes and turn settlement share the same city, empire and upkeep inputs.
 /// Only the opening turn needs to retain individual city yields for later settlement.
 pub(crate) fn budget(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     mut record: impl FnMut(c6_core::CityId, economy::OpeningYields),
 ) -> OpeningBudget {
+    let rules = state.rules();
     let player = state.players().get(actor).expect("live treasury");
     let mut bldg_maint = 0i32;
     let mut district_maint = 0i32;
     let mut damaged_buildings = 0;
     let mut reported_districts = 0;
     let mut siphoned = 0;
-    let (mut total, pct) = base_income(rules, state, actor, |cid, opening| {
+    let (mut total, pct) = base_income(state, actor, |cid, opening| {
         record(cid, opening);
         if let Some(c) = state.cities().get(cid) {
             if c.siphoned_gold > 0 {
@@ -375,9 +373,9 @@ pub(crate) fn budget(
     if player.anarchy.is_some() {
         total = Default::default();
     } else {
-        total.gold += empire_gold(rules, state, actor, incoming);
-        total.faith += crate::progression::great_people::unused_faith_q8(rules, state, player);
-        diplomacy::alliances::add_yields(rules, state, actor, &mut total, pct);
+        total.gold += empire_gold(state, actor, incoming);
+        total.faith += crate::progression::great_people::unused_faith_q8(state, player);
+        diplomacy::alliances::add_yields(state, actor, &mut total, pct);
     }
     OpeningBudget {
         total,
@@ -400,13 +398,13 @@ pub(crate) fn budget(
     }
 }
 
-pub fn gold_budget(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> GoldBudget {
-    budget(rules, state, actor, |_, _| {}).gold
+pub fn gold_budget(state: &GameState, actor: PlayerId) -> GoldBudget {
+    budget(state, actor, |_, _| {}).gold
 }
 
 /// Maximum whole gold a player can offer each turn. The stock treasury counts
 /// incoming recurring gold as yield and outgoing recurring gold as maintenance.
-pub fn tradable_income(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> u32 {
+pub fn tradable_income(state: &GameState, actor: PlayerId) -> u32 {
     if !state
         .players()
         .get(actor)
@@ -414,48 +412,39 @@ pub fn tradable_income(rules: &CompiledRules, state: &GameState, actor: PlayerId
     {
         return 0;
     }
-    gold_budget(rules, state, actor).tradable()
+    gold_budget(state, actor).tradable()
 }
 
 /// The two progression rates that would be credited on activation.
-pub fn research_yields(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-) -> c6_core::Yields {
-    research_with_cities(rules, state, actor, |_, _, _| {})
+pub fn research_yields(state: &GameState, actor: PlayerId) -> c6_core::Yields {
+    research_with_cities(state, actor, |_, _, _| {})
 }
 
 /// Report the opening city yields and net amenities used for the empire's research rates.
 pub fn research_with_cities(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     mut record: impl FnMut(c6_core::CityId, c6_core::Yields, i32),
 ) -> c6_core::Yields {
-    research_with_production(rules, state, actor, |id, y, amenities, _| {
-        record(id, y, amenities)
-    })
+    research_with_production(state, actor, |id, y, amenities, _| record(id, y, amenities))
 }
 
 /// Include the Q8 production rate for construction forecasts.
 pub fn research_with_production(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     record: impl FnMut(c6_core::CityId, c6_core::Yields, i32, i64),
 ) -> c6_core::Yields {
-    income_with_production(rules, state, actor, record).research()
+    income_with_production(state, actor, record).research()
 }
 
 /// Current gross empire rates in Q8, sampled with the city forecasts.
 pub fn income_with_production(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     mut record: impl FnMut(c6_core::CityId, c6_core::Yields, i32, i64),
 ) -> economy::IncomeQ8 {
-    budget(rules, state, actor, |id, opening| {
+    budget(state, actor, |id, opening| {
         record(id, opening.yields, opening.amenities, opening.production_q8)
     })
     .total

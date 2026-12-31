@@ -8,10 +8,8 @@ use crate::state::{
     espionage::{Assignment, Escape, Mission, Station},
 };
 use c6_core::{DistrictKind, PlayerId};
-use c6_rules::CompiledRules;
 
 pub(super) fn pending(
-    rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     s: Station,
@@ -23,20 +21,21 @@ pub(super) fn pending(
     }
     match job.mission {
         Mission::SiphonFunds => Escape::Gold,
-        Mission::StealTechBoost => sabotage::best_boost(rules, state, actor, s.owner)
-            .map_or(Escape::FailedMission, Escape::Tech),
-        Mission::GreatWorkHeist => heist::target(rules, state, actor, s)
+        Mission::StealTechBoost => {
+            sabotage::best_boost(state, actor, s.owner).map_or(Escape::FailedMission, Escape::Tech)
+        }
+        Mission::GreatWorkHeist => heist::target(state, actor, s)
             .map_or(Escape::FailedMission, |(work, _)| Escape::Work(work)),
         _ => Escape::Applied,
     }
 }
 
 pub fn routes<'a>(
-    rules: &'a CompiledRules,
     state: &'a GameState,
     actor: PlayerId,
     index: u16,
 ) -> impl Iterator<Item = DistrictKind> + 'a {
+    let rules = state.rules();
     let city = state
         .players()
         .get(actor)
@@ -44,7 +43,7 @@ pub fn routes<'a>(
         .filter(|a| a.escape.is_some())
         .and_then(|a| {
             let at = a.station?;
-            super::post_plot(rules, state, at)?;
+            super::post_plot(state, at)?;
             state.cities().get(at.city)
         });
     rules.spy_routes.iter().copied().filter(move |&route| {
@@ -72,12 +71,12 @@ fn police(world: &mut WorldMut<'_>, actor: PlayerId, index: u16, route: District
         .unwrap_or_default()
         + 1;
     let weight = |k| max - turns(k);
-    let total = routes(rules, world.state(), actor, index).map(weight).sum();
+    let total = routes(world.state(), actor, index).map(weight).sum();
     if total == 0 {
         return false;
     }
     let mut draw = world.draw_gameplay(total);
-    for k in routes(rules, world.state(), actor, index) {
+    for k in routes(world.state(), actor, index) {
         let n = weight(k);
         if draw < n {
             return route == k;

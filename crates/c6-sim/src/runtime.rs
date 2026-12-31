@@ -102,7 +102,7 @@ impl SimRuntime {
     pub fn live(state: &GameState) -> Self {
         let mut rt = Self::rebuild(state);
         rt.mode = RuntimeMode::Live;
-        crate::visibility::hydrate(state.rules(), state, &mut rt);
+        crate::visibility::hydrate(state, &mut rt);
         rt
     }
     /// Prepare scratch space for queries on a single snapshot.
@@ -118,9 +118,8 @@ impl SimRuntime {
     }
 
     /// Terrain, sites and portals as they stand, for every player.
-    pub(crate) fn live_map(&self, rules: &CompiledRules, state: &GameState) -> &LiveMap {
-        self.map
-            .get_or_init(|| Arc::new(LiveMap::build(rules, state)))
+    pub(crate) fn live_map(&self, state: &GameState) -> &LiveMap {
+        self.map.get_or_init(|| Arc::new(LiveMap::build(state)))
     }
 }
 /// Immutable simulation state, catalog and spatial indexes for the same snapshot.

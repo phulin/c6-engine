@@ -17,7 +17,6 @@ pub(super) fn establish(w: &mut WorldMut<'_>, city: CityId, g: G, titles: &[P], 
 
 #[test]
 fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establishment() {
-    let rules = stock_rules();
     let (sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let other = found(w, A, 10);
@@ -52,7 +51,7 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
     let flat =
         |s: &GameState, id| Evaluation::for_city(s, A, id).sum_yields(TargetKind::City, YieldFlat);
     let before = flat(&state, city);
-    let before_other = economy::city_yields(rules, &state, other);
+    let before_other = economy::city_yields(&state, other);
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     w.advance_governors(A);
@@ -64,7 +63,7 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
         ),
         (400, 400)
     );
-    assert_eq!(before_other, economy::city_yields(rules, w.state(), other));
+    assert_eq!(before_other, economy::city_yields(w.state(), other));
     let mut ctx = Evaluation::for_city(w.state(), A, city);
     let pct = ctx.sum_yields(TargetKind::City, LocalYieldPercent);
     assert_eq!((pct.science, pct.culture), (15, 15));
@@ -99,7 +98,6 @@ fn pingala_counts_every_citizen_and_doubles_local_scientist_points_after_establi
 #[test]
 fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bonus() {
     use c6_sim::BuilderAction::*;
-    let rules = stock_rules();
     let (sim, (city, home, rival, builder, farmer)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let home = found(w, A, 8);
@@ -125,8 +123,8 @@ fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bon
         5,
     );
     let bonus = |o, d| {
-        economy::trade::route_yields(rules, &state, o, d).food
-            - economy::trade::route_yields(rules, sim.state(), o, d).food
+        economy::trade::route_yields(&state, o, d).food
+            - economy::trade::route_yields(sim.state(), o, d).food
     };
     assert_eq!(bonus(home, city), 200);
     assert_eq!(bonus(city, home), 0);
@@ -137,7 +135,7 @@ fn magnus_bonuses_follow_the_destination_and_truncate_chops_before_the_local_bon
     );
     for (id, action) in [(builder, RemoveFeature), (farmer, HarvestResource)] {
         let amount = |s: &GameState| {
-            let y = economy::actions::prepare_builder_action(rules, s, A, id, action)
+            let y = economy::actions::prepare_builder_action(s, A, id, action)
                 .unwrap()
                 .yields;
             y.food + y.production
@@ -181,7 +179,6 @@ fn liang_adds_a_builder_charge_only_in_her_established_city() {
 
 #[test]
 fn reyna_and_amani_bonuses_stay_in_their_own_city() {
-    let rules = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let other = found(w, A, 10);
@@ -248,7 +245,6 @@ fn victor_strength_and_arms_race_apply_to_his_city_and_weapon_projects() {
 
 #[test]
 fn harbormaster_doubles_gold_adjacency_only_for_commercial_hubs_and_harbors() {
-    let rules = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         found(w, B, 17);
@@ -269,9 +265,9 @@ fn harbormaster_doubles_gold_adjacency_only_for_commercial_hubs_and_harbors() {
                 },
             );
         }
-        let before = economy::city_yields(rules, w.state(), city);
+        let before = economy::city_yields(w.state(), city);
         establish(w, city, G::Reyna, &[P::Harbormaster], 5);
-        let after = economy::city_yields(rules, w.state(), city);
+        let after = economy::city_yields(w.state(), city);
         assert!(after.gold > before.gold);
         for (x, bonus) in [(1, 100), (3, 100), (4, 0)] {
             let mut ctx = Evaluation::for_city(w.state(), A, city);

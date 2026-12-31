@@ -3,7 +3,7 @@ use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{GameState, works::Park};
 use c6_core::{CityId, Direction, EntityId, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, Feature, Terrain};
+use c6_rules::{Feature, Terrain};
 
 /// Forestry Management rewards the featured tile and supplies appeal
 /// to all its neighbors. A lake is a water-body tag, not an XP2 feature.
@@ -25,15 +25,15 @@ pub(crate) fn forestry(state: &GameState, plot: PlotId) -> bool {
             })
 }
 
-pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
+pub fn appeal(state: &GameState, plot: PlotId) -> i32 {
     if state.board().owner(plot).is_some() {
         state.tile(plot).appeal
     } else {
-        calculate_appeal(rules, state, plot)
+        calculate_appeal(state, plot)
     }
 }
-pub(crate) fn calculate_appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
-    let base = base_appeal(rules, state, plot);
+pub(crate) fn calculate_appeal(state: &GameState, plot: PlotId) -> i32 {
+    let base = base_appeal(state, plot);
     let b = state.board();
     if state.parks().is_empty() || (b.terrain(plot).is_water() && b.natural_wonder(plot).is_none())
     {
@@ -48,27 +48,18 @@ pub(crate) fn calculate_appeal(rules: &CompiledRules, state: &GameState, plot: P
 
 // CityHasNationalPark tests positive park tourism. Evaluate before adding
 // this city's conditional Appeal so the requirement cannot grant itself.
-pub(crate) fn has_tourism(rules: &CompiledRules, state: &GameState, city: CityId) -> bool {
+pub(crate) fn has_tourism(state: &GameState, city: CityId) -> bool {
     state
         .parks()
         .iter()
         .filter(|park| park.city == city)
-        .map(|park| tourism(rules, state, park, base_appeal))
+        .map(|park| tourism(state, park, base_appeal))
         .sum::<i32>()
         > 0
 }
 
-pub(crate) fn tourism(
-    rules: &CompiledRules,
-    state: &GameState,
-    park: &Park,
-    score: fn(&CompiledRules, &GameState, PlotId) -> i32,
-) -> i32 {
-    let value = park
-        .plots
-        .iter()
-        .map(|&p| score(rules, state, p))
-        .sum::<i32>();
+pub(crate) fn tourism(state: &GameState, park: &Park, score: fn(&GameState, PlotId) -> i32) -> i32 {
+    let value = park.plots.iter().map(|&p| score(state, p)).sum::<i32>();
     if value <= 0 {
         return value;
     }
@@ -79,7 +70,8 @@ pub(crate) fn tourism(
     value * ((100 + bonus) / 100)
 }
 
-fn base_appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
+fn base_appeal(state: &GameState, plot: PlotId) -> i32 {
+    let rules = state.rules();
     let b = state.board();
     let mut extra = b
         .city_owner(plot)
@@ -165,13 +157,8 @@ pub fn site(state: &GameState, north: PlotId) -> Option<[PlotId; 4]> {
     (west != east).then_some([north, west, east, south])
 }
 
-pub fn prepare(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    unit: UnitId,
-    north: PlotId,
-) -> Option<Park> {
+pub fn prepare(state: &GameState, actor: PlayerId, unit: UnitId, north: PlotId) -> Option<Park> {
+    let rules = state.rules();
     let u = state.units().get(unit)?;
     if u.owner != actor
         || !rules.unit(u.kind).flags.can_create_park
@@ -205,7 +192,7 @@ pub fn prepare(
             {
                 return None;
             }
-            let value = appeal(rules, state, q);
+            let value = appeal(state, q);
             if value < 2 && b.terrain(q) != Terrain::Mountain && b.natural_wonder(q).is_none() {
                 return None;
             }

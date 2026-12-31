@@ -34,13 +34,12 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
     let item = ProductionItem::District { kind, plot: site };
     let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = gaul(w);
-        assert!(can_produce(r, w.state(), city, item).is_err());
+        assert!(can_produce(w.state(), city, item).is_err());
         w.grant_tech(A, TechKind::IronWorking);
         w.grant_tech(A, TechKind::Writing);
         for district in [kind, DistrictKind::Campus] {
             assert_eq!(
                 can_produce(
-                    r,
                     w.state(),
                     city,
                     ProductionItem::District {
@@ -51,10 +50,10 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
                 Err("district cannot be adjacent to city center")
             );
         }
-        assert!(can_produce(r, w.state(), city, item).is_ok());
+        assert!(can_produce(w.state(), city, item).is_ok());
         city
     });
-    let before = appeal(r, sim.state(), plot(4));
+    let before = appeal(sim.state(), plot(4));
     sim.execute(
         A,
         Command::City(CityOrder::Produce {
@@ -64,7 +63,7 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
         }),
     )
     .unwrap();
-    assert_eq!(appeal(r, sim.state(), plot(4)), before);
+    assert_eq!(appeal(sim.state(), plot(4)), before);
     assert!(
         !sim.state()
             .players()
@@ -76,7 +75,7 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     complete_item(&mut w, city, item);
-    assert_eq!(appeal(r, w.state(), plot(4)), before - 1);
+    assert_eq!(appeal(w.state(), plot(4)), before - 1);
     assert!(
         w.state()
             .players()
@@ -86,7 +85,6 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
     );
     assert_eq!(
         can_produce(
-            r,
             w.state(),
             city,
             ProductionItem::District {
@@ -99,7 +97,7 @@ fn oppidum_replaces_industry_and_grants_apprenticeship_on_completion() {
     let id = w.state().board().district(site).unwrap();
     assert_eq!(w.state().districts().get(id).unwrap().max_hp, 100);
     w.set_district_pillaged(id, true);
-    assert_eq!(appeal(r, w.state(), plot(4)), before - 2);
+    assert_eq!(appeal(w.state(), plot(4)), before - 2);
 }
 
 #[test]
@@ -112,8 +110,7 @@ fn oppidum_counts_quarries_strategics_and_pairs_of_mines_separately() {
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = gaul(w);
         let site = plot(5);
-        let adjacent =
-            |s: &GameState| economy::district_adjacency_yields(r, s, kind, site).production;
+        let adjacent = |s: &GameState| economy::district_adjacency_yields(s, kind, site).production;
         let quarry = w
             .state()
             .board()
@@ -128,13 +125,13 @@ fn oppidum_counts_quarries_strategics_and_pairs_of_mines_separately() {
         w.grant_tech(A, TechKind::BronzeWorking);
         assert_eq!(adjacent(w.state()), 400);
         assert_eq!(
-            economy::yields::plot_yields(r, w.state(), plot(4), Some(A)).culture,
+            economy::yields::plot_yields(w.state(), plot(4), Some(A)).culture,
             100
         );
         w.set_improvement(plot(6), ImprovementKind::Mine);
         assert_eq!(adjacent(w.state()), 500);
         assert_eq!(
-            economy::district_adjacency_yields(r, w.state(), DistrictKind::Campus, site).science,
+            economy::district_adjacency_yields(w.state(), DistrictKind::Campus, site).science,
             100
         );
         w.set_improvement_pillaged(plot(4), true);

@@ -388,7 +388,7 @@ fn final_charge_refreshes_survivors_against_their_live_allowance() {
     assert!(soldier.has_moved);
     assert_eq!(soldier.movement, Mp::from_whole(2));
     assert_eq!(
-        c6_sim::movement::max_movement(r, sim.state(), guard),
+        c6_sim::movement::max_movement(sim.state(), guard),
         Mp::from_whole(3)
     );
 }
@@ -415,7 +415,7 @@ fn founding_rechecks_the_surviving_escort_inside_the_new_border() {
             (guard, settler)
         });
         assert_eq!(
-            c6_sim::movement::max_movement(r, sim.state(), guard),
+            c6_sim::movement::max_movement(sim.state(), guard),
             Mp::from_whole(2)
         );
         assert!(!view(&sim).own_unit(guard).unwrap().has_moved);
@@ -430,7 +430,7 @@ fn founding_rechecks_the_surviving_escort_inside_the_new_border() {
         assert_eq!(soldier.has_moved, logistics);
         assert_eq!(soldier.movement, Mp::from_whole(2));
         assert_eq!(
-            c6_sim::movement::max_movement(r, sim.state(), guard),
+            c6_sim::movement::max_movement(sim.state(), guard),
             Mp::from_whole(if logistics { 3 } else { 2 })
         );
         assert!(sim.state().units().get(guard).unwrap().escort.is_none());

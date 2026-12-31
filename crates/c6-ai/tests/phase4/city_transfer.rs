@@ -99,7 +99,7 @@ fn conquest_floors_survivors_and_the_ottoman_override_only_changes_conquest() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let amenities = |s: &GameState| economy::city_net_amenities(sim.rules(), s, city);
+    let amenities = |s: &GameState| economy::city_net_amenities(s, city);
     let delta = |s: &GameState| {
         c6_sim::diplomacy::loyalty::loyalty_per_turn_q8(
             c6_sim::World::from_parts(s, sim.runtime()),
@@ -190,7 +190,6 @@ fn surviving_district_keeps_its_cost_pillage_and_damage_across_civilizations() {
         );
         assert_eq!(
             economy::production_cost_hundredths(
-                sim.rules(),
                 state,
                 A,
                 c6_sim::state::ProductionItem::RepairDistrict(id)

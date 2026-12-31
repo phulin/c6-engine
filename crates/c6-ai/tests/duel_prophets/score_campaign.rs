@@ -93,7 +93,7 @@ fn check_score(sim: &Simulator, actor: PlayerId, mut expected: ScoreBreakdown) {
             .count() as u32;
     }
     assert_eq!(
-        c6_sim::lifecycle::live_score(sim.rules(), sim.state(), actor),
+        c6_sim::lifecycle::live_score(sim.state(), actor),
         expected,
         "turn {} {actor:?}",
         v.turn()
@@ -106,7 +106,7 @@ fn check_score(sim: &Simulator, actor: PlayerId, mut expected: ScoreBreakdown) {
     let history = expected.era_score + 5 * expected.great_people + 15 * expected.wonders;
     let research = 3 * expected.civics + 2 * expected.technologies;
     assert_eq!(
-        c6_sim::lifecycle::live_score(sim.rules(), sim.state(), actor).total(),
+        c6_sim::lifecycle::live_score(sim.state(), actor).total(),
         (empire + religion + history + research) as i32
     );
 }
@@ -202,9 +202,7 @@ fn qin_wins_on_score_after_500_complete_rounds() {
         } else {
             npc.observe_major(&v);
             let cmd = if v.player().religion.is_none()
-                || c6_sim::lifecycle::live_score(sim.rules(), sim.state(), actor)
-                    .specialty_districts
-                    == 0
+                || c6_sim::lifecycle::live_score(sim.state(), actor).specialty_districts == 0
             {
                 direct(&sim, &v, &mut rng)
             } else {
@@ -269,9 +267,7 @@ fn qin_wins_on_score_after_500_complete_rounds() {
             Some(if actor == ROME { 501 } else { 500 })
         );
         assert!(sim.world().can_extend_game(actor));
-        assert!(
-            c6_sim::lifecycle::live_score(sim.rules(), sim.state(), actor).foreign_conversions > 0
-        );
+        assert!(c6_sim::lifecycle::live_score(sim.state(), actor).foreign_conversions > 0);
     }
     reload(&mut sim, &mut npc, &mut rng);
     assert_eq!(

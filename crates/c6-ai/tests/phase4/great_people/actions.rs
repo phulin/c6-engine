@@ -180,7 +180,7 @@ fn campus_building_grants_and_flat_yields_survive_restore() {
                 w.add_city_building(c, k);
             }
         });
-        let before = economy::city_yields(r, sim.state(), city).science;
+        let before = economy::city_yields(sim.state(), city).science;
         activate(&mut sim, u);
         let sim = restore(&sim, A);
         let c = sim.state().cities().get(city).unwrap();
@@ -197,7 +197,7 @@ fn campus_building_grants_and_flat_yields_survive_restore() {
                 }
         };
         assert_eq!(
-            economy::city_yields(r, sim.state(), city).science - before,
+            economy::city_yields(sim.state(), city).science - before,
             added + bonus,
             "{name}"
         );
@@ -285,18 +285,17 @@ fn field_science_counts_each_tile_including_the_unit_plot() {
 
 #[test]
 fn hildegard_copies_only_the_chosen_holy_site_and_grants_faith() {
-    let r = stock_rules();
     let (mut sim, city, unit) = setup(
         "hildegard_of_bingen",
         Some(DistrictRole::HolySite),
         |w, _| w.set_terrain(plot(4), Terrain::Mountain, false),
     );
-    let before = economy::city_yields(r, sim.state(), city);
+    let before = economy::city_yields(sim.state(), city);
     let faith = sim.state().players().get(A).unwrap().faith;
     activate(&mut sim, unit);
     assert_eq!(sim.state().players().get(A).unwrap().faith, faith + 10000);
     assert_eq!(
-        economy::city_yields(r, sim.state(), city).science - before.science,
+        economy::city_yields(sim.state(), city).science - before.science,
         100
     );
 }
@@ -347,7 +346,7 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
             }
         },
     );
-    let tourism = |s: &GameState| works::owner_output(r, s, s.cities().get(city).unwrap()).1;
+    let tourism = |s: &GameState| works::owner_output(s, s.cities().get(city).unwrap()).1;
     let before = tourism(sim.state());
     assert!(before > 0);
     activate(&mut sim, unit);
@@ -360,7 +359,6 @@ fn leakey_requires_local_artifacts_then_boosts_tourism() {
 
 #[test]
 fn sagan_requires_current_space_project_and_kwolek_installs_city_modifier() {
-    let r = stock_rules();
     let (sim, city, unit) = setup("carl_sagan", Some(DistrictRole::Spaceport), |w, _| {
         w.grant_tech(A, TechKind::Rocketry);
     });
@@ -449,12 +447,12 @@ fn newton_grants_and_improves_the_owners_unique_university() {
     let (mut sim, city, u) = setup("isaac_newton", Some(DistrictRole::Campus), |w, _| {
         w.set_unique_building_index(A, madrasa.kind.index(), true);
     });
-    let before = economy::city_yields(r, sim.state(), city).science;
+    let before = economy::city_yields(sim.state(), city).science;
     activate(&mut sim, u);
     let c = sim.state().cities().get(city).unwrap();
     assert!(c.has_building(madrasa.kind) && !c.has_building(BuildingKind::University));
     assert_eq!(
-        economy::city_yields(r, sim.state(), city).science - before,
+        economy::city_yields(sim.state(), city).science - before,
         r.building(BuildingKind::Library).yields.science + madrasa.yields.science + 200
     );
 }
@@ -595,7 +593,7 @@ fn trade_merchants_change_the_correct_endpoints() {
         let foreign = sim.state().players().get(B).unwrap().capital;
         let yields = |s: &GameState| {
             [(foreign, city), (other, city), (city, foreign)]
-                .map(|(a, b)| economy::trade::route_yields(r, s, a, b).gold)
+                .map(|(a, b)| economy::trade::route_yields(s, a, b).gold)
         };
         let before = yields(sim.state());
         activate(&mut sim, u);
@@ -624,14 +622,12 @@ fn trade_merchants_change_the_correct_endpoints() {
 
 #[test]
 fn tourism_and_journalism_retirements() {
-    let r = stock_rules();
     for (key, role) in [
         ("masaru_ibuka", DistrictRole::IndustrialZone),
         ("jamsetji_tata", DistrictRole::Campus),
     ] {
         let (mut sim, _, unit) = setup(key, Some(role), |_, _| {});
-        let tourism =
-            |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(r, s, A);
+        let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(s, A);
         let before = tourism(sim.state());
         activate(&mut sim, unit);
         assert_eq!(tourism(sim.state()) - before, 10);
@@ -674,7 +670,7 @@ fn medici_adds_two_wildcards_to_the_local_bank() {
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .move_unit(creator, plot(3));
-    let work = works::creation(r, &state, A, creator).unwrap();
+    let work = works::creation(&state, A, creator).unwrap();
     use c6_sim::state::works::{Slot, Venue};
     assert_eq!(work.slot.venue, Venue::Building(BuildingKind::Bank));
     assert_eq!(work.kind, WorkKind::Writing);
@@ -701,14 +697,8 @@ fn medici_adds_two_wildcards_to_the_local_bank() {
         index: 1,
         ..work.slot
     };
-    assert!(
-        c6_sim::progression::works::prepare_move(sim.rules(), sim.state(), A, work.slot, book)
-            .is_ok()
-    );
-    assert!(
-        !c6_sim::progression::works::prepare_move(sim.rules(), sim.state(), A, work.slot, music)
-            .is_ok()
-    );
+    assert!(c6_sim::progression::works::prepare_move(sim.state(), A, work.slot, book).is_ok());
+    assert!(!c6_sim::progression::works::prepare_move(sim.state(), A, work.slot, music).is_ok());
     for (from, to) in [(work.slot, book), (book, bank)] {
         sim.execute(A, Command::GreatWork(works::Order::Move { from, to }))
             .unwrap();

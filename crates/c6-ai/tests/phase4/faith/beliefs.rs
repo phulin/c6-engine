@@ -74,7 +74,6 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
                         .map(|b| b.id)
                         .filter(|&id| {
                             c6_sim::progression::religion::can_evangelize(
-                                sim.rules(),
                                 sim.state(),
                                 A,
                                 apostle,
@@ -91,7 +90,6 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
                         .map(|b| b.id)
                         .filter(|&id| {
                             c6_sim::progression::religion::can_evangelize(
-                                sim.rules(),
                                 sim.state(),
                                 A,
                                 apostle,
@@ -125,7 +123,6 @@ fn founder_enhancer_and_worship_can_be_chosen_in_any_order() {
 
 #[test]
 fn evangelization_targets_the_players_faith_but_spreading_requires_the_units_faith() {
-    let r = stock_rules();
     let (mut sim, (own, other, apostle)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let rival = found(w, B, 17);
@@ -142,13 +139,12 @@ fn evangelization_targets_the_players_faith_but_spreading_requires_the_units_fai
             BeliefId::ChoralMusic,
         );
         let apostle = spawn(w, A, UnitKind::Apostle, 2);
-        let valid = |w: &WorldMut<'_>| {
-            religion::can_evangelize(r, w.state(), A, apostle, belief("scripture"))
-        };
-        assert!(religion::can_spread_religion(r, w.state(), A, apostle).is_err());
+        let valid =
+            |w: &WorldMut<'_>| religion::can_evangelize(w.state(), A, apostle, belief("scripture"));
+        assert!(religion::can_spread_religion(w.state(), A, apostle).is_err());
         w.set_unit_religion(apostle, Some(other));
         assert_eq!(
-            religion::can_spread_religion(r, w.state(), A, apostle),
+            religion::can_spread_religion(w.state(), A, apostle),
             Ok((city, other))
         );
         w.move_unit(apostle, plot(10));

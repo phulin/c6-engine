@@ -47,12 +47,7 @@ fn strength(sim: &Simulator, id: UnitId) -> i32 {
 }
 
 fn bonus(sim: &Simulator, id: UnitId, ch: Channel) -> i32 {
-    modifiers::unit_bonus(
-        stock_rules(),
-        sim.state(),
-        sim.state().units().get(id).unwrap(),
-        ch,
-    )
+    modifiers::unit_bonus(sim.state(), sim.state().units().get(id).unwrap(), ch)
 }
 
 fn production(sim: &Simulator, city: CityId, k: UnitKind) -> i32 {
@@ -77,7 +72,6 @@ fn military_people_have_one_charge_or_one_work_except_dandara() {
 
 #[test]
 fn sun_tzu_commands_two_eras_until_publishing_his_writing() {
-    let r = stock_rules();
     let (mut sim, c, g) = setup("sun_tzu", Some(Role::Center), |w, _| {
         spawn(w, A, UnitKind::Warrior, 1);
         spawn(w, A, UnitKind::Swordsman, 2);
@@ -91,14 +85,9 @@ fn sun_tzu_commands_two_eras_until_publishing_his_writing() {
     let troops = sim.state().players().get(A).unwrap().units[..5].to_vec();
     let before: Vec<_> = troops
         .iter()
-        .map(|&id| {
-            (
-                strength(&sim, id),
-                movement::max_movement(r, sim.state(), id),
-            )
-        })
+        .map(|&id| (strength(&sim, id), movement::max_movement(sim.state(), id)))
         .collect();
-    let expected = works::creation(r, sim.state(), A, g).unwrap();
+    let expected = works::creation(sim.state(), A, g).unwrap();
     sim.execute(A, activate).unwrap();
     assert_eq!(sim.state().cities().get(c).unwrap().works, [expected]);
     assert!(sim.state().units().get(g).is_none());
@@ -110,7 +99,7 @@ fn sun_tzu_commands_two_eras_until_publishing_his_writing() {
         assert_eq!(cs - strength(&sim, id), 5 * led);
         assert_eq!(
             mp,
-            movement::max_movement(r, sim.state(), id) + MovementPoints::from_whole(led as u32)
+            movement::max_movement(sim.state(), id) + MovementPoints::from_whole(led as u32)
         );
     }
 }
@@ -333,7 +322,6 @@ fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formati
 #[test]
 fn local_loyalty_harbor_trade_and_air_capacity_apply_only_at_the_host() {
     use c6_sim::state::air::Base;
-    let r = stock_rules();
     for (name, amount) in [
         ("aethelflaed", 2),
         ("simon_bolivar", 4),
@@ -373,18 +361,18 @@ fn local_loyalty_harbor_trade_and_air_capacity_apply_only_at_the_host() {
     });
     let base = Base::Aerodrome(sim.state().board().district(plot(3)).unwrap());
     assert_eq!(
-        combat::air::aerodrome_capacity(r, sim.state(), host),
+        combat::air::aerodrome_capacity(sim.state(), host),
         Some((2, 2))
     );
-    assert!(combat::air::available_base(r, sim.state(), A, base).is_none());
+    assert!(combat::air::available_base(sim.state(), A, base).is_none());
     activate(&mut sim, gp);
     let restored = restore(&sim, A);
     assert_eq!(
-        combat::air::aerodrome_capacity(r, restored.state(), host),
+        combat::air::aerodrome_capacity(restored.state(), host),
         Some((2, 3))
     );
     assert_eq!(
-        combat::air::available_base(r, restored.state(), A, base),
+        combat::air::available_base(restored.state(), A, base),
         Some(plot(3))
     );
 }
@@ -429,7 +417,7 @@ fn hopper_selects_two_distinct_researchable_technologies_before_awarding_either(
     assert_eq!(gained.count(), 2);
     for t in &r.techs {
         if gained.contains(t.kind.index()) {
-            assert!(progression::can_research_tech(r, &before, A, t.kind));
+            assert!(progression::can_research_tech(&before, A, t.kind));
         }
     }
 }
@@ -550,7 +538,6 @@ fn erikson_opens_ocean_and_recomputes_existing_naval_sight() {
 
 #[test]
 fn route_search_refills_when_entering_and_leaving_commander_range() {
-    let r = stock_rules();
     for (x, dest, expected) in [(7, 2, true), (5, 10, false)] {
         let (sim, _, _) = recruit("hannibal_barca", |w, _| {
             spawn(w, A, UnitKind::Swordsman, x);
@@ -558,14 +545,13 @@ fn route_search_refills_when_entering_and_leaving_commander_range() {
         let id = sim.state().players().get(A).unwrap().units[0];
         let mut rt = SimRuntime::rebuild(sim.state());
         let reach =
-            movement::tactical_reach(r, sim.state(), &mut rt, id, movement::NavView::Actual, 2);
+            movement::tactical_reach(sim.state(), &mut rt, id, movement::NavView::Actual, 2);
         assert_eq!(reach.iter().any(|a| a.plot == plot(dest)), expected);
     }
 }
 
 #[test]
 fn admiral_bonuses_do_not_stack_or_reach_land_units() {
-    let r = stock_rules();
     let (sim, _, gp) = recruit("artemisia", |w, _| {
         w.set_terrain(plot(4), Terrain::Coast, false);
         spawn(w, A, kind("quadrireme"), 4);
@@ -597,15 +583,14 @@ fn admiral_bonuses_do_not_stack_or_reach_land_units() {
         assert_eq!(strength(stage, ship) - strength(&none, ship), 5);
         assert_eq!(strength(stage, land), strength(&none, land));
         assert_eq!(
-            movement::max_movement(r, stage.state(), ship),
-            movement::max_movement(r, none.state(), ship) + MovementPoints::ONE
+            movement::max_movement(stage.state(), ship),
+            movement::max_movement(none.state(), ship) + MovementPoints::ONE
         );
     }
 }
 
 #[test]
 fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() {
-    let r = stock_rules();
     let (mut sim, _, _) = recruit("sun_tzu", |w, _| {
         for x in 4..=10 {
             w.set_terrain(plot(x), Terrain::Coast, false);
@@ -633,12 +618,11 @@ fn general_commands_the_embarked_knight_but_never_the_jong_in_the_same_escort() 
     );
     for id in [guard, charge] {
         assert_eq!(
-            movement::max_movement(r, sim.state(), id),
+            movement::max_movement(sim.state(), id),
             MovementPoints::from_whole(5)
         );
         let mut rt = SimRuntime::rebuild(sim.state());
         let route = movement::route(
-            r,
             sim.state(),
             &mut rt,
             id,
@@ -710,7 +694,7 @@ fn nihang_uses_current_owner_era_for_commanders() {
         let sim = Simulator::from_snapshot(s);
         assert_eq!(strength(&sim, id), 25 + 5 * led);
         assert_eq!(
-            movement::max_movement(stock_rules(), sim.state(), id),
+            movement::max_movement(sim.state(), id),
             MovementPoints::from_whole(2 + led as u32)
         );
     }

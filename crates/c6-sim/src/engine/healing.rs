@@ -5,12 +5,12 @@ use crate::modifiers::{self, Evaluation};
 use crate::movement::borders::{Territory, territory};
 use crate::state::{GameState, Unit};
 use c6_core::{EntityId, PlotId};
-use c6_rules::{Channel, CompiledRules, DistrictRole, Domain, GovernorPromotion, TargetKind};
+use c6_rules::{Channel, DistrictRole, Domain, GovernorPromotion, TargetKind};
 
 /// Formation::ChangeMovesRemaining and combat sample the ability as
 /// the action resolves. A promotion later in the turn cannot undo it.
-pub(crate) fn after_action(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
-    modifiers::has_ability(r, s, u, c6_rules::RuleFlag::HealAfterAction)
+pub(crate) fn after_action(s: &GameState, u: &Unit) -> bool {
+    modifiers::has_ability(s, u, c6_rules::RuleFlag::HealAfterAction)
 }
 
 /// Health restored at the current position if no more orders or changes
@@ -24,7 +24,7 @@ pub fn recovery(world: crate::World<'_>, u: &Unit) -> i16 {
             .get(u.owner)
             .is_none_or(|p| p.kind == crate::state::PlayerKind::Barbarian)
         || (s.has_fallout() && s.fallout(u.plot) > 0)
-        || !resource_available(world.rules(), s, u)
+        || !resource_available(s, u)
     {
         return 0;
     }
@@ -43,15 +43,15 @@ fn nearby(s: &GameState, plot: PlotId) -> impl Iterator<Item = PlotId> {
 /// XP2 uses the same district Faith (including intact buildings) for
 /// religious defense and for the owner's healing rate.
 pub(crate) fn holy_site_faith(
-    r: &CompiledRules,
     s: &GameState,
     district: &crate::state::District,
     city: &crate::state::City,
 ) -> i32 {
+    let r = s.rules();
     let plot = district.plot;
     // GetYieldIncludingBuildings starts with the operating district's
     // complete output, including direct changes outside adjacency.
-    let mut faith = economy::yields::district_output(r, s, district.id).map_or(0, |y| y.faith);
+    let mut faith = economy::yields::district_output(s, district.id).map_or(0, |y| y.faith);
     for i in city.buildings.iter_ones() {
         let building = &r.buildings[i];
         if !city.pillaged_buildings.contains(i)
@@ -66,7 +66,8 @@ pub(crate) fn holy_site_faith(
     faith / 100
 }
 
-fn religious(r: &CompiledRules, s: &GameState, u: &Unit) -> i16 {
+fn religious(s: &GameState, u: &Unit) -> i16 {
+    let r = s.rules();
     let mut aura = 0;
     let best = nearby(s, u.plot)
         .filter_map(|plot| {
@@ -83,7 +84,7 @@ fn religious(r: &CompiledRules, s: &GameState, u: &Unit) -> i16 {
             if city.owner != u.owner {
                 return None;
             }
-            let faith = holy_site_faith(r, s, district, city);
+            let faith = holy_site_faith(s, district, city);
             Some((3 * faith) as i16)
         })
         .max()
@@ -97,7 +98,8 @@ fn religious(r: &CompiledRules, s: &GameState, u: &Unit) -> i16 {
 }
 
 /// Strategic healing needs an unreserved copy even if upkeep is zero.
-pub(crate) fn resource_available(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
+pub(crate) fn resource_available(s: &GameState, u: &Unit) -> bool {
+    let r = s.rules();
     let Some(resource) = r.unit(u.kind).prereq_resource else {
         return true;
     };
@@ -113,7 +115,7 @@ pub(crate) fn rate(world: crate::World<'_>, u: &Unit) -> i16 {
     let r = world.rules();
     let s = world.state;
     let ground = territory(s, u.owner, u.plot);
-    if crate::movement::orders::healing_blocked(r, s, u) {
+    if crate::movement::orders::healing_blocked(s, u) {
         return 0;
     }
     let def = r.unit(u.kind);
@@ -133,7 +135,7 @@ pub(crate) fn rate(world: crate::World<'_>, u: &Unit) -> i16 {
         return Unit::MAX_HP;
     }
     if def.religious_strength > 0 {
-        return religious(r, s, u);
+        return religious(s, u);
     }
     let base: i16 = match (def.domain, ground) {
         (Domain::Sea, Territory::Friendly) => {
@@ -148,10 +150,10 @@ pub(crate) fn rate(world: crate::World<'_>, u: &Unit) -> i16 {
             20 + bonus as i16
         }
         (Domain::Sea, Territory::Neutral) => {
-            modifiers::unit_bonus(r, s, u, Channel::NeutralHealing) as i16
+            modifiers::unit_bonus(s, u, Channel::NeutralHealing) as i16
         }
         (Domain::Sea, Territory::Enemy) => {
-            modifiers::unit_bonus(r, s, u, Channel::EnemyHealing) as i16
+            modifiers::unit_bonus(s, u, Channel::EnemyHealing) as i16
         }
         (_, Territory::Friendly) => {
             if s.city_at_plot(u.plot).is_some() {
@@ -167,7 +169,7 @@ pub(crate) fn rate(world: crate::World<'_>, u: &Unit) -> i16 {
     let mut heal = base
         .saturating_add(s.congress().emergency_healing(u.owner, b.owner(u.plot)))
         .saturating_add(crate::progression::great_people::actions::healing(s, u))
-        .saturating_add(modifiers::unit_bonus(r, s, u, Channel::Healing) as i16);
+        .saturating_add(modifiers::unit_bonus(s, u, Channel::Healing) as i16);
     let mut landmark = 0;
     for plot in nearby(s, u.plot) {
         if plot != u.plot
@@ -182,8 +184,8 @@ pub(crate) fn rate(world: crate::World<'_>, u: &Unit) -> i16 {
             .filter_map(|id| s.units().get(id))
             .filter(|source| source.owner == u.owner)
         {
-            heal = heal
-                .saturating_add(modifiers::unit_bonus(r, s, source, Channel::HealingAura) as i16);
+            heal =
+                heal.saturating_add(modifiers::unit_bonus(s, source, Channel::HealingAura) as i16);
         }
     }
     heal.saturating_add(i16::from(landmark))

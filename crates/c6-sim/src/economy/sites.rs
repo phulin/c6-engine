@@ -59,12 +59,8 @@ pub(super) fn unlocked(
 
 /// Includes unfinished reservations. A district already under construction
 /// may still be resumed even if the player has reached the limit.
-pub fn district_limit_allows(
-    rules: &CompiledRules,
-    state: &GameState,
-    player: &Player,
-    kind: DistrictKind,
-) -> bool {
+pub fn district_limit_allows(state: &GameState, player: &Player, kind: DistrictKind) -> bool {
+    let rules = state.rules();
     !matches!(
         rules.district(kind).role,
         c6_rules::DistrictRole::Government | c6_rules::DistrictRole::DiplomaticQuarter
@@ -89,11 +85,8 @@ impl DistrictCapacity {
     }
 }
 
-pub fn district_capacity(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &City,
-) -> DistrictCapacity {
+pub fn district_capacity(state: &GameState, city: &City) -> DistrictCapacity {
+    let rules = state.rules();
     let extra = Evaluation::for_city(state, city.owner, city.id)
         .sum_i32(TargetKind::City, Channel::DistrictCapacity);
     let cap = usize::from(city.population).div_ceil(3)
@@ -116,7 +109,6 @@ pub fn district_capacity(
 }
 
 pub(super) fn district(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     player: &Player,
@@ -124,6 +116,7 @@ pub(super) fn district(
     requested: Option<PlotId>,
     check: OrderCheck,
 ) -> SiteResult {
+    let rules = state.rules();
     let city_id = city.id;
     let def = rules.district(kind);
     if requested.is_some_and(|p| state.in_park(p)) {
@@ -131,7 +124,7 @@ pub(super) fn district(
     }
     unlocked(rules, player, kind)?;
     if check == OrderCheck::New {
-        super::zoning::check_existing(rules, state, city, kind)?;
+        super::zoning::check_existing(state, city, kind)?;
     }
     for d in city
         .districts
@@ -160,7 +153,7 @@ pub(super) fn district(
             && state.board().owner(d.plot) == Some(player.id)
             && city.territory.contains(&d.plot)
             && !state.in_park(d.plot)
-            && super::placement::can_resume(rules, state, d, player.id)
+            && super::placement::can_resume(state, d, player.id)
         {
             return Ok(d.plot);
         }
@@ -168,11 +161,11 @@ pub(super) fn district(
             return Err("district already under construction");
         }
     }
-    if !district_limit_allows(rules, state, player, kind) {
+    if !district_limit_allows(state, player, kind) {
         return Err("one district of this kind per empire");
     }
     if def.specialty {
-        let capacity = district_capacity(rules, state, city);
+        let capacity = district_capacity(state, city);
         // Internal CanZone has an additional population fallback for
         // queued items when district capacity has fallen since submission.
         if capacity.available() == 0
@@ -198,18 +191,18 @@ pub(super) fn district(
         if state.board().natural_wonder(plot).is_some() {
             return Err("natural wonder tile");
         }
-        super::placement::valid(rules, state, city, player, def, plot)
+        super::placement::valid(state, city, player, def, plot)
     })
 }
 
 pub(super) fn wonder_check<'a>(
-    rules: &'a CompiledRules,
     state: &'a GameState,
     city: &'a City,
     player: &'a Player,
     kind: WonderKind,
     check: OrderCheck,
 ) -> Result<impl Fn(PlotId) -> Result<(), &'static str> + 'a, &'static str> {
+    let rules = state.rules();
     let leader = rules.leader(player.leader);
     let has_building = |b| {
         city.has_operating_building(b)
@@ -269,12 +262,12 @@ pub(super) fn wonder_check<'a>(
             return Err("missing prerequisite building");
         }
         if let Some(required) = def.adjacent_district {
-            super::wonder_sites::district_ready(rules, state, city, player, required)?;
+            super::wonder_sites::district_ready(state, city, player, required)?;
         }
     } else if let Some(site) = placed {
         if state.board().is_flooded(site.plot)
             || state.fallout(site.plot) > 0
-            || super::wonder_sites::occupied(rules, state, player.id, site.plot)
+            || super::wonder_sites::occupied(state, player.id, site.plot)
         {
             return Err("wonder construction blocked");
         }
@@ -313,12 +306,11 @@ pub(super) fn wonder_check<'a>(
                 return Ok(());
             }
         }
-        super::wonder_sites::valid(rules, state, city, player, def, plot)
+        super::wonder_sites::valid(state, city, player, def, plot)
     })
 }
 
 pub(super) fn wonder(
-    rules: &CompiledRules,
     state: &GameState,
     city: &City,
     player: &Player,
@@ -326,19 +318,18 @@ pub(super) fn wonder(
     plot: PlotId,
     check: OrderCheck,
 ) -> Result<(), &'static str> {
-    wonder_check(rules, state, city, player, kind, check)?(plot)
+    wonder_check(state, city, player, kind, check)?(plot)
 }
 
 /// The XP2 placement list starts northeast and follows each ring clockwise.
 /// A suspended order has only its already reserved construction plot.
 pub fn wonder_plots<'a>(
-    rules: &'a CompiledRules,
     state: &'a GameState,
     city: &'a City,
     player: &'a Player,
     kind: WonderKind,
 ) -> impl Iterator<Item = PlotId> + 'a {
-    wonder_check(rules, state, city, player, kind, OrderCheck::New)
+    wonder_check(state, city, player, kind, OrderCheck::New)
         .into_iter()
         .flat_map(move |check| {
             state
@@ -351,30 +342,30 @@ pub fn wonder_plots<'a>(
 
 /// First legal site per district, preserving territory and catalog order.
 pub fn district_sites<'a>(
-    rules: &'a CompiledRules,
     state: &'a GameState,
     city: &'a City,
     player: &'a Player,
 ) -> impl Iterator<Item = ProductionItem> + 'a {
+    let rules = state.rules();
     rules
         .available_districts()
         .filter(|d| d.role != c6_rules::DistrictRole::Center)
         .filter_map(move |d| {
             let kind = d.kind;
-            let plot = district(rules, state, city, player, kind, None, OrderCheck::New).ok()?;
+            let plot = district(state, city, player, kind, None, OrderCheck::New).ok()?;
             Some(ProductionItem::District { kind, plot })
         })
 }
 
 pub fn wonder_sites<'a>(
-    rules: &'a CompiledRules,
     state: &'a GameState,
     city: &'a City,
     player: &'a Player,
 ) -> impl Iterator<Item = ProductionItem> + 'a {
+    let rules = state.rules();
     rules.wonders.iter().filter_map(move |w| {
         let kind = w.kind;
-        let plot = wonder_plots(rules, state, city, player, kind).next()?;
+        let plot = wonder_plots(state, city, player, kind).next()?;
         Some(ProductionItem::Wonder { kind, plot })
     })
 }

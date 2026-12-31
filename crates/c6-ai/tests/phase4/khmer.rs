@@ -51,7 +51,7 @@ fn domrey_replaces_trebuchet_for_construction_and_upgrade_and_can_move_before_fi
     assert!(choices.contains(&ProductionItem::Unit(domrey)));
     assert!(!choices.contains(&ProductionItem::Unit(trebuchet)));
     assert_eq!(
-        economy::actions::prepare_upgrade(r, sim.state(), A, catapult)
+        economy::actions::prepare_upgrade(sim.state(), A, catapult)
             .unwrap()
             .next_kind,
         domrey
@@ -107,8 +107,7 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
     baseline
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_leader(A, None);
-    let diff =
-        economy::city_yields(r, sim.state(), home) - economy::city_yields(r, &baseline, home);
+    let diff = economy::city_yields(sim.state(), home) - economy::city_yields(&baseline, home);
     assert_eq!((diff.faith, diff.food), (200, 300));
     let mut doubled = sim.snapshot();
     let scripture = r
@@ -120,17 +119,16 @@ fn river_holy_site_annexes_owned_tiles_and_mirrors_modified_adjacency_as_food() 
     doubled
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .add_active_policy(A, scripture);
-    let diff = economy::city_yields(r, &doubled, home) - economy::city_yields(r, sim.state(), home);
+    let diff = economy::city_yields(&doubled, home) - economy::city_yields(sim.state(), home);
     assert_eq!((diff.faith, diff.food), (300, 300));
     assert_eq!(
-        economy::city_housing(r, sim.state(), home) - economy::city_housing(r, &baseline, home),
+        economy::city_housing(sim.state(), home) - economy::city_housing(&baseline, home),
         2
     );
 }
 
 #[test]
 fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts() {
-    let r = stock_rules();
     let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
         khmer(w);
         let home = found(w, A, 3);
@@ -158,7 +156,7 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
         home
     });
     let mut state = sim.snapshot();
-    let farm = |s: &GameState| economy::plot_yields(r, s, plot(5), Some(A));
+    let farm = |s: &GameState| economy::plot_yields(s, plot(5), Some(A));
     let faith = |s: &GameState| {
         Evaluation::for_city(s, A, city)
             .sum_yields(TargetKind::City, Channel::YieldFlat)
@@ -175,8 +173,7 @@ fn aqueduct_and_holy_site_farm_bonuses_stack_once_and_require_intact_districts()
     );
     assert_eq!(faith(sim.state()) - faith(&state), 600);
     assert_eq!(
-        economy::city_net_amenities(r, sim.state(), city)
-            - economy::city_net_amenities(r, &state, city),
+        economy::city_net_amenities(sim.state(), city) - economy::city_net_amenities(&state, city),
         1
     );
     let before = farm(&state);
@@ -211,10 +208,10 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
         w.grant_civic(A, r.building(prasat).prereq_civic.unwrap());
         w.set_faith(A, 100000);
         w.set_pantheon(A, Some(BeliefId::GodOfCraftsmen));
-        assert!(economy::can_produce(r, w.state(), city, Building(prasat)).is_err());
+        assert!(economy::can_produce(w.state(), city, Building(prasat)).is_err());
         w.add_city_building(city, BuildingKind::Shrine);
-        assert!(economy::can_produce(r, w.state(), city, Building(prasat)).is_ok());
-        assert!(economy::can_produce(r, w.state(), city, Building(BuildingKind::Temple)).is_err());
+        assert!(economy::can_produce(w.state(), city, Building(prasat)).is_ok());
+        assert!(economy::can_produce(w.state(), city, Building(BuildingKind::Temple)).is_err());
         build(w, city, Building(prasat));
         (city, spawn(w, A, UnitKind::GreatProphet, 4))
     });
@@ -227,7 +224,7 @@ fn prasat_replaces_temple_and_has_one_relic_slot_and_flight_tourism_thresholds()
     );
     let mut state = sim.snapshot();
     assert_eq!(r.building(prasat).yields.faith, 600);
-    let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(r, s, A);
+    let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(s, A);
     let base = tourism(&state);
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
@@ -294,7 +291,7 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
         let foreign = found(w, B, 18);
         w.claim_plot_for_city(home, plot(5));
         w.grant_civic(A, wat.prereq_civic.unwrap());
-        assert!(economy::can_produce(r, w.state(), home, item).is_err());
+        assert!(economy::can_produce(w.state(), home, item).is_err());
         build(
             w,
             home,
@@ -315,7 +312,7 @@ fn angkor_wat_requires_aqueduct_and_grants_population_once_but_housing_follows_o
         }),
     )
     .unwrap();
-    let housing = |s: &GameState, id| economy::city_housing(r, s, id);
+    let housing = |s: &GameState, id| economy::city_housing(s, id);
     let pop = |s: &GameState, id| s.cities().get(id).unwrap().population;
     let mut state = sim.snapshot();
     assert_eq!(
