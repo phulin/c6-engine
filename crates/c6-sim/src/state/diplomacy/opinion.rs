@@ -60,6 +60,7 @@ pub struct PairRequirements {
     pub comparison_contact_mature: bool,
     pub minor_contact_mature: bool,
     pub walls_contact_mature: bool,
+    pub religion_contact_mature: bool,
     pub population_contact_mature: bool,
     pub same_government: Option<bool>,
     pub liberated_on: Option<u32>,

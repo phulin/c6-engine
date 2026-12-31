@@ -71,6 +71,7 @@ mod civic;
 pub(crate) mod districts;
 pub(crate) mod environment;
 pub(super) mod minors;
+pub(crate) mod religious;
 pub(crate) mod strength;
 pub(crate) use civic::{draw, nationalism};
 
@@ -104,7 +105,13 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     let p = w.state().players().get(owner).unwrap();
     let agendas = p.random_agendas();
     match p.leader {
-        Some(Leader::BasilII) if known(w.state(), owner, other, 30) => zealot(w, owner, other),
+        Some(Leader::Philip | Leader::Mvemba) => religious::activate(w, owner, other),
+        Some(Leader::Saladin) if known(w.state(), owner, other, 10) => {
+            religious::saladin(w, owner, other)
+        }
+        Some(Leader::BasilII) if known(w.state(), owner, other, 30) => {
+            religious::zealot(w, owner, other)
+        }
         Some(Leader::EleanorFrance | Leader::EleanorEngland)
             if known(w.state(), owner, other, 10) =>
         {
@@ -289,20 +296,6 @@ fn end_to_suffering(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     );
 }
 
-fn zealot(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
-    let s = w.state();
-    let p = s.players().get(owner).unwrap();
-    let value = match p.religion {
-        Some(faith) if !p.cities.is_empty() => {
-            let majority =
-                crate::progression::culture::majority_religion(s, s.players().get(other).unwrap());
-            if majority == Some(faith) { 6 } else { -6 }
-        }
-        _ => 0,
-    };
-    record(w, owner, other, Zealot, value);
-}
-
 fn horse_lord(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     use c6_rules::UnitClass::{HeavyCavalry, LightCavalry};
     let s = w.state();
@@ -415,6 +408,10 @@ fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: Random
     let q = s.players().get(other).unwrap();
     let d = s.diplomacy();
     let known = s.turn().saturating_sub(d.get(owner, other).met_turn);
+    if agenda == RandomAgenda::Intolerant {
+        religious::activate(w, owner, other);
+        return;
+    }
     if known < 30 {
         return;
     }
@@ -435,7 +432,7 @@ fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: Random
             Paranoid,
             strength::paranoia(s, owner, other),
         ),
-        RandomAgenda::Zealot => zealot(w, owner, other),
+        RandomAgenda::Zealot => religious::zealot(w, owner, other),
         RandomAgenda::MoneyGrubber => income(w, owner, other, MoneyGrubber, 30),
         RandomAgenda::Airpower if q.has_tech(c6_core::TechKind::Flight) => {
             let result = army(p.air_military_strength, q.air_military_strength);

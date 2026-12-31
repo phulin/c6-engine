@@ -292,6 +292,7 @@ pub(crate) fn city_religion(
     before: Option<c6_core::ReligionId>,
     after: Option<c6_core::ReligionId>,
 ) {
+    super::agendas::religious::majority_changed(w, owner);
     for faith in [before, after.filter(|_| before != after)]
         .into_iter()
         .flatten()

@@ -120,6 +120,7 @@ pub(crate) fn active_spread(
 ) {
     let city = w.state().cities().get(city).unwrap();
     let victim = city.owner;
+    let plot = city.plot;
     let after = majority(city);
     if victim == actor
         || after == before
@@ -135,6 +136,7 @@ pub(crate) fn active_spread(
     let mut history = w.state().diplomacy().get(victim, actor).history;
     history.converted_on = Some(w.state().turn());
     w.set_diplomatic_history(victim, actor, history);
+    super::agendas::religious::converted(w, victim, actor, plot);
     incursion(w, victim, actor, PromiseKind::Conversion);
 }
 

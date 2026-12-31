@@ -36,6 +36,7 @@ pub enum Opinion {
     HighWalls, LowWalls, ManyAlliances, FewAlliances,
     HornChestLoins, Lawgiver, PatronOfArts, HorseLord, KublaiPax, AngevinEmpire, Zealot, Billionaire, EndToSuffering,
     JoaoLeading, JoaoLagging, ExplorerLeading, ExplorerLagging, HighPopulation, LowPopulation, PromotedUnits,
+    Ayyubid, ReligionReceived, ReligionMissing, CounterReformerSame, CounterReformerConverted, IntolerantSame, IntolerantConverted,
 }
 }
 
@@ -304,6 +305,13 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(HighPopulation, 6, 0),
     row(LowPopulation, -6, 0),
     row(PromotedUnits, 3, 0),
+    row(Ayyubid, 8, 0),
+    row(ReligionReceived, 12, 0),
+    row(ReligionMissing, -7, 0),
+    row(CounterReformerSame, 8, 0),
+    row(CounterReformerConverted, -12, 0),
+    row(IntolerantSame, 6, 0),
+    row(IntolerantConverted, -8, 0),
 ];
 
 const _: () = {

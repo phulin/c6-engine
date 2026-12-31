@@ -287,3 +287,31 @@ fn free_city_reinforcement_exhausts_only_the_new_recruit() {
     assert!(recruit.movement.is_zero());
     assert!(recruit.has_moved);
 }
+
+#[test]
+fn mvemba_recognizes_a_religion_in_one_city_and_saladin_penalizes_a_rival_founder() {
+    use c6_rules::modifier::opinion::Opinion::*;
+    let mut s = duel();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::Mvemba));
+    w.set_leader(ROME, Some(Leader::Saladin));
+    w.set_met(ROME, CHINA);
+    let id = faith(&mut w, ROME);
+    let city = capital(w.state(), CHINA);
+    w.set_turn(w.state().turn() + 10);
+    diplomacy::opinion::start(&mut w, CHINA);
+    let score = |w: &WorldMut<'_>, kind| w.state().diplomacy().opinion(CHINA, ROME, kind).value;
+    assert_eq!(score(&w, ReligionMissing), -7);
+    w.found_city_religion(city, id);
+    diplomacy::opinion::city_religion(&mut w, CHINA, None, Some(id));
+    assert_eq!(score(&w, ReligionMissing), 0);
+    assert_eq!(score(&w, ReligionReceived), 12);
+    w.set_leader(CHINA, Some(Leader::Philip));
+    faith(&mut w, CHINA);
+    diplomacy::opinion::start(&mut w, ROME);
+    assert_eq!(
+        w.state().diplomacy().opinion(ROME, CHINA, Ayyubid).value,
+        -4
+    );
+}
