@@ -59,6 +59,7 @@ def boundary(row):
 def transitions(rows):
     """Validate the sequential six-AI fixture. A host step can span phases."""
     phase, player = "world", None
+    ordered_cities = set()
     operation = None
     transitions = {
         "selected": ("world", "selected"),
@@ -80,12 +81,24 @@ def transitions(rows):
                     f"event {row['event_index']} {name} for {row['owner']} during {phase} for {player}"
                 )
             phase = after
+            if phase == "controller":
+                ordered_cities.clear()
             player = None if name == "closed" else row["owner"]
         elif row["kind"] == "frame":
             if phase not in ("world", "selected"):
                 raise ValueError(f"save during {phase} for {player}")
             row["selected"] = player
+        elif row["kind"] == "queue_empty":
+            # AI::CityBuild can cancel a build directly during its review,
+            # even without selecting a replacement. Exclude completion and
+            # the implicit clears inside already recorded city orders.
+            if (phase != "controller" or row["owner"] != player
+                    or row["city"] in ordered_cities):
+                continue
+            row.update(kind="action", name="production_clear")
         elif row["kind"] == "action":
+            if phase == "controller" and row["name"] in ("city_operation", "production_clear"):
+                ordered_cities.add(row["city"])
             if row["name"] == "player_operation":
                 operation = row if row["processed_at"] is not None else None
             elif operation and row["event_index"] < operation["processed_at"]:
@@ -211,6 +224,17 @@ def records(trace, origins, draws, civics, limit=None):
             if action["name"] not in ("damage", "restore_moves", "restore_attacks"):
                 raise ValueError(f"missing origin at {i}")
             yield i, line, action
+        elif b'"hash":"92492f56"' in line and b'0c1c476f"' in line:
+            row = json.loads(line)
+            payload = bytes.fromhex(row["payload"])
+            if len(payload) != 68 or payload[4:8] != bytes.fromhex("429f7323"):
+                raise ValueError(f"invalid build queue reference at {i}")
+            owner, component, city = struct.unpack_from("<HHI", payload, 20)
+            if component != 2:
+                raise ValueError(f"expected city reference at {i}")
+            yield i, None, dict(kind="queue_empty", owner=owner, city=city,
+                                name="production_clear", event_index=i,
+                                turn=row["turn"], step=row["step"])
         elif b'"kind":"event"' in line and any(h in line for h in REPORT_BYTES):
             row = json.loads(line)
             if row["hash"] in REPORTS:

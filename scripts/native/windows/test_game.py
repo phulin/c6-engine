@@ -123,6 +123,21 @@ class Timeline(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(transitions(rows[:4] + [dict(kind="frame")]))
 
+    def test_only_independent_cancellations_are_controller_inputs(self):
+        def phase(name):
+            return dict(kind="phase", owner=7, name=name)
+
+        empty = dict(kind="queue_empty", owner=7, city=65536)
+        rows = [
+            phase("selected"), phase("activate"), empty.copy(), phase("controller"),
+            dict(empty, owner=6), empty.copy(),
+            dict(kind="action", owner=7, city=65537, name="city_operation"),
+            dict(empty, city=65537), phase("ready"), empty.copy(),
+        ]
+        self.assertEqual([(r["name"], r["city"]) for r in transitions(rows)
+                          if r["kind"] == "action"],
+                         [("production_clear", 65536), ("city_operation", 65537)])
+
     def test_appointment_includes_its_base_promotion(self):
         rows = [
             dict(kind="action", event_index=9, name="player_operation", processed_at=15),
