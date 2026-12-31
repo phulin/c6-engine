@@ -7,7 +7,6 @@ pub(super) fn tactical(v: &PlayerView<'_>, u: &Unit) -> bool {
     let d = v.rules().unit(u.kind);
     d.great_person
         || d.is_combat()
-            && !(d.build_charges && u.charges > 0)
             && (!d.flags.explorer
                 || u.tribe
                     .and_then(|id| v.own_tribe(id))

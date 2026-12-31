@@ -34,6 +34,8 @@ pub(in crate::npc::tactics) struct Volley {
     pub(super) occupations: Vec<occupation::Order>,
     moves: Vec<Aim>,
     fire: Vec<Aim>,
+    advance: Vec<Aim>,
+    finish: Option<UnitId>,
 }
 
 pub(super) fn same_controller(
@@ -252,6 +254,11 @@ fn value(s: &Shot, selected: &[Shot]) -> i32 {
 pub(super) struct Recruitment(Vec<(UnitId, PlotId)>);
 
 impl Recruitment {
+    pub(super) fn admits(&self, plot: PlotId) -> bool {
+        self.0
+            .iter()
+            .any(|&(id, p)| id != UnitId::NONE && p == plot)
+    }
     // FindUnitsInStrikingDistance releases the last waiting defender as
     // soon as a field unit qualifies, before combat forecasts are scored.
     // A responder may qualify even if it has no profitable shot itself.
@@ -317,16 +324,6 @@ impl Recruitment {
         shots: &mut [Shot],
         tier: &mut Priority,
     ) {
-        if v.player().kind != PlayerKind::CityState
-            && shots.first().is_none_or(|first| {
-                matches!(
-                    first.mission,
-                    Some(Mission::Tribe(..) | Mission::FreeCity(..))
-                )
-            })
-        {
-            return;
-        }
         let def = v.rules().unit(u.kind);
         if def.domain == Domain::Air {
             return;
@@ -358,21 +355,14 @@ impl Recruitment {
     }
 }
 
-pub(super) fn anchor(shots: &[Shot], tier: Priority) -> Option<PlotId> {
-    shots
-        .iter()
-        .filter(|s| s.priority == tier && !s.guard && s.can_anchor)
-        .map(|s| s.target_plot)
-        .min_by_key(|p| p.index())
-}
-
 fn assign(
     v: &PlayerView<'_>,
     recruits: Option<&Recruitment>,
     mut shots: Vec<Shot>,
     tier: Priority,
+    anchor: Option<PlotId>,
 ) -> Vec<Shot> {
-    let Some(anchor) = anchor(&shots, tier) else {
+    let Some(anchor) = anchor else {
         return vec![];
     };
     shots.retain(|s| s.priority == tier && v.distance(anchor, s.target_plot) < 6);
@@ -512,8 +502,9 @@ impl Volley {
         recruits: Option<&Recruitment>,
         shots: Vec<Shot>,
         tier: Priority,
+        anchor: Option<PlotId>,
     ) {
-        let selected = assign(v, recruits, shots, tier);
+        let selected = assign(v, recruits, shots, tier, anchor);
         self.enqueue(v, selected);
     }
 
@@ -529,7 +520,8 @@ impl Volley {
         for shot in selected.iter().rev() {
             let aim = Aim::from(shot);
             self.moves.push(aim);
-            if !aim.next_turn {
+            self.advance.push(aim);
+            if !aim.next_turn && aim.mode != AttackMode::Melee && !aim.enter {
                 self.fire.push(aim);
             }
         }
@@ -543,6 +535,11 @@ impl Volley {
         q: &mut SpatialQueries<'_>,
         done: &mut Vec<UnitId>,
     ) -> Option<Command> {
+        if let Some(unit) = self.finish.take()
+            && v.can_finish_moves(unit)
+        {
+            return Some(Command::Movement(MovementOrder::FinishMoves { unit }));
+        }
         while let Some(aim) = self.moves.pop() {
             let Some(u) = v.own_unit(aim.unit) else {
                 continue;
@@ -595,27 +592,42 @@ impl Volley {
             let Some(u) = v.own_unit(aim.unit) else {
                 continue;
             };
-            // ExecuteAttack finishes assigned sources even when another
-            // attack already removed their target. A new operation node
-            // can recruit only the unassigned remainder.
+            if aim.mode == AttackMode::Melee || u.movement.is_zero() {
+                continue;
+            }
             if !done.contains(&aim.unit) {
                 done.push(aim.unit);
             }
-            if u.movement.is_zero() {
-                continue;
-            }
-            if !aim.enter && v.can_attack(aim.unit, aim.mode, aim.target) {
+            if v.can_attack(aim.unit, aim.mode, aim.target) {
+                self.finish = Some(aim.unit);
                 return Some(Command::Combat(CombatOrder::Attack {
                     attacker: aim.unit,
                     mode: aim.mode,
                     plot: aim.target,
                 }));
             }
-            if (aim.enter || aim.mode == AttackMode::Melee) && v.can_step(aim.unit, aim.target) {
-                return Some(Command::Movement(MovementOrder::MoveUnit {
+            if v.can_finish_moves(aim.unit) {
+                return Some(Command::Movement(MovementOrder::FinishMoves {
                     unit: aim.unit,
-                    to: aim.target,
                 }));
+            }
+        }
+        // ExecuteAttack's last pass submits MoveTo (0x10) even for a
+        // spent ranged source. Movement owns acceptance of held orders.
+        while let Some(aim) = self.advance.pop() {
+            let unit = aim.unit;
+            if !done.contains(&unit) {
+                done.push(unit);
+            }
+            if v.can_queue_move_to(unit, aim.target) {
+                self.finish = Some(unit);
+                return Some(Command::Movement(MovementOrder::AttackMove {
+                    unit,
+                    destination: aim.target,
+                }));
+            }
+            if v.can_finish_moves(unit) {
+                return Some(Command::Movement(MovementOrder::FinishMoves { unit }));
             }
         }
         None

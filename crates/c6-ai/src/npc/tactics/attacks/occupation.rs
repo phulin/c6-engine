@@ -350,8 +350,8 @@ impl MinorSeat {
             };
             if u.plot == order.plot {
                 if order.plunder {
+                    self.activation.done.push(id);
                     if v.can_occupy(id, action) {
-                        self.activation.done.push(id);
                         return Some(Command::Combat(CombatOrder::Occupy(id, action)));
                     }
                     continue;

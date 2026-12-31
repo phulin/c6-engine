@@ -165,11 +165,7 @@ impl MinorSeat {
             let Some(unit) = v.own_unit(mover) else {
                 continue;
             };
-            if self.defense_reserved(v, target)
-                || !self.activation.available(mover)
-                || v.own_unit(target)
-                    .is_none_or(|other| other.plot != destination)
-            {
+            if !self.activation.available(mover) {
                 continue;
             }
             self.activation.done.push(mover);

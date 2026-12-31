@@ -6,7 +6,13 @@ use c6_sim::state::RememberedPlot;
 
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc::tactics) struct FieldOrders {
+    pub(super) opening: usize,
+    pub(super) contest: usize,
+    pub(super) floor: Option<Priority>,
+    pub(super) pairs: Option<Vec<(UnitId, UnitId)>>,
     pub(super) anchors: [Option<PlotId>; 3],
+    pub(super) camp_moves: Vec<(PlotId, UnitId)>,
+    responders: Vec<(UnitId, Vec<(UnitId, MovementOrder, bool)>)>,
     approaches: Vec<(UnitId, UnitId)>,
     coastal: Vec<(UnitId, PlotId)>,
 }
@@ -217,13 +223,16 @@ impl MinorSeat {
                         None,
                     )
                 } else if !coastal && p == u.plot {
-                    if !v.can_pillage(unit) {
-                        continue;
+                    if v.can_pillage(unit) {
+                        (
+                            Command::Combat(CombatOrder::Pillage { unit }),
+                            Some(PendingStep::Skip(unit)),
+                        )
+                    } else if v.can_skip(unit) {
+                        (Command::Movement(MovementOrder::SkipUnit { unit }), None)
+                    } else {
+                        (Command::Movement(MovementOrder::FinishMoves { unit }), None)
                     }
-                    (
-                        Command::Combat(CombatOrder::Pillage { unit }),
-                        Some(PendingStep::Skip(unit)),
-                    )
                 } else {
                     let q = plan.reach();
                     if !q.can_begin_path(to) {
@@ -297,48 +306,78 @@ impl MinorSeat {
         for e in unguarded {
             // FindUnitsInStrikingDistance defers the last defender until
             // the first field unit qualifies. Respond in roster order.
-            let mut waiting = None;
-            let mut entrant = None;
-            for (id, u) in v.units_in_slot_order() {
-                let def = v.rules().unit(u.kind);
-                if !self.activation.available(id)
-                    || !def.can_capture_on_entry()
-                    || !eligible_unit(v, u, &self.operations)
-                    || self
-                        .activation
-                        .field_orders
-                        .approaches
-                        .contains(&(id, e.id))
-                    || !plans.targeted(id, e)
-                    || !plans.reaches(id, e.plot, 2)
-                {
-                    continue;
-                }
-                let order = if v.can_step(id, e.plot) {
-                    MovementOrder::MoveUnit {
-                        unit: id,
-                        to: e.plot,
+            if !self
+                .activation
+                .field_orders
+                .responders
+                .iter()
+                .any(|r| r.0 == e.id)
+            {
+                let mut waiting = None;
+                let mut entrants = Vec::new();
+                for (id, u) in v.units_in_slot_order() {
+                    let def = v.rules().unit(u.kind);
+                    if !self.activation.available(id)
+                        || !def.can_capture_on_entry()
+                        || !eligible_unit(v, u, &self.operations)
+                        || self
+                            .activation
+                            .field_orders
+                            .approaches
+                            .contains(&(id, e.id))
+                        || !plans.targeted(id, e)
+                        || !plans.reaches(id, e.plot, 2)
+                    {
+                        continue;
                     }
-                } else if v.can_queue_move_to(id, e.plot)
-                    && q.ordered(id, e.plot, MovePolicy::PREVIEW)
-                        .is_some_and(|path| path.iter().any(|a| a.turn == 0 && a.can_stop))
-                {
-                    MovementOrder::AttackMove {
-                        unit: id,
-                        destination: e.plot,
+                    let order = if v.can_step(id, e.plot) {
+                        MovementOrder::MoveUnit {
+                            unit: id,
+                            to: e.plot,
+                        }
+                    } else if v.can_queue_move_to(id, e.plot)
+                        && q.ordered(id, e.plot, MovePolicy::PREVIEW)
+                            .is_some_and(|path| path.iter().any(|a| a.turn == 0 && a.can_stop))
+                    {
+                        MovementOrder::AttackMove {
+                            unit: id,
+                            destination: e.plot,
+                        }
+                    } else {
+                        continue;
+                    };
+                    let candidate = (id, order, def.ranged == 0 && def.bombard == 0);
+                    if entrants.is_empty()
+                        && v.player().kind == PlayerKind::CityState
+                        && self.standing.contains(id)
+                    {
+                        waiting = Some(candidate);
+                        continue;
                     }
-                } else {
-                    continue;
-                };
-                let candidate = (id, order, def.ranged == 0 && def.bombard == 0);
-                if v.player().kind == PlayerKind::CityState && self.standing.contains(id) {
-                    waiting = Some(candidate);
-                    continue;
+                    entrants.extend(waiting.take());
+                    entrants.push(candidate);
                 }
-                entrant = Some(waiting.unwrap_or(candidate));
-                break;
+                entrants.reverse();
+                self.activation
+                    .field_orders
+                    .responders
+                    .push((e.id, entrants));
             }
-            if let Some((id, order, melee)) = entrant {
+            while let Some((id, order, melee)) = self
+                .activation
+                .field_orders
+                .responders
+                .iter_mut()
+                .find(|r| r.0 == e.id)?
+                .1
+                .pop()
+            {
+                if !self.activation.available(id)
+                    || v.own_unit(id).is_none()
+                    || matches!(order,MovementOrder::MoveUnit{to,..} if !v.can_step(id,to))
+                {
+                    continue;
+                }
                 if melee {
                     self.activation.done.push(id);
                     self.activation.queue(PendingStep::FinishMoves(id));

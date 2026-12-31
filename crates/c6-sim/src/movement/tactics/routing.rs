@@ -216,18 +216,16 @@ impl<'a> SpatialQueries<'a> {
                 return Some(&self.scratch.paths.results);
             }
         }
+        if !hint.is_empty()
+            && hint.last() == Some(&goal)
+            && self.valid_suffix(self.own(unit)?, Some(goal), goal, hint)
+        {
+            self.cached = CachedSearch::Path(unit);
+            return Some(&self.scratch.paths.results);
+        }
         match policy {
             None => self.route_with_hint(unit, Some(goal), hint),
-            Some(p) => {
-                if p == MovementPolicy::KNOWN
-                    && hint.last() == Some(&goal)
-                    && self.valid_suffix(self.own(unit)?, Some(goal), goal, hint)
-                {
-                    self.cached = CachedSearch::Path(unit);
-                    return Some(&self.scratch.paths.results);
-                }
-                self.ordered(unit, goal, p)
-            }
+            Some(p) => self.ordered(unit, goal, p),
         }
     }
 

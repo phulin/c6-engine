@@ -511,7 +511,7 @@ impl<'a> PlayerView<'a> {
         self.own_unit(unit)
             .filter(|u| {
                 u.can_promote()
-                    && !u.movement.is_zero()
+                    && (cancel || !u.movement.is_zero())
                     && (!u.has_pending_operation() || cancel && self.can_cancel(unit))
             })
             .into_iter()

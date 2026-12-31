@@ -142,7 +142,7 @@ impl MinorSeat {
             return Some(cmd);
         }
         let stages = Stages::for_player(v.player().kind);
-        for stage in stages.opening {
+        while let Some(stage) = stages.opening.get(self.activation.field_orders.opening) {
             let cmd = match stage {
                 Opening::Pillage => self.operation_pillage(v, targets, q, false),
                 Opening::Siege => self.activation.volley.siege.next(
@@ -159,48 +159,87 @@ impl MinorSeat {
             if cmd.is_some() {
                 return cmd;
             }
+            self.activation.field_orders.opening += 1;
         }
 
-        let field = self.collect_field(v, targets);
-        for &stage in stages.contests {
-            if !stage.precedes(field.priority) {
+        loop {
+            let mut field = self.collect_field(v, targets);
+            while let Some(&stage) = stages.contests.get(self.activation.field_orders.contest) {
+                if !stage.precedes(field.priority) {
+                    break;
+                }
+                self.activation.field_orders.floor = Some(match stage {
+                    Contest::Camps => Priority::BarbarianCapture,
+                    Contest::Shelter(Priority::MinorSafety) => Priority::Medium,
+                    Contest::Shelter(_) | Contest::Capture(Priority::Capture) => Priority::Capture,
+                    Contest::Capture(p) => p,
+                    Contest::Plunder => Priority::Plunder,
+                    Contest::Loot => Priority::Medium,
+                    Contest::LowOccupation => Priority::Low,
+                });
+                let cmd = match stage {
+                    Contest::Camps => self.defend_camps(v, targets, q),
+                    Contest::Capture(_) => self.capture_on_entry(v, targets, q),
+                    Contest::Plunder => self.occupy_target(v, targets, q, Priority::Plunder, None),
+                    Contest::Loot => self.loot(v, targets, q),
+                    Contest::Shelter(_) if self.activation.can_reposition() => {
+                        self.shelter(v, targets, q)
+                    }
+                    Contest::Shelter(_) => None,
+                    Contest::LowOccupation => self.occupy_target(
+                        v,
+                        targets,
+                        q,
+                        Priority::Low,
+                        field.anchor.map(|p| p.index()),
+                    ),
+                };
+                if cmd.is_some() {
+                    return cmd;
+                }
+                self.activation.field_orders.contest += 1;
+            }
+            let orders = &mut self.activation.field_orders;
+            orders.floor = Some(field.priority);
+            if field.priority == Priority::Formation {
+                let pairs = orders.pairs.get_or_insert_with(|| {
+                    field.pairs.reverse();
+                    field.pairs
+                });
+                while let Some((primary, reinforcement)) = pairs.pop() {
+                    if v.can_merge_units(primary, reinforcement) {
+                        self.activation.done.push(primary);
+                        return Some(Command::Unit(UnitOrder::MergeUnits {
+                            primary,
+                            reinforcement,
+                        }));
+                    }
+                }
                 continue;
             }
-            let cmd = match stage {
-                Contest::Camps => self.defend_camps(v, targets, q),
-                Contest::Capture(_) => self.capture_on_entry(v, targets, q),
-                Contest::Plunder => self.occupy_target(v, targets, q, Priority::Plunder, None),
-                Contest::Loot => self.loot(v, targets, q),
-                Contest::Shelter(_) if self.activation.can_reposition() => {
-                    self.shelter(v, targets, q)
-                }
-                Contest::Shelter(_) => None,
-                Contest::LowOccupation => self.occupy_target(
-                    v,
-                    targets,
-                    q,
-                    Priority::Low,
-                    volley::anchor(&field.shots, Priority::Low).map(|p| p.index()),
-                ),
-            };
-            if cmd.is_some() {
-                return cmd;
+            if let Some(index) = attack_pass(field.priority)
+                && let Some(plot) = field.anchor
+            {
+                orders.anchors[index] = Some(plot);
+            }
+            self.activation.volley.plan(
+                v,
+                Some(&field.recruits),
+                field.shots,
+                field.priority,
+                field.anchor,
+            );
+            if let Some(cmd) = self.fire(v, targets, q) {
+                return Some(cmd);
+            }
+            if attack_pass(field.priority).is_some() && field.anchor.is_some() {
+                continue;
+            }
+            let action = field.deferred?;
+            if let Some(cmd) = self.issue_deferred(v, action) {
+                return Some(cmd);
             }
         }
-
-        // PlotAttackUnitMoves visits each anchor once, even if the
-        // target survives and previously deferred troops could now fire.
-        if v.player().kind == PlayerKind::CityState
-            && let Some(index) = attack_pass(field.priority)
-            && let Some(plot) = volley::anchor(&field.shots, field.priority)
-        {
-            self.activation.field_orders.anchors[index] = Some(plot);
-        }
-        self.activation
-            .volley
-            .plan(v, Some(&field.recruits), field.shots, field.priority);
-        self.fire(v, targets, q)
-            .or_else(|| self.issue_deferred(v, field.deferred?))
     }
 
     pub(in crate::npc) fn fire(
@@ -235,6 +274,11 @@ impl MinorSeat {
             });
             return Some(Command::Movement(MovementOrder::Cancel { unit }));
         }
+        if matches!(cmd, Command::Unit(UnitOrder::PromoteUnit { .. }))
+            && v.own_unit(unit)?.movement.is_zero()
+        {
+            return None;
+        }
         Some(cmd)
     }
 }
@@ -244,6 +288,8 @@ impl MinorSeat {
 // Keep the first equal fallback even if a later, better volley fails
 // revalidation. Never search the same source again to reconstruct it.
 struct Field {
+    pairs: Vec<(UnitId, UnitId)>,
+    anchor: Option<PlotId>,
     shots: Vec<Shot>,
     recruits: volley::Recruitment,
     priority: Priority,
@@ -253,6 +299,8 @@ struct Field {
 impl Default for Field {
     fn default() -> Self {
         Self {
+            pairs: vec![],
+            anchor: None,
             shots: Vec::new(),
             recruits: volley::Recruitment::default(),
             priority: Priority::Improve,
@@ -295,12 +343,21 @@ impl MinorSeat {
     fn collect_field(&self, v: &PlayerView<'_>, targets: &mut Targets) -> Field {
         let minor = v.player().kind == PlayerKind::CityState;
         let mut field = Field::default();
+        let orders = &self.activation.field_orders;
+        let floor = orders.floor.unwrap_or(Priority::Assault);
+        if orders.pairs.as_ref().is_some_and(|pairs| !pairs.is_empty()) {
+            field.priority = Priority::Formation;
+            return field;
+        }
         for (id, u) in v.units_in_slot_order() {
-            if u.movement.is_zero() || !self.activation.available(id) {
+            if !self.activation.available(id) {
                 continue;
             }
             let def = v.rules().unit(u.kind);
-            if def.flags.can_improve && v.player().kind == PlayerKind::Barbarian {
+            if !u.movement.is_zero()
+                && def.flags.can_improve
+                && v.player().kind == PlayerKind::Barbarian
+            {
                 field.improve(v, id);
             }
             let role = TacticalOrder::for_unit(v, &self.operations, id);
@@ -326,7 +383,7 @@ impl MinorSeat {
                 continue;
             }
 
-            if minor {
+            if minor && floor <= Priority::Promotion {
                 field.consider(id, Priority::Promotion, || {
                     self.promotion(v, u).map(|promotion| {
                         Command::Unit(UnitOrder::PromoteUnit {
@@ -335,28 +392,51 @@ impl MinorSeat {
                         })
                     })
                 });
-                field.consider(id, Priority::Formation, || field::merge(v, u, self));
+            }
+            if u.movement.is_zero() {
+                continue;
+            }
+            if minor
+                && floor <= Priority::Formation
+                && orders.pairs.is_none()
+                && let Some(other) = field::reinforcement(v, u)
+            {
+                field.pairs.push((id, other));
+                field.priority = field.priority.min(Priority::Formation);
             }
             let prior = field.priority;
             self.collect_source(v, targets, u, order, &mut field);
-            if minor {
-                // Admission follows the complete responder list. Keep
-                // deferred promotions and formations until that review.
-                field.priority = prior;
-            }
+            field.priority = prior;
         }
         if minor {
             field.recruits.release(v, &self.standing, &mut field.shots);
-            for shot in &mut field.shots {
-                if let Some(index) = attack_pass(shot.priority)
-                    && self.activation.field_orders.anchors[index]
-                        .is_some_and(|plot| shot.target_plot <= plot)
-                {
-                    shot.can_anchor = false;
-                }
-                if shot.can_anchor && !shot.guard {
-                    field.priority = field.priority.min(shot.priority);
-                }
+        }
+        field.shots.retain(|s| s.priority >= floor);
+        let mut choose = |tier: Priority, plot: PlotId| {
+            if tier < floor || tier > field.priority {
+                return;
+            }
+            if let Some(index) = attack_pass(tier)
+                && orders.anchors[index].is_some_and(|last| plot <= last)
+            {
+                return;
+            }
+            if tier < field.priority || field.anchor.is_none_or(|p| plot < p) {
+                field.priority = tier;
+                field.anchor = Some(plot);
+            }
+        };
+        for shot in &field.shots {
+            if !shot.guard && shot.can_anchor {
+                choose(shot.priority, shot.target_plot);
+            }
+        }
+        for e in &targets.enemies {
+            if let Some(tier) = self.activation.battle.plans.tier(e)
+                && attack_pass(tier).is_some()
+                && field.recruits.admits(e.plot)
+            {
+                choose(tier, e.plot);
             }
         }
         field
@@ -471,6 +551,12 @@ mod tests {
     #[test]
     fn promotion_displaces_formation_but_equal_sources_never_replace_it() {
         let mut field = Field::default();
+        let orders = &self.activation.field_orders;
+        let floor = orders.floor.unwrap_or(Priority::Assault);
+        if orders.pairs.as_ref().is_some_and(|pairs| !pairs.is_empty()) {
+            field.priority = Priority::Formation;
+            return field;
+        }
         let first = UnitId::new(2);
         let second = UnitId::new(3);
         field.consider(first, Priority::Formation, || Some(Command::EndTurn));

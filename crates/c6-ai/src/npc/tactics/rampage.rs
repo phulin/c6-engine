@@ -306,7 +306,7 @@ fn select(
                 && objective(v, targets, owner, t.plot).or_else(|| district(v, owner, t.plot))
                     == Some(t.objective)
         })
-        .min_by_key(|t| (!t.available, v.distance(u.plot, t.plot)))
+        .min_by_key(|t| (!t.available, v.distance(u.plot, t.plot), t.plot))
         .map(|t| (t.plot, t.objective))
 }
 

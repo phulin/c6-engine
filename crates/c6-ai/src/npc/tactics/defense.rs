@@ -644,9 +644,13 @@ impl MinorSeat {
             if self.activation.available(unit) {
                 self.activation.done.push(unit);
             }
-            self.activation.queue(PendingStep::FinishAt {
-                unit: PendingActor::for_unit(v, &self.operations, unit),
-                to,
+            self.activation.queue(if action == Action::Shelter {
+                PendingStep::FinishMoves(unit)
+            } else {
+                PendingStep::FinishAt {
+                    unit: PendingActor::for_unit(v, &self.operations, unit),
+                    to,
+                }
             });
         }
         *scratch = q.into_scratch(None);

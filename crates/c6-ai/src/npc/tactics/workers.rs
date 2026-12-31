@@ -103,10 +103,7 @@ pub(super) fn safest_towards(
             || used.contains(&p)
             || arrival.turn != 0
             || v.fallout(p).is_some_and(|n| n > 0)
-            // Planning includes attack-only district endpoints. Retreat
-            // orders use MoveTo without permission to assault the site.
-            || v.assault_site(p).is_some()
-            || !v.tactical_stop(u.id, p, true)
+            || v.assault_site(p).is_none() && !v.tactical_stop(u.id, p, true)
         {
             continue;
         }

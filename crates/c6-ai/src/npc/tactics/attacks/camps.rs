@@ -135,11 +135,11 @@ fn select(
             threats += 1;
         }
         if entry {
-            for p in plans.entries(u.id).iter().filter(|p| {
-                p.target == e.id
-                    && p.turn <= 2
-                    && volley::occupant(v, targets, u, p.origin) == Some(None)
-            }) {
+            for p in plans
+                .entries(u.id)
+                .iter()
+                .filter(|p| p.target == e.id && p.turn <= 2)
+            {
                 exchanges.push(Exchange {
                     victim: e.id,
                     plot: e.plot,
@@ -153,9 +153,7 @@ fn select(
                 });
             }
         } else if v.visible_field_target(e.plot) == Some(CombatTarget::Unit(e.id)) {
-            for a in projected
-                .filter(|a| a.turn <= 2 && volley::occupant(v, targets, u, a.origin) == Some(None))
-            {
+            for a in projected.filter(|a| a.turn <= 2) {
                 exchanges.push(Exchange {
                     victim: e.id,
                     plot: e.plot,
@@ -197,14 +195,13 @@ fn select(
 
 impl MinorSeat {
     fn camp_defender<'a>(
-        &self,
+        &mut self,
         v: &PlayerView<'a>,
         q: &mut SpatialQueries<'_>,
         camp: PlotId,
     ) -> Option<&'a Unit> {
         let plans = &self.activation.battle.plans;
-        let mut fallback = None;
-        let mut nearest = u32::MAX;
+        let mut fallback = Vec::new();
         for (id, u) in v.units_in_slot_order() {
             // No stock UnitAiInfos grant UNITAI_DEFENDER. CreateDefender
             // assigns it to the guard, independently of patrol orders.
@@ -220,17 +217,20 @@ impl MinorSeat {
                 // planner wins over these candidates, even a later one.
                 let distance = v.distance(u.plot, camp);
                 if distance > 0
-                    && distance < nearest
                     && q.ordered(id, camp, MovePolicy::MOVE)
                         .and_then(|p| p.last())
                         .is_some_and(|a| a.plot == camp && a.turn < 3)
                 {
-                    nearest = distance;
-                    fallback = Some(u);
+                    fallback.push((distance, id));
                 }
             }
         }
-        fallback
+        fallback.sort_by_key(|r| r.0);
+        self.activation
+            .field_orders
+            .camp_moves
+            .extend(fallback.into_iter().rev().map(|(_, id)| (camp, id)));
+        None
     }
 
     pub(in crate::npc) fn resume_camps(
@@ -256,31 +256,37 @@ impl MinorSeat {
         if pass == CampPass::Complete {
             return None;
         }
-        while let Some(camp) = v
-            .own_camps()
-            .filter(|&p| {
-                !matches!(pass,CampPass::After(last) if p.index()<=last.index())
-                    && v.is_discovered(p)
-            })
-            .min_by_key(|p| p.index())
-        {
-            pass = CampPass::After(camp);
-            self.activation.progress = Progress::Combat(pass);
-            let Some(u) = self.camp_defender(v, q, camp) else {
-                continue;
+        loop {
+            let (camp, u) = if let Some((p, id)) = self.activation.field_orders.camp_moves.pop() {
+                let Some(u) = v.own_unit(id) else { continue };
+                (p, u)
+            } else {
+                let Some(camp) = v
+                    .own_camps()
+                    .filter(|&p| {
+                        !matches!(pass,CampPass::After(last) if p<=last) && v.is_discovered(p)
+                    })
+                    .min()
+                else {
+                    break;
+                };
+                pass = CampPass::After(camp);
+                self.activation.progress = Progress::Combat(pass);
+                let Some(u) = self.camp_defender(v, q, camp) else {
+                    continue;
+                };
+                (camp, u)
             };
             let unit = u.id;
             if let Some(a) = select(&self.activation.battle.plans, v, targets, u, camp) {
                 if a.origin == u.plot {
                     if let Some(cmd) = camp_strike(v, targets, u, a.victim) {
-                        self.activation.done.push(unit);
                         return Some(cmd);
                     }
                 } else if let Some(cmd) = q
                     .ordered(unit, a.origin, MovePolicy::MOVE)
                     .and_then(|p| super::super::movement(v, u, p))
                 {
-                    self.activation.done.push(unit);
                     if a.origin != a.plot {
                         self.activation.queue(PendingStep::CampAttack {
                             unit,
@@ -295,7 +301,6 @@ impl MinorSeat {
                 .filter(|e| e.plot == u.plot)
                 .find_map(|e| occupation::act(v, targets, unit, e.id))
             {
-                self.activation.done.push(unit);
                 return Some(cmd);
             }
             self.activation.done.push(unit);

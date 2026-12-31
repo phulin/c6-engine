@@ -71,37 +71,33 @@ impl MinorSeat {
                 self.activation.stops(u.id),
                 power,
                 &self.activation.sheltered,
-            ) && let Some(path) = q.ordered(unit, to, MovePolicy::MOVE)
-                && let Some(cmd) = movement(v, u, path)
-            {
+            ) {
                 self.activation.done.push(unit);
                 self.activation.sheltered.push(to);
-                self.activation.queue(PendingStep::FinishMoves(unit));
-                return Some(cmd);
+                if let Some(cmd) = q
+                    .ordered(unit, to, MovePolicy::MOVE)
+                    .and_then(|p| movement(v, u, p))
+                {
+                    self.activation.queue(PendingStep::FinishMoves(unit));
+                    return Some(cmd);
+                }
+                if v.can_finish_moves(unit) {
+                    return Some(Command::Movement(MovementOrder::FinishMoves { unit }));
+                }
             }
         }
         None
     }
 }
 
-pub(super) fn merge(v: &PlayerView<'_>, u: &Unit, seat: &MinorSeat) -> Option<Command> {
-    let primary = u.id;
-    for p in v.neighbors(u.plot) {
-        if let Some((reinforcement, _)) = v.units_in_slot_order().find(|(id, a)| {
-            a.plot == p
-                && a.kind == u.kind
-                && a.formation == MilitaryFormation::Single
-                && !seat.defense_reserved(v, *id)
-                && seat.activation.available(*id)
-                && v.can_merge_units(primary, *id)
-        }) {
-            return Some(Command::Unit(UnitOrder::MergeUnits {
-                primary,
-                reinforcement,
-            }));
-        }
-    }
-    None
+pub(super) fn reinforcement(v: &PlayerView<'_>, u: &Unit) -> Option<UnitId> {
+    v.neighbors(u.plot).into_iter().find_map(|p| {
+        v.units_in_slot_order()
+            .find(|(_, a)| {
+                a.plot == p && a.kind == u.kind && a.formation == MilitaryFormation::Single
+            })
+            .map(|(id, _)| id)
+    })
 }
 
 impl MinorSeat {
@@ -158,7 +154,6 @@ impl MinorSeat {
         if targets.enemies.is_empty() || v.player().kind == PlayerKind::FreeCities {
             return None;
         }
-        let minor = v.player().kind == PlayerKind::CityState;
         for (id, u) in v.units_in_slot_order() {
             let def = v.rules().unit(u.kind);
             if def.domain != Domain::Land
@@ -190,7 +185,7 @@ impl MinorSeat {
                         destination: to,
                     })
             };
-            if minor && v.can_finish_moves(id) {
+            if v.can_finish_moves(id) {
                 if order.is_none() {
                     return Some(Command::Movement(MovementOrder::FinishMoves { unit: id }));
                 }

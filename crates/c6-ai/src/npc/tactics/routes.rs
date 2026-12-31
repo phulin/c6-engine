@@ -8,7 +8,6 @@ use c6_sim::movement::search::MovementPolicy as MovePolicy;
 struct Route {
     unit: UnitId,
     formation: pending::Formation,
-    goal: PlotId,
     plots: Vec<PlotId>,
     unseen: Vec<bool>,
     ends: Vec<usize>,
@@ -60,13 +59,14 @@ impl Routes {
                     retry = Some(dest);
                 } else if r.unseen[pos + 1] {
                     retry = r.ends.iter().find(|&&j| j > pos).map(|&j| r.plots[j]);
-                } else if r.goal == goal {
+                } else {
                     hint = &r.plots[pos + 1..];
                 }
             }
         }
+        let goal = hint.last().copied().unwrap_or(goal);
         let path = q.operation_path(u.id, goal, retry, policy, hint)?;
-        let row = Route::record(v, u, formation, goal, path);
+        let row = Route::record(v, u, formation, path);
         if let Some(i) = slot {
             self.0.swap_remove(i);
         }
@@ -82,7 +82,6 @@ impl Route {
         v: &PlayerView<'_>,
         u: &Unit,
         formation: pending::Formation,
-        goal: PlotId,
         path: &[Arrival],
     ) -> Option<Self> {
         if path.last()?.turn == 0 {
@@ -91,7 +90,6 @@ impl Route {
         let mut r = Self {
             unit: u.id,
             formation,
-            goal,
             plots: vec![u.plot],
             unseen: vec![false],
             ends: vec![],

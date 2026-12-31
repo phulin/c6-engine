@@ -438,6 +438,33 @@ impl MinorSeat {
             })
             .collect::<Vec<_>>();
         if bombers.is_empty() {
+            if let Some(Mission::Assault(_, _, _, _, slot)) = pass.active
+                && let Some(f) = self.operations.iter_mut().find_map(|op| match op {
+                    NpcOperation::Assault(f) if f.slot == slot => Some(f),
+                    _ => None,
+                })
+                && f.request.is_none()
+                && let Some(city) = v.own_city(f.home)
+                && let Some(kind) = crate::npc::production::Military::assess(
+                    v,
+                    city,
+                    &self.observations,
+                    self.activation.efficiency_techs,
+                )
+                .reinforcement(v, f.proposal.enemy, None, |k| {
+                    let d = v.rules().unit(k);
+                    (d.domain == Domain::Air && d.bombard > 0).then_some(false)
+                })
+            {
+                f.request = Some(kind);
+                self.development
+                    .assaults
+                    .push(crate::npc::production::Request {
+                        slot,
+                        kind,
+                        bid: (f.proposal.value_q8 >> 8) * 256,
+                    });
+            }
             return None;
         }
         // Siege City Assault nodes 38 and 53 rotate the same three classes.
@@ -477,6 +504,17 @@ impl MinorSeat {
                 self.activation.done.push(id);
                 return Some(Command::Air(order));
             }
+            for op in &mut self.operations {
+                if let NpcOperation::Assault(f) = op
+                    && f.units.contains(&id)
+                {
+                    f.units.retain(|&member| member != id);
+                }
+            }
+            self.activation
+                .assaults
+                .members
+                .retain(|&member| member != id);
         }
         None
     }
