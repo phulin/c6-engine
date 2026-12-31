@@ -28,7 +28,7 @@ fn major(seat: &Value, installed: bool) -> Result<Leader, String> {
         ("EGYPT", "RAMSES") => Ramses,
         ("ENGLAND", "ELEANOR_ENGLAND") => EleanorEngland,
         ("ENGLAND", "VICTORIA") => Victoria,
-        ("ETHIOPIA", "MENELIK") => Menelik,
+        ("ETHIOPIA", "MENELIK") => MenelikII,
         ("FRANCE", "CATHERINE_DE_MEDICI") => Catherine,
         ("FRANCE", "CATHERINE_DE_MEDICI_ALT") => Magnificence,
         ("FRANCE", "ELEANOR_FRANCE") => EleanorFrance,
