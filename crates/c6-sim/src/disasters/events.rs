@@ -29,7 +29,7 @@ fn activity(w: &mut WorldMut<'_>, turns: u32) {
     let mut active = 0u32;
     let mut normal = 0u32;
     for v in &sites.volcanoes {
-        if s.board().natural_wonder(v.plot).is_none() {
+        if v.wonder.is_none() {
             normal += 1;
             named += u32::from(v.name.is_named());
             active += u32::from(v.active_since.is_some());
@@ -61,9 +61,7 @@ fn activity(w: &mut WorldMut<'_>, turns: u32) {
         .iter()
         .enumerate()
         .filter(|(_, v)| {
-            s.board().natural_wonder(v.plot).is_none()
-                && v.name.is_named()
-                && v.active_since.is_none() == activate
+            v.wonder.is_none() && v.name.is_named() && v.active_since.is_none() == activate
         })
         .nth(index)
         .unwrap()
@@ -120,7 +118,7 @@ fn candidates(s: &GameState) -> Vec<Candidate> {
             }
         } else {
             for (i, v) in sites.volcanoes.iter().enumerate() {
-                let source = match s.board().natural_wonder(v.plot) {
+                let source = match v.wonder {
                     Some(k) => r.natural_wonders[k.index()].eruption,
                     None => {
                         (v.name.is_named() && v.active_since.is_some()).then_some(Source::Volcano)
@@ -287,17 +285,10 @@ fn protector(s: &GameState, plots: &[PlotId]) -> Option<PlotId> {
         })
 }
 
-pub(super) fn other_rims(b: &crate::state::Board, p: PlotId) -> impl Iterator<Item = PlotId> + '_ {
-    b.natural_wonder(p).into_iter().flat_map(move |k| {
-        b.geometry()
-            .neighbors_raw(p)
-            .into_iter()
-            .filter_map(PlotId::into_option)
-            .filter(move |&q| b.natural_wonder(q) == Some(k))
-    })
-}
-
-fn eruption_plots(b: &crate::state::Board, p: PlotId) -> (Vec<PlotId>, usize) {
+fn eruption_plots(
+    b: &crate::state::Board,
+    site: &crate::state::disasters::Volcano,
+) -> (Vec<PlotId>, usize) {
     let ring = |center| {
         b.geometry()
             .neighbors_raw(center)
@@ -317,9 +308,9 @@ fn eruption_plots(b: &crate::state::Board, p: PlotId) -> (Vec<PlotId>, usize) {
                     )
             })
     };
-    let mut plots: Vec<_> = ring(p).collect();
+    let mut plots: Vec<_> = ring(site.plot).collect();
     let split = plots.len();
-    for q in other_rims(b, p) {
+    if let Some(q) = site.other_rim.into_option() {
         // Both rims affect shared neighbors independently.
         plots.extend(ring(q));
     }
@@ -337,7 +328,7 @@ pub(crate) fn resolve_at(w: &mut WorldMut<'_>, event: Event, site: usize) -> Occ
         (plots[0], plots, 0)
     } else {
         let p = sites.volcanoes[site].plot;
-        let (plots, split) = eruption_plots(b, p);
+        let (plots, split) = eruption_plots(b, &sites.volcanoes[site]);
         (p, plots, split)
     };
     let mut record = Occurrence::new(s.turn(), event.source, event.severity, plot);

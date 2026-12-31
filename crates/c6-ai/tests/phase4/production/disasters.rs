@@ -243,6 +243,18 @@ fn vesuvius_strikes_units_and_population_and_removes_only_bonus_resources() {
 }
 
 #[test]
+fn clearing_a_volcano_keeps_its_registered_source_across_restore() {
+    let (sim, ()) = prepared(|w, _| {
+        w.set_feature(plot(7), Feature::Volcano);
+        w.set_feature(plot(7), Feature::None);
+    });
+    let restored = Simulator::from_snapshot(sim.snapshot());
+    assert_eq!(restored.state().board().feature(plot(7)), Feature::None);
+    assert_eq!(restored.state().volcano_at(plot(7)).unwrap().plot, plot(7));
+    assert!(restored.state().volcano_at(plot(8)).is_none());
+}
+
+#[test]
 fn only_discovered_ordinary_volcanoes_activate_then_erupt() {
     let (mut sim, _) = prepared(|w, _| {
         spawn(w, A, UnitKind::Warrior, 2);

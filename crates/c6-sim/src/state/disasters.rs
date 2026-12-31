@@ -66,6 +66,9 @@ pub struct River {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Volcano {
     pub plot: PlotId,
+    pub wonder: Option<c6_core::NaturalWonderKind>,
+    /// Eyjafjallajökull registers two rims with one eruption history.
+    pub other_rim: PlotId,
     pub name: HazardName,
     pub active_since: Option<u32>,
     pub eruptions: [u32; 3],
@@ -217,16 +220,14 @@ impl crate::state::GameState {
 
     /// Multi-plot volcanic wonders share a single eruption history.
     pub fn volcano_at(&self, plot: PlotId) -> Option<&Volcano> {
-        let b = self.board();
-        if b.feature(plot) != c6_rules::Feature::Volcano {
-            return None;
-        }
-        let wonder = b.natural_wonder(plot);
+        // A cleared feature keeps its registration. Adding another at the
+        // same coordinate replaces the lookup, leaving the older event source.
         self.climate()
             .disasters
             .volcanoes
             .iter()
-            .find(|v| v.plot == plot || (wonder.is_some() && b.natural_wonder(v.plot) == wonder))
+            .rev()
+            .find(|v| v.plot == plot || plot.is_some() && v.other_rim == plot)
     }
 
     /// XP2 IsAffectedByEruption. The global event ends immediately, but

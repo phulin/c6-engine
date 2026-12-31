@@ -53,7 +53,7 @@ pub fn current_affected_cities(s: &GameState) -> Vec<CityId> {
         }
         Volcano | Vesuvius | Kilimanjaro | Eyjafjallajokull if event.current.is_some() => {
             if let Some(site) = s.volcano_at(event.current) {
-                if b.natural_wonder(site.plot).is_none() {
+                if site.wonder.is_none() {
                     // StoreVolcanoData includes the cone, water and impassable
                     // neighbors in IterateNeighbors order, before any damage.
                     b.geometry().neighborhood(site.plot, 1).for_each(visit);
@@ -61,7 +61,7 @@ pub fn current_affected_cities(s: &GameState) -> Vec<CityId> {
                     // GetAffectedNaturalWonderPlots uses the rim index as
                     // direction on all six iterations. Cities deduplicate.
                     for (i, rim) in std::iter::once(site.plot)
-                        .chain(events::other_rims(b, site.plot))
+                        .chain(site.other_rim.into_option())
                         .enumerate()
                     {
                         if let Some(&p) = b.geometry().neighbors_raw(rim).get(i)
@@ -118,7 +118,10 @@ pub(super) fn eruption(w: &mut crate::WorldMut<'_>, event: Occurrence) {
     let s = w.state();
     // Stop on the first rim revealed to anyone, even if the issuer only knows another rim.
     let anchor = std::iter::once(event.plot)
-        .chain(events::other_rims(s.board(), event.plot))
+        .chain(
+            s.volcano_at(event.plot)
+                .and_then(|v| v.other_rim.into_option()),
+        )
         .find(|plot| {
             s.players().iter().any(|(_, p)| {
                 p.alive && p.kind == PlayerKind::Major && p.discovered.contains(plot.index())

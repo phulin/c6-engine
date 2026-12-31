@@ -18,7 +18,7 @@ impl WorldMut<'_> {
                 .iter()
                 .position(|v| v.plot == plot)
                 .ok_or("unknown or duplicate volcano")?;
-            if self.state.board.natural_wonder(plot).is_some() || (!named && turn > 0) {
+            if remaining[index].wonder.is_some() || (!named && turn > 0) {
                 return Err("invalid ordinary volcano");
             }
             let mut site = remaining.remove(index);
@@ -26,10 +26,7 @@ impl WorldMut<'_> {
             site.active_since = (turn > 0).then_some(turn as u32);
             ordered.push(site);
         }
-        if remaining
-            .iter()
-            .any(|v| self.state.board.natural_wonder(v.plot).is_none())
-        {
+        if remaining.iter().any(|v| v.wonder.is_none()) {
             return Err("missing ordinary volcano");
         }
         ordered.extend(remaining);
@@ -161,7 +158,7 @@ impl WorldMut<'_> {
                 .disasters
                 .volcanoes
                 .iter()
-                .position(|v| v.plot == plot && !v.name.is_named())
+                .rposition(|v| v.plot == plot && v.wonder.is_none() && !v.name.is_named())
             && let Some(name) = choose_name(self, actor, NamePool::Volcano)
         {
             self.state.climate.disasters.volcanoes[i].name = HazardName::Known(name, actor);
@@ -187,35 +184,27 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn track_volcano(&mut self, plot: PlotId, new: Feature) {
-        if new == self.state.board.feature(plot) {
+        if new != Feature::Volcano || self.state.board.feature(plot) == new {
             return;
         }
-        let volcanoes = &mut self.state.climate.disasters.volcanoes;
-        if new == Feature::Volcano {
-            // Natural volcanoes register one event source for the whole footprint.
-            let board = &self.state.board;
-            if let Some(k) = board.natural_wonder(plot)
-                && volcanoes
-                    .iter()
-                    .any(|v| board.natural_wonder(v.plot) == Some(k))
-            {
-                return;
+        let wonder = self.state.board.natural_wonder(plot);
+        let sites = &mut self.state.climate.disasters.volcanoes;
+        if wonder.is_some()
+            && let Some(v) = sites.iter_mut().find(|v| v.wonder == wonder)
+        {
+            if v.plot != plot {
+                v.other_rim = plot;
             }
-            volcanoes.push(Volcano {
-                plot,
-                name: HazardName::Unnamed,
-                active_since: self
-                    .state
-                    .board
-                    .natural_wonder(plot)
-                    .map(|_| self.state.turn),
-                eruptions: [0; 3],
-            });
-        } else if self.state.board.feature(plot) == Feature::Volcano {
-            volcanoes.retain(|v| v.plot != plot);
-        } else {
             return;
         }
+        sites.push(Volcano {
+            plot,
+            wonder,
+            other_rim: PlotId::NONE,
+            name: HazardName::Unnamed,
+            active_since: wonder.map(|_| self.state.turn),
+            eruptions: [0; 3],
+        });
     }
 
     pub fn add_fertility(&mut self, plot: PlotId, delta: c6_core::Yields) {

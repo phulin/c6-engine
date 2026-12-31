@@ -344,7 +344,7 @@ impl PlayerView<'_> {
             .disasters
             .volcanoes
             .iter()
-            .filter(|v| board.natural_wonder(v.plot).is_none() && neighbors.contains(&v.plot))
+            .filter(|v| v.wonder.is_none() && (v.plot == p || neighbors.contains(&v.plot)))
             .count();
         cap(Source::Volcano, volcanoes, 0);
         Some(result)
