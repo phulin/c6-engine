@@ -80,10 +80,20 @@ def transitions(rows):
                 raise ValueError(f"save during {phase} for {player}")
             row["selected"] = player
         elif row["kind"] == "action" and row["name"] == "finish_moves":
-            if phase in ("closing", "world"):
+            if phase in ("opening", "closing", "world"):
                 row["kind"] = "effect"
         row["phase"] = phase
         yield row
+
+
+def policy_trigger(action):
+    # OnCivicCompleted and OnGovernmentPolicySlotsChanged share
+    # PurchaseAndSlotPolicies. Both can change governments before filling slots.
+    if action["name"] in ("government", "slot_policy"):
+        if "41a41a" in action["callers"]:
+            action["trigger"] = "civic"
+        elif "27a9e0" in action["callers"]:
+            action["trigger"] = "slots"
 
 
 def records(trace, origins, draws, civics, limit=None):
@@ -125,10 +135,7 @@ def records(trace, origins, draws, civics, limit=None):
                 if action.get("name") != name or action["kind"] != "action":
                     raise ValueError(f"wrong origin {name} at {i}")
                 action["callers"] = call["callers"]
-                # CultureAi::OnCivicCompleted calls PurchaseAndSlotPolicies
-                # before QueueNextCivic. Other slot changes share the callee.
-                if name == "slot_policy" and "41a41a" in call["callers"]:
-                    action["trigger"] = "civic"
+                policy_trigger(action)
                 if "parent_action" in call:
                     action["parent_action"] = call["parent_action"]
             if "kind" in call:

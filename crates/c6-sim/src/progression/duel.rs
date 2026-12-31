@@ -303,24 +303,32 @@ fn civic_title_reports_before_discovery_even_at_the_lifetime_limit() {
 
 #[test]
 fn computer_chooses_on_discovery_and_human_slots_stay_open() {
-    use crate::runtime::{CivicChoice, Controller};
-    use crate::state::PolicyPlacement;
-    use c6_core::PolicyKind;
+    use crate::runtime::{Controller, PolicyChoice};
+    use c6_core::{GovernmentKind, PolicyKind};
     #[derive(Debug)]
     struct Play;
     impl Controller for Play {
-        fn civic_completed(&self, s: &GameState, actor: PlayerId, civic: CivicKind) -> CivicChoice {
-            assert_eq!((actor, civic), (QIN, CivicKind::CodeOfLaws));
-            let p = s.players().get(actor).unwrap();
-            assert!(p.has_civic(civic));
-            let positions = government::policy_positions(s, p);
-            CivicChoice {
-                policies: [PolicyKind::Discipline, PolicyKind::UrbanPlanning]
-                    .into_iter()
-                    .zip(positions)
-                    .map(|(policy, position)| PolicyPlacement { policy, position })
-                    .collect(),
-                next: Some(CivicKind::Craftsmanship),
+        fn review_policies(
+            &self,
+            s: &GameState,
+            actor: PlayerId,
+            civic: Option<CivicKind>,
+        ) -> PolicyChoice {
+            assert_eq!(actor, QIN);
+            let civic = civic.unwrap();
+            assert!(s.players().get(actor).unwrap().has_civic(civic));
+            match civic {
+                CivicKind::CodeOfLaws => PolicyChoice {
+                    government: None,
+                    policies: vec![(0, PolicyKind::Discipline), (1, PolicyKind::UrbanPlanning)],
+                    next: Some(CivicKind::Craftsmanship),
+                },
+                CivicKind::PoliticalPhilosophy => PolicyChoice {
+                    government: Some(GovernmentKind::ClassicalRepublic),
+                    policies: vec![(3, PolicyKind::Discipline)],
+                    next: None,
+                },
+                _ => panic!("unexpected civic"),
             }
         }
     }
@@ -340,4 +348,18 @@ fn computer_chooses_on_discovery_and_human_slots_stay_open() {
     let computer = w.players().get(QIN).unwrap();
     assert_eq!(computer.current_civic, Some(CivicKind::Craftsmanship));
     assert_eq!(computer.active_policies.len(), 2);
+    w.set_turn(35);
+    w.set_current_civic(QIN, Some(CivicKind::PoliticalPhilosophy));
+    assert_eq!(
+        instant_culture(&mut w, QIN, 100000),
+        Some(CivicKind::PoliticalPhilosophy)
+    );
+    let p = w.players().get(QIN).unwrap();
+    assert_eq!(p.government, GovernmentKind::ClassicalRepublic);
+    let wildcard = government::policy_positions(w.state(), p)[3];
+    assert!(
+        government::placements(w.state(), p)
+            .iter()
+            .any(|card| card.position == wildcard && card.policy == PolicyKind::Discipline)
+    );
 }

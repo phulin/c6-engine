@@ -38,17 +38,20 @@ seat 1. The first player has already opened when `from_map` returns.
 
 An `action` is a request to a native handler. It can be declined or queued.
 A unit `result` identifies the request, direct Start calls and the state on
-return. `effect` marks automatic movement exhaustion during closing or
+return. `effect` marks automatic movement exhaustion during opening, closing or
 world processing. Compare the return without issuing another command.
 `clear` denotes a matched operation deactivation and queue clear outside
 a unit request. It records the observed change. It does not identify the
 caller that initiated the cancellation.
 
 A `review` records the actual policy callback and its civic argument.
-`slot_policy` requests with a civic trigger and `next_civic` inputs belong
-to that discovery. The runner supplies the inputs to a synchronous
-controller during the enclosing call. Only the simulation grants the
-civic. `unlock` checks the discovery and `selection` records a progress
+The caller of `government` and `slot_policy` identifies a `civic` or
+`slots` trigger. A `next_civic` input can accompany a discovery.
+The runner supplies the decisions to a synchronous controller during the
+enclosing operation. It includes world processing between the last seat
+closing and the next selection. Only the simulation grants the civic.
+The new government determines physical card positions. Its nested slot
+notification returns immediately while CultureAi changes government. `unlock` checks the discovery and `selection` records a progress
 notification, which can also come from an inspiration. A save's civic
 queues and camp requests are never sent back as controller inputs.
 

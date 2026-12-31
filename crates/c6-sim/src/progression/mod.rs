@@ -564,33 +564,17 @@ fn set_culture(
         .iter()
         .any(|g| g.prereq_civic == Some(def.kind));
     world.finish_civic(actor, civic, opens);
-    if let Some(controller) = &world.runtime().controller
-        && let Some(player) = world.players().get(actor)
-        && player.human_difficulty.is_none()
-        && player.kind != crate::state::PlayerKind::Barbarian
+    if let Some(next) = government::review(world, actor, Some(civic))
+        && can_research_civic(world.state(), actor, next)
     {
-        let choice = controller.civic_completed(world.state(), actor, civic);
-        if !choice.policies.is_empty()
-            && let Ok(Some(change)) = government::prepare(
-                world.state(),
-                player,
-                government::Loadout::Edit(&[], &choice.policies),
-            )
-        {
-            change.apply(world, actor);
-        }
-        if let Some(next) = choice.next
-            && can_research_civic(world.state(), actor, next)
-        {
-            let queue: Vec<_> = world
-                .players()
-                .get(actor)
-                .unwrap()
-                .civic_queue()
-                .chain([next])
-                .collect();
-            world.set_civic_queue(actor, &queue);
-        }
+        let queue: Vec<_> = world
+            .players()
+            .get(actor)
+            .unwrap()
+            .civic_queue()
+            .chain([next])
+            .collect();
+        world.set_civic_queue(actor, &queue);
     }
     Some(civic)
 }

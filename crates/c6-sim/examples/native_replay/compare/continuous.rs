@@ -1,9 +1,8 @@
 //! Stop at the first disagreement. Later inputs never overwrite simulated state.
 use super::*;
 use crate::{opening, rows};
-use c6_core::CityId;
-use c6_core::CivicKind;
-use c6_sim::runtime::{CivicChoice, Controller};
+use c6_core::{CityId, CivicKind, GovernmentKind};
+use c6_sim::runtime::{Controller, PolicyChoice};
 use c6_sim::state::{GameState, Phase};
 use c6_sim::{
     CityOrder, Command, MovementOrder,
@@ -18,15 +17,20 @@ use std::{
 #[derive(Debug)]
 struct Review {
     player: PlayerId,
-    civic: CivicKind,
-    choice: CivicChoice,
+    civic: Option<CivicKind>,
+    choice: PolicyChoice,
 }
 
 #[derive(Default, Debug)]
 struct Recorded(Mutex<VecDeque<Review>>);
 
 impl Controller for Recorded {
-    fn civic_completed(&self, _: &GameState, actor: PlayerId, civic: CivicKind) -> CivicChoice {
+    fn review_policies(
+        &self,
+        _: &GameState,
+        actor: PlayerId,
+        civic: Option<CivicKind>,
+    ) -> PolicyChoice {
         let mut reviews = self.0.lock().unwrap();
         if reviews
             .front()
@@ -34,7 +38,7 @@ impl Controller for Recorded {
         {
             reviews.pop_front().unwrap().choice
         } else {
-            CivicChoice::default()
+            PolicyChoice::default()
         }
     }
 }
@@ -435,23 +439,50 @@ impl Run {
     // A review names its own trigger, even for an inspiration inside a move.
     fn inputs(&self, events: &VecDeque<Value>) -> Result<()> {
         let mut reviews = self.controller.0.lock().unwrap();
+        let mut changing = None;
         for e in events {
-            if e["kind"] == "review" && !e["civic"].is_null() && e["owner"] != 63 {
-                reviews.push_back(Review {
-                    player: seat(number(e, "owner")?),
-                    civic: self.civic(&e["civic"])?,
-                    choice: CivicChoice::default(),
-                });
-            } else if let Some(r) = reviews.back_mut() {
-                if e["trigger"] == "civic" && seat(number(e, "owner")?) == r.player {
-                    r.choice.policies.push(self.placement(r.player, e)?);
-                } else if e["kind"] == "input" && !e["civic"].is_null() {
-                    if seat(number(e, "owner")?) != r.player || self.civic(&e["civic"])? != r.civic
-                    {
-                        return Err("wrong civic trigger".into());
-                    }
-                    r.choice.next = Some(self.civic(&e["key"])?);
+            if e["kind"] == "review" && e["owner"] != 63 {
+                let player = seat(number(e, "owner")?);
+                // Government adoption fires OnGovernmentPolicySlotsChanged
+                // recursively. Native CultureAi returns while changing.
+                if changing.take() == Some(player) && e["civic"].is_null() {
+                    continue;
                 }
+                let civic = (!e["civic"].is_null())
+                    .then(|| self.civic(&e["civic"]))
+                    .transpose()?;
+                reviews.push_back(Review {
+                    player,
+                    civic,
+                    choice: PolicyChoice::default(),
+                });
+                continue;
+            }
+            changing = None;
+            let next = e["kind"] == "input" && !e["civic"].is_null();
+            if !next && e["trigger"].is_null() {
+                continue;
+            }
+            let r = reviews.back_mut().ok_or("missing policy review")?;
+            if seat(number(e, "owner")?) != r.player {
+                return Err("wrong policy owner".into());
+            }
+            if next {
+                if Some(self.civic(&e["civic"])?) != r.civic || r.choice.next.is_some() {
+                    return Err("wrong civic trigger".into());
+                }
+                r.choice.next = Some(self.civic(&e["key"])?);
+            } else if e["trigger"] != if r.civic.is_some() { "civic" } else { "slots" } {
+                return Err("wrong policy trigger".into());
+            } else if e["name"] == "government" {
+                changing = Some(r.player);
+                r.choice.government = Some(GovernmentKind::new(number(e, "choice")?.try_into()?));
+            } else {
+                let card = crate::government::card(
+                    self.sim.rules(),
+                    e["key"].as_str().ok_or("missing policy")?,
+                )?;
+                r.choice.policies.push((number(e, "arg")? as usize, card));
             }
         }
         Ok(())
@@ -520,9 +551,6 @@ impl Run {
             };
         }
         if a["kind"] == "review" {
-            if a["civic"].is_null() {
-                return Err("policy review outside discovery".into());
-            }
             return Ok(());
         }
         if a["kind"] == "input" && !a["civic"].is_null() {
@@ -541,10 +569,21 @@ impl Run {
             }
             return Ok(());
         }
-        if a["trigger"] == "civic" {
+        if matches!(a["trigger"].as_str(), Some("civic" | "slots")) {
             let actor = seat(number(a, "owner")?);
             let s = self.sim.state();
-            if !c6_sim::progression::government::placements(s, s.players().get(actor).unwrap())
+            let player = s.players().get(actor).ok_or("missing policy owner")?;
+            if a["name"] == "government" {
+                let government = GovernmentKind::new(number(a, "choice")?.try_into()?);
+                if player.government != government
+                    && player
+                        .anarchy
+                        .as_ref()
+                        .is_none_or(|a| a.government != government)
+                {
+                    return Err(format!("missing government {government:?}").into());
+                }
+            } else if !c6_sim::progression::government::placements(s, player)
                 .contains(&self.placement(actor, a)?)
             {
                 return Err(format!("missing policy {}", a["key"]).into());
@@ -963,7 +1002,8 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
                 let e = rows.next().ok_or("missing native return")??;
                 let end = match a["name"].as_str() {
                     Some("activate") => e["name"] == "controller",
-                    Some("deactivate") => e["name"] == "closed",
+                    // The last seat also advances the world before the next selection.
+                    Some("deactivate") => e["name"] == "selected" || e["kind"] == "frame",
                     _ => e["kind"] == "result" && e["action"] == a["event_index"],
                 };
                 events.push_back(e);

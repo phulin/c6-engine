@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from timeline import records, transitions
+from timeline import policy_trigger, records, transitions
 from game import canceled_order, selected_belief, replay
 
 
@@ -54,6 +54,21 @@ class Timeline(unittest.TestCase):
             list(transitions(rows[:5] + [phase("closed", 1)]))
         with self.assertRaises(ValueError):
             list(transitions(rows[:4] + [dict(kind="frame")]))
+
+    def test_government_and_cards_belong_to_the_same_review(self):
+        for name in ("government", "slot_policy"):
+            for site, trigger in (("41a41a", "civic"), ("27a9e0", "slots")):
+                row = dict(name=name, callers=["41859e", site])
+                policy_trigger(row)
+                self.assertEqual(row["trigger"], trigger)
+        row = dict(name="slot_policy", callers=["418783"])
+        policy_trigger(row)
+        self.assertNotIn("trigger", row)
+
+    def test_opening_movement_is_an_effect(self):
+        rows = [dict(kind="phase", owner=1, name=name) for name in ("selected", "activate")]
+        rows.append(dict(kind="action", name="finish_moves"))
+        self.assertEqual(list(transitions(rows))[-1]["kind"], "effect")
 
     @patch("timeline.draw_sources", return_value={b"Random Civic Choice": {"controller"}})
     def test_inline_civic_choices_keep_execution_order_at_same_event(self, _):

@@ -49,17 +49,21 @@ enum RuntimeMode {
 /// Synchronous computer-player decisions that occur inside a game action.
 /// A controller can decline to act. Human players choose during their turn.
 pub trait Controller: std::fmt::Debug + Send + Sync {
-    fn civic_completed(
+    /// A discovery also lets the controller queue the next civic. Other
+    /// reviews follow changes to available slots, such as building a wonder.
+    fn review_policies(
         &self,
         state: &GameState,
         actor: PlayerId,
-        civic: c6_core::CivicKind,
-    ) -> CivicChoice;
+        civic: Option<c6_core::CivicKind>,
+    ) -> PolicyChoice;
 }
 
 #[derive(Debug, Default)]
-pub struct CivicChoice {
-    pub policies: Vec<crate::state::PolicyPlacement>,
+pub struct PolicyChoice {
+    pub government: Option<c6_core::GovernmentKind>,
+    /// Physical slot numbers in the resulting government, in enactment order.
+    pub policies: Vec<(usize, c6_core::PolicyKind)>,
     pub next: Option<c6_core::CivicKind>,
 }
 
