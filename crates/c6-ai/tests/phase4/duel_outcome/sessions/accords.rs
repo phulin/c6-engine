@@ -42,6 +42,7 @@ fn session() -> Simulator {
     // The prior Games lockout leaves the Accords as the sole eligible draw.
     w.set_congress_next_session(391);
     w.propose_competition(Competition {
+        preceding_emergencies: 0,
         kind: Kind::WorldGames,
         stage: Stage::Completed,
         start: 361,

@@ -281,7 +281,8 @@ impl WorldMut<'_> {
         entrant.score = entrant.score.saturating_add(points);
     }
 
-    pub fn propose_competition(&mut self, competition: Competition) {
+    pub fn propose_competition(&mut self, mut competition: Competition) {
+        competition.preceding_emergencies = self.state.congress.emergencies.len();
         self.state.congress.competitions.push(competition);
     }
 
@@ -462,6 +463,11 @@ impl WorldMut<'_> {
 
     pub fn remove_emergency(&mut self, index: usize) -> Emergency {
         let removed = self.state.congress.emergencies.remove(index);
+        for competition in &mut self.state.congress.competitions {
+            if competition.preceding_emergencies > index {
+                competition.preceding_emergencies -= 1;
+            }
+        }
         self.betrayal_trade(trade_members(&removed));
         removed
     }

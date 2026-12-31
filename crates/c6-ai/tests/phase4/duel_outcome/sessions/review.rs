@@ -13,6 +13,7 @@ fn simultaneous_project_contests_pay_in_creation_order_before_the_final_vote() {
     w.set_congress_next_session(501);
     for kind in [Kind::SpaceStation, Kind::WorldGames] {
         w.propose_competition(Competition {
+            preceding_emergencies: 0,
             kind,
             start: 471,
             end: 501,

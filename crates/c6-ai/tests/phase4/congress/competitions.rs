@@ -13,6 +13,7 @@ fn record(
     scores: &[(PlayerId, i32)],
 ) -> c6_sim::state::congress::Competition {
     c6_sim::state::congress::Competition {
+        preceding_emergencies: 0,
         kind,
         stage,
         start: 30,

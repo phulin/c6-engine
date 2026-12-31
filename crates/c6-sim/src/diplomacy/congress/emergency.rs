@@ -279,14 +279,28 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
 }
 
 pub(crate) fn settle(w: &mut WorldMut<'_>) {
-    if w.state().congress().emergencies.is_empty() {
+    let congress = w.state().congress();
+    let count = congress.emergencies.len();
+    if count == 0 && congress.competitions.is_empty() {
         return;
     }
     let turn = w.state().turn();
-    // New wars and pressure bursts can append discussions. Process only
-    // the original roster, releasing each lockout in dispatch order.
+    // Merge the two creation-ordered lists before scoring. Activation and
+    // rewards can append new discussions that must wait until next round.
+    let competitions: Vec<_> = congress
+        .competitions
+        .iter()
+        .map(|c| (c.preceding_emergencies, c.kind))
+        .collect();
+    let mut competitions = competitions.into_iter().peekable();
     let mut expired = 0;
-    for original in 0..w.state().congress().emergencies.len() {
+    for original in 0..=count {
+        while let Some((_, kind)) = competitions.next_if(|&(prior, _)| prior == original) {
+            super::competitions::settle(w, kind);
+        }
+        if original == count {
+            break;
+        }
         let index = original - expired;
         let s = w.state();
         let e = &s.congress().emergencies[index];
@@ -327,6 +341,10 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
             if key.kind.armed() {
                 hostile::activate(w, index);
                 hostile::access(w);
+            } else if key.kind == Kind::Religious {
+                for member in w.state().congress().emergencies[index].entrants.clone() {
+                    w.end_friendship(member.player, key.target);
+                }
             }
             let members = w.state().congress().emergencies[index].entrants.clone();
             signal(w, Some(key), &members, true);
@@ -403,6 +421,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>) {
     if !updates.is_empty() || !religious.is_empty() {
         w.apply_emergency_progress(&religious, &updates);
     }
+    super::competitions::score_round(w);
 }
 
 /// PlayerInJointEmergency evaluates the incident that emitted the

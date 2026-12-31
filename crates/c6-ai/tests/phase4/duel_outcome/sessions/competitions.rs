@@ -286,6 +286,7 @@ fn losing_the_only_supporter_before_activation_averts_the_event_without_a_result
         w.set_turn(turn);
         w.set_congress_next_session(331);
         w.propose_competition(Competition {
+            preceding_emergencies: 0,
             kind,
             stage,
             start: 301,

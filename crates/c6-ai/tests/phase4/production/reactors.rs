@@ -288,6 +288,7 @@ fn climate_accords_require_membership_and_consume_the_correct_plant_at_completio
             w.pillage_building(city, k);
             assert!(economy::can_produce(w.state(), city, item).is_err());
             w.propose_competition(Competition {
+                preceding_emergencies: 0,
                 kind: ClimateAccords,
                 stage: Stage::Active,
                 start: 1,

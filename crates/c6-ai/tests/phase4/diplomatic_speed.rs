@@ -308,6 +308,7 @@ fn regular_agenda_and_competition_vote_use_distinct_speed_tables() {
             }
             w.add_congress_agenda_issue(Issue::Competition(WorldsFair));
             w.propose_competition(Competition {
+                preceding_emergencies: 0,
                 kind: WorldsFair,
                 stage: Stage::Proposed,
                 start: period,

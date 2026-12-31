@@ -308,6 +308,8 @@ pub struct Entrant {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Competition {
+    /// Number of still-listed targeted incidents created before this one.
+    pub preceding_emergencies: usize,
     pub kind: CompetitionKind,
     pub stage: Stage,
     pub start: u32,

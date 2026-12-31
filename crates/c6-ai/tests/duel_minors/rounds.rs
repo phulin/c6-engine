@@ -358,6 +358,7 @@ fn worlds_fair_closes_before_the_new_era_ballot_and_ignores_activation_points() 
     let kind = CompetitionKind::WorldsFair;
     w.set_congress_next_session(301);
     w.propose_competition(Competition {
+        preceding_emergencies: 0,
         kind,
         stage: Stage::Active,
         start: 271,

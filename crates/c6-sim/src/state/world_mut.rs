@@ -860,6 +860,19 @@ impl<'a> WorldMut<'a> {
         }
     }
 
+    pub(crate) fn end_friendship(&mut self, a: PlayerId, b: PlayerId) {
+        let mut changed = false;
+        for deal in &mut self.state.diplomacy.deals {
+            if deal.active && deal.between(a, b) && deal.terms.friendship {
+                deal.terms.friendship = false;
+                changed = true;
+            }
+        }
+        if changed {
+            self.payment_changed(a, b);
+        }
+    }
+
     fn payment_changed(&mut self, a: PlayerId, b: PlayerId) {
         self.state.diplomacy.refresh_agreements(a, b);
         self.state.waypoints.clear();

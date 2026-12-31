@@ -46,7 +46,6 @@ impl Simulator {
 
         progression::ages::begin_round(&mut w);
         diplomacy::congress::emergency::settle(&mut w);
-        diplomacy::congress::competitions::settle(&mut w);
 
         diplomacy::award_favor(&mut w);
         if w.state().world_era() >= c6_rules::Era::Medieval {

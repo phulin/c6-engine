@@ -38,6 +38,7 @@ pub(super) fn propose(w: &mut WorldMut<'_>) -> Option<Issue> {
             && w.state().congress().competition(kind).is_none()
         {
             w.propose_competition(Competition {
+                preceding_emergencies: 0,
                 kind,
                 stage: Stage::Proposed,
                 start: turn,
@@ -89,61 +90,50 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, player: PlayerId) {
     }
 }
 
-pub(crate) fn settle(w: &mut WorldMut<'_>) {
-    if w.state().congress().competitions.is_empty() {
+pub(super) fn settle(w: &mut WorldMut<'_>, kind: Kind) {
+    let turn = w.state().turn();
+    let c = w.state().congress().competition(kind).unwrap();
+    if c.stage == Stage::Proposed {
         return;
     }
-    let turn = w.state().turn();
-    // DoTurn snapshots existing incidents in creation order. A pending
-    // incident from a prior Congress can precede a newly eligible one.
-    let kinds: Vec<_> = w
-        .state()
-        .congress()
-        .competitions
-        .iter()
-        .map(|c| c.kind)
-        .collect();
-    for kind in kinds {
-        let c = w.state().congress().competition(kind).unwrap();
-        if c.stage == Stage::Proposed {
-            continue;
-        }
-        if turn >= c.end + 60 {
-            w.remove_competition(kind);
-            continue;
-        }
-        if !c.accepting_scores() {
-            continue;
-        }
-        if c.stage == Stage::Approved && turn == c.start + 1 && c.entrants.is_empty() {
-            // DoTurn averts a vote with no surviving members before
-            // activation. Only an already active event can finish early.
-            w.reject_competition(kind);
-        } else if turn == c.end || c.entrants.is_empty() {
-            let mut completed = c.clone();
-            completed
-                .entrants
-                .retain(|e| super::major(w.state(), e.player));
-            completed.stage = Stage::Completed;
-            completed.end = turn.saturating_sub(1);
-            w.replace_competition(completed.clone());
-            for member in &completed.entrants {
-                crate::economy::congress::revoke_projects(w, member.player, Some(kind));
-            }
-            super::rewards::grant(w, &completed);
-            super::emergency::signal(w, None, &completed.entrants, false);
-        } else if c.stage == Stage::Approved && turn == c.start + 1 {
-            w.set_competition_stage(kind, Stage::Active);
-            let members = w
-                .state()
-                .congress()
-                .competition(kind)
-                .unwrap()
-                .entrants
-                .clone();
-            super::emergency::signal(w, None, &members, true);
-        }
+    if turn >= c.end + 60 {
+        w.remove_competition(kind);
+        return;
     }
+    if !c.accepting_scores() {
+        return;
+    }
+    if c.stage == Stage::Approved && turn == c.start + 1 && c.entrants.is_empty() {
+        // DoTurn averts a vote with no surviving members before
+        // activation. Only an already active event can finish early.
+        w.reject_competition(kind);
+    } else if turn == c.end || c.entrants.is_empty() {
+        let mut completed = c.clone();
+        completed
+            .entrants
+            .retain(|e| super::major(w.state(), e.player));
+        completed.stage = Stage::Completed;
+        completed.end = turn.saturating_sub(1);
+        w.replace_competition(completed.clone());
+        for member in &completed.entrants {
+            crate::economy::congress::revoke_projects(w, member.player, Some(kind));
+        }
+        super::rewards::grant(w, &completed);
+        super::emergency::signal(w, None, &completed.entrants, false);
+    } else if c.stage == Stage::Approved && turn == c.start + 1 {
+        w.set_competition_stage(kind, Stage::Active);
+        let members = w
+            .state()
+            .congress()
+            .competition(kind)
+            .unwrap()
+            .entrants
+            .clone();
+        super::emergency::signal(w, None, &members, true);
+    }
+}
+
+pub(super) fn score_round(w: &mut WorldMut<'_>) {
     let mut updates = Vec::new();
     for event in &w.state().congress().competitions {
         if event.stage != Stage::Active {
