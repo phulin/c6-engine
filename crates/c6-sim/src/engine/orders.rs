@@ -1,6 +1,6 @@
 //! Persistent movement orders. Only the chosen waypoints survive a checkpoint.
 //! Validate one legal stop at a time, including every intervening friendly stack.
-use super::Simulator;
+
 use crate::movement::{self, MoveError, StepPlan};
 use crate::state::{StandingOrder, Unit, game::Waypoint};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
@@ -31,7 +31,18 @@ enum SegmentEnd {
     Transit,
 }
 
-impl Simulator {
+impl crate::WorldMut<'_> {
+    // A route can trigger new searches and visibility changes as it advances.
+    fn with_route_buffers<T>(
+        &mut self,
+        run: impl FnOnce(&mut Self, &mut crate::runtime::RouteBuffers) -> T,
+    ) -> T {
+        let mut buffers = std::mem::take(&mut self.runtime_mut().scratch.route);
+        let result = run(self, &mut buffers);
+        self.runtime_mut().scratch.route = buffers;
+        result
+    }
+
     fn prepare_segment(
         &self,
         unit: Unit,
@@ -39,13 +50,13 @@ impl Simulator {
         segment: &mut Vec<StepPlan>,
     ) -> Option<SegmentEnd> {
         segment.clear();
-        let Ok(mut cursor) = movement::Cursor::new(&self.state, unit) else {
+        let Ok(mut cursor) = movement::Cursor::new(self.state(), unit) else {
             return None;
         };
-        let observer = self.state.players().get(unit.owner).unwrap();
+        let observer = self.state().players().get(unit.owner).unwrap();
         for &waypoint in steps.iter().rev() {
-            if waypoint.turn > self.state.turn()
-                || waypoint.plot.index() >= self.state.board().plot_count()
+            if waypoint.turn > self.state().turn()
+                || waypoint.plot.index() >= self.state().board().plot_count()
             {
                 return None;
             }
@@ -66,9 +77,9 @@ impl Simulator {
                 && observer.visible.contains(to.index())
             {
                 if observer.human_difficulty.is_none()
-                    && self.state.board().feature(to).danger() != 0
+                    && self.state().board().feature(to).danger() != 0
                     && movement::search::off_target_axes(
-                        self.state.board().geometry(),
+                        self.state().board().geometry(),
                         to,
                         Some(destination),
                     )
@@ -76,19 +87,19 @@ impl Simulator {
                     return None;
                 }
                 if (!allow_attack || to != destination)
-                    && self.state.rules().unit(unit.kind).on_primary_layer()
-                    && self.state.units_at(to).any(|id| {
-                        self.state.units().get(id).is_some_and(|other| {
-                            self.state.is_at_war(unit.owner, other.owner)
-                                && self.state.rules().unit(other.kind).on_primary_layer()
-                                && crate::visibility::sees_unit(&self.state, observer, other)
+                    && self.state().rules().unit(unit.kind).on_primary_layer()
+                    && self.state().units_at(to).any(|id| {
+                        self.state().units().get(id).is_some_and(|other| {
+                            self.state().is_at_war(unit.owner, other.owner)
+                                && self.state().rules().unit(other.kind).on_primary_layer()
+                                && crate::visibility::sees_unit(self.state(), observer, other)
                         })
                     })
                 {
                     return None;
                 }
             }
-            if !waypoint.tunnel && cursor.select(&self.state, to).is_err() {
+            if !waypoint.tunnel && cursor.select(self.state(), to).is_err() {
                 return None;
             }
             let prepare =
@@ -105,7 +116,7 @@ impl Simulator {
                     if plan.triggers_zoc || plan.cost >= cursor.current.movement {
                         return None;
                     }
-                    cursor.transit(&self.state, plan);
+                    cursor.transit(self.state(), plan);
                     segment.push(plan);
                 }
                 Err(_) => return None,
@@ -115,13 +126,13 @@ impl Simulator {
     }
 
     fn visible_enemies(&self, actor: PlayerId) -> impl Iterator<Item = UnitId> + '_ {
-        let observer = self.state.players().get(actor).unwrap();
-        self.state
+        let observer = self.state().players().get(actor).unwrap();
+        self.state()
             .visible_units(&observer.visible)
             .filter(move |&id| {
-                self.state.units().get(id).is_some_and(|u| {
-                    self.state.is_at_war(actor, u.owner)
-                        && crate::visibility::sees_unit(&self.state, observer, u)
+                self.state().units().get(id).is_some_and(|u| {
+                    self.state().is_at_war(actor, u.owner)
+                        && crate::visibility::sees_unit(self.state(), observer, u)
                 })
             })
     }
@@ -133,7 +144,7 @@ impl Simulator {
         resumed: bool,
         projection: Option<MovementPolicy<'static>>,
     ) {
-        let Some(u) = self.state.units().get(unit) else {
+        let Some(u) = self.state().units().get(unit) else {
             return;
         };
         let StandingOrder::MoveTo {
@@ -147,7 +158,7 @@ impl Simulator {
             return;
         }
         let u = *u;
-        let mut w = self.world_mut();
+        let mut w = self.reborrow();
         if !u.movement.is_zero() {
             // Each update wakes the other members, even without a path.
             // Standard 71598 clears the guard's Fortify when the settler
@@ -159,7 +170,7 @@ impl Simulator {
 
         let projection =
             projection.or_else(|| u.avoid_capture.then_some(MovementPolicy::KNOWN_SAFE));
-        let player = self.state.players().get(actor).unwrap();
+        let player = self.state().players().get(actor).unwrap();
         let visible = player.visible.contains(destination.index());
         let in_fog = player.discovered.contains(destination.index()) && !visible;
         // TestMoveTo rejects occupied goals before generating a path.
@@ -174,23 +185,23 @@ impl Simulator {
         // Standard 45, 222728 sends a missionary to an archer's tile.
         if (tactical || ordinary)
             && !u.movement.is_zero()
-            && self.state.rules().unit(u.kind).on_primary_layer()
-            && self.state.units_at(destination).any(|id| {
-                self.state.units().get(id).is_some_and(|v| {
+            && self.state().rules().unit(u.kind).on_primary_layer()
+            && self.state().units_at(destination).any(|id| {
+                self.state().units().get(id).is_some_and(|v| {
                     // A peaceful foreign warrior blocks a builder's
                     // destination too (Online 54260).
                     actor != v.owner
-                        && self.state.rules().unit(v.kind).on_primary_layer()
-                        && (self.state.is_at_war(actor, v.owner)
-                            || movement::orders::friendly_slot(&self.state, &u, v))
+                        && self.state().rules().unit(v.kind).on_primary_layer()
+                        && (self.state().is_at_war(actor, v.owner)
+                            || movement::orders::friendly_slot(self.state(), &u, v))
                         && (projection.is_some_and(|p| p.route.known_only())
                             || ordinary
                             || in_fog
-                            || crate::visibility::sees_unit(&self.state, player, v))
+                            || crate::visibility::sees_unit(self.state(), player, v))
                 })
             })
         {
-            movement::orders::clear(&mut self.world_mut(), unit, true);
+            movement::orders::clear(self, unit, true);
             return;
         }
         let order = if let Some(projection) = projection {
@@ -201,7 +212,7 @@ impl Simulator {
                 // waiting on costly terrain has no attack to cancel yet.
                 // In Standard 169890 another scout invalidates the cached
                 // path, so check the first step with the remaining moves.
-                let mut query = movement::SpatialQueries::new(&self.state, actor);
+                let mut query = movement::SpatialQueries::new(self.state(), actor);
                 if query
                     .ordered(unit, destination, MovementPolicy::ATTACK)
                     .and_then(|path| path.first())
@@ -209,7 +220,7 @@ impl Simulator {
                 {
                     return;
                 }
-                movement::orders::clear(&mut self.world_mut(), unit, true);
+                movement::orders::clear(self, unit, true);
                 return;
             }
             if visible {
@@ -224,7 +235,7 @@ impl Simulator {
     }
 
     fn attack_mode(&self, u: &Unit) -> AttackMode {
-        if self.state.rules().unit(u.kind).religious_strength > 0 {
+        if self.state().rules().unit(u.kind).religious_strength > 0 {
             AttackMode::Theological
         } else {
             AttackMode::Melee
@@ -233,14 +244,14 @@ impl Simulator {
 
     fn move_attack_target(&self, u: &Unit, goal: PlotId) -> bool {
         let mode = self.attack_mode(u);
-        crate::combat::check_attack_readiness(&self.state, u, mode).is_ok()
+        crate::combat::check_attack_readiness(self.state(), u, mode).is_ok()
             && crate::combat::resolve_target_on_plot(self.state(), u.owner, mode, goal).is_some()
     }
 
     pub(super) fn advance_exploration(&mut self, actor: PlayerId, unit: UnitId) {
         let mut forbidden = Vec::new();
         loop {
-            let Some(u) = self.state.units().get(unit) else {
+            let Some(u) = self.state().units().get(unit) else {
                 return;
             };
             if u.owner != actor
@@ -259,22 +270,27 @@ impl Simulator {
                 let done = forbidden.is_empty();
                 let paused = u.can_promote()
                     || u.escort.is_some()
-                    || movement::SpatialQueries::new(&self.state, actor).take_observed_influence()
+                    || movement::SpatialQueries::new(self.state(), actor).take_observed_influence()
                         [from.index()]
                         > 0;
                 if done {
-                    self.world_mut().complete_operation(unit);
+                    self.complete_operation(unit);
                     self.advance_teleports(unit);
                 } else if !paused {
-                    self.world_mut()
+                    self.reborrow()
                         .set_unit_movement(unit, MovementPoints::ZERO);
                 }
                 return;
             };
             forbidden.push(from);
             self.follow_route(actor, unit, target, MovementPolicy::EXPLORE);
-            if self.state.units().get(unit).is_some_and(|u| u.plot == from) {
-                self.world_mut()
+            if self
+                .state()
+                .units()
+                .get(unit)
+                .is_some_and(|u| u.plot == from)
+            {
+                self.reborrow()
                     .set_unit_movement(unit, MovementPoints::ZERO);
                 return;
             }
@@ -290,18 +306,18 @@ impl Simulator {
         order: MovementPolicy<'static>,
         steps: &mut Vec<Waypoint>,
     ) {
+        let (state, runtime) = self.split();
         let actor = cursor.owner;
-        let visible = &self.state.players().get(actor).unwrap().visible;
+        let visible = &state.players().get(actor).unwrap().visible;
         let mut query;
         let path = if order.route.ordinary() && order.danger == Danger::Ignore {
-            movement::search::move_to(&self.state, &mut self.runtime, cursor, goal)
+            movement::search::move_to(state, runtime, cursor, goal)
         } else {
-            query = movement::SpatialQueries::new(&self.state, actor);
-            let initial = self
-                .state
+            query = movement::SpatialQueries::new(state, actor);
+            let initial = state
                 .initial_danger
                 .as_ref()
-                .filter(|_| self.state.active_player() == actor && order.avoids_capture())
+                .filter(|_| state.active_player() == actor && order.avoids_capture())
                 .map(|risk| risk.for_goal(goal));
             let order = initial
                 .as_deref()
@@ -309,7 +325,7 @@ impl Simulator {
             query.ordered(cursor.id, goal, order)
         };
         if let Some(path) = path {
-            cache_route(steps, path, self.state.turn(), visible);
+            cache_route(steps, path, state.turn(), visible);
         }
     }
 
@@ -325,14 +341,14 @@ impl Simulator {
             unit,
             destination,
             order,
-            steps: self.world_mut().take_waypoints(unit),
+            steps: self.take_waypoints(unit),
             fallback: None,
             retry: false,
         };
         self.recheck_wait(&mut route);
         let mut end = self.with_route_buffers(|sim, buffers| {
             loop {
-                let Some(&cursor) = sim.state.units().get(route.unit) else {
+                let Some(&cursor) = sim.state().units().get(route.unit) else {
                     break Transition::Interrupted;
                 };
                 match sim.next_leg(&mut route, cursor, &mut buffers.segment) {
@@ -347,7 +363,7 @@ impl Simulator {
                             SegmentEnd::Transit => {
                                 route
                                     .fallback
-                                    .get_or_insert(sim.state.formation_plot(&cursor));
+                                    .get_or_insert(sim.state().formation_plot(&cursor));
                             }
                         }
                         if sim.advance_segment(
@@ -367,7 +383,7 @@ impl Simulator {
             end = Transition::Interrupted;
         }
         let Route { unit, steps, .. } = route;
-        let mut world = self.world_mut();
+        let mut world = self.reborrow();
         if order.route.automated_exploration()
             || world.units().get(unit).is_none_or(|u| u.owner != actor)
         {
@@ -400,13 +416,13 @@ impl Simulator {
         // or refreshing movement already invalidates its waypoints.
         let deferred_stop = order.route.known_only()
             && order.avoids_capture()
-            && steps.last().is_some_and(|p| p.turn > self.state.turn());
+            && steps.last().is_some_and(|p| p.turn > self.state().turn());
         if !deferred_stop && steps.first().is_some_and(|p| p.plot != destination) {
             steps.clear();
         }
         // A tactical AI move can continue past newly sighted enemies.
         // A newly visible defender on the goal still blocks a normal move.
-        let player = self.state.players().get(actor).unwrap();
+        let player = self.state().players().get(actor).unwrap();
         // During closing automation a voluntary stop before a friendly
         // stack can still leave a legal alternative this turn (Standard
         // seed 44, 117355). A visible foreign archer at peace blocks the
@@ -414,23 +430,23 @@ impl Simulator {
         // a visible foreign unit (Standard 44, 253163 and 253239).
         if order.route.known_only()
             && let Some(next) = steps.last()
-            && next.turn > self.state.turn()
-            && let Some(u) = self.state.units().get(unit)
-            && self.state.units_at(next.plot).any(|other| {
-                let Some(v) = self.state.units().get(other) else {
+            && next.turn > self.state().turn()
+            && let Some(u) = self.state().units().get(unit)
+            && self.state().units_at(next.plot).any(|other| {
+                let Some(v) = self.state().units().get(other) else {
                     return false;
                 };
                 other != unit
-                    && movement::orders::friendly_slot(&self.state, u, v)
+                    && movement::orders::friendly_slot(self.state(), u, v)
                     && if actor == v.owner {
                         // Standard 45, 265315. A missionary blocked by another
                         // missionary detours on closing even if the new path
                         // does not pass through the occupied tile next turn.
                         !order.avoids_capture()
-                            || self.state.rules().unit(u.kind).class
+                            || self.state().rules().unit(u.kind).class
                                 == c6_rules::UnitClass::Religious
                     } else {
-                        crate::visibility::sees_unit(&self.state, player, v)
+                        crate::visibility::sees_unit(self.state(), player, v)
                     }
             })
         {
@@ -442,15 +458,15 @@ impl Simulator {
         if order.route.known_only()
             && order.avoids_capture()
             && let Some(next) = steps.last()
-            && next.turn > self.state.turn()
+            && next.turn > self.state().turn()
             && self
-                .state
+                .state()
                 .players()
                 .get(actor)
                 .unwrap()
                 .visible
                 .contains(next.plot.index())
-            && let Some(&cursor) = self.state.units().get(unit)
+            && let Some(&cursor) = self.state().units().get(unit)
         {
             match movement::prepare_step(self.state(), actor, unit, next.plot) {
                 Ok(_) => steps.clear(),
@@ -486,7 +502,7 @@ impl Simulator {
                             .is_some_and(|after| after.turn > next.turn && rejoins(after));
                     if alternate
                         .last()
-                        .is_some_and(|p| p.turn == self.state.turn())
+                        .is_some_and(|p| p.turn == self.state().turn())
                         && (faster || rejoins(next) || bypass)
                     {
                         *steps = alternate;
@@ -511,18 +527,18 @@ impl Simulator {
             ..
         } = *route;
         let attacking = order.route.attacking();
-        if self.state.formation_plot(&cursor) == destination {
+        if self.state().formation_plot(&cursor) == destination {
             return Transition::Complete;
         }
         // ContinueMission restarts only while the formation can
         // move. A control lock is separate from a spent escort.
         let locked =
-            movement::formation_cursor(&self.state, cursor).map_or(true, |v| v.movement.is_zero());
+            movement::formation_cursor(self.state(), cursor).map_or(true, |v| v.movement.is_zero());
         if locked
             && !(attacking
                 && !cursor.movement.is_zero()
                 && self
-                    .state
+                    .state()
                     .board()
                     .geometry()
                     .is_adjacent(cursor.plot, destination))
@@ -544,7 +560,7 @@ impl Simulator {
         if steps.is_empty() {
             return Transition::Complete;
         }
-        if steps.last().is_some_and(|p| p.turn > self.state.turn()) {
+        if steps.last().is_some_and(|p| p.turn > self.state().turn()) {
             return Transition::Wait;
         }
         if attacking
@@ -556,7 +572,7 @@ impl Simulator {
             if let Ok(plan) =
                 crate::combat::prepare_unit_attack(self.state(), actor, unit, mode, destination)
             {
-                crate::combat::apply_unit_attack(&mut self.world_mut(), plan);
+                crate::combat::apply_unit_attack(self, plan);
                 return Transition::Complete;
             }
             // IsEnemyAt excludes exposed civilians, just as ranged targeting
@@ -595,14 +611,14 @@ impl Simulator {
         // UpdatePathCache first retries a newly visible destination.
         // At the old visibility boundary try this turn's stop, then
         // fall back to the original goal if that stop became illegal.
-        let visible = &self.state.players().get(actor).unwrap().visible;
+        let visible = &self.state().players().get(actor).unwrap().visible;
         // A newly visible step reachable this turn still uses the
         // planned stop first (Standard 42, 300831). Recheck the full
         // route on known terrain only for a future waypoint.
         if order.avoids_capture()
             && !order.route.known_only()
             && steps.last().is_some_and(|p| {
-                p.unseen && p.turn > self.state.turn() && visible.contains(p.plot.index())
+                p.unseen && p.turn > self.state().turn() && visible.contains(p.plot.index())
             })
         {
             steps.clear();
@@ -614,11 +630,11 @@ impl Simulator {
             steps.clear();
         } else if steps
             .last()
-            .is_some_and(|p| p.unseen && p.turn <= self.state.turn())
+            .is_some_and(|p| p.unseen && p.turn <= self.state().turn())
         {
             let stop = steps
                 .iter()
-                .find(|p| p.turn <= self.state.turn())
+                .find(|p| p.turn <= self.state().turn())
                 .unwrap()
                 .plot;
             let stop_visible = visible.contains(stop.index());
@@ -636,14 +652,14 @@ impl Simulator {
                     && stop_visible
                     && fallback.is_none()
                 {
-                    let mut query = movement::SpatialQueries::new(&self.state, actor);
+                    let mut query = movement::SpatialQueries::new(self.state(), actor);
                     if let Some(path) = query.ordered(cursor.id, destination, MovementPolicy::KNOWN)
                     {
                         cache_route(
                             steps,
                             path,
-                            self.state.turn(),
-                            &self.state.players().get(actor).unwrap().visible,
+                            self.state().turn(),
+                            &self.state().players().get(actor).unwrap().visible,
                         );
                     }
                 }
@@ -655,7 +671,7 @@ impl Simulator {
             // hidden blocker through the route or the order's success.
             if retry {
                 crate::visibility::refresh_player_mask(
-                    &mut self.world_mut(),
+                    self,
                     c6_core::BitMask64::bit(actor.index()),
                 );
             }
@@ -680,7 +696,7 @@ impl Simulator {
         let steps = &mut route.steps;
         let attacking = order.route.attacking();
         let exploring = order.route.automated_exploration();
-        let player = self.state.players().get(actor).unwrap();
+        let player = self.state().players().get(actor).unwrap();
         let halt_on_contact = !exploring && player.kind != crate::state::PlayerKind::Barbarian;
         let tactical = player.computer_difficulty().is_some()
             || player.kind == crate::state::PlayerKind::CityState;
@@ -691,7 +707,7 @@ impl Simulator {
             landed |= step.parked;
             if step.unit != unit {
                 unit = step.unit;
-                self.world_mut().set_unit_standing_order(
+                self.set_unit_standing_order(
                     unit,
                     StandingOrder::MoveTo {
                         destination,
@@ -703,7 +719,7 @@ impl Simulator {
                 spotted.clear();
                 spotted.extend(self.visible_enemies(actor));
             }
-            let mut w = self.world_mut();
+            let mut w = self.reborrow();
             movement::apply_step(&mut w, step);
 
             // Reveal every crossed footprint, including transit-only
@@ -714,20 +730,20 @@ impl Simulator {
                     && self.visible_enemies(actor).any(|id| {
                         !spotted.contains(&id)
                             && (!tactical
-                                || self.state.units().get(id).is_some_and(|u| {
+                                || self.state().units().get(id).is_some_and(|u| {
                                     // Standard 45, 277013. Revealing a hostile
                                     // archer on the goal does not obstruct a
                                     // missionary on the religious layer.
                                     u.plot == destination
-                                        && self.state.rules().unit(u.kind).layer_mask()
-                                            == self.state.rules().unit(cursor.kind).layer_mask()
+                                        && self.state().rules().unit(u.kind).layer_mask()
+                                            == self.state().rules().unit(cursor.kind).layer_mask()
                                 }))
                     });
 
             // Forced relocation can clear the operation. Never restore
             // a cleared route from its old waypoints.
             if self
-                .state
+                .state()
                 .units()
                 .get(unit)
                 .is_none_or(|u| u.owner != actor || u.plot != step.to || !u.has_pending_operation())
@@ -747,9 +763,9 @@ impl Simulator {
             || order.danger == Danger::Embarked
                 && steps.last().is_some_and(|next| {
                     next.unseen
-                        && next.turn > self.state.turn()
+                        && next.turn > self.state().turn()
                         && self
-                            .state
+                            .state()
                             .players()
                             .get(actor)
                             .unwrap()
@@ -775,11 +791,11 @@ impl Simulator {
         // from the stack, place the unit back at its last legal stop. The
         // movement spent and tiles revealed in transit are retained.
         if let Some(to) = fallback
-            && let Some(u) = self.state.units().get(unit)
+            && let Some(u) = self.state().units().get(unit)
             && u.owner == actor
             && movement::orders::crowded(self.state(), u)
         {
-            let mut w = self.world_mut();
+            let mut w = self.reborrow();
             movement::placement::relocate(&mut w, unit, to);
             #[cfg(test)]
             if let Some(steps) = &mut w.runtime_mut().traced_steps {

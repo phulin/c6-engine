@@ -38,17 +38,6 @@ pub struct Simulator {
 }
 
 impl Simulator {
-    // A route can trigger new searches and visibility changes as it advances.
-    fn with_route_buffers<T>(
-        &mut self,
-        run: impl FnOnce(&mut Self, &mut crate::runtime::RouteBuffers) -> T,
-    ) -> T {
-        let mut buffers = std::mem::take(&mut self.runtime.scratch.route);
-        let result = run(self, &mut buffers);
-        self.runtime.scratch.route = buffers;
-        result
-    }
-
     pub fn new_stock(cfg: MatchConfig<'_>) -> Result<Self, TeamMatchError> {
         let state = crate::world::generate(cfg)?;
         let mut sim = Self::prepare(state);

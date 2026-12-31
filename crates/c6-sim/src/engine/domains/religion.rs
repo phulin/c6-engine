@@ -62,8 +62,7 @@ pub enum ReligionOrder {
 impl Dispatch<'_> {
     pub(in crate::engine) fn religion(self, command: &ReligionOrder) -> Result<(), CommandError> {
         let actor = self.actor;
-        let sim = self.sim();
-        let s = &sim.state;
+        let s = self.state();
 
         let identity = |kind: c6_rules::ReligionKind, name: Option<&str>| {
             s.available_religions()
@@ -184,7 +183,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             ReligionOrder::ConvertBarbarians { unit } => {
-                let targets = religion::conversion::targets(sim.state(), actor, unit);
+                let targets = religion::conversion::targets(s, actor, unit);
                 if targets.is_empty() {
                     return Err("barbarian conversion unavailable".into());
                 }
@@ -194,7 +193,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             ReligionOrder::ReligiousHeal { unit } => {
-                let targets = religion::guru::targets(sim.state(), actor, unit)?;
+                let targets = religion::guru::targets(s, actor, unit)?;
                 if let Some(w) = &mut self.world() {
                     religion::guru::heal(w, unit, targets);
                 }

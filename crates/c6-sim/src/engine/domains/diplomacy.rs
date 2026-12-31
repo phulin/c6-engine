@@ -60,8 +60,8 @@ pub enum DiplomacyOrder {
 impl Dispatch<'_> {
     pub(in crate::engine) fn diplomacy(self, command: &DiplomacyOrder) -> Result<(), CommandError> {
         let actor = self.actor;
-        let sim = self.sim();
-        let s = &sim.state;
+        let s = self.state();
+
         match *command {
             DiplomacyOrder::AnswerFirstMeeting {
                 sender,
@@ -197,8 +197,8 @@ impl Dispatch<'_> {
         use crate::state::congress::{Resolution, Target, Vote};
         use diplomacy::congress::{self, Order::*};
         let id = self.actor;
-        let sim = self.sim();
-        let s = sim.state();
+        let s = self.state();
+
         let turn = s.turn();
         let (choice, count) = match order {
             IndicateDesire(wants) => {

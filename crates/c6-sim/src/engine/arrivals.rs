@@ -93,21 +93,21 @@ pub(crate) fn arrive(
         on_arrival(w, id, plot);
     }
 }
-impl Simulator {
+impl crate::WorldMut<'_> {
     /// Manager::Activate advances an issuer's queue until an operation
     /// needs another activation. TeleportTo places in Start, even in HOLD.
     pub(super) fn advance_teleports(&mut self, id: UnitId) {
         use crate::movement::{allowance, placement};
         use crate::state::StandingOrder;
-        while let Some(u) = self.state.units().get(id).copied() {
+        while let Some(u) = self.state().units().get(id).copied() {
             if !matches!(
                 u.standing_order,
                 StandingOrder::Teleport | StandingOrder::HeldTeleport
-            ) || crate::economy::trade::is_active_trader(&self.state, id)
+            ) || crate::economy::trade::is_active_trader(self.state(), id)
             {
                 break;
             }
-            let mut w = self.world_mut();
+            let mut w = self.reborrow();
             let Some((to, pushed)) = w.front_teleport(id) else {
                 break;
             };
@@ -132,7 +132,8 @@ impl Simulator {
             w.complete_operation(id);
         }
     }
-
+}
+impl Simulator {
     pub(super) fn initial_arrivals(&mut self) {
         for i in 0..self.state.units().slot_count() {
             let id = UnitId::from_index(i);
@@ -211,7 +212,7 @@ mod tests {
             (ENTRY, crate::state::StandingOrder::Teleport)
         );
         assert_eq!(sim.state.rng().gameplay.call_count(), calls + 1);
-        sim.advance_teleports(id);
+        sim.world_mut().advance_teleports(id);
 
         let ship = sim.state.units().get(id).unwrap();
         assert_eq!(ship.plot, EXIT);
@@ -292,7 +293,7 @@ mod tests {
         let mut gone = killed.world_mut(&mut context);
         gone.remove_for_replacement(id);
         assert!(gone.front_teleport(id).is_none());
-        sim.advance_teleports(id);
+        sim.world_mut().advance_teleports(id);
         let u = sim.state.units().get(id).unwrap();
         assert_eq!(u.plot, other);
         assert!(!u.has_pending_operation());

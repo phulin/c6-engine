@@ -71,8 +71,8 @@ pub enum UnitOrder {
 impl Dispatch<'_> {
     pub(in crate::engine) fn unit(self, command: &UnitOrder) -> Result<(), CommandError> {
         let actor = self.actor;
-        let sim = self.sim();
-        let (r, s) = (sim.rules(), &sim.state);
+        let s = self.state();
+        let r = s.rules();
         let contribute = |dispatch: Self, plan: economy::district_charge::Contribution| {
             if let Some(w) = &mut dispatch.world() {
                 plan.apply(w);
@@ -141,7 +141,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             UnitOrder::ActivateGreatPerson { unit } => {
-                let plan = progression::great_people::actions::prepare(sim.state(), actor, unit)
+                let plan = progression::great_people::actions::prepare(s, actor, unit)
                     .ok_or("cannot activate Great Person")?;
                 if let Some(w) = &mut self.world() {
                     plan.apply(w, actor);

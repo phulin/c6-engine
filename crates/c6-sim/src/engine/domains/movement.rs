@@ -1,5 +1,5 @@
+use crate::engine::CommandError;
 use crate::engine::dispatch::Dispatch;
-use crate::engine::{CommandError, Simulator};
 use crate::movement;
 use crate::movement::search::MovementPolicy;
 use crate::state::StandingOrder;
@@ -135,8 +135,8 @@ impl MovementOrder {
 impl Dispatch<'_> {
     pub(in crate::engine) fn movement(self, command: &MovementOrder) -> Result<(), CommandError> {
         let actor = self.actor;
-        let sim = self.sim();
-        let s = &sim.state;
+        let s = self.state();
+
         let step = match *command {
             MovementOrder::FinishMoves { unit } => {
                 if !movement::orders::can_finish_moves(s, actor, unit) {
@@ -150,11 +150,11 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::DisperseStacks => {
-                if !movement::orders::needs_dispersion(sim.state(), actor) {
+                if !movement::orders::needs_dispersion(s, actor) {
                     return Err("no AI stacking conflict".into());
                 }
-                if let Some(sim) = self.commit() {
-                    sim.disperse_stacks(actor);
+                if let Some(mut world) = self.world() {
+                    world.disperse_stacks(actor);
                 }
                 return Ok(());
             }
@@ -198,7 +198,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::SwapUnits { unit: first, to } => {
-                let (second, steps) = movement::prepare_swap_order(sim.state(), actor, first, to)?;
+                let (second, steps) = movement::prepare_swap_order(s, actor, first, to)?;
                 if let Some(w) = &mut self.world() {
                     for (unit, step) in [first, second].into_iter().zip(steps) {
                         // SwapUnits::Start wakes and clears both formations,
@@ -213,7 +213,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::TransferToCity { unit, to } => {
-                movement::transfer::validate(sim.state(), actor, unit, to)?;
+                movement::transfer::validate(s, actor, unit, to)?;
                 if let Some(w) = &mut self.world() {
                     movement::change_escort(w, unit, None);
                     movement::transfer::place(w, unit, to);
@@ -296,8 +296,7 @@ impl Dispatch<'_> {
                         .unwrap()
                         .visible
                         .contains(destination.index());
-                if let Some(sim) = self.commit() {
-                    let mut world = sim.world_mut();
+                if let Some(mut world) = self.world() {
                     world.set_unit_avoid_capture(
                         unit,
                         projection.is_some_and(MovementPolicy::avoids_capture),
@@ -317,7 +316,7 @@ impl Dispatch<'_> {
                         },
                     );
                     world.set_waypoints(unit, steps);
-                    sim.advance_unit_move_to(actor, unit, false, projection);
+                    world.advance_unit_move_to(actor, unit, false, projection);
                 }
                 return Ok(());
             }
@@ -340,22 +339,22 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::AutomateExplore { unit } => {
-                if !movement::exploration::can_automate_explore(sim.state(), actor, unit) {
+                if !movement::exploration::can_automate_explore(s, actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
-                if let Some(sim) = self.commit() {
-                    let order = if sim.state().units().get(unit).unwrap().movement.is_zero() {
+                if let Some(mut world) = self.world() {
+                    let order = if world.state().units().get(unit).unwrap().movement.is_zero() {
                         StandingOrder::HeldExplore
                     } else {
                         StandingOrder::AutomateExploration
                     };
-                    sim.world_mut().set_unit_standing_order(unit, order);
-                    sim.advance_exploration(actor, unit);
+                    world.set_unit_standing_order(unit, order);
+                    world.advance_exploration(actor, unit);
                 }
                 return Ok(());
             }
             MovementOrder::Alert { unit } => {
-                if !movement::orders::can_alert(sim.state(), actor, unit) {
+                if !movement::orders::can_alert(s, actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -364,7 +363,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::FortifyUnit { unit } => {
-                if !movement::orders::can_fortify(sim.state(), actor, unit) {
+                if !movement::orders::can_fortify(s, actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -373,7 +372,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::SkipUnit { unit } => {
-                if !movement::orders::can_skip(sim.state(), actor, unit) {
+                if !movement::orders::can_skip(s, actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -383,7 +382,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::Sleep { unit } => {
-                if !movement::orders::can_sleep(sim.state(), actor, unit) {
+                if !movement::orders::can_sleep(s, actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -392,7 +391,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::RestRepair { unit } => {
-                if !movement::orders::can_rest_repair(sim.state(), actor, unit) {
+                if !movement::orders::can_rest_repair(s, actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -401,7 +400,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::FortifyUntilHealed { unit } => {
-                if !movement::orders::can_heal(sim.state(), actor, unit) {
+                if !movement::orders::can_heal(s, actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -409,11 +408,9 @@ impl Dispatch<'_> {
                 }
                 return Ok(());
             }
-            MovementOrder::MoveUnit { unit, to } => {
-                movement::prepare_step(sim.state(), actor, unit, to)?
-            }
+            MovementOrder::MoveUnit { unit, to } => movement::prepare_step(s, actor, unit, to)?,
             MovementOrder::CrossTunnel { unit, to } => {
-                movement::infrastructure::crossing(sim.state(), actor, unit, to)?
+                movement::infrastructure::crossing(s, actor, unit, to)?
             }
             MovementOrder::Airlift { unit, to } | MovementOrder::Paradrop { unit, to } => {
                 let lift = matches!(command, MovementOrder::Airlift { .. });
@@ -422,12 +419,10 @@ impl Dispatch<'_> {
                 } else {
                     movement::airlift::Flight::Paradrop
                 };
-                kind.prepare(sim.state(), actor, unit, to)?
+                kind.prepare(s, actor, unit, to)?
             }
-            MovementOrder::Jump { unit, to } => {
-                movement::prepare_jump(sim.state(), actor, unit, to)
-                    .map_err(|m| CommandError::Move(m.into()))?
-            }
+            MovementOrder::Jump { unit, to } => movement::prepare_jump(s, actor, unit, to)
+                .map_err(|m| CommandError::Move(m.into()))?,
         };
 
         let ordinary = matches!(
@@ -438,8 +433,7 @@ impl Dispatch<'_> {
             command,
             MovementOrder::Airlift { .. } | MovementOrder::Paradrop { .. }
         );
-        if let Some(sim) = self.commit() {
-            let mut world = sim.world_mut();
+        if let Some(mut world) = self.world() {
             if matches!(
                 command,
                 MovementOrder::Jump { .. } | MovementOrder::Paradrop { .. }
@@ -455,21 +449,21 @@ impl Dispatch<'_> {
             }
             movement::resolve_step(&mut world, step, !flight);
             if ordinary {
-                sim.advance_teleports(step.unit);
+                world.advance_teleports(step.unit);
             }
         }
         Ok(())
     }
 }
 
-impl Simulator {
+impl crate::WorldMut<'_> {
     // Placement is immediate, so a later unit sees earlier departures.
     // A failed placement instead occupies its slot until the end of the pass.
     pub(in crate::engine) fn disperse_stacks(&mut self, actor: PlayerId) {
         let mut stranded = Vec::new();
         let mut cursor = 0;
         while let Some((slot, instance)) = self
-            .state
+            .state()
             .players()
             .get(actor)
             .unwrap()
@@ -479,7 +473,7 @@ impl Simulator {
             let crate::state::UnitInstance::Unit(unit) = instance else {
                 continue;
             };
-            let s = &self.state;
+            let s = self.state();
             let Some(u) = s.units().get(unit) else {
                 continue;
             };
@@ -497,9 +491,9 @@ impl Simulator {
                 stranded.push(unit);
                 continue;
             };
-            movement::placement::place_valid_prefix(&mut self.world_mut(), unit, to);
+            movement::placement::place_valid_prefix(self, unit, to);
         }
-        let mut w = self.world_mut();
+        let mut w = self.reborrow();
         for unit in stranded {
             if w.state().units().get(unit).is_some() {
                 // Commands::Start bypasses voluntary CanStart. Delete kills

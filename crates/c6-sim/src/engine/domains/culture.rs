@@ -16,8 +16,8 @@ pub enum CultureOrder {
 impl Dispatch<'_> {
     pub(in crate::engine) fn culture(self, command: &CultureOrder) -> Result<(), CommandError> {
         let actor = self.actor;
-        let sim = self.sim();
-        let s = &sim.state;
+        let s = self.state();
+
         match *command {
             CultureOrder::NameBand { unit, ref name } => {
                 if !progression::concerts::can_name(s, actor, unit) {

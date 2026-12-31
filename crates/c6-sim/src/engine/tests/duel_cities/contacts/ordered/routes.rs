@@ -1412,7 +1412,8 @@ fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
     let turn = sim.state.turn();
     let mut direct = replay(&sim);
     let advance = |s: &mut Simulator, order| {
-        s.advance_unit_move_to(ROME, unit, false, Some(order));
+        s.world_mut()
+            .advance_unit_move_to(ROME, unit, false, Some(order));
         s.state.units().get(unit).unwrap().plot
     };
     assert_eq!(advance(&mut direct, Policy::projected(true, true)), east);

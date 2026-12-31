@@ -21,9 +21,9 @@ pub(super) fn clear_unassigned_overflow(world: &mut crate::WorldMut<'_>, actor: 
     }
 }
 
-impl Simulator {
+impl crate::WorldMut<'_> {
     pub(super) fn launch_or_hold(&mut self, actor: PlayerId, strike: combat::weapons::Strike) {
-        let mut world = self.world_mut();
+        let world = self;
         if let combat::weapons::Launcher::Unit(id) = strike.launcher
             && world.state().units().get(id).unwrap().movement.is_zero()
         {
@@ -36,15 +36,16 @@ impl Simulator {
             );
             return;
         }
-        combat::weapons::apply(&mut world, actor, strike);
+        combat::weapons::apply(world, actor, strike);
     }
-
+}
+impl Simulator {
     /// Validate `command` against `&GameState` without mutating anything.
     pub fn validate(&self, actor: PlayerId, command: &Command) -> Result<(), CommandError> {
         Dispatch {
             actor,
             command,
-            access: Access::Check(self),
+            access: Access::Check(self.state()),
         }
         .order()
     }
@@ -122,19 +123,24 @@ pub(super) struct Dispatch<'a> {
 }
 
 enum Access<'a> {
-    Check(&'a Simulator),
+    Check(&'a crate::state::GameState),
+    Nested(crate::WorldMut<'a>),
     Run(&'a mut Simulator, Option<c6_core::StockRng>),
 }
 
 impl<'a> Dispatch<'a> {
-    pub(super) fn sim(&self) -> &Simulator {
+    pub(super) fn state(&self) -> &crate::state::GameState {
         match &self.access {
-            Access::Check(sim) => sim,
-            Access::Run(sim, ..) => sim,
+            Access::Check(s) => s,
+            Access::Run(sim, ..) => sim.state(),
+            Access::Nested(w) => w.state(),
         }
     }
+    pub(super) fn nested(&self) -> bool {
+        matches!(self.access, Access::Nested(_))
+    }
 
-    // Only a validated order advances the RNG.
+    // Turn changes and votes are top-level actions.
     pub(super) fn commit(self) -> Option<&'a mut Simulator> {
         let Access::Run(sim, cursor) = self.access else {
             return None;
@@ -143,18 +149,32 @@ impl<'a> Dispatch<'a> {
         if let Some(cursor) = cursor {
             sim.world_mut().set_gameplay_rng(cursor);
         }
-        if let Some(id) = self.command.operation_issuer()
-            && sim
-                .state
-                .units()
-                .get(id)
-                .is_some_and(|u| u.standing_order != crate::state::StandingOrder::None)
-        {
-            crate::movement::orders::clear(&mut sim.world_mut(), id, true);
-        }
         Some(sim)
     }
     pub(super) fn world(self) -> Option<crate::WorldMut<'a>> {
-        self.commit().map(Simulator::world_mut)
+        let command = self.command;
+        let mut w = match self.access {
+            Access::Nested(w) => w,
+            _ => self.commit()?.world_mut(),
+        };
+        if let Some(id) = command.operation_issuer()
+            && w.units()
+                .get(id)
+                .is_some_and(|u| u.standing_order != crate::state::StandingOrder::None)
+        {
+            crate::movement::orders::clear(&mut w, id, true);
+        }
+        Some(w)
+    }
+}
+
+impl crate::WorldMut<'_> {
+    pub(crate) fn issue(&mut self, actor: PlayerId, command: Command) -> Result<(), CommandError> {
+        Dispatch {
+            actor,
+            command: &command,
+            access: Access::Nested(self.reborrow()),
+        }
+        .order()
     }
 }

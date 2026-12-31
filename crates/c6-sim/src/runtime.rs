@@ -70,6 +70,8 @@ pub struct PolicyChoice {
 /// Execution bookkeeping and scratch storage owned by `Simulator`.
 #[derive(Clone, Debug, Default)]
 pub struct SimRuntime {
+    pub(crate) applying_goody: BitMask64,
+    pub(crate) patron_transitions: Vec<(PlayerId, Option<PlayerId>)>,
     mode: RuntimeMode,
     pub controller: Option<std::sync::Arc<dyn Controller>>,
     #[cfg(test)]

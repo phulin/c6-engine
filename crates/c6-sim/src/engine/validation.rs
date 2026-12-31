@@ -8,13 +8,22 @@ use progression::works;
 impl Dispatch<'_> {
     pub(super) fn order(self) -> Result<(), CommandError> {
         let (actor, command) = (self.actor, self.command);
-        let sim = self.sim();
+        let s = self.state();
+        let nested = self.nested();
+        if nested
+            && matches!(
+                command,
+                Command::EndTurn | Command::ForceEndTurn | Command::Vote(_) | Command::OneMoreTurn
+            )
+        {
+            return Err("cannot advance the turn from a reaction".into());
+        }
 
-        if sim.state.phase() == Phase::Starting {
+        if !nested && s.phase() == Phase::Starting {
             return Err("player activation pending".into());
         }
-        if sim.state.phase() == Phase::Finished {
-            if matches!(command, Command::OneMoreTurn) && sim.state.can_extend_game(actor) {
+        if s.phase() == Phase::Finished {
+            if matches!(command, Command::OneMoreTurn) && s.can_extend_game(actor) {
                 if let Some(sim) = self.commit() {
                     sim.world_mut().set_phase(Phase::Decisions);
 
@@ -28,13 +37,10 @@ impl Dispatch<'_> {
             }
             return Err(CommandError::GameFinished);
         }
-        if sim.state.active_player() != actor
-            && !diplomacy::sessions::reply(&sim.state, actor, command)
-        {
+        if !nested && s.active_player() != actor && !diplomacy::sessions::reply(s, actor, command) {
             return Err(CommandError::NotActivePlayer);
         }
-        let player = sim
-            .state
+        let player = s
             .players()
             .get(actor)
             .ok_or(CommandError::PlayerEliminated)?;
@@ -42,8 +48,9 @@ impl Dispatch<'_> {
             return Err(CommandError::PlayerEliminated);
         }
 
-        let congress = sim.state.congress();
-        if !congress.agenda.is_empty()
+        let congress = s.congress();
+        if !nested
+            && !congress.agenda.is_empty()
             && !matches!(command, Command::Vote(_) | Command::Congress(_))
         {
             if congress.submitted(actor) {
@@ -61,7 +68,8 @@ impl Dispatch<'_> {
                 .map_or(Obligation::SubmitCongress, Obligation::Vote);
             return Err(CommandError::PendingObligation(required));
         }
-        if let Some(capture) = sim.state.pending_capture()
+        if !nested
+            && let Some(capture) = s.pending_capture()
             && !matches!(command, Command::ForceEndTurn)
             && !matches!(
                 command,
@@ -73,7 +81,6 @@ impl Dispatch<'_> {
             )));
         }
 
-        let s = &sim.state;
         match command {
             Command::Movement(order) => self.movement(order),
             Command::Unit(order) => self.unit(order),
@@ -92,9 +99,9 @@ impl Dispatch<'_> {
                 Ok(())
             }
             Command::Launch(strike) => {
-                combat::weapons::validate(sim.state(), actor, *strike)?;
-                if let Some(sim) = self.commit() {
-                    sim.launch_or_hold(actor, *strike);
+                combat::weapons::validate(s, actor, *strike)?;
+                if let Some(mut w) = self.world() {
+                    w.launch_or_hold(actor, *strike);
                 }
                 Ok(())
             }
@@ -164,7 +171,7 @@ impl Dispatch<'_> {
             }
             Command::EndTurn | Command::ForceEndTurn => {
                 if matches!(command, Command::EndTurn)
-                    && let Some(ob) = sim.iter_obligations(actor).next()
+                    && let Some(ob) = super::iter_obligations(s, actor).next()
                 {
                     return Err(CommandError::PendingObligation(ob));
                 }

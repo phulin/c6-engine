@@ -37,8 +37,8 @@ pub enum RaidOrder {
 impl Dispatch<'_> {
     pub(in crate::engine) fn raid(self, command: &RaidOrder) -> Result<(), CommandError> {
         let actor = self.actor;
-        let sim = self.sim();
-        let s = &sim.state;
+        let s = self.state();
+
         match *command {
             RaidOrder::EndEscort { captor, civilian } => {
                 if !(s

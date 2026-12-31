@@ -58,12 +58,12 @@ impl Dispatch<'_> {
     pub(in crate::engine) fn combat(self, command: &CombatOrder) -> Result<(), CommandError> {
         let actor = self.actor;
         use CombatOrder::*;
-        let sim = self.sim();
-        let s = &sim.state;
+        let s = self.state();
+
         match *command {
             RangeAttack { attacker, plot } | AirAttack { attacker, plot } => {
                 let air = matches!(command, AirAttack { .. });
-                let plan = combat::plot_order(sim.state(), actor, attacker, plot, air)?;
+                let plan = combat::plot_order(s, actor, attacker, plot, air)?;
                 if let Some(w) = &mut self.world() {
                     match plan {
                         Some(plan) => {
@@ -75,7 +75,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             PriorityTarget { attacker, plot } => {
-                let plan = combat::prepare_priority_target(sim.state(), actor, attacker, plot)?;
+                let plan = combat::prepare_priority_target(s, actor, attacker, plot)?;
                 if let Some(w) = &mut self.world() {
                     combat::apply_unit_attack(w, plan);
                 }
@@ -86,28 +86,28 @@ impl Dispatch<'_> {
                 mode,
                 plot,
             } => {
-                let plan = combat::prepare_unit_attack(sim.state(), actor, attacker, mode, plot)?;
+                let plan = combat::prepare_unit_attack(s, actor, attacker, mode, plot)?;
                 if let Some(w) = &mut self.world() {
                     combat::apply_unit_attack(w, plan);
                 }
                 Ok(())
             }
             Strike(site, target) => {
-                let plan = strikes::prepare(sim.state(), actor, site, target)?;
+                let plan = strikes::prepare(s, actor, site, target)?;
                 if let Some(w) = &mut self.world() {
                     strikes::apply(w, plan);
                 }
                 Ok(())
             }
             Occupy(unit, action) => {
-                action.validate(sim.state(), actor, unit)?;
+                action.validate(s, actor, unit)?;
                 if let Some(w) = &mut self.world() {
                     action.apply(w, actor, unit);
                 }
                 Ok(())
             }
             CoastalRaid { unit, plot } => {
-                let plan = economy::coastal_raid::prepare(sim.state(), actor, unit, plot)
+                let plan = economy::coastal_raid::prepare(s, actor, unit, plot)
                     .ok_or("cannot raid this plot")?;
                 if let Some(w) = &mut self.world() {
                     plan.apply(w);

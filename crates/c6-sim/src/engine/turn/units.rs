@@ -97,7 +97,7 @@ impl Simulator {
 
     fn finish_front_operation(&mut self, id: UnitId) {
         self.world_mut().complete_operation(id);
-        self.advance_teleports(id);
+        self.world_mut().advance_teleports(id);
     }
 
     pub(in crate::engine) fn finish_unit_orders(&mut self, actor: PlayerId) {
@@ -340,7 +340,8 @@ impl Simulator {
                 },
             );
         }
-        self.advance_unit_move_to(actor, id, true, projection);
+        self.world_mut()
+            .advance_unit_move_to(actor, id, true, projection);
         // An attack can finish the route without taking a normal step.
     }
 
@@ -427,7 +428,7 @@ impl Simulator {
             }
             match order {
                 StandingOrder::Teleport | StandingOrder::HeldTeleport => {
-                    self.advance_teleports(id);
+                    self.world_mut().advance_teleports(id);
                 }
                 StandingOrder::HeldMoveToUnit { target }
                 | StandingOrder::HeldWaitFor { target } => {
@@ -455,7 +456,7 @@ impl Simulator {
                         target: plot,
                     };
                     if weapons::validate(self.state(), actor, strike).is_ok() {
-                        self.launch_or_hold(actor, strike);
+                        self.world_mut().launch_or_hold(actor, strike);
                     } else {
                         self.finish_front_operation(id);
                     }
@@ -474,7 +475,9 @@ impl Simulator {
                         self.continue_move_order(actor, id, None);
                     }
                 }
-                StandingOrder::AutomateExploration => self.advance_exploration(actor, id),
+                StandingOrder::AutomateExploration => {
+                    self.world_mut().advance_exploration(actor, id)
+                }
                 StandingOrder::Alert | StandingOrder::HeldAlert | StandingOrder::AlertSentry => {
                     self.continue_alert(id);
                 }

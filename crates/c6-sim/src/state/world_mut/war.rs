@@ -13,13 +13,14 @@ impl WorldMut<'_> {
     /// Keep the old grant through peace, then no grant during declarations.
     /// War listeners can trigger another city's transition in this scope.
     pub(crate) fn align_patronage(&mut self, minor: PlayerId, previous: Option<PlayerId>) {
-        self.patron_transitions.push((minor, previous));
+        self.runtime.patron_transitions.push((minor, previous));
         crate::diplomacy::war::align_patronage(self, Some((minor, previous)));
-        self.patron_transitions.pop();
+        self.runtime.patron_transitions.pop();
     }
 
     pub fn sight_patron(&self, donor: PlayerId) -> Option<PlayerId> {
-        self.patron_transitions
+        self.runtime
+            .patron_transitions
             .iter()
             .rev()
             .find(|(id, _)| *id == donor)
@@ -29,6 +30,7 @@ impl WorldMut<'_> {
     pub fn change_shared_sight(&mut self, donor: PlayerId, viewer: PlayerId, added: bool) {
         // A blocked withdrawal still ends the registration.
         if let Some((_, patron)) = self
+            .runtime
             .patron_transitions
             .iter_mut()
             .rev()

@@ -1,5 +1,5 @@
 //! XP2 distinguishes a scalar selection from a path, even a one-element path.
-use super::{CommandError, Simulator};
+use super::CommandError;
 use crate::state::Player;
 use c6_core::{CivicKind, TechKind};
 use serde::{Deserialize, Serialize};
@@ -77,7 +77,7 @@ fn prepare<K: Copy + Eq>(
     Ok(Some(incoming.iter().copied().chain(old).collect()))
 }
 
-impl Simulator {
+impl crate::state::GameState {
     pub(super) fn tech_edit(
         &self,
         player: &Player,
@@ -85,9 +85,9 @@ impl Simulator {
         mode: ResearchMode,
     ) -> Result<Option<Vec<TechKind>>, CommandError> {
         prepare(player.tech_queue(), selection, mode, |kind, path| {
-            self.state.rules().techs.get(kind.index()).is_some_and(|d| {
+            self.rules().techs.get(kind.index()).is_some_and(|d| {
                 (path || d.repeatable || !player.has_tech(kind))
-                    && (d.era != c6_rules::Era::Future || self.state.research().is_some())
+                    && (d.era != c6_rules::Era::Future || self.research().is_some())
             })
         })
     }
@@ -109,31 +109,20 @@ impl Simulator {
                 signal.completion,
                 crate::state::reports::ResearchCompletion::Civic { .. }
             ) || player.current_civic.is_none()
-                || !self
-                    .state
-                    .rules()
-                    .civics
-                    .get(item.index())
-                    .is_some_and(|d| {
-                        self.state
-                            .civic_node(d)
-                            .available(signal.known, d.repeatable)
-                            && (d.era != c6_rules::Era::Future || self.state.research().is_some())
-                    })
+                || !self.rules().civics.get(item.index()).is_some_and(|d| {
+                    self.civic_node(d).available(signal.known, d.repeatable)
+                        && (d.era != c6_rules::Era::Future || self.research().is_some())
+                })
             {
                 return Err(CommandError::Rule("civic unavailable at discovery".into()));
             }
             return Ok(Some(player.civic_queue().chain([item]).collect()));
         }
         prepare(player.civic_queue(), selection, mode, |kind, path| {
-            self.state
-                .rules()
-                .civics
-                .get(kind.index())
-                .is_some_and(|d| {
-                    (path || d.repeatable || !player.has_civic(kind))
-                        && (d.era != c6_rules::Era::Future || self.state.research().is_some())
-                })
+            self.rules().civics.get(kind.index()).is_some_and(|d| {
+                (path || d.repeatable || !player.has_civic(kind))
+                    && (d.era != c6_rules::Era::Future || self.research().is_some())
+            })
         })
     }
 }

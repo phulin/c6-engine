@@ -124,7 +124,7 @@ pub(crate) fn activate(
             .players()
             .get(owner)
             .is_some_and(|p| p.kind == PlayerKind::Major)
-        || !w.applying_goody.insert(owner.index())
+        || !w.runtime_mut().applying_goody.insert(owner.index())
     {
         return false;
     }
@@ -155,7 +155,7 @@ pub(crate) fn activate(
         };
         let groups = visit.candidates(table);
         if groups.is_empty() {
-            w.applying_goody.remove(owner.index());
+            w.runtime_mut().applying_goody.remove(owner.index());
             return w.take_goody(plot);
         }
         let (category, _, choices) = &groups[weighted(w, &groups, |g| g.1)];
@@ -176,7 +176,7 @@ pub(crate) fn activate(
     {
         experience::recon(w, u.id, table.recon_experience);
     }
-    w.applying_goody.remove(owner.index());
+    w.runtime_mut().applying_goody.remove(owner.index());
     w.take_goody(plot)
 }
 

@@ -68,18 +68,17 @@ pub(crate) struct Changes {
 pub struct WorldMut<'a> {
     state: &'a mut GameState,
     runtime: &'a mut SimRuntime,
-    pub(crate) applying_goody: BitMask64,
-    patron_transitions: Vec<(PlayerId, Option<PlayerId>)>,
 }
 
 impl<'a> WorldMut<'a> {
     pub(super) fn new(state: &'a mut GameState, runtime: &'a mut SimRuntime) -> Self {
         runtime.attach(state);
-        Self {
-            state,
-            runtime,
-            applying_goody: BitMask64::EMPTY,
-            patron_transitions: Vec::new(),
+        Self { state, runtime }
+    }
+    pub(crate) fn reborrow(&mut self) -> WorldMut<'_> {
+        WorldMut {
+            state: self.state,
+            runtime: self.runtime,
         }
     }
     pub fn rules(&self) -> &'static c6_rules::CompiledRules {

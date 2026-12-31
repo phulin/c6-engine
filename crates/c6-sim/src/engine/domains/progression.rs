@@ -1,10 +1,10 @@
 mod queue;
 use crate::diplomacy::influence::Influence;
+use crate::engine::CommandError;
 use crate::engine::dispatch::Dispatch;
-use crate::engine::{CommandError, Simulator};
 use crate::progression::government::{self, Loadout};
 use crate::{diplomacy, progression};
-use c6_core::{CityId, CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
+use c6_core::{CityId, CivicKind, GovernmentKind, PolicyKind, TechKind};
 use c6_rules::GovernorKind;
 pub use queue::{ResearchMode, ResearchSelection};
 use serde::{Deserialize, Serialize};
@@ -60,26 +60,14 @@ pub enum ProgressionOrder {
     },
 }
 
-impl Simulator {
-    fn appoint_governor(&mut self, actor: PlayerId, governor: GovernorKind) {
-        let mut world = self.world_mut();
-        world.appoint_governor(actor, governor);
-        progression::ages::record(
-            &mut world,
-            actor,
-            progression::ages::Moment::GovernorAppointed,
-        );
-    }
-}
-
 impl Dispatch<'_> {
     pub(in crate::engine) fn progression(
         self,
         command: &ProgressionOrder,
     ) -> Result<(), CommandError> {
         let actor = self.actor;
-        let sim = self.sim();
-        let s = &sim.state;
+        let s = self.state();
+
         let player = s
             .players()
             .get(actor)
@@ -118,8 +106,13 @@ impl Dispatch<'_> {
                 if !player.can_appoint_governor(governor) {
                     return Err("governor appointment unavailable".into());
                 }
-                if let Some(sim) = self.commit() {
-                    sim.appoint_governor(actor, governor);
+                if let Some(w) = &mut self.world() {
+                    w.appoint_governor(actor, governor);
+                    progression::ages::record(
+                        w,
+                        actor,
+                        progression::ages::Moment::GovernorAppointed,
+                    );
                 }
                 return Ok(());
             }
@@ -143,8 +136,7 @@ impl Dispatch<'_> {
             }
             ProgressionOrder::AssignGovernor { governor, city } => {
                 diplomacy::loyalty::can_assign_governor(s, actor, governor, city)?;
-                if let Some(sim) = self.commit() {
-                    let mut world = sim.world_mut();
+                if let Some(mut world) = self.world() {
                     diplomacy::loyalty::apply_assign_governor(&mut world, actor, governor, city);
                 }
                 return Ok(());
@@ -152,10 +144,10 @@ impl Dispatch<'_> {
             ProgressionOrder::QueueTech {
                 ref selection,
                 mode,
-            } => return set_tech(sim.tech_edit(player, selection, mode)?, self),
+            } => return set_tech(s.tech_edit(player, selection, mode)?, self),
             ProgressionOrder::ChooseTech { tech } => {
                 return set_tech(
-                    sim.tech_edit(
+                    s.tech_edit(
                         player,
                         &ResearchSelection::Single(tech),
                         ResearchMode::Exclusive,
@@ -166,10 +158,10 @@ impl Dispatch<'_> {
             ProgressionOrder::QueueCivic {
                 ref selection,
                 mode,
-            } => return set_civic(sim.civic_edit(player, selection, mode)?, self),
+            } => return set_civic(s.civic_edit(player, selection, mode)?, self),
             ProgressionOrder::ChooseCivic { civic } => {
                 return set_civic(
-                    sim.civic_edit(
+                    s.civic_edit(
                         player,
                         &ResearchSelection::Single(civic),
                         ResearchMode::Exclusive,
