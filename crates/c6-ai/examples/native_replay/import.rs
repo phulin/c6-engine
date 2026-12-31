@@ -113,6 +113,18 @@ pub(super) fn coordinate(x: u32, y: u32) -> Result<PlotId, String> {
 
 pub(super) fn key(s: &str) -> &str {
     match s.split_once('_').map_or(s, |(_, k)| k) {
+        "ENHANCE_DISTRICT_CAMPUS" => "campus_research_grants",
+        "ENHANCE_DISTRICT_COMMERCIAL_HUB" => "commercial_hub_investment",
+        "ENHANCE_DISTRICT_ENCAMPMENT" => "encampment_training",
+        "ENHANCE_DISTRICT_HARBOR" => "harbor_shipping",
+        "ENHANCE_DISTRICT_HOLY_SITE" => "holy_site_prayers",
+        "ENHANCE_DISTRICT_INDUSTRIAL_ZONE" => "industrial_zone_logistics",
+        "ENHANCE_DISTRICT_THEATER" => "theater_square_festival",
+        "LAUNCH_EARTH_SATELLITE" => "earth_satellite",
+        "LAUNCH_MOON_LANDING" => "moon_landing",
+        "LAUNCH_MARS_BASE" => "mars_colony",
+        "LAUNCH_EXOPLANET_EXPEDITION" => "exoplanet",
+        "ORBITAL_LASER" => "lagrange_laser",
         "THEATER" => "theater_square",
         "WALLS" => "ancient_walls",
         "CASTLE" => "medieval_walls",

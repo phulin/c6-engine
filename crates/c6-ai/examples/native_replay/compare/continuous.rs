@@ -1110,6 +1110,14 @@ impl Run {
                             .ok_or("unit")?
                             .kind,
                     )
+                } else if name.starts_with("PROJECT_") {
+                    ProductionItem::Project(
+                        r.projects
+                            .iter()
+                            .find(|d| d.key.eq_ignore_ascii_case(key(name)))
+                            .ok_or_else(|| format!("unknown project {name}"))?
+                            .kind,
+                    )
                 } else if let Some(wonder) = r.wonders.iter().find(|w| {
                     w.key.eq_ignore_ascii_case(key(name)) && name.starts_with("BUILDING_")
                 }) {
