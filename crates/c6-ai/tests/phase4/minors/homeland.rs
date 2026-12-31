@@ -433,7 +433,7 @@ fn free_city_retaliates_for_combat_and_pillage_against_the_first_city_only() {
             .as_ref()
             .unwrap();
         assert_eq!((raid.attacker, raid.city, raid.plot), (A, target, plot(2)));
-        assert_eq!(raid.members, None);
+        assert!(raid.members.is_empty());
     }
 }
 

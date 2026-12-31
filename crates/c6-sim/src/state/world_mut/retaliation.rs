@@ -105,6 +105,7 @@ impl WorldMut<'_> {
         }) {
             return;
         }
+        let rally = origin.plot;
         self.state.placements.independent_sequence += 1;
         let sequence = self.state.placements.independent_sequence;
         self.set_city_independent_retaliation(
@@ -115,8 +116,9 @@ impl WorldMut<'_> {
                 city,
                 plot,
                 cancelled: false,
-                waiting: None,
-                members: None,
+                rally,
+                deployed: false,
+                members: Vec::new(),
             }),
         );
     }

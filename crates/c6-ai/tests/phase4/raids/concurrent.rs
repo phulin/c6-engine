@@ -318,7 +318,7 @@ fn incident_uses_recycled_first_enemy_city_slot_and_does_not_retarget_after_tran
         .unwrap();
     assert_eq!(raid.city, replacement);
     assert_eq!(raid.attacker, A);
-    assert_eq!(raid.members, Some(vec![]));
+    assert!(raid.members.is_empty());
 }
 
 #[test]
@@ -454,9 +454,9 @@ fn partial_retaliation_holds_the_first_fighter_and_recruits_from_its_advanced_ra
         (home, other, first)
     });
     let mut ai = NpcDriver::new();
-    let hold = Command::Raid(RaidOrder::ReserveFreeCityUnit {
+    let hold = Command::Raid(RaidOrder::MobilizeFreeCity {
         city: home,
-        unit: first,
+        units: vec![first],
     });
     for _ in 0..12 {
         let cmd = choose(&sim, &mut ai);
@@ -524,8 +524,8 @@ fn partial_retaliation_holds_the_first_fighter_and_recruits_from_its_advanced_ra
                 .as_ref()
                 .unwrap();
             let raid = f.retaliation.as_ref().unwrap();
-            assert_eq!(raid.waiting, None);
-            assert_eq!(raid.members, Some(vec![first, near_rally]));
+            assert!(raid.deployed);
+            assert_eq!(raid.members, vec![first, near_rally]);
             return;
         }
         assert_ne!(cmd, Command::EndTurn);
@@ -542,7 +542,7 @@ fn an_empty_marching_team_keeps_its_operation_slot_until_the_target_changes_owne
         found(w, B, 22);
         let home = independent(w, 14);
         w.record_aggressor(plot(14), A);
-        w.set_city_independent_retaliation_members(home, Some(vec![]));
+        w.set_city_independent_retaliation_members(home, vec![]);
         (home, target)
     });
     let mut ai = NpcDriver::new();

@@ -917,11 +917,7 @@ impl WorldMut<'_> {
         free
     }
 
-    pub fn set_city_independent_retaliation_members(
-        &mut self,
-        id: CityId,
-        members: Option<Vec<UnitId>>,
-    ) {
+    pub fn set_city_independent_retaliation_members(&mut self, id: CityId, members: Vec<UnitId>) {
         if let Some(raid) = self
             .state
             .cities
@@ -929,24 +925,8 @@ impl WorldMut<'_> {
             .and_then(|c| c.identity.independent.as_mut())
             .and_then(|f| f.retaliation.as_mut())
         {
+            raid.deployed |= members.len() >= 2;
             raid.members = members;
-        }
-        self.state.touch_city(id);
-    }
-
-    pub fn set_city_independent_retaliation_waiting(
-        &mut self,
-        id: CityId,
-        waiting: Option<UnitId>,
-    ) {
-        if let Some(raid) = self
-            .state
-            .cities
-            .get_mut(id)
-            .and_then(|c| c.identity.independent.as_mut())
-            .and_then(|f| f.retaliation.as_mut())
-        {
-            raid.waiting = waiting;
         }
         self.state.touch_city(id);
     }
@@ -960,8 +940,7 @@ impl WorldMut<'_> {
             .and_then(|f| f.retaliation.as_mut())
         {
             raid.cancelled = true;
-            raid.waiting = None;
-            raid.members = Some(Vec::new());
+            raid.members.clear();
         }
         self.state.touch_city(id);
     }

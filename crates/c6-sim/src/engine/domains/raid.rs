@@ -19,10 +19,6 @@ pub enum RaidOrder {
         tribe: c6_core::TribeId,
         recruits: Vec<UnitId>,
     },
-    ReserveFreeCityUnit {
-        city: CityId,
-        unit: UnitId,
-    },
     MobilizeFreeCity {
         city: CityId,
         units: Vec<UnitId>,
@@ -68,24 +64,12 @@ impl Dispatch<'_> {
                 }
                 Ok(())
             }
-            RaidOrder::ReserveFreeCityUnit { city, unit } => {
-                if !crate::lifecycle::free_cities::can_mobilize(s, actor, city, &[unit]) {
-                    return Err("invalid Free City recruit".into());
-                }
-                if let Some(w) = &mut self.world() {
-                    w.set_city_independent_retaliation_waiting(city, Some(unit));
-                }
-                Ok(())
-            }
             RaidOrder::MobilizeFreeCity { city, ref units } => {
-                if !(units.len() >= 2
-                    && crate::lifecycle::free_cities::can_mobilize(s, actor, city, units))
-                {
+                if !crate::lifecycle::free_cities::can_mobilize(s, actor, city, units) {
                     return Err("invalid Free City retaliation".into());
                 }
                 if let Some(w) = &mut self.world() {
-                    w.set_city_independent_retaliation_waiting(city, None);
-                    w.set_city_independent_retaliation_members(city, Some(units.clone()));
+                    w.set_city_independent_retaliation_members(city, units.clone());
                 }
                 Ok(())
             }

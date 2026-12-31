@@ -36,7 +36,7 @@ impl MinorSeat {
                 v.cities_in_slot_order()
                     .filter_map(|(_, c)| {
                         let raid = c.identity.independent.as_ref()?.retaliation.as_ref()?;
-                        raid.members.is_none().then_some(raid.sequence)
+                        (!raid.deployed).then_some(raid.sequence)
                     })
                     .collect()
             });
@@ -82,9 +82,9 @@ impl MinorSeat {
                 if let Some(raid) = v
                     .own_city(home_city)
                     .and_then(|c| c.identity.independent.as_ref()?.retaliation.as_ref())
-                    && raid.members.is_none()
+                    && (!raid.deployed)
                 {
-                    self.activation.done.extend(raid.waiting);
+                    self.activation.done.extend(&raid.members);
                     continue;
                 }
                 // An empty deployed team remains in Operation Move with

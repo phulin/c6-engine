@@ -169,17 +169,7 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
         else {
             continue;
         };
-        if let Some(uid) = raid.waiting {
-            if s.units().get(uid).is_some_and(|u| u.owner == actor) {
-                deployed.push(uid);
-            } else {
-                w.set_city_independent_retaliation_waiting(id, None);
-            }
-            continue;
-        }
-        let Some(members) = &raid.members else {
-            continue;
-        };
+        let members = &raid.members;
         let live = members
             .iter()
             .copied()
@@ -187,7 +177,7 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
             .collect::<Vec<_>>();
         deployed.extend_from_slice(&live);
         if members.len() != live.len() {
-            w.set_city_independent_retaliation_members(id, Some(live));
+            w.set_city_independent_retaliation_members(id, live);
         }
     }
     for id in cities {
@@ -314,44 +304,25 @@ pub(crate) fn can_mobilize(s: &GameState, actor: PlayerId, home: CityId, units: 
     };
     p.kind == PlayerKind::FreeCities
         && !raid.cancelled
-        && raid.members.is_none()
-        && p.cities
-            .iter()
-            .filter_map(|&id| {
-                s.cities()
-                    .get(id)?
-                    .identity
-                    .independent
-                    .as_ref()?
-                    .retaliation
-                    .as_ref()
-                    .filter(|r| !r.cancelled && r.members.is_some())
-            })
-            .count()
-            < crate::state::entities::Retaliation::LIMIT
+        && !raid.deployed
         && s.is_at_war(actor, raid.attacker)
         && s.cities()
             .get(raid.city)
             .is_some_and(|c| c.owner == raid.attacker)
-        && !units.is_empty()
-        && raid
-            .waiting
-            .is_none_or(|id| units.len() >= 2 && units[0] == id)
+        && units.len() > raid.members.len()
+        && units.starts_with(&raid.members)
         && units.iter().enumerate().all(|(i, &id)| {
             !p.cities.iter().any(|&city| {
                 s.cities()
                     .get(city)
                     .and_then(|c| c.identity.independent.as_ref())
                     .and_then(|f| f.retaliation.as_ref())
-                    .is_some_and(|r| {
-                        (city != home && r.waiting == Some(id))
-                            || r.members.as_ref().is_some_and(|m| m.contains(&id))
-                    })
+                    .is_some_and(|r| city != home && r.members.contains(&id))
             }) && !units[..i].contains(&id)
                 && s.units().get(id).is_some_and(|u| {
                     u.owner == actor
                         && u.hp > 0
-                        && (raid.waiting == Some(id) || p.can_recruit_assault(r.unit(u.kind)))
+                        && (raid.members.contains(&id) || p.can_recruit_assault(r.unit(u.kind)))
                 })
         })
 }

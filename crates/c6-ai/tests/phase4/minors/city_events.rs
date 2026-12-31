@@ -38,7 +38,7 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
             ];
             w.record_aggressor(plot(16), A);
             if continuing {
-                w.set_city_independent_retaliation_members(home, Some(units));
+                w.set_city_independent_retaliation_members(home, units);
             }
             victims
         });

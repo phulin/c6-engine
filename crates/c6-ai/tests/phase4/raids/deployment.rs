@@ -669,8 +669,9 @@ fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
                         city,
                         plot: plot(3),
                         cancelled: false,
-                        waiting: None,
-                        members: Some(vec![unit]),
+                        rally: plot(10),
+                        deployed: true,
+                        members: vec![unit],
                     }),
                     ..Default::default()
                 })),

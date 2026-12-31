@@ -704,15 +704,12 @@ pub struct Retaliation {
     pub attacker: PlayerId,
     pub city: CityId,
     pub plot: PlotId,
-    /// The controller owns the first recruit while waiting for the second.
-    /// Losing this unit leaves recruitment open.
-    pub waiting: Option<UnitId>,
-    /// A target transfer invalidates the controller even if the target
-    /// returns to its former owner before the next activation.
+    pub rally: PlotId,
     pub cancelled: bool,
-    /// None until mobilization. A deployed team can lose its last member
-    /// while the approach tree still occupies an operation slot.
-    pub members: Option<Vec<UnitId>>,
+    /// Recruitment can span activations. Losing a member after deployment
+    /// does not send the remaining force back through recruitment.
+    pub deployed: bool,
+    pub members: Vec<UnitId>,
 }
 
 mod loyalty;

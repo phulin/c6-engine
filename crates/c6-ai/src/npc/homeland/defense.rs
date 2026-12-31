@@ -153,7 +153,7 @@ impl Controllers {
                         .as_ref()
                         .and_then(|f| f.retaliation.as_ref())
                         .is_some_and(|r| {
-                            r.sequence == sequence && r.members.is_none() && v.is_at_war(r.attacker)
+                            r.sequence == sequence && !r.deployed && v.is_at_war(r.attacker)
                         })
                 })
         });

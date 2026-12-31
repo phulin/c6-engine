@@ -69,7 +69,7 @@ impl PlayerView<'_> {
             PlayerKind::FreeCities => {
                 let home = self.owned_cities().find_map(|(_, c)| {
                     let raid = c.identity.independent.as_ref()?.retaliation.as_ref()?;
-                    raid.members.as_ref()?.contains(&id).then_some(c.plot)
+                    raid.members.contains(&id).then_some(c.plot)
                 })?;
                 (home, 2)
             }

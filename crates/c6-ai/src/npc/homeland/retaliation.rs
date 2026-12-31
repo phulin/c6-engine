@@ -86,9 +86,7 @@ pub(super) fn recruit(
                 .independent
                 .as_ref()
                 .and_then(|f| f.retaliation.as_ref())
-                .is_some_and(|r| {
-                    r.waiting == Some(u.id) || r.members.as_ref().is_some_and(|m| m.contains(&u.id))
-                })
+                .is_some_and(|r| r.members.contains(&u.id))
         })
     });
     for (_, home, raid) in incidents {
@@ -106,27 +104,23 @@ pub(super) fn recruit(
                     && *home_city == home.id
                     && *target_city == raid.city =>
                 {
-                    Some((*rally, raid.members.is_some() && *at_target))
+                    Some((*rally, raid.deployed && *at_target))
                 }
                 _ => None,
             })
-            .unwrap_or((home.plot, false));
-        let mut units = Vec::new();
-        if let Some(live) = &raid.members {
-            // An operation can continue below its recruitment minimum.
-            units.extend(live.iter().copied().filter(|&id| v.own_unit(id).is_some()));
-        } else {
+            .unwrap_or((raid.rally, false));
+        let mut units: Vec<_> = raid
+            .members
+            .iter()
+            .copied()
+            .filter(|&id| v.own_unit(id).is_some())
+            .collect();
+        if !raid.deployed {
             let mut candidates: Vec<_> = troops
                 .iter()
                 .copied()
                 .filter(|u| v.player().can_recruit_assault(v.rules().unit(u.kind)))
                 .collect();
-            // RecruitToMinimums transfers even a short list to the team.
-            // The first member stays assigned until another becomes available.
-            units.extend(raid.waiting.filter(|&id| v.own_unit(id).is_some()));
-            if units.is_empty() && candidates.is_empty() && origin == home.plot {
-                continue;
-            }
             // RecruitToMinimums takes the whole list in player slot
             // order when exactly enough match. With surplus candidates
             // both passes choose nearest first, retaining ties.
@@ -156,14 +150,13 @@ pub(super) fn recruit(
         let nearest = units
             .iter()
             .filter_map(|&id| v.own_unit(id))
-            .filter(|u| raid.members.is_none() || !v.rules().unit(u.kind).flags.paradrop)
+            .filter(|u| !raid.deployed || !v.rules().unit(u.kind).flags.paradrop)
             .min_by_key(|u| v.distance(u.plot, raid.plot));
         let at_target = arrived
-            || (raid.members.is_some() || units.len() >= 2)
+            || (raid.deployed || units.len() >= 2)
                 && nearest.is_some_and(|u| {
                     v.distance(u.plot, raid.plot) <= 2
-                        || raid.members.is_some()
-                            && activation.approach(v, u, raid.plot, 2).is_some()
+                        || raid.deployed && activation.approach(v, u, raid.plot, 2).is_some()
                 });
         let rally = crate::npc::staging::advance(v, origin, raid.plot, &units, None);
         ops.push(FreeCityAssault {
@@ -198,8 +191,7 @@ impl crate::npc::MinorSeat {
                     return false;
                 };
                 units.retain(|&id| {
-                    v.own_unit(id).is_some()
-                        && raid.members.as_ref().is_none_or(|m| m.contains(&id))
+                    v.own_unit(id).is_some() && (!raid.deployed || raid.members.contains(&id))
                 });
                 *incident == raid.sequence
                     && *target_city == raid.city

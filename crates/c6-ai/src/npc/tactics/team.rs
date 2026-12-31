@@ -168,7 +168,7 @@ impl MinorSeat {
                     .own_city(home_city)
                     .and_then(|c| c.identity.independent.as_deref())
                     .and_then(|f| f.retaliation.as_ref())
-                    .is_some_and(|r| r.members.is_some()) =>
+                    .is_some_and(|r| r.deployed) =>
                 {
                     units
                 }
