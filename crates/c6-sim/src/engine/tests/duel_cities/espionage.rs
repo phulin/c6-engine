@@ -91,6 +91,29 @@ fn upkeep(s: &GameState) -> i64 {
 }
 
 #[test]
+fn disband_releases_an_undamaged_spy_slot() {
+    let mut state = duel();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    recruit(&mut w, ROME);
+    let order = Order::Disband { spy: 0 };
+    w.set_spy_damage(ROME, 0, 1);
+    assert!(spies::validate(w.state(), ROME, order).is_err());
+    w.set_spy_damage(ROME, 0, 0);
+    let mut sim = loaded(&state);
+    sim.execute(ROME, Command::Espionage(order)).unwrap();
+    assert_eq!(
+        sim.state()
+            .players()
+            .get(ROME)
+            .unwrap()
+            .espionage
+            .occupied_slots(),
+        0
+    );
+}
+
+#[test]
 fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
     let mut state = duel();
     let mut context = crate::SimRuntime::setup();

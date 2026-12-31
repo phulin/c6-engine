@@ -49,6 +49,9 @@ pub enum Order {
         spy: u16,
         promotion: c6_core::PromotionKind,
     },
+    Disband {
+        spy: u16,
+    },
     Release {
         owner: PlayerId,
         spy: u16,
@@ -110,6 +113,7 @@ pub fn validate(state: &GameState, actor: PlayerId, order: Order) -> Result<(), 
                 .ok_or("not your prisoner");
         }
         Order::Escape { spy, .. }
+        | Order::Disband { spy }
         | Order::Promote { spy, .. }
         | Order::Recall { spy }
         | Order::Operate { spy, .. }
@@ -140,6 +144,9 @@ pub fn validate(state: &GameState, actor: PlayerId, order: Order) -> Result<(), 
             .is_some_and(|job| job.mission == Mission::Travel)
     }) {
         return Err("spy in transit");
+    }
+    if matches!(order, Order::Disband { .. }) {
+        return (spy.damage == 0).then_some(()).ok_or("damaged spy");
     }
     if spy.station.is_some_and(|s| s.assignment.is_some()) {
         return matches!(order, Order::Recall { .. })
@@ -247,6 +254,7 @@ fn mission_duration(state: &GameState, actor: PlayerId, agent: Spy, mission: Mis
 pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, order: Order) {
     let turn = world.state().turn();
     match order {
+        Order::Disband { spy } => world.remove_spy(actor, usize::from(spy)),
         Order::Escape { spy, route } => escape::resolve(world, actor, spy, route),
         Order::Promote { spy, promotion } => {
             let rank = world.state().players().get(actor).unwrap().espionage.spies[spy as usize]
