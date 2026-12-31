@@ -53,6 +53,32 @@ world processing. Compare the return without issuing another command.
 a unit request. It records the observed change. It does not identify the
 caller that initiated the cancellation.
 
+The five Standard captures (47–51) include 37 unnamed requests. Each has
+handler `-1`, hash zero, no parameters and an empty queue. XP2's
+`Unit::Operations::Manager::Add` returns when the handler lookup fails.
+The runner requires that exact input and checks that no operation started,
+the queue stayed empty and the unit counters stayed unchanged. Other unknown
+requests still stop continuous comparison.
+
+Clearing a queued trade dispatch spends the trader's movement even when the
+old operation never started. The runner issues `FinishMoves` before trying
+the replacement and checks the returned queue. A concert request away from
+the band's current tile cannot perform a concert at the current location.
+
+Spies use player-local agent slots in the simulator. The runner binds a
+native ID at an unambiguous post, retires IDs as units disappear, and
+resolves escape choices against that player's bindings. It checks post,
+damage, spent movement, level and promotions. The simulator has no separate
+spy XP balance or exact remaining movement counter. A declined spy operation
+must have no Start and identical before and after records.
+
+`work_created` projects event `1a71e9f0`. Regenerate `game.jsonl` with
+`game.py` for captures projected before this record was added. The runner
+binds the global list index to a unique simulated work at the recorded
+city and venue, checking the creator when supplied. `MOVE_GREAT_WORK`
+names that index and a destination slot. It must find the work at the
+specified source even if an earlier transfer changed its slot.
+
 `offer_delegation` and `offer_embassy` record the sender's proposal.
 The host answers with `mission_reply` before the sender's treasury check.
 The reply belongs to the host even though the sender is still active.

@@ -1151,6 +1151,19 @@ impl Run {
                     return Ok(());
                 }
                 let order = orders::unit(&self.sim, &self.units, id, a);
+                // Manager::Add clears before testing the replacement. Even
+                // an unstarted MakeTradeRoute spends movement in Deactivate.
+                if a["type_key"] == "UNITOPERATION_MAKE_TRADE_ROUTE"
+                    && a["append"] == 0
+                    && a["before"]["queue"] == 1
+                    && a["before"]["front"] == a["handler"]
+                    && !self.sim.state().units().get(id).unwrap().movement.is_zero()
+                {
+                    self.issue(
+                        actor,
+                        Command::Movement(MovementOrder::FinishMoves { unit: id }),
+                    )?;
+                }
                 let s = self.sim.state();
                 let u = s.units().get(id).unwrap();
                 let moved = u.movement < c6_sim::movement::individual_movement(s, u);
