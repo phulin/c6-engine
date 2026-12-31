@@ -916,6 +916,24 @@ impl Run {
                     self.pending = Some((event, Subject::Unit(id, Some((-1, false)))));
                     return Ok(());
                 }
+                // Tactical::ExecutePromotions clears the operation queue directly.
+                // This XP2 call site emits no UnitOperationsCleared event.
+                if a["type_key"] == "UNITCOMMAND_PROMOTE"
+                    && a["callers"].get(0).is_some_and(|c| c == "506d90")
+                {
+                    if a["before"]["queue"] != 0 {
+                        return Err("expected tactical promotion to clear orders".into());
+                    }
+                    let unit = self
+                        .sim
+                        .state()
+                        .units()
+                        .get(id)
+                        .ok_or("missing promotion unit")?;
+                    if unit.has_pending_operation() {
+                        self.issue(actor, Command::Movement(MovementOrder::Cancel { unit: id }))?;
+                    }
+                }
                 // A newly trained escort partner may have no earlier sample.
                 // Formation requires co-location. Bind only a unique new unit.
                 if a["type_key"] == "UNITCOMMAND_ENTER_FORMATION" {
