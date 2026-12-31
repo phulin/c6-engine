@@ -542,3 +542,29 @@ fn bribed_clan_delivers_a_farm_sighting_but_waits_to_recruit() {
         assert_eq!(tribe.raid_target(182), Some(report));
     }
 }
+
+#[test]
+fn scout_stops_check_live_primary_occupancy_and_area_on_known_land() {
+    let (sim, scout) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let (_, scout) = camp(w, 3, 5);
+        spawn(w, A, UnitKind::Warrior, 12);
+        for y in 0..8 {
+            w.set_terrain(PlotId::new(y * 24 + 16), Terrain::Mountain, false);
+        }
+        for x in [11, 12, 18] {
+            w.set_plot_discovered(C, plot(x), true);
+        }
+        scout
+    });
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(!view.is_visible(plot(12)));
+    let mut legal = view
+        .spatial_queries(Default::default())
+        .scout_stop_test(scout)
+        .unwrap();
+    assert!(legal(plot(11)));
+    assert!(!legal(plot(12)));
+    assert!(!legal(plot(18)));
+    assert!(!legal(plot(19)));
+}

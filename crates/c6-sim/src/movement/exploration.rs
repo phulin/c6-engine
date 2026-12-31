@@ -43,6 +43,48 @@ pub fn can_automate_explore(world: crate::World<'_>, actor: PlayerId, id: UnitId
     destination(world, u, &[]).is_some_and(|p| !s.board().has_goody(p))
 }
 
+/// Homeland::IsValidExplorerEndTurnPlot. A hostile owner decides
+/// immediately, before the occupancy and area checks.
+pub(super) fn valid_stop(
+    s: &crate::state::GameState,
+    player: &crate::state::Player,
+    u: &Unit,
+    m: &Member,
+    current_area: &mut Option<BitSet>,
+    p: PlotId,
+) -> bool {
+    let b = s.board();
+    if p == u.plot
+        || p.index() >= b.plot_count()
+        || !player.discovered.contains(p.index())
+        || s.active_storms_at(p, player).next().is_some()
+    {
+        return false;
+    }
+    if let Some(owner) = b.owner(p).filter(|&o| o != u.owner) {
+        if s.is_at_war(u.owner, owner) {
+            return player.kind == crate::state::PlayerKind::Barbarian && s.turn() < 1;
+        }
+        if !(s.diplomacy().has_open_borders(owner, u.owner)
+            || s.diplomacy().get(u.owner, owner).alliance)
+        {
+            return false;
+        }
+    }
+    if s.units_at(p)
+        .filter_map(|id| s.units().get(id))
+        .any(|other| s.rules().unit(other.kind).on_primary_layer())
+        || b.district(p).is_some() && b.owner(p) != Some(u.owner)
+    {
+        return false;
+    }
+    m.can_embark
+        || m.domain == Domain::Sea && b.terrain(p).is_water()
+        || current_area
+            .get_or_insert_with(|| b.area(u.plot))
+            .contains(p.index())
+}
+
 pub(crate) fn destination(
     world: crate::World<'_>,
     u: &Unit,
@@ -79,30 +121,9 @@ pub(crate) fn destination(
     for a in q.exploration_reach(u.id, &danger) {
         let p = a.plot;
         if !a.can_stop
-            || p == u.plot
             || forbidden.contains(&p)
-            || !player.discovered.contains(p.index())
             || danger[p.index()] != 0
-            || s.active_storms_at(p, player).next().is_some()
-            || s.units_at(p)
-                .filter_map(|id| s.units().get(id))
-                .any(|other| r.unit(other.kind).on_primary_layer())
-        {
-            continue;
-        }
-        if let Some(owner) = b.owner(p).filter(|&o| o != u.owner)
-            && (s.is_at_war(u.owner, owner)
-                || b.district(p).is_some()
-                || !(s.diplomacy().has_open_borders(owner, u.owner)
-                    || s.diplomacy().get(u.owner, owner).alliance))
-        {
-            continue;
-        }
-        if !m.can_embark
-            && !(d.domain == Domain::Sea && b.terrain(p).is_water())
-            && !current_area
-                .get_or_insert_with(|| b.area(u.plot))
-                .contains(p.index())
+            || !valid_stop(s, player, u, &m, &mut current_area, p)
         {
             continue;
         }

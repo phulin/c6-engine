@@ -2,7 +2,7 @@ use super::*;
 use crate::movement::search::MovementPolicy;
 use crate::movement::{exploration, profile::Member};
 
-impl SpatialQueries<'_> {
+impl<'a> SpatialQueries<'a> {
     /// Move Unit first checks a one-turn arrival on the camp itself.
     /// If that fails it tries TestMoveTo with future blockers ignored.
     pub fn blocked_scout_report(&mut self, scout: UnitId) -> Option<c6_core::TribeId> {
@@ -49,6 +49,23 @@ impl SpatialQueries<'_> {
                                 && (t.report.is_none() || self.blocked_scout_report(unit).is_some())
                         })
             })
+    }
+
+    /// Reuse the scout's movement permissions and land area across local
+    /// candidates and the final stops on ordered and regional paths.
+    pub fn scout_stop_test(
+        &mut self,
+        unit: UnitId,
+    ) -> Option<impl FnMut(PlotId) -> bool + use<'a>> {
+        if !self.can_explore_with_scout(unit) {
+            return None;
+        }
+        let s = self.state;
+        let player = s.players().get(self.actor)?;
+        let u = self.own(unit)?;
+        let member = Member::resolve(s, u).ok()?;
+        let mut area = None;
+        Some(move |p| exploration::valid_stop(s, player, u, &member, &mut area, p))
     }
 
     /// Fixed regional search for a barbarian scout's first exploration pass.
