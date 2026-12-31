@@ -71,8 +71,8 @@ fn duel_vacancy_precedes_creation_order_and_displaced_guard_stays_on_sentry() {
         w.set_unit_fortified_turns(guard, 2);
         (actor, from, guard, partner, older)
     });
-    let orders = replay_activation(&mut sim);
-    assert_eq!(orders.last(), Some(&disperse()));
+    replay_activation(&mut sim);
+    sim.step(actor, Command::EndTurn).unwrap();
     let us = sim.state().units();
     let moved = us.get(guard).unwrap();
     assert_ne!(moved.plot, from);

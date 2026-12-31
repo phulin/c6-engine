@@ -412,9 +412,6 @@ impl MinorSeat {
                         homeland::observe(v, &mut self.observations);
                     }
                     self.activation.progress = End;
-                    if v.needs_dispersion() {
-                        return Command::Movement(MovementOrder::DisperseStacks);
-                    }
                     return Command::EndTurn;
                 }
                 End => return Command::EndTurn,

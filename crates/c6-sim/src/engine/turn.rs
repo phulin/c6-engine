@@ -151,6 +151,9 @@ impl Simulator {
     }
 
     pub(super) fn finish_activation(&mut self, actor: PlayerId) {
+        if crate::movement::orders::needs_dispersion(&self.state, actor) {
+            self.disperse_stacks(actor);
+        }
         self.finish_unit_orders(actor);
         if self.state.phase() == Phase::Finished {
             return;

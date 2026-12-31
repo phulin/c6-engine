@@ -226,8 +226,8 @@ fn npc_deactivation_moves_a_stack_with_escort_or_removes_stranded_members_togeth
         });
         let mut driver = NpcDriver::new();
         let cmd = choose(&sim, &mut driver);
-        assert_eq!(cmd, Command::Movement(MovementOrder::DisperseStacks));
-        sim.execute(C, cmd).unwrap();
+        assert_eq!(cmd, Command::EndTurn);
+        sim.step(C, cmd).unwrap();
         let us = sim.state().units();
         if stranded {
             assert!(us.get(a).is_none() && us.get(b).is_none());
@@ -239,10 +239,6 @@ fn npc_deactivation_moves_a_stack_with_escort_or_removes_stranded_members_togeth
             assert_eq!(us.get(b).unwrap().plot, plot(11));
             assert!(moved.movement.is_zero());
         }
-        let mut driver = NpcDriver::from_state(
-            serde_json::from_slice(&serde_json::to_vec(driver.state()).unwrap()).unwrap(),
-        );
-        assert_eq!(choose(&sim, &mut driver), Command::EndTurn);
     }
 }
 

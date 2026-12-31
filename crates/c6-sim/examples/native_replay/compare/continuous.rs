@@ -231,8 +231,22 @@ impl Run {
                     && u["owner"].as_u64().is_some_and(|raw| seat(raw as u32) == p)
             })
         });
+        let mut dead = 0;
         let mut off_map = 0;
         for u in units {
+            // Windows keeps delayed deaths in the serialized roster until cleanup.
+            if u["x"] == -9999 && u["y"] == -9999 && u["damage"] == 100 {
+                let handle = (seat(number(u, "owner")?), number(u, "id")?);
+                if self
+                    .units
+                    .get(&handle)
+                    .is_some_and(|&id| self.sim.state().units().get(id).is_some())
+                {
+                    return Err(format!("expected death of {handle:?}").into());
+                }
+                dead += 1;
+                continue;
+            }
             if u["unit_key"] == "UNIT_SPY" {
                 self.bind_spy(u)?;
                 off_map += usize::from(u["x"] == -9999);
@@ -279,7 +293,7 @@ impl Run {
             .count();
         // A save may still contain a departing spy's off-map unit.
         let n = s.units().iter().count() + on_map + off_map;
-        if a["unit_count"] != n {
+        if a["unit_count"] != n + dead || units.len() != n + dead {
             return Err(format!("expected {} units, got {n}", a["unit_count"]).into());
         }
         let cities = a["cities"].as_array().ok_or("no cities")?;
@@ -314,6 +328,9 @@ impl Run {
     fn extra(&self, f: &Frame) -> Result<()> {
         let s = self.sim.state();
         for sample in &f.units {
+            if sample.x == -9999 && sample.y == -9999 && sample.damage == 100 {
+                continue;
+            }
             let Some(&(xp, level, stored, _, _, ref earned)) = sample.experience.as_ref() else {
                 return Err("missing experience record".into());
             };

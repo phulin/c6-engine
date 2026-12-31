@@ -465,7 +465,7 @@ impl Dispatch<'_> {
 impl Simulator {
     // Placement is immediate, so a later unit sees earlier departures.
     // A failed placement instead occupies its slot until the end of the pass.
-    fn disperse_stacks(&mut self, actor: PlayerId) {
+    pub(in crate::engine) fn disperse_stacks(&mut self, actor: PlayerId) {
         let mut stranded = Vec::new();
         let mut cursor = 0;
         while let Some((slot, instance)) = self
