@@ -224,7 +224,8 @@ pub struct DiplomacyMatrix {
     pub(in crate::state) opinions: Vec<opinion::Entry>,
     pub(in crate::state) incursions: Vec<opinion::Incursion>,
     pub(in crate::state) introductions: Vec<FirstMeeting>,
-    pub(in crate::state) city_reports: Vec<CityReport>,
+    /// Indexed by observer, then stable city slot.
+    pub(in crate::state) city_reports: Vec<Vec<Option<CityReport>>>,
     /// Keep warning history sparse, separate from the hot relation matrix.
     #[serde(default)]
     warnings: Vec<(PlayerId, PlayerId, PromiseKind, PromiseStatus)>,
@@ -256,8 +257,6 @@ pub struct Levy {
 /// tally is exposed to the observer. Ownership changes invalidate the ID.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::state) struct CityReport {
-    pub observer: PlayerId,
-    pub city: c6_core::CityId,
     pub base: i32,
     pub wonders: BitMask64,
 }
@@ -304,6 +303,20 @@ impl Relation {
 }
 
 impl DiplomacyMatrix {
+    pub(crate) fn knows_war_city(&self, actor: PlayerId, city: c6_core::CityId) -> bool {
+        self.city_reports[actor.index()]
+            .get(city.index())
+            .is_some_and(Option::is_some)
+    }
+
+    pub(in crate::state) fn forget_war_city(&mut self, city: c6_core::CityId) {
+        for row in &mut self.city_reports {
+            if let Some(slot) = row.get_mut(city.index()) {
+                *slot = None;
+            }
+        }
+    }
+
     pub fn first_meetings(&self) -> &[FirstMeeting] {
         &self.introductions
     }
@@ -470,7 +483,7 @@ impl DiplomacyMatrix {
             opinions: Vec::new(),
             incursions: Vec::new(),
             deals: Vec::new(),
-            city_reports: Vec::new(),
+            city_reports: vec![Vec::new(); player_count],
             warnings: Vec::new(),
             introductions: Vec::new(),
             levies: Vec::new(),
@@ -498,6 +511,7 @@ impl DiplomacyMatrix {
         }
         self.cells = next;
         self.stride = needed;
+        self.city_reports.resize_with(needed, Vec::new);
         self.war_masks.resize(needed, BitMask64::EMPTY);
         self.war_starts.resize(needed, 0);
         self.met_masks.resize(needed, BitMask64::EMPTY);

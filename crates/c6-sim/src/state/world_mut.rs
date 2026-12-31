@@ -550,10 +550,7 @@ impl<'a> WorldMut<'a> {
         if old_owner == new_owner {
             return;
         }
-        self.state
-            .diplomacy
-            .city_reports
-            .retain(|r| r.city != city_id);
+        self.state.diplomacy.forget_war_city(city_id);
         for damage in &mut self.state.board.damaged_wonders {
             if self.state.wonders_built[damage.kind.index()] == WonderStatus::Standing(city_id) {
                 damage.credited = true;
@@ -634,10 +631,7 @@ impl<'a> WorldMut<'a> {
         let city = self.state.cities.remove(city_id)?;
         // Recalling traders during detachment can already query loyalty.
         self.state.unlink_city(city_id);
-        self.state
-            .diplomacy
-            .city_reports
-            .retain(|r| r.city != city_id);
+        self.state.diplomacy.forget_war_city(city_id);
         self.state.board.canal_centers.retain(|&p| p != city.plot);
         self.remove_reactors(|r| r.city == city_id);
         self.state.parks.retain(|p| p.city != city_id);

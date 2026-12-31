@@ -91,12 +91,15 @@ pub(crate) fn survey(w: &mut WorldMut<'_>, actor: PlayerId) {
             w.change_war_score_q8(actor, other, -score.clamp(-step * 256, step * 256));
         }
     }
-    let s = w.state();
-    let p = s.players().get(actor).unwrap();
-    let mut reports = Vec::new();
-    for (id, c) in s.cities().iter() {
+    for i in 0..w.cities().slot_count() {
+        let id = CityId::from_index(i);
+        let s = w.state();
+        let Some(c) = s.cities().get(id) else {
+            continue;
+        };
+        let p = s.players().get(actor).unwrap();
         let mut wonders = BitMask64::EMPTY;
-        for &plot in &c.territory {
+        for &(_, plot) in &c.wonder_districts {
             if p.visible.contains(plot.index())
                 && let Some(k) = s
                     .board()
@@ -115,11 +118,8 @@ pub(crate) fn survey(w: &mut WorldMut<'_>, actor: PlayerId) {
                     .is_some_and(|d| p.discovered.contains(d.plot.index()))
             })
         {
-            reports.push((id, city_base(r, s, id), wonders));
+            w.observe_war_city(actor, id, city_base(r, s, c), wonders);
         }
-    }
-    for (id, base, wonders) in reports {
-        w.observe_war_city(actor, id, base, wonders, true);
     }
 }
 
@@ -129,14 +129,17 @@ pub(crate) fn revealed(w: &mut WorldMut<'_>, actor: PlayerId, district: c6_core:
     let Some(city) = s.districts().get(district).map(|d| d.city) else {
         return;
     };
-    let base = city_base(r, s, city);
-    w.observe_war_city(actor, city, base, BitMask64::EMPTY, false);
+    // Only first contact establishes the value between activation surveys.
+    if !s.diplomacy().knows_war_city(actor, city) {
+        let base = city_base(r, s, s.cities().get(city).unwrap());
+        w.observe_war_city(actor, city, base, BitMask64::EMPTY);
+    }
 }
 
 /// Stock CityValue with a null evaluating player uses only the default
 /// Yields and PseudoYields weights. Each GetExpectedYield is a whole number.
-fn city_base(r: &c6_rules::CompiledRules, s: &GameState, id: CityId) -> i32 {
-    let c = s.cities().get(id).unwrap();
+fn city_base(r: &c6_rules::CompiledRules, s: &GameState, c: &crate::state::City) -> i32 {
+    let id = c.id;
     let capital = if c.is_original_capital {
         200
     } else if s.players().get(c.owner).unwrap().capital == id {

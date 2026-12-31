@@ -10,38 +10,21 @@ impl WorldMut<'_> {
         self.state.diplomacy.change_war_score(a, b, delta);
     }
 
-    /// Only the first district observation between activations refreshes
-    /// the city's population, capital flags and expected yields. Wonders
-    /// remain known after the tile returns to fog.
-    pub fn observe_war_city(
+    /// Visible wonders remain known after their plots return to fog.
+    pub(crate) fn observe_war_city(
         &mut self,
         observer: PlayerId,
         city: CityId,
         base: i32,
         wonders: BitMask64,
-        activation: bool,
     ) {
-        let reports = &mut self.state.diplomacy.city_reports;
-        if let Some(old) = reports
-            .iter_mut()
-            .find(|r| r.observer == observer && r.city == city)
-        {
-            if !activation {
-                return;
-            }
-            if old.base == base && wonders.0 & !old.wonders.0 == 0 {
-                return;
-            }
-            old.wonders.0 |= wonders.0;
-            old.base = base;
-        } else {
-            reports.push(CityReport {
-                observer,
-                city,
-                base,
-                wonders,
-            });
+        let row = &mut self.state.diplomacy.city_reports[observer.index()];
+        if row.len() <= city.index() {
+            row.resize(city.index() + 1, None);
         }
+        let report = row[city.index()].get_or_insert(CityReport { base, wonders });
+        report.base = base;
+        report.wonders.0 |= wonders.0;
     }
 
     /// The combat signal runs after ownership transfer, once for each
@@ -52,12 +35,8 @@ impl WorldMut<'_> {
             return;
         };
         for (observer, opponent, sign) in [(attacker, defender, 1), (defender, attacker, -1)] {
-            if let Some(report) = self
-                .state
-                .diplomacy
-                .city_reports
-                .iter()
-                .find(|r| r.observer == observer && r.city == city)
+            if let Some(Some(report)) =
+                self.state.diplomacy.city_reports[observer.index()].get(city.index())
             {
                 let value = report.base + 80 * report.wonders.0.count_ones() as i32;
                 self.change_war_score_q8(
