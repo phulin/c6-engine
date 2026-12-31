@@ -16,6 +16,7 @@ pub(in crate::npc) struct Bids(Vec<CityBids>);
 struct CityBids {
     city: CityId,
     version: c6_sim::state::EconomyRevision,
+    held: std::sync::OnceLock<u32>,
     military: Military,
     best_trade: i32,
     buildings: std::sync::OnceLock<BuildingBids>,
@@ -81,6 +82,7 @@ impl<'a> Evaluation<'a> {
         bids.0.retain(|row| {
             self.v.own_city(row.city).is_some()
                 && (row.city != city
+                    || row.held.get() == Some(&self.v.turn())
                     || row.version == version
                         && row.military == self.military
                         && row.best_trade == self.best_trade)
@@ -93,6 +95,7 @@ impl<'a> Evaluation<'a> {
                 bids.0.push(CityBids {
                     city,
                     version,
+                    held: Default::default(),
                     military: self.military.clone(),
                     best_trade: self.best_trade,
                     buildings: Default::default(),
@@ -103,6 +106,23 @@ impl<'a> Evaluation<'a> {
         self.bids = Some(&bids.0[index]);
         self
     }
+    // CheckGrowth changes the live labor assignment. The city controller
+    // continues to read its off-turn center bids for the rest of the turn.
+    pub(super) fn hold_center_bids(&self) {
+        self.bids.unwrap().held.get_or_init(|| self.v.turn());
+        BuildingBids::new(self);
+        for item in self.v.iter_city_construction(self.c.id) {
+            if let ProductionItem::Unit(k) = item {
+                self.unit(k);
+            }
+        }
+        for item in self.v.iter_city_projects(self.c.id) {
+            if let ProductionItem::Project(k) = item {
+                self.project(k);
+            }
+        }
+    }
+
     fn score(&self, item: Candidate, compute: impl FnOnce() -> Option<i32>) -> Option<i32> {
         let Some(row) = self.bids else {
             return compute();
@@ -216,6 +236,11 @@ impl<'a> Evaluation<'a> {
         if turn >= self.horizon {
             return None;
         }
+        self.unit_at(k, turn)
+    }
+
+    fn unit_at(&self, k: UnitKind, turn: i32) -> Option<i32> {
+        let u = self.v.rules().unit(k);
         let income = if u.flags.is_trader {
             if !self.military.major_war && self.v.player().units.len() >= 6 {
                 return None;
@@ -367,14 +392,12 @@ impl<'a> Evaluation<'a> {
                 pv += flood * 256;
             }
         }
-        for unit in r.units.iter().filter(|u| {
-            u.prereq_building == Some(k)
-                && u.kind != UnitKind::Archaeologist
-                && v.trainable_unit_type(u.kind)
-        }) {
-            pv += self
-                .unit_value(unit.kind, Some(&self.research))
-                .unwrap_or(-9999 * 256);
+        for unit in r
+            .units
+            .iter()
+            .filter(|u| u.prereq_building == Some(k) && u.kind != UnitKind::Archaeologist)
+        {
+            pv += self.unit_at(unit.kind, turn).unwrap_or(-9999 * 256);
         }
         if b.housing > 0 {
             pv += value::Housing::forecast(v, self.forecast).interval(

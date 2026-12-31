@@ -177,7 +177,7 @@ impl MinorSeat {
         } else {
             if view.player().kind == PlayerKind::CityState {
                 self.standing
-                    .review(view, &self.operations, &self.controllers);
+                    .review(view, &self.operations, &self.controllers, &self.patrols);
             }
             homeland::plan(
                 &self.standing,

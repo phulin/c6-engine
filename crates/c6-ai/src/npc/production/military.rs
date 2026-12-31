@@ -458,25 +458,18 @@ impl Military {
         army: &crate::npc::homeland::StandingArmy,
     ) {
         if v.player().kind == PlayerKind::CityState {
-            self.preference -=
-                25 * v.owned_units().filter(|(id, _)| army.contains(*id)).count() as i32;
+            self.preference -= 25 * army.assigned_count(v);
         }
     }
     pub(in crate::npc) fn combat_preference(&self) -> i32 {
         (self.preference - if self.naval { 231 } else { 0 }).max(0)
     }
     pub fn unit_income(&self, v: &PlayerView<'_>, city: &City, d: &UnitDef) -> Option<i32> {
-        if d.flags.can_found_city
-            || d.build_charges
-            || d.flags.spy
-            || (!self.major_war && v.player().units.len() >= 6)
+        if d.flags.can_found_city || d.flags.spy || (!self.major_war && v.player().units.len() >= 6)
         {
             return None;
         }
-        if matches!(
-            d.promotion_class,
-            UnitClass::Recon | UnitClass::NavalCarrier
-        ) || d.resource_upkeep > 0
+        if d.resource_upkeep > 0
             && d.prereq_resource
                 .and_then(|r| v.net_military_supply(r))
                 .is_some_and(|net| net <= 0)
@@ -528,6 +521,14 @@ impl Military {
                 })
         {
             return Some(0);
+        }
+        // Apply the promotion preference before upkeep. The minor has
+        // no favored religion for the religious purchase-only units.
+        if matches!(
+            d.promotion_class,
+            UnitClass::Recon | UnitClass::NavalCarrier | UnitClass::Religious | UnitClass::Apostle
+        ) {
+            value = 0;
         }
         // The minor's missing naval explorers cancel the baseline. Strategy
         // adds +150% naval and -90% land independently of that penalty.

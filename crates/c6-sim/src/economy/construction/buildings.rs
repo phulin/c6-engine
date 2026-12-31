@@ -112,11 +112,11 @@ pub(super) fn check(
         if repair && host(state, city, kind).is_some_and(|plot| state.board().is_flooded(plot)) {
             return Err("building flooded");
         }
-        // Outer defenses are a hard prerequisite even during lookahead.
-        if def.prereq_building.is_some_and(|b| {
-            rules.building(b).outer_defense_hp > 0
-                && (!city.has_building(b) || super::super::defenses::damage(state, city) > 0)
-        }) {
+        // Missing defenses are a full failure. Damage only defers construction.
+        if def
+            .prereq_building
+            .is_some_and(|b| rules.building(b).outer_defense_hp > 0 && !city.has_building(b))
+        {
             return Err("missing outer defenses");
         }
     } else {

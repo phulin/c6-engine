@@ -107,6 +107,7 @@ impl Connections {
                 if dest.owner == v.actor()
                     && let Some(from) = v.own_city(self.city)
                     && let Some(to) = v.own_city(dest.city)
+                    && !search.rail_connected(self.city, dest.city)
                 {
                     q.rail_value = 100 * i32::from(from.population.max(to.population));
                 }
@@ -197,15 +198,10 @@ impl Trade {
         }
     }
 
-    pub(super) fn railroad(
-        &mut self,
-        v: &PlayerView<'_>,
-        done: &mut Vec<UnitId>,
-    ) -> Option<Command> {
+    pub(super) fn request_railroad(&mut self, v: &PlayerView<'_>) {
         if !v.player().has_tech(TechKind::SteamPower) {
-            return None;
+            return;
         }
-        let search = v.trade_search();
         if v.turn() >= self.railroad_after {
             let mut best = 0;
             for row in &self.origins {
@@ -217,7 +213,7 @@ impl Trade {
                         continue;
                     };
                     let value = q.rail_value;
-                    if value > best && search.rail_target(from.id, to.id).is_some() {
+                    if value > best {
                         best = value;
                         self.railroad = Some((from.id, to.id));
                     }
@@ -227,7 +223,15 @@ impl Trade {
                 self.railroad_after = v.turn() + v.game_speed().adjust(10) as u32 + 1;
             }
         }
+    }
+
+    pub(super) fn railroad(
+        &mut self,
+        v: &PlayerView<'_>,
+        done: &mut Vec<UnitId>,
+    ) -> Option<Command> {
         let (from, to) = self.railroad?;
+        let search = v.trade_search();
         let Some(destination) = search.rail_target(from, to) else {
             self.railroad = None;
             return None;

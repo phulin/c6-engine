@@ -10,11 +10,21 @@ impl StandingArmy {
         self.0.iter().any(|&(_, member)| member == id)
     }
 
+    pub(in crate::npc) fn assigned_count(&self, v: &PlayerView<'_>) -> i32 {
+        self.0
+            .iter()
+            .filter(|&&(city, id)| {
+                !city.is_none() && v.own_unit(id).is_some() && v.own_city(city).is_some()
+            })
+            .count() as i32
+    }
+
     pub(in crate::npc) fn review(
         &mut self,
         v: &PlayerView<'_>,
         previous: &[NpcOperation],
         controllers: &Controllers,
+        patrols: &[Option<crate::npc::tactics::Patrol>],
     ) {
         let park_builder = |u: &Unit| u.charges > 0 && v.rules().unit(u.kind).flags.can_create_park;
         let reserve = v.units_in_slot_order().any(|(_, u)| park_builder(u)) && v.has_park_site();
@@ -34,6 +44,7 @@ impl StandingArmy {
             for (id, u) in v.units_in_slot_order() {
                 let d = v.rules().unit(u.kind);
                 if self.contains(id)
+                    || patrols.iter().flatten().any(|p| p.members.contains(&id))
                     || controllers.refit_owner(id).is_some()
                     || NpcOperation::defender(previous, id)
                     || previous

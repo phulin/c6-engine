@@ -78,10 +78,22 @@ impl Search<'_> {
         {
             return None;
         }
-        if discover && state.trade_itinerary(origin, destination).is_some() {
+        if discover {
             self.fresh(origin, destination, plot).ok()?;
         }
-        self.bid(origin, destination, None)
+        self.price(origin, destination, None, !discover)
+    }
+    pub fn rail_connected(&self, origin: CityId, destination: CityId) -> bool {
+        let s = self.map.state;
+        [origin, destination]
+            .iter()
+            .all(|id| self.map.player.cities.contains(id))
+            && s.trade_itinerary(origin, destination).is_some_and(|path| {
+                !path.is_empty()
+                    && path
+                        .iter()
+                        .all(|&p| s.board().route_tier(p) == c6_core::RouteTier::Railroad)
+            })
     }
     pub fn rail_target(&self, origin: CityId, destination: CityId) -> Option<PlotId> {
         let s = self.map.state;
@@ -102,6 +114,15 @@ impl Search<'_> {
         origin: CityId,
         destination: CityId,
         market: Option<&ForeignMarket>,
+    ) -> Option<Offer> {
+        self.price(origin, destination, market, false)
+    }
+    fn price(
+        &mut self,
+        origin: CityId,
+        destination: CityId,
+        market: Option<&ForeignMarket>,
+        known: bool,
     ) -> Option<Offer> {
         let (state, player) = (self.map.state, self.map.player);
         let orig = state.cities().get(origin)?;
@@ -147,7 +168,13 @@ impl Search<'_> {
             if let Some(path) = state.trade_itinerary(origin, destination) {
                 path::Itinerary::Forward(path)
             } else {
-                self.fresh(origin, destination, plot).ok()?
+                match self.fresh(origin, destination, plot) {
+                    Ok(route) => route,
+                    // TradeKnowledge values known cities even when no path
+                    // remains. Dispatch still requires a valid itinerary.
+                    Err(_) if known => path::Itinerary::Forward(&[]),
+                    Err(_) => return None,
+                }
             }
         } else {
             self.route(origin, destination, plot).ok()?
@@ -169,6 +196,7 @@ impl Search<'_> {
         );
         let connected_by_road = orig.owner == owner
             && established
+            && !path.is_empty()
             && path
                 .iter()
                 .all(|&p| state.board().route_tier(p) != c6_core::RouteTier::None);

@@ -121,7 +121,15 @@ fn city_order(
             }
             Unit(k) => {
                 let def = v.rules().unit(k);
-                if !def.is_combat() || def.build_charges {
+                if def.flags.can_found_city
+                    || def.build_charges
+                    || military.defensive
+                        && (def.melee == 0
+                            || matches!(
+                                def.promotion_class,
+                                UnitClass::Recon | UnitClass::Civilian | UnitClass::Support
+                            ))
+                {
                     continue;
                 }
                 if let Some(score) = eval.unit(k) {

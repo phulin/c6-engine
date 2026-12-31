@@ -27,6 +27,7 @@ pub(in crate::npc) enum EconomicActivation {
     Patrol {
         naval: bool,
     },
+    Railroad,
     Emergency {
         pending: Vec<CityId>,
         ordered: bool,
@@ -283,9 +284,7 @@ impl MinorSeat {
                     {
                         return Some(Command::Unit(order));
                     }
-                    if let Some(cmd) = self.savings.trade.railroad(v, &mut self.activation.done) {
-                        return Some(cmd);
-                    }
+                    self.savings.trade.request_railroad(v);
                     // Homeland settles in DoTurn at priority 3, after all
                     // DoTurnActivate visits. A new CityBuild controller
                     // can queue a default at priority 2 (Emergency below),
@@ -309,6 +308,7 @@ impl MinorSeat {
                             inputs.get_or_insert_with(|| Research::forecasts(v));
                         if let Some(&forecast) = outputs.iter().find(|f| f.city().id == city) {
                             let c = forecast.city();
+                            let mut focus = None;
                             if *stage == Stage::Focus {
                                 // CityBuild calculates once before CheckGrowth.
                                 // A focus, queue or combat response may suspend
@@ -318,9 +318,7 @@ impl MinorSeat {
                                         .review(v, c, &self.observations, &self.operations);
                                 self.controllers.check_threat(v, c, report.priority());
                                 *stage = Stage::Review;
-                                if let Some(command) = growth(v, c, forecast.yields().food) {
-                                    return Some(command);
-                                }
+                                focus = growth(v, c, forecast.yields().food);
                             }
                             let mut military =
                                 Military::reviewed(v, c, &self.observations, prior, &self.reviews);
@@ -338,6 +336,10 @@ impl MinorSeat {
                                     self.savings.best_trade(v),
                                 )
                                 .cached(&mut self.values.production);
+                            if let Some(command) = focus {
+                                eval.hold_center_bids();
+                                return Some(command);
+                            }
                             let managed = self
                                 .development
                                 .receipts
@@ -443,11 +445,19 @@ impl MinorSeat {
                     if !sea {
                         Patrol { naval: true }
                     } else {
-                        Emergency {
-                            pending: cities(v),
-                            ordered: false,
-                        }
+                        Railroad
                     }
+                }
+                Railroad => {
+                    // Build Railroad is a priority-two behavior tree.
+                    *step = Emergency {
+                        pending: cities(v),
+                        ordered: false,
+                    };
+                    if let Some(cmd) = self.savings.trade.railroad(v, &mut self.activation.done) {
+                        return Some(cmd);
+                    }
+                    continue;
                 }
                 Emergency { pending, ordered } => {
                     while let Some(&city) = pending.last() {
