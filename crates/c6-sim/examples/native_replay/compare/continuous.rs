@@ -6,6 +6,7 @@ use c6_sim::runtime::{Controller, PolicyChoice};
 use c6_sim::state::{
     GameState, Phase,
     diplomacy::{DiplomaticMission, Representation},
+    works::{Slot, Venue, WorkIdentity},
 };
 use c6_sim::{
     CityOrder, Command, DiplomacyOrder, MovementOrder,
@@ -50,6 +51,7 @@ struct Run {
     sim: Simulator,
     units: Units,
     cities: HashMap<(PlayerId, u32), CityId>,
+    works: HashMap<u32, WorkIdentity>,
     deferred: HashMap<UnitId, (i64, String)>,
     research: std::collections::VecDeque<(String, u32, u32, usize)>,
     controller: Arc<Recorded>,
@@ -517,7 +519,96 @@ impl Run {
         Ok(())
     }
 
+    fn venue(&self, index: u32) -> Result<Venue> {
+        let r = self.sim.rules();
+        r.buildings
+            .iter()
+            .find(|b| u32::from(b.collection_index) == index)
+            .map(|b| Venue::Building(b.kind))
+            .or_else(|| {
+                r.wonders
+                    .iter()
+                    .find(|w| u32::from(w.collection_index) == index)
+                    .map(|w| Venue::Wonder(w.kind))
+            })
+            .ok_or_else(|| format!("unknown Great Work venue {index}").into())
+    }
+
+    // Bind the native handle to a work independently created by the sim.
+    // Its identity survives swaps, theft and the loss of its original city.
+    fn bind_work(&mut self, a: &Value) -> Result<()> {
+        let plot = coordinate(number(a, "x")?, number(a, "y")?)?;
+        let (_, city) = self
+            .sim
+            .state()
+            .city_at_plot(plot)
+            .ok_or("missing Great Work city")?;
+        let venue = self.venue(number(a, "building")?)?;
+        let owner = seat(number(a, "owner")?);
+        let creator = number(a, "creator")?;
+        let id = number(a, "work")?;
+        let mut candidates = city
+            .works
+            .iter()
+            .filter(|w| w.slot.venue == venue)
+            .filter(|w| {
+                creator == u32::MAX || self.units.get(&(owner, creator)) == Some(&w.creator)
+            })
+            .filter_map(|w| w.identity())
+            .filter(|identity| !self.works.values().any(|v| v == identity));
+        let identity = candidates
+            .next()
+            .ok_or_else(|| format!("missing new Great Work {id} at {plot:?} {venue:?}"))?;
+        if candidates.next().is_some() || self.works.contains_key(&id) {
+            return Err(format!("ambiguous Great Work {id}").into());
+        }
+        self.works.insert(id, identity);
+        Ok(())
+    }
+
+    fn move_work(&mut self, actor: PlayerId, a: &Value) -> Result<()> {
+        let f = &a["fields"];
+        if f["0483191c"] != a["owner"] {
+            return Err("unexpected Great Work owner".into());
+        }
+        let city = |field| -> Result<CityId> {
+            self.cities
+                .get(&(actor, number(f, field)?))
+                .copied()
+                .ok_or_else(|| "unknown Great Work city".into())
+        };
+        let src = city("262cb79e")?;
+        let venue = self.venue(number(f, "84dbad68")?)?;
+        let identity = *self
+            .works
+            .get(&number(f, "dc6e26b0")?)
+            .ok_or("unbound Great Work")?;
+        let from = self
+            .sim
+            .state()
+            .cities()
+            .get(src)
+            .ok_or("lost Great Work city")?
+            .works
+            .iter()
+            .find(|w| w.slot.venue == venue && w.identity() == Some(identity))
+            .ok_or("work absent from source")?
+            .slot;
+        let to = Slot {
+            city: city("e5f2cf9b")?,
+            venue: self.venue(number(f, "b18e6fa8")?)?,
+            index: number(f, "2baddf94")?.try_into()?,
+        };
+        self.issue(
+            actor,
+            Command::GreatWork(c6_sim::progression::works::Order::Move { from, to }),
+        )
+    }
+
     fn step(&mut self, a: &Value) -> Result<()> {
+        if a["kind"] == "work_created" {
+            return self.bind_work(a);
+        }
         if a["kind"] == "draw" {
             return self.draw(a);
         }
@@ -810,11 +901,16 @@ impl Run {
                 }
             }
             "player_operation" => {
-                let order = orders::player(a).ok_or("unsupported player operation")?;
                 if !a["processed_at"].is_u64() {
                     return Err("missing player operation execution".into());
                 }
-                self.issue(actor, order)
+                if a["type_key"] == "MOVE_GREAT_WORK" {
+                    return self.move_work(actor, a);
+                }
+                self.issue(
+                    actor,
+                    orders::player(a).ok_or("unsupported player operation")?,
+                )
             }
             "found_religion" => {
                 use c6_sim::ReligionOrder::*;
@@ -1145,6 +1241,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         sim: opening::load(&header, &start)?,
         units: HashMap::new(),
         cities: HashMap::new(),
+        works: HashMap::new(),
         pending: None,
         controller: Arc::default(),
         research_draw: None,

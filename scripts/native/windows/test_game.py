@@ -7,7 +7,21 @@ from pathlib import Path
 from unittest.mock import patch
 
 from timeline import player_operations, policy_trigger, records, transitions
-from game import canceled_order, selected_belief, replay
+from game import canceled_order, selected_belief, replay, work_created
+
+
+class GreatWorks(unittest.TestCase):
+    def test_native_identity_is_distinct_from_building_and_unit(self):
+        row = dict(event_index=413082, turn=108, payload=(
+            "050000003c8e468c0000000001000021080000003d0000001200000049a1e5a10300000000000000"
+            "000000000000000072c3fba102000000000000000000000002000000e4f3fcd60200000000000000"
+            "0000000001000000b78b54f00004000001000021080000000000010009001c00"
+        ))
+        self.assertEqual(
+            work_created(row),
+            dict(kind="work_created", turn=108, event_index=413082, x=61, y=18,
+                 owner=0, creator=1835017, work=2, building=1),
+        )
 
 
 class CanceledOrders(unittest.TestCase):

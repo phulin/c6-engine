@@ -356,6 +356,21 @@ def civic_queues(data, names):
     return result
 
 
+def work_created(row):
+    # GreatWorkCreated carries the city location, global list index,
+    # building collection index and creator component. Relics have no unit.
+    fields = struct.unpack("<28I", bytes.fromhex(row["payload"]))
+    if fields[0] != 5 or fields[1] != 0x8C468E3C or (
+        fields[12], fields[17], fields[22]
+    ) != (0xA1FBC372, 0xD6FCF3E4, 0xF0548BB7):
+        raise ValueError("invalid GreatWorkCreated report")
+    return dict(
+        event_index=row["event_index"], kind="work_created", turn=row["turn"],
+        x=fields[5], y=fields[6], work=fields[16], building=fields[21],
+        owner=fields[26] & 0xFFFF, creator=fields[27],
+    )
+
+
 def selected_belief(row, owner, beliefs):
     # The second and third fields carry the belief choice and player.
     payload = bytes.fromhex(row["payload"])
@@ -418,6 +433,9 @@ def prepare(run, limit=None, deals_from=None):
         for event, line, a in records(f, origins, draws, catalogs["civic"], limit):
             if line is None:
                 yield a
+                continue
+            if b'"hash":"1a71e9f0"' in line and b'"kind":"event"' in line:
+                yield work_created(json.loads(line))
                 continue
             # FoundReligion selects the identity, then the follower and
             # secondary beliefs before the prophet operation returns.
