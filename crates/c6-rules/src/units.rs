@@ -414,7 +414,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 UnitKind::ArabianMamluk => rows.push(flag(HealAfterAction)),
                 UnitKind::GreekHoplite => rows.push(combat(AdjacentFriendlyHoplite, 10)),
                 UnitKind::SpanishConquistador => rows.push(combat(NearFriendlyReligiousUnit, 10)),
-                UnitKind::RussianCossack => rows.extend([combat(CombatNearOwned(1), 5), flag(MoveAfterAttack)]),
+                UnitKind::RussianCossack => rows.extend([combat(CombatInOrUnitAdjacentToOwned, 5), flag(MoveAfterAttack)]),
                 UnitKind::FrenchGardeImperiale => rows.extend([combat(HomeContinent, 10), stat(GeneralPointsOnKill, 10)]),
                 UnitKind::AmericanRoughRider => rows.push(combat(CombatOnHills, 10)),
                 UnitKind::AmericanP51 => rows.extend([combat(CombatVsUnitClass(crate::UnitClass::AirFighter), 5), stat(ExperiencePercent, 50)]),

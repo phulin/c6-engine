@@ -367,7 +367,9 @@ impl Evaluation<'_> {
             WonderEraAtMost(era) => {
                 matches!(production()?,Item::Wonder {kind,..} if rules.wonder(kind).era <= *era)
             }
-            ProducingBuilding(kind) => production()? == Item::Building(*kind),
+            ProducingBuilding(kind) => {
+                production()? == Item::Building(state.mapped_building(owner, *kind))
+            }
             ProducingBuildingIn(role) => {
                 matches!(production()?, Item::Building(k) if rules.district(rules.building(k).district).role == *role)
             }
@@ -647,11 +649,11 @@ impl Evaluation<'_> {
                 let territory = self.owner_at(combat?.defender_plot);
                 territory_of(state, owner, territory) == Territory::Friendly
             }
-            CombatNearOwned(radius) => state
-                .board()
-                .geometry()
-                .neighborhood(combat?.defender_plot, *radius)
-                .any(|p| self.owner_at(p) == Some(owner)),
+            CombatInOrUnitAdjacentToOwned => {
+                self.owner_at(combat?.defender_plot) == Some(owner)
+                    || (self.owner_at(plot?) != Some(owner)
+                        && neighbors(plot?).any(|p| self.owner_at(p) == Some(owner)))
+            }
             CombatAttacking => combat?.attacking,
             CombatDefending => !combat?.attacking,
             CombatMethod(m) => combat?.method == Some(*m),

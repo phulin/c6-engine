@@ -121,12 +121,9 @@ pub(super) fn legacy(key: &str, buildings: &[BuildingDef]) -> Vec<ModifierDef> {
         ],
         "communism" => vec![effect(
             City,
-            YieldFlat,
+            ProductionPerCitizenQ8,
             EstablishedTitles(1),
-            PerPopulation(Yields {
-                production: 60,
-                ..Yields::ZERO
-            }),
+            Add(153),
         )],
         "democracy" => trade::effects(key),
         _ => Vec::new(),

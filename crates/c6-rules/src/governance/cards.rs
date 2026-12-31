@@ -532,14 +532,18 @@ pub(super) fn attach(r: &mut Ruleset) {
         )],
     );
     let combat = |pred, n| m(Combat, CombatStrength, pred, Add(n));
+    use crate::AbilityTags as Tags;
+    let wars = All(vec![
+        Not(Box::new(AbilityTags(Tags::RELIGIOUS))),
+        DifferentReligion,
+    ]);
     add(
         "wars_of_religion",
-        vec![combat(
-            All(vec![Not(Box::new(ReligiousUnit)), DifferentReligion]),
-            4,
-        )],
+        vec![
+            combat(wars.clone(), 4),
+            m(Unit, TheologicalStrength, wars, Add(4)),
+        ],
     );
-    use crate::AbilityTags as Tags;
     let melee = Tags::MELEE
         .or(Tags::RECON)
         .or(Tags::ANTI_CAVALRY)
@@ -556,7 +560,10 @@ pub(super) fn attach(r: &mut Ruleset) {
     add(
         "finest_hour",
         vec![combat(
-            All(vec![AbilityTags(Tags::MILITARY), CombatNearOwned(1)]),
+            All(vec![
+                AbilityTags(Tags::MILITARY),
+                CombatInOrUnitAdjacentToOwned,
+            ]),
             5,
         )],
     );

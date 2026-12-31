@@ -776,3 +776,38 @@ fn dark_age_cards_follow_inclusive_world_era_windows() {
         }
     }
 }
+
+#[test]
+fn limes_counts_both_tsikhe_bindings_and_finest_hour_tests_the_battle_and_unit_separately() {
+    use c6_rules::{Channel, Leader, TargetKind};
+    use c6_sim::{modifiers::Evaluation, state::ProductionItem};
+    scenario(&[PlayerKind::Major; 2], |w| {
+        w.set_leader(A, Some(Leader::Tamar));
+        let city = found(w, A, 4);
+        let walls = |w: &WorldMut<'_>| {
+            let mut ctx = Evaluation::for_city(w.state(), A, city);
+            ctx.production = Some(ProductionItem::Building(BuildingKind::Tsikhe));
+            ctx.sum_i32(TargetKind::City, Channel::BuildingProductionPercent)
+        };
+        let base = walls(w);
+        slot(w, &["limes"]);
+        assert_eq!(walls(w), base + 200);
+        slot(w, &[]);
+        let unit = spawn(w, A, UnitKind::Warrior, 5);
+        let attack = |w: &WorldMut<'_>, target| {
+            c6_sim::combat::evaluate_unit_strength(
+                w.as_world(),
+                unit,
+                true,
+                AttackMode::Melee,
+                None,
+                plot(5),
+                plot(target),
+            )
+        };
+        let base = attack(w, 6);
+        slot(w, &["finest_hour"]);
+        assert_eq!(attack(w, 6), base);
+        assert_eq!(attack(w, 4), base + 5);
+    });
+}

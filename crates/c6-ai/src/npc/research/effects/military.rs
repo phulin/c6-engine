@@ -13,9 +13,7 @@ pub(super) fn analyzed_grant(p: &Predicate) -> bool {
         Predicate::All(ps) => ps.iter().any(|p| {
             matches!(
                 p,
-                Predicate::CombatAttacking
-                    | Predicate::CombatNearOwned(0)
-                    | Predicate::OpponentEraAtLeast(_)
+                Predicate::CombatAttacking | Predicate::OpponentEraAtLeast(_)
             )
         }),
         _ => false,

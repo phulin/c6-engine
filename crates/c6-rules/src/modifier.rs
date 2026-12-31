@@ -341,6 +341,7 @@ channels! {
     AdjacentSameUnitStrength: Flat,
     // Bombard uses the stock rank even when a leader modifies melee and ranged.
     BombardFormationStrength: Flat,
+    ProductionPerCitizenQ8: Flat,
 }
 
 impl Channel {

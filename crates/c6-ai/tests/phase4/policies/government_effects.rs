@@ -190,18 +190,12 @@ fn governor_effects_begin_on_establishment_and_keep_only_the_inherent_bonuses() 
         let elsewhere = flat(w, empty, Channel::LocalYieldPercent);
         regime(w, GovernmentKind::Communism, false);
         for _ in 0..g.turns_to_establish() {
-            assert_eq!(
-                flat(w, city, Channel::YieldFlat).production,
-                base.production
-            );
+            assert_eq!(amount(w, city, Channel::ProductionPerCitizenQ8), 0);
             w.advance_governors(A);
         }
         for legacy in [false, true] {
             regime(w, GovernmentKind::Communism, legacy);
-            assert_eq!(
-                flat(w, city, Channel::YieldFlat).production,
-                base.production + 420
-            );
+            assert_eq!(amount(w, city, Channel::ProductionPerCitizenQ8), 153);
             for (id, initial) in [(city, pct), (empty, elsewhere)] {
                 assert_eq!(
                     flat(w, id, Channel::LocalYieldPercent).science,

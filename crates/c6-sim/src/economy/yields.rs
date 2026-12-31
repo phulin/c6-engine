@@ -795,14 +795,18 @@ fn finish(
     let amenities = city_net_amenities(state, city_id);
     let amenity_pct = happiness_yield(city, amenities);
     let non_food_pct = amenity_pct + ctx.sum_i32(TargetKind::City, Channel::YieldPercent);
+    // Quantize the per-citizen grant before multiplying by population.
+    let production_ticks = i64::from(routes.production)
+        + i64::from(city.population)
+            * i64::from(ctx.sum_i32(TargetKind::City, Channel::ProductionPerCitizenQ8));
     let overflow_cap_q8 = rate(
-        ticks(production) + i64::from(routes.production),
+        ticks(production) + production_ticks,
         extra.production + non_food_pct,
     );
     let kind_pct = production_kind_percent(&ctx, order, kilwa_q8);
     let extra = extra + kilwa;
     let production_q8 = rate(
-        ticks(y.production) + i64::from(routes.production),
+        ticks(y.production) + production_ticks,
         extra.production + non_food_pct + kind_pct,
     );
     // XP2 divides once for the whole population. Project credits and

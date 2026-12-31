@@ -53,7 +53,7 @@ pub enum Predicate {
     OpponentMinor,
     OpponentFreeCities,
     OpponentEraAtLeast(Era),
-    CombatNearOwned(u16),
+    CombatInOrUnitAdjacentToOwned,
     DifferentReligion,
     ProducingDistrict(crate::DistrictRole),
     ProducingNearRiver,

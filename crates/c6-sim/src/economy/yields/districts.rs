@@ -54,17 +54,19 @@ fn adjacency(state: &GameState, d: &District, ctx: Evaluation) -> (Yields, Yield
     } else {
         ctx.sum_i32(TargetKind::City, Channel::DistrictProductionYieldPercent)
     };
-    // District::GetAdjacencyYield returns whole units. Combine modifiers
-    // before truncating each yield, before mirrors and city percentages.
-    let scale =
-        |value: i32, extra: i32| (i64::from(value) * i64::from(100 + pct + extra) / 10_000) as i32;
+    // Role bonuses affect only the specified yield, before mirrors.
+    let role = state.rules().district(d.kind).role;
+    let scale = |value: i32, applies: bool, extra: i32| {
+        let percent = 100 + extra + if applies { pct } else { 0 };
+        (i64::from(value) * i64::from(percent) / 10_000) as i32
+    };
     let adj = Yields::whole(
-        scale(raw.food, 0),
-        scale(raw.production, production_pct),
-        scale(raw.gold, 0),
-        scale(raw.science, 0),
-        scale(raw.culture, 0),
-        scale(raw.faith, 0),
+        scale(raw.food, false, 0),
+        scale(raw.production, role == IndustrialZone, production_pct),
+        scale(raw.gold, matches!(role, CommercialHub | Harbor), 0),
+        scale(raw.science, role == Campus, 0),
+        scale(raw.culture, role == TheaterSquare, 0),
+        scale(raw.faith, role == HolySite, 0),
     );
     (raw, adj)
 }

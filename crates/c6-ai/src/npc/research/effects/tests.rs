@@ -117,18 +117,16 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
     );
     assert_eq!(
         military.policy(
-            &[strength(Predicate::All(vec![Predicate::CombatNearOwned(
-                1
-            )]))],
+            &[strength(Predicate::All(vec![
+                Predicate::CombatInOrUnitAdjacentToOwned
+            ]))],
             50
         ),
         0
     );
     assert_eq!(
         military.policy(
-            &[strength(Predicate::All(vec![Predicate::CombatNearOwned(
-                0
-            )]))],
+            &[strength(Predicate::All(vec![Predicate::CombatAttacking]))],
             50
         ),
         10 * ONE
