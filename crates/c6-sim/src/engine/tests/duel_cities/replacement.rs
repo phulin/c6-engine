@@ -10,7 +10,21 @@ use c6_core::{PlotId, RouteTier, UnitId};
 use c6_rules::Terrain;
 
 fn ready(mut state: GameState) -> Simulator {
-    visibility::refresh_all(&mut state.world_mut(&mut crate::SimRuntime::setup()));
+    let mut rt = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut rt);
+    // These scenarios branch on explicit player dispositions.
+    for id in [ROME, CHINA] {
+        if w.state()
+            .players()
+            .get(id)
+            .unwrap()
+            .computer_difficulty()
+            .is_some()
+        {
+            w.set_human_difficulty(id, Some(c6_rules::Difficulty::Prince));
+        }
+    }
+    visibility::refresh_all(&mut w);
     Simulator::from_snapshot(state)
 }
 

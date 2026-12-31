@@ -728,9 +728,8 @@ pub(crate) fn religious_approach(
     }
 }
 
-/// Melee resolution computes movement cost before the defender is removed.
-/// Hostile occupants and defensive districts are resolved by combat. Other
-/// entry restrictions still decide whether the whole group can advance.
+/// Melee charges the formation from its location after combat and disposition.
+/// Hostile occupants and defensive districts are resolved by combat.
 pub(crate) fn combat_edge(
     world: crate::World<'_>,
     id: UnitId,
@@ -753,11 +752,16 @@ pub(crate) fn combat_edge(
         from: TileNav::live(s, u.plot),
         offshore: destination.offshore(s.board().geometry(), u.plot, |p| TileNav::live(s, p)),
         to: destination,
-        dir: s
-            .board()
-            .geometry()
-            .direction_between(u.plot, to)
-            .expect("adjacent melee") as usize,
+        // Liberation may expel the attacker before the advance. A city
+        // edge ignores both directional costs (rivers and cliffs).
+        dir: if destination.city() {
+            0
+        } else {
+            s.board()
+                .geometry()
+                .direction_between(u.plot, to)
+                .expect("adjacent melee") as usize
+        },
         closed: false,
         owner: s.board().owner(to),
         guarded: None,

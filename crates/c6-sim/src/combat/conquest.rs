@@ -1,9 +1,9 @@
 //! XP2 melee overkill, city-center destruction and transfer.
-use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use crate::state::{PendingCapture, PlayerKind};
+use crate::state::{City, GameState, PendingCapture, PlayerKind};
+use crate::{CaptureDisposition, WorldMut};
 use crate::{economy, lifecycle::ownership};
-use c6_core::{CityId, UnitId};
+use c6_core::{CityId, PlayerId, UnitId};
 
 /// Compare overkill before applying the non-major raze protection.
 /// A tie favors the attacker.
@@ -24,10 +24,43 @@ pub(super) fn resolve_lethal(
     }
 }
 
+// DisposeOfCapturedCity is evaluated on the transferred city, while
+// its pre-conquest occupation record is still available.
+fn disposition(s: &GameState, c: &City, from: PlayerId) -> CaptureDisposition {
+    let owner = c.owner;
+    let p = s.players().get(owner).unwrap();
+    let favors_liberation = p.leader == Some(c6_rules::Leader::JohnCurtin);
+    let restore = |id| {
+        id != from && id != owner && (favors_liberation || s.diplomacy().get(owner, id).alliance)
+    };
+    let founder = c.original_owner;
+    if restore(founder)
+        || (founder != from
+            && s.players()
+                .get(founder)
+                .is_some_and(|q| q.kind != PlayerKind::Major))
+    {
+        return CaptureDisposition::Liberate;
+    }
+    if c.owner_before_occupation.is_some_and(restore) {
+        return CaptureDisposition::LiberatePrevious;
+    }
+    if p.cities.len() >= 3
+        && ownership::can_raze(s, c, owner)
+        && ((!s.board().has_fresh_water(c.plot) && !s.board().is_coastal_land(c.plot))
+            || crate::diplomacy::loyalty::captured_identity_pressure_q8(s, c, owner) < -10 * 256)
+    {
+        return CaptureDisposition::Raze;
+    }
+    CaptureDisposition::Keep
+}
+
 pub(super) fn take_city(w: &mut WorldMut<'_>, attacker: UnitId, city: CityId) -> Option<CityId> {
     let u = w.state().units().get(attacker)?;
     let owner = u.owner;
-    let major = w.state().players().get(owner)?.kind == PlayerKind::Major;
+    let player = w.state().players().get(owner)?;
+    let major = player.kind == PlayerKind::Major;
+    let computer = player.computer_difficulty().is_some();
     let c = w.state().cities().get(city)?;
     let plot = c.plot;
     let previous_owner = c.owner;
@@ -65,8 +98,15 @@ pub(super) fn take_city(w: &mut WorldMut<'_>, attacker: UnitId, city: CityId) ->
             (i32::from(prior_population) * percent / 100).clamp(1, u16::MAX as i32) as u16;
         ownership::transfer_at_population(w, city, owner, 50, retained);
         super::formations::on_conquest(w, attacker);
-        w.check_occupation_claim(owner, prior);
-        if !automatic_return {
+        let decision = computer.then(|| {
+            w.set_city_owner_before_occupation(city, Some(prior));
+            disposition(
+                w.state(),
+                w.state().cities().get(city).unwrap(),
+                previous_owner,
+            )
+        });
+        if !computer && !automatic_return {
             w.set_pending_capture(Some(PendingCapture {
                 city,
                 previous_owner,
@@ -74,8 +114,9 @@ pub(super) fn take_city(w: &mut WorldMut<'_>, attacker: UnitId, city: CityId) ->
         }
         let city_state = w.state().cities().get(city).unwrap();
         let hp = city_state.max_hp;
-        let occupied = city_state.occupied;
+        let occupied = city_state.occupied && prior != owner;
         w.set_city_combat_and_occupation(city, hp - hp / 2, Some(predecessor), occupied);
+        w.check_occupation_claim(owner, prior);
         if w.state()
             .players()
             .get(previous_owner)
@@ -85,6 +126,10 @@ pub(super) fn take_city(w: &mut WorldMut<'_>, attacker: UnitId, city: CityId) ->
         }
         gossip::notify(w, Gossip::Conquered(city), owner, Some(previous_owner));
         crate::diplomacy::congress::emergency::hostile::captured(w, city, previous_owner);
+        if let Some(choice) = decision {
+            ownership::resolve(w, city, choice);
+            return w.state().cities().get(city).map(|_| city);
+        }
     } else {
         economy::wonder_construction::abandon(w, city);
         crate::lifecycle::losing_city(w, city);

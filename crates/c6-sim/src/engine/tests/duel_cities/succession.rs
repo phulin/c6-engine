@@ -52,6 +52,7 @@ fn capture_checks_capitals_before_conversion_and_leaves_tourism_for_activation()
         ownership::transfer(&mut w, second, CHINA, 100);
         let extra = capital(w.state(), MOHENJO);
         ownership::transfer(&mut w, extra, ROME, 100);
+        w.set_human_difficulty(ROME, Some(c6_rules::Difficulty::Prince));
         let city = if take_capital { beijing } else { second };
         let religion = faith(&mut w, CHINA);
         w.found_city_religion(rome, religion);

@@ -66,6 +66,7 @@ fn assault(sim: &mut Simulator, actor: PlayerId, city: CityId, hp: i16) {
     let mut s = sim.snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
+    w.set_human_difficulty(actor, Some(c6_rules::Difficulty::Prince));
     let plot = w.state().cities().get(city).unwrap().plot;
     let b = w.state().board();
     let from = b

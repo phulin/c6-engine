@@ -440,3 +440,41 @@ fn a_returned_city_expelled_formation_preserves_reverse_arrival_order_and_links(
 
 #[path = "conquest/grievance_history.rs"]
 mod grievance_history;
+
+#[test]
+fn computer_resolves_conquest_before_advancing() {
+    for (choice, expected_owner) in [
+        (Choice::Keep, Some(A)),
+        (Choice::Raze, None),
+        (Choice::Liberate, Some(C)),
+    ] {
+        let (mut sim, (target, unit)) = scenario(&[MAJOR; 3], |w| {
+            w.set_computer_difficulty(A, Some(c6_rules::Difficulty::Prince));
+            found(w, A, 2);
+            found(w, B, 14);
+            found(w, C, 20);
+            if choice != Choice::Keep {
+                found(w, A, 5);
+            }
+            let city = found(w, B, 8);
+            if choice == Choice::Liberate {
+                w.set_leader(A, Some(c6_rules::Leader::JohnCurtin));
+                w.set_city_original_owner(city, C);
+            }
+            w.set_war(A, B, true);
+            w.set_city_hp(city, 1);
+            (city, spawn(w, A, UnitKind::Warrior, 7))
+        });
+        attack(&mut sim, unit, 8);
+        let s = sim.state();
+        assert!(s.pending_capture().is_none());
+        assert_eq!(
+            s.cities().get(target).map(|c| c.owner),
+            expected_owner,
+            "{choice:?}"
+        );
+        if choice == Choice::Keep {
+            assert!(s.cities().get(target).unwrap().occupied);
+        }
+    }
+}

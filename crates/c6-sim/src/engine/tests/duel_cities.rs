@@ -282,8 +282,9 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
     capture(&mut w, id, CHINA);
     assert!(w.state().pending_capture().is_none());
     assert_eq!(
+        // A computer issues Keep even on a recapture.
         w.state().players().get(CHINA).unwrap().city_captured_turn,
-        Some(occupied_on)
+        Some(occupied_on + 1)
     );
     let c = w.state().cities().get(id).unwrap();
     assert!(!c.occupied && !c.has_building(BuildingKind::Palace));
