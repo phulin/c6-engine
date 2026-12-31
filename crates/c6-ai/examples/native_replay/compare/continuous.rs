@@ -477,7 +477,14 @@ impl Run {
     fn deal(&mut self, actor: PlayerId, row: &Value) -> Result<()> {
         use c6_sim::diplomacy::deals::{DURATION, Order};
         use c6_sim::state::diplomacy::{Exchange::*, Terms};
+        // Either participant can be taking its turn when negotiations
+        // conclude. Items encode the actual transfer directions.
         let target = seat(number(row, "target")?);
+        let (actor, target) = if self.sim.state().active_player() == target {
+            (target, actor)
+        } else {
+            (actor, target)
+        };
         let mut terms = Terms::default();
         for item in row["items"].as_array().ok_or("missing working deal")? {
             let from = seat(number(item, "from")?);
@@ -922,7 +929,9 @@ impl Run {
                 };
             }
         }
-        if actor != s.active_player() || a["turn"] != s.turn() {
+        let active = s.active_player();
+        let recipient_turn = name == "deal" && seat(number(a, "target")?) == active;
+        if (actor != active && !recipient_turn) || a["turn"] != s.turn() {
             return Err(format!(
                 "expected {:?} on {}, got {:?} on {}",
                 actor,
