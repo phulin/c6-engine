@@ -202,8 +202,8 @@ fn purchase_dig_resume_choose_and_theme() {
         }
     }
     let museum = sim.state().cities().get(city).unwrap();
-    assert_eq!(works::output(museum).0.culture, 1800);
-    assert_eq!(works::output(museum).1, 18);
+    assert_eq!(works::output(sim.rules(), museum).0.culture, 1800);
+    assert_eq!(works::output(sim.rules(), museum).1, 18);
     assert!(
         sim.state()
             .players()

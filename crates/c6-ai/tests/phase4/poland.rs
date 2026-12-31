@@ -149,7 +149,7 @@ fn holy_site_full_adjacency_and_extra_relic_yields_leave_tourism_unchanged() {
     );
     let c = s.cities().get(city).unwrap();
     use c6_sim::progression::works;
-    let (base, t) = works::output(c);
+    let (base, t) = works::output(s.rules(), c);
     assert_eq!(
         works::owner_output(s, c),
         (base + Yields::whole(0, 0, 4, 0, 2, 2), t)

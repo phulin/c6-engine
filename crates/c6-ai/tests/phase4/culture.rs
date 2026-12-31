@@ -63,9 +63,12 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     let order = Command::GreatWork(Order::Move { from, to });
     // Only visual art has a post-creation lock.
     sim.execute(A, order).unwrap();
-    assert_eq!(works::output(sim.state().cities().get(city).unwrap()).1, 0);
     assert_eq!(
-        works::output(sim.state().cities().get(venue).unwrap())
+        works::output(sim.rules(), sim.state().cities().get(city).unwrap()).1,
+        0
+    );
+    assert_eq!(
+        works::output(sim.rules(), sim.state().cities().get(venue).unwrap())
             .0
             .culture,
         400

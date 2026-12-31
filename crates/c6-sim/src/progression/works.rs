@@ -21,9 +21,10 @@ pub enum Order {
     Move { from: Slot, to: Slot },
 }
 
-pub fn output(city: &City) -> (Yields, i32) {
+/// Base yields and tourism before owner-specific effects.
+pub fn output(rules: &CompiledRules, city: &City) -> (Yields, i32) {
     let (y, t, relics) = output_with_theme(
-        c6_rules::stock_rules(),
+        rules,
         city,
         RelicBonus::default(),
         None,

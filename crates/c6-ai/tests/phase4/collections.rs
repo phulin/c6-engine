@@ -184,7 +184,7 @@ fn cathedral_can_skip_portraits_and_the_global_record_survives_loss() {
     assert_eq!(last.authorship.unwrap().id.ordinal, 1);
     assert_eq!(s.state().great_people().created.len(), 3);
     assert!(s.state().units().get(artist).is_none());
-    let (y, tourism) = works::output(s.state().cities().get(city).unwrap());
+    let (y, tourism) = works::output(s.rules(), s.state().cities().get(city).unwrap());
     assert_eq!((y.culture, tourism), (400, 3));
     s = advance(&s, t + 12, |_| {});
     assert!(
@@ -227,7 +227,7 @@ fn museum_needs_matching_subtypes_and_art_lock_uses_creation_time() {
     });
     let sculpture = create(&mut s, third);
     let output = |sim: &Simulator| {
-        let (y, t) = works::output(sim.state().cities().get(city).unwrap());
+        let (y, t) = works::output(sim.rules(), sim.state().cities().get(city).unwrap());
         (y.culture, t)
     };
     assert_eq!(output(&s), (900, 6));
@@ -354,7 +354,10 @@ fn a_general_with_one_writing_and_no_action_charges_can_publish() {
     );
     assert_eq!(work.authorship.unwrap().id.object(), Some(Object::Writing));
     assert!(s.state().units().get(general).is_none());
-    assert_eq!(works::output(s.state().cities().get(city).unwrap()).1, 2);
+    assert_eq!(
+        works::output(s.rules(), s.state().cities().get(city).unwrap()).1,
+        2
+    );
 }
 
 #[test]
@@ -538,7 +541,7 @@ fn hermitage_keeps_full_duplicate_artist_output() {
         });
         assert_eq!(create(&mut s, artist).slot.index, index);
     }
-    let (y, t) = works::output(s.state().cities().get(home).unwrap());
+    let (y, t) = works::output(s.rules(), s.state().cities().get(home).unwrap());
     assert_eq!((y.culture, t), (900, 6));
 }
 
@@ -575,7 +578,7 @@ fn babylon_artists_theme_three_landscapes_after_reload() {
         c,
         c6_sim::state::works::Venue::Building(museum)
     ));
-    let (y, t) = works::output(c);
+    let (y, t) = works::output(sim.rules(), c);
     assert_eq!((y.culture, t), (1800, 24));
 }
 
