@@ -348,6 +348,18 @@ impl MinorSeat {
                     if let Some(cmd) = self.economy(v, rng, scratch, targets) {
                         return cmd;
                     }
+                    self.deposits.clear();
+                    for (_, city) in v.cities_in_slot_order() {
+                        for &p in &city.territory {
+                            if v.distance(city.plot, p) <= 3
+                                && let Some(m) = v.remembered_plot(p)
+                                && m.resource.is_some()
+                                && m.improvement.is_none()
+                            {
+                                self.deposits.push(m.resource);
+                            }
+                        }
+                    }
                     self.prune_roster(v);
                     Garrison(0)
                 }

@@ -30,6 +30,9 @@ impl Effects<'_> {
     }
 
     pub(super) fn tourism(&self, pct: i32, horizon: i32) -> i32 {
+        if self.view.player().kind == c6_sim::state::PlayerKind::CityState {
+            return 0;
+        }
         let total: i32 = self
             .view
             .player()
@@ -41,8 +44,12 @@ impl Effects<'_> {
     }
 
     pub(super) fn work_tourism(&self, p: &Predicate, pct: i32, horizon: i32) -> i32 {
+        if self.view.player().kind == c6_sim::state::PlayerKind::CityState {
+            return 0;
+        }
         self.cities
             .iter()
+            .take(51)
             .map(|o| {
                 // The five Heritage rows value each art category and artifacts
                 // separately. Each divides total tourism by the matching count.

@@ -894,7 +894,7 @@ pub fn evaluate_city_ranged_strength(state: &GameState, city_id: CityId) -> i32 
 }
 
 /// GetAttackStrength(true) ignores wall damage when delivering a missile.
-pub(crate) fn city_strike_strength(state: &GameState, city_id: CityId) -> i32 {
+pub fn city_strike_strength(state: &GameState, city_id: CityId) -> i32 {
     let city = state.cities().get(city_id).unwrap();
     let owner = state.players().get(city.owner).unwrap();
     i32::from(owner.highest_ranged_strength).max(3) + strike_bonus(state, city_id)

@@ -3,6 +3,7 @@
 use crate::npc::{Contracts, Sighting, value};
 use c6_core::Q8;
 use c6_core::{GovernmentKind, UnitKind};
+mod civic;
 mod military;
 mod routes;
 use c6_core::Yields;
@@ -45,7 +46,6 @@ impl<'a> Effects<'a> {
         let cities = forecasts
             .iter()
             .copied()
-            .take(51)
             .map(|forecast| {
                 let city = forecast.city();
                 let specialty = city
@@ -104,14 +104,14 @@ impl<'a> Effects<'a> {
         // The per-district analyst uses the specialty count. City yields,
         // housing, favor and ability grants use the ordinary rows below.
         if g.kind == GovernmentKind::DigitalDemocracy {
-            for c in &self.cities {
+            for c in self.cities.iter().take(51) {
                 output += whole(self.stream(i32::from(c.specialty) * 2 * ONE, horizon))
             }
         }
         for m in &g.modifiers {
             match (&m.channel, &m.op) {
                 // EFFECT_ADJUST_CITY_ALL_YIELDS_CHANGE has no analyzer.
-                (Channel::YieldFlat, _) => continue,
+                (Channel::YieldFlat | Channel::ExperiencePercent, _) => continue,
                 (Channel::UnitProductionPercent, ModifierOp::AddPercent(n))
                     if m.predicate == Predicate::Always =>
                 {
@@ -202,24 +202,34 @@ impl<'a> Effects<'a> {
                 };
                 self.adjacency(role, *n, horizon)
             }
-            (Amenities | Housing | CityPower | DiplomaticFavor, Add(_))
+            (DiplomaticFavor, Add(n)) if m.target == c6_rules::TargetKind::Player => {
+                whole(self.stream(*n * 179, horizon))
+            }
+            (CityPower, Add(n)) => self
+                .cities
+                .iter()
+                .take(51)
+                .filter(|c| self.applies(c, &m.predicate))
+                .next_back()
+                .map_or(0, |c| {
+                    let deficit = v.free_city_power(c.city.id).unwrap_or(0)
+                        < i32::from(c.city.required_power(v.rules()));
+                    let rate = if deficit {
+                        q8(c.forecast.yields().production) / 2
+                    } else {
+                        0
+                    };
+                    whole(self.stream(rate.max(n * 128), horizon))
+                }),
+            (Amenities | Housing | DiplomaticFavor, Add(_))
             | (GreatPersonFlat, GreatPersonPoints(..))
             | (LocalYieldPercent | YieldFlat, AddYields(_)) => self
                 .cities
                 .iter()
+                .take(51)
                 .filter(|c| self.applies(c, &m.predicate))
                 .map(|c| {
                     match (&m.channel, &m.op) {
-                        (CityPower, Add(n)) => {
-                            let deficit = v.free_city_power(c.city.id).unwrap_or(0)
-                                < i32::from(c.city.required_power(v.rules()));
-                            let current = if deficit {
-                                self.stream(q8(c.forecast.yields().production) / 2, horizon)
-                            } else {
-                                0
-                            };
-                            whole(current.max(self.stream(*n * 128, horizon)))
-                        }
                         (DiplomaticFavor, Add(n)) => whole(self.stream(*n * 179, horizon)),
                         (Amenities, Add(n)) => {
                             whole(value::amenity(c.forecast, *n, self.discount, horizon))
@@ -241,7 +251,7 @@ impl<'a> Effects<'a> {
                     }
                 })
                 .sum(),
-            _ => 0,
+            _ => self.civic_effect(m, horizon),
         }
     }
 
@@ -274,7 +284,11 @@ impl<'a> Effects<'a> {
             Predicate::Always => true,
             Predicate::IsCapital => c.city.id == self.view.player().capital,
             Predicate::SpecialtyDistricts(min) => c.specialty >= *min,
-            Predicate::HasBuilding(k) => c.city.has_operating_building(*k),
+            Predicate::HasBuilding(k) => c.city.has_building(*k),
+            Predicate::EstablishedTitles(2) => true,
+            Predicate::HasGarrison => c.city.population > 8,
+            Predicate::PopulationAtLeast(n) => i32::from(c.city.population) >= i32::from(*n),
+            Predicate::ForeignContinentCity => self.view.foreign_continent(c.city.id),
             Predicate::HasDistrict(k) => c.city.districts.iter().any(|&d| {
                 self.view
                     .own_district(d)

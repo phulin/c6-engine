@@ -249,7 +249,23 @@ impl<'a> Evaluation<'a> {
         } else {
             self.military.unit_income(self.v, self.c, u)?
         };
-        Some(self.stream(income, turn))
+        let convoy =
+            if k == UnitKind::SupplyConvoy && !self.v.owned_units().any(|(_, u)| u.kind == k) {
+                self.v
+                    .units_in_slot_order()
+                    .take(51)
+                    .filter(|(_, u)| {
+                        let d = self.v.rules().unit(u.kind);
+                        d.domain == c6_rules::Domain::Land && d.is_combat()
+                    })
+                    .filter_map(|(id, _)| self.v.current_unit_cost(id))
+                    .max()
+                    .unwrap_or(0)
+                    * 84
+            } else {
+                0
+            };
+        Some(self.stream(income, turn) + convoy)
     }
 
     fn building_at(&self, k: BuildingKind, turn: i32, repair: bool) -> i32 {

@@ -64,7 +64,7 @@ impl<'a> ProductionForecast<'a> {
         self.view.production_city(self.city.id, item)?;
         self.estimate(item, percent)
     }
-    fn estimate(self, item: ProductionItem, percent: u8) -> Option<i32> {
+    pub fn estimate(self, item: ProductionItem, percent: u8) -> Option<i32> {
         let v = self.view;
         let c = self.city;
         // Only major civilizations have an envoy schedule. Their Militaristic
@@ -78,6 +78,63 @@ impl<'a> ProductionForecast<'a> {
 }
 
 impl<'a> PlayerView<'a> {
+    pub fn npc_plot_price(&self, city: CityId, plot: PlotId) -> Option<i32> {
+        if !self.is_discovered(plot) {
+            return None;
+        }
+        Some(
+            (economy::settlement::plot_quote(self.sim.state(), self.actor, city, plot)? / 100)
+                as i32,
+        )
+    }
+    pub fn foreign_continent(&self, city: CityId) -> bool {
+        let b = self.sim.state().board();
+        self.own_city(city)
+            .zip(self.own_city(self.player.capital))
+            .is_some_and(|(c, h)| b.continent(c.plot) != b.continent(h.plot))
+    }
+    pub fn npc_open_borders_value(&self) -> i32 {
+        let s = self.sim.state();
+        s.players()
+            .iter()
+            .filter(|&(id, p)| {
+                p.alive && p.kind == PlayerKind::CityState && s.suzerain(id) != Some(self.actor)
+            })
+            .count() as i32
+            * 10
+    }
+    pub fn npc_plunder_amounts(&self) -> [i32; 2] {
+        let s = self.sim.state();
+        let mut sums = [0, 0];
+        if self.player.kind == PlayerKind::Major {
+            return sums;
+        }
+        for (id, owner, _, _, _) in self.retaliation_defenses() {
+            if !self.is_at_war(owner) {
+                continue;
+            }
+            let Some(c) = s.cities().get(id).filter(|c| c.owner == owner) else {
+                continue;
+            };
+            for &did in &c.districts {
+                if let Some(d) = s.districts().get(did) {
+                    sums[0] += i32::from(s.rules().district(d.kind).plunder_amount);
+                }
+            }
+            for &p in s.board().improvement_order() {
+                if s.board().improvement_owner(p) == Some(owner)
+                    && let Some(k) = s.board().improvement(p)
+                {
+                    sums[1] += i32::from(s.rules().improvement(k).plunder_amount);
+                }
+            }
+        }
+        sums
+    }
+    pub fn own_ranged_strength(&self, id: CityId) -> Option<i32> {
+        self.own_city(id)?;
+        Some(combat::city_strike_strength(self.sim.state(), id))
+    }
     pub fn base_upgrade_price(&self, old: c6_core::UnitKind) -> Option<i64> {
         economy::actions::base_upgrade_price(self.sim.state(), self.actor, old)
     }

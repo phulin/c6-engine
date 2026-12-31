@@ -20,6 +20,7 @@ pub(super) struct Scores<'a> {
     horizon: i32,
     discount: i32,
     cities: Vec<Evaluation<'a>>,
+    pub(super) deposits: Vec<c6_core::ResourceKind>,
     desired: Option<TechKind>,
     wars: i32,
     pub(super) combat: i32,
@@ -65,6 +66,7 @@ impl<'a> Scores<'a> {
             None
         };
         Self {
+            deposits: Vec::new(),
             desired,
             wars: military.major_wars,
             combat: military.combat_preference(),
@@ -120,7 +122,7 @@ impl<'a> Scores<'a> {
             .filter(|(_, u)| v.rules().unit(u.kind).upgrade_to == Some(d.kind))
         {
             let price = v.base_upgrade_price(u.kind).unwrap();
-            score += (average - (price * 128 / 100) as i32).max(20 * ONE);
+            score += (average - value::gold(v, (price * 256 / 100) as i32)).max(20 * ONE);
         }
         score
     }
@@ -129,6 +131,14 @@ impl<'a> Scores<'a> {
         let mut sum = 0;
         for &k in &v.rules().unlocks.tech(tech).projects {
             let project = v.rules().project(k);
+            if k == c6_core::ProjectKind::EarthSatellite {
+                for n in [
+                    v.plot_count() - v.player().discovered.iter_ones().count(),
+                    (v.plot_count() - v.player().visible.iter_ones().count()) / 2,
+                ] {
+                    sum += value::fixed(n as i32 * ONE, self.discount, turns);
+                }
+            }
             let amount = if project.space.is_some() {
                 let mut depth = 1;
                 let mut parent = project.prerequisite;
@@ -151,13 +161,7 @@ impl<'a> Scores<'a> {
     fn resources(&self, v: &PlayerView<'_>, tech: TechKind, turns: i32) -> i32 {
         let mut score = 0;
         for &k in &v.rules().unlocks.tech(tech).resources {
-            if v.owned_cities()
-                .flat_map(|(_, c)| &c.territory)
-                .any(|&plot| {
-                    v.remembered_plot(plot)
-                        .is_some_and(|m| m.resource == k && m.improvement.is_none())
-                })
-            {
+            if self.deposits.contains(&k) {
                 score += workers::resource(v, k, turns, 1, self.cities.iter().map(|e| e.forecast))
             }
         }
@@ -193,7 +197,11 @@ impl<'a> Scores<'a> {
                 self.stream(base * ONE, turns)
                     + self.projects(v, t, turns)
                     + self.resources(v, t, turns)
-                    + self.stream(v.research_tourism(t) * ONE, turns)
+                    + if v.player().kind == c6_sim::state::PlayerKind::CityState {
+                        0
+                    } else {
+                        self.stream(v.research_tourism(t) * ONE, turns)
+                    }
             }
             Goal::Civic(c) => {
                 let d = r.civic(c);
@@ -253,8 +261,18 @@ impl<'a> Scores<'a> {
         // whole points per subject, even for a fractional income stream.
         let whole = c6_core::Q8::floor_whole;
         score += match goal {
+            Goal::Civic(c) if r.civic(c).favor > 0 => {
+                whole(self.stream(r.civic(c).favor as i32 * 179, turns))
+            }
+            Goal::Tech(TechKind::Printing | TechKind::Computers)
+            | Goal::Civic(CivicKind::Environmentalism)
+                if v.player().kind == c6_sim::state::PlayerKind::CityState =>
+            {
+                0
+            }
             Goal::Tech(TechKind::Mathematics) => v
-                .owned_units()
+                .units_in_slot_order()
+                .take(51)
                 .filter(|(_, u)| r.unit(u.kind).domain == c6_rules::Domain::Sea)
                 .filter_map(|(id, _)| {
                     let moves = v.movement_allowance(id)?.q8() / 256;
@@ -267,7 +285,8 @@ impl<'a> Scores<'a> {
                 })
                 .sum(),
             Goal::Tech(TechKind::Printing) => v
-                .owned_cities()
+                .cities_in_slot_order()
+                .take(51)
                 .map(|(id, c)| {
                     let writing = c
                         .works

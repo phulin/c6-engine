@@ -286,7 +286,12 @@ pub(super) fn improvement(
     }
     Some(
         income(flow, discount, end) - income(flow, discount, start)
-            + housing * d.housing_hundredths / 100,
+            + housing * d.housing_hundredths / 100
+            + if kind == c6_core::ImprovementKind::Farm {
+                housing >> 8 << 8
+            } else {
+                0
+            },
     )
 }
 

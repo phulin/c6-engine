@@ -61,6 +61,9 @@ pub(in crate::npc) fn resource_at<'a>(
             {
                 return (if add < 0 { -min } else { min }).min(200 * 256);
             }
+            if v.player().kind == c6_sim::state::PlayerKind::FreeCities {
+                return min.min(200 * 256);
+            }
             let mut cities: Vec<_> = cities.collect();
             cities.sort_by_key(|c| c.net_amenities());
             if add < 0 {
@@ -82,7 +85,6 @@ pub(in crate::npc) fn resource_at<'a>(
                 .filter(|u| {
                     u.prereq_resource == Some(k)
                         && v.trainable_unit_type(u.kind)
-                        && player.has_unit_prerequisites(u)
                         && !player.unit_obsolete(u)
                 })
                 .map(|u| i32::from(u.resource_cost) + 10 * i32::from(u.resource_upkeep))

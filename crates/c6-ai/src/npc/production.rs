@@ -24,6 +24,9 @@ pub(super) use values::{Bids, Evaluation};
 
 // Economic::YieldBonus constructs -0.2 with floor, i.e. -52 Q8.
 pub(super) fn gold_bonus(v: &PlayerView<'_>) -> i64 {
+    if v.player().kind != c6_sim::state::PlayerKind::CityState {
+        return 0;
+    }
     let income = v.player().treasury_income.net / c6_sim::state::income::TICK;
     ((income.min(0) * -52) >> 8).min(9 * 256)
 }

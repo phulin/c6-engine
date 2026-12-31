@@ -94,7 +94,7 @@ pub use damage::compute_damage;
 pub use efficiency::against as neutral_efficiency;
 
 mod strength;
-pub(crate) use strength::city_strike_strength;
+pub use strength::city_strike_strength;
 pub use strength::*;
 
 #[derive(Clone, Copy, Debug)]

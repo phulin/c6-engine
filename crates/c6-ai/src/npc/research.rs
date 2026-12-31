@@ -78,6 +78,7 @@ impl MinorSeat {
             self.savings.best_trade(v),
             self.preferences.naval,
         );
+        scores.deposits.clone_from(&self.deposits);
         scores.defenders(v, &self.standing);
         let requests = self.requests(v);
         for science in [true, false] {

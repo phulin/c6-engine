@@ -672,6 +672,9 @@ pub fn plot_purchase_cost(
     if state.players().get(actor)?.kind != crate::state::PlayerKind::Major {
         return None;
     }
+    plot_quote(state, actor, city, plot)
+}
+pub fn plot_quote(state: &GameState, actor: PlayerId, city: CityId, plot: PlotId) -> Option<i64> {
     let c = state.cities().get(city)?;
     let board = state.board();
     if actor != c.owner || plot.index() >= board.plot_count() || board.owner(plot).is_some() {

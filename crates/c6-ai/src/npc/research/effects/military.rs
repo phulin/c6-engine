@@ -9,11 +9,16 @@ use c6_sim::state::PlayerKind;
 
 pub(super) fn analyzed_grant(p: &Predicate) -> bool {
     match p {
-        Predicate::Always | Predicate::ReligiousUnit | Predicate::Any(_) => true,
+        Predicate::Always
+        | Predicate::AbilityTags(_)
+        | Predicate::ReligiousUnit
+        | Predicate::Any(_) => true,
         Predicate::All(ps) => ps.iter().any(|p| {
             matches!(
                 p,
-                Predicate::CombatAttacking | Predicate::OpponentEraAtLeast(_)
+                Predicate::CombatAttacking
+                    | Predicate::CombatInFriendlyTerritory
+                    | Predicate::OpponentEraAtLeast(_)
             )
         }),
         _ => false,
@@ -59,7 +64,7 @@ impl Effects<'_> {
             return 0;
         }
         let mut total = 0;
-        for (id, u) in v.owned_units().take(51) {
+        for (id, u) in v.units_in_slot_order().take(51) {
             if attach && v.rules().unit(u.kind).class == UnitClass::Religious {
                 continue;
             }
@@ -82,7 +87,7 @@ impl Effects<'_> {
     pub(super) fn wounds(&self, pct: i32) -> i32 {
         let v = self.view;
         let trained = v.player().highest_melee_strength.max(1) as f32;
-        v.owned_units()
+        v.units_in_slot_order()
             .take(51)
             .map(|(id, _)| {
                 let ratio = v.observed_weapon(id, AttackMode::Melee).unwrap_or(0) as f32 / trained;
@@ -120,7 +125,7 @@ impl Effects<'_> {
         }
         let rate = ((0.04_f32 * amount as f32).exp() * ONE as f32) as i32;
         let mut locations = v
-            .owned_units()
+            .units_in_slot_order()
             .take(51)
             .filter(|(_, u)| v.rules().unit(u.kind).is_combat())
             .map(|(_, u)| u.plot)
