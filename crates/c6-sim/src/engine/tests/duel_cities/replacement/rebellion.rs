@@ -233,12 +233,15 @@ fn recapture(mut s: GameState, city: CityId, free: PlayerId, defenders: &[UnitId
     let s = sim.state();
     assert_eq!(s.pending_capture().unwrap().previous_owner, free);
     assert!(defenders.iter().all(|&id| s.units().get(id).is_none()));
+    assert!(
+        sim.validate(ROME, &decide(city, CaptureDisposition::Reject))
+            .is_err()
+    );
     for choice in [
-        CaptureDisposition::Reject,
         CaptureDisposition::Raze,
         CaptureDisposition::LiberatePrevious,
     ] {
-        assert!(sim.validate(ROME, &decide(city, choice)).is_err());
+        assert!(sim.validate(ROME, &decide(city, choice)).is_ok());
     }
     replay(&mut sim, decide(city, CaptureDisposition::Keep));
     let s = sim.state();

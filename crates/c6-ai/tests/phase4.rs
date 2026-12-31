@@ -179,14 +179,20 @@ fn capture_blocks_victory_and_other_orders_until_resolved_even_after_resume() {
             city
         )))
     );
-    for disposition in [Choice::Raze, Choice::Liberate] {
-        assert!(
-            sim.execute(
+    // Even a protected capital accepts explicit Destroy directives.
+    for disposition in [Choice::Raze, Choice::Liberate, Choice::LiberatePrevious] {
+        let mut branch = Simulator::from_snapshot(saved.clone());
+        branch
+            .execute(
                 A,
-                Command::City(CityOrder::ResolveCapture { city, disposition })
+                Command::City(CityOrder::ResolveCapture { city, disposition }),
             )
-            .is_err()
+            .unwrap();
+        assert_eq!(
+            branch.state().cities().get(city).map(|c| c.owner),
+            (disposition != Choice::Raze).then_some(B)
         );
+        assert!(branch.state().pending_capture().is_none());
     }
     assert_eq!(sim.state(), &saved);
     sim.execute(

@@ -258,7 +258,7 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
     assert!(economy::city_yields(s, city).faith >= 400);
     assert!(
         sim.validate(ROME, &decide(city, CaptureDisposition::Liberate))
-            .is_err()
+            .is_ok()
     );
     let mut keep = Simulator::from_snapshot(sim.snapshot());
     replay(&mut keep, decide(city, CaptureDisposition::Keep));
@@ -391,7 +391,7 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
     assert_eq!(c.owner_before_occupation, Some(CHINA));
     assert!(
         sim.validate(ROME, &decide(city, CaptureDisposition::LiberatePrevious))
-            .is_err()
+            .is_ok()
     );
     replay(&mut sim, decide(city, CaptureDisposition::Liberate));
     let s = sim.state();

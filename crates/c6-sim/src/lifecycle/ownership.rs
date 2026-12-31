@@ -101,35 +101,12 @@ pub fn validate_disposition(
             _ => Err("cannot resolve cultural accession this way"),
         };
     }
-    match choice {
-        CaptureDisposition::Reject => Err("only a cultural accession can be rejected"),
-        CaptureDisposition::Keep => Ok(()),
-        CaptureDisposition::Raze => {
-            if !can_raze(state, c, actor) {
-                return Err("protected city");
-            }
-            Ok(())
-        }
-        CaptureDisposition::Liberate | CaptureDisposition::LiberatePrevious => {
-            let recipient = if choice == CaptureDisposition::Liberate {
-                c.original_owner
-            } else {
-                predecessor(state, c)
-            };
-            if recipient == actor
-                || recipient == pending.previous_owner
-                || (choice == CaptureDisposition::LiberatePrevious && recipient == c.original_owner)
-                || !state
-                    .players()
-                    .get(recipient)
-                    .is_some_and(|p| matches!(p.kind, PlayerKind::Major | PlayerKind::CityState))
-                || state.is_at_war(actor, recipient)
-            {
-                return Err("cannot liberate to this player");
-            }
-            Ok(())
-        }
+    // Destroy accepts the raw conquest directive. CanRaze and the
+    // liberation preferences only govern which choice a player makes.
+    if choice == CaptureDisposition::Reject {
+        return Err("only a cultural accession can be rejected");
     }
+    Ok(())
 }
 
 pub(crate) fn transfer(world: &mut WorldMut<'_>, city: CityId, recipient: PlayerId, loyalty: i16) {
