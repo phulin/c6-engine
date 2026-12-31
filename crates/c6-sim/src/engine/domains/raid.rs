@@ -90,10 +90,11 @@ impl Dispatch<'_> {
                         e.captor == captor
                             && e.civilian == civilian
                             && e.destination.is_none_or(|p| {
-                                !s.board().has_camp(p) || s.units().get(civilian).unwrap().plot == p
+                                (!s.board().has_camp(p)
+                                    || s.units().get(civilian).unwrap().plot == p)
+                                    && !s.escort_group(captor).members().any(|id| id == civilian)
                             })
-                    })
-                    && !s.escort_group(captor).members().any(|id| id == civilian))
+                    }))
                 {
                     return Err("invalid captive escort".into());
                 }

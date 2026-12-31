@@ -205,6 +205,9 @@ fn capture_with(setup: impl FnOnce(&mut WorldMut<'_>)) -> (Simulator, UnitId, Un
             .count(),
         0
     );
+    // These marches begin in the next controller pass, after UpdateOps.
+    assert!(event.destination.is_none());
+    sim.world_mut().choose_captive_camps();
     (sim, guard, event.civilian)
 }
 

@@ -39,8 +39,13 @@ impl MinorSeat {
             let g = v.own_unit(guard)?;
             let c = v.own_unit(charge)?;
             let linked = v.formation_members(guard)?.any(|id| id == charge);
+            // Make Formation precedes Change Target. If the latter fails,
+            // the tree ends without reaching the later detach node.
+            if event.destination.is_none() && !linked && v.can_escort(guard, charge) {
+                return Some(Command::Movement(MovementOrder::Escort { guard, charge }));
+            }
             let Some(camp) = task.destination(v) else {
-                if linked {
+                if linked && event.destination.is_some() {
                     return Some(Command::Movement(MovementOrder::BreakEscort {
                         unit: charge,
                     }));

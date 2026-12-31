@@ -101,9 +101,10 @@ fn nearby_builder_outscores_a_camp_threat_even_when_the_assault_designates_anoth
             );
             sim.execute(C, cmd).unwrap();
             assert!(sim.state().units().get(builder).is_none());
-            assert!(sim.state().barbarian_captures().is_empty());
+            assert_eq!(sim.state().barbarian_captures()[0].captor, u);
             let t = &sim.state().tribes()[0];
-            assert_eq!(t.expedition.as_ref().unwrap().members, [u]);
+            assert_eq!(t.expedition.is_none(), assault);
+            assert_eq!(t.last_recruit, assault.then_some(sim.state().turn()));
             let mut copy = restore(&ai);
             let next = choose(&sim, &mut ai);
             assert_eq!(next, choose(&resume(sim.snapshot()), &mut copy));
@@ -148,13 +149,7 @@ fn assigned_entry_uses_the_plot_and_captures_only_present_civilians_after_checkp
         }
         copy.execute(C, cmd).unwrap();
         if variant == 0 {
-            assert!(copy.state().barbarian_captures().is_empty());
-            assert!(
-                copy.state()
-                    .units()
-                    .iter()
-                    .any(|(_, u)| u.owner == C && u.kind == UnitKind::Builder && u.plot == plot(9))
-            );
+            assert_eq!(copy.state().barbarian_captures()[0].captor, unit);
         } else if variant == 1 {
             assert_eq!(copy.state().units().get(unit).unwrap().plot, plot(9));
             assert!(copy.state().barbarian_captures().is_empty());
@@ -469,9 +464,9 @@ fn capture_preempts_arrival_and_return_even_when_the_only_member_is_already_in_p
         sim.execute(C, cmd).unwrap();
         assert!(sim.state().units().get(victim).is_none());
         let t = &sim.state().tribes()[tribe.index()];
-        assert_eq!(t.expedition.as_ref().unwrap().members, [unit]);
+        assert!(t.expedition.as_ref().unwrap().members.is_empty());
         assert!(t.raided.is_empty());
-        assert_eq!(sim.validate(C, &milestone).is_ok(), !returning);
+        assert!(sim.validate(C, &milestone).is_err());
         let mut cold = restore(&ai);
         let next = choose(&sim, &mut ai);
         assert_eq!(next, choose(&resume(sim.snapshot()), &mut cold));

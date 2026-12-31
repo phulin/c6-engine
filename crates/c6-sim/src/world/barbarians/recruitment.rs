@@ -295,6 +295,7 @@ fn announce(world: &mut WorldMut<'_>, plot: PlotId) {
 }
 
 pub(crate) fn activate(world: &mut WorldMut, owner: PlayerId) {
+    world.choose_captive_camps();
     let mut turn = Activation { world, owner };
     let mut i = 0;
     while i < turn.world.state().camps().len() {

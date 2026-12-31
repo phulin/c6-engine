@@ -21,56 +21,14 @@ impl WorldMut<'_> {
         }
         let origin = u.plot;
         let g = self.state.units.get(captor).unwrap();
-        // Barbarian Builder Capture (priority 3) cannot take a unit
-        // from Raid City (3) or Barbarian City Attack (4). The failed
-        // operation still consumed a tree ID (Windows 52 and 54).
-        self.state.placements.barbarian_sequence += 1;
-        if g.tribe.is_some_and(|id| {
-            self.state.tribes[id.index()]
-                .expedition
-                .as_ref()
-                .is_some_and(|e| e.members.contains(&captor))
-        }) {
-            return;
+        // OnAiEvent assigns both units directly. It does not bid for the
+        // captor through ReleaseUnits. The new tree initially targets the
+        // capture plot, even if that is not a camp.
+        if let Some(id) = g.tribe {
+            self.remove_tribe_expedition_member(id, captor, self.state.turn);
         }
-        let def = self.state.rules().unit(g.kind);
-        let destination = if def.domain != c6_rules::Domain::Land || !def.is_combat() {
-            None
-        } else if self.board().has_camp(origin) {
-            Some(origin)
-        } else {
-            let strength = [u, g]
-                .into_iter()
-                .map(|unit| {
-                    let d = self.state.rules().unit(unit.kind);
-                    d.melee.max(d.ranged) - (crate::state::Unit::MAX_HP - unit.hp) / 10
-                })
-                .sum::<i16>();
-            let advantage = strength - 6;
-            let odds = ((f32::from(advantage) + 1.) * 0.5).min(0.9);
-            let area = self.board().area(origin);
-            // Owned camps grant sight when placed. The last equal bid
-            // wins in that knowledge order, including same-turn camps.
-            self.state
-                .camps
-                .iter()
-                .map(|c| c.plot)
-                .filter(|p| {
-                    area.contains(p.index())
-                        && self
-                            .state
-                            .players
-                            .get(owner)
-                            .unwrap()
-                            .discovered
-                            .contains(p.index())
-                })
-                .max_by_key(|&p| {
-                    let delay = (self.board().geometry().distance(origin, p) * 3 / 4) as i32
-                        + i32::from((-advantage).max(0));
-                    (0.97f32.powf(delay as f32) * odds * 256.).floor() as i32
-                })
-        };
+        let destination = self.board().has_camp(origin).then_some(origin);
+        self.state.placements.barbarian_sequence += 1;
         self.forget_capture(captor);
         self.state
             .placements
@@ -82,6 +40,60 @@ impl WorldMut<'_> {
                 origin,
                 destination,
             });
+    }
+
+    // Military::UpdateOps evaluates backups for existing operations.
+    // A tree reached later in the capture pass has no backup yet.
+    pub fn choose_captive_camps(&mut self) {
+        for i in 0..self.state.placements.barbarian_captures.len() {
+            let event = self.state.placements.barbarian_captures[i];
+            if event.destination.is_some() {
+                continue;
+            }
+            let origin = event.origin;
+            let u = self.unit(event.civilian);
+            let g = self.unit(event.captor);
+            let owner = u.owner;
+            let def = self.state.rules().unit(g.kind);
+            let destination = if def.domain != c6_rules::Domain::Land || !def.is_combat() {
+                None
+            } else if self.board().has_camp(origin) {
+                Some(origin)
+            } else {
+                let strength = [u, g]
+                    .into_iter()
+                    .map(|unit| {
+                        let d = self.state.rules().unit(unit.kind);
+                        d.melee.max(d.ranged) - (crate::state::Unit::MAX_HP - unit.hp) / 10
+                    })
+                    .sum::<i16>();
+                let advantage = strength - 6;
+                let odds = ((f32::from(advantage) + 1.) * 0.5).min(0.9);
+                let area = self.board().area(origin);
+                // Owned camps grant sight when placed. The last equal bid
+                // wins in that knowledge order, including same-turn camps.
+                self.state
+                    .camps
+                    .iter()
+                    .map(|c| c.plot)
+                    .filter(|p| {
+                        area.contains(p.index())
+                            && self
+                                .state
+                                .players
+                                .get(owner)
+                                .unwrap()
+                                .discovered
+                                .contains(p.index())
+                    })
+                    .max_by_key(|&p| {
+                        let delay = (self.board().geometry().distance(origin, p) * 3 / 4) as i32
+                            + i32::from((-advantage).max(0));
+                        (0.97f32.powf(delay as f32) * odds * 256.).floor() as i32
+                    })
+            };
+            self.state.placements.barbarian_captures[i].destination = destination;
+        }
     }
 
     pub fn release_barbarian_capture(&mut self, civilian: UnitId) {

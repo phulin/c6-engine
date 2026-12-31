@@ -46,12 +46,7 @@ impl Schedule {
         }
     }
 
-    pub fn sync(
-        &mut self,
-        v: &PlayerView<'_>,
-        live: &mut Vec<Job>,
-        active: &mut Option<Job>,
-    ) {
+    pub fn sync(&mut self, v: &PlayerView<'_>, live: &mut Vec<Job>, active: &mut Option<Job>) {
         live.clear();
         // Triggered trees already exist before OnTurnActivate visits
         // tribes. Recover them first when attaching to a running game.
@@ -78,7 +73,16 @@ impl Schedule {
                 live.push(job);
             }
         }
-        live.extend(v.own_barbarian_captures().map(Job::Escort));
+        for event in v.own_barbarian_captures() {
+            let job = Job::Escort(event);
+            // Choosing a backup camp changes the objective, not the tree.
+            if let Some(slot) = self.slots.iter_mut().find(
+                |slot| matches!(slot, Some(Job::Escort(old)) if old.sequence == event.sequence),
+            ) {
+                *slot = Some(job);
+            }
+            live.push(job);
+        }
         // A patrol may have discovered a site after a later-founded
         // camp reported one. Recover the original trigger order, including
         // captures from the intervening major activations.

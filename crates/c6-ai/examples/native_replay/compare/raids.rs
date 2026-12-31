@@ -4,6 +4,38 @@ use c6_sim::RaidOrder::*;
 use c6_view::PlayerView;
 
 impl Run {
+    pub(super) fn finish_captures(&mut self, actor: PlayerId) -> Result<()> {
+        // Enter Formation proves the escort ran in the capture pass.
+        // Change Target then fails without a backup. Unvisited trees
+        // keep their slot even if the guard dies before the next pass.
+        let mut deferred = false;
+        for event in self.sim.state().barbarian_captures().to_vec() {
+            if event.destination.is_some() {
+                continue;
+            }
+            let s = self.sim.state();
+            if s.escort_group(event.captor)
+                .members()
+                .any(|id| id == event.civilian)
+            {
+                self.issue(
+                    actor,
+                    Command::Raid(EndEscort {
+                        captor: event.captor,
+                        civilian: event.civilian,
+                    }),
+                )?;
+            } else {
+                deferred = true;
+            }
+        }
+        if deferred {
+            let view = PlayerView::from_simulator(&self.sim, actor).unwrap();
+            self.schedule.sync(&view, &mut Vec::new(), &mut None);
+        }
+        Ok(())
+    }
+
     // The Windows stream carries unit requests but no behavior tree
     // notifications. Resolve those from our own state, in NPC slot order.
     pub(super) fn raids(&mut self, actor: PlayerId) -> Result<()> {
