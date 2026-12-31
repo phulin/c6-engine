@@ -165,7 +165,7 @@ fn minor_expansion_follows_the_largest_delegation_and_replaces_land_taken_by_ano
             assert_eq!(w.state().cities().get(city).unwrap().culture_stored, 4000);
             assert_eq!(get(w.state()), 8);
             let lost = w.state().cities().get(city).unwrap().territory[7];
-            w.transfer_territory(rival, lost);
+            economy::annex(w, rival, lost);
             assert_eq!(get(w.state()), 7);
             let before = w.state().rng().gameplay.call_count();
             let send =

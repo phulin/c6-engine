@@ -123,7 +123,7 @@ fn pick(w: &mut WorldMut<'_>, city: CityId) -> Option<PlotId> {
 /// Culture::AnnexPlot resets jobs before reporting each acquisition, even
 /// within a ring. The former city acts after the new one. Territory transfer
 /// drops the old plot from the worker indexes, so keep its previous count.
-pub(crate) fn annex(w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
+pub fn annex(w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
     let r = w.rules();
     let s = w.state();
     let former = s
