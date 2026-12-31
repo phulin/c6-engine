@@ -1085,6 +1085,11 @@ fn ordinary_order_prices_city_entry_and_known_river_on_return() {
         // The player's path prices the hidden tile from the observed map.
         if city {
             assert!(search::move_to(w.state(), &mut rt, unit, middle).is_none());
+            assert!(
+                SpatialQueries::new(w.state(), actor)
+                    .ordered(scout, middle, Policy::PROJECTED)
+                    .is_none()
+            );
             w.set_human_difficulty(actor, Some(c6_rules::Difficulty::Prince));
         }
         let unit = w.state().units().get(scout).unwrap();
