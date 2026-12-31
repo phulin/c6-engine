@@ -85,6 +85,11 @@ pub(in crate::economy) fn local_changes(
             && (*kind == b.kind || b.replaces == Some(*kind))
         {
             match m.source {
+                c6_rules::ModifierSource::Belief(..)
+                    if Evaluation::for_city(s, city.id).attached(m) =>
+                {
+                    y += *extra;
+                }
                 c6_rules::ModifierSource::Policy(card) => {
                     if p.has_policy_effects(card) {
                         y += *extra;
@@ -227,12 +232,7 @@ fn project_building(
         .iter()
         .filter(|&&k| owner.has_policy_effects(k))
         .flat_map(|&k| &r.policy(k).modifiers);
-    let follower = c
-        .follower_religions(owner)
-        .filter_map(|id| s.religions().get(id))
-        .filter_map(|rel| r.beliefs.get(rel.follower_belief.index()))
-        .flat_map(|f| &f.modifiers);
-    for m in policies.chain(follower).chain(traits) {
+    for m in policies.chain(traits) {
         if m.target == City
             && m.channel == YieldFlat
             && let ModifierOp::AddYields(extra) = m.op

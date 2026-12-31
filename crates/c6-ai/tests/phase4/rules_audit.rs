@@ -492,7 +492,25 @@ fn dharma_counts_actual_followers_and_grants_the_minority_belief() {
             w.set_leader(A, Some(leader));
             assert_eq!(economy::city_net_amenities(w.state(), city), amenities + 2);
             assert_eq!(shrine(w), ordinary + 200);
+            assert_eq!(
+                economy::building_output_before_happiness(w.state(), city, BuildingKind::Temple)
+                    .unwrap()
+                    .culture,
+                400
+            );
         }
+        // The preview and completed building both get the same single change.
+        let expected = economy::building_output(w.state(), city, BuildingKind::Shrine)
+            .unwrap()
+            .culture;
+        let before = economy::city_yields(w.state(), city).culture;
+        w.add_city_building(city, BuildingKind::Shrine);
+        assert_eq!(
+            economy::city_yields(w.state(), city).culture - before,
+            expected
+        );
+        w.set_leader(A, None);
+        assert_eq!(shrine(w), ordinary);
     });
 }
 

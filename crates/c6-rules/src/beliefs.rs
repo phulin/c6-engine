@@ -334,13 +334,13 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
         "choral_music" => vec![
             effect(
                 City,
-                YieldFlat,
+                BuildingYieldChange,
                 building("shrine"),
                 AddYields(Yields::whole(0, 0, 0, 0, 2, 0)),
             ),
             effect(
                 City,
-                YieldFlat,
+                BuildingYieldChange,
                 building("temple"),
                 AddYields(Yields::whole(0, 0, 0, 0, 4, 0)),
             ),
@@ -351,7 +351,7 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
                 [
                     effect(
                         City,
-                        YieldFlat,
+                        BuildingYieldChange,
                         building(b),
                         AddYields(Yields::whole(3, 0, 0, 0, 0, 0)),
                     ),

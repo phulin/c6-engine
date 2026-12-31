@@ -121,7 +121,7 @@ impl<'a> Evaluation<'a> {
             .map_or(0, |p| 1 + p.repeated_techs as i32)
     }
     #[inline]
-    pub(super) fn attached(&self, m: &CompiledModifier) -> bool {
+    pub(crate) fn attached(&self, m: &CompiledModifier) -> bool {
         let plot_city = if m.def.target == TargetKind::Plot {
             self.plot.and_then(|p| self.state.board().city_owner(p))
         } else {
