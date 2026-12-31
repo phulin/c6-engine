@@ -238,6 +238,7 @@ impl<'de> Deserialize<'de> for GameRules {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct GameState {
     #[serde(skip)]
     pub(super) derived: super::derived::Cache,
@@ -337,6 +338,20 @@ pub struct GameState {
     pub(in crate::state) rng: RngStreams,
 }
 
+impl Serialize for GameState {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        GameState::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for GameState {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut state = GameState::deserialize(deserializer)?;
+        state.build_indexes();
+        Ok(state)
+    }
+}
+
 impl GameState {
     pub fn rules(&self) -> &'static CompiledRules {
         self.rules.0
@@ -388,7 +403,7 @@ impl GameState {
         let start_era = start_era.start();
         let year = c6_rules::Calendar::StandardFromStartEra(start_era).start_year();
         let start_turn = c6_rules::Calendar::Standard.turn_from_date(game_speed, year, 0);
-        Self {
+        let mut state = Self {
             game_speed,
             start_era,
             start_turn,
@@ -461,7 +476,9 @@ impl GameState {
             wonders_built: vec![WonderStatus::Unbuilt; rules.wonders.len()],
             starting_majors: 0,
             rng: RngStreams::new(seed, map_seed),
-        }
+        };
+        state.build_indexes();
+        state
     }
 
     #[inline]

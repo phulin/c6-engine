@@ -1,15 +1,14 @@
 //! Snapshot-local indexes. Clones share computed entries until the first edit.
-//! An unobserved map needs no maintenance during generation.
 mod supply;
 use super::GameState;
 use crate::economy::{self, envoys, regional};
 use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::Terrain;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 #[derive(Default, Clone)]
 pub(super) struct Cache {
-    values: OnceLock<Arc<Derived>>,
+    values: Arc<Derived>,
 }
 
 // Storage and initialization history are never part of simulation identity.
@@ -25,6 +24,7 @@ impl std::fmt::Debug for Cache {
     }
 }
 // A copy-on-write fork can advance through the same local tick values.
+#[derive(Default)]
 struct Branch(u64);
 impl Branch {
     fn new() -> Self {
@@ -39,7 +39,7 @@ impl Clone for Branch {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(crate) struct Derived {
     branch: Branch,
     pub(crate) tick: u64,
@@ -87,80 +87,67 @@ impl Derived {
 }
 impl GameState {
     pub(crate) fn derived(&self) -> &Derived {
-        self.derived.values.get_or_init(|| {
-            // During bootstrap the later phases read earlier ones through
-            // ordinary GameState accessors. Publish the completed store once.
-            let mut tiles = vec![economy::TileDerived::default(); self.board().plot_count()];
-            for (i, tile) in tiles.iter_mut().enumerate() {
-                tile.adjacent_terrain = self.neighbor_terrain_mask(PlotId::from_index(i));
-            }
-            let mut work = self.clone();
-            work.derived.values = OnceLock::from(Arc::new(Derived {
-                branch: Branch::new(),
-                tick: 0,
-                diplomacy: 0,
-                economy: 0,
-                blocks: vec![0; self.board().plot_count().div_ceil(64)],
-                envoys: Vec::new(),
-                regional: Vec::new(),
-                providers: Vec::new(),
-                recipients: Vec::new(),
-                parts: Vec::new(),
-                tiles: Arc::new(tiles),
-                effects: Default::default(),
-                commanders: Default::default(),
-                guidance: vec![0; self.players().slot_count()],
-                tile_tick: vec![0; self.board().plot_count()],
-                player_tick: vec![0; self.players().slot_count()],
-                city_tick: vec![0; self.cities().slot_count()],
-                units: Arc::new(UnitIndex::new(self)),
-                trade: Default::default(),
-                floods: Default::default(),
-                neighbors: Vec::new(),
-                supply: Default::default(),
-                deposits: Default::default(),
-            }));
-            for &record in &self.great_people().past {
-                if let Some((owner, id)) = record.recipient
-                    && self.units().get(id).is_some_and(|u| u.owner == owner)
-                {
-                    work.derived_mut().commanders.add(record);
-                }
-            }
-            for (id, u) in self.units().iter() {
-                if self
-                    .unit_grants(id)
-                    .training
-                    .has(c6_rules::training::Training::GuruGuidance)
-                {
-                    work.derived_mut().guidance[u.owner.index()] += 1;
-                }
-            }
-            for (id, route) in self.trade_routes().iter() {
-                work.derived_mut().trade.register(id, route);
-            }
-            work.derived_mut()
-                .supply
-                .resize_with(self.players().slot_count(), Default::default);
-            work.init_cities();
-            work.init_supplies();
-            for deal in self.diplomacy().deals() {
-                work.deal_deliveries(deal, 1);
-            }
-            work.derived.values.take().unwrap()
-        })
+        &self.derived.values
     }
+
+    pub(super) fn build_indexes(&mut self) {
+        let count = self.board().plot_count();
+        let mut tiles = vec![economy::TileDerived::default(); count];
+        for (i, tile) in tiles.iter_mut().enumerate() {
+            tile.adjacent_terrain = self.neighbor_terrain_mask(PlotId::from_index(i));
+        }
+        let mut indexes = Derived {
+            branch: Branch::new(),
+            blocks: vec![0; count.div_ceil(64)],
+            tiles: Arc::new(tiles),
+            guidance: vec![0; self.players().slot_count()],
+            tile_tick: vec![0; count],
+            player_tick: vec![0; self.players().slot_count()],
+            city_tick: vec![0; self.cities().slot_count()],
+            units: Arc::new(UnitIndex::new(self)),
+            supply: vec![Default::default(); self.players().slot_count()],
+            ..Default::default()
+        };
+        for &record in &self.great_people().past {
+            if let Some((owner, id)) = record.recipient
+                && self.units().get(id).is_some_and(|u| u.owner == owner)
+            {
+                indexes.commanders.add(record);
+            }
+        }
+        for (id, u) in self.units().iter() {
+            if self
+                .unit_grants(id)
+                .training
+                .has(c6_rules::training::Training::GuruGuidance)
+            {
+                indexes.guidance[u.owner.index()] += 1;
+            }
+        }
+        for (id, route) in self.trade_routes().iter() {
+            indexes.trade.register(id, route);
+        }
+        self.derived.values = Arc::new(indexes);
+        if self.players().slot_count() != 0 {
+            self.init_cities();
+            self.init_supplies();
+            for i in 0..self.diplomacy().deals().len() {
+                let deal = &self.diplomacy().deals()[i];
+                if deal.active {
+                    self.deal_deliveries(&deal.clone(), 1);
+                }
+            }
+        }
+    }
+
     pub(super) fn active_commanders(
         &mut self,
-    ) -> Option<&mut crate::progression::great_people::military::Commanders> {
-        Some(&mut Arc::make_mut(self.derived.values.get_mut()?).commanders)
+    ) -> &mut crate::progression::great_people::military::Commanders {
+        &mut self.derived_mut().commanders
     }
 
     pub(super) fn guidance_changed(&mut self, owner: PlayerId, granted: bool) {
-        let Some(d) = self.derived.values.get_mut() else {
-            return;
-        };
-        let guidance = &mut Arc::make_mut(d).guidance;
+        let guidance = &mut self.derived_mut().guidance;
         if guidance.len() <= owner.index() {
             guidance.resize(owner.index() + 1, 0);
         }
@@ -172,7 +159,7 @@ impl GameState {
     }
 
     fn derived_mut(&mut self) -> &mut Derived {
-        Arc::make_mut(self.derived.values.get_mut().unwrap())
+        Arc::make_mut(&mut self.derived.values)
     }
 
     // The bootstrap path and the operations below use the same calculators.
@@ -188,36 +175,23 @@ impl GameState {
         self.derived_mut().effects = effects;
     }
     pub(super) fn refresh_unit_tables(&mut self, id: PlayerId) {
-        if !self.derived.warm() {
-            return;
-        }
         let mut effects = std::mem::take(&mut self.derived_mut().effects);
         effects.refresh_units(self, id);
         self.derived_mut().effects = effects;
     }
 
     pub(super) fn unit_tables(&mut self, id: UnitId) {
-        if !self.derived.warm() {
-            return;
-        }
         let mut effects = std::mem::take(&mut self.derived_mut().effects);
         effects.refresh_unit(self, id);
         self.derived_mut().effects = effects;
     }
 
-    pub(super) fn unit_effects_mut(
-        &mut self,
-        id: UnitId,
-    ) -> Option<&mut crate::modifiers::UnitEffects> {
-        let d = self.derived.values.get_mut()?;
-        Some(Arc::make_mut(d).effects.unit_mut(id))
+    pub(super) fn unit_effects_mut(&mut self, id: UnitId) -> &mut crate::modifiers::UnitEffects {
+        self.derived_mut().effects.unit_mut(id)
     }
 
     pub(super) fn formation_changed(&mut self, id: UnitId) {
         use c6_rules::Channel::{AntiAirStrength, BombardFormationStrength, FormationStrength};
-        if !self.derived.warm() {
-            return;
-        }
         let u = self.units().get(id).unwrap();
         let ctx = crate::modifiers::Evaluation::for_unit(self, u, u.plot);
         // Include any independent AA grants, such as the GDR upgrade.
@@ -232,9 +206,6 @@ impl GameState {
     }
 
     pub(super) fn unit_promoted(&mut self, id: UnitId, index: usize) {
-        if !self.derived.warm() {
-            return;
-        }
         let mut effects = std::mem::take(&mut self.derived_mut().effects);
         effects.grant_promotion(self, id, index);
         self.derived_mut().effects = effects;
@@ -250,9 +221,6 @@ impl GameState {
     }
 
     pub(super) fn terrain_changed(&mut self, plot: PlotId) {
-        if !self.derived.warm() {
-            return;
-        }
         for p in self
             .board()
             .geometry()
@@ -285,9 +253,6 @@ impl GameState {
     }
 
     pub(super) fn tile_output(&mut self, plots: &[PlotId]) {
-        if !self.derived.warm() {
-            return;
-        }
         for &p in plots {
             let i = p.index();
             let tile = crate::economy::TileDerived::build(self, p);
@@ -321,9 +286,6 @@ impl GameState {
     /// Maintain the two directions of the power plant and factory footprint.
     /// Lost recipients must drop the source even if its district is gone.
     pub(super) fn regional_source(&mut self, id: CityId) {
-        if !self.derived.warm() {
-            return;
-        }
         let targets = self
             .cities()
             .get(id)
@@ -346,16 +308,11 @@ impl GameState {
     }
 
     pub(super) fn local_income(&mut self, id: CityId) {
-        if self.derived.warm() {
-            self.touch_city(id);
-            self.refresh_parts(id);
-        }
+        self.touch_city(id);
+        self.refresh_parts(id);
     }
 
     pub(super) fn queue_changed(&mut self, id: CityId) {
-        if !self.derived.warm() {
-            return;
-        }
         // Industrial Zone Logistics can power a factory immediately.
         if let Some(c) = self.cities().get(id)
             && let Some(parts) = &self.derived().parts[id.index()]
@@ -373,9 +330,6 @@ impl GameState {
     }
 
     pub(super) fn regional_power(&mut self, id: CityId) {
-        if !self.derived.warm() {
-            return;
-        }
         for dest in self.derived().recipients[id.index()].clone() {
             if dest != id {
                 self.refresh_regional(dest);
@@ -415,9 +369,6 @@ impl GameState {
     }
 
     pub(super) fn unlink_city(&mut self, id: CityId) {
-        if !self.derived.warm() {
-            return;
-        }
         self.regional_source(id);
         let d = self.derived_mut();
         d.floods = Default::default();
@@ -432,9 +383,6 @@ impl GameState {
     }
 
     pub(super) fn link_city(&mut self, id: CityId) {
-        if !self.derived.warm() {
-            return;
-        }
         self.size_cities();
         let city = self.cities().get(id).unwrap();
         let mut nearby = crate::diplomacy::loyalty::nearby(self, city);
@@ -478,7 +426,7 @@ impl GameState {
     }
 
     pub(super) fn player_tables(&mut self, id: PlayerId) {
-        if !self.derived.warm() || id.is_none() {
+        if id.is_none() {
             return;
         }
         self.touch_player(id);
@@ -495,9 +443,6 @@ impl GameState {
         &mut self,
         affected: impl Fn(&super::Player, &super::Player) -> bool,
     ) {
-        if !self.derived.warm() {
-            return;
-        }
         let mut cities = Vec::new();
         for (_, r) in self.trade_routes().iter() {
             let owner = |city| self.players().get(self.cities().get(city)?.owner);
@@ -515,9 +460,6 @@ impl GameState {
     }
 
     pub(super) fn owned_yields(&mut self, cities: &[CityId]) {
-        if !self.derived.warm() {
-            return;
-        }
         let mut plots = Vec::new();
         for &id in cities {
             if let Some(c) = self.cities().get(id) {
@@ -528,9 +470,6 @@ impl GameState {
     }
 
     pub(super) fn regional_reach(&mut self, id: PlayerId) {
-        if !self.derived.warm() {
-            return;
-        }
         let Some(p) = self.players().get(id) else {
             return;
         };
@@ -582,18 +521,12 @@ impl GameState {
     }
 
     pub(super) fn city_tables(&mut self, id: CityId) {
-        if !self.derived.warm() {
-            return;
-        }
         let mut effects = std::mem::take(&mut self.derived_mut().effects);
         effects.refresh_city(self, id);
         self.derived_mut().effects = effects;
     }
 
     pub(super) fn refresh_workers(&mut self, id: CityId) {
-        if !self.derived.warm() {
-            return;
-        }
         self.touch_city(id);
         let Some(c) = self.cities().get(id) else {
             return;
@@ -617,9 +550,6 @@ impl GameState {
     }
 
     pub(super) fn weather_yields(&mut self, plots: &[PlotId]) {
-        if !self.derived.warm() {
-            return;
-        }
         let mut cities = Vec::new();
         for &p in plots {
             if p.is_none() {
@@ -640,9 +570,6 @@ impl GameState {
     }
 
     pub(super) fn refresh_nearby_yields(&mut self, p: PlotId) {
-        if !self.derived.warm() {
-            return;
-        }
         let plots = self
             .board()
             .geometry()
@@ -653,9 +580,6 @@ impl GameState {
     }
 
     pub(super) fn refresh_era_yields(&mut self) {
-        if !self.derived.warm() {
-            return;
-        }
         let r = self.rules();
         let affected: Vec<_> = self
             .cities()
@@ -672,16 +596,11 @@ impl GameState {
         }
     }
     pub(super) fn envoy_thresholds(&mut self, sender: PlayerId) {
-        if self.derived.warm() {
-            self.touch_player(sender);
-            self.refresh_envoys(sender);
-        }
+        self.touch_player(sender);
+        self.refresh_envoys(sender);
     }
 
     pub(super) fn dominant_trade(&mut self, owner: PlayerId, partner: PlayerId) {
-        if !self.derived.warm() {
-            return;
-        }
         let Some(p) = self.players().get(owner) else {
             return;
         };
@@ -701,7 +620,7 @@ impl GameState {
     }
 
     pub(super) fn refresh_route_total(&mut self, city: CityId) {
-        if !self.derived.warm() || self.derived().trade.at(city).is_empty() {
+        if self.derived().trade.at(city).is_empty() {
             return;
         }
         let income = self.derived().trade.calculate(self, city);
@@ -713,9 +632,6 @@ impl GameState {
         self.refresh_route_total(destination);
     }
     pub(super) fn refresh_city_trade(&mut self, city: CityId) {
-        if !self.derived.warm() {
-            return;
-        }
         let partners: Vec<_> = self
             .derived()
             .trade
@@ -736,9 +652,6 @@ impl GameState {
         }
     }
     pub(super) fn refresh_crossings(&mut self, plot: PlotId) {
-        if !self.derived.warm() {
-            return;
-        }
         let origins: Vec<_> = self
             .derived()
             .trade
@@ -751,12 +664,9 @@ impl GameState {
         }
     }
     pub(super) fn add_route_income(&mut self, id: c6_core::TradeRouteId) {
-        if !self.derived.warm() {
-            return;
-        }
         let route = self.trade_routes.get(id).unwrap();
         let (owner, origin, destination) = (route.owner, route.origin, route.destination);
-        Arc::make_mut(self.derived.values.get_mut().unwrap())
+        Arc::make_mut(&mut self.derived.values)
             .trade
             .register(id, route);
         self.touch_player(owner);
@@ -767,17 +677,11 @@ impl GameState {
         id: c6_core::TradeRouteId,
         route: &super::TradeRoute,
     ) {
-        if !self.derived.warm() {
-            return;
-        }
         self.derived_mut().trade.remove(id, route);
         self.touch_player(route.owner);
         self.refresh_endpoints(route.origin, route.destination);
     }
     pub(super) fn refresh_posts(&mut self, city: CityId) {
-        if !self.derived.warm() {
-            return;
-        }
         self.derived_mut().floods = Default::default();
         self.touch_city(city);
         if let Some(c) = self.cities().get(city) {
@@ -786,10 +690,7 @@ impl GameState {
     }
 
     pub(super) fn update_map_tile(&mut self, p: PlotId) {
-        if !self.derived.warm() {
-            return;
-        }
-        let d = Arc::make_mut(self.derived.values.get_mut().unwrap());
+        let d = Arc::make_mut(&mut self.derived.values);
         d.touch_plot(p);
         d.economy = d.tick;
         d.floods.tile(self.board.geometry(), p);
@@ -801,9 +702,6 @@ impl GameState {
         old: crate::visibility::PlotKnowledge,
         new: crate::visibility::PlotKnowledge,
     ) {
-        if !self.derived.warm() {
-            return;
-        }
         let affected = economy::adjacency::resource_dependents(self, viewer, plot, old, new);
         let mut cities = Vec::new();
         for p in affected.into_iter().filter_map(PlotId::into_option) {
@@ -839,12 +737,12 @@ impl GameState {
     }
 
     pub(super) fn touch_plot(&mut self, p: PlotId) {
-        if self.derived.warm() && p.is_some() {
+        if p.is_some() {
             self.derived_mut().touch_plot(p);
         }
     }
     pub(super) fn touch_player(&mut self, id: PlayerId) {
-        if !self.derived.warm() || id.is_none() {
+        if id.is_none() {
             return;
         }
         let count = self.players().slot_count();
@@ -856,9 +754,6 @@ impl GameState {
         }
     }
     pub(super) fn touch_city(&mut self, id: CityId) {
-        if !self.derived.warm() {
-            return;
-        }
         let d = self.derived_mut();
         d.tick += 1;
         if let Some(t) = d.city_tick.get_mut(id.index()) {
@@ -866,14 +761,14 @@ impl GameState {
         }
     }
     pub(super) fn unlink_unit(&mut self, id: UnitId, plot: PlotId) {
-        if self.derived.warm() && plot.is_some() {
+        if plot.is_some() {
             let d = self.derived_mut();
             Arc::make_mut(&mut d.units).unlink_unit(id, plot);
             d.touch_plot(plot);
         }
     }
     pub(super) fn link_unit(&mut self, id: UnitId, plot: PlotId) {
-        if self.derived.warm() && plot.is_some() {
+        if plot.is_some() {
             let d = self.derived_mut();
             Arc::make_mut(&mut d.units).link_unit(id, plot);
             d.touch_plot(plot);
@@ -909,7 +804,7 @@ impl GameState {
             .flat_map(|i| self.units_at(PlotId::from_index(i)))
     }
 }
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct UnitIndex {
     /// Doubly-linked intrusive list per plot for O(1) allocation-free unit spatial lookups.
     plot_unit_head: Vec<UnitId>,
@@ -1001,15 +896,8 @@ impl UnitIndex {
 }
 
 impl Cache {
-    pub(super) fn warm(&self) -> bool {
-        self.values.get().is_some()
-    }
-
     pub(super) fn relations(&mut self, a: PlayerId, b: PlayerId) {
-        let Some(d) = self.values.get_mut() else {
-            return;
-        };
-        let d = Arc::make_mut(d);
+        let d = Arc::make_mut(&mut self.values);
         d.advance();
         d.diplomacy = d.tick;
         d.floods = Default::default();
@@ -1135,7 +1023,7 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
         .unwrap();
     let check = |s: &GameState| {
         let mut fresh = s.clone();
-        fresh.derived = Cache::default();
+        fresh.build_indexes();
         let snapshot = |s: &GameState| {
             let c = s.cities().get(city).unwrap();
             let player = s.players().get(actor).unwrap();

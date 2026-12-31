@@ -31,9 +31,8 @@ impl WorldMut<'_> {
         self.state.great_people.past.push(past);
         if let Some((owner, id)) = past.recipient
             && self.units().get(id).is_some_and(|u| u.owner == owner)
-            && let Some(active) = self.state.active_commanders()
         {
-            active.add(past);
+            self.state.active_commanders().add(past);
         }
     }
     pub fn record_created_work(&mut self, id: c6_rules::works::WorkId) {

@@ -83,9 +83,7 @@ impl GameState {
     // A minor can supply both its suzerain and a visiting Amani.
     pub(crate) fn supply_recipients(&self, id: PlayerId) -> BitMask64 {
         let mut ids = BitMask64::bit(id.index());
-        if self.derived.warm()
-            && let Some(stock) = self.derived().supply.get(id.index())
-        {
+        if let Some(stock) = self.derived().supply.get(id.index()) {
             for recipient in &stock.recipients {
                 ids.insert(recipient.id.index());
             }
@@ -95,9 +93,6 @@ impl GameState {
 
     pub(in crate::state) fn refresh_deposit(&mut self, p: PlotId) -> BitMask64 {
         let mut affected = BitMask64::EMPTY;
-        if !self.derived.warm() {
-            return affected;
-        }
         let current = self.deposit(p);
         let old = self.derived().deposits.get(&p).copied();
         if old == current {
@@ -119,9 +114,6 @@ impl GameState {
     }
 
     pub(in crate::state) fn refresh_resource_knowledge(&mut self, id: PlayerId) {
-        if !self.derived.warm() {
-            return;
-        }
         self.stock(id);
         for def in &self.rules().resources {
             let k = def.kind;
@@ -139,9 +131,6 @@ impl GameState {
     }
 
     pub(in crate::state) fn refresh_domestic(&mut self, id: PlayerId, k: ResourceKind) {
-        if !self.derived.warm() {
-            return;
-        }
         let Some(p) = self.players().get(id) else {
             return;
         };
@@ -181,9 +170,6 @@ impl GameState {
     }
 
     pub(in crate::state) fn refresh_privileges(&mut self, id: PlayerId) {
-        if !self.derived.warm() {
-            return;
-        }
         let Some(p) = self.players().get(id) else {
             return;
         };
@@ -248,9 +234,6 @@ impl GameState {
         k: ResourceKind,
         n: i32,
     ) {
-        if !self.derived.warm() {
-            return;
-        }
         if self
             .players()
             .get(from)

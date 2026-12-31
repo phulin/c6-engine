@@ -1066,9 +1066,6 @@ impl<'a> WorldMut<'a> {
 
     // Auckland's production on coast is the only city-state bonus in tile output.
     fn auckland_coast(&mut self, id: PlayerId) {
-        if !self.state.derived.warm() {
-            return;
-        }
         for city in self.state.players.get(id).unwrap().cities.clone() {
             let c = self.state.cities.get(city).unwrap();
             let plots: Vec<_> = c
@@ -1113,9 +1110,6 @@ impl<'a> WorldMut<'a> {
     // Amani can change both the envoy thresholds and the copies received
     // through Affluence without changing who holds the lead.
     fn influence_changed(&mut self, sender: PlayerId, minor: PlayerId) {
-        if !self.state.derived.warm() {
-            return;
-        }
         let old = self.state.supplying_patron(minor);
         let new = self.state.suzerain(minor);
         self.state.envoy_thresholds(sender);
@@ -1266,7 +1260,7 @@ impl Changes {
 
 impl WorldMut<'_> {
     fn empire_tables(&mut self, id: PlayerId) {
-        if !self.state.derived.warm() || id.is_none() {
+        if id.is_none() {
             return;
         }
         self.state.player_tables(id);

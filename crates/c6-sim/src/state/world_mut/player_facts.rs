@@ -5,9 +5,6 @@ use c6_rules::{Age, Dedication, Era, GovernorKind, GovernorPromotion, Leader};
 impl WorldMut<'_> {
     pub(super) fn civic_effects(&mut self, id: PlayerId, civic: CivicKind) {
         self.apply_unlocks(id, self.state.rules().unlocks.civic(civic));
-        if !self.state.derived.warm() {
-            return;
-        }
         let p = self.state.players.get(id).unwrap();
         let early = self
             .state
@@ -32,9 +29,6 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn apply_unlocks(&mut self, id: PlayerId, row: &c6_rules::ResearchUnlocks) {
-        if !self.state.derived.warm() {
-            return;
-        }
         if row.player_modifiers || row.plot_modifiers {
             self.state.player_tables(id);
         } else {
@@ -101,9 +95,6 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn revealed_deposits(&mut self, player: PlayerId, reveals: BitMask64) {
-        if !self.state.derived.warm() {
-            return;
-        }
         for i in 0..self.state.players.slot_count() {
             let id = PlayerId::from_index(i);
             if id != player && self.state.supplying_patron(id) != Some(player) {
@@ -196,7 +187,7 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(player) {
             let previous = std::mem::replace(&mut p.facts.era, era);
             // Nihang rank eligibility follows the owner's era instead of the unit definition.
-            if previous != era && self.state.derived.warm() {
+            if previous != era {
                 for id in p.units.clone() {
                     let u = self.unit(id);
                     if self.state.rules().unit(u.kind).promotion_class
@@ -206,7 +197,7 @@ impl WorldMut<'_> {
                             crate::progression::great_people::military::CommandGroup::for_unit(
                                 self.state, u,
                             );
-                        self.state.unit_effects_mut(id).unwrap().command = group;
+                        self.state.unit_effects_mut(id).command = group;
                     }
                 }
             }

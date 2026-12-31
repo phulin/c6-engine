@@ -102,9 +102,6 @@ impl WorldMut<'_> {
         }
     }
     pub(super) fn roster_influence(&mut self, id: PlayerId) {
-        if !self.state.derived.warm() {
-            return;
-        }
         let minor = self.state.players.get(id).unwrap().kind == crate::state::PlayerKind::CityState;
         for i in 0..self.state.players.slot_count() {
             let other = PlayerId::from_index(i);

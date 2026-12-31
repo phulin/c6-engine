@@ -424,9 +424,7 @@ impl WorldMut<'_> {
             self.state
                 .guidance_changed(self.unit(id).owner, value.has(guidance));
         }
-        if let Some(effects) = self.state.unit_effects_mut(id) {
-            effects.training_changed(old, value);
-        }
+        self.state.unit_effects_mut(id).training_changed(old, value);
         self.include_movement_class(id);
     }
     pub fn add_unit_training(&mut self, id: UnitId, value: c6_rules::training::Training) {
@@ -449,10 +447,8 @@ impl WorldMut<'_> {
             return;
         };
         let old = std::mem::replace(&mut g.sea_movement, value);
-        if old != value
-            && let Some(effects) = self.state.unit_effects_mut(id)
-        {
-            effects.add_movement(value - old);
+        if old != value {
+            self.state.unit_effects_mut(id).add_movement(value - old);
         }
     }
     pub fn add_unit_sea_movement(&mut self, id: UnitId, value: i32) {
@@ -463,10 +459,10 @@ impl WorldMut<'_> {
             return;
         };
         let old = std::mem::replace(&mut g.experience_percent, value);
-        if old != value
-            && let Some(effects) = self.state.unit_effects_mut(id)
-        {
-            effects.change_experience(old, value);
+        if old != value {
+            self.state
+                .unit_effects_mut(id)
+                .change_experience(old, value);
         }
     }
     pub fn set_unit_ignore_resource_maintenance(&mut self, id: UnitId, value: bool) {

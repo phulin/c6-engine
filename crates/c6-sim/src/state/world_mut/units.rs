@@ -153,7 +153,8 @@ impl WorldMut<'_> {
                 .iter()
                 .find(|p| p.recipient == Some((new_owner, id)))
                 .copied();
-            if let Some(active) = self.state.active_commanders() {
+            {
+                let active = self.state.active_commanders();
                 active.remove(old_owner, id);
                 if let Some(past) = returning {
                     active.add(past);
@@ -218,7 +219,8 @@ impl WorldMut<'_> {
             )
         });
         self.clear_unit_grants(id, unit.owner);
-        if let Some(active) = self.state.active_commanders() {
+        {
+            let active = self.state.active_commanders();
             active.remove(unit.owner, id);
         }
         self.release_archaeologist(id);
