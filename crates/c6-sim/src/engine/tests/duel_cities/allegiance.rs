@@ -86,8 +86,9 @@ fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary
         w.set_met(actor, BOLOGNA);
         visibility::reveal_capital(&mut w, actor, plot);
         w.set_governor_titles(actor, 2);
-        loyalty::can_assign_governor(w.state(), actor, Amani, city).unwrap();
+        assert!(loyalty::can_assign_governor(w.state(), actor, Amani, city).is_err());
         w.appoint_governor(actor, Amani);
+        loyalty::can_assign_governor(w.state(), actor, Amani, city).unwrap();
         w.assign_governor(actor, Amani, city);
         w.promote_governor(actor, Emissary);
         for _ in 0..5 {

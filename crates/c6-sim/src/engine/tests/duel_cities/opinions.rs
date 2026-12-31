@@ -13,6 +13,7 @@ fn pair() -> GameState {
     s
 }
 fn tick(w: &mut WorldMut<'_>, id: PlayerId) {
+    statements::start(w, id);
     opinion::start(w, id);
     statements::settle(w, id);
 }

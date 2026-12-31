@@ -59,6 +59,7 @@ fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
         w.set_active_player(actor);
         w.set_governor_titles(actor, 2);
         w.appoint_governor(actor, Pingala);
+        w.appoint_governor(actor, Victor);
         w.assign_governor(actor, Pingala, city);
         for _ in 0..Pingala.turns_to_establish() {
             w.advance_governors(actor);
@@ -118,6 +119,7 @@ fn amani_establishes_after_research_and_before_luxury_sensitive_production() {
             vec![(ResourceKind::Jeans, 1), (ResourceKind::Toys, 1)],
         );
         w.set_governor_titles(actor, 1);
+        w.appoint_governor(actor, Amani);
         w.set_current_tech(actor, None);
         w.set_science_overflow_precise(actor, 0);
         let mut sim = loaded(w.state());

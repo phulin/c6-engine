@@ -61,6 +61,10 @@ fn start(w: &mut WorldMut<'_>, turn: u32) {
     w.set_turn(turn);
     borders::start(w, ROME);
 }
+fn tick(w: &mut WorldMut<'_>) {
+    statements::start(w, CHINA);
+    statements::settle(w, CHINA);
+}
 fn score(w: &WorldMut<'_>, kind: Opinion) -> i32 {
     w.state().diplomacy().opinion(CHINA, ROME, kind).value
 }
@@ -113,7 +117,7 @@ fn observed_support_counts_civilians_do_not_and_hidden_movement_uses_last_plot()
             .active
     );
     for _ in 0..10 {
-        statements::settle(&mut w, CHINA);
+        tick(&mut w);
     }
     assert_eq!(score(&w, NearBorder), -1);
 }
@@ -135,12 +139,12 @@ fn five_turn_allowance_delayed_breach_no_grievances_or_retribution() {
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut context);
     start(&mut w, 15);
-    statements::settle(&mut w, CHINA);
+    tick(&mut w);
     start(&mut w, 16);
     let mut state = reload(&w);
     let mut w = state.world_mut(&mut context);
 
-    statements::settle(&mut w, CHINA);
+    tick(&mut w);
     assert_eq!(score(&w, BrokenPledge), -6);
     assert_eq!(
         w.state()
@@ -152,7 +156,7 @@ fn five_turn_allowance_delayed_breach_no_grievances_or_retribution() {
     );
     for t in 17..=30 {
         start(&mut w, t);
-        statements::settle(&mut w, CHINA);
+        tick(&mut w);
     }
     assert_eq!(score(&w, BrokenPledge), -5);
     assert_eq!(w.state().diplomacy().get(ROME, CHINA).grievances, 0);
@@ -171,12 +175,12 @@ fn withdrawal_and_ignore_use_distinct_opinions_and_expire_on_owner_turn() {
             w.observe_armies(CHINA, &[], true);
         }
         start(&mut w, 11);
-        statements::settle(&mut w, CHINA);
+        tick(&mut w);
         assert_eq!(score(&w, NoPledge), if accepted { 0 } else { -3 });
         w.set_turn(39);
-        statements::settle(&mut w, CHINA);
+        tick(&mut w);
         w.set_turn(40);
-        statements::settle(&mut w, CHINA);
+        tick(&mut w);
 
         assert_eq!(score(&w, KeptPledge), if accepted { 4 } else { 0 });
         assert!(
@@ -188,7 +192,7 @@ fn withdrawal_and_ignore_use_distinct_opinions_and_expire_on_owner_turn() {
                 .expired
         );
         w.begin_war(ROME, CHINA, WarCause::Surprise);
-        statements::settle(&mut w, CHINA);
+        tick(&mut w);
     }
 }
 
@@ -201,7 +205,7 @@ fn war_breaks_only_the_declarers_pledge_even_on_the_day_it_was_made() {
         request(&mut w);
         answer(&mut w, true);
         w.begin_war(a, b, WarCause::Surprise);
-        statements::settle(&mut w, CHINA);
+        tick(&mut w);
         assert_eq!(score(&w, BrokenPledge) < 0, a == ROME);
         assert!(
             !w.state()
@@ -233,7 +237,7 @@ fn busy_pair_drops_message_and_still_throttles_for_twenty_turns() {
         }
         start(&mut w, 12);
         for _ in 0..10 {
-            statements::settle(&mut w, CHINA);
+            tick(&mut w);
         }
         w.observe_armies(CHINA, &ids, true);
         start(&mut w, t);
@@ -400,10 +404,10 @@ fn forced_war_does_not_break_an_accepted_border_pledge() {
         w.begin_war(ROME, CHINA, cause);
         let mut state = reload(&w);
         let mut w = state.world_mut(&mut context);
-        statements::settle(&mut w, CHINA);
+        tick(&mut w);
         assert_eq!(score(&w, BrokenPledge), 0);
         w.set_turn(40);
-        statements::settle(&mut w, CHINA);
+        tick(&mut w);
 
         assert_eq!(score(&w, KeptPledge), 4);
     }
