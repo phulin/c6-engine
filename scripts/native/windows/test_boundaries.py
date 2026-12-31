@@ -24,33 +24,37 @@ class BoundaryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "digest"):
             decode(b"", {}, {"size": 10}, {}, {}, (0, 0))
 
-    @unittest.skipUnless(os.getenv("C6_STANDARD_47"), "private Standard seed 47")
+    @unittest.skipUnless(os.getenv("C6_STANDARD_52"), "private Standard seed 52")
     def test_opening(self):
         import itertools
         from openings import LEADERS
 
-        header, start, second = itertools.islice(frames(Path(os.environ["C6_STANDARD_47"])), 3)
-        self.assertEqual((header["seed"], header["map_seed"]), (47, 47))
-        self.assertEqual([s["leader"] for s in header["seats"][:6]], LEADERS[47].split())
-        self.assertEqual(start["random"], [4152150793, 2302])
+        header, start, second = itertools.islice(frames(Path(os.environ["C6_STANDARD_52"])), 3)
+        self.assertEqual((header["seed"], header["map_seed"]), (52, 52))
+        self.assertTrue(header["installed"])
+        self.assertEqual(
+            [f'{s["civ"]}/{s["leader"]}' for s in header["seats"][:6]],
+            LEADERS[52].split(),
+        )
+        self.assertEqual(start["random"], [2365425062, 2334])
         self.assertEqual(len(start["units"]), 39)
         self.assertEqual(len(start["named_rivers"]), 8)
-        self.assertEqual(second["random"], [2478012296, 2341])
+        self.assertEqual(second["random"], [2814794042, 2362])
         self.assertEqual(len(second["cities"]), 15)
         self.assertEqual(len(second["units"]), 32)
-        self.assertEqual(len(second["land"]), 110)
+        self.assertEqual(len(second["land"]), 105)
         self.assertFalse(start["unknown"] or second["unknown"])
 
     @unittest.skipUnless(
-        os.getenv("C6_STANDARD_47") and os.getenv("C6_NATIVE_REPLAY"),
-        "private Standard seed 47 and native_replay binary",
+        os.getenv("C6_STANDARD_52") and os.getenv("C6_NATIVE_REPLAY"),
+        "private Standard seed 52 and native_replay binary",
     )
     def test_continuous_replay_detects_wrong_callback_return(self):
         import json
         import subprocess
         import tempfile
 
-        run = Path(os.environ["C6_STANDARD_47"])
+        run = Path(os.environ["C6_STANDARD_52"])
         with tempfile.TemporaryDirectory() as tmp:
             with (run / "game.jsonl").open() as src, (Path(tmp) / "game.jsonl").open("w") as dst:
                 for line in src:
@@ -71,8 +75,8 @@ class BoundaryTest(unittest.TestCase):
             self.assertIn(f"expected reaction {scope} at", result.stderr)
 
     @unittest.skipUnless(
-        os.getenv("C6_STANDARD_47") and os.getenv("C6_NATIVE_REPLAY"),
-        "private Standard seed 47 and native_replay binary",
+        os.getenv("C6_STANDARD_52") and os.getenv("C6_NATIVE_REPLAY"),
+        "private Standard seed 52 and native_replay binary",
     )
     def test_replay_resynchronizes(self):
         import itertools
@@ -80,7 +84,7 @@ class BoundaryTest(unittest.TestCase):
         import subprocess
         import tempfile
 
-        run = Path(os.environ["C6_STANDARD_47"])
+        run = Path(os.environ["C6_STANDARD_52"])
         header, *saves = itertools.islice(frames(run), 6)
         saves[-1]["terminal"] = True
         end = saves[-1]["event_index"]

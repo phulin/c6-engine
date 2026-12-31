@@ -41,13 +41,14 @@ impl Run {
         let id = match self.units.get(&(actor, local)) {
             Some(&id) => id,
             None => {
-                let mut matches = s.units().iter().filter(|(id, u)| {
+                let matches = s.units().iter().filter(|(id, u)| {
                     u.owner == actor
                         && u.plot == crate::plot(b)
                         && s.rules().unit(u.kind).key.eq_ignore_ascii_case(key(kind))
                         && !self.units.values().any(|bound| bound == id)
                 });
-                let (id, _) = matches.next().ok_or_else(|| {
+                let mut candidates = matches.map(|(id, _)| id);
+                let first = candidates.next().ok_or_else(|| {
                     format!(
                         "no {kind} for {actor:?}/{local} at {}, unbound {:?}",
                         crate::plot(b).index(),
@@ -60,9 +61,30 @@ impl Run {
                             .collect::<Vec<_>>()
                     )
                 })?;
-                if matches.next().is_some() {
-                    return Err("ambiguous unit".into());
-                }
+                // Two identical new units can occupy the same city before
+                // the second is displaced. The low half of a native unit
+                // handle names its owner-local roster slot, including holes.
+                let id = if let Some(second) = candidates.next() {
+                    let slot = (local & 0xffff) as usize;
+                    let Some((index, c6_sim::state::UnitInstance::Unit(bound))) = s
+                        .players()
+                        .get(actor)
+                        .and_then(|p| p.next_unit_instance(slot))
+                    else {
+                        return Err(format!("missing {kind} at {actor:?}/{local}").into());
+                    };
+                    if index != slot
+                        || ![first, second]
+                            .into_iter()
+                            .chain(candidates)
+                            .any(|id| id == bound)
+                    {
+                        return Err(format!("ambiguous {kind} at {actor:?}/{local}").into());
+                    }
+                    bound
+                } else {
+                    first
+                };
                 self.units.insert((actor, local), id);
                 id
             }

@@ -81,7 +81,7 @@ same bytes. The command skips previously converted saves and leaves indexes
 unchanged. Keep active recordings outside the selected directories.
 
 ```sh
-python3 -B scripts/native/windows/saves.py artifacts/windows-xp2/full-standard/seed-47
+python3 -B scripts/native/windows/saves.py artifacts/windows-xp2/installed/seed-52
 python3 -B scripts/native/windows/test_saves.py
 ```
 
@@ -181,7 +181,7 @@ Differences and incomplete inputs produce a nonzero exit.
 
 ```sh
 target/release/examples/native_replay "$run" "$run/boundaries.jsonl" "$run/routes.jsonl" > "$run/differences.jsonl"
-C6_STANDARD_47=artifacts/windows-xp2/full-standard/seed-47 C6_NATIVE_REPLAY="$PWD/target/release/examples/native_replay" \
+C6_STANDARD_52=artifacts/windows-xp2/installed/seed-52 C6_NATIVE_REPLAY="$PWD/target/release/examples/native_replay" \
   python3 -B -m unittest discover -s scripts/native/windows -p 'test_*.py'
 ```
 
