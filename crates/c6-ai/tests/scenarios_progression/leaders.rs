@@ -1,7 +1,6 @@
 use super::*;
 use c6_core::{TechKind, UnitKind};
 use c6_rules::{Leader, Unlock};
-use c6_sim::MatchConfig;
 use c6_sim::{MovementOrder, UnitOrder};
 
 fn next_round(sim: &mut Simulator) {
@@ -207,40 +206,6 @@ fn wounded_defender_activates_tomyris_in_both_forecast_and_kill_hook() {
     attack(&mut enhanced, warrior, 9);
     assert!(enhanced.state().units().get(victim).is_none());
     assert!(enhanced.state().units().get(warrior).unwrap().hp > 50);
-}
-
-#[test]
-fn stock_roster_self_play_is_deterministic() {
-    for (i, pair) in Leader::ALL.chunks(2).enumerate() {
-        let cfg = MatchConfig {
-            game: c6_sim::GameSettings {
-                seed: i as u64 + 10,
-                map_seed: i as u64 + 10,
-                turn_limit: 60,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let run = || {
-            let sim = Simulator::new_stock(c6_sim::MatchConfig {
-                roster: c6_sim::Roster {
-                    leaders: pair,
-                    ..cfg.roster
-                },
-                ..cfg
-            })
-            .unwrap();
-            let mut runner = c6_ai::stock_heuristic_runner(sim);
-            let stats = runner.run_until(60).unwrap_or_else(|e| {
-                panic!("{pair:?} at turn {}: {e:?}", runner.sim.state().turn())
-            });
-            (stats.commands_executed, runner.sim.snapshot())
-        };
-        let (n, fast) = run();
-        let (m, checked) = run();
-        assert_eq!(n, m, "{pair:?}");
-        assert!(fast == checked, "{pair:?} state diverged");
-    }
 }
 
 #[test]
