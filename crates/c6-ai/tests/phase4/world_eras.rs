@@ -115,7 +115,7 @@ fn countdown_locks_on_tie_ignores_minors_and_dead_majors_and_survives_reload() {
     use PlayerKind::*;
     let (mut sim, ()) = scenario(&[Major, Major, Major, CityState], |w| {
         settlers(w);
-        w.set_era(A, Era::Future);
+        w.grant_tech(A, c6_core::TechKind::Currency);
         w.set_alive(C, false);
         found(w, PlayerId::new(3), 10);
         w.set_turn(29);
@@ -128,7 +128,7 @@ fn countdown_locks_on_tie_ignores_minors_and_dead_majors_and_survives_reload() {
     let mut state = sim.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
-        .set_era(A, Era::Ancient);
+        .set_techs(A, c6_core::BitMask128::EMPTY);
     let mut restored = Simulator::from_snapshot(
         bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
     );

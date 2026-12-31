@@ -391,7 +391,7 @@ mod tests {
             assert_eq!(rules.industry.is_some(), content.monopolies);
             assert_eq!(
                 rules.available_projects().count(),
-                34 + if content.monopolies {
+                35 + if content.monopolies {
                     27 + usize::from(content.maya_gran_colombia)
                 } else {
                     0

@@ -132,7 +132,7 @@ fn durations_scale_fully_scores_scale_slightly_and_countdown_always_lasts_ten_tu
                 spawn(w, A, UnitKind::Settler, 2);
                 spawn(w, B, UnitKind::Settler, 19);
                 if advanced {
-                    w.set_era(A, Era::Classical);
+                    w.grant_tech(A, TechKind::Currency);
                 }
                 w.set_turn(duration - 11);
             });

@@ -128,7 +128,8 @@ fn delayed_sighting_rechecks_the_breach_without_leaking_an_unseen_forecast() {
                 .walled()
         );
         let v = PlayerView::from_simulator(&hidden, actor).unwrap();
-        assert!(v.assault_site(goal).is_none());
+        assert!(!v.is_visible(goal));
+        assert!(v.assault_site(goal).is_some());
         npc.state.seat_mut(actor).check_assaults(&v);
         assert_eq!(force(&npc, actor).unwrap().units, old.units);
         let seen = edit(&hidden, |w| {

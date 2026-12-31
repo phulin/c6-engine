@@ -180,7 +180,8 @@ fn golden_quests_require_the_georgian_trait() {
             scenario(&[PlayerKind::Major; 2], |w| {
                 w.set_leader(A, leader);
                 dedicate(w, age, &[FreeInquiry]);
-                assert!(!progression::boost_tech(w, A, TechKind::Mining));
+                assert!(progression::boost_tech(w, A, TechKind::Mining));
+                assert_eq!(score(w), 0);
                 assert!(progression::boost_tech(w, A, TechKind::Archery));
                 assert!(!progression::boost_tech(w, A, TechKind::Archery));
                 assert_eq!(score(w), u32::from(!age.is_golden() || leader.is_some()));

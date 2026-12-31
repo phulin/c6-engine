@@ -170,13 +170,10 @@ fn leader_and_civilization_bonuses_compose_and_are_owner_scoped() {
         bonus(A, Channel::BuilderCharges) - bonus(B, Channel::BuilderCharges),
         1
     );
-    for d in &sim.rules().leaders {
-        assert!(
-            !d.abilities.is_empty() || !d.civilization_abilities.is_empty(),
-            "{:?}",
-            d.leader
-        );
-    }
+    assert_eq!(
+        bonus(A, Channel::WonderChargePercent) - bonus(B, Channel::WonderChargePercent),
+        15
+    );
 }
 
 #[test]

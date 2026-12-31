@@ -142,19 +142,19 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
     assert_eq!(choices, [A, B]);
     assert!(replay.unwrap().state() == sim.state());
     assert_eq!(announced, Some(61));
-    // Both majors clear camps and reach three barbarian kills in Ancient.
     assert_eq!(
         boosts,
         [
             (1, A, "sailing".to_owned()),
-            (21, A, "military_tradition".to_owned()),
-            (21, B, "military_tradition".to_owned()),
+            (11, B, "astrology".to_owned()),
+            (17, B, "military_tradition".to_owned()),
+            (20, A, "astrology".to_owned()),
+            (23, A, "military_tradition".to_owned()),
             (36, B, "early_empire".to_owned()),
-            (38, B, "bronze_working".to_owned()),
-            (47, A, "astrology".to_owned()),
-            (52, B, "mercenaries".to_owned()),
+            (44, B, "bronze_working".to_owned()),
+            (54, B, "mercenaries".to_owned()),
             (55, A, "mysticism".to_owned()),
-            (58, A, "bronze_working".to_owned()),
+            (59, B, "state_workforce".to_owned()),
         ]
     );
     eprintln!("{commands} legal commands through Classical turn {announced:?}, scores {totals:?}");

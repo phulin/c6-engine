@@ -208,6 +208,7 @@ fn feitoria_pays_host_and_scales_portuguese_trade_on_early_water_routes() {
                 w.set_terrain(plot(x), Terrain::Coast, false);
             }
             let (origin, dest, trader) = trade::setup(w, 15);
+            w.grant_civic(A, c6_core::CivicKind::ForeignTrade);
             w.set_open_borders(B, A, true);
             w.set_resource(plot(13), ResourceKind::Fish);
             let ship = spawn(w, A, unique(Leader::Joao), 14);

@@ -42,12 +42,22 @@ fn complete(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
 }
 
 #[test]
-fn cross_tree_rewards_chain_completion_and_skip_ineligible_targets() {
+fn cross_tree_rewards_chain_completion_and_record_triggers_without_research_credit() {
     let r = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
-        assert!(!progression::boost_civic(w, A, CivicKind::CodeOfLaws));
-        assert!(!progression::boost_civic(w, A, c("future_civic")));
+        // Direct triggers set the one-shot bit even without a Boosts row.
+        for civic in [CivicKind::CodeOfLaws, CivicKind::FutureCivic] {
+            assert!(progression::boost_civic(w, A, civic));
+            assert!(!progression::boost_civic(w, A, civic));
+            let p = w.state().players().get(A).unwrap();
+            assert!(p.civic_boosts.contains(civic.index()));
+            assert_eq!(p.civic_progress_precise(civic.index()), 0);
+        }
+        assert!(progression::boost_tech(w, A, TechKind::Mining));
         assert!(!progression::boost_tech(w, A, TechKind::Mining));
+        let p = w.state().players().get(A).unwrap();
+        assert!(p.tech_boosts.contains(TechKind::Mining.index()));
+        assert_eq!(p.tech_progress_precise(TechKind::Mining.index()), 0);
         let robotics = t("robotics");
         let tech = r.tech(robotics);
         let globalization = c("globalization");
