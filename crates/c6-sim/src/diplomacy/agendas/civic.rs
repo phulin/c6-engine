@@ -122,6 +122,7 @@ pub(crate) fn nationalism(w: &mut WorldMut<'_>, owner: PlayerId) {
             RandomAgenda::Sycophant | RandomAgenda::Sympathizer => w.age_opinion(owner, other),
             RandomAgenda::Exploitative => environment::sample(w, owner, other, Exploitation),
             RandomAgenda::Environmentalist => environment::sample(w, owner, other, Environment),
+            RandomAgenda::CityStateAlly => minors::activate(w, owner, other),
             RandomAgenda::GreatWhiteFleet => strength::fleet(w, owner, other, Fleet),
             RandomAgenda::Turtler => {
                 let s = w.state();

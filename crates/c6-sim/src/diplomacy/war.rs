@@ -168,6 +168,7 @@ fn begin(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, cause: WarCause) {
             .then(|| (sender, super::influence::Influence::before(s, host, sender)))
     });
     w.begin_war(a, b, cause);
+    super::agendas::minors::changed(w, a, Some(b));
     use super::intelligence::gossip::{Gossip, notify};
     notify(w, Gossip::ReceivedWar, b, Some(a));
     notify(w, Gossip::DeclaredWar, a, Some(b));
@@ -244,6 +245,7 @@ fn finish(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, treaty: bool) {
         )
     });
     w.end_war(a, b, treaty);
+    super::agendas::minors::changed(w, a, Some(b));
     crate::lifecycle::ownership::reset_occupation(w, a, Some(b));
     crate::lifecycle::ownership::reset_occupation(w, b, Some(a));
     w.change_weariness(a, b, -2000);

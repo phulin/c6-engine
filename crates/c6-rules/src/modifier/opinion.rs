@@ -25,6 +25,7 @@ pub enum Opinion {
     SycophantGolden, SycophantDark, SympathizerGolden, SympathizerDark, HighStandingArmy, LowStandingArmy,
     GreatPeopleLeading, GreatPeopleLagging, DistrictSpread, DistrictsLeading, DistrictsLagging, TurtlerPeaceful, TurtlerConquest, Exploitation, Environment, Maat,
     BlackQueen, LastVikingKing, Fleet,
+    UninvolvedMinors, InvolvedMinors, NoEnvoyCompetition, EnvoyCompetition,
 }
 }
 
@@ -210,6 +211,10 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(BlackQueen, 8, 0),
     row(LastVikingKing, 8, 0),
     row(Fleet, 6, 0),
+    row(UninvolvedMinors, 12, 0),
+    row(InvolvedMinors, -5, 0),
+    row(NoEnvoyCompetition, 12, 0),
+    row(EnvoyCompetition, -6, 0),
 ];
 
 const _: () = {

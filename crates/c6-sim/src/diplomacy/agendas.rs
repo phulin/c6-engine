@@ -52,6 +52,7 @@ fn apply(
 mod civic;
 pub(crate) mod districts;
 pub(crate) mod environment;
+pub(super) mod minors;
 pub(crate) mod strength;
 pub(crate) use civic::{draw, nationalism};
 
@@ -128,6 +129,7 @@ pub(crate) fn refresh_advocates(w: &mut WorldMut<'_>, recipient: PlayerId) {
 }
 
 pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    minors::activate(w, owner, other);
     let agendas = w.state().players().get(owner).unwrap().random_agendas();
     for agenda in agendas.into_iter().flatten() {
         sample(w, owner, other, agenda);

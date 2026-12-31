@@ -295,3 +295,44 @@ fn notice_ends_on_issuer_activation_but_recovers_on_recipient_activations() {
     assert_eq!(score(&w, Denounced).value, -9);
     assert!(score(&w, Denounced).active);
 }
+
+#[test]
+fn iron_crown_tracks_wars_and_patronage_after_ten_turns() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    let minor = PlayerId::new(2);
+    w.set_leader(CHINA, Some(Leader::Frederick));
+    let met = w.state().diplomacy().get(CHINA, ROME).met_turn;
+    w.set_turn(met + 9);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, UninvolvedMinors).value, 0);
+    w.set_turn(met + 10);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, UninvolvedMinors).value, 12);
+    diplomacy::apply_declare_war(&mut w, ROME, minor);
+    assert_eq!(score(&w, InvolvedMinors).value, -5);
+    diplomacy::apply_make_peace(&mut w, ROME, minor);
+    assert_eq!(score(&w, UninvolvedMinors).value, 12);
+    diplomacy::influence::grant(&mut w, ROME, minor, 5);
+    assert_eq!(score(&w, UninvolvedMinors).value, 0);
+    assert_eq!(score(&w, InvolvedMinors).value, -5);
+}
+
+#[test]
+fn delian_league_requires_more_than_half_the_observers_envoys() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    let minor = PlayerId::new(2);
+    w.set_leader(CHINA, Some(Leader::Pericles));
+    w.add_envoys(CHINA, minor, 4);
+    w.set_turn(w.state().turn() + 10);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, NoEnvoyCompetition).value, 12);
+    diplomacy::influence::grant(&mut w, ROME, minor, 2);
+    assert_eq!(score(&w, NoEnvoyCompetition).value, 0);
+    assert_eq!(score(&w, EnvoyCompetition).value, 0);
+    diplomacy::influence::grant(&mut w, ROME, minor, 1);
+    assert_eq!(score(&w, EnvoyCompetition).value, -6);
+}

@@ -216,6 +216,7 @@ impl Influence {
         if let Some(power) = power {
             power.resolve(w);
         }
+        super::agendas::minors::changed(w, actor, None);
         // CityStateInfluence listens to each signal, including a virtual
         // delegation or a withdrawal leaving its sender tied for first.
         if w.state().effective_envoys(actor, minor) >= w.state().most_envoys(minor) {

@@ -59,6 +59,7 @@ pub struct PairRequirements {
     /// Great Person Advocate opens after ten turns, independently of
     /// Fun Loving's thirty-turn gate, even while both scores are zero.
     pub advocate_contact_mature: bool,
+    pub minor_contact_mature: bool,
     pub same_government: Option<bool>,
     pub liberated_on: Option<u32>,
     pub ignore_border: bool,
