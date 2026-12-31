@@ -410,6 +410,7 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
         assets::apply(world, &d, steps);
         super::agreements::apply(world, &d);
         // OnDealEnacted follows the last item's PostEnact.
+        super::agendas::luxuries_changed(world, &[from, to]);
         super::congress::emergency::gift(world, &d);
         notify(world, Gossip::Deal, from, Some(to));
         // EnactWorkingDeal also invokes the global cleanup. This
@@ -583,6 +584,9 @@ fn expire(world: &mut WorldMut<'_>, sweep: Sweep) -> bool {
                 access[0].2 = false;
             }
             world.remove_deal(i);
+            if active {
+                super::agendas::luxuries_changed(world, &[from, to]);
+            }
             if luxury {
                 // Resource changes reallocate amenities immediately, in time for culture.
                 for id in [from, to] {

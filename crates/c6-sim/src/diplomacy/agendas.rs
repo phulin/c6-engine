@@ -136,6 +136,11 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
                 occupied as i32 * CurtinOccupation.def().amount,
             );
         }
+        Some(Leader::Montezuma)
+            if known(w.state(), owner, other, 10) && !luxury_sampled(w.state(), owner, other) =>
+        {
+            luxury_opinion(w, owner, other)
+        }
         Some(Leader::MenelikII) => {
             let score = super::neighbors::highlands(w.state(), owner, other);
             record(w, owner, other, EthiopianHighlands, score)
@@ -228,6 +233,57 @@ pub(crate) fn curtin_liberation(w: &mut WorldMut<'_>, owner: PlayerId, other: Pl
             CurtinLiberation,
             CurtinLiberation.def().amount,
         );
+    }
+}
+
+// Exactly one of the two inverse requirements is active after contact matures.
+fn luxury_sampled(s: &GameState, owner: PlayerId, other: PlayerId) -> bool {
+    [DesiredLuxury, NoDesiredLuxury]
+        .into_iter()
+        .any(|kind| s.diplomacy().opinion(owner, other, kind).active)
+}
+
+fn luxury_opinion(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    use economy::luxuries::{Supply, inventory};
+    let s = w.state();
+    let ours = inventory(s, s.players().get(owner).unwrap());
+    let theirs = inventory(s, s.players().get(other).unwrap());
+    // GetAvailableResourceAmount keeps negative balances after pillage.
+    let net = |r: Supply| r.domestic - r.exported + r.imported;
+    let desired = s.rules().resources.iter().any(|r| {
+        r.class == c6_rules::ResourceClass::Luxury
+            && net(ours[r.kind.index()]) == 0
+            && net(theirs[r.kind.index()]) > 0
+    });
+    apply(
+        w,
+        owner,
+        other,
+        [DesiredLuxury, NoDesiredLuxury],
+        Some(if desired { High } else { Low }),
+    );
+}
+
+pub(crate) fn luxuries_changed(w: &mut WorldMut<'_>, changed: &[PlayerId]) {
+    let n = w.state().players().slot_count();
+    for i in 0..n {
+        let owner = PlayerId::from_index(i);
+        let s = w.state();
+        if !s
+            .players()
+            .get(owner)
+            .is_some_and(|p| p.alive && p.leader == Some(Leader::Montezuma))
+        {
+            continue;
+        }
+        for index in s.diplomacy().met_mask(owner).iter_ones() {
+            let other = PlayerId::from_index(index);
+            if (changed.contains(&owner) || changed.contains(&other))
+                && luxury_sampled(w.state(), owner, other)
+            {
+                luxury_opinion(w, owner, other);
+            }
+        }
     }
 }
 

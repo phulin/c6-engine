@@ -294,6 +294,9 @@ impl WorldMut<'_> {
 
     fn improvement_changed(&mut self, plot: PlotId, previous: ImprovementKind) {
         self.extraction_changed(plot);
+        if let Some(owner) = self.board().owner(plot) {
+            crate::diplomacy::agendas::luxuries_changed(self, &[owner]);
+        }
         self.map_changed(plot, true);
         let kinds = [Some(previous), self.board().improvement(plot)];
         let mut renewable = false;

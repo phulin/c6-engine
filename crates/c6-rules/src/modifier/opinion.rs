@@ -39,7 +39,7 @@ pub enum Opinion {
     Ayyubid, ReligionReceived, ReligionMissing, CounterReformerSame, CounterReformerConverted, IntolerantSame, IntolerantConverted,
     ArchipelagicState, EthiopianHighlands, RavenBanner, CanadianExpeditionary,
     ShortLifeGlory, Opportunist, TrieuDefender, CurtinOccupation, CurtinLiberation,
-    NeighborWar, NeighborPeace, ContinentAttacked, ContinentPeaceful,
+    NeighborWar, NeighborPeace, ContinentAttacked, ContinentPeaceful, DesiredLuxury, NoDesiredLuxury,
 }
 }
 
@@ -337,6 +337,8 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(NeighborPeace, 2, 0),
     row(ContinentAttacked, -12, 0),
     row(ContinentPeaceful, 8, 0),
+    row(DesiredLuxury, -6, 0),
+    row(NoDesiredLuxury, 12, 0),
 ];
 
 const _: () = {

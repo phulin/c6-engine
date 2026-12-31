@@ -735,3 +735,37 @@ fn scotland_checks_the_subjects_neighboring_cities_when_war_changes() {
     assert_eq!(score(&w, NeighborWar).value, 0);
     assert_eq!(score(&w, NeighborPeace).value, 2);
 }
+
+#[test]
+fn montezuma_samples_available_luxuries_on_improvement_changes() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::Montezuma));
+    w.set_turn(w.state().turn() + 10);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, NoDesiredLuxury).value, 12);
+    let city = capital(w.state(), ROME);
+    let site = w
+        .state()
+        .cities()
+        .get(city)
+        .unwrap()
+        .territory
+        .iter()
+        .copied()
+        .find(|&p| w.state().board().is_passable_land(p) && w.state().city_at_plot(p).is_none())
+        .unwrap();
+    w.set_resource(site, ResourceKind::Wine);
+    w.set_improvement(site, ImprovementKind::Plantation);
+    assert_eq!(score(&w, DesiredLuxury).value, -6);
+    w.set_improvement_pillaged(site, true);
+    assert_eq!(score(&w, NoDesiredLuxury).value, 12);
+    w.set_improvement_pillaged(site, false);
+    assert_eq!(score(&w, DesiredLuxury).value, -6);
+    w.add_free_luxury(CHINA, ResourceKind::Wine, 1);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, DesiredLuxury).value, -6);
+    w.remove_improvement(site);
+    assert_eq!(score(&w, NoDesiredLuxury).value, 12);
+}

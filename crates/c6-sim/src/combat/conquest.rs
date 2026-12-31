@@ -124,6 +124,7 @@ pub(super) fn take_city(w: &mut WorldMut<'_>, attacker: UnitId, city: CityId) ->
         {
             crate::traits::conquered(w, owner, city);
         }
+        crate::diplomacy::agendas::luxuries_changed(w, &[owner]);
         gossip::notify(w, Gossip::Conquered(city), owner, Some(previous_owner));
         crate::diplomacy::congress::emergency::hostile::captured(w, city, previous_owner);
         if let Some(choice) = decision {
