@@ -88,6 +88,7 @@ fn tiers_include_replacements_and_pillaging_and_pre_ethiopia_trade() {
             c6_rules::GameSpeed::Standard,
             content,
             |w| {
+                w.set_leader(A, Some(c6_rules::Leader::Saladin));
                 let city = found(w, A, 2);
                 minor(w, B, CityState::Hattusa);
                 minor(w, C, CityState::Hunza);
