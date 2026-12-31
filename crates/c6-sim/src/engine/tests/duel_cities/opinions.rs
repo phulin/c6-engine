@@ -201,10 +201,11 @@ fn promise_refusal_and_breach_use_grievances_while_each_incursion_ages_separatel
     assert_eq!(score(&w, Archaeology).value, -10);
     let mut s = save(w.state());
     let mut w = s.world_mut(&mut context);
-    w.set_turn(53);
+    // The turn-two incursion expires at age 51 before this turn's opinion sample.
+    w.set_turn(52);
     tick(&mut w, CHINA);
     assert_eq!(score(&w, SettledNearby).value, -6);
-    w.set_turn(54);
+    w.set_turn(53);
     tick(&mut w, CHINA);
     assert_eq!(score(&w, SettledNearby).value, -3);
     assert_eq!(score(&w, Archaeology).value, -5);
