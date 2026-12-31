@@ -141,8 +141,13 @@ pub(super) fn training_site(
             if occupied(c.plot) && occupied(d.plot) {
                 return false;
             }
-            pillaged &= d.pillaged;
-            contaminated &= s.fallout(d.plot) > 0;
+            if unit.domain == Domain::Sea && !s.board().center_sea_access(c.plot) {
+                pillaged = d.pillaged;
+                contaminated = s.fallout(d.plot) > 0;
+            } else {
+                pillaged &= d.pillaged;
+                contaminated &= s.fallout(d.plot) > 0;
+            }
         }
     }
     if contaminated {

@@ -607,9 +607,15 @@ fn change_food(world: &mut WorldMut<'_>, city_id: CityId, delta: i64) -> bool {
     } else if food < 0 {
         if population > 1 {
             population -= 1;
-            // AddGrowth charges this turn's entire deficit to the new bar.
+            world.set_city_food(
+                city_id,
+                food.div_euclid(CENT) as i32,
+                food.rem_euclid(CENT) as u8,
+            );
+            crate::progression::religion::benefits::change_population(world, city_id, population);
             food = (threshold(population) + delta).max(0);
-            pop_changed = true;
+            world.set_city_food(city_id, (food / CENT) as i32, (food % CENT) as u8);
+            return true;
         } else {
             food = 0;
         }

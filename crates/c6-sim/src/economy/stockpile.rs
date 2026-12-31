@@ -279,10 +279,17 @@ fn increment(world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
     let Some(player) = state.players().get(actor) else {
         return [0; 64];
     };
-    let extracted = extraction(state, player);
-    let gains = with_grants(state, player, extracted);
-    if gains.iter().any(|&n| n > 0) {
-        credit(world, actor, gains);
+    let mut deposits = Vec::new();
+    let extracted = extraction_by_plot(state, player, |k, n| deposits.push((k, n)));
+    for (k, n) in deposits {
+        credit(world, actor, k, n);
+    }
+    let state = world.state();
+    let grants = with_grants(state, state.players().get(actor).unwrap(), [0; 64]);
+    for (i, n) in grants.into_iter().enumerate() {
+        if n > 0 {
+            credit(world, actor, world.rules().resources[i].kind, n);
+        }
     }
     extracted
 }
@@ -300,15 +307,12 @@ pub(crate) fn discover(
     if !super::luxuries::extracted(state, plot, resource) && state.board().wonder(plot).is_none() {
         return;
     }
-    let mut gains = [0; 64];
-    gains[resource.index()] = 1;
-    credit(world, actor, gains);
-    super::allocate_luxuries(world, actor);
+    credit(world, actor, resource, 1);
 }
 
 /// OnPlayerResourcesChanged forwards positive stock changes, including
 /// discovery, without transferring old inventory or changing anyone's rate.
-fn credit(world: &mut WorldMut<'_>, actor: PlayerId, gains: [i32; 64]) {
+fn credit(world: &mut WorldMut<'_>, actor: PlayerId, resource: ResourceKind, amount: i32) {
     let state = world.state();
     let Some(player) = state.players().get(actor) else {
         return;
@@ -331,10 +335,8 @@ fn credit(world: &mut WorldMut<'_>, actor: PlayerId, gains: [i32; 64]) {
         }
     }
     for id in std::iter::once(destination).chain(recipients.iter_ones().map(PlayerId::from_index)) {
-        world.add_stockpile_rates(id, gains);
-        if id != actor {
-            super::allocate_luxuries(world, id);
-        }
+        world.credit_stockpile(id, resource, amount);
+        super::allocate_luxuries(world, id);
     }
 }
 
@@ -448,6 +450,14 @@ fn with_grants(state: &GameState, player: &Player, mut gains: [i32; 64]) -> [i32
 /// Only extracted resources enter XP2's per-turn accumulation counters.
 /// Direct grants contribute to stock without breaking dispatch ties.
 pub(super) fn extraction(state: &GameState, player: &Player) -> [i32; 64] {
+    extraction_by_plot(state, player, |_, _| {})
+}
+
+fn extraction_by_plot(
+    state: &GameState,
+    player: &Player,
+    mut deposit: impl FnMut(ResourceKind, i32),
+) -> [i32; 64] {
     let rules = state.rules();
     let b = state.board();
     let mut gains = [0i32; 64];
@@ -502,7 +512,7 @@ pub(super) fn extraction(state: &GameState, player: &Player) -> [i32; 64] {
                     0
                 };
                 let rate = def.extraction + bonus.max(0) + local + prize;
-                gains[res.index()] += if player.leader == Some(c6_rules::Leader::Laurier)
+                let amount = if player.leader == Some(c6_rules::Leader::Laurier)
                     && matches!(
                         b.terrain(plot),
                         c6_rules::Terrain::Tundra | c6_rules::Terrain::Snow
@@ -511,6 +521,8 @@ pub(super) fn extraction(state: &GameState, player: &Player) -> [i32; 64] {
                 } else {
                     rate
                 };
+                gains[res.index()] += amount;
+                deposit(res, amount);
             }
         }
     }

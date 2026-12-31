@@ -243,22 +243,28 @@ impl Dispatch<'_> {
 
         let city = c.id;
         let cost = economy::city_production_cost_hundredths(s, c, item);
-        if !matches!(
-            item,
-            ProductionItem::Unit(_) | ProductionItem::Formation { .. } | ProductionItem::Project(_)
-        ) && c
-            .queue
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| placement != crate::state::QueuePlacement::Replace(*i))
-            .map(|(_, o)| o)
-            .any(|o| match (o.item, item) {
-                (
-                    ProductionItem::Wonder { kind: a, .. },
-                    ProductionItem::Wonder { kind: b, .. },
-                ) => a == b,
-                _ => o.item == item,
-            })
+        if placement != crate::state::QueuePlacement::Exclusive
+            && !matches!(
+                item,
+                ProductionItem::Unit(_)
+                    | ProductionItem::Formation { .. }
+                    | ProductionItem::Project(_)
+            )
+            && c.queue
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| {
+                    placement != crate::state::QueuePlacement::Replace(*i)
+                        && (*i == 0 || !matches!(item, ProductionItem::Building(_)))
+                })
+                .map(|(_, o)| o)
+                .any(|o| match (o.item, item) {
+                    (
+                        ProductionItem::Wonder { kind: a, .. },
+                        ProductionItem::Wonder { kind: b, .. },
+                    ) => a == b,
+                    _ => o.item == item,
+                })
         {
             return Err("already queued".into());
         }

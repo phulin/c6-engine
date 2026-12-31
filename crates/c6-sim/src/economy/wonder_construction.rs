@@ -153,7 +153,7 @@ pub(crate) fn complete_connections(w: &mut WorldMut<'_>, city: CityId, plot: Plo
         {
             super::zoning::clear(w, city, d.kind);
         }
-        super::construction::finish_district(w, d.city, d.kind, n);
+        super::construction::finish_district(w, d.city, d.kind, n, false);
         reassign_citizens(w, d.city);
     }
 }

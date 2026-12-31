@@ -4,7 +4,7 @@ use crate::WorldMut;
 use crate::climate::{Usage, consume};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::state::{GameState, Unit};
-use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
+use c6_core::{EntityId, MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{CompiledRules, PlunderKind};
 
 #[derive(Clone, Copy, Debug)]

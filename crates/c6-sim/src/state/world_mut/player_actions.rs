@@ -380,11 +380,9 @@ impl WorldMut<'_> {
             self.state.touch_player(id);
         }
     }
-    pub fn add_stockpile_rates(&mut self, id: PlayerId, gains: [i32; 64]) {
+    pub fn credit_stockpile(&mut self, id: PlayerId, resource: ResourceKind, amount: i32) {
         if let Some(p) = self.state.players.get_mut(id) {
-            for (amount, gain) in p.strategic_stock.iter_mut().zip(gains) {
-                *amount += gain;
-            }
+            p.strategic_stock[resource.index()] += amount;
             self.state.touch_player(id);
         }
     }

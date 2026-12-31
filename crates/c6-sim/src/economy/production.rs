@@ -572,9 +572,9 @@ fn pause_after_credit(
     total: i64,
 ) {
     (paused.progress, paused.fraction) = Precise(total).clamped_parts(0);
-    super::queue::suspend(w, id, paused);
     w.pop_city_order_and_clear_overflow(id);
     super::queue::activate_front(w, id);
+    super::queue::suspend(w, id, paused);
 }
 
 fn project_conversion(

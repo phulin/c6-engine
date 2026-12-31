@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 /// Inserting at zero prepends. Both indexed operations append past the end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum QueuePlacement {
+    Exclusive,
     Append,
     Insert(usize),
     Replace(usize),

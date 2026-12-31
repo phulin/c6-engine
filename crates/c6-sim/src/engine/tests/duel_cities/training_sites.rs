@@ -187,19 +187,7 @@ fn inland_harbor_rechecks_each_credit_and_the_center_does_not_receive_the_ship()
         let mut w = s.world_mut(&mut context);
         match cause {
             0 => w.set_district_pillaged(port, true),
-            1 => {
-                w.set_fallout(site, 3);
-                // The naval contamination gate requires fallout at both sites.
-                let mut clean_center = checkpoint(w.state().clone());
-                clean_center
-                    .validate(ROME, &buy(city, UnitKind::Galley))
-                    .unwrap();
-                assert_eq!(
-                    credit(&mut clean_center, city, 20000),
-                    Some(Unit(UnitKind::Galley))
-                );
-                w.set_fallout(center, 3);
-            }
+            1 => w.set_fallout(site, 3),
             _ => {
                 w.set_war(ROME, CHINA, true);
                 spawn_unit(&mut w, CHINA, UnitKind::Galley, site, None);

@@ -68,6 +68,7 @@ fn exchange(
             1
         } else {
             1 + u32::from(board.is_hills(a.plot))
+                + 2 * u32::from(state.derived().map.tile(a.plot).polder)
                 + board
                     .landmark(a.plot)
                     .map_or(board.feature(a.plot).movement_surcharge(), |l| {

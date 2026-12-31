@@ -206,14 +206,29 @@ pub(crate) fn place_request(
     let c = world.state().cities().get(city).unwrap();
     let len = c.queue.len();
     let (index, replace) = match placement {
+        Exclusive => {
+            let previous = c.queue.clone();
+            if len != 0 {
+                super::stockpile::remove_front(world, city);
+                for old in previous {
+                    suspend(world, city, old);
+                }
+                world.clear_city_queue(city);
+            }
+            (0, false)
+        }
         Append => (len, false),
         Insert(i) => (i.min(len), false),
         Replace(i) => (i.min(len), i < len),
     };
     if replace {
-        let previous = c.queue[index];
+        let previous = world.cities().get(city).unwrap().queue[index];
         if previous.item == order.item
-            && c.construction_requests
+            && world
+                .cities()
+                .get(city)
+                .unwrap()
+                .construction_requests
                 .iter()
                 .copied()
                 .find(|req| req.matches(order.item))

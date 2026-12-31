@@ -185,7 +185,7 @@ impl Schedule {
         {
             for &id in &c.districts {
                 if s.districts().get(id).is_some_and(|d| {
-                    r.district(d.kind).role == c6_rules::DistrictRole::IndustrialZone
+                    d.completed && r.district(d.kind).role == c6_rules::DistrictRole::IndustrialZone
                 }) {
                     flat.production += 100 * self.papal_primacy;
                 }

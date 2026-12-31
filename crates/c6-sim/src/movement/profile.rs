@@ -33,8 +33,9 @@ pub(super) struct TileNav {
     route: RouteTier,
     rivers: u8,
     cliffs: u8,
+    unfinished_shores: Option<bool>,
+    pub(super) polder: bool,
 }
-const _: () = assert!(size_of::<TileNav>() == 4);
 
 #[derive(Clone, Copy)]
 pub(super) enum StartTerrain {
@@ -71,6 +72,7 @@ impl TileNav {
         Self {
             bits: assumed.bits | self.bits & (HILLS | FEATURE | CITY),
             route: self.route,
+            polder: self.polder,
             ..assumed
         }
     }
@@ -94,6 +96,8 @@ impl TileNav {
         Self {
             bits,
             route,
+            polder: false,
+            unfinished_shores: None,
             rivers: rivers | (bridge as u8) * BRIDGE | (canal as u8) * CANAL,
             cliffs: cliffs
                 | match district_shores {
@@ -106,7 +110,8 @@ impl TileNav {
     pub fn live(s: &GameState, p: PlotId) -> Self {
         let r = s.rules();
         let b = s.board();
-        Self::new(
+        let district = b.district(p).and_then(|id| s.districts().get(id));
+        let mut tile = Self::new(
             b.terrain(p),
             b.feature(p),
             b.is_hills(p),
@@ -115,12 +120,17 @@ impl TileNav {
             b.edge_masks(p),
             infrastructure::bridge(s, p),
             infrastructure::dual_domain(s, p),
-            b.district(p)
-                .and_then(|id| s.districts().get(id))
+            district
                 .filter(|d| d.completed)
                 .map(|d| r.district(d.kind).free_embark),
         )
-        .with_landmark(b.landmark(p))
+        .with_landmark(b.landmark(p));
+        tile.unfinished_shores = district
+            .filter(|d| !d.completed)
+            .map(|d| r.district(d.kind).free_embark);
+        tile.polder = b.improvement(p) == Some(c6_core::ImprovementKind::Polder)
+            && !b.is_improvement_pillaged(p);
+        tile
     }
     fn with_landmark(mut self, landmark: Option<&c6_rules::natural::Landmark>) -> Self {
         if let Some(s) = landmark {
@@ -575,7 +585,7 @@ impl Member {
         let cost = if bridge {
             Mp::HALF
         } else {
-            let mut whole = 1;
+            let mut whole = 1 + 2 * u32::from(to.polder);
             if !water && !self.exemptions.has(Exemptions::TERRAIN) {
                 whole += (to.bits & HILLS != 0 && !self.exemptions.has(Exemptions::HILLS)) as u32;
                 whole += (to.bits & FEATURE != 0
@@ -596,8 +606,11 @@ impl Member {
                         .or_else(|| from.district_shores())
                         .unwrap_or(false)
                 } else {
-                    from.district_shores()
-                        .is_some_and(|free| to.district_shores().unwrap_or(free))
+                    from.district_shores().is_some_and(|free| {
+                        to.unfinished_shores
+                            .or_else(|| to.district_shores())
+                            .unwrap_or(free)
+                    })
                 }
             {
                 whole += 2;

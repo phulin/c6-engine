@@ -292,6 +292,10 @@ pub(super) fn complete_immediate(
     }
     if let ProductionItem::District { kind, plot } = item {
         queue::start_district(world, city_id, kind, plot);
+        if payment.is_some() {
+            finish_district(world, city_id, kind, plot, true);
+            return None;
+        }
     }
     if let Some(kind) = item.unit() {
         pay_population(world, city_id, kind);
@@ -584,10 +588,7 @@ pub(super) fn finish_funded(
             }
         }
         ProductionItem::District { kind, plot } => {
-            if rules.district(kind).repeatable {
-                super::zoning::clear(world, city_id, kind);
-            }
-            finish_district(world, city_id, kind, plot);
+            finish_district(world, city_id, kind, plot, false);
         }
         ProductionItem::Wonder { kind, plot } => {
             // Only the first construction can annex tiles, consume draws or
@@ -655,8 +656,12 @@ pub(super) fn finish_district(
     city_id: CityId,
     kind: c6_core::DistrictKind,
     plot: PlotId,
+    purchased: bool,
 ) {
     let rules = world.rules();
+    if rules.district(kind).repeatable {
+        super::zoning::clear(world, city_id, kind);
+    }
     let owner = world.state().cities().get(city_id).unwrap().owner;
     let id = queue::reserve_district(world, city_id, kind, plot);
     let original = !world.state().districts().get(id).unwrap().completed;
@@ -670,13 +675,12 @@ pub(super) fn finish_district(
         if let Some(tech) = rules.district(kind).completion_tech {
             crate::progression::grant_technology(world, owner, tech);
         }
-        if kind == c6_core::DistrictKind::Hippodrome {
-            hippodrome(world, owner, city_id, plot);
-        }
-        if matches!(
-            kind,
-            c6_core::DistrictKind::Mbanza | c6_core::DistrictKind::TheaterSquare
-        ) && world.state().players().get(owner).unwrap().leader == Some(c6_rules::Leader::Mvemba)
+        if !purchased
+            && matches!(
+                kind,
+                c6_core::DistrictKind::Mbanza | c6_core::DistrictKind::TheaterSquare
+            )
+            && world.state().players().get(owner).unwrap().leader == Some(c6_rules::Leader::Mvemba)
             && world
                 .cities()
                 .get(city_id)
@@ -687,6 +691,9 @@ pub(super) fn finish_district(
             grant_exact_in_city(world, city_id, c6_core::UnitKind::Apostle);
         }
         crate::traits::district_completed(world, owner, city_id, kind, plot);
+    }
+    if (original || purchased) && kind == c6_core::DistrictKind::Hippodrome {
+        hippodrome(world, owner, city_id, plot);
     }
     let d = rules.district(kind);
     if d.role != c6_rules::DistrictRole::Center
