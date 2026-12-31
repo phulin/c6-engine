@@ -62,16 +62,28 @@ pub fn city(
     let p = &request["parameters"];
     Some(match request["type_key"].as_str()? {
         "CITYCOMMAND_RANGE_ATTACK" => {
+            use combat::strikes::Site;
             let [_, x, y] = words(p)?;
             let combat::CombatTarget::Unit(target) =
                 combat::field_target(sim, actor, coordinate(x, y).ok()?)?
             else {
                 return None;
             };
-            Command::Combat(CombatOrder::Strike(
-                combat::strikes::Site::City(city),
-                target,
-            ))
+            let origin = coordinate(
+                request["origin_x"].as_u64()?.try_into().ok()?,
+                request["origin_y"].as_u64()?.try_into().ok()?,
+            )
+            .ok()?;
+            let site = if origin == sim.cities().get(city)?.plot {
+                Site::City(city)
+            } else {
+                let district = sim.board().district(origin)?;
+                if sim.districts().get(district)?.city != city {
+                    return None;
+                }
+                Site::District(district)
+            };
+            Command::Combat(CombatOrder::Strike(site, target))
         }
         "CITYCOMMAND_DESTROY" => {
             let [_, directive] = words(p)?;

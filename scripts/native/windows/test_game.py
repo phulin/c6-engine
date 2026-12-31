@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from congress import ballots
-from timeline import draw_source, player_operations, records, transitions
+from timeline import draw_source, request_details, records, transitions
 from game import canceled_order, selected_belief, replay, work_created
 
 
@@ -158,11 +158,11 @@ class Timeline(unittest.TestCase):
         def records(*rows):
             return [json.dumps(row, separators=(",", ":")).encode() for row in rows]
 
-        self.assertEqual(player_operations(records(rejected, accepted, receipt)), {11: None, 14: 17})
+        self.assertEqual(request_details(records(rejected, accepted, receipt)), ({11: None, 14: 17}, {}))
         with self.assertRaises(ValueError):
-            player_operations(records(rejected, receipt))
+            request_details(records(rejected, receipt))
         with self.assertRaises(ValueError):
-            player_operations(records(dict(accepted, owner=4), receipt))
+            request_details(records(dict(accepted, owner=4), receipt))
 
     def test_mission_records_both_controllers_even_on_rejection(self):
         trace = [b'{"event_index":1,"step":12,"turn":2,"kind":"event"}']

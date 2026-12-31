@@ -116,14 +116,28 @@ def transitions(rows):
         yield row
 
 
-def player_operations(trace, limit=None):
-    """Manager::Process reports the request hash and owner after Start."""
-    completed = {}
-    request = None
+def request_details(trace, limit=None):
+    """Join request metadata recorded separately by the manager and combat engine."""
+    completed, origins = {}, {}
+    request = strike = None
     for line in trace:
         if limit and b'"kind":"frame"' in line and json.loads(line)["turn"] > limit:
             break
-        if b'"name":"player_operation"' in line:
+        if b'"type_key":"CITYCOMMAND_RANGE_ATTACK"' in line:
+            strike = json.loads(line)
+        elif strike and b'"hash":"8256dbe1"' in line:
+            # City::Commands::RangeAttack receives the district outside the
+            # order packet. Read only the combat participants' locations.
+            event = json.loads(line)
+            payload = bytes.fromhex(event["payload"])
+            params = strike["parameters"]
+            if (len(payload) != 1524 or event["event_index"] != strike["event_index"] + 2
+                    or struct.unpack_from("<HH", payload, 876) != (strike["owner"], 3)
+                    or struct.unpack_from("<ii", payload, 1104) != (params["x"], params["y"])):
+                raise ValueError(f"unmatched city strike at {event['event_index']}")
+            origins[strike["event_index"]] = struct.unpack_from("<ii", payload, 940)
+            strike = None
+        elif b'"name":"player_operation"' in line:
             request = json.loads(line)
             completed[request["event_index"]] = None
         elif b'"hash":"059d6cc2"' in line:
@@ -135,7 +149,7 @@ def player_operations(trace, limit=None):
                 raise ValueError(f"unmatched player operation at {event['event_index']}")
             completed[request["event_index"]] = event["event_index"]
             request = None
-    return completed
+    return completed, origins
 
 
 def records(trace, origins, draws, civics, limit=None):

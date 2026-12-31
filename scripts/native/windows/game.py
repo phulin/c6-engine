@@ -7,7 +7,7 @@ import re
 import sqlite3
 import struct
 from collections import Counter
-from timeline import player_operations, records, transitions
+from timeline import request_details, records, transitions
 from pathlib import Path
 
 from audit import VICTORIES, gameplay_database
@@ -416,7 +416,7 @@ def prepare(run, limit=None, deals_from=None):
         (run / "origins.jsonl").open("rb") as origins,
         (run / "draws.txt").open() as draws,
     ):
-        outcomes = player_operations(f, limit)
+        outcomes, strikes = request_details(f, limit)
         f.seek(0)
         header = json.loads(next(f))
         if header["schema"] != "windows-xp2-six-v1":
@@ -543,6 +543,8 @@ def prepare(run, limit=None, deals_from=None):
                     # Earlier traces labeled the two ends in reverse order.
                     # Read the original parameters without relying on the labels.
                     annotate(a, {a["hash"]: a["type_key"]})
+                if a.get("type_key") == "CITYCOMMAND_RANGE_ATTACK":
+                    a["origin_x"], a["origin_y"] = strikes.pop(event)
                 if a.get("type_key") == "CITYCOMMAND_PURCHASE":
                     p = a["parameters"]
                     table = purchases.get(p["purchase_mode"])
