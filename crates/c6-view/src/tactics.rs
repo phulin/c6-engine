@@ -57,10 +57,9 @@ impl<'a> PlayerView<'a> {
             && c6_sim::world::ocean_coast(self.sim.state().board(), plot)
     }
 
-    pub fn recent_civilians(&self) -> impl Iterator<Item = VisibleUnit> + '_ {
+    pub fn recent_enemies(&self) -> impl Iterator<Item = VisibleUnit> + '_ {
         c6_sim::visibility::recent_enemies(self.sim.state(), self.player)
-            .filter(|u| self.rules().unit(u.kind).melee == 0)
-            .map(|u| VisibleUnit::at(u, u.plot))
+            .map(|u| VisibleUnit::at(&u, u.plot))
     }
 
     pub fn scout_village(&self, plot: PlotId) -> bool {
@@ -582,6 +581,19 @@ impl PlayerView<'_> {
         {
             return None;
         }
+        self.threat(u)
+    }
+
+    pub fn npc_threat(&self, id: UnitId) -> Option<VisibleThreat> {
+        self.visible_threat(id).or_else(|| {
+            let u = c6_sim::visibility::recent_enemies(self.sim.state(), self.player)
+                .find(|u| u.id == id)?;
+            self.threat(&u)
+        })
+    }
+
+    fn threat(&self, u: &Unit) -> Option<VisibleThreat> {
+        let id = u.id;
         let def = self.rules().unit(u.kind);
         let reach = [AttackMode::Ranged, AttackMode::Bombard]
             .into_iter()
@@ -761,6 +773,11 @@ impl PlayerView<'_> {
         let u = self.sim.state().units().get(id)?;
         (u.owner == self.actor || combatant_visible(self, u))
             .then(|| combat::weapon_strength(self.sim.state(), u, method))
+            .or_else(|| {
+                c6_sim::visibility::recent_enemies(self.sim.state(), self.player)
+                    .find(|u| u.id == id)
+                    .map(|u| combat::weapon_strength(self.sim.state(), &u, method))
+            })
     }
 
     /// Owned-unit inputs to XP2 promotion analysis. Cost is the current

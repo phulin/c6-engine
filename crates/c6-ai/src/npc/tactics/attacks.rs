@@ -38,9 +38,7 @@ fn strike_target(
     let mut best = None;
     let mut preferred = false;
     let mut total = 0;
-    let mut ordered = units
-        .filter_map(|id| v.visible_threat(id))
-        .collect::<Vec<_>>();
+    let mut ordered = units.filter_map(|id| v.npc_threat(id)).collect::<Vec<_>>();
     ordered.sort_by_key(|t| t.unit.plot.index());
     for t in ordered {
         let id = t.unit.id;
@@ -105,7 +103,7 @@ pub(super) fn high_priority(v: &PlayerView<'_>, t: VisibleThreat) -> bool {
     }
 }
 
-fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority {
+fn priority(v: &PlayerView<'_>, _targets: &Targets, t: VisibleThreat) -> Priority {
     let barb = v.player().kind == PlayerKind::Barbarian;
     let enemy = t.unit;
     let def = v.rules().unit(enemy.kind);
@@ -121,7 +119,7 @@ fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority
     } else if (!barb
         && v.visible_allied_district_plots()
             .any(|p| near_site(v, t, p)))
-        || targets.enemies.iter().any(|other| {
+        || v.visible_units_on(enemy.plot).any(|other| {
             let def = v.rules().unit(other.kind);
             other.id != enemy.id
                 && other.plot == enemy.plot
@@ -200,15 +198,8 @@ fn evaluate(
     let mut damage = attack.damage;
     let mut barbarian = false;
     let mut max_hp = Unit::MAX_HP;
-    let priority = if attack.tracked_hp.is_some() {
-        let tier = attack.priority?;
-        let loss = attack.self_damage + attack.reply;
-        if tier != Priority::High && (loss > i32::from(u.hp) || loss > damage + attack.reply_cost) {
-            return None;
-        }
-        tier
-    } else if let CombatTarget::Unit(id) = attack.target {
-        let t = v.visible_threat(id)?;
+    let priority = if let CombatTarget::Unit(id) = attack.target {
+        let t = v.npc_threat(id)?;
         // Only Barbarian City Attack designates an enemy. Civilians
         // are the exception, but support units are low-priority targets.
         if v.rules().unit(t.unit.kind).formation != c6_rules::FormationClass::Civilian
@@ -378,7 +369,7 @@ fn eligible(
             _ => None,
         };
         if let Some(enemy) = enemy
-            && !v.visible_threat(id).is_some_and(|t| {
+            && !v.npc_threat(id).is_some_and(|t| {
                 t.unit.owner == enemy
                     || v.rules().unit(t.unit.kind).formation == c6_rules::FormationClass::Civilian
             })
@@ -509,7 +500,7 @@ impl MinorSeat {
         let mut total = 0;
         for &id in &f.units {
             let Some(u) = v.own_unit(id) else { continue };
-            if !self.activation.available(id) || u.movement.is_zero() || u.attacks_remaining == 0 {
+            if u.movement.is_zero() {
                 continue;
             }
             let best = self

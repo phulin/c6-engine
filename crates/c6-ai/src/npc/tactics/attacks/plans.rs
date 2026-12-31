@@ -106,12 +106,6 @@ impl Plans {
             .map_or(&[], |s| s.attacks.as_slice())
     }
 
-    pub(super) fn tracked(&self, unit: UnitId, target: CombatTarget, plot: PlotId) -> bool {
-        self.attacks(unit)
-            .iter()
-            .any(|a| a.tracked_hp.is_some() && a.target == target && a.target_plot == plot)
-    }
-
     pub(super) fn has_planner(&self, id: UnitId) -> bool {
         self.source(id).is_some()
     }
@@ -220,13 +214,15 @@ impl Plans {
             let d = v.rules().unit(e.kind);
             let tier = if d.on_primary_layer() {
                 if d.is_combat() {
-                    if v.visible_field_target(e.plot) != Some(CombatTarget::Unit(e.id)) {
+                    if v.is_visible(e.plot)
+                        && v.visible_field_target(e.plot) != Some(CombatTarget::Unit(e.id))
+                    {
                         continue;
                     }
                 } else if !targets.single_primary_target(v, e) {
                     continue;
                 }
-                v.visible_threat(e.id).map(|t| priority(v, targets, t))
+                v.npc_threat(e.id).map(|t| priority(v, targets, t))
             } else if v
                 .visible_occupation_target(e.id)
                 .is_some_and(|act| occupation::exposed(v, targets, e.plot, act))
@@ -323,10 +319,14 @@ impl Plans {
                 {
                     return;
                 }
-                let high = v.own_camps().any(|camp| {
-                    v.distance(camp, c.plot) <= 4
-                        || c.range.is_some_and(|r| v.distance(camp, c.plot) <= r + 1)
-                });
+                let Some(tier) = self
+                    .targets
+                    .iter()
+                    .find(|e| e.id == c.unit)
+                    .and_then(|e| e.priority)
+                else {
+                    return;
+                };
                 source.potential_kill |= damage > i32::from(c.hp);
                 source.attacks.push(Prediction {
                     target,
@@ -340,13 +340,7 @@ impl Plans {
                     self_damage: c.strike.attacker_damage,
                     reply: c.reply.defender_damage,
                     reply_cost: c.reply.attacker_damage,
-                    priority: Some(if high {
-                        Priority::High
-                    } else if c.escort {
-                        Priority::Medium
-                    } else {
-                        Priority::Low
-                    }),
+                    priority: Some(tier),
                 });
             });
             if u.tribe.is_some() {

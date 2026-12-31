@@ -68,8 +68,7 @@ pub(super) fn entries(
                 RaidCity { units, .. } | FreeCityAssault { units, .. } => !units.contains(&id),
                 Relief { .. } => defense.is_none_or(|team| !team.contains(&id)),
                 _ => true,
-            }) || origin == u.plot && next_turn
-                || origin != u.plot && (guard || !reposition || !next_turn && u.has_moved)
+            }) || origin != u.plot && (guard || !reposition || !next_turn && u.has_moved)
             {
                 continue;
             }

@@ -127,7 +127,6 @@ pub(super) fn collect(
         if unit && cities_only
             || !unit && (units_only || objective.is_none_or(|site| v.distance(site, p) > 3))
             || attack.priority == Some(Priority::Capture) && !matches!(order, Some(CityAssault(_)))
-            || attack.turn > 1 && origin == u.plot
             || attack.turn == 1 && origin != u.plot && u.has_moved
             || !v.rules().unit(u.kind).supports_attack_mode(attack.mode)
         {
@@ -138,9 +137,7 @@ pub(super) fn collect(
         {
             continue;
         }
-        if attack.tracked_hp.is_some() && !matches!(scope, Scope::Field)
-            || attack.tracked_hp.is_none() && v.visible_target(attack.mode, p) != Some(target)
-        {
+        if attack.tracked_hp.is_none() && v.visible_target(attack.mode, p) != Some(target) {
             continue;
         }
         if let Scope::March(center) = scope {
@@ -331,9 +328,11 @@ impl Recruitment {
             return;
         }
         let def = v.rules().unit(u.kind);
-        let ground = def.domain != Domain::Air;
+        if def.domain == Domain::Air {
+            return;
+        }
         let start = self.0.len();
-        if ground {
+        {
             // CanReach requires a stop exactly at weapon range. A closer
             // firing position alone doesn't recruit the source. Bombard
             // units may finish the move with no points remaining.
@@ -351,16 +350,7 @@ impl Recruitment {
             }
         }
         for s in shots {
-            if ground && plans.tracked(u.id, s.target, s.target_plot) {
-                s.can_anchor = plans.reaches(u.id, s.target_plot, 2);
-                if s.can_anchor {
-                    self.0.push((u.id, s.target_plot));
-                }
-            } else if ground {
-                s.can_anchor = self.0[start..].contains(&(s.unit, s.target_plot));
-            } else if self.0.last() != Some(&(s.unit, s.target_plot)) {
-                self.0.push((s.unit, s.target_plot));
-            }
+            s.can_anchor = self.0[start..].contains(&(s.unit, s.target_plot));
             if !s.guard && s.can_anchor {
                 *tier = (*tier).min(s.priority);
             }

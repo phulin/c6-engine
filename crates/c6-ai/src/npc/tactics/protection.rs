@@ -35,12 +35,13 @@ pub(super) fn endangered(
             // second independent attacker.
             if d > horizon
                 || !v.rules().unit(enemy.kind).is_combat()
-                || v.visible_target(AttackMode::Melee, enemy.plot)
-                    != Some(CombatTarget::Unit(enemy.id))
+                || v.is_visible(enemy.plot)
+                    && v.visible_target(AttackMode::Melee, enemy.plot)
+                        != Some(CombatTarget::Unit(enemy.id))
             {
                 continue;
             }
-            let Some(t) = v.visible_threat(enemy.id) else {
+            let Some(t) = v.npc_threat(enemy.id) else {
                 continue;
             };
             if c6_core::MovementPoints::from_whole(d) > t.max_movement && d > t.reach.unwrap_or(0) {

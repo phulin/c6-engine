@@ -197,13 +197,30 @@ impl SpatialQueries<'_> {
         let paths = &self.scratch.paths;
         let positions = &mut self.scratch.planned;
         positions.clear();
+        let empty_layer = melee
+            && !capture
+            && !self.state.units_at(target).any(|id| {
+                self.state.units().get(id).is_some_and(|other| {
+                    other.owner != self.actor
+                        && self.state.rules().unit(other.kind).on_primary_layer()
+                })
+            });
         for visit in &paths.visits {
             let at = visit.at;
             let (plot, delay) = if melee || capture {
-                if at.plot != target || at.embarked || visit.parent == target {
+                if at.embarked {
                     continue;
                 }
-                (visit.parent, false)
+                if at.plot == target && visit.parent != target {
+                    (visit.parent, false)
+                } else if empty_layer
+                    && map.distance(at.plot, target) == 1
+                    && (at.plot == u.plot || at.remaining.is_zero())
+                {
+                    (at.plot, at.plot != u.plot)
+                } else {
+                    continue;
+                }
             } else {
                 if !visit.first
                     || visit.defended
@@ -301,8 +318,6 @@ pub struct Pursuit {
     pub unit: UnitId,
     pub plot: PlotId,
     pub hp: i16,
-    pub range: Option<u32>,
-    pub escort: bool,
     pub origin: PlotId,
     pub turn: u32,
     pub strike: combat::CombatForecast,
@@ -369,18 +384,8 @@ impl SpatialQueries<'_> {
                 });
                 let reply =
                     combat::forecast_counter(world, forecast(enemy.id, unit, mode, origin), actor);
-                let def = target;
-                let range = (def.ranged > 0 || def.bombard > 0).then_some(u32::from(def.range));
-                let escort = s.units_at(p).any(|id| {
-                    s.units().get(id).is_some_and(|other| {
-                        rules.unit(other.kind).on_primary_layer()
-                            && !rules.unit(other.kind).is_combat()
-                    })
-                });
                 visit(Pursuit {
                     mode: weapon,
-                    range,
-                    escort,
                     unit: enemy.id,
                     plot: p,
                     hp: enemy.hp,

@@ -494,7 +494,7 @@ pub(crate) fn alliance_trait(state: &GameState, a: PlayerId, b: PlayerId) -> boo
 pub fn recent_enemies<'a>(
     s: &'a GameState,
     p: &'a Player,
-) -> impl Iterator<Item = &'a crate::state::Unit> + 'a {
+) -> impl Iterator<Item = crate::state::Unit> + 'a {
     p.espionage.armies().iter().filter_map(move |r| {
         if p.kind == crate::state::PlayerKind::Major
             || p.id != s.active_player()
@@ -505,11 +505,10 @@ pub fn recent_enemies<'a>(
         }
         let u = s.units().get(r.unit)?;
         (u.owner == r.owner
-            && u.kind == r.kind
             && u.hp > 0
             && !p.visible.contains(u.plot.index())
             && s.board().geometry().distance(r.plot, u.plot) <= 2)
-            .then_some(u)
+            .then(|| crate::state::Unit { kind: r.kind, ..*u })
     })
 }
 

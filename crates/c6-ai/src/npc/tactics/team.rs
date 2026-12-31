@@ -47,7 +47,7 @@ impl BattleLines {
         self.targets
             .iter()
             .find(|(unit, _)| *unit == id)
-            .is_some_and(|&(_, owner)| v.visible_threat(id).is_some_and(|t| t.unit.owner == owner))
+            .is_some_and(|&(_, owner)| v.npc_threat(id).is_some_and(|t| t.unit.owner == owner))
     }
     pub(super) fn retain_targets(&self, v: &PlayerView<'_>, shots: &mut Vec<attacks::Shot>) {
         shots.retain(|s| !matches!(s.target, CombatTarget::Unit(id) if !self.targeted(v, id)));
@@ -103,7 +103,8 @@ impl MinorSeat {
             let d = v.rules().unit(e.kind);
             (d.on_primary_layer()
                 && if d.is_combat() {
-                    v.visible_field_target(e.plot) == Some(CombatTarget::Unit(e.id))
+                    !v.is_visible(e.plot)
+                        || v.visible_field_target(e.plot) == Some(CombatTarget::Unit(e.id))
                 } else {
                     targets.single_primary_target(v, e)
                 })
@@ -255,7 +256,8 @@ fn contacts(
         let d = v.rules().unit(e.kind);
         d.on_primary_layer()
             && (if d.is_combat() {
-                v.visible_target(AttackMode::Melee, e.plot) == Some(CombatTarget::Unit(e.id))
+                !v.is_visible(e.plot)
+                    || v.visible_target(AttackMode::Melee, e.plot) == Some(CombatTarget::Unit(e.id))
             } else {
                 targets.single_primary_target(v, e)
             })

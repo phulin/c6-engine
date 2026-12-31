@@ -127,7 +127,6 @@ pub(super) struct Targets {
     foreign_primary: Vec<PlotId>,
     foreign_religious: Vec<PlotId>,
     support: Vec<c6_view::VisibleUnit>,
-    nearest: Vec<u32>,
     pub(super) influence: Influence,
 }
 
@@ -147,7 +146,6 @@ impl Targets {
         let reset = v.sight_changes(&mut self.sight, &mut self.changed);
         // Fogged contacts age independently of sight revisions.
         self.enemies.retain(|u| v.is_visible(u.plot));
-        self.enemies.extend(v.recent_civilians());
         let keep = |p: &PlotId| !reset && !self.changed.contains(p.index());
         self.plots.retain(keep);
         self.cities.retain(|(_, p)| keep(p));
@@ -157,6 +155,7 @@ impl Targets {
         self.enemies.retain(|u| keep(&u.plot));
         self.support.retain(|u| keep(&u.plot));
         if !reset && self.changed.iter_ones().next().is_none() {
+            self.enemies.extend(v.recent_enemies());
             return;
         }
 
@@ -206,9 +205,8 @@ impl Targets {
         self.plots.sort_unstable();
         self.cities.sort_unstable();
         self.enemies.sort_by_key(|u| u.plot);
+        self.enemies.extend(v.recent_enemies());
         self.support.sort_by_key(|u| u.plot);
-        self.nearest.clear();
-        self.nearest.resize(v.plot_count(), u32::MAX);
     }
 
     /// Targets.cpp checks the whole visible layer, including friendly
@@ -228,33 +226,13 @@ impl Targets {
     fn single_primary_target(&self, v: &PlayerView<'_>, e: &c6_view::VisibleUnit) -> bool {
         let p = e.plot;
         if !v.is_visible(p) {
-            return v.recent_civilians().any(|u| u.id == e.id && u.plot == p);
+            return v.recent_enemies().any(|u| u.id == e.id && u.plot == p);
         }
         !self.traders.contains(&p)
             && !v.is_visible_camp(p)
             && !v.is_visible_goody(p)
             && self.lone_foreign(v, p, c6_rules::UnitDef::PRIMARY)
             && v.visible_target(AttackMode::Melee, p) == Some(CombatTarget::Unit(e.id))
-    }
-
-    fn in_range(&mut self, v: &PlayerView<'_>, u: &Unit) -> bool {
-        if (self.plots.is_empty() && self.cities.is_empty()) || u.attacks_remaining == 0 {
-            return false;
-        }
-        let distance = &mut self.nearest[u.plot.index()];
-        if *distance == u32::MAX {
-            *distance = self
-                .plots
-                .iter()
-                .chain(self.cities.iter().map(|(_, p)| p))
-                .map(|&p| v.distance(u.plot, p))
-                .min()
-                .unwrap_or(u32::MAX);
-        }
-        *distance <= 1
-            || [AttackMode::Ranged, AttackMode::Bombard]
-                .into_iter()
-                .any(|mode| v.attack_range(u.id, mode).is_some_and(|r| r >= *distance))
     }
 }
 

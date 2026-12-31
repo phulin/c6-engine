@@ -370,7 +370,6 @@ impl MinorSeat {
         order: Option<&TacticalOrder<'_>>,
         field: &mut Field,
     ) {
-        let id = u.id;
         let def = v.rules().unit(u.kind);
         let Field {
             shots,
@@ -412,38 +411,6 @@ impl MinorSeat {
                 shots
                     .extract_if(before.., |s| s.origin != u.plot)
                     .for_each(drop);
-            }
-        } else if def.domain == Domain::Air && targets.in_range(v, u) {
-            for attack in v.iter_attacks_matching(id, |p| {
-                !(order.and_then(nearby_group).is_some()
-                    && matches!(p.target, CombatTarget::Unit(_)))
-                    && eligible(
-                        v,
-                        &self.activation.battle,
-                        u,
-                        order,
-                        p.target,
-                        p.target_plot,
-                    )
-            }) {
-                let tier = match attack.target {
-                    CombatTarget::Unit(id) => {
-                        v.visible_threat(id).map(|t| super::priority(v, targets, t))
-                    }
-                    _ => None,
-                };
-                let prediction = Prediction::simulate(v, u, attack, u.plot, 1, tier);
-                if let Some(shot) =
-                    evaluate(v, targets, u, order, prediction, attack.target_hp, false)
-                    && shot.priority <= *priority
-                {
-                    if !shot.guard
-                        && matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. }))
-                    {
-                        *priority = shot.priority;
-                    }
-                    shots.push(shot);
-                }
             }
         }
         recruits.finish_source(

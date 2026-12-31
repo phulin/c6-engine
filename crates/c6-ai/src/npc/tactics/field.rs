@@ -243,7 +243,15 @@ fn chase_destination(
     plans
         .stops(u.id)
         .iter()
-        .find(|a| a.turn == 0 && v.distance(a.plot, goal) <= range)
+        .find(|a| {
+            a.turn == 0
+                && v.distance(a.plot, goal) <= range
+                && !v.owned_units().any(|(_, other)| {
+                    other.id != u.id
+                        && other.plot == a.plot
+                        && v.rules().unit(other.kind).formation == v.rules().unit(u.kind).formation
+                })
+        })
         .map(|a| a.plot)
 }
 
