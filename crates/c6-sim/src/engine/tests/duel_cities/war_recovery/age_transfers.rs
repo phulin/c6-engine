@@ -168,12 +168,13 @@ fn heroic_exploration_uses_home_continent_after_the_capital_falls() {
         sim.execute(ROME, order.clone()).unwrap();
         replay.execute(ROME, order).unwrap();
         assert_eq!(sim.state(), replay.state());
-        assert!(
+        assert_eq!(
             sim.validate(
                 ROME,
                 &Command::Progression(ProgressionOrder::ChooseDedication { dedication: d })
             )
-            .is_err()
+            .is_ok(),
+            d != Monumentality
         );
     }
     let mut s = sim.snapshot();
