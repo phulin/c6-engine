@@ -120,13 +120,13 @@ impl Query<'_> {
         {
             return None;
         }
-        if self.ranged_influence {
+        if self.ranged_influence || self.military_influence {
             edge.occupants = Default::default();
         }
         let tunnel = edge.dir == 6;
         let split = !SOLO && a.land_remaining.is_some() && edge.to.land() && !edge.to.sea();
         if !SOLO && tunnel && a.land_remaining.is_some()
-            || split && self.attack_reach && self.profile.naval_lead()
+            || split && (self.attack_reach || self.military_influence) && self.profile.naval_lead()
         {
             return None;
         }

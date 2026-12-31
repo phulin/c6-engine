@@ -193,10 +193,10 @@ impl SpatialQueries<'_> {
                 Target::ScoutCaptureReach
             } else if capture {
                 Target::Reach(1)
-            } else if range > 0 {
-                Target::RangedInfluence
+            } else if exposure {
+                Target::RangedExposure
             } else {
-                Target::AttackReach
+                Target::MilitaryInfluence { ranged: range > 0 }
             };
             if let Some(i) = old.iter().position(|e| e.unit.id == u.id) {
                 let e = old.swap_remove(i);
@@ -259,7 +259,7 @@ impl SpatialQueries<'_> {
                     }
                     tiles.push(p);
                 };
-                let melee = if range == 0 && mobile {
+                let melee = if capture && range == 0 && mobile {
                     super::super::profile::Melee::in_view(s, &u, NavView::Observed(actor))
                 } else {
                     None
@@ -320,7 +320,7 @@ impl SpatialQueries<'_> {
                     for (p, _) in g.in_radius(from, range) {
                         add(p)
                     }
-                    if budget.is_some_and(MovementPoints::is_zero) {
+                    if capture && budget.is_some_and(MovementPoints::is_zero) {
                         return;
                     }
                     if let Some(m) = &melee {
@@ -345,8 +345,7 @@ impl SpatialQueries<'_> {
                             // defenders, but cannot pay the last edge onto
                             // the chariot’s rainforest hill. Price that edge
                             // without the guard when testing civilian transit.
-                            if capture
-                            && !exposed(
+                            if !exposed(
                                 p,
                                 budget.is_none_or(|mp| {
                                     let mut open = edge;
@@ -368,8 +367,12 @@ impl SpatialQueries<'_> {
                     if raid {
                         for p in g.neighbors_raw(from) {
                             if p.is_some()
-                                && player.discovered.contains(p.index())
-                                && !player.remembered[p.index()].terrain.is_water()
+                                && if mode == Influence::Military {
+                                    !s.board().terrain(p).is_water()
+                                } else {
+                                    player.discovered.contains(p.index())
+                                        && !player.remembered[p.index()].terrain.is_water()
+                                }
                             {
                                 add(p)
                             }

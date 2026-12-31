@@ -446,7 +446,11 @@ pub(super) enum Target<'a> {
     /// One activation, restricted to stops that leave movement for an attack.
     AttackReach,
     /// A firing position for influence can be occupied by another unit.
-    RangedInfluence,
+    RangedExposure,
+    /// PlotsOnly uses formation movement. Only ranged units need moves left.
+    MilitaryInfluence {
+        ranged: bool,
+    },
     Plot(PlotId),
     Restricted(PlotId, Exposure<'a>),
     /// Validate a proposed suffix against a geometric hop lower bound.
@@ -481,6 +485,7 @@ struct Query<'a> {
     landing_start: bool,
     pack_tie: bool,
     attack_reach: bool,
+    military_influence: bool,
     ranged_influence: bool,
 }
 
@@ -745,8 +750,12 @@ pub(super) fn run<const SINGLE: bool>(
     let mut projection = None;
     let avoid_hostile = matches!(target, Target::ExplorationReach(_));
     let capture_reach = matches!(target, Target::ScoutCaptureReach);
-    let ranged_influence = matches!(target, Target::RangedInfluence);
-    let attack_reach = ranged_influence || matches!(target, Target::AttackReach);
+    let military_influence = matches!(target, Target::MilitaryInfluence { .. });
+    let ranged_influence = matches!(
+        target,
+        Target::RangedExposure | Target::MilitaryInfluence { ranged: true }
+    );
+    let attack_reach = matches!(target, Target::RangedExposure | Target::AttackReach);
     // A frontier hint supplies a geometric endpoint for the lower bound.
     // It does not supply a destination to the feature danger test.
     let frontier_hint = matches!(target, Target::Candidate { frontier: true, .. });
@@ -812,9 +821,10 @@ pub(super) fn run<const SINGLE: bool>(
             )
         }
         Target::Restricted(p, _) | Target::Plot(p) => (Some(p), None, None),
-        Target::AttackReach | Target::RangedInfluence | Target::ScoutCaptureReach => {
-            (None, Some(1), None)
-        }
+        Target::AttackReach
+        | Target::RangedExposure
+        | Target::MilitaryInfluence { .. }
+        | Target::ScoutCaptureReach => (None, Some(1), None),
         Target::ExplorationReach(_) => (None, Some(1), None),
         Target::Reach(n) => (None, Some(n), None),
         Target::Frontier(f) => (None, None, Some(f)),
@@ -837,7 +847,7 @@ pub(super) fn run<const SINGLE: bool>(
     else {
         return false;
     };
-    if capture_reach {
+    if capture_reach || military_influence {
         profile.zoc = false;
     }
     let Some((nav, regions)) = nav.open(state, rt, u.owner, view) else {
@@ -937,6 +947,7 @@ pub(super) fn run<const SINGLE: bool>(
         max_mp: maximum.q8().max(1),
         min_edge,
         attack_reach,
+        military_influence,
         ranged_influence,
         pack_tie: maximum.max(remaining).q8() <= u16::MAX as u32,
         fresh,
@@ -1098,6 +1109,11 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
             s.emitted[a.plot.index()] = s.generation;
         }
         if a.remaining.is_zero() && (SINGLE || bound.is_some_and(|n| a.turn + 1 >= n)) {
+            continue;
+        }
+        // BreadthFirstPathValid admits an occupied endpoint, but never
+        // expands through a visible defender, even with flag 0x200.
+        if q.military_influence && nav.defended(q.profile.formations, a.plot) {
             continue;
         }
         if q.avoid_hostile && nav.hostile(a.plot) {

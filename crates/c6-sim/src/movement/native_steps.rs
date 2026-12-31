@@ -1668,6 +1668,30 @@ fn guarded_intermediate_step_checks_the_attackers_remaining_movement() {
 }
 
 #[test]
+fn military_influence_includes_the_coast_beyond_an_exhausted_raider() {
+    let actor = PlayerId::new(1);
+    let enemy = PlayerId::new(0);
+    for raider in [false, true] {
+        let mut state = tactical_board();
+        let mut context = SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
+        for i in 50..=53 {
+            w.set_terrain(PlotId::new(i), Terrain::Coast, false);
+        }
+        w.set_leader(enemy, raider.then_some(c6_rules::Leader::Harald));
+        spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(49), None);
+        spawn_unit(&mut w, enemy, UnitKind::Galley, PlotId::new(50), None);
+        crate::visibility::survey_world(&mut w, actor);
+        crate::visibility::refresh_all(&mut w);
+        w.set_plot_discovered(actor, PlotId::new(54), false);
+        let rt = SimRuntime::rebuild(w.state());
+        let influence = SpatialQueries::new(w.state(), &rt, actor).observed_influence();
+        assert!(influence[53] > 0);
+        assert_eq!(influence[54] > 0, raider);
+    }
+}
+
+#[test]
 fn military_influence_samples_observer_range_before_moving_the_gun() {
     let actor = PlayerId::new(0);
     let enemy = PlayerId::new(1);
