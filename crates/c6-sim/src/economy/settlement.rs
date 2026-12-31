@@ -260,7 +260,7 @@ pub(crate) fn allocate_with_bonus(
     let bonus = world
         .state()
         .has_city_state_bonus(pid, c6_rules::CityState::BuenosAires);
-    let available = super::luxuries::gather(world.state(), player, true);
+    let available = super::luxuries::inventory(world.state(), pid, true);
     let balances: Vec<_> = rules
         .resource_order
         .iter()

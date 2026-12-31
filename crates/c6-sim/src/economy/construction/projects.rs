@@ -80,8 +80,7 @@ pub(super) fn finish(
     world.record_project(owner, kind);
     if kind == ProjectKind::CourtFestival {
         let s = world.state();
-        let p = s.players().get(owner).unwrap();
-        let copies = crate::economy::luxuries::inventory(s, p);
+        let copies = crate::economy::luxuries::inventory(s, owner, false);
         let excess: i32 = rules
             .resources
             .iter()

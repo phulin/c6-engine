@@ -1037,7 +1037,7 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
             let player = s.players().get(actor).unwrap();
             (
                 economy::city_yields(s, city),
-                economy::luxuries::inventory(s, player),
+                *economy::luxuries::inventory(s, actor, false),
                 economy::district_sites(s, c, player).collect::<Vec<_>>(),
                 economy::wonder_sites(s, c, player).collect::<Vec<_>>(),
                 c.territory
@@ -1057,7 +1057,7 @@ fn named_writes_match_a_fresh_snapshot_between_operations() {
             for bonus in [false, true] {
                 assert_eq!(
                     s.derived().supply[id.index()].rows[usize::from(bonus)],
-                    economy::luxuries::count(s, p, bonus)
+                    economy::luxuries::reference::count(s, p, bonus)
                 );
             }
         }

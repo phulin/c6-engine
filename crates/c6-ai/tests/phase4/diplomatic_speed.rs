@@ -70,9 +70,7 @@ fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
             w.set_turn(t);
             deals::settle(&mut w);
             assert_eq!(s.diplomacy().has_open_borders(A, B), t < end);
-            let supply =
-                economy::luxuries::supply(&s, s.players().get(B).unwrap(), ResourceKind::Jeans)
-                    .unwrap();
+            let supply = economy::luxuries::supply(&s, B, ResourceKind::Jeans).unwrap();
             assert_eq!(supply.imported, i32::from(t < 31));
             assert_eq!(
                 s.diplomacy()

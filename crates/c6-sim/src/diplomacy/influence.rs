@@ -150,8 +150,7 @@ impl Influence {
             }
             // Only an actual non-accumulating resource transfer calls
             // ChangeResourceAmount. An empty inventory leaves grants alone.
-            let host = w.state().players().get(minor).unwrap();
-            if crate::economy::luxuries::has_imports_for_patron(w.state(), host) {
+            if crate::economy::luxuries::has_imports_for_patron(w.state(), minor) {
                 for id in previous.into_iter().chain(patron) {
                     let prior = prior_bonus.map(|(kind, mask)| (kind, mask.contains(id.index())));
                     crate::economy::allocate_with_bonus(w, id, true, prior);

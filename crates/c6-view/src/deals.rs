@@ -12,7 +12,7 @@ impl<'a> PlayerView<'a> {
         &self,
         resource: c6_core::ResourceKind,
     ) -> Option<economy::luxuries::Supply> {
-        economy::luxuries::supply(self.sim.state(), self.player, resource)
+        economy::luxuries::supply(self.sim.state(), self.actor, resource)
     }
 
     pub fn can_declare_war(&self, target: PlayerId) -> bool {

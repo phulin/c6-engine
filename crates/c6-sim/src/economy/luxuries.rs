@@ -4,7 +4,7 @@ pub(crate) mod monopolies;
 pub(super) use monopolies::takeover;
 mod ranking;
 use crate::state::{GameState, Player, PlayerKind};
-use c6_core::{PlotId, ResourceKind};
+use c6_core::{PlayerId, PlotId, ResourceKind};
 use c6_rules::ResourceClass;
 pub(super) use ranking::rank;
 
@@ -39,104 +39,24 @@ pub(crate) fn copies_from(
         && !s.diplomacy().get(p.id, minor.id).influence_blocked
 }
 
-fn domestic(s: &GameState, player: &Player, bonus: bool, mut add: impl FnMut(ResourceKind, i32)) {
-    let r = s.rules();
-    for &(k, n) in &player.free_luxuries {
-        add(k, i32::from(n));
-    }
-    let b = s.board();
-    for &city in &player.cities {
-        let Some(c) = s.cities().get(city) else {
-            continue;
-        };
-        for &plot in &c.territory {
-            let Some(k) = b.resource(plot) else {
-                continue;
-            };
-            let def = r.resource(k);
-            if (def.class != ResourceClass::Luxury && !(bonus && def.class == ResourceClass::Bonus))
-                || !s.sees_resource(player, def)
-            {
-                continue;
-            }
-            if b.wonder(plot).is_some() || extracted(s, plot, k) {
-                add(k, 1);
-            }
-        }
-    }
-}
-
 /// UpdateSuzerain transfers non-accumulating resources only.
-pub(crate) fn has_imports_for_patron(s: &GameState, minor: &Player) -> bool {
-    gather(s, minor, true).iter().any(|item| item.domestic > 0)
+pub(crate) fn has_imports_for_patron(s: &GameState, minor: PlayerId) -> bool {
+    inventory(s, minor, true)
+        .iter()
+        .any(|item| item.domestic > 0)
 }
 
-pub(crate) fn inventory(s: &GameState, p: &Player) -> [Supply; 64] {
-    gather(s, p, false)
+pub(crate) fn inventory(s: &GameState, player: PlayerId, bonus: bool) -> &[Supply; 64] {
+    &s.derived().supply[player.index()].rows[usize::from(bonus)]
 }
 
-pub(super) fn gather(s: &GameState, p: &Player, bonus: bool) -> [Supply; 64] {
-    if s.players().get(p.id).is_some_and(|pl| std::ptr::eq(pl, p))
-        && let Some(slots) = s.derived().supply.get(p.id.index())
-    {
-        return slots.rows[usize::from(bonus)];
-    }
-    count(s, p, bonus)
-}
-pub(crate) fn count(s: &GameState, p: &Player, bonus: bool) -> [Supply; 64] {
-    let r = s.rules();
-    let mut supply = [Supply::default(); 64];
-    domestic(s, p, bonus, |k, n| supply[k.index()].domestic += n);
-    if p.kind == PlayerKind::Major {
-        for m in crate::modifiers::Evaluation::for_player(s, p.id).matching(
-            c6_rules::TargetKind::Player,
-            c6_rules::Channel::LuxuryImport,
-        ) {
-            if let c6_rules::ModifierOp::ResourceGrant(k, n) = m.def.op {
-                supply[k.index()].imported += n;
-            }
-        }
-        for deal in s.diplomacy().deals().iter().filter(|d| d.active) {
-            let (give, take) = if deal.from == p.id {
-                (&deal.terms.give, &deal.terms.request)
-            } else if deal.to == p.id {
-                (&deal.terms.request, &deal.terms.give)
-            } else {
-                continue;
-            };
-            for &(k, n) in &give.resources {
-                supply[k.index()].exported += i32::from(n);
-            }
-            for &(k, n) in &take.resources {
-                supply[k.index()].imported += i32::from(n);
-            }
-        }
-        for (id, minor) in s
-            .players()
-            .iter()
-            .filter(|(_, m)| m.kind == PlayerKind::CityState && m.alive)
-        {
-            // Influence transfers every non-accumulating resource to the
-            // suzerain. Affluence is an independent luxury-only transfer.
-            let patron = s.effective_envoys(p.id, id) >= 3 && s.suzerain(id) == Some(p.id);
-            let copy = copies_from(s, p, minor, c6_rules::GovernorPromotion::Affluence);
-            if patron || copy {
-                domestic(s, minor, bonus && patron, |k, n| {
-                    let extra = copy && r.resource(k).class == ResourceClass::Luxury;
-                    supply[k.index()].imported += n * (i32::from(patron) + i32::from(extra));
-                });
-            }
-        }
-    }
-    supply
-}
-
-pub fn supply(s: &GameState, p: &Player, k: ResourceKind) -> Option<Supply> {
+pub fn supply(s: &GameState, player: PlayerId, k: ResourceKind) -> Option<Supply> {
     let r = s.rules();
     if r.resources.get(k.index())?.class != ResourceClass::Luxury {
         return None;
     }
-    inventory(s, p).get(k.index()).copied()
+    s.players().get(player)?;
+    Some(inventory(s, player, false)[k.index()])
 }
 
 pub(crate) fn extracted(s: &GameState, plot: PlotId, k: ResourceKind) -> bool {
@@ -201,4 +121,89 @@ pub(super) fn industry_site(
         return Err("requires two controlled luxury deposits");
     }
     Ok(plot)
+}
+
+#[cfg(test)]
+pub(crate) mod reference {
+    use super::*;
+    fn domestic(
+        s: &GameState,
+        player: &Player,
+        bonus: bool,
+        mut add: impl FnMut(ResourceKind, i32),
+    ) {
+        let r = s.rules();
+        for &(k, n) in &player.free_luxuries {
+            add(k, i32::from(n));
+        }
+        let b = s.board();
+        for &city in &player.cities {
+            let Some(c) = s.cities().get(city) else {
+                continue;
+            };
+            for &plot in &c.territory {
+                let Some(k) = b.resource(plot) else {
+                    continue;
+                };
+                let def = r.resource(k);
+                if (def.class != ResourceClass::Luxury
+                    && !(bonus && def.class == ResourceClass::Bonus))
+                    || !s.sees_resource(player, def)
+                {
+                    continue;
+                }
+                if b.wonder(plot).is_some() || extracted(s, plot, k) {
+                    add(k, 1);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn count(s: &GameState, p: &Player, bonus: bool) -> [Supply; 64] {
+        let r = s.rules();
+        let mut supply = [Supply::default(); 64];
+        domestic(s, p, bonus, |k, n| supply[k.index()].domestic += n);
+        if p.kind == PlayerKind::Major {
+            for m in crate::modifiers::Evaluation::for_player(s, p.id).matching(
+                c6_rules::TargetKind::Player,
+                c6_rules::Channel::LuxuryImport,
+            ) {
+                if let c6_rules::ModifierOp::ResourceGrant(k, n) = m.def.op {
+                    supply[k.index()].imported += n;
+                }
+            }
+            for deal in s.diplomacy().deals().iter().filter(|d| d.active) {
+                let (give, take) = if deal.from == p.id {
+                    (&deal.terms.give, &deal.terms.request)
+                } else if deal.to == p.id {
+                    (&deal.terms.request, &deal.terms.give)
+                } else {
+                    continue;
+                };
+                for &(k, n) in &give.resources {
+                    supply[k.index()].exported += i32::from(n);
+                }
+                for &(k, n) in &take.resources {
+                    supply[k.index()].imported += i32::from(n);
+                }
+            }
+            for (id, minor) in s
+                .players()
+                .iter()
+                .filter(|(_, m)| m.kind == PlayerKind::CityState && m.alive)
+            {
+                // Influence transfers every non-accumulating resource to the
+                // suzerain. Affluence is an independent luxury-only transfer.
+                let patron = s.effective_envoys(p.id, id) >= 3 && s.suzerain(id) == Some(p.id);
+                let copy = copies_from(s, p, minor, c6_rules::GovernorPromotion::Affluence);
+                if patron || copy {
+                    domestic(s, minor, bonus && patron, |k, n| {
+                        let extra = copy && r.resource(k).class == ResourceClass::Luxury;
+                        supply[k.index()].imported += n * (i32::from(patron) + i32::from(extra));
+                    });
+                }
+            }
+        }
+        supply
+    }
 }

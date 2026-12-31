@@ -13,9 +13,7 @@ fn stock(s: &GameState, id: PlayerId, k: ResourceKind) -> i32 {
 }
 
 fn imports(s: &GameState, id: PlayerId, k: ResourceKind) -> i32 {
-    economy::luxuries::supply(s, s.players().get(id).unwrap(), k)
-        .unwrap()
-        .imported
+    economy::luxuries::supply(s, id, k).unwrap().imported
 }
 
 fn amenities(w: &mut WorldMut<'_>, id: PlayerId) -> i32 {
@@ -73,9 +71,7 @@ fn zanzibar_imports_two_six_city_luxuries_without_exportable_stock_or_map_deposi
         effect(w, C, CityState::Zanzibar);
         for k in pair {
             assert!(!r.distribution.iter().any(|d| d.kind == k));
-            let supply =
-                economy::luxuries::supply(w.state(), w.state().players().get(A).unwrap(), k)
-                    .unwrap();
+            let supply = economy::luxuries::supply(w.state(), A, k).unwrap();
             assert_eq!((supply.available(), supply.imported), (0, 1));
         }
         assert_eq!(amenities(w, A), 12);
@@ -108,14 +104,7 @@ fn buenos_aires_only_allocates_domestic_bonus_types_once_and_never_exports_them(
         w.set_resource(plot(8), ResourceKind::Cattle);
         w.set_resource(plot(20), ResourceKind::Stone);
         assert_eq!(amenities(w, A), 2);
-        assert!(
-            economy::luxuries::supply(
-                w.state(),
-                w.state().players().get(A).unwrap(),
-                ResourceKind::Wheat
-            )
-            .is_none()
-        );
+        assert!(economy::luxuries::supply(w.state(), A, ResourceKind::Wheat).is_none());
         w.set_improvement_pillaged(plot(2), true);
         assert_eq!(amenities(w, A), 2);
         w.set_improvement_pillaged(plot(4), true);

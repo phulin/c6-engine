@@ -225,11 +225,7 @@ fn amber_and_oil_use_water_improvements_only_at_sea() {
     let r = stock_rules();
     let amber = resource("amber");
     let rig = r.resource(ResourceKind::Oil).improvement_on(Terrain::Coast);
-    let owned = |s: &GameState| {
-        economy::luxuries::supply(s, s.players().get(A).unwrap(), amber)
-            .unwrap()
-            .domestic
-    };
+    let owned = |s: &GameState| economy::luxuries::supply(s, A, amber).unwrap().domestic;
     scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 17);

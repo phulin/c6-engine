@@ -272,8 +272,8 @@ fn luxury_sampled(s: &GameState, owner: PlayerId, other: PlayerId) -> bool {
 fn luxury_opinion(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     use economy::luxuries::{Supply, inventory};
     let s = w.state();
-    let ours = inventory(s, s.players().get(owner).unwrap());
-    let theirs = inventory(s, s.players().get(other).unwrap());
+    let ours = inventory(s, owner, false);
+    let theirs = inventory(s, other, false);
     // GetAvailableResourceAmount keeps negative balances after pillage.
     let net = |r: Supply| r.domestic - r.exported + r.imported;
     let desired = s.rules().resources.iter().any(|r| {

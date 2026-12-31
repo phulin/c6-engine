@@ -539,8 +539,8 @@ pub(super) fn observed_strength_q8(
         if per_luxury > 0
             && let Some(p) = state.players().get(unit.owner)
         {
-            let owned = crate::economy::luxuries::inventory(state, p)
-                .into_iter()
+            let owned = crate::economy::luxuries::inventory(state, p.id, false)
+                .iter()
                 .filter(|s| s.available() > 0)
                 .count();
             total += per_luxury * owned as i32;
