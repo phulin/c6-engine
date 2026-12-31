@@ -210,7 +210,8 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
             let plan = c6_sim::movement::prepare_step(sim.world(), A, id, p.beach).unwrap();
             assert!(plan.triggers_zoc);
             let mut q = view(&sim).spatial_queries(Default::default());
-            let at = q.route(id, p.beach).unwrap()[0];
+            let at = *q.route(id, p.beach).unwrap().last().unwrap();
+            assert_eq!((at.plot, at.turn), (p.beach, 0));
             assert!(at.remaining.is_zero() && !at.embarked);
             assert!(q.reach(id, 1).contains(&at));
         }
