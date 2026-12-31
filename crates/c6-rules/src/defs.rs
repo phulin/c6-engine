@@ -283,10 +283,11 @@ pub enum GreatPersonClass {
     Musician = 6,
     Engineer = 7,
     Admiral = 8,
+    Comandante = 9,
 }
 
 impl GreatPersonClass {
-    pub const COUNT: usize = 9;
+    pub const COUNT: usize = 10;
     pub const ALL: [Self; Self::COUNT] = [
         Self::General,
         Self::Scientist,
@@ -297,6 +298,7 @@ impl GreatPersonClass {
         Self::Musician,
         Self::Engineer,
         Self::Admiral,
+        Self::Comandante,
     ];
 }
 

@@ -10,10 +10,11 @@ use c6_rules::{AbilityTags, Era, GreatPersonClass as Class, great_people::action
 #[derive(Clone, Copy)]
 pub(crate) struct CommandGroup(usize);
 
+const ERAS: usize = Era::Future as usize + 1;
+
 impl CommandGroup {
     fn new(owner: PlayerId, naval: bool, era: usize) -> Option<Self> {
-        const ERAS: usize = Era::Future as usize;
-        if era == Era::Ancient as usize || era >= ERAS {
+        if era >= ERAS {
             return None;
         }
         Some(Self((owner.index() * 2 + usize::from(naval)) * ERAS + era))
@@ -56,14 +57,19 @@ impl Commanders {
             return;
         };
         let naval = match person.class {
-            Class::General => false,
+            Class::General | Class::Comandante => false,
             Class::Admiral => true,
             _ => return,
         };
         // XP2's Information-era sea grant supplies ModifierId instead of
         // AbilityType. Only Clancy Fernando's strength effect attaches.
         let movement = person.key != "clancy_fernando";
-        for era in [person.era as usize, person.era as usize + 1] {
+        let eras = if person.class == Class::Comandante {
+            0..ERAS
+        } else {
+            person.era as usize..(person.era as usize + 2).min(Era::Future as usize)
+        };
+        for era in eras {
             if let Some(CommandGroup(key)) = CommandGroup::new(owner, naval, era) {
                 if self.0.len() <= key {
                     self.0.resize_with(key + 1, Vec::new);
@@ -74,7 +80,7 @@ impl Commanders {
     }
 
     pub(crate) fn remove(&mut self, owner: PlayerId, id: UnitId) {
-        let stride = 2 * Era::Future as usize;
+        let stride = 2 * ERAS;
         for group in self.0.iter_mut().skip(owner.index() * stride).take(stride) {
             group.retain(|&(source, _)| source != id);
         }
@@ -88,7 +94,7 @@ pub(crate) fn commanders<'a>(
     u: &Unit,
     observer: Option<PlayerId>,
     bonus: Bonus,
-) -> impl Iterator<Item = (PlotId, bool)> + 'a {
+) -> impl Iterator<Item = (PlotId, bool, bool)> + 'a {
     let d = s.derived();
     let group = match d.effects.unit(u.id) {
         Some(effects) => effects.command,
@@ -109,12 +115,25 @@ pub(crate) fn commanders<'a>(
             let source = s.units().get(id)?;
             viewer
                 .is_none_or(|p| crate::visibility::sees_unit(s, p, source))
-                .then_some((source.plot, escort.is_some() && escort == source.escort))
+                .then_some((
+                    source.plot,
+                    escort.is_some() && escort == source.escort,
+                    source.kind == c6_core::UnitKind::ComandanteGeneral,
+                ))
         })
 }
 
-pub(crate) fn commanded(s: &GameState, u: &Unit, plot: PlotId) -> bool {
-    commanded_from(s, u, plot, None, Bonus::Strength)
+pub(crate) fn commanded(s: &GameState, u: &Unit, plot: PlotId) -> Option<Class> {
+    let (regular, comandante) = commanded_from(s, u, plot, None, Bonus::Strength);
+    if regular {
+        Some(if s.rules().unit(u.kind).domain == c6_rules::Domain::Sea {
+            Class::Admiral
+        } else {
+            Class::General
+        })
+    } else {
+        comandante.then_some(Class::Comandante)
+    }
 }
 
 /// A partial placement may leave even a linked commander behind. Only
@@ -125,11 +144,18 @@ pub(crate) fn commanded_from(
     plot: PlotId,
     observer: Option<PlayerId>,
     bonus: Bonus,
-) -> bool {
-    commanders(s, u, observer, bonus).any(|(p, linked)| {
-        (linked && s.units().get(u.id).is_some_and(|live| live.plot != plot))
+) -> (bool, bool) {
+    let mut regular = false;
+    let mut comandante = false;
+    for (p, linked, special) in commanders(s, u, observer, bonus) {
+        if (linked && s.units().get(u.id).is_some_and(|live| live.plot != plot))
             || s.board().geometry().distance(p, plot) <= 2
-    })
+        {
+            regular |= !special;
+            comandante |= special;
+        }
+    }
+    (regular, comandante)
 }
 
 pub(super) fn barbarians<'a>(

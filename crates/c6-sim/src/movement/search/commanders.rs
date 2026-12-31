@@ -48,6 +48,7 @@ pub(super) struct Source {
 
 const COMMAND: u8 = 1;
 const SUPPLY: u8 = 2;
+const COMANDANTE: u8 = 4;
 
 pub(super) fn bonuses(
     sources: &[Source],
@@ -91,11 +92,11 @@ pub(super) fn commanders<'a>(
                 view.observer(),
                 crate::progression::great_people::military::Bonus::Movement,
             )
-            .map(move |(plot, linked)| Source {
+            .map(move |(plot, linked, comandante)| Source {
                 member: index,
                 origin: (!linked).then_some(plot),
                 radius: 2,
-                bonus: COMMAND,
+                bonus: if comandante { COMANDANTE } else { COMMAND },
             })
             .chain(
                 crate::progression::religion::guru::observed_sources(state, m, view.observer())

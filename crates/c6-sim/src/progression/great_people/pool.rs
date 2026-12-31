@@ -50,7 +50,12 @@ fn past_prophets(s: &GameState) -> usize {
         .count()
 }
 
-fn draw(w: &mut WorldMut<'_>, class: Class, min: Era, ignore_map_cap: bool) -> Option<Offer> {
+pub(super) fn draw(
+    w: &mut WorldMut<'_>,
+    class: Class,
+    min: Era,
+    ignore_map_cap: bool,
+) -> Option<Offer> {
     let rules = w.rules();
     let state = w.state();
     if class == Class::Prophet && past_prophets(state) >= prophet_limit(state, ignore_map_cap) {
@@ -172,7 +177,10 @@ mod tests {
             initialize(&mut w);
             let general = |s: &GameState| s.great_people().offer(Class::General).unwrap();
             assert_eq!(general(w.state()).person.definition().unwrap().key, first);
-            assert_eq!(w.state().rng().gameplay.call_count(), Class::COUNT as u32);
+            assert_eq!(
+                w.state().rng().gameplay.call_count(),
+                Class::TIMELINE.len() as u32
+            );
             for _ in 0..classical {
                 let offer = general(w.state());
                 assert_eq!(offer.person.definition().unwrap().era, Era::Classical);

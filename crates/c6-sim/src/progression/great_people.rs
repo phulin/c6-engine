@@ -529,6 +529,12 @@ pub(crate) fn begin_round(w: &mut WorldMut<'_>) {
     }
 }
 
+pub(crate) fn comandante(w: &mut WorldMut<'_>, actor: PlayerId) {
+    if let Some(offer) = pool::draw(w, Class::Comandante, c6_rules::Era::Ancient, true) {
+        grant(w, actor, offer, Recruitment::Free);
+    }
+}
+
 pub(crate) fn free_prophet(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
     free_person(w, actor, Class::Prophet)
 }

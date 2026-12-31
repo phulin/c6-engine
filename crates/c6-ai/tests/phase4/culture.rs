@@ -91,7 +91,10 @@ fn legacy_person_points_extend_with_zeroes_and_the_timeline_round_trips() {
         .unwrap()
         .truncate(5);
     let restored: GameState = serde_json::from_value(old).unwrap();
-    assert_eq!(restored.players().get(A).unwrap().gp_points, [0; 9]);
+    assert_eq!(
+        restored.players().get(A).unwrap().gp_points,
+        [0; c6_rules::GreatPersonClass::COUNT]
+    );
     assert_eq!(restored.great_people(), sim.state().great_people());
 }
 

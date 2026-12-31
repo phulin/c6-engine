@@ -3,7 +3,7 @@ use super::{Moment, record};
 use crate::WorldMut;
 use crate::state::{MomentKey, PlayerKind};
 use c6_core::{PlayerId, UnitId, UnitKind};
-use c6_rules::{Domain, GreatPersonClass, MilitaryFormation};
+use c6_rules::{Domain, MilitaryFormation};
 
 pub(crate) fn created(w: &mut WorldMut<'_>, actor: PlayerId, kind: UnitKind) {
     let r = w.rules();
@@ -88,12 +88,7 @@ impl Victory {
         let owner = a.owner;
         // XP2 selects a single award. The aura enables a search of all
         // uncredited commanders of the same class within two tiles.
-        if crate::progression::great_people::military::commanded(s, a, a.plot) {
-            let class = if r.unit(a.kind).domain == Domain::Sea {
-                GreatPersonClass::Admiral
-            } else {
-                GreatPersonClass::General
-            };
+        if let Some(class) = crate::progression::great_people::military::commanded(s, a, a.plot) {
             // XP2 keeps the first equal-distance candidate in the owner's
             // recycled unit slots. Recruitment order can differ after losses.
             let nearest = s

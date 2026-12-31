@@ -787,7 +787,7 @@ pub(super) fn observed_strength_q8(
         }
     }
 
-    if crate::progression::great_people::military::commanded_from(
+    let (regular, comandante) = crate::progression::great_people::military::commanded_from(
         state,
         unit,
         if observer.is_some() {
@@ -797,9 +797,8 @@ pub(super) fn observed_strength_q8(
         },
         observer,
         crate::progression::great_people::military::Bonus::Strength,
-    ) {
-        total += 5;
-    }
+    );
+    total += 5 * (i32::from(regular) + i32::from(comandante));
 
     // 5. Flanking & Support (+2 per adjacent friendly combat unit once Military Tradition unlocked).
     if method == AttackMode::Melee

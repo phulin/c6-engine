@@ -31,11 +31,13 @@ pub fn individuals() -> impl Iterator<Item = (IndividualId, &'static Individual)
 pub fn recruitment_pool(
     content: crate::Content,
 ) -> impl Iterator<Item = (IndividualId, &'static Individual)> {
-    individuals().take(if content.babylon {
-        PEOPLE.len()
-    } else {
-        XP2_COUNT
-    })
+    individuals()
+        .take(if content.babylon {
+            PEOPLE.len()
+        } else {
+            XP2_COUNT
+        })
+        .filter(move |(_, d)| d.class != GreatPersonClass::Comandante || content.maya_gran_colombia)
 }
 
 macro_rules! people {
@@ -227,6 +229,16 @@ people! {
     ("togo_heihachiro", Admiral, Modern, 1),
     ("timur", General, Medieval, 1),
     ("sudirman", General, Atomic, 1),
+    ("commandante_jose_de_sucre", Comandante, Ancient, 1),
+    ("commandante_paula_santander", Comandante, Ancient, 1),
+    ("commandante_antonio_paez", Comandante, Ancient, 1),
+    ("commandante_urdaneta", Comandante, Ancient, 1),
+    ("commandante_marino", Comandante, Ancient, 1),
+    ("commandante_macgregor", Comandante, Ancient, 1),
+    ("commandante_piar", Comandante, Ancient, 1),
+    ("commandante_narino", Comandante, Ancient, 1),
+    ("commandante_montilla", Comandante, Ancient, 1),
+    ("commandante_ribas", Comandante, Ancient, 1),
     babylon:
     ("matthew_perry", Admiral, Modern, 1),
     ("himerios", Admiral, Medieval, 1),
@@ -256,7 +268,8 @@ people! {
 
 impl GreatPersonClass {
     /// GreatPersonClasses collection order for random draws and point settlement.
-    pub const TIMELINE: [Self; Self::COUNT] = [
+    // Guaranteed Comandantes never enter the public points market.
+    pub const TIMELINE: [Self; 9] = [
         Self::General,
         Self::Admiral,
         Self::Engineer,
@@ -272,6 +285,7 @@ impl GreatPersonClass {
         use GreatPersonClass::*;
         let key = match self {
             General => "great_general",
+            Comandante => "comandante_general",
             Admiral => "great_admiral",
             Engineer => "great_engineer",
             Merchant => "great_merchant",
@@ -288,7 +302,7 @@ impl GreatPersonClass {
         use crate::DistrictRole as D;
         use GreatPersonClass::*;
         match self {
-            General => D::Encampment,
+            General | Comandante => D::Encampment,
             Admiral => D::Harbor,
             Engineer => D::IndustrialZone,
             Merchant => D::CommercialHub,

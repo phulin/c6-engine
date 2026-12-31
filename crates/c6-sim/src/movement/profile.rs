@@ -690,20 +690,22 @@ impl Allowance {
         } else {
             StartTerrain::Ordinary
         };
-        let commander =
-            crate::progression::great_people::military::commanded_from(
-                state,
-                u,
-                plot,
-                view.observer(),
-                crate::progression::great_people::military::Bonus::Movement,
-            ) || crate::progression::religion::guru::guided_in(state, u, plot, view.observer());
+        let (commander, comandante) = crate::progression::great_people::military::commanded_from(
+            state,
+            u,
+            plot,
+            view.observer(),
+            crate::progression::great_people::military::Bonus::Movement,
+        );
+        let commander = commander
+            || crate::progression::religion::guru::guided_in(state, u, plot, view.observer());
         self.at(
             site as usize,
             embarked,
             start,
             state.congress().emergency_movement(u.owner, owner)
                 + i32::from(commander)
+                + i32::from(comandante)
                 + i32::from(super::search::supplied(state, u, plot, view)),
         )
     }
