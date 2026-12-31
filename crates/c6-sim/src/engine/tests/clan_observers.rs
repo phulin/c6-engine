@@ -1,4 +1,4 @@
-//! Same scout and stacked Builder as the phase4 clan movement control.
+//! Same scout and stacked Builder as the scenarios_npcs clan movement control.
 //! Check what a scout observes before forced relocation or removal.
 use super::*;
 use crate::state::Board;

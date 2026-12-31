@@ -1,0 +1,264 @@
+use super::*;
+use c6_core::{BuildingKind, CivicKind, PromotionKind, UnitKind};
+use c6_sim::UnitOrder;
+#[test]
+fn promotions_check_any_parent_class_high_indices_and_snapshot_compatibility() {
+    let r = stock_rules();
+    let promo = |key: &str| r.promotions.iter().find(|p| p.key == key).unwrap().kind;
+    let band = r.units.iter().find(|u| u.key == "rock_band").unwrap().kind;
+    let (mut sim, (warrior, rock)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 19);
+        let warrior = spawn(w, A, UnitKind::Warrior, 5);
+        let rock = spawn(w, A, band, 6);
+        w.grant_unit_promotion(warrior, PromotionKind::Battlecry.index());
+        w.set_unit_level(warrior, 1);
+        w.set_unit_xp(warrior, 45);
+        w.set_unit_xp(rock, 15);
+        (warrior, rock)
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    let options = view.iter_legal_promotions(warrior).collect::<Vec<_>>();
+    assert!(options.contains(&promo("commando")));
+    assert!(!options.contains(&promo("amphibious")));
+    for def in &r.promotions {
+        let cmd = Command::Unit(UnitOrder::PromoteUnit {
+            unit: warrior,
+            promotion: def.kind,
+        });
+        assert_eq!(sim.validate(A, &cmd).is_ok(), options.contains(&def.kind));
+    }
+    let high = promo("surf_rock");
+    assert!(high.index() >= 128);
+    sim.execute(
+        A,
+        Command::Unit(UnitOrder::PromoteUnit {
+            unit: rock,
+            promotion: high,
+        }),
+    )
+    .unwrap();
+    sim.execute(
+        A,
+        Command::Unit(UnitOrder::PromoteUnit {
+            unit: warrior,
+            promotion: promo("commando"),
+        }),
+    )
+    .unwrap();
+    assert_eq!(
+        c6_sim::movement::max_movement(sim.state(), warrior),
+        MovementPoints::from_whole(3)
+    );
+    let loaded: GameState =
+        serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
+    assert!(loaded.units().get(rock).unwrap().has_promotion(high));
+    let legacy: c6_core::BitMask192 = serde_json::from_str("9223372036854775809").unwrap();
+    assert!(legacy.contains(0) && legacy.contains(63) && !legacy.contains(64));
+}
+
+#[test]
+fn formations_require_civics_and_preserve_promotions_and_strength() {
+    use c6_rules::MilitaryFormation;
+    let r = stock_rules();
+    for (initial, next, bonus) in [
+        (MilitaryFormation::Single, MilitaryFormation::Corps, 10),
+        (MilitaryFormation::Corps, MilitaryFormation::Army, 17),
+    ] {
+        let (mut sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 20);
+            let a = spawn(w, A, UnitKind::Warrior, 6);
+            let b = spawn(w, A, UnitKind::Warrior, 7);
+            w.set_unit_formation(a, initial);
+            w.grant_unit_promotion(a, PromotionKind::Battlecry.index());
+            w.grant_unit_promotion(b, PromotionKind::Tortoise.index());
+            (a, b)
+        });
+        let cmd = Command::Unit(UnitOrder::MergeUnits {
+            primary: a,
+            reinforcement: b,
+        });
+        let mut state = sim.snapshot();
+        assert!(sim.execute(A, cmd.clone()).is_err());
+        assert_eq!(sim.state(), &state);
+        let unlock = r
+            .civics
+            .iter()
+            .find(|c| c.unlocks_formation == Some(next))
+            .unwrap()
+            .kind;
+        state
+            .world_mut(&mut c6_sim::SimRuntime::setup())
+            .grant_civic(A, unlock);
+        let mut sim = Simulator::from_snapshot(state);
+        assert!(
+            PlayerView::from_simulator(&sim, A)
+                .unwrap()
+                .can_merge_units(a, b)
+        );
+        sim.execute(A, cmd).unwrap();
+        let unit = sim.state().units().get(a).unwrap();
+        assert_eq!(unit.formation, next);
+        assert!(
+            unit.has_promotion(PromotionKind::Battlecry)
+                && unit.has_promotion(PromotionKind::Tortoise)
+        );
+        assert!(sim.state().units().get(b).is_none());
+        let strength = c6_sim::combat::evaluate_unit_strength(
+            sim.state(),
+            a,
+            true,
+            AttackMode::Melee,
+            None,
+            plot(6),
+            plot(7),
+        );
+        assert_eq!(strength, 20 + bonus);
+    }
+}
+
+#[test]
+fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
+    for (troops, support, walls, bypass, full) in [
+        (UnitKind::Warrior, UnitKind::BatteringRam, 100, false, true),
+        (UnitKind::Warrior, UnitKind::BatteringRam, 200, false, false),
+        (UnitKind::Spearman, UnitKind::SiegeTower, 200, true, false),
+        (UnitKind::Warrior, UnitKind::SiegeTower, 300, false, false),
+        (UnitKind::Horseman, UnitKind::SiegeTower, 100, false, false),
+    ] {
+        let (mut sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            let city = found(w, B, 8);
+            w.add_city_building(city, BuildingKind::AncientWalls);
+            if walls >= 200 {
+                w.add_city_building(city, BuildingKind::MedievalWalls);
+            }
+            if walls >= 300 {
+                w.add_city_building(
+                    city,
+                    stock_rules()
+                        .buildings
+                        .iter()
+                        .find(|b| b.key == "renaissance_walls")
+                        .unwrap()
+                        .kind,
+                );
+            }
+            w.set_city_outer_hp(city, walls);
+            w.set_city_outer_max_hp(city, walls);
+            w.set_war(A, B, true);
+            spawn(w, A, support, 7);
+            (city, spawn(w, A, troops, 7))
+        });
+        let before = sim.state().cities().get(city).unwrap().hp;
+        let preview = PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .iter_legal_attacks(unit)
+            .find(|a| a.target_plot == plot(8))
+            .unwrap()
+            .forecast;
+        assert!(preview.wall_damage > 0);
+        assert_eq!(preview.defender_damage > 1, bypass);
+        let expected = |roll| {
+            let raw = c6_sim::combat::compute_damage(
+                preview.attacker_strength,
+                preview.defender_strength,
+                roll,
+                before as i32,
+            );
+            if full { raw } else { raw * 15 / 100 }
+        };
+        assert_eq!(
+            preview.wall_damage,
+            expected(c6_sim::combat::COMBAT_FORECAST_ROLL)
+        );
+        attack(&mut sim, unit, 8);
+        let c = sim.state().cities().get(city).unwrap();
+        assert!(c.outer_hp < walls);
+        assert_eq!(before - c.hp > 1, bypass);
+        let actual = (walls - c.outer_hp) as i32;
+        assert!(
+            (0..c6_sim::combat::COMBAT_MAX_EXTRA_DAMAGE as i32)
+                .any(|roll| expected(roll).min(walls as i32) == actual)
+        );
+    }
+}
+
+mod england;
+mod ground;
+mod robot;
+mod urban;
+
+mod experience;
+
+mod nihang;
+
+mod land_promotions;
+mod suzerains;
+
+mod mongolia;
+mod naval_promotions;
+
+mod promotion_grants;
+
+#[test]
+fn merging_preserves_maximum_remaining_build_or_park_charges() {
+    use c6_rules::MilitaryFormation;
+    let r = stock_rules();
+    for (key, prior, other, expected) in [
+        ("maori_toa", 0, 1, 1),
+        ("roman_legion", 1, 1, 1),
+        ("canada_mountie", 1, 2, 2),
+        ("portuguese_nau", 2, 1, 2),
+    ] {
+        let kind = r.units.iter().find(|u| u.key == key).unwrap().kind;
+        for rank in [MilitaryFormation::Single, MilitaryFormation::Corps] {
+            let (mut sim, (primary, reinforcement)) = scenario(&[PlayerKind::Major; 2], |w| {
+                found(w, A, 2);
+                found(w, B, 19);
+                w.grant_civic(A, CivicKind::Nationalism);
+                w.grant_civic(A, CivicKind::Mobilization);
+                if r.unit(kind).domain == c6_rules::Domain::Sea {
+                    for x in [6, 7] {
+                        w.set_terrain(plot(x), Terrain::Coast, false);
+                    }
+                }
+                let a = spawn(w, A, kind, 6);
+                let b = spawn(w, A, kind, 7);
+                w.set_unit_formation(a, rank);
+                w.set_unit_charges(a, prior);
+                w.set_unit_charges(b, other);
+                (a, b)
+            });
+            sim.execute(
+                A,
+                Command::Unit(UnitOrder::MergeUnits {
+                    primary,
+                    reinforcement,
+                }),
+            )
+            .unwrap();
+            assert_eq!(sim.state().units().get(primary).unwrap().charges, expected);
+        }
+    }
+}
+
+mod field_recovery;
+
+mod assaults;
+
+mod field_orders;
+
+mod fortified_duel;
+
+mod duel_fire;
+mod duel_promotions;
+
+mod occupied_targets;
+
+mod deactivation;
+
+mod observation;
+
+mod duel_recovery;
