@@ -54,8 +54,7 @@ pub(crate) fn answer(
         w.set_representation(sender, host, Representation::None);
         return false;
     }
-    w.change_gold(sender, -(amount));
-    w.change_gold(host, amount);
+    w.change_gold(sender, -amount);
     w.set_representation(sender, host, Representation::Present(kind));
     use super::intelligence::gossip::{Gossip, notify};
     notify(
@@ -77,6 +76,7 @@ pub(crate) fn answer(
     {
         crate::visibility::reveal_capital(w, sender, center);
     }
+    w.change_gold(host, amount);
     true
 }
 

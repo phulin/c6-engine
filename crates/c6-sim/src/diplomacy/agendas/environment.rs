@@ -149,9 +149,7 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
     }
     // Ma'at excludes both random effects and shares Exploitative's
     // thresholds. Its reason is public and occupies neither random slot.
-    let kind = if p.leader.and_then(c6_rules::Leader::historical_agenda)
-        == Some(c6_rules::HistoricalAgenda::Maat)
-    {
+    let kind = if p.leader == Some(c6_rules::Leader::Ramses) {
         Maat
     } else if p
         .random_agendas()

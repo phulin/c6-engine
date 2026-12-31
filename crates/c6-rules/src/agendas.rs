@@ -3,24 +3,6 @@ use crate::Leader;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum HistoricalAgenda {
-    OptimusPrinceps,
-    WonderObsessed,
-    Maat,
-}
-
-impl Leader {
-    pub const fn historical_agenda(self) -> Option<HistoricalAgenda> {
-        match self {
-            Self::Ramses => Some(HistoricalAgenda::Maat),
-            Self::Trajan => Some(HistoricalAgenda::OptimusPrinceps),
-            Self::QinShiHuang => Some(HistoricalAgenda::WonderObsessed),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RandomAgenda {
     CityStateProtector,
     Civilized,
@@ -85,20 +67,6 @@ impl RandomAgenda {
         Self::GreatWhiteFleet,
     ];
 
-    pub const fn allowed(self, history: HistoricalAgenda) -> bool {
-        !matches!(
-            (history, self),
-            (HistoricalAgenda::OptimusPrinceps, Self::Expansionist)
-                | (
-                    HistoricalAgenda::Maat,
-                    Self::Exploitative | Self::Environmentalist
-                )
-                | (HistoricalAgenda::WonderObsessed, Self::WonderAdvocate)
-        )
-    }
-}
-
-impl RandomAgenda {
     /// Nationalism joins LATE_ERA_ONLY before ANY_ERA, each in Agendas row order.
     pub const NATIONALISM: [Self; 29] = {
         use RandomAgenda::*;
@@ -171,7 +139,8 @@ impl RandomAgenda {
                 | (Some(Hojo), Cultured | StandingArmy | Devout | Paranoid)
                 | (Some(Peter), Cultured | Technophile)
                 | (Some(Mvemba), Devout | Intolerant)
-                | (Some(Seondeok), Technophile)
+                | (Some(Seondeok), Technophile | FlatEarther)
+                | (Some(BasilII), Zealot)
                 | (Some(Shaka | GenghisKhan), Paranoid)
                 | (Some(Catherine), Gossip)
                 | (Some(Philip), Intolerant)

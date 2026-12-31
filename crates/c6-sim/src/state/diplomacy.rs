@@ -840,6 +840,9 @@ impl DiplomacyMatrix {
         if amount != 0 {
             self.cells[idx].cancelled_against = new == other && old > other;
             self.cells[rev].cancelled_against = new == other && old < other;
+        } else if old == other && !self.cells[rev].cancelled_against {
+            // A positive incident rounded to zero still establishes its holder.
+            self.cells[idx].cancelled_against = true;
         }
     }
 

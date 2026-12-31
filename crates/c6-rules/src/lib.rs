@@ -4,7 +4,7 @@
 mod ability_tags;
 pub use ability_tags::AbilityTags;
 mod agendas;
-pub use agendas::{HistoricalAgenda, RandomAgenda, RandomAgenda as OpeningAgenda};
+pub use agendas::{RandomAgenda, RandomAgenda as OpeningAgenda};
 pub mod archaeology;
 pub mod barbarians;
 mod beliefs;

@@ -1,6 +1,6 @@
 //! XP2 descending priority for native collections. Ties retain their input
 //! order inside small runs, but can swap across a median partition.
-pub(super) fn descending<T, K: Ord>(rows: &mut [T], score: impl Fn(&T) -> K + Copy) {
+pub(crate) fn descending<T, K: Ord>(rows: &mut [T], score: impl Fn(&T) -> K + Copy) {
     if rows.len() > 1 {
         partition(rows, 2 * rows.len().ilog2(), score);
     }

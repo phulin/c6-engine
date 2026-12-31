@@ -53,7 +53,7 @@ mod civic;
 pub(crate) mod districts;
 pub(crate) mod environment;
 pub(crate) mod strength;
-pub(crate) use civic::nationalism;
+pub(crate) use civic::{draw, nationalism};
 
 // PlayerMilitaryStrengthLead converts signed Q8 arguments to float
 // before multiplication. The product is not truncated to whole strength.

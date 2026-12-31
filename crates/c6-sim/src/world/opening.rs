@@ -36,25 +36,6 @@ pub struct StockSetup<'a> {
     pub seats: &'a [SeatDifficulty],
 }
 
-// XP2 chooses from the full weighted pool and retries exclusions up to
-// four times. The fifth rejection enters the RandomAgendas fallback:
-// the first candidate (City State Protector) has Agendas index 2, whose
-// RandomAgendas row is also City State Protector. Both histories allow it.
-fn draw_agenda(
-    history: c6_rules::HistoricalAgenda,
-    mut pick: impl FnMut(usize) -> usize,
-) -> c6_rules::OpeningAgenda {
-    use c6_rules::OpeningAgenda;
-    let pool = OpeningAgenda::ANCIENT;
-    for _ in 0..5 {
-        let agenda = pool[pick(pool.len())];
-        if agenda.allowed(history) {
-            return agenda;
-        }
-    }
-    OpeningAgenda::CityStateProtector
-}
-
 pub(super) fn participants(
     w: &mut WorldMut<'_>,
     setup: StockSetup<'_>,
@@ -129,10 +110,14 @@ pub(super) fn participants(
         } else {
             r.leader(setup.leaders.get(index).copied())
         };
-        if era == Era::Ancient
-            && let Some(history) = leader.and_then(|d| d.leader.historical_agenda())
-        {
-            player.opening_agenda = Some(draw_agenda(history, |len| w.draw_gameplay_index(len)));
+        // Ancient is the only era with an agenda draw, including later starts.
+        if let Some(def) = leader {
+            player.opening_agenda = crate::diplomacy::agendas::draw(
+                &c6_rules::RandomAgenda::ANCIENT,
+                def.leader,
+                None,
+                |len| w.draw_gameplay_index(len),
+            );
         }
         let owner = w.add_player(player);
         w.set_era(owner, era);

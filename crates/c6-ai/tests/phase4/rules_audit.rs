@@ -469,3 +469,16 @@ fn dharma_counts_actual_followers_and_grants_the_minority_belief() {
         }
     });
 }
+
+#[test]
+fn historical_agenda_accelerates_the_holders_grievance_decay() {
+    scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 3);
+        found(w, B, 18);
+        w.set_leader(B, Some(Leader::Alexander));
+        w.set_met(A, B);
+        w.add_grievances(A, B, 40);
+        c6_sim::diplomacy::decay_grievances(w);
+        assert_eq!(w.state().diplomacy().get(A, B).grievances, 20);
+    });
+}

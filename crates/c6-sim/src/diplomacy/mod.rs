@@ -264,6 +264,16 @@ pub fn decay_grievances(world: &mut WorldMut<'_>) {
                 })
                 - occupation(causer, holder)
                 + occupation(holder, causer);
+            // Short Life of Glory and With Your Shield or On It multiply
+            // the signed change after governor and occupation adjustments.
+            let decay = if matches!(
+                s.players().get(holder).unwrap().leader,
+                Some(c6_rules::Leader::Alexander | c6_rules::Leader::Gorgo)
+            ) {
+                decay * 2
+            } else {
+                decay
+            };
             world.decay_grievances(causer, holder, -decay.min(net.abs()));
         }
     }

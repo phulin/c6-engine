@@ -1198,6 +1198,9 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn add_grievances(&mut self, against: PlayerId, victim: PlayerId, amount: i32) {
+        if amount == 0 {
+            return;
+        }
         let amount = if amount > 0 {
             self.adjusted_grievances(against, victim, amount)
         } else {

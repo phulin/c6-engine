@@ -197,9 +197,7 @@ pub fn settle(w: &mut WorldMut<'_>, actor: PlayerId) {
             })
         })
         .collect();
-    // Equal populations retain the owning player's city order. A captured
-    // city keeps its global CityId here, unlike XP2's new local city.
-    cities.sort_by_key(|&(_, _, pop, _, _)| std::cmp::Reverse(pop));
+    crate::progression::ranking::descending(&mut cities, |&(_, _, pop, _, _)| pop);
     let mut excess = 0;
     for &(rival, war, total, decay) in &rivals {
         if decay > 0 {

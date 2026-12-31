@@ -21,7 +21,7 @@ fn pool(s: &GameState) -> Vec<RandomAgenda> {
 
 /// WeightedVector keeps the original collection order for both sampling
 /// and fallback. Leader preferences are scaled against unpreferred rows.
-fn draw(
+pub(crate) fn draw(
     pool: &[RandomAgenda],
     leader: Leader,
     first: Option<RandomAgenda>,
@@ -57,7 +57,8 @@ fn draw(
     use RandomAgenda::*;
     for &row in pool {
         let a = match row {
-            Airpower | Cultured | Darwinist | Environmentalist | Ideologue => row,
+            Airpower | Cultured | Darwinist | Environmentalist | Ideologue | CityStateProtector
+            | Civilized => row,
             NukeLover => Paranoid,
             Technophile => WonderAdvocate,
             _ => return None,
@@ -84,9 +85,7 @@ pub(crate) fn nationalism(w: &mut WorldMut<'_>, owner: PlayerId) {
             pool(s).contains(&input) && first != Some(input) && input.compatible(leader, first);
         w.set_pending_civic_agenda(owner, None);
         valid.then_some(input)
-    } else if let Some(leader) = leader
-        && p.human_difficulty.is_some()
-    {
+    } else if let Some(leader) = leader {
         draw(&pool(s), leader, first, |len| w.draw_gameplay_index(len))
     } else {
         None
