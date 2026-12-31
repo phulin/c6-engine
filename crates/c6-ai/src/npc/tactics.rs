@@ -471,11 +471,7 @@ impl MinorSeat {
             if def.is_combat() && home == Some(u.plot) {
                 continue;
             }
-            let goal = if def.flags.can_improve
-                && v.player().kind == c6_sim::state::PlayerKind::FreeCities
-            {
-                workers::repair_route(v, u, &mut q, targets, &reserved)
-            } else if let Some(Relief { threat, .. }) = order {
+            let goal = if let Some(Relief { threat, .. }) = order {
                 approach(&mut self.routes, v, &mut q, u, *threat, &reserved)
             } else if let Some(Garrison { home_plot, .. }) = order {
                 approach(&mut self.routes, v, &mut q, u, *home_plot, &reserved)

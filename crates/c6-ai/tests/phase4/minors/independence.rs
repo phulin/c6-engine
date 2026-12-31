@@ -4,7 +4,7 @@ use c6_ai::{HeuristicPolicy, MatchRunner, NpcDriver, Policy};
 use c6_core::{BuildingKind, CivicKind, ImprovementKind, TechKind, UnitKind};
 use c6_rules::Leader;
 use c6_sim::{
-    BuilderAction, MatchConfig,
+    MatchConfig,
     progression::{credit_culture, credit_science},
 };
 
@@ -56,47 +56,36 @@ fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_
 }
 
 #[test]
-fn free_city_repairs_the_pillaged_improvement_without_spending_a_charge_on_a_new_farm() {
-    let (mut sim, (city, builder)) = scenario(&[Major, Major, FreeCities], |w| {
-        found(w, A, 2);
-        found(w, B, 21);
-        let city = found(w, C, 10);
-        let builder = spawn(w, C, UnitKind::Builder, 10);
-        w.set_city_identity_independent(
-            city,
-            Some(Box::new(c6_sim::state::entities::FreeCity {
-                roster: vec![builder],
-                ..Default::default()
-            })),
-        );
-        w.set_improvement(plot(11), ImprovementKind::Farm);
-        w.set_improvement_pillaged(plot(11), true);
-        w.set_active_player(C);
-        (city, builder)
-    });
-    let mut npc = NpcDriver::new();
-    let mut moved = false;
-    for _ in 0..24 {
-        let cmd = super::npc_order(&sim, &mut npc);
-        let repaired = matches!(cmd,Command::Unit(UnitOrder::BuilderAction{builder:id,action:BuilderAction::RepairImprovement}) if builder==id);
-        assert_ne!(cmd, Command::EndTurn, "repair missing (moved {moved})");
-        sim.execute(C, cmd).unwrap();
-        if repaired {
-            assert!(moved);
-            assert_eq!(sim.state().units().get(builder).unwrap().charges, 3);
-            assert!(!sim.state().board().is_improvement_pillaged(plot(11)));
-            assert_eq!(sim.state().cities().get(city).unwrap().owner, C);
-            return;
-        }
-        if sim.state().units().get(builder).unwrap().plot == plot(11) {
-            moved = true;
-            sim = restore(&sim);
-            npc = NpcDriver::from_state(
-                bincode::deserialize(&bincode::serialize(npc.state()).unwrap()).unwrap(),
+fn free_city_recruitment_does_not_assign_a_builder_repair_order() {
+    for start in [10, 11] {
+        let (mut sim, builder) = scenario(&[Major, Major, FreeCities], |w| {
+            found(w, A, 2);
+            found(w, B, 21);
+            let city = found(w, C, 10);
+            let builder = spawn(w, C, UnitKind::Builder, start);
+            w.set_city_identity_independent(
+                city,
+                Some(Box::new(c6_sim::state::entities::FreeCity {
+                    roster: vec![builder],
+                    ..Default::default()
+                })),
             );
+            w.set_improvement(plot(11), ImprovementKind::Farm);
+            w.set_improvement_pillaged(plot(11), true);
+            w.set_active_player(C);
+            builder
+        });
+        let mut npc = NpcDriver::new();
+        for _ in 0..24 {
+            let cmd = super::npc_order(&sim, &mut npc);
+            if cmd == Command::EndTurn {
+                break;
+            }
+            sim.execute(C, cmd).unwrap();
         }
+        assert_eq!(sim.state().units().get(builder).unwrap().plot, plot(start));
+        assert!(sim.state().board().is_improvement_pillaged(plot(11)));
     }
-    panic!("Free City did not complete its repair");
 }
 
 // Leave combat to the NPCs and answer only mandatory major choices.

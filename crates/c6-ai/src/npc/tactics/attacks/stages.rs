@@ -301,21 +301,7 @@ impl MinorSeat {
                 continue;
             }
             let def = v.rules().unit(u.kind);
-            if def.flags.can_improve && v.player().kind == PlayerKind::FreeCities {
-                let action = c6_sim::BuilderAction::RepairImprovement;
-                if field.deferred.is_none()
-                    && v.repairable_improvement(u.plot).is_some()
-                    && v.builder_action_yields(id, action).is_some()
-                {
-                    field.deferred = Some((
-                        id,
-                        Command::Unit(UnitOrder::BuilderAction {
-                            builder: id,
-                            action,
-                        }),
-                    ));
-                }
-            } else if def.flags.can_improve && !minor {
+            if def.flags.can_improve && v.player().kind == PlayerKind::Barbarian {
                 field.improve(v, id);
             }
             let role = TacticalOrder::for_unit(v, &self.operations, id);
