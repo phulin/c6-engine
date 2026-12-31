@@ -20,7 +20,7 @@ fn capture(breached_camp: bool) {
         1,
         500,
         Board::new(74, 46, true, Terrain::Grassland),
-        r.wonders.len(),
+        r.content,
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

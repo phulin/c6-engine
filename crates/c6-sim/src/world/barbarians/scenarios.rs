@@ -24,7 +24,7 @@ fn setup_speed(speed: c6_rules::GameSpeed) -> GameState {
         10,
         500,
         Board::new(20, 12, false, Terrain::Grassland),
-        r.wonders.len(),
+        r.content,
         speed,
     );
     let mut log = crate::SimRuntime::setup();

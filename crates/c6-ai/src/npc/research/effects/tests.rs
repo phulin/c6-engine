@@ -50,7 +50,7 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
         7,
         200,
         Board::new(24, 8, false, Terrain::Grassland),
-        r.wonders.len(),
+        r.content,
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -173,7 +173,7 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
         7,
         200,
         Board::new(24, 8, false, Terrain::Plains),
-        r.wonders.len(),
+        r.content,
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

@@ -98,7 +98,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
         7,
         100,
         crate::state::Board::new(10, 8, false, c6_rules::Terrain::Grassland),
-        rules.wonders.len(),
+        rules.content,
     );
     let mut context = crate::SimRuntime::setup();
     let (p0, p1, u0, u1, p_atk, p_def) = {
@@ -318,19 +318,25 @@ fn snapshot_restores_pack_selection_without_replaying_setup() {
         content,
         ..Default::default()
     });
+    let stock = Simulator::new_stock(MatchConfig::default());
+    assert!(!std::ptr::eq(stock.rules(), sim.rules()));
+    assert!(stock.rules().industry.is_none());
+    assert!(sim.rules().industry.is_some());
     let bytes = serde_json::to_vec(sim.state()).unwrap();
-    let restored = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap());
-    assert_eq!(sim.state(), restored.state());
-    assert_eq!(restored.rules().content, content);
-    assert!(restored.rules().industry.is_some());
-    let mut state = restored.snapshot();
-    assert_eq!(
-        state
-            .world_mut(&mut crate::SimRuntime::setup())
-            .rules()
-            .content,
-        content
-    );
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(json["content"], serde_json::to_value(content).unwrap());
+    assert!(json.get("rules").is_none());
+    let binary = bincode::serialize(sim.state()).unwrap();
+    for snapshot in [
+        sim.snapshot(),
+        serde_json::from_slice(&bytes).unwrap(),
+        bincode::deserialize(&binary).unwrap(),
+    ] {
+        assert!(std::ptr::eq(sim.rules(), snapshot.rules()));
+        let restored = Simulator::from_snapshot(snapshot);
+        assert_eq!(sim.state(), restored.state());
+        assert_eq!(restored.rules().content, content);
+    }
 }
 
 struct Load {

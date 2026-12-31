@@ -35,7 +35,7 @@ fn check_research_after_shuffle(s: &GameState, count: usize, shuffles: usize) ->
         123,
         150,
         Board::new(8, 6, false, Terrain::Grassland),
-        r.wonders.len(),
+        r.content,
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = control.world_mut(&mut context);

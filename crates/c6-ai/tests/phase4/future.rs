@@ -13,7 +13,7 @@ fn layout(seed: u64) -> GameState {
         7,
         150,
         Board::new(8, 6, false, Terrain::Grassland),
-        r.wonders.len(),
+        r.content,
     );
     progression::research::initialize(&mut s.world_with_rules(r, &mut c6_sim::SimRuntime::setup()));
     s

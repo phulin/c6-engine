@@ -348,7 +348,13 @@ mod tests {
 
     #[test]
     fn geography_wraps_land_and_distinguishes_lakes_from_narrow_seas() {
-        let mut state = GameState::new(1, 1, 500, Board::new(20, 12, true, Terrain::Grassland), 0);
+        let mut state = GameState::new(
+            1,
+            1,
+            500,
+            Board::new(20, 12, true, Terrain::Grassland),
+            c6_rules::Content::INSTALLED,
+        );
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         for i in [38, 39, 20, 21] {

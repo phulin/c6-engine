@@ -26,7 +26,7 @@ fn main() {
         1,
         200,
         Board::new(84, 54, false, Terrain::Grassland),
-        rules.wonders.len(),
+        rules.content,
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

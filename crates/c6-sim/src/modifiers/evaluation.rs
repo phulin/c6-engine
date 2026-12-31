@@ -270,7 +270,7 @@ mod tests {
         use c6_core::{PromotionKind::*, UnitId};
         use c6_rules::RuleFlag;
         let mut s = crate::Simulator::new_stock(Default::default()).snapshot();
-        let r = s.content.compiled();
+        let r = s.rules();
         let owner = PlayerId::new(0);
         let id = s.players().get(owner).unwrap().units[1];
         let mut runtime = crate::SimRuntime::setup();
@@ -338,7 +338,7 @@ mod tests {
         w.replace_unit_kind(id, UnitKind::Warrior);
         let read = |s: &GameState| {
             let u = s.units().get(id).unwrap();
-            let ctx = Evaluation::for_unit(s.content.compiled(), s, u, u.plot);
+            let ctx = Evaluation::for_unit(s.rules(), s, u, u.plot);
             let stat = |c| ctx.sum_i32(TargetKind::Unit, c);
             (
                 [

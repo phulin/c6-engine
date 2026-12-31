@@ -22,7 +22,7 @@ fn setup_speed(kind: UnitKind, cities: &[u32], speed: c6_rules::GameSpeed) -> (G
         5,
         500,
         Board::new(20, 12, false, Terrain::Grassland),
-        r.wonders.len(),
+        r.content,
         speed,
     );
     let mut context = crate::SimRuntime::setup();

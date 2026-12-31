@@ -161,7 +161,7 @@ mod tests {
             }
             .compiled();
             let board = crate::state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
-            let mut state = GameState::new(3, 1, 500, board, rules.wonders.len());
+            let mut state = GameState::new(3, 1, 500, board, rules.content);
             let mut context = crate::SimRuntime::setup();
             let mut w = state.world_with_rules(&rules, &mut context);
             initialize(&mut w);
@@ -184,7 +184,7 @@ mod tests {
     fn duel_rolls_in_collection_order_until_only_unavailable_prophets_remain() {
         let rules = c6_rules::stock_rules();
         let board = crate::state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
-        let mut state = GameState::new(1, 1, 500, board, rules.wonders.len());
+        let mut state = GameState::new(1, 1, 500, board, rules.content);
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         w.set_climate_map_size(Some(MapSize::Duel));

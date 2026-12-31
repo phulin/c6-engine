@@ -21,7 +21,7 @@ fn world(seed: u32) -> (GameState, Vec<CityId>) {
         1,
         500,
         Board::new(24, 16, true, Terrain::Grassland),
-        r.wonders.len(),
+        r.content,
         GameSpeed::Standard,
     );
     let mut context = crate::SimRuntime::setup();

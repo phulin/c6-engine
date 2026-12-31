@@ -468,7 +468,7 @@ fn disaster_expected_turns_use_explicit_limit_then_speed_calendar() {
                 2,
                 limit,
                 crate::state::Board::new(8, 8, true, Terrain::Plains),
-                0,
+                c6_rules::Content::INSTALLED,
                 speed,
             );
             assert_eq!(expected_turns(&state), total);
@@ -485,7 +485,7 @@ fn disaster_expected_turns_count_only_rounds_after_the_opening() {
             2,
             limit,
             crate::state::Board::new(8, 8, true, Terrain::Plains),
-            0,
+            c6_rules::Content::INSTALLED,
             GameSpeed::Standard,
             Era::Industrial,
             custom,

@@ -146,7 +146,7 @@ fn era_less_training_uses_start_chronology_but_forge_checks_prerequisites() {
             1,
             500,
             Board::new(24, 8, false, Terrain::Grassland),
-            r.wonders.len(),
+            r.content,
             GameSpeed::Standard,
             era,
             false,

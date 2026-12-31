@@ -27,7 +27,7 @@ impl Site {
     ) -> (MilitaryFormation, i16, u16) {
         let r = stock_rules();
         let board = Board::new(self.width, self.height, self.wrap, Terrain::Grassland);
-        let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
+        let mut s = GameState::new(1, 1, 500, board, r.content);
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         let mut player = || {
@@ -115,7 +115,7 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
     let oracle = PlotId::new(1161);
     for (leader, base) in [(Leader::Shaka, 1), (Leader::LadyTrieu, 0)] {
         let board = Board::new(74, 46, true, Terrain::Grassland);
-        let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
+        let mut s = GameState::new(1, 1, 500, board, r.content);
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         let [owner, defender] = [0, 1].map(|_| {
@@ -206,7 +206,7 @@ fn captured_capital_pressure_and_surviving_buildings() {
     };
     let r = stock_rules();
     let board = Board::new(74, 46, true, Terrain::Grassland);
-    let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
+    let mut s = GameState::new(1, 1, 500, board, r.content);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let [owner, defender] = [0, 1].map(|_| {

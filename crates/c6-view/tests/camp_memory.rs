@@ -12,7 +12,7 @@ fn camp_memory_is_separate_from_live_sight() {
         1,
         100,
         Board::new(8, 8, false, Terrain::Grassland),
-        r.wonders.len(),
+        r.content,
     );
     let mut context = c6_sim::SimRuntime::setup();
     let plot = PlotId::new(31);

@@ -72,7 +72,6 @@ impl Simulator {
         starts: &[c6_core::PlotId],
         opening_rng: c6_core::StockRng,
     ) -> Result<Self, TeamMatchError> {
-        state.content = cfg.content;
         let mut context = SimRuntime::setup();
         let mut world = state.world_mut(&mut context);
         crate::world::populate_map(&mut world, cfg, setup, starts)?;
@@ -98,7 +97,7 @@ impl Simulator {
 
     /// Rebuild runtime indexes without changing any saved state.
     pub fn from_snapshot(state: GameState) -> Self {
-        let rules = state.content.compiled();
+        let rules = state.rules();
         let runtime = SimRuntime::live(&state, rules);
         Self {
             rules,

@@ -317,7 +317,13 @@ mod tests {
 
     #[test]
     fn small_area_cutoff_uses_wrapped_area_but_regions_do_not_cross_the_seam() {
-        let mut s = GameState::new(0, 1, 5, Board::new(10, 6, true, Terrain::Ocean), 0);
+        let mut s = GameState::new(
+            0,
+            1,
+            5,
+            Board::new(10, 6, true, Terrain::Ocean),
+            c6_rules::Content::INSTALLED,
+        );
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         for i in 0..5 {

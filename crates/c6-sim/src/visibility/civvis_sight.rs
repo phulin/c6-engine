@@ -29,7 +29,7 @@ fn replay(frame: Frame) {
     let board = Board::new(frame.width, frame.height, true, Terrain::Grassland);
     let count = board.geometry().plot_count();
     let mut expected = BitSet::new(count);
-    let mut state = GameState::new(0, 0, 1, board, 0);
+    let mut state = GameState::new(0, 0, 1, board, c6_rules::Content::INSTALLED);
     let mut context = crate::SimRuntime::setup();
     let mut world = state.world_mut(&mut context);
     for tile in frame.plots {

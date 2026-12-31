@@ -254,7 +254,13 @@ mod tests {
     use crate::state::GameState;
     #[test]
     fn single_continent_claims_islands_lakes_and_impassable_peaks_but_not_ocean() {
-        let mut state = GameState::new(1, 17, 100, Board::new(20, 12, true, Terrain::Ocean), 0);
+        let mut state = GameState::new(
+            1,
+            17,
+            100,
+            Board::new(20, 12, true, Terrain::Ocean),
+            c6_rules::Content::INSTALLED,
+        );
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         for y in 2..10 {
@@ -283,7 +289,13 @@ mod tests {
     }
     #[test]
     fn one_landmass_splits_interior_centers_and_retains_seam_connectivity() {
-        let mut state = GameState::new(1, 17, 100, Board::new(24, 12, true, Terrain::Ocean), 0);
+        let mut state = GameState::new(
+            1,
+            17,
+            100,
+            Board::new(24, 12, true, Terrain::Ocean),
+            c6_rules::Content::INSTALLED,
+        );
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         for y in 2..10 {

@@ -229,7 +229,7 @@ mod tests {
                 seed,
                 100,
                 Board::new(40, 24, true, Terrain::Grassland),
-                0,
+                c6_rules::Content::INSTALLED,
             );
             let mut context = crate::SimRuntime::setup();
             let mut w = state.world_mut(&mut context);

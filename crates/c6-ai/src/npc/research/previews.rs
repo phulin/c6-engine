@@ -174,7 +174,7 @@ mod tests {
             7,
             200,
             Board::new(12, 12, false, Terrain::Grassland),
-            r.wonders.len(),
+            r.content,
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);

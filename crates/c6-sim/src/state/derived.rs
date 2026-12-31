@@ -219,7 +219,7 @@ impl GameState {
             return;
         }
         let u = self.units().get(id).unwrap();
-        let ctx = crate::modifiers::Evaluation::for_unit(self.content.compiled(), self, u, u.plot);
+        let ctx = crate::modifiers::Evaluation::for_unit(self.rules(), self, u, u.plot);
         // Include any independent AA grants, such as the GDR upgrade.
         let strengths =
             [FormationStrength, BombardFormationStrength, AntiAirStrength].map(|channel| {
@@ -275,7 +275,7 @@ impl GameState {
     }
 
     fn refresh_tiles(&mut self, plots: &[PlotId]) {
-        let r = self.content.compiled();
+        let r = self.rules();
         // Every appeal value must be current before calculating yields.
         for &p in plots {
             let i = p.index();
@@ -289,7 +289,7 @@ impl GameState {
         if !self.derived.warm() {
             return;
         }
-        let r = self.content.compiled();
+        let r = self.rules();
         for &p in plots {
             let i = p.index();
             let tile = crate::economy::TileDerived::build(r, self, p);
@@ -301,7 +301,7 @@ impl GameState {
         let Some(city) = self.cities().get(id) else {
             return;
         };
-        let local = economy::build_parts(self.content.compiled(), self, city);
+        let local = economy::build_parts(self.rules(), self, city);
         self.derived_mut().parts[id.index()] = Some(Arc::new(local));
         self.refresh_regional(id);
     }
@@ -313,7 +313,7 @@ impl GameState {
         let Some(parts) = self.derived().parts[id.index()].as_ref() else {
             return;
         };
-        let y = regional::yields(self.content.compiled(), self, city, parts.plant_copy);
+        let y = regional::yields(self.rules(), self, city, parts.plant_copy);
         if self.derived().regional[id.index()] != y {
             self.derived_mut().regional[id.index()] = y;
             self.touch_city(id);
@@ -326,9 +326,10 @@ impl GameState {
         if !self.derived.warm() {
             return;
         }
-        let targets = self.cities().get(id).map_or_else(Vec::new, |c| {
-            regional::recipients(self.content.compiled(), self, c)
-        });
+        let targets = self
+            .cities()
+            .get(id)
+            .map_or_else(Vec::new, |c| regional::recipients(self.rules(), self, c));
         let d = self.derived_mut();
         let old = std::mem::replace(&mut d.recipients[id.index()], targets);
         for &dest in &old {
@@ -360,7 +361,7 @@ impl GameState {
         // Industrial Zone Logistics can power a factory immediately.
         if let Some(c) = self.cities().get(id)
             && let Some(parts) = &self.derived().parts[id.index()]
-            && parts.project_power != c.powered_by_project(self.content.compiled())
+            && parts.project_power != c.powered_by_project(self.rules())
         {
             self.power_changed(id);
         } else {
@@ -385,7 +386,7 @@ impl GameState {
     }
 
     fn refresh_envoys(&mut self, id: PlayerId) {
-        let schedule = Arc::new(envoys::Schedule::new(self.content.compiled(), self, id));
+        let schedule = Arc::new(envoys::Schedule::new(self.rules(), self, id));
         let d = self.derived_mut();
         if d.envoys.len() <= id.index() {
             d.envoys.resize_with(id.index() + 1, Default::default);
@@ -540,7 +541,7 @@ impl GameState {
                 || self.cities().get(city).is_some_and(|c| {
                     c.buildings
                         .iter_ones()
-                        .any(|i| self.content.compiled().buildings[i].regional.is_some())
+                        .any(|i| self.rules().buildings[i].regional.is_some())
                 })
             {
                 self.regional_source(city);
@@ -599,7 +600,7 @@ impl GameState {
         let Some(c) = self.cities().get(id) else {
             return;
         };
-        let y = economy::worked(self.content.compiled(), self, c, &c.worked_plots);
+        let y = economy::worked(self.rules(), self, c, &c.worked_plots);
         if let Some(parts) = &mut self.derived_mut().parts[id.index()] {
             Arc::make_mut(parts).worked = y;
         }
@@ -628,7 +629,7 @@ impl GameState {
             }
             self.touch_plot(p);
             if let Some(id) = self.board().city_owner(p) {
-                let tile = economy::TileDerived::build(self.content.compiled(), self, p);
+                let tile = economy::TileDerived::build(self.rules(), self, p);
                 Arc::make_mut(&mut self.derived_mut().tiles)[p.index()] = tile;
                 if !cities.contains(&id) {
                     cities.push(id);
@@ -647,7 +648,7 @@ impl GameState {
         let plots = self
             .board()
             .geometry()
-            .neighborhood(p, self.content.compiled().modifiers.plot_radius)
+            .neighborhood(p, self.rules().modifiers.plot_radius)
             .filter(|&q| self.board().owner(q).is_some())
             .collect();
         self.refresh_territory(plots, &[]);
@@ -657,7 +658,7 @@ impl GameState {
         if !self.derived.warm() {
             return;
         }
-        let r = self.content.compiled();
+        let r = self.rules();
         let affected: Vec<_> = self
             .cities()
             .iter()
@@ -805,7 +806,7 @@ impl GameState {
         if !self.derived.warm() {
             return;
         }
-        let r = self.content.compiled();
+        let r = self.rules();
         let affected = economy::adjacency::resource_dependents(r, self, viewer, plot, old, new);
         let mut cities = Vec::new();
         for p in affected.into_iter().filter_map(PlotId::into_option) {

@@ -131,7 +131,7 @@ fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
     use c6_rules::{Terrain, stock_rules};
     let r = stock_rules();
     let board = Board::new(12, 10, true, Terrain::Grassland);
-    let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
+    let mut s = GameState::new(1, 1, 500, board, r.content);
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let a = w.add_player(Player::new(

@@ -187,7 +187,7 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
             1,
             500,
             Board::new(24, 8, false, Terrain::Grassland),
-            r.wonders.len(),
+            r.content,
             speed,
         );
         let mut context = c6_sim::SimRuntime::setup();

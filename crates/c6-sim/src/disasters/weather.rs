@@ -258,7 +258,6 @@ mod tests {
         GameSpeed::{self, *},
         Terrain,
         disasters::{Intensity, Severity, accident_weight},
-        stock_rules,
     };
 
     fn field(speed: GameSpeed, limit: u32) -> GameState {
@@ -267,7 +266,7 @@ mod tests {
             1,
             limit,
             Board::new(12, 10, false, Terrain::Plains),
-            stock_rules().wonders.len(),
+            c6_rules::Content::INSTALLED,
             speed,
         )
     }

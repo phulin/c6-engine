@@ -163,7 +163,7 @@ mod tests {
             7,
             100,
             Board::new(12, 8, false, Terrain::Grassland),
-            rules.wonders.len(),
+            rules.content,
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);

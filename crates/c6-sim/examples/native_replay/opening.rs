@@ -42,15 +42,15 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
     // These games load XP2 alone. Later packs change village weights
     // and add disasters such as meteor showers.
     cfg.content = Default::default();
-    let r = cfg.content.compiled();
     let mut state = GameState::new_at_speed(
         cfg.seed,
         cfg.map_seed,
         cfg.turn_limit,
         Board::new(74, 46, true, Terrain::Ocean),
-        r.wonders.len(),
+        cfg.content,
         speed,
     );
+    let r = state.rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     for i in 0..17 {

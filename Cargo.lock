@@ -43,6 +43,7 @@ dependencies = [
 name = "c6-sim"
 version = "0.1.0"
 dependencies = [
+ "bincode",
  "c6-core",
  "c6-rules",
  "serde",

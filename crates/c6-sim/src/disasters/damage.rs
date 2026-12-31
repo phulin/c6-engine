@@ -551,7 +551,7 @@ fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
         2,
         200,
         Board::new(12, 8, false, Terrain::Grassland),
-        r.wonders.len(),
+        r.content,
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

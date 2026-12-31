@@ -1,5 +1,4 @@
-//! Pure serializable `GameState` — zero derived caches, zero `#[serde(skip)]`,
-//! zero interior mutability.
+//! Serializable game data. Catalogs are shared by content selection and indexes rebuild on load.
 
 use crate::state::{
     board::Board,
@@ -11,7 +10,7 @@ use c6_core::{
     BitMask64, BitSet, CityId, DistrictId, EntityStore, PlayerId, PlotId, ReligionId, RngStreams,
     TradeRouteId, UnitId, WonderKind,
 };
-use c6_rules::Era;
+use c6_rules::{CompiledRules, Content, Era};
 use serde::{Deserialize, Serialize};
 
 /// A remaining step in a standing movement order. The next step is last.
@@ -221,13 +220,40 @@ impl Placements {
     }
 }
 
+/// Only the selection is part of a snapshot. The registry owns the catalog.
+#[derive(Clone, Copy)]
+struct GameRules(&'static CompiledRules);
+
+impl Eq for GameRules {}
+impl PartialEq for GameRules {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.content == other.0.content
+    }
+}
+impl std::fmt::Debug for GameRules {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.content.fmt(f)
+    }
+}
+impl Serialize for GameRules {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.content.serialize(serializer)
+    }
+}
+impl<'de> Deserialize<'de> for GameRules {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self(Content::deserialize(deserializer)?.compiled()))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameState {
     #[serde(skip)]
     pub(super) derived: super::derived::Cache,
     #[serde(deserialize_with = "read_version")]
     pub(in crate::state) schema_version: u32,
-    pub(crate) content: c6_rules::Content,
+    #[serde(rename = "content")]
+    rules: GameRules,
     pub(in crate::state) seed: u64,
     pub(in crate::state) map_seed: u64,
     pub(in crate::state) turn: u32,
@@ -319,19 +345,17 @@ pub struct GameState {
 }
 
 impl GameState {
-    pub fn new(
-        seed: u64,
-        map_seed: u64,
-        turn_limit: u32,
-        board: Board,
-        wonder_count: usize,
-    ) -> Self {
+    pub fn rules(&self) -> &'static CompiledRules {
+        self.rules.0
+    }
+
+    pub fn new(seed: u64, map_seed: u64, turn_limit: u32, board: Board, content: Content) -> Self {
         Self::new_at_speed(
             seed,
             map_seed,
             turn_limit,
             board,
-            wonder_count,
+            content,
             c6_rules::GameSpeed::Standard,
         )
     }
@@ -341,7 +365,7 @@ impl GameState {
         map_seed: u64,
         turn_limit: u32,
         board: Board,
-        wonder_count: usize,
+        content: Content,
         game_speed: c6_rules::GameSpeed,
     ) -> Self {
         Self::new_at_era(
@@ -349,7 +373,7 @@ impl GameState {
             map_seed,
             turn_limit,
             board,
-            wonder_count,
+            content,
             game_speed,
             Era::Ancient,
             false,
@@ -362,11 +386,12 @@ impl GameState {
         map_seed: u64,
         turn_limit: u32,
         board: Board,
-        wonder_count: usize,
+        content: Content,
         game_speed: c6_rules::GameSpeed,
         start_era: Era,
         custom_turn_limit: bool,
     ) -> Self {
+        let rules = content.compiled();
         let start_era = start_era.start();
         let year = c6_rules::Calendar::StandardFromStartEra(start_era).start_year();
         let start_turn = c6_rules::Calendar::Standard.turn_from_date(game_speed, year, 0);
@@ -377,7 +402,7 @@ impl GameState {
             custom_turn_limit,
             derived: Default::default(),
             schema_version: SNAPSHOT_VERSION,
-            content: c6_rules::Content::INSTALLED,
+            rules: GameRules(rules),
             seed,
             map_seed,
             turn: start_turn,
@@ -440,7 +465,7 @@ impl GameState {
             clan_claim_counter: None,
             clan_seats: Vec::new(),
             raid_cooldowns: Vec::new(),
-            wonders_built: vec![WonderStatus::Unbuilt; wonder_count],
+            wonders_built: vec![WonderStatus::Unbuilt; rules.wonders.len()],
             starting_majors: 0,
             rng: RngStreams::new(seed, map_seed),
         }
@@ -979,7 +1004,7 @@ impl GameState {
 
     /// Borrow this state with the stock rules. The runtime selects live or detached edits.
     pub fn world_mut<'a>(&'a mut self, runtime: &'a mut crate::SimRuntime) -> WorldMut<'a> {
-        self.world_with_rules(self.content.compiled(), runtime)
+        self.world_with_rules(self.rules(), runtime)
     }
 
     /// Use the same catalog that was used to create the simulation or forecast.

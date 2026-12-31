@@ -400,7 +400,7 @@ pub fn city_trade_route_yields(
     state: &GameState,
     city_id: CityId,
 ) -> Yields {
-    if std::ptr::eq(rules, state.content.compiled()) {
+    if std::ptr::eq(rules, state.rules()) {
         state.derived().trade.total(city_id).hundredths()
     } else {
         city_income(
@@ -469,7 +469,7 @@ impl TradeIncome {
 
     pub(crate) fn calculate(&self, state: &GameState, city: CityId) -> RouteYieldsQ8 {
         city_income(
-            state.content.compiled(),
+            state.rules(),
             state,
             city,
             self.at(city)

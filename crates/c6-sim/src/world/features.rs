@@ -215,7 +215,13 @@ mod tests {
             (Wet, 3181237279, 346, 120575, [96, 41, 22, 9, 3, 3]),
             (Random, 2773692779, 302, 90994, [79, 38, 13, 5, 3, 3]),
         ] {
-            let mut state = GameState::new(1, 17, 100, Board::new(32, 20, true, Terrain::Coast), 0);
+            let mut state = GameState::new(
+                1,
+                17,
+                100,
+                Board::new(32, 20, true, Terrain::Coast),
+                c6_rules::Content::INSTALLED,
+            );
             let before = state.rng().gameplay;
             let mut context = crate::SimRuntime::setup();
             let mut w = state.world_mut(&mut context);

@@ -81,7 +81,7 @@ fn scenario_at_speed<T>(
         1,
         200,
         Board::new(24, 8, false, Terrain::Grassland),
-        rules.wonders.len(),
+        rules.content,
         speed,
     );
     let mut log = c6_sim::SimRuntime::setup();

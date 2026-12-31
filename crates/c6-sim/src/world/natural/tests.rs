@@ -11,7 +11,13 @@ fn site(name: &str) -> &'static Landmark {
     &SITES.iter().find(|(n, _)| *n == name).unwrap().1
 }
 fn field(terrain: Terrain) -> GameState {
-    GameState::new(1, 1, 100, Board::new(24, 14, true, terrain), 0)
+    GameState::new(
+        1,
+        1,
+        100,
+        Board::new(24, 14, true, terrain),
+        c6_rules::Content::INSTALLED,
+    )
 }
 fn footprint(s: &GameState, p: PlotId, name: &str, placed: &[PlotId]) -> Option<Vec<PlotId>> {
     let bases = [Terrain::Grassland; 336];
@@ -206,7 +212,7 @@ fn ice_exclusion_matches_the_direct_distance_scan_across_wrap_and_radius_boundar
                 1,
                 100,
                 Board::new(width, height, wrap, Terrain::Coast),
-                0,
+                c6_rules::Content::INSTALLED,
             );
             let g = s.board().geometry().clone();
             let ice = [(0, 0), (0, height / 2), (width - 1, height - 1)]

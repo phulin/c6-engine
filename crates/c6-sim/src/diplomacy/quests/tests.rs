@@ -21,7 +21,7 @@ fn setup(seed: u64) -> GameState {
         1,
         500,
         Board::new(20, 12, false, Terrain::Grassland),
-        r.wonders.len(),
+        r.content,
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

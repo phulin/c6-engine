@@ -273,7 +273,13 @@ mod tests {
 
     #[test]
     fn sight_does_not_bend_around_a_mountain() {
-        let mut s = GameState::new(0, 0, 10, Board::new(13, 11, false, Terrain::Grassland), 0);
+        let mut s = GameState::new(
+            0,
+            0,
+            10,
+            Board::new(13, 11, false, Terrain::Grassland),
+            c6_rules::Content::INSTALLED,
+        );
         let p = |x: u32| PlotId::new(5 * 13 + x);
         s.world_mut(&mut crate::SimRuntime::setup())
             .set_terrain(p(6), Terrain::Mountain, false);

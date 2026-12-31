@@ -136,7 +136,13 @@ mod tests {
     use crate::{MapProfile, MatchConfig, world::generate};
     #[test]
     fn coastal_eligibility_prioritizes_marsh_and_excludes_hazards() {
-        let mut state = GameState::new(1, 1, 500, Board::new(5, 5, false, Terrain::Grassland), 0);
+        let mut state = GameState::new(
+            1,
+            1,
+            500,
+            Board::new(5, 5, false, Terrain::Grassland),
+            c6_rules::Content::INSTALLED,
+        );
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         let p = PlotId::new(12);

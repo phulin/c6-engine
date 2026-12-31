@@ -68,7 +68,7 @@ impl GameState {
     fn deposit(&self, p: PlotId) -> Option<(PlayerId, ResourceKind)> {
         let board = self.board();
         let k = board.resource(p)?;
-        let rules = self.content.compiled();
+        let rules = self.rules();
         if !matches!(
             rules.resource(k).class,
             ResourceClass::Luxury | ResourceClass::Bonus
@@ -123,7 +123,7 @@ impl GameState {
             return;
         }
         self.stock(id);
-        for def in &self.content.compiled().resources {
+        for def in &self.rules().resources {
             let k = def.kind;
             let stock = &self.derived().supply[id.index()];
             if stock.deposits[k.index()] != 0
@@ -145,7 +145,7 @@ impl GameState {
         let Some(p) = self.players().get(id) else {
             return;
         };
-        let def = self.content.compiled().resource(k);
+        let def = self.rules().resource(k);
         let free: i32 = p
             .free_luxuries
             .iter()
@@ -174,9 +174,7 @@ impl GameState {
 
     fn transfer_resource(&mut self, to: Recipient, k: ResourceKind, amount: [i32; 2]) {
         let copies = i32::from(to.patron)
-            + i32::from(
-                to.affluence && self.content.compiled().resource(k).class == ResourceClass::Luxury,
-            );
+            + i32::from(to.affluence && self.rules().resource(k).class == ResourceClass::Luxury);
         for (b, row) in self.stock(to.id).rows.iter_mut().enumerate() {
             row[k.index()].imported += copies * amount[if to.patron { b } else { 0 }];
         }
@@ -189,7 +187,7 @@ impl GameState {
         let Some(p) = self.players().get(id) else {
             return;
         };
-        let r = self.content.compiled();
+        let r = self.rules();
         if p.kind == PlayerKind::Major {
             let mut grants = [0; 64];
             for m in crate::modifiers::Evaluation::for_player(r, self, id).matching(

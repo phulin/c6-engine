@@ -17,7 +17,7 @@ fn independent(
         1,
         300,
         Board::new(20, 10, false, Terrain::Plains),
-        r.wonders.len(),
+        r.content,
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

@@ -153,7 +153,7 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
         11,
         100,
         Board::new(12, 8, false, Terrain::Grassland),
-        rules.wonders.len(),
+        rules.content,
     );
     let mut context = c6_sim::SimRuntime::setup();
     let (p0, p1, u_warrior, u_pillager) = {
@@ -329,7 +329,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         21,
         100,
         Board::new(14, 8, false, Terrain::Grassland),
-        rules.wonders.len(),
+        rules.content,
     );
     let mut context = c6_sim::SimRuntime::setup();
     let (p0, p1, trader, prophet, city1) = {

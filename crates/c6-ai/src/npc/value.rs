@@ -339,7 +339,7 @@ mod appeal_tests {
                 1,
                 200,
                 Board::new(10, 10, false, Terrain::Grassland),
-                r.wonders.len(),
+                r.content,
             );
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = s.world_mut(&mut context);

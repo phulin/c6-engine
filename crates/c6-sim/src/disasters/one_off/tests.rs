@@ -9,7 +9,7 @@ fn board() -> GameState {
         2,
         200,
         Board::new(8, 8, false, Terrain::Grassland),
-        stock_rules().wonders.len(),
+        c6_rules::Content::INSTALLED,
     )
 }
 

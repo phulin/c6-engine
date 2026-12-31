@@ -15,7 +15,7 @@ fn field(speed: GameSpeed) -> GameState {
         19,
         100,
         Board::new(12, 10, true, Terrain::Grassland),
-        stock_rules().wonders.len(),
+        c6_rules::Content::INSTALLED,
         speed,
     )
 }

@@ -61,7 +61,7 @@ mod tests {
             1,
             500,
             Board::new(4, 4, false, Terrain::Grassland),
-            0,
+            c6_rules::Content::INSTALLED,
         );
         let mut log = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut log);

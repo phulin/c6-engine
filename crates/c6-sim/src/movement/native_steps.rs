@@ -22,7 +22,7 @@ fn replay(turn: u32, (kind, from, to, a, b, start, end): Probe, bonus: i32) {
         1,
         250,
         Board::new(74, 46, true, Terrain::Grassland),
-        r.wonders.len(),
+        r.content,
         GameSpeed::Online,
     );
     let mut context = crate::SimRuntime::setup();
@@ -292,7 +292,7 @@ fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
         1,
         500,
         Board::new(8, 6, false, Terrain::Coast),
-        r.wonders.len(),
+        r.content,
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -333,7 +333,7 @@ fn city_state_warrior_continues_past_first_sight_of_an_enemy() {
         42,
         500,
         Board::new(12, 9, false, Terrain::Grassland),
-        rules.wonders.len(),
+        rules.content,
         GameSpeed::Standard,
     );
     let mut context = crate::SimRuntime::setup();
@@ -496,7 +496,7 @@ fn tactical_board() -> GameState {
         42,
         500,
         Board::new(12, 9, false, Terrain::Grassland),
-        r.wonders.len(),
+        r.content,
         GameSpeed::Standard,
     );
     let mut context = crate::SimRuntime::setup();

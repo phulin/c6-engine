@@ -12,7 +12,7 @@ fn america(width: u16, height: u16, wrap: bool) -> (GameState, PlayerId) {
         1,
         500,
         Board::new(width, height, wrap, Terrain::Grassland),
-        r.wonders.len(),
+        r.content,
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);

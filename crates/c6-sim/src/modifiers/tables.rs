@@ -19,7 +19,7 @@ pub(crate) struct Effects {
 
 impl Effects {
     pub(crate) fn refresh_player(&mut self, s: &GameState, id: PlayerId) {
-        let r = s.content.compiled();
+        let r = s.rules();
         let ctx = Evaluation::for_player(r, s, id);
         self.players.resize(s.players().slot_count(), None);
         self.players[id.index()] = Some(Arc::new([
@@ -50,7 +50,7 @@ impl Effects {
             *slot = None;
             return;
         };
-        let r = s.content.compiled();
+        let r = s.rules();
         let city = Evaluation::for_city(r, s, c.owner, id);
         let mut plot = Evaluation::for_player(r, s, c.owner);
         plot.plot = Some(c.plot);
@@ -62,7 +62,7 @@ impl Effects {
     pub(crate) fn refresh_unit(&mut self, s: &GameState, id: UnitId) {
         self.units.resize(s.units().slot_count(), None);
         self.units[id.index()] = s.units().get(id).map(|u| {
-            let r = s.content.compiled();
+            let r = s.rules();
             let ctx = Evaluation::for_unit(r, s, u, u.plot);
             let mut effects = UnitEffects {
                 unit: Table::build(ctx, TargetKind::Unit, r),
@@ -93,7 +93,7 @@ impl Effects {
 
     pub(crate) fn grant_promotion(&mut self, s: &GameState, id: UnitId, index: usize) {
         let u = s.units().get(id).unwrap();
-        let ctx = Evaluation::for_unit(s.content.compiled(), s, u, u.plot);
+        let ctx = Evaluation::for_unit(s.rules(), s, u, u.plot);
         self.unit_mut(id).grant(&ctx, index);
     }
 }
@@ -369,7 +369,7 @@ impl<'a, 'r> Evaluation<'a, 'r> {
         use TargetKind::*;
         let p = self.player?;
         let s = self.state;
-        let r = s.content.compiled();
+        let r = s.rules();
         // An evaluation can supply hypothetical technology, ownership, or
         // production data. Only canonical holders have reusable totals.
         if !std::ptr::eq(self.rules, r)

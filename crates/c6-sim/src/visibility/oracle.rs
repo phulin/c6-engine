@@ -62,8 +62,13 @@ fn rays_match_coordinate_oracle_over_mixed_terrain_and_wrapped_seams() {
     let mut random = 314159u32;
     for wrap in [false, true] {
         for _ in 0..4 {
-            let mut state =
-                GameState::new(0, 0, 10, Board::new(13, 11, wrap, Terrain::Grassland), 0);
+            let mut state = GameState::new(
+                0,
+                0,
+                10,
+                Board::new(13, 11, wrap, Terrain::Grassland),
+                c6_rules::Content::INSTALLED,
+            );
             let mut changes = crate::SimRuntime::setup();
             let mut world = state.world_mut(&mut changes);
             for i in 0..143 {
@@ -203,7 +208,13 @@ fn a_seam_changes_the_preferred_inward_plot_behind_a_second_ring_hill() {
     // The next elevated ray compares that hill to its northern neighbor
     // using a wrapped target at x=0. The nearer inward plot reverses.
     for x in [5, 10] {
-        let mut s = GameState::new(0, 0, 10, Board::new(13, 11, true, Terrain::Grassland), 0);
+        let mut s = GameState::new(
+            0,
+            0,
+            10,
+            Board::new(13, 11, true, Terrain::Grassland),
+            c6_rules::Content::INSTALLED,
+        );
         let p = |dx: u32, y: u32| PlotId::new(y * 13 + (x + dx) % 13);
         let origin = p(0, 5);
         s.world_mut(&mut crate::SimRuntime::setup())
@@ -224,7 +235,13 @@ fn a_seam_changes_the_preferred_inward_plot_behind_a_second_ring_hill() {
 fn rainforest_hill_masks_an_equal_mountain_but_not_a_mountain_wonder() {
     // Same offsets as the XP2 Balanced opening. The woods on the inner
     // branch are half-blocked, so the other branch determines visibility.
-    let mut s = GameState::new(0, 0, 10, Board::new(11, 11, false, Terrain::Grassland), 0);
+    let mut s = GameState::new(
+        0,
+        0,
+        10,
+        Board::new(11, 11, false, Terrain::Grassland),
+        c6_rules::Content::INSTALLED,
+    );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let p = |x: u32, y: u32| PlotId::new(y * 11 + x);

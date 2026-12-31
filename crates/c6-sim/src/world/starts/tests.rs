@@ -5,7 +5,13 @@ use c6_core::{Direction, StockRng};
 use c6_rules::stock_rules;
 
 fn field() -> GameState {
-    let mut s = GameState::new(3, 17, 100, Board::new(24, 16, true, Terrain::Grassland), 0);
+    let mut s = GameState::new(
+        3,
+        17,
+        100,
+        Board::new(24, 16, true, Terrain::Grassland),
+        c6_rules::Content::INSTALLED,
+    );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     for i in 0..384 {

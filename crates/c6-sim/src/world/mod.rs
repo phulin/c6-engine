@@ -177,7 +177,6 @@ pub fn generate(
     cfg: MatchConfig,
     setup: StockSetup<'_>,
 ) -> Result<GameState, crate::TeamMatchError> {
-    let rules = cfg.content.compiled();
     let StockSetup {
         leaders,
         options,
@@ -192,12 +191,12 @@ pub fn generate(
         cfg.map_seed,
         cfg.turn_limit,
         board,
-        rules.wonders.len(),
+        cfg.content,
         speed,
         setup.start_era,
         setup.custom_turn_limit,
     );
-    state.content = cfg.content;
+    let rules = state.rules();
     let mut context = crate::SimRuntime::setup();
     let mut world = state.world_mut(&mut context);
     let roster = resolve_minors(

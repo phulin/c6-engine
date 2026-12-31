@@ -295,7 +295,7 @@ mod tests {
             1,
             500,
             Board::new(12, 9, false, Terrain::Grassland),
-            r.wonders.len(),
+            r.content,
             GameSpeed::Standard,
         );
         let mut context = crate::SimRuntime::setup();
