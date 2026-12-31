@@ -412,6 +412,9 @@ impl MinorSeat {
                         homeland::observe(v, &mut self.observations);
                     }
                     self.activation.progress = End;
+                    if let Some(order) = self.retry_research(v, rng) {
+                        return Command::Progression(order);
+                    }
                     return Command::EndTurn;
                 }
                 End => return Command::EndTurn,

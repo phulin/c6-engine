@@ -128,7 +128,7 @@ impl Evaluation<'_> {
         } else {
             tiles().count()
         };
-        Q8::floor_whole(self.stream(value::normalize(y) * count as i32, turn))
+        Q8::floor_whole(self.stream(value::yield_value(self.v, y) * count as i32, turn))
     }
 
     fn amenities(&self, amount: i32, turn: i32) -> i32 {
@@ -186,14 +186,14 @@ impl Evaluation<'_> {
                     self.plot_effect(*y, turn) * subjects
                 }
                 (YieldFlat, AddYields(y), Predicate::CityLoyalty { .. }) => {
-                    Q8::floor_whole(self.stream(value::normalize(*y), turn))
+                    Q8::floor_whole(self.stream(value::yield_value(self.v, *y), turn))
                 }
                 (YieldFlat, AddYields(y), test @ (Predicate::HasTech(_) | Predicate::Any(_))) => {
                     if matches!(test, Predicate::Any(_)) && !v.player().ages.age.is_golden() {
                         continue;
                     }
-                    let rate =
-                        value::normalize(*y) / if self.c.has_building(b.kind) { 1 } else { 2 };
+                    let rate = value::yield_value(self.v, *y)
+                        / if self.c.has_building(b.kind) { 1 } else { 2 };
                     Q8::floor_whole(self.stream(rate, turn))
                 }
                 (

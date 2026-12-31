@@ -1,6 +1,24 @@
 use super::{CivicKind, PlayerView, TechKind, progression};
 
 impl PlayerView<'_> {
+    pub fn research_tourism(&self, tech: TechKind) -> i32 {
+        let s = self.sim.state();
+        self.owned_cities()
+            .flat_map(|(_, c)| &c.territory)
+            .filter_map(|&plot| {
+                let k = s.board().improvement(plot)?;
+                let d = s.rules().improvement(k);
+                [
+                    d.food_tourism_tech,
+                    d.culture_tourism_tech,
+                    d.faith_tourism_tech,
+                ]
+                .contains(&Some(tech))
+                .then(|| progression::culture::improvement_tourism_source(s, plot, k))
+            })
+            .sum()
+    }
+
     /// Includes the active choice and any completed entries still behind it.
     pub fn tech_queue(&self) -> impl Iterator<Item = TechKind> + '_ {
         self.player.tech_queue()
@@ -13,8 +31,13 @@ impl PlayerView<'_> {
             self.sim.state().research()?;
         }
         let node = self.sim.state().technology_node(d);
-        (d.era != c6_rules::Era::Future || self.player().technology_revealed(kind, node))
-            .then_some(node)
+        (d.era != c6_rules::Era::Future
+            || matches!(
+                self.player.kind,
+                c6_sim::state::PlayerKind::CityState | c6_sim::state::PlayerKind::FreeCities
+            )
+            || self.player().technology_revealed(kind, node))
+        .then_some(node)
     }
     pub fn civic_node(&self, kind: CivicKind) -> Option<c6_sim::state::research::Node> {
         let d = self.rules().civics.get(kind.index())?;
@@ -22,7 +45,13 @@ impl PlayerView<'_> {
             self.sim.state().research()?;
         }
         let node = self.sim.state().civic_node(d);
-        (d.era != c6_rules::Era::Future || self.player().civic_revealed(kind, node)).then_some(node)
+        (d.era != c6_rules::Era::Future
+            || matches!(
+                self.player.kind,
+                c6_sim::state::PlayerKind::CityState | c6_sim::state::PlayerKind::FreeCities
+            )
+            || self.player().civic_revealed(kind, node))
+        .then_some(node)
     }
     /// Cost in hundredths of science at the current world era.
     pub fn technology_cost(&self, kind: TechKind) -> Option<i32> {

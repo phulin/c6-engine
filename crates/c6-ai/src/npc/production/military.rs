@@ -14,7 +14,7 @@ pub(in crate::npc) struct Military {
     pub major_war: bool,
     pub major_wars: i32,
     pub any_threat: bool,
-    pub(super) preference: i32,
+    pub(in crate::npc) preference: i32,
     pub(in crate::npc) naval: bool,
     prior_techs: c6_core::BitMask128,
     opponents: Vec<(UnitKind, bool, c6_core::PlayerId)>,
@@ -65,9 +65,7 @@ pub(super) fn emergency(
                 return None;
             };
             let d = v.rules().unit(kind);
-            if !d.is_combat() || d.build_charges {
-                return None;
-            }
+
             Some((military.city_rank(v, city.id, d)?, item))
         })
         .max_by_key(|&(rank, _)| rank)?;
@@ -80,14 +78,6 @@ fn strength(u: &UnitDef) -> i32 {
 fn scout(u: &UnitDef) -> bool {
     u.flags.explorer
 }
-fn eligible(u: &UnitDef) -> bool {
-    u.melee > 0
-        && !matches!(
-            u.promotion_class,
-            UnitClass::Recon | UnitClass::NavalCarrier
-        )
-}
-
 /// Military::UpgradeUnits selects only one strictly positive gain and
 /// keeps the first tied unit in the player's list.
 pub(super) fn upgrade(
@@ -188,7 +178,22 @@ impl Military {
             if power + 20 > reference { power } else { 0 }
         };
         let mut own = 0;
-        let mut defenders = 0;
+        let mut regions = Vec::new();
+        for (id, c) in v.owned_cities() {
+            let center = v.npc_region(c.plot);
+            if !regions.contains(&center) {
+                regions.push(center);
+            }
+            if center != 0 {
+                for plot in v.city_radius(id) {
+                    let region = v.npc_region(plot);
+                    if region != 0 && !regions.contains(&region) {
+                        regions.push(region);
+                    }
+                }
+            }
+        }
+        let local = |plot| regions.contains(&v.npc_region(plot));
         let mut known = v.iter_known_players().collect::<Vec<_>>();
         // Met players missing from the live roster were eliminated.
         // Unmet reports can still come from barbarian attacks.
@@ -207,12 +212,8 @@ impl Military {
                 )
             })
             .collect();
-        for (_, u) in v.owned_units() {
-            let d = r.unit(u.kind);
+        for (_, u) in v.owned_units().filter(|(_, u)| local(u.plot)) {
             own += regional(u.kind);
-            if eligible(d) {
-                defenders += i32::from(d.domain != Domain::Air);
-            }
         }
         let mut needed = 0;
         for (_, c) in v.owned_cities() {
@@ -228,9 +229,12 @@ impl Military {
         let mut minimum = -128;
 
         let mut major_wars = 0;
-        let foreign = memory
-            .iter()
-            .filter(|s| s.owner != v.actor() && s.age <= 2 && v.rules().unit(s.kind).is_combat());
+        let foreign = memory.iter().filter(|s| {
+            s.owner != v.actor()
+                && s.age <= 2
+                && local(s.plot)
+                && v.rules().unit(s.kind).is_combat()
+        });
         for u in foreign.clone() {
             if !v.has_met(u.owner) && !known.iter().any(|x| x.0 == u.owner) {
                 known.push((u.owner, u.side, v.is_at_war(u.owner)));
@@ -275,7 +279,7 @@ impl Military {
         } else {
             boost.max(minimum)
         };
-        if threat.is_none() {
+        if !any_threat {
             boost = boost.min(512);
         }
         Self {
@@ -291,7 +295,7 @@ impl Military {
                 + if p.kind == PlayerKind::FreeCities {
                     0
                 } else {
-                    25 * (needed - defenders)
+                    25 * needed
                 },
             opponents,
             prior_techs,
@@ -448,14 +452,36 @@ impl Military {
         best
     }
 
+    pub(in crate::npc) fn assigned(
+        &mut self,
+        v: &PlayerView<'_>,
+        army: &crate::npc::homeland::StandingArmy,
+    ) {
+        if v.player().kind == PlayerKind::CityState {
+            self.preference -=
+                25 * v.owned_units().filter(|(id, _)| army.contains(*id)).count() as i32;
+        }
+    }
+    pub(in crate::npc) fn combat_preference(&self) -> i32 {
+        (self.preference - if self.naval { 231 } else { 0 }).max(0)
+    }
     pub fn unit_income(&self, v: &PlayerView<'_>, city: &City, d: &UnitDef) -> Option<i32> {
-        if !eligible(d)
-            || d.flags.can_found_city
+        if d.flags.can_found_city
             || d.build_charges
             || d.flags.spy
             || (!self.major_war && v.player().units.len() >= 6)
         {
             return None;
+        }
+        if matches!(
+            d.promotion_class,
+            UnitClass::Recon | UnitClass::NavalCarrier
+        ) || d.resource_upkeep > 0
+            && d.prereq_resource
+                .and_then(|r| v.net_military_supply(r))
+                .is_some_and(|net| net <= 0)
+        {
+            return Some(0);
         }
         let mut value = self.efficiencies(v, d).1;
         // ValueManager applies the obsolete-in-use premium before the
@@ -506,9 +532,7 @@ impl Military {
         // The minor's missing naval explorers cancel the baseline. Strategy
         // adds +150% naval and -90% land independently of that penalty.
         value = match d.domain {
-            Domain::Land => {
-                value * (self.preference - if self.naval { 231 } else { 0 }).max(0) >> 8
-            }
+            Domain::Land => value * self.combat_preference() >> 8,
             Domain::Sea => {
                 if self.naval {
                     value * 384 >> 8
@@ -520,7 +544,10 @@ impl Military {
         };
         use c6_rules::Difficulty::*;
         if matches!(v.player().difficulty(), Some(Settler | Chieftain | Warlord)) {
-            value -= 128 * (d.maintenance - v.unit_maintenance_discount()).max(0);
+            value -= value::gold(
+                v,
+                256 * (d.maintenance - v.unit_maintenance_discount()).max(0),
+            );
         }
         Some(value)
     }

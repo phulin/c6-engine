@@ -91,6 +91,36 @@ pub(in crate::npc) fn barbarian(
 }
 
 impl MinorSeat {
+    pub(in crate::npc) fn retry_research(
+        &mut self,
+        v: &PlayerView<'_>,
+        rng: &mut c6_sim::DecisionDraws,
+    ) -> Option<ProgressionOrder> {
+        if v.player().current_tech.is_some()
+            || v.player().kind == c6_sim::state::PlayerKind::Barbarian
+        {
+            return None;
+        }
+        let rows = self
+            .pending_research
+            .techs
+            .iter()
+            .map(|(bid, solo)| Entry {
+                id: bid.goal.index(),
+                next: bid.first.index(),
+                turns: if bid.scored { 1 } else { -1 },
+                index: v.rules().tech(bid.goal).collection_index,
+                prereqs: BitMask128::EMPTY,
+                solo: *solo,
+                full: bid.value,
+                leaf: bid.leaf,
+            })
+            .collect::<Vec<_>>();
+        let mut legal = v.iter_available_techs().collect::<Vec<_>>();
+        legal.sort_by_key(|&t| v.rules().tech(t).collection_index);
+        self.queue_tech(v, rng, best(&rows, true), legal, None)
+    }
+
     pub(in crate::npc) fn after_completion(
         &mut self,
         v: &PlayerView<'_>,
@@ -151,7 +181,7 @@ impl MinorSeat {
                     for (tech, _, value) in self.requests(v) {
                         if let Some(t) = tech
                             && !known.contains(t.index())
-                            && rows[t.index()].solo >= 0
+                            && rows[t.index()].full >= 0
                             && let Some((bid, _)) = self
                                 .pending_research
                                 .techs

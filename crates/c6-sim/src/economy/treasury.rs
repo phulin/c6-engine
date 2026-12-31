@@ -448,8 +448,21 @@ pub fn income_with_production(
     actor: PlayerId,
     mut record: impl FnMut(c6_core::CityId, c6_core::Yields, i32, i64),
 ) -> economy::IncomeQ8 {
+    production_inputs(state, actor, |id, y, a, p, _| record(id, y, a, p))
+}
+pub fn production_inputs(
+    state: &GameState,
+    actor: PlayerId,
+    mut record: impl FnMut(c6_core::CityId, c6_core::Yields, i32, i64, [i32; 5]),
+) -> economy::IncomeQ8 {
     budget(state, actor, |id, opening| {
-        record(id, opening.yields, opening.amenities, opening.production_q8)
+        record(
+            id,
+            opening.yields,
+            opening.amenities,
+            opening.production_q8,
+            opening.base_nonfood_q8,
+        )
     })
     .total
 }

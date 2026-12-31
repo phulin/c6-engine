@@ -1,4 +1,4 @@
-//! Evaluate the visible tree before selecting the next prerequisite.
+//! Evaluate the generated tree before selecting the next prerequisite.
 //! The chosen technology goal survives an activation and a checkpoint.
 use super::{MinorSeat, development::Research};
 
@@ -134,13 +134,11 @@ impl MinorSeat {
             return None;
         }
         let technology = track == Track::Technology;
-        if technology {
-            self.preferences.activate(v);
-        }
+
         let (research, outputs) = Research::forecasts(v);
         let costs = super::development::Costs::new(v);
         let research = research.with_costs(&costs);
-        let scores = Scores::new(
+        let mut scores = Scores::new(
             v,
             &self.observations,
             research,
@@ -149,6 +147,7 @@ impl MinorSeat {
             self.savings.best_trade(v),
             self.preferences.naval,
         );
+        scores.defenders(v, &self.standing);
         let requests = self.requests(v);
         for science in [true, false] {
             if science && !technology {
@@ -188,8 +187,6 @@ impl MinorSeat {
                         next.index(),
                     )
                 };
-                // Unknown Future Era nodes have no visible edges. Treating
-                // one as a leaf can displace a real prerequisite chain.
                 let turns = if prereqs.is_some() { turns } else { 0 };
                 let solo = if turns > 0 {
                     scores.solo(v, goal, turns, &self.previews, &self.preferences)
@@ -207,11 +204,15 @@ impl MinorSeat {
                     leaf: false,
                 });
             }
+            if science {
+                self.preferences.activate(v);
+            }
             if !science {
                 // Policy analysts read the just-computed solo civic values.
                 // Their results do not affect the current civic priority.
-                let effects =
+                let mut effects =
                     effects::Effects::new(v, &self.observations, &self.development, &outputs);
+                effects.combat = scores.combat;
                 self.values
                     .research
                     .refresh(&effects, &mut self.previews, |c| rows[c.index()].solo);
@@ -224,7 +225,7 @@ impl MinorSeat {
                     civic.map(|c| c.index())
                 };
                 if let Some(i) = index
-                    && (!science || rows[i].solo >= 0)
+                    && (!science || rows[i].full >= 0)
                     && rows[i].turns != 0
                 {
                     // AddGoalTechNode passes an integer to its contract.

@@ -30,6 +30,7 @@ struct Output<'a> {
 pub(super) struct Effects<'a> {
     view: &'a PlayerView<'a>,
     cities: Vec<Output<'a>>,
+    pub(super) combat: i32,
     discount: i32,
     memory: &'a [Sighting],
     contracts: &'a Contracts,
@@ -65,6 +66,7 @@ impl<'a> Effects<'a> {
             memory,
             contracts,
             cities,
+            combat: ONE,
             discount: view.game_speed().inverse_q8(2 * ONE),
         }
     }
@@ -84,7 +86,10 @@ impl<'a> Effects<'a> {
             } else {
                 51
             };
-            let mut extra = self.stream(fraction * (v.player().units.len() as i32) / 10, horizon);
+            let mut extra = self.stream(
+                (fraction * self.combat >> 8) * (v.player().units.len() as i32) / 10,
+                horizon,
+            );
             if g.kind == GovernmentKind::Autocracy {
                 let best = self
                     .cities
@@ -120,15 +125,18 @@ impl<'a> Effects<'a> {
                         })
                         .map(|c| q8(c.forecast.yields().production))
                         .sum();
-                    output += whole(self.stream((production * n / 100).min(75 * ONE), horizon))
+                    output += whole(self.stream(
+                        ((production * n / 100) * self.combat.min(512) >> 8).min(75 * ONE),
+                        horizon,
+                    ))
                 }
                 (Channel::PurchaseDiscountPercent, ModifierOp::AddPercent(n)) => {
                     let factor = n * ONE / 100;
                     let balance = v.player().gold / 100 * ONE as i64 / 2
                         + v.player().gold % 100 * ONE as i64 / 200;
-                    let gross: i32 = self.cities.iter().map(|c| c.forecast.yields().gold).sum();
+                    let gross = v.income_and_production().0.gold as i32;
                     let stock = (balance * i64::from(factor) >> 9) as i32;
-                    output += whole(stock + self.stream(((q8(gross) / 2) * factor) >> 9, horizon))
+                    output += whole(stock + self.stream(((gross / 2) * factor) >> 9, horizon))
                 }
                 _ => output += self.adjustment(m, horizon),
             }
@@ -247,7 +255,14 @@ impl<'a> Effects<'a> {
                     Some(rates) => q8((rates[i] / 100).min(100) * amount),
                     None => q8(amount),
                 };
-                whole(self.stream(if i == 2 { raw / 2 } else { raw }, horizon))
+                whole(self.stream(
+                    if i == 2 {
+                        value::gold(self.view, raw)
+                    } else {
+                        raw
+                    },
+                    horizon,
+                ))
             })
             .sum()
     }
@@ -263,7 +278,9 @@ impl<'a> Effects<'a> {
                     .own_district(d)
                     .is_some_and(|d| d.completed && d.kind == *k)
             }),
-            Predicate::HasGovernor => self.view.player().governor_assignments.contains(&c.city.id),
+            Predicate::HasGovernor | Predicate::EstablishedTitles(1) => {
+                self.view.player().governor_assignments.contains(&c.city.id)
+            }
             Predicate::Any(ps) => ps.iter().any(|p| self.applies(c, p)),
             Predicate::All(ps) => ps.iter().all(|p| self.applies(c, p)),
             _ => false,
@@ -272,13 +289,17 @@ impl<'a> Effects<'a> {
 
     fn adjacency(&self, role: DistrictRole, pct: i32, horizon: i32) -> i32 {
         let v = self.view;
-        self.cities
-            .iter()
-            .flat_map(|c| &c.city.districts)
-            .filter_map(|&d| v.own_district(d))
-            .filter(|d| d.completed && !d.pillaged && v.rules().district(d.kind).role == role)
+        let mut districts = v
+            .owned_cities()
+            .flat_map(|(_, c)| c.districts.iter().copied())
+            .collect::<Vec<_>>();
+        districts.sort_unstable();
+        districts
+            .into_iter()
             .take(51)
-            .filter_map(|d| v.own_district_yields(d.id))
+            .filter_map(|id| v.own_district(id))
+            .filter(|d| !d.pillaged && v.rules().district(d.kind).role == role)
+            .filter_map(|d| v.district_adjacency(d.id))
             .map(|y| {
                 let amount = match role {
                     DistrictRole::Campus => y.science,
@@ -291,7 +312,7 @@ impl<'a> Effects<'a> {
                 let rate = q8((amount / 100) * pct);
                 whole(self.stream(
                     if matches!(role, DistrictRole::Harbor | DistrictRole::CommercialHub) {
-                        rate / 2
+                        value::gold(v, rate)
                     } else {
                         rate
                     },
@@ -324,7 +345,7 @@ impl<'a> Effects<'a> {
             .iter()
             .map(|c| {
                 let per_turn = q8(c.forecast.yields().production) / d.cost.max(1);
-                let rate = ((multiplier * per_turn) >> 8) * pct / 100;
+                let rate = (((multiplier * per_turn) >> 8) * pct / 100) * self.combat >> 8;
                 whole(self.stream(rate, horizon))
             })
             .sum()

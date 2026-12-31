@@ -17,6 +17,8 @@ pub struct Node {
     pub cost: i32,
     #[serde(with = "words")]
     pub prereqs: BitMask128,
+    /// Maximum column size is seven (six plus the overflow entry).
+    pub rolled: [u8; 7],
 }
 
 impl Node {
@@ -54,6 +56,7 @@ impl GameState {
             index,
             cost: d.cost,
             prereqs: d.prereqs,
+            rolled: [u8::MAX; 7],
         }
     }
 
@@ -70,6 +73,7 @@ impl GameState {
             index,
             cost: d.cost,
             prereqs: d.prereqs,
+            rolled: [u8::MAX; 7],
         }
     }
 }

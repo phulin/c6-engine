@@ -20,6 +20,9 @@ pub(super) struct Scores<'a> {
     horizon: i32,
     discount: i32,
     cities: Vec<Evaluation<'a>>,
+    desired: Option<TechKind>,
+    wars: i32,
+    pub(super) combat: i32,
 }
 
 impl<'a> Scores<'a> {
@@ -32,7 +35,37 @@ impl<'a> Scores<'a> {
         best_trade: i32,
         naval: bool,
     ) -> Self {
+        let mut military = v
+            .owned_cities()
+            .next()
+            .map(|(_, city)| Military::assess(v, city, memory, prior_techs))
+            .unwrap_or_default();
+        military.naval = naval;
+        let desired = if military.major_war {
+            v.rules()
+                .units
+                .iter()
+                .filter(|d| {
+                    d.domain != c6_rules::Domain::Sea && !v.player().has_unit_prerequisites(d)
+                })
+                .filter_map(|d| {
+                    let tech = d.prereq_tech?;
+                    let eff = military.efficiencies(v, d).0;
+                    (eff > 0 && v.iter_available_techs().any(|k| k == tech)).then_some((
+                        eff,
+                        std::cmp::Reverse(d.collection_index),
+                        tech,
+                    ))
+                })
+                .max()
+                .map(|x| x.2)
+        } else {
+            None
+        };
         Self {
+            desired,
+            wars: military.major_wars,
+            combat: military.combat_preference(),
             horizon: v.game_speed().adjust(100),
             discount: v.game_speed().inverse_q8(2 * ONE),
             cities: outputs
@@ -43,6 +76,18 @@ impl<'a> Scores<'a> {
                     Evaluation::new(v, forecast, outputs, research, military, best_trade)
                 })
                 .collect(),
+        }
+    }
+    pub(super) fn defenders(
+        &mut self,
+        v: &PlayerView<'_>,
+        army: &crate::npc::homeland::StandingArmy,
+    ) {
+        for city in &mut self.cities {
+            city.military.assigned(v, army);
+        }
+        if let Some(city) = self.cities.first() {
+            self.combat = city.military.combat_preference();
         }
     }
     fn stream(&self, amount: i32, start: i32) -> i32 {
@@ -96,7 +141,7 @@ impl<'a> Scores<'a> {
             };
             sum += self.stream(amount, turns);
             if matches!(project.weapon, Some(WeaponProject::Produce(..))) {
-                sum += self.stream(25 * ONE, turns)
+                sum += self.stream(25 * (ONE + 128 * self.wars), turns)
             }
         }
         sum
@@ -146,6 +191,7 @@ impl<'a> Scores<'a> {
                 self.stream(base * ONE, turns)
                     + self.projects(v, t, turns)
                     + self.resources(v, t, turns)
+                    + self.stream(v.research_tourism(t) * ONE, turns)
             }
             Goal::Civic(c) => {
                 let d = r.civic(c);
@@ -153,7 +199,7 @@ impl<'a> Scores<'a> {
                 base += previews.governments(v, c);
                 base *= (era - d.era as i32).max(1);
                 if d.unlocks_formation.is_some() {
-                    base += 100 * ONE
+                    base += 100 * self.combat
                 }
                 // GrantCombatAdjacency values the cached all-domain force
                 // over the remaining horizon. Modifier analysts return whole points.
@@ -195,8 +241,11 @@ impl<'a> Scores<'a> {
         }
         for &kind in &unlocks.districts {
             if !r.district(kind).unique {
-                score += self.stream(2 * ONE, turns)
+                score += self.stream((3 + v.player().era as i32) * ONE, turns)
             }
+        }
+        if matches!(goal,Goal::Tech(t) if Some(t)==self.desired) {
+            score = score * 3 >> 1;
         }
         score
     }

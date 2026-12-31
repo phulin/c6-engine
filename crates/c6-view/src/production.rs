@@ -10,8 +10,12 @@ pub struct ProductionForecast<'a> {
     yields: Yields,
     production_q8: i64,
     net_amenities: i32,
+    pub base_nonfood_q8: [i32; 5],
 }
 impl<'a> ProductionForecast<'a> {
+    pub fn view(self) -> &'a PlayerView<'a> {
+        self.view
+    }
     pub fn city(self) -> &'a City {
         self.city
     }
@@ -444,6 +448,10 @@ impl<'a> PlayerView<'a> {
     }
 
     /// Current district output before contributions from its buildings.
+    pub fn district_adjacency(&self, id: c6_core::DistrictId) -> Option<Yields> {
+        let d = self.own_district(id)?;
+        (!d.pillaged).then(|| economy::district_adjacency_yields(self.sim.state(), d.kind, d.plot))
+    }
     pub fn own_district_yields(&self, id: c6_core::DistrictId) -> Option<Yields> {
         let d = self.own_district(id)?;
         if d.completed
@@ -505,16 +513,17 @@ impl<'a> PlayerView<'a> {
     /// Gross Q8 rates before paying upkeep, with the same city forecasts.
     pub fn income_and_production(&self) -> (economy::IncomeQ8, Vec<ProductionForecast<'_>>) {
         let mut cities = Vec::with_capacity(self.player.cities.len());
-        let rates = economy::treasury::income_with_production(
+        let rates = economy::treasury::production_inputs(
             self.sim.state(),
             self.actor,
-            |id, yields, net_amenities, production_q8| {
+            |id, yields, net_amenities, production_q8, base_nonfood_q8| {
                 if let Some(city) = self.own_city(id) {
                     cities.push(ProductionForecast {
                         view: self,
                         city,
                         yields,
                         net_amenities,
+                        base_nonfood_q8,
                         production_q8,
                     });
                 }

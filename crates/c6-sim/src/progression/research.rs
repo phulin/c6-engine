@@ -96,11 +96,15 @@ fn build(
         for d in column.iter().filter(|d| d.random_prereqs) {
             let n = below(prev.len().div_ceil(column.len()) as u32) + 1;
             let mut prereqs = BitMask128::EMPTY;
+            let mut rolled = [u8::MAX; 7];
             for _ in 0..n {
                 let mut roll = below(weights.iter().sum());
                 for (i, w) in weights.iter_mut().enumerate() {
                     if roll < *w {
-                        prereqs.insert(prev[i].index);
+                        let next = prereqs.0.count_ones() as usize;
+                        if prereqs.insert(prev[i].index) {
+                            rolled[next] = prev[i].index as u8;
+                        }
                         // Shared across the entire column. Drawing the same node again is possible.
                         *w = 1;
                         break;
@@ -112,6 +116,7 @@ fn build(
                 index: d.index as u16,
                 cost: *cost,
                 prereqs,
+                rolled,
             });
         }
     }

@@ -3,6 +3,39 @@ use c6_core::BitSet;
 use c6_sim::state::PlayerKind;
 
 impl PlayerView<'_> {
+    /// ArmyKnowledge groups positions by live physical area, including peaks.
+    pub fn npc_area(&self, start: c6_core::PlotId) -> BitSet {
+        let b = self.sim.state().board();
+        let mut area = BitSet::new(b.plot_count());
+        if self.player.kind == PlayerKind::Major || start.index() >= b.plot_count() {
+            return area;
+        }
+        let water = b.terrain(start).is_water();
+        let mut pending = vec![start];
+        area.insert(start.index());
+        while let Some(p) = pending.pop() {
+            for n in b.geometry().neighbors_raw(p) {
+                if n.is_some() && b.terrain(n).is_water() == water && area.insert(n.index()) {
+                    pending.push(n);
+                }
+            }
+        }
+        area
+    }
+
+    pub fn npc_region(&self, plot: c6_core::PlotId) -> u16 {
+        if self.player.kind == PlayerKind::Major {
+            return 0;
+        }
+        self.sim
+            .state()
+            .board()
+            .camp_regions()
+            .get(plot.index())
+            .copied()
+            .unwrap_or_default()
+    }
+
     /// The XP2 minor strategy's single aggregate verdict. Only areas
     /// containing our own cities and over half explored can contribute.
     /// Neither the underlying shape nor any hidden plot is exposed.

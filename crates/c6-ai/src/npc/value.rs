@@ -16,6 +16,14 @@ fn percent(a: i32, b: i32) -> i32 {
     (i64::from(a) * i64::from(b) / 25600) as i32
 }
 
+pub(super) fn gold(v: &PlayerView<'_>, amount: i32) -> i32 {
+    (i64::from(amount / 2) * (256 + super::production::gold_bonus(v)) >> 8) as i32
+}
+pub(super) fn yield_value(v: &PlayerView<'_>, mut y: Yields) -> i32 {
+    let money = gold(v, y.gold * ONE / 100);
+    y.gold = 0;
+    normalize(y) + money
+}
 pub(crate) fn normalize(y: Yields) -> i32 {
     let q = |x: i32| x * ONE / 100;
     q(y.food) + q(y.production) + q(y.gold) / 2 + q(y.culture) + q(y.faith) + q(y.science)
@@ -59,10 +67,21 @@ pub(crate) fn amenity(
     let after = economy::amenity_modifiers(net + delta).1;
     let mut value = delta * ONE;
     if before != after {
-        let mut y = city.yields();
-        y.food = 0;
         let ratio = div(100 + after, 100 + before) - ONE;
-        value = (((after - before) / 10) * ONE + mul(normalize(y), ratio)).max(value);
+        let change: i32 = city
+            .base_nonfood_q8
+            .into_iter()
+            .enumerate()
+            .map(|(i, y)| {
+                let delta = mul(y, ratio);
+                if i == 1 {
+                    gold(city.view(), delta)
+                } else {
+                    delta
+                }
+            })
+            .sum();
+        value = (((after - before) / 10) * ONE + change).max(value);
     }
     income(value, discount, turns) - value
 }

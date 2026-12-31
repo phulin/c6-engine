@@ -126,7 +126,7 @@ impl Evaluation<'_> {
     /// NeededDistrict and NeededBuilding exclude a speculative purchase
     /// request even when only their research may be missing for the host.
     pub(in crate::npc::production) fn building_requestable(&self, b: &BuildingDef) -> bool {
-        self.host(b.district).any(|d|d.completed)
+        self.forecast.prospective_building(b.kind).is_some() && self.host(b.district).any(|d|d.completed)
             && (b.prereq_building.is_none() || prerequisites(b).any(|k|self.c.has_operating_building(k)))
             && !self.c.queue.iter().any(|q|matches!(q.item,ProductionItem::Building(k)|ProductionItem::RepairBuilding(k) if k==b.kind))
     }

@@ -77,8 +77,6 @@ pub(crate) fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) {
             if !choices.is_empty() {
                 let tech = choices[w.draw_gameplay_index(choices.len())].kind;
                 w.set_tech_queue(actor, &[tech]);
-            } else if p.current_tech == Some(grant.kind) {
-                w.set_tech_queue(actor, &[]);
             }
             w.react(actor, crate::runtime::Signal::TechnologyAdded(grant.kind));
             w.change_diplomatic_victory_points(actor, i32::from(grant.victory_points));

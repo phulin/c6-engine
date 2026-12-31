@@ -10,6 +10,7 @@ pub(crate) struct Research<'a> {
 }
 #[derive(Clone, Copy)]
 struct Node<'a> {
+    rolled: [u8; 7],
     order: &'a [u8],
     cost: i32,
     accumulated: i64,
@@ -71,6 +72,7 @@ fn estimate<'a>(
                 .order
                 .iter()
                 .copied()
+                .chain(node.rolled.into_iter().take_while(|&i| i != u8::MAX))
                 .map(usize::from)
                 .filter(|&i| node.prereqs.contains(i));
             for i in ordered.clone() {
@@ -148,7 +150,7 @@ impl Research<'_> {
     ) -> (i32, TechKind) {
         let p = v.player();
         let mut known = p.techs;
-        if !include_delay && v.rules().tech(t).repeatable {
+        if v.rules().tech(t).repeatable {
             known.remove(t.index());
         }
         let (time, next) = estimate(
@@ -162,6 +164,7 @@ impl Research<'_> {
                     order: &v.rules().tech(t).prerequisite_order,
                     cost: self.tech_cost(v, t)?,
                     accumulated: p.tech_progress_precise(i) + p.science_overflow_precise().max(0),
+                    rolled: v.technology_node(t)?.rolled,
                     prereqs: v.technology_node(t)?.prereqs,
                 })
             },
@@ -186,7 +189,7 @@ impl Research<'_> {
     ) -> (i32, CivicKind) {
         let p = v.player();
         let mut known = p.civics;
-        if !include_delay && v.rules().civic(c).repeatable {
+        if v.rules().civic(c).repeatable {
             known.remove(c.index());
         }
         let (time, next) = estimate(
@@ -200,12 +203,14 @@ impl Research<'_> {
                     order: &v.rules().civic(c).prerequisite_order,
                     cost: self.civic_cost(v, c)?,
                     accumulated: p.civic_progress_precise(i) + p.culture_overflow_precise(),
+                    rolled: v.civic_node(c)?.rolled,
                     prereqs: v.civic_node(c)?.prereqs,
                 })
             },
             include_delay,
         );
-        (time, CivicKind::new(next as u16))
+        let delay = include_delay && p.current_civic.is_none() && (1..500).contains(&time);
+        (time - i32::from(delay), CivicKind::new(next as u16))
     }
     pub(crate) fn tech(&self, v: &PlayerView<'_>, t: TechKind) -> i32 {
         self.tech_goal(v, t).0
@@ -222,6 +227,7 @@ mod tests {
     fn development_deduplicates_prerequisites_within_layers_and_adds_current_delay() {
         let read = |i: usize| {
             Some(Node {
+                rolled: [u8::MAX; 7],
                 order: &[],
                 cost: 500,
                 accumulated: if i == 5 { 250 * 64 } else { 0 },

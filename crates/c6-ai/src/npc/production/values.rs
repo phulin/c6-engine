@@ -40,7 +40,7 @@ pub(in crate::npc) struct Evaluation<'a> {
     bids: Option<&'a CityBids>,
     pub(super) v: &'a PlayerView<'a>,
     c: &'a City,
-    pub(super) military: Military,
+    pub(in crate::npc) military: Military,
     pub(in crate::npc) forecast: c6_view::ProductionForecast<'a>,
     outputs: &'a [c6_view::ProductionForecast<'a>],
     research: Research<'a>,
@@ -229,7 +229,8 @@ impl<'a> Evaluation<'a> {
     fn building_at(&self, k: BuildingKind, turn: i32, repair: bool) -> i32 {
         let r = self.v.rules();
         let b = r.building(k);
-        let mut income = value::normalize(
+        let mut income = value::yield_value(
+            self.v,
             self.forecast
                 .building_output_before_happiness(k)
                 .unwrap_or(b.yields),
@@ -290,7 +291,7 @@ impl<'a> Evaluation<'a> {
             depth += 1;
             prereq = r.building(kind).prereq_building;
         }
-        income = income * (2 * depth + 1) - 128 * b.maintenance;
+        income = income * (2 * depth + 1) - value::gold(self.v, 256 * b.maintenance);
         let mut pv = self.stream(income, turn);
         let v = self.v;
         let range = b.regional.as_ref().map_or(0, |g| u32::from(g.range));
@@ -364,6 +365,15 @@ impl<'a> Evaluation<'a> {
             } else {
                 pv += flood * 256;
             }
+        }
+        for unit in r.units.iter().filter(|u| {
+            u.prereq_building == Some(k)
+                && u.kind != UnitKind::Archaeologist
+                && v.trainable_unit_type(u.kind)
+        }) {
+            pv += self
+                .unit_value(unit.kind, Some(&self.research))
+                .unwrap_or(-9999 * 256);
         }
         if b.housing > 0 {
             pv += value::Housing::forecast(v, self.forecast).interval(
@@ -532,7 +542,7 @@ impl<'a> Evaluation<'a> {
                         2 * 256
                     };
                 }
-                let adjacency = value::normalize(v.district_site_yields(kind, plot)?);
+                let adjacency = value::yield_value(self.v, v.district_site_yields(kind, plot)?);
                 income += adjacency;
                 if def.role != DistrictRole::Aqueduct {
                     let other = self.competing_adjacency(kind, plot);
@@ -555,11 +565,47 @@ impl<'a> Evaluation<'a> {
                 {
                     income += 128 * i32::from(def.appeal);
                 }
-                if def.role == DistrictRole::Harbor && !v.can_train_naval(self.c.id) {
-                    let first = !v.owned_cities().any(|(id, _)| v.can_train_naval(id));
-                    income += 5 * 256 * (1 + i32::from(first));
+                let domain = match def.role {
+                    DistrictRole::Encampment => Some(c6_rules::Domain::Land),
+                    DistrictRole::Harbor => Some(c6_rules::Domain::Sea),
+                    DistrictRole::Aerodrome => Some(c6_rules::Domain::Air),
+                    _ => None,
+                };
+                if let Some(domain) = domain {
+                    use c6_rules::Domain::*;
+                    let can_train = |id| match domain {
+                        Land => true,
+                        Sea => v.can_train_naval(id),
+                        Air => v.aerodrome_capacity(id).is_some_and(|(_, n)| n > 0),
+                    };
+                    let known = v.owned_cities().any(|(id, _)| can_train(id));
+                    if !can_train(self.c.id) {
+                        income += 5
+                            * (1 + i32::from(!known))
+                            * match domain {
+                                Sea => {
+                                    if self.military.naval {
+                                        384
+                                    } else {
+                                        0
+                                    }
+                                }
+                                Air => 3 * 256,
+                                Land => 256,
+                            };
+                    }
+                    for d in &v.rules().units {
+                        if if known {
+                            d.prereq_resource
+                                .is_some_and(|r| v.available_strategic_resource(r) == 1)
+                        } else {
+                            d.domain == domain
+                        } {
+                            pv += self.potential_unit(d.kind).unwrap_or(0).max(0);
+                        }
+                    }
                 }
-                income -= 128 * def.maintenance;
+                income -= value::gold(v, 256 * def.maintenance);
                 income += def
                     .person_points
                     .iter()
@@ -567,7 +613,7 @@ impl<'a> Evaluation<'a> {
                     .sum::<i32>();
                 pv += value::income(income, self.discount, end)
                     - value::income(income, self.discount, turn);
-                let change = value::normalize(v.district_neighbor_change(kind, plot)?);
+                let change = value::yield_value(self.v, v.district_neighbor_change(kind, plot)?);
                 pv += value::income(change, self.discount, end)
                     - value::income(change, self.discount, turn);
                 let housing = v.district_site_housing(kind, plot)?;

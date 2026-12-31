@@ -113,10 +113,10 @@ pub(super) fn check(
             return Err("building flooded");
         }
         // Outer defenses are a hard prerequisite even during lookahead.
-        if def
-            .prereq_building
-            .is_some_and(|b| rules.building(b).outer_defense_hp > 0 && !city.has_building(b))
-        {
+        if def.prereq_building.is_some_and(|b| {
+            rules.building(b).outer_defense_hp > 0
+                && (!city.has_building(b) || super::super::defenses::damage(state, city) > 0)
+        }) {
             return Err("missing outer defenses");
         }
     } else {

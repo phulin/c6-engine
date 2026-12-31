@@ -3,7 +3,7 @@
 //! check the ability's unit tags. Unsupported requirements are omitted, so
 //! an empty TEST_ALL passes and an empty TEST_ANY (Finest Hour) fails.
 use super::*;
-use c6_core::{BitSet, PlotId};
+
 use c6_rules::AttackMode;
 use c6_sim::state::PlayerKind;
 
@@ -86,7 +86,7 @@ impl Effects<'_> {
             .take(51)
             .map(|(id, _)| {
                 let ratio = v.observed_weapon(id, AttackMode::Melee).unwrap_or(0) as f32 / trained;
-                whole((pct as f32 * (ratio * 0.5) * 0.01 * ONE as f32) as i32)
+                whole(((pct as f32 * (ratio * 0.5) * 0.01 * ONE as f32) as i32) * self.combat >> 8)
             })
             .sum()
     }
@@ -134,7 +134,7 @@ impl Effects<'_> {
             };
         } else {
             while let Some(start) = locations.pop() {
-                let area = observed_area(v, start);
+                let area = v.npc_area(start);
                 let diff = common
                     + regional
                         .iter()
@@ -150,30 +150,4 @@ impl Effects<'_> {
         }
         count * whole(self.stream(rate, horizon))
     }
-}
-
-// Only join areas through explored terrain. A path through the fog cannot
-// be inferred from a policy preference.
-fn observed_area(v: &PlayerView<'_>, origin: PlotId) -> BitSet {
-    let mut area = BitSet::new(v.plot_count());
-    let Some(tile) = v.remembered_plot(origin) else {
-        return area;
-    };
-    let water = tile.terrain.is_water();
-    let mut pending = vec![origin];
-    area.insert(origin.index());
-    while let Some(p) = pending.pop() {
-        for next in v.neighbors(p) {
-            if next.is_some()
-                && !area.contains(next.index())
-                && let Some(m) = v.remembered_plot(next)
-                && m.terrain != c6_rules::Terrain::Mountain
-                && m.terrain.is_water() == water
-            {
-                area.insert(next.index());
-                pending.push(next);
-            }
-        }
-    }
-    area
 }

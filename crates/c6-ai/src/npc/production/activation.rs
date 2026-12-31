@@ -149,6 +149,7 @@ impl MinorSeat {
                     self.activation.efficiency_techs,
                     &self.reviews,
                 );
+                military.assigned(v, &self.standing);
                 military.naval = self.preferences.naval;
                 let eval = Evaluation::new(
                     v,
@@ -187,6 +188,7 @@ impl MinorSeat {
             self.activation.efficiency_techs,
             &self.reviews,
         );
+        military.assigned(v, &self.standing);
         military.naval = self.preferences.naval;
         let eval = Evaluation::new(
             v,
@@ -257,6 +259,7 @@ impl MinorSeat {
                     if *need > 0
                         && let Some((order, saved)) = military::reduce_maintenance(v, |id| {
                             self.activation.defense.claimed(id)
+                                || self.controllers.refit_owner(id).is_some()
                         })
                     {
                         *need -= saved;
@@ -310,6 +313,7 @@ impl MinorSeat {
                             }
                             let mut military =
                                 Military::reviewed(v, c, &self.observations, prior, &self.reviews);
+                            military.assigned(v, &self.standing);
                             military.naval = self.preferences.naval;
                             let eval =
                                 Evaluation::new(

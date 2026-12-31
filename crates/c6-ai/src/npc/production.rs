@@ -22,7 +22,7 @@ pub use savings::Savings;
 pub(super) use values::{Bids, Evaluation};
 
 // Economic::YieldBonus constructs -0.2 with floor, i.e. -52 Q8.
-fn gold_bonus(v: &PlayerView<'_>) -> i64 {
+pub(super) fn gold_bonus(v: &PlayerView<'_>) -> i64 {
     let income = v.player().treasury_income.net / c6_sim::state::income::TICK;
     ((income.min(0) * -52) >> 8).min(9 * 256)
 }
@@ -124,14 +124,6 @@ fn city_order(
                 if !def.is_combat() || def.build_charges {
                     continue;
                 }
-                // MinorCivUnitBuilds gives Recon and Carrier zero production
-                // preference. Emergency purchases use combat rankings instead.
-                if matches!(
-                    def.promotion_class,
-                    UnitClass::Recon | UnitClass::NavalCarrier
-                ) {
-                    continue;
-                }
                 if let Some(score) = eval.unit(k) {
                     unit_value = unit_value.max(score);
                     select(
@@ -181,6 +173,9 @@ fn city_order(
         (score, item)
     } else {
         let (score, _, _, item) = selected?;
+        if military.defensive && score < 0 {
+            return None;
+        }
         (score, item)
     };
     active.remember_build(city, value);

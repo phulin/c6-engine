@@ -526,6 +526,7 @@ pub fn city_yields(state: &GameState, city_id: CityId) -> Yields {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct OpeningYields {
+    pub base_nonfood_q8: [i32; 5],
     pub yields: Yields,
     pub amenities: i32,
     pub food_q8: i64,
@@ -819,6 +820,14 @@ fn finish(
     income.culture +=
         project(Culture) + i64::from(routes.culture) + ticks(i32::from(city.population) * 30);
     income.faith += project(Faith) + i64::from(routes.faith);
+    let base_nonfood_q8 = [
+        ticks(y.production) + production_ticks,
+        income.gold,
+        income.science,
+        income.culture,
+        income.faith,
+    ]
+    .map(|x| x as i32);
     income.modify(
         extra,
         non_food_pct,
@@ -832,6 +841,7 @@ fn finish(
     y.production = (production_q8 * 100 / 256) as i32;
 
     OpeningYields {
+        base_nonfood_q8,
         yields: y,
         amenities,
         food_q8,
