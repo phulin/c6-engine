@@ -82,7 +82,8 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
     let sim = c6_sim::Simulator::from_snapshot(s.clone());
     let view = PlayerView::from_simulator(&sim, me).unwrap();
     let mut memory = Vec::new();
-    crate::npc::homeland::observe(&view, &mut memory, true);
+    crate::npc::homeland::age_reports(&view, &mut memory);
+    crate::npc::homeland::observe(&view, &mut memory);
     assert!(memory.iter().any(|s| s.unit == enemy));
     let contracts = Contracts::default();
     let military = Effects::new(&view, &memory, &contracts, &view.income_and_production().1);

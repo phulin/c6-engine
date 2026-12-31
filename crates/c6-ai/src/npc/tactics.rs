@@ -45,6 +45,7 @@ pub struct Activation {
     // CalculateBestUnits precedes this activation's research proposals.
     // Keep its unlock set stable across research, upgrade and production.
     pub(super) efficiency_techs: c6_core::BitMask128,
+    pub(super) hostile_armies: Vec<(c6_core::UnitKind, i32)>,
     pub(super) turn: Option<u32>,
     pub(super) city_activations: Vec<(c6_core::CityId, u32)>,
     pub(super) done: Vec<UnitId>,

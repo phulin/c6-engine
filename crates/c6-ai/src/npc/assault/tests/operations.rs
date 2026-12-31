@@ -454,7 +454,8 @@ fn nearby_active_assault_suppresses_only_the_unwounded_home_review() {
     });
     let v = PlayerView::from_simulator(&sim, actor).unwrap();
     let mut reports = Vec::new();
-    homeland::observe(&v, &mut reports, true);
+    homeland::age_reports(&v, &mut reports);
+    homeland::observe(&v, &mut reports);
     let mut reviews = homeland::Reviews::default();
     let c = v.own_city(home).unwrap();
     assert!(reviews.review(&v, c, &reports, &[]).priority().is_some());

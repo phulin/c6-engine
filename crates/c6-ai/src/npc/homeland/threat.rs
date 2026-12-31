@@ -101,7 +101,8 @@ impl NpcDriver {
             .cities
             .retain(|r| v.own_city(r.id).is_some_and(|c| r.matches(c)));
         if first {
-            observe(v, &mut seat.observations, true);
+            age_reports(v, &mut seat.observations);
+            observe(v, &mut seat.observations);
             seat.reviews.turn = Some(v.turn());
             for (_, c) in v.cities_in_slot_order() {
                 seat.reviews.review(v, c, &seat.observations, &[]);
@@ -116,7 +117,7 @@ impl NpcDriver {
             return;
         }
         self.observe_major(v);
-        observe(v, &mut self.state.seat_mut(v.actor()).observations, false);
+        observe(v, &mut self.state.seat_mut(v.actor()).observations);
     }
 }
 

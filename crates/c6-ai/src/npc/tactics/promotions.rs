@@ -2,7 +2,6 @@
 //! context differs from the predicates evaluated during an actual battle.
 use super::*;
 use c6_rules::{Channel, ModifierOp, Predicate, RuleFlag, UnitDef};
-use c6_sim::state::PlayerKind;
 use c6_view::ReconPriority;
 
 impl MinorSeat {
@@ -71,27 +70,18 @@ impl MinorSeat {
         let own = v
             .observed_weapon(u.id, AttackMode::Melee)
             .unwrap_or_default() as f32;
-        let mut counts = Vec::<(c6_core::UnitKind, i32)>::new();
-        for s in self
-            .observations
+        self.activation
+            .hostile_armies
             .iter()
-            .filter(|s| s.side == PlayerKind::Major && v.is_at_war(s.owner))
-        {
-            let enemy = v.rules().unit(s.kind);
-            if enemy.melee <= 0 || !opponent_matches(condition, u, enemy) {
-                continue;
-            }
-            if let Some((_, count)) = counts.iter_mut().find(|c| c.0 == s.kind) {
-                *count += 1
-            } else {
-                counts.push((s.kind, 1))
-            }
-        }
-        counts
-            .into_iter()
-            .map(|(kind, count)| {
-                let enemy = f32::from(v.rules().unit(kind).melee);
-                ((own + 0.04 * amount as f32 - enemy).max(0.0) * count as f32) as i32
+            .filter_map(|&(kind, count)| {
+                let enemy = v.rules().unit(kind);
+                if enemy.melee <= 0 || !opponent_matches(condition, u, enemy) {
+                    return None;
+                }
+                Some(
+                    ((own + 0.04 * amount as f32 - f32::from(enemy.melee)).max(0.0) * count as f32)
+                        as i32,
+                )
             })
             .max()
             .unwrap_or(0)

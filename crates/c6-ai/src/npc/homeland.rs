@@ -51,75 +51,51 @@ impl Sighting {
 
 /// ArmyKnowledge retains a separate entry for each observed type of
 /// a unit. Seeing its old plot empty does not invalidate the report.
-pub(super) fn observe(v: &PlayerView<'_>, memory: &mut Vec<Sighting>, activation: bool) {
-    let observer = v.actor();
-    if activation {
-        memory.retain_mut(|s| {
-            s.age = s.age.saturating_add(1);
-            s.age <= 21
-        });
+fn remember(memory: &mut Vec<Sighting>, seen: Sighting) {
+    match memory.binary_search_by_key(&seen.key(), Sighting::key) {
+        Ok(i) => memory[i] = seen,
+        Err(i) => memory.insert(i, seen),
     }
-    let mut remember = |owner, side, unit, kind, plot, age, damage, formation| {
-        let seen = Sighting {
-            damage,
-            formation,
-            owner,
-            side,
-            unit,
-            kind,
-            plot,
-            age,
-        };
-        match memory.binary_search_by_key(&seen.key(), Sighting::key) {
-            Ok(i) => memory[i] = seen,
-            Err(i) => memory.insert(i, seen),
-        }
-    };
-    // Between activations, the damage signal is received before the
-    // knowledge tick. A fresh visible sighting below supersedes the signal.
-    if activation {
-        for e in v.combat_contacts() {
-            remember(
-                e.owner,
-                e.side,
-                e.unit,
-                e.kind,
-                e.plot,
-                1,
-                e.damage,
-                e.formation,
-            );
-        }
+}
+
+pub(super) fn age_reports(v: &PlayerView<'_>, memory: &mut Vec<Sighting>) {
+    memory.retain_mut(|s| {
+        s.age = s.age.saturating_add(1);
+        s.age <= 21
+    });
+    // Combat contacts arrived between activations, before IncrementTurn.
+    for e in v.combat_contacts() {
+        remember(
+            memory,
+            Sighting {
+                owner: e.owner,
+                side: e.side,
+                unit: e.unit,
+                kind: e.kind,
+                plot: e.plot,
+                age: 1,
+                damage: e.damage,
+                formation: e.formation,
+            },
+        );
     }
+}
+
+pub(super) fn observe(v: &PlayerView<'_>, memory: &mut Vec<Sighting>) {
     for (u, side) in v.iter_visible_forces() {
-        let d = v.rules().unit(u.kind);
-        if d.on_primary_layer() {
-            remember(
-                u.owner,
+        remember(
+            memory,
+            Sighting {
+                owner: u.owner,
                 side,
-                u.id,
-                u.kind,
-                u.plot,
-                0,
-                Unit::MAX_HP - u.hp,
-                u.formation,
-            );
-        }
-    }
-    for (id, u) in v.units_in_slot_order() {
-        let d = v.rules().unit(u.kind);
-        if d.on_primary_layer() {
-            remember(
-                observer,
-                v.player().kind,
-                id,
-                u.kind,
-                u.plot,
-                0,
-                Unit::MAX_HP - u.hp,
-                u.formation,
-            );
-        }
+                unit: u.id,
+                kind: u.kind,
+                plot: u.plot,
+                age: 0,
+                damage: Unit::MAX_HP - u.hp,
+                formation: u.formation,
+            },
+        );
     }
 }
 
@@ -325,9 +301,20 @@ pub(super) fn plan(
     memory: &mut Vec<Sighting>,
     defenses: &mut Vec<KnownCity>,
     priorities: &mut Controllers,
-    activation: &super::Activation,
+    activation: &mut super::Activation,
 ) {
-    observe(v, memory, true);
+    age_reports(v, memory);
+    // IncrementTurn counts hostile forces before UpdateKnowledgeBase
+    // refreshes the map. Promotion bids keep those counts for this turn.
+    let counts = &mut activation.hostile_armies;
+    counts.clear();
+    for s in memory.iter().filter(|s| v.hostile_major(s.owner)) {
+        match counts.binary_search_by_key(&s.kind, |&(kind, _)| kind) {
+            Ok(i) => counts[i].1 += 1,
+            Err(i) => counts.insert(i, (s.kind, 1)),
+        }
+    }
+    observe(v, memory);
     retaliation::observe_cities(v, defenses);
     allocate(
         standing, v, ops, memory, defenses, priorities, activation, None,

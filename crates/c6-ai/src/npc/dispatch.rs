@@ -412,7 +412,7 @@ impl MinorSeat {
                         self.controllers.finish_events(&active);
                     }
                     if kind != PlayerKind::Barbarian {
-                        homeland::observe(v, &mut self.observations, false);
+                        homeland::observe(v, &mut self.observations);
                     }
                     self.activation.progress = End { reposition };
                     if v.needs_dispersion() {

@@ -125,7 +125,8 @@ impl NpcDriver {
             // The tactical planner advances the persistent sightings when
             // it activates. Evaluate the same tick without advancing it twice.
             let mut army = seat.observations.clone();
-            homeland::observe(v, &mut army, true);
+            homeland::age_reports(v, &mut army);
+            homeland::observe(v, &mut army);
             let candidates = targets.candidates(s, v, &seat.operations);
             let proposal = targets.evaluate(&candidates, v, &army, None);
             for op in &mut seat.operations {

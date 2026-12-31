@@ -155,9 +155,9 @@ fn expert_crew_outscores_the_tier_floor_and_removes_the_occupation_delay() {
 #[test]
 fn upgrade_in_strength_uses_the_acting_formation_and_observed_enemy_class() {
     use c6_rules::MilitaryFormation::*;
-    // Opening Homeland runs before observation. A settled minor instead
-    // scores the same promotion against armies observed by the city.
-    for (formation, war, settled, key) in [
+    // The strength comparison uses the hostile army count at the start
+    // of activation. A unit first spotted by this survey only counts later.
+    for (formation, war, contact, key) in [
         (Corps, true, false, "echelon"),
         (Corps, false, true, "echelon"),
         (Single, true, true, "echelon"),
@@ -166,14 +166,15 @@ fn upgrade_in_strength_uses_the_acting_formation_and_observed_enemy_class() {
         let (mut sim, id) = scenario(&[Major, Major, CityState], |w| {
             found(w, A, 2);
             found(w, B, 21);
-            if settled {
-                found(w, C, 10);
-            }
+            found(w, C, 10);
             w.set_active_player(C);
             let id = spawn(w, C, UnitKind::Spearman, 5);
             ready(w, id, &[]);
             w.set_unit_formation(id, formation);
-            spawn(w, A, UnitKind::Warrior, if settled { 12 } else { 7 });
+            let enemy = spawn(w, A, UnitKind::Warrior, 12);
+            if contact {
+                w.record_contact(C, enemy);
+            }
             w.set_met(A, C);
             w.set_war(A, C, war);
             id

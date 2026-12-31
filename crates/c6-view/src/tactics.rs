@@ -241,6 +241,21 @@ impl<'a> PlayerView<'a> {
     pub fn iter_visible_forces(&self) -> impl Iterator<Item = (VisibleUnit, PlayerKind)> + '_ {
         self.iter_visible_foreign_units()
             .filter_map(|u| Some((u, self.sim.state().players().get(u.owner)?.kind)))
+            .chain(
+                self.owned_units()
+                    .map(|(_, u)| (VisibleUnit::at(u, u.plot), self.player.kind)),
+            )
+            .filter(|(u, _)| self.rules().unit(u.kind).on_primary_layer())
+    }
+
+    pub fn hostile_major(&self, owner: PlayerId) -> bool {
+        self.is_at_war(owner)
+            && self
+                .sim
+                .state()
+                .players()
+                .get(owner)
+                .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
     }
 
     pub fn can_merge_units(&self, primary: UnitId, reinforcement: UnitId) -> bool {
