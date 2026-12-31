@@ -345,13 +345,7 @@ pub fn unit(
                     }
                 }
                 "UNITCOMMAND_PROMOTE" => {
-                    let name = key(p["item"].as_str()?);
-                    let promotion = sim
-                        .rules()
-                        .promotions
-                        .iter()
-                        .find(|d| d.key.eq_ignore_ascii_case(name))?
-                        .kind;
+                    let promotion = promotion(sim, p)?;
                     U::PromoteUnit { unit, promotion }
                 }
                 "UNITCOMMAND_UPGRADE" => U::UpgradeUnit { unit },
@@ -368,4 +362,62 @@ pub fn unit(
             }));
         }
     }))
+}
+
+pub fn spy(sim: &Simulator, spy: u16, a: &Value) -> Option<Command> {
+    use c6_rules::Mission;
+    use c6_sim::espionage::Order;
+    let p = &a["parameters"];
+    Some(Command::Espionage(match a["type_key"].as_str()? {
+        "UNITCOMMAND_DELETE" => Order::Disband { spy },
+        "UNITCOMMAND_PROMOTE" => Order::Promote {
+            spy,
+            promotion: promotion(sim, p)?,
+        },
+        "SET_ESCAPE_ROUTE" => {
+            let index = a["fields"]["5fae19ef"].as_u64()?;
+            let route = sim
+                .rules()
+                .districts
+                .iter()
+                .find(|d| u64::from(d.collection_index) == index)?
+                .kind;
+            Order::Escape { spy, route }
+        }
+        "UNITOPERATION_SPY_TRAVEL_NEW_CITY" => {
+            let plot = coordinate(
+                p["x"].as_u64()?.try_into().ok()?,
+                p["y"].as_u64()?.try_into().ok()?,
+            )
+            .ok()?;
+            let (city, _) = sim.state().city_at_plot(plot)?;
+            Order::Dispatch { spy, city }
+        }
+        kind => Order::Operate {
+            spy,
+            mission: match kind {
+                "UNITOPERATION_SPY_GAIN_SOURCES" => Mission::GainSources,
+                "UNITOPERATION_SPY_STEAL_TECH_BOOST" => Mission::StealTechBoost,
+                "UNITOPERATION_SPY_GREAT_WORK_HEIST" => Mission::GreatWorkHeist,
+                "UNITOPERATION_SPY_NEUTRALIZE_GOVERNOR" => Mission::NeutralizeGovernor,
+                "UNITOPERATION_SPY_LISTENING_POST" => Mission::ListeningPost,
+                "UNITOPERATION_SPY_SIPHON_FUNDS" => Mission::SiphonFunds,
+                "UNITOPERATION_SPY_RECRUIT_PARTISANS" => Mission::RecruitPartisans,
+                "UNITOPERATION_SPY_SABOTAGE_PRODUCTION" => Mission::SabotageProduction,
+                "UNITOPERATION_SPY_DISRUPT_ROCKETRY" => Mission::DisruptRocketry,
+                _ => return None,
+            },
+        },
+    }))
+}
+
+fn promotion(sim: &Simulator, p: &Value) -> Option<c6_core::PromotionKind> {
+    let name = key(p["item"].as_str()?);
+    Some(
+        sim.rules()
+            .promotions
+            .iter()
+            .find(|d| d.key.eq_ignore_ascii_case(name))?
+            .kind,
+    )
 }

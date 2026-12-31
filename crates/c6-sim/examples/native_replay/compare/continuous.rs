@@ -47,7 +47,16 @@ impl Controller for Recorded {
     }
 }
 
+#[path = "spies.rs"]
+mod spies;
+
+enum Subject {
+    Unit(UnitId),
+    Spy(spies::Call),
+}
+
 struct Run {
+    spies: HashMap<(PlayerId, u32), u16>,
     sim: Simulator,
     units: Units,
     cities: HashMap<(PlayerId, u32), CityId>,
@@ -57,7 +66,7 @@ struct Run {
     controller: Arc<Recorded>,
     research_draw: Option<(u32, u32, usize)>,
     unstarted: Option<String>,
-    pending: Option<(u64, UnitId)>,
+    pending: Option<(u64, Subject)>,
 }
 
 fn number(row: &Value, field: &str) -> Result<u32> {
@@ -215,8 +224,21 @@ impl Run {
             return Err(format!("RNG expected {}, got {cursor}", a["random"]).into());
         }
         let units = a["units"].as_array().ok_or("no units")?;
+        self.spies.retain(|&(p, local), _| {
+            units.iter().any(|u| {
+                u["unit_key"] == "UNIT_SPY"
+                    && u["id"] == local
+                    && u["owner"].as_u64().is_some_and(|raw| seat(raw as u32) == p)
+            })
+        });
+        let mut off_map = 0;
         for u in units {
-            self.sample(u, u["unit_key"].as_str().ok_or("unit key")?)?;
+            if u["unit_key"] == "UNIT_SPY" {
+                self.bind_spy(u)?;
+                off_map += usize::from(u["x"] == -9999);
+            } else {
+                self.sample(u, u["unit_key"].as_str().ok_or("unit key")?)?;
+            }
         }
         let s = self.sim.state();
         for (slot, queue) in a["civic_queues"]
@@ -249,7 +271,14 @@ impl Run {
                 .into());
             }
         }
-        let n = s.units().iter().count();
+        let on_map = s
+            .players()
+            .iter()
+            .flat_map(|(_, p)| p.espionage.spies.iter().flatten())
+            .filter(|spy| spy.on_map())
+            .count();
+        // A save may still contain a departing spy's off-map unit.
+        let n = s.units().iter().count() + on_map + off_map;
         if a["unit_count"] != n {
             return Err(format!("expected {} units, got {n}", a["unit_count"]).into());
         }
@@ -288,22 +317,32 @@ impl Run {
             let Some(&(xp, level, stored, _, _, ref earned)) = sample.experience.as_ref() else {
                 return Err("missing experience record".into());
             };
-            let Some(&id) = self.units.get(&(seat(sample.owner), sample.id)) else {
-                return Err("unbound unit".into());
+            let handle = (seat(sample.owner), sample.id);
+            let promotions = if sample.unit_key == "UNIT_SPY" {
+                let slot = *self.spies.get(&handle).ok_or("unbound spy")?;
+                let agent = self.agent(handle.0, slot).ok_or("lost spy")?;
+                if agent.rank != level {
+                    return Err(format!(
+                        "spy {handle:?} expected level {level}, got {}",
+                        agent.rank
+                    )
+                    .into());
+                }
+                agent.promotions
+            } else {
+                let id = *self.units.get(&handle).ok_or("unbound unit")?;
+                let u = s.units().get(id).ok_or("unit missing at checkpoint")?;
+                let got = (u.xp, u.level, s.unit_grants(id).stored_promotions);
+                if got != (xp, level, stored) {
+                    return Err(format!(
+                        "unit {handle:?} (XP,level,stored) expected {:?}, got {got:?}",
+                        (xp, level, stored)
+                    )
+                    .into());
+                }
+                u.promotions
             };
-            let u = s.units().get(id).ok_or("unit missing at checkpoint")?;
-            let got = (u.xp, u.level, s.unit_grants(id).stored_promotions);
-            if got != (xp, level, stored) {
-                return Err(format!(
-                    "unit {}/{} (XP,level,stored) expected {:?}, got {got:?}",
-                    sample.owner,
-                    sample.id,
-                    (xp, level, stored)
-                )
-                .into());
-            }
-            let mut actual: Vec<_> = u
-                .promotions
+            let mut actual: Vec<_> = promotions
                 .iter_ones()
                 .map(|i| s.rules().promotions[i].key.clone())
                 .collect();
@@ -741,13 +780,19 @@ impl Run {
             if a["name"] != "finish_moves" {
                 return Err(format!("unknown effect {}", a["name"]).into());
             }
+            if a["unit_key"] == "UNIT_SPY" {
+                return self.spy_call(actor, a);
+            }
             let id = *self
                 .units
                 .get(&(actor, number(a, "unit")?))
                 .ok_or("unbound automatic unit")?;
             if self
                 .pending
-                .replace((a["event_index"].as_u64().ok_or("missing effect")?, id))
+                .replace((
+                    a["event_index"].as_u64().ok_or("missing effect")?,
+                    Subject::Unit(id),
+                ))
                 .is_some()
             {
                 return Err("overlapping effects".into());
@@ -758,10 +803,14 @@ impl Run {
             self.cursor(a)?;
         }
         if a["kind"] == "result" {
-            let (event, id) = self.pending.take().ok_or("unexpected unit result")?;
+            let (event, subject) = self.pending.take().ok_or("unexpected unit result")?;
             if a["action"] != event {
                 return Err("mispaired result".into());
             }
+            let id = match subject {
+                Subject::Spy(call) => return self.spy_return(call, a),
+                Subject::Unit(id) => id,
+            };
             if a["after"].is_null() {
                 if let Some(reason) = self.unstarted.take() {
                     return Err(format!("request {event} {reason}, but native removed unit").into());
@@ -903,6 +952,15 @@ impl Run {
             "player_operation" => {
                 if !a["processed_at"].is_u64() {
                     return Err("missing player operation execution".into());
+                }
+                if a["type_key"] == "SET_ESCAPE_ROUTE" {
+                    let native = number(&a["fields"], "c26f6f5b")?;
+                    let spy = *self
+                        .spies
+                        .get(&(actor, native))
+                        .ok_or("unknown escaping spy")?;
+                    let order = orders::spy(&self.sim, spy, a).ok_or("unknown escape route")?;
+                    return self.issue(actor, order);
                 }
                 if a["type_key"] == "MOVE_GREAT_WORK" {
                     return self.move_work(actor, a);
@@ -1063,6 +1121,9 @@ impl Run {
                 orders::research(&self.sim, a).ok_or("unknown research")?,
             ),
             "unit_operation" | "unit_command" | "finish_moves" => {
+                if a["unit_key"] == "UNIT_SPY" {
+                    return self.spy_call(actor, a);
+                }
                 if self.pending.is_some() {
                     return Err("unfinished request".into());
                 }
@@ -1070,7 +1131,7 @@ impl Run {
                     &a["before"],
                     a["unit_key"].as_str().ok_or("missing unit type")?,
                 )?;
-                self.pending = Some((a["event_index"].as_u64().unwrap(), id));
+                self.pending = Some((a["event_index"].as_u64().unwrap(), Subject::Unit(id)));
                 if let Some((front, _)) = self.deferred.remove(&id)
                     && (a["before"]["queue"] != 1
                         || a["before"]["front"] != front
@@ -1243,6 +1304,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         cities: HashMap::new(),
         works: HashMap::new(),
         pending: None,
+        spies: HashMap::new(),
         controller: Arc::default(),
         research_draw: None,
         unstarted: None,
