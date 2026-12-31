@@ -11,6 +11,7 @@ struct Center {
     city: CityId,
     owner: PlayerId,
     plot: PlotId,
+    generation: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -28,6 +29,7 @@ pub(super) struct Trade {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Connections {
     city: CityId,
+    generation: u32,
     paths: Vec<Quote>,
     failed: Vec<Center>,
 }
@@ -63,11 +65,9 @@ impl Connections {
         search: &mut c6_sim::economy::trade::Search<'_>,
         known: &[Center],
     ) {
+        // Trade::City retains old component IDs. Loss of the last
+        // destination never restores the unlimited first survey.
         let initial = self.paths.is_empty();
-        self.paths
-            .retain(|offer| known.contains(&offer.destination));
-        self.failed.retain(|center| known.contains(center));
-
         let mut checked = 0;
         for &dest in known {
             if dest.city == self.city || !v.is_discovered(dest.plot) || self.failed.contains(&dest)
@@ -113,11 +113,16 @@ impl Trade {
     pub(super) fn observe(&mut self, v: &PlayerView<'_>) {
         let now: Vec<_> = v
             .trade_targets()
-            .map(|(city, owner, plot)| Center { city, owner, plot })
+            .map(|(city, owner, plot, generation)| Center {
+                city,
+                owner,
+                plot,
+                generation,
+            })
             .collect();
         self.known.retain(|c| {
             now.contains(c)
-                || (v.npc_market_exists(c.city, c.owner)
+                || (v.npc_market_exists(c.city, c.owner, c.generation)
                     && c.owner != v.actor()
                     && !v.is_visible(c.plot)
                     && v.remembered_plot(c.plot).is_some_and(|m| {
@@ -130,7 +135,10 @@ impl Trade {
                 self.known.push(center)
             }
         }
-        self.origins.retain(|o| v.player().cities.contains(&o.city));
+        self.origins.retain(|o| {
+            v.own_city(o.city)
+                .is_some_and(|c| c.ownership_generation == o.generation)
+        });
         let mut search = v.trade_search();
         for &city in &v.player().cities {
             let row = if let Some(i) = self.origins.iter().position(|o| o.city == city) {
@@ -138,6 +146,7 @@ impl Trade {
             } else {
                 self.origins.push(Connections {
                     city,
+                    generation: v.own_city(city).unwrap().ownership_generation,
                     paths: vec![],
                     failed: vec![],
                 });
@@ -153,6 +162,7 @@ impl Trade {
             .iter()
             .filter(|row| v.own_city(row.city).is_some())
             .flat_map(|city| city.paths.iter())
+            .filter(|q| self.known.contains(&q.destination))
             .filter(|q| {
                 if q.destination.owner == v.actor() {
                     v.own_city(q.destination.city).is_some()
@@ -210,6 +220,7 @@ impl Trade {
                     city: destination,
                     owner,
                     plot,
+                    ..
                 } = q.destination;
                 if search.get_or_insert_with(|| v.trade_search()).can_send(
                     trader,

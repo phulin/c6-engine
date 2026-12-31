@@ -15,7 +15,7 @@ impl<'a> PlayerView<'a> {
     }
 
     /// Return trade targets in the order their districts are observed.
-    pub fn trade_targets(&self) -> impl Iterator<Item = (CityId, PlayerId, PlotId)> {
+    pub fn trade_targets(&self) -> impl Iterator<Item = (CityId, PlayerId, PlotId, u32)> {
         let s = self.sim.state();
         let mut targets: Vec<_> = s
             .cities()
@@ -23,7 +23,7 @@ impl<'a> PlayerView<'a> {
             .filter_map(|(id, c)| {
                 Some((
                     trade::observed_site(s, self.actor, c)?,
-                    (id, c.owner, c.plot),
+                    (id, c.owner, c.plot, c.ownership_generation),
                 ))
             })
             .collect();
@@ -42,14 +42,13 @@ impl<'a> PlayerView<'a> {
         trade::ForeignMarket::observe(self.sim.state(), origin, destination)
     }
 
-    pub fn npc_market_exists(&self, id: CityId, owner: PlayerId) -> bool {
+    pub fn npc_market_exists(&self, id: CityId, owner: PlayerId, generation: u32) -> bool {
         self.player.kind != PlayerKind::Major
-            && self
-                .sim
-                .state()
-                .cities()
-                .get(id)
-                .is_some_and(|c| c.owner == owner && self.is_discovered(c.plot))
+            && self.sim.state().cities().get(id).is_some_and(|c| {
+                c.owner == owner
+                    && c.ownership_generation == generation
+                    && self.is_discovered(c.plot)
+            })
     }
     pub fn npc_post_in_empire(&self, owner: PlayerId) -> bool {
         self.player.kind != PlayerKind::Major

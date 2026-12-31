@@ -374,6 +374,7 @@ impl MinorSeat {
                     }
                     if let Some(cmd) = self.development.choose_worker(
                         &mut self.activation,
+                        &self.operations,
                         v,
                         scratch,
                         &mut targets.influence,

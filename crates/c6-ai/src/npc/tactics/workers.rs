@@ -2,6 +2,7 @@
 //! CityBuild. Homeland handles unassigned builders and resources beyond it.
 use super::super::value::{amenity, income};
 use super::*;
+use crate::npc::NpcOperation;
 use c6_core::UnitKind;
 use c6_core::{CityId, ImprovementKind, TechKind};
 use c6_rules::ResourceClass;
@@ -454,6 +455,7 @@ impl Contracts {
     pub(in crate::npc) fn choose_worker(
         &mut self,
         activation: &mut Activation,
+        operations: &[NpcOperation],
         v: &PlayerView<'_>,
         scratch: &mut SpatialScratch,
         influence: &mut Influence,
@@ -472,7 +474,7 @@ impl Contracts {
             return None;
         }
         let mut q = v.spatial_queries(std::mem::take(scratch));
-        let result = self.assign(activation, v, &builders, &mut q, influence);
+        let result = self.assign(activation, operations, v, &builders, &mut q, influence);
         *scratch = q.into_scratch(None);
         result
     }
@@ -480,6 +482,7 @@ impl Contracts {
     fn assign(
         &mut self,
         activation: &mut Activation,
+        operations: &[NpcOperation],
         v: &PlayerView<'_>,
         builders: &[&Unit],
         q: &mut SpatialQueries<'_>,
@@ -516,6 +519,19 @@ impl Contracts {
             }
             let contract = &mut self.workers[index];
             contract.builder = Some(u.id);
+            // Control::Manager exits a formation on recruitment when a
+            // different controller already owns another member.
+            if bound.is_none()
+                && u.escort.is_some()
+                && v.formation_members(u.id)
+                    .into_iter()
+                    .flatten()
+                    .any(|member| {
+                        member != u.id && TacticalOrder::for_unit(v, operations, member).is_some()
+                    })
+            {
+                return Some(Command::Movement(MovementOrder::BreakEscort { unit: u.id }));
+            }
             let cmd = if destination == u.plot {
                 if contract.clearance_tech(v).is_some() {
                     activation.done.push(u.id);
