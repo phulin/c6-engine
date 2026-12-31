@@ -14,13 +14,13 @@ The host supplies the major seats, seeds and settings. It stages the retail
 Pangaea script with the Gathering Storm overrides and WorldCongress.lua.
 GameCore registers its Lua libraries on the Windows Havok runtime.
 
-| Seed | Major civilizations in seat order |
-| --- | --- |
-| 52 | America (Bull Moose), Korea, Australia, Macedon, Poland, Gran Colombia |
-| 53 | Egypt, Maya, Ethiopia, Mongolia, Gaul, Netherlands |
-| 54 | Norway, Vietnam, Zulu, Khmer, Portugal, Cree |
-| 55 | France, Babylon, Indonesia, Aztec, Byzantium, Georgia |
-| 56 | America (Rough Rider), China, Nubia, Persia, Mapuche, Scotland |
+| Seed | Major civilizations in seat order | Winner | Victory | Turn | Saves |
+| --- | --- | --- | --- | ---: | ---: |
+| 52 | America (Bull Moose), Korea, Australia, Macedon, Poland, Gran Colombia | Korea | Science | 480 | 481 |
+| 53 | Egypt, Maya, Ethiopia, Mongolia, Gaul, Netherlands | Netherlands | Science | 436 | 437 |
+| 54 | Norway, Vietnam, Zulu, Khmer, Portugal, Cree | Khmer | Culture | 401 | 402 |
+| 55 | France, Babylon, Indonesia, Aztec, Byzantium, Georgia | Babylon | Science | 455 | 456 |
+| 56 | America (Rough Rider), China, Nubia, Persia, Mapuche, Scotland | China | Diplomatic | 473 | 474 |
 
 The host pins the standard database actions and file ordering. It supplies
 full content allowances. It does not run the front-end mod manager. See

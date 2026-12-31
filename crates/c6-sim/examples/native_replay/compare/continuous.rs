@@ -928,13 +928,29 @@ impl Run {
                     a["unit_key"].as_str().ok_or("missing unit type")?,
                 )?;
                 let event = a["event_index"].as_u64().ok_or("missing request")?;
-                // NO_OPERATION has no payload or handler. Verify its return.
+                // Manager::Add clears a replacement queue before looking
+                // up its handler. NO_OPERATION therefore can cancel a move.
                 if name == "unit_operation"
                     && a["handler"] == -1
                     && a["hash"] == "00000000"
                     && a["parameters"].is_null()
-                    && a["before"]["queue"] == 0
+                    && a["mode"] == 0
+                    && a["append"] == 0
                 {
+                    let before = &a["before"];
+                    let unit = self.sim.state().units().get(id).ok_or("missing unit")?;
+                    match unit.orders.kind() {
+                        None if before["queue"] == 0 && before["front"] == -1 => {}
+                        Some(c6_sim::state::UnitOperation::MoveTo { .. })
+                            if before["queue"] == 1 && before["front"] == 19 =>
+                        {
+                            self.issue(
+                                actor,
+                                Command::Movement(MovementOrder::Cancel { unit: id }),
+                            )?;
+                        }
+                        _ => return Err("unexpected queue before NO_OPERATION".into()),
+                    }
                     self.pending = Some((event, Subject::Unit(id, Some((-1, false)))));
                     return Ok(());
                 }

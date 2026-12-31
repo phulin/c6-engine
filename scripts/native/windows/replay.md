@@ -57,12 +57,13 @@ world processing. Compare the return without issuing another command.
 a unit request. It records the observed change. It does not identify the
 caller that initiated the cancellation.
 
-The five Standard captures (47–51) include 37 unnamed requests. Each has
-handler `-1`, hash zero, no parameters and an empty queue. XP2's
-`Unit::Operations::Manager::Add` returns when the handler lookup fails.
-The runner requires that exact input and checks that no operation started,
-the queue stayed empty and the unit counters stayed unchanged. Other unknown
-requests still stop continuous comparison.
+The five Standard captures (52–56) include 204 requests with handler
+`-1`, hash zero, no parameters and no append flag. XP2's
+`Unit::Operations::Manager::Add` clears a replacement queue before handler
+lookup. In 198 cases the queue was empty. In six cases this cancelled a
+move (handler 19). The runner checks the old queue, applies any cancellation
+and compares the resulting queue, operation starts and unit counters.
+Other unknown requests still stop continuous comparison.
 
 The runner submits each replacement once through `submit_operation`.
 The simulator deactivates the previous operation, including the movement
