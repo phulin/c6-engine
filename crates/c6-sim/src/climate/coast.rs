@@ -195,11 +195,10 @@ fn submerge(w: &mut WorldMut<'_>, p: PlotId) {
     w.set_feature(p, Feature::None);
     w.remove_coastal_edges(p);
     w.set_terrain(p, Terrain::Coast, false);
-    if w.state()
-        .board()
-        .resource(p)
-        .is_some_and(|k| !r.resource(k).sea_resource)
-    {
+    if let Some(resource) = w.board().resource(p) {
         w.set_resource(p, ResourceKind::NONE);
+        if r.resource(resource).sea_resource {
+            w.set_resource(p, resource);
+        }
     }
 }

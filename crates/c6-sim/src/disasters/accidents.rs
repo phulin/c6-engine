@@ -37,11 +37,16 @@ pub(super) fn trigger(w: &mut WorldMut<'_>, event: Candidate) -> Occurrence {
     let turn = w.state().turn();
     w.record_reactor_accident(event.site, turn);
     let mut record = Occurrence::new(turn, Source::NuclearAccident, event.severity, p);
-    // All three stock accidents inherit Hexes = 0. The reactor itself
-    // is disabled before the first roll, bypassing governor protection.
-    crate::progression::government::pillage_building(w, reactor.city, reactor.building);
     let mut impact = super::damage::Impact::default();
     for &(effect, chance) in accident_damage(event.severity) {
+        if let Some(d) = w
+            .board()
+            .district(p)
+            .and_then(|id| w.state().districts().get(id))
+            && d.kind != c6_core::DistrictKind::CityCenter
+        {
+            crate::progression::government::pillage_building(w, d.city, reactor.building);
+        }
         if w.draw_gameplay(100) >= chance {
             continue;
         }

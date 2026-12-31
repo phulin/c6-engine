@@ -211,6 +211,9 @@ fn draw(w: &mut WorldMut<'_>, forced: bool) {
         + weather.iter().map(|x| x.1).sum::<u32>()
         + accidents.iter().map(|x| x.weight).sum::<u32>()
         + one_off.iter().map(|x| x.1).sum::<u32>();
+    if weight == 0 {
+        return;
+    }
     let total = weight.max(turns.saturating_mul(10));
     let chances = hazard_chances(w.state(), &choices, &weather, &one_off, total);
     if chances != w.state().climate().hazard_chances {
