@@ -62,6 +62,28 @@ pub(super) fn advance(w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
     }
 }
 
+pub(super) fn expel_foreign_units(w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
+    let camp = w.state().tribes()[id.index()].camp;
+    // XP2 snapshots each map layer separately. An earlier removal can
+    // also destroy a carrier's aircraft before their layer is visited.
+    for layer in w.state().unit_layers() {
+        let mut foreign: Vec<_> = w
+            .state()
+            .units_at(camp)
+            .filter_map(|id_on_plot| {
+                let u = w.unit(id_on_plot);
+                (w.rules().unit(u.kind).layer_mask() == layer
+                    && (u.owner != barb || u.tribe != Some(id)))
+                .then(|| (w.state().arrival_order(id_on_plot), id_on_plot))
+            })
+            .collect();
+        foreign.sort_unstable();
+        for (_, unit) in foreign {
+            placement::expel_from_camp(w, unit);
+        }
+    }
+}
+
 // ClansManager chooses once after every living tribe has activated, using
 // total conversion points as weights, including any overshoot.
 pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
@@ -119,19 +141,13 @@ pub(super) fn convert(w: &mut WorldMut<'_>, barb: PlayerId) {
     // precedes founding and the first activation's research-based update.
     w.set_computer_difficulty(owner, Some(difficulty));
 
-    let mut foreign = Vec::new();
-    let mut members = Vec::new();
-    for (unit, u) in w.state().units().iter() {
-        if u.owner == barb && u.tribe == Some(id) {
-            members.push(unit);
-        } else if u.plot == plot {
-            foreign.push((w.state().arrival_order(unit), unit));
-        }
-    }
-    foreign.sort_unstable();
-    for (_, unit) in foreign {
-        placement::expel_from_camp(w, unit);
-    }
+    expel_foreign_units(w, barb, id);
+    let members: Vec<_> = w
+        .state()
+        .units()
+        .iter()
+        .filter_map(|(unit, u)| (u.owner == barb && u.tribe == Some(id)).then_some(unit))
+        .collect();
     w.remove_camp(plot);
     lifecycle::create_city(w, owner, None, plot, String::new());
     for unit in members {
@@ -238,6 +254,41 @@ mod tests {
         convert(&mut w, BARB);
         assert_eq!(w.state().rng().gameplay.call_count(), 2);
         assert_eq!(w.state().players().slot_count(), 3);
+    }
+
+    #[test]
+    fn failed_camp_expulsion_immediately_frees_the_foreign_slot() {
+        let mut s = setup();
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
+        let major = PlayerId::new(1);
+        let id = w
+            .start_tribe(
+                CAMP,
+                TribeName {
+                    kind: TribeKind::Melee,
+                    number: 1,
+                },
+            )
+            .unwrap();
+        let unit = crate::world::spawn_unit(&mut w, major, c6_core::UnitKind::Warrior, CAMP, None);
+        for n in 0..w.board().plot_count() {
+            let p = c6_core::PlotId::from_index(n);
+            if p != CAMP && w.board().geometry().distance(CAMP, p) <= 2 {
+                w.set_terrain(p, c6_rules::Terrain::Mountain, false);
+            }
+        }
+        expel_foreign_units(&mut w, BARB, id);
+        assert!(w.state().units().get(unit).is_none());
+        assert_eq!(
+            w.state()
+                .players()
+                .get(major)
+                .unwrap()
+                .delayed_unit_types()
+                .count(),
+            0
+        );
     }
 
     #[test]

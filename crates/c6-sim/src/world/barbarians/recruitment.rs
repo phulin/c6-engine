@@ -398,26 +398,7 @@ pub(crate) fn reprisals(world: &mut WorldMut) {
         {
             continue;
         }
-        let mut foreign: Vec<_> = s
-            .units_at(camp)
-            .filter_map(|unit| {
-                let u = s.units().get(unit)?;
-                if u.owner == owner && u.tribe == Some(id) {
-                    return None;
-                }
-                let layer = s.rules().unit(u.kind).layer_mask();
-                Some((
-                    s.unit_layers().position(|l| l == layer),
-                    s.arrival_order(unit),
-                    unit,
-                ))
-            })
-            .collect();
-        foreign.sort_unstable();
-        for (_, _, unit) in foreign {
-            crate::movement::placement::expel_from_camp(a.world, unit);
-        }
-
+        super::clans::expel_foreign_units(a.world, owner, id);
         if let Some(defender) = a.defender(id) {
             a.world.set_tribe_defender(id, defender);
         }

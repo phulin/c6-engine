@@ -210,7 +210,7 @@ pub(crate) fn expel_from_camp(w: &mut WorldMut<'_>, id: UnitId) {
         relocate(w, id, to);
         super::finish_preserving_activity(w, id);
     } else {
-        crate::lifecycle::destroy_unit(w, id);
+        crate::lifecycle::delete_unit(w, id);
     }
 }
 
