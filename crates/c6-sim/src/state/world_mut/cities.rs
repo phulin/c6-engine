@@ -1180,8 +1180,12 @@ impl WorldMut<'_> {
         id: CityId,
         first: bool,
         population: u16,
+        conversion: Option<ReligionId>,
     ) -> Vec<crate::state::CityFaith> {
         let faiths = if let Some(c) = self.state.cities.get_mut(id) {
+            if let Some(religion) = conversion {
+                c.add_pressure_q8(religion, c.pressure_needed_q8(religion).saturating_mul(2));
+            }
             let faiths = std::mem::take(&mut c.faiths);
             c.luxury_amenities = 0;
             c.park_amenities = 0;

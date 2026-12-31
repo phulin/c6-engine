@@ -7,7 +7,7 @@ use crate::{
     diplomacy::{conquest, loyalty::Rebellion},
     economy, movement,
 };
-use c6_core::{CityId, PlayerId, PlotId};
+use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_rules::Domain;
 use serde::{Deserialize, Serialize};
 
@@ -192,6 +192,21 @@ fn transfer_with_identity(
     let c = world.state().cities().get(city).unwrap();
     let center = c.plot;
     let faith = crate::progression::religion::benefits::Majority::of(c);
+    // Transfer checks all layers of the six neighbors, without an owner
+    // filter. The recipient's vote still excludes the acquired city.
+    let s = world.state();
+    let converts = s
+        .board()
+        .geometry()
+        .neighbors_raw(center)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+        .flat_map(|p| s.units_at(p))
+        .any(|id| world.unit(id).kind == c6_core::UnitKind::SpanishConquistador);
+    let conquest_faith = converts.then(|| {
+        crate::progression::culture::majority_religion(s, s.players().get(recipient).unwrap())
+            .unwrap_or(c6_core::ReligionId::NONE)
+    });
     let (initial, first) = super::placement_population(world.state(), recipient, center);
     crate::diplomacy::agendas::districts::changed(world, old);
     crate::diplomacy::neighbors::city_changed(world, old);
@@ -202,7 +217,7 @@ fn transfer_with_identity(
     crate::progression::archaeology::district_completed(world, recipient, center);
     // Placement signals the starting population before restoring structures.
     // Its transient pressure must not contaminate the copied religion.
-    let faiths = world.take_city_faiths_for_replacement(city, first, initial);
+    let faiths = world.take_city_faiths_for_replacement(city, first, initial, conquest_faith);
     crate::progression::boosts::population(world, city);
     super::victory::city_acquired(world);
     movement::placement::lost_trade_center(world, old, center);

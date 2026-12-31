@@ -723,23 +723,24 @@ impl WorldMut<'_> {
         self.runtime.changes.supply.insert(owner.index());
     }
 
+    pub(crate) fn lose_acquired_plot(&mut self, id: CityId) {
+        if let Some(c) = self.state.cities.get_mut(id) {
+            c.plots_acquired -= 1;
+        }
+    }
+
     /// Move the territorial indexes together. The caller resolves any
     /// unfinished construction and improvement eligibility.
     pub fn transfer_territory(&mut self, new_city: CityId, plot: PlotId) {
-        let Some(destination) = self.state.cities.get(new_city) else {
+        if self.state.cities.get(new_city).is_none() {
             return;
-        };
-        // A new center is placed directly, without Culture::AnnexPlot.
-        let annex = destination.plot != plot;
+        }
         let previous = self.state.board.city_owner(plot);
         if let Some(old) = previous {
             if old == new_city {
                 return;
             }
             if let Some(c) = self.state.cities.get_mut(old) {
-                if annex {
-                    c.plots_acquired -= 1;
-                }
                 c.pending_renewables
                     .retain(|&s| s != RenewableSource::Improvement(plot));
                 c.territory.retain(|&p| p != plot);

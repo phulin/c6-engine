@@ -154,7 +154,8 @@ pub(crate) fn annex(w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
         w.reattach_improvement_power(p);
         super::power::free_source_changed(w, city);
     }
-    if let Some(other) = former {
+    if let Some(other) = former.filter(|&other| other != city) {
+        w.lose_acquired_plot(other);
         super::citizens::reassign_citizens(w, other);
     }
 }

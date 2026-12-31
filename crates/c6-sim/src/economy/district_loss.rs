@@ -109,9 +109,6 @@ fn remove(w: &mut WorldMut<'_>, d: District) -> bool {
             dependent.insert(b.kind.index());
         }
     }
-    if !dependent.is_empty() {
-        w.remove_city_district_dependencies(d.city, dependent);
-    }
     for building in r
         .available_buildings()
         .filter(|b| affected.contains(b.kind.index()))
@@ -128,6 +125,9 @@ fn remove(w: &mut WorldMut<'_>, d: District) -> bool {
             crate::progression::government::remove_building(w, d.city, building.kind);
             w.remove_works_in_venue(d.city, crate::state::works::Venue::Building(building.kind));
         }
+    }
+    if !dependent.is_empty() {
+        w.remove_city_district_dependencies(d.city, dependent);
     }
     let keep = |o: &crate::state::ProductionOrder| match o.item {
         ProductionItem::District { plot, .. } => plot != d.plot,

@@ -91,6 +91,19 @@ fn annex(w: &mut WorldMut<'_>, city: CityId, plot: PlotId, capture: bool) {
         let Some(loser) = b.city_owner(p) else {
             continue;
         };
+        // Snapshot the conversion condition and the empire's majority
+        // before any construction, ownership or improvement changes.
+        let conversion = if converts
+            && let Some(player) = s.players().get(owner).filter(|p| p.religion.is_some())
+        {
+            let faith = crate::progression::culture::majority_religion(s, player);
+            s.cities()
+                .get(loser)
+                .filter(|c| c.majority_religion() != faith)
+                .map(|_| faith.unwrap_or(c6_core::ReligionId::NONE))
+        } else {
+            None
+        };
         let improvement = super::borders::FormerImprovement::at(s, p);
         let mut advance = false;
         if b.wonder_site(p).is_some() {
@@ -124,30 +137,11 @@ fn annex(w: &mut WorldMut<'_>, city: CityId, plot: PlotId, capture: bool) {
                 super::reassign_citizens(w, city);
             }
         }
-        // XP2 checks the founder flag, but exports the current majority,
-        // which can be foreign or unaffiliated.
-        if converts
-            && let Some(player) = w
-                .state()
-                .players()
-                .get(owner)
-                .filter(|p| p.religion.is_some())
+        if let Some(id) = conversion
+            && let Some(c) = w.cities().get(loser)
         {
-            let faith = crate::progression::culture::majority_religion(w.state(), player);
-            if w.state()
-                .cities()
-                .get(loser)
-                .is_some_and(|c| c.majority_religion() != faith)
-            {
-                let id = faith.unwrap_or(c6_core::ReligionId::NONE);
-                let amount = w
-                    .cities()
-                    .get(loser)
-                    .unwrap()
-                    .pressure_needed_q8(id)
-                    .saturating_mul(2);
-                crate::progression::religion::benefits::add_pressure(w, loser, None, id, amount);
-            }
+            let amount = c.pressure_needed_q8(id).saturating_mul(2);
+            crate::progression::religion::benefits::add_pressure(w, loser, None, id, amount);
         }
         if advance {
             super::queue::activate_front(w, loser);
