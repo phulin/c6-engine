@@ -15,7 +15,7 @@ pub(super) fn allowed(
 ) -> bool {
     let def = v.rules().unit(u.kind);
     def.is_combat()
-        && def.can_capture_on_entry()
+        && (def.can_capture_on_entry() || def.range > 0)
         && !u.movement.is_zero()
         && !matches!(
             order,
@@ -28,7 +28,7 @@ pub(super) fn allowed(
             )
         )
         && (v.player().kind == PlayerKind::CityState
-            || !matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot || v.distance(*home_plot,target)>4))
+            || !matches!(order,Some(Relief{home_plot,..}) if *home_plot==u.plot || v.distance(*home_plot,target)>4))
 }
 
 pub(super) fn collect(
@@ -73,7 +73,14 @@ pub(super) fn collect(
             if pos.origin != u.plot && (guard || pos.turn == 1 && u.has_moved)
                 || occupant.is_some_and(|ally| !volley::same_controller(v, ops, u.id, ally))
                 || v.player().kind != PlayerKind::CityState
-                    && matches!(role,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if v.distance(home_plot,pos.origin)>4)
+                    && matches!(role,Some(Relief{home_plot,..}) if v.distance(home_plot,pos.origin)>4)
+            {
+                continue;
+            }
+            if priority != Priority::High
+                && def.range == 0
+                && v.forecast_return_at(u.id, e.id, pos.origin)
+                    .is_some_and(|f| f.defender_damage >= i32::from(u.hp))
             {
                 continue;
             }
@@ -82,7 +89,7 @@ pub(super) fn collect(
             }
             shots.push(Shot {
                 attack_turn: pos.turn,
-                enter: true,
+                enter: def.range == 0,
                 guard,
                 max_hp: Unit::MAX_HP,
                 start: u.plot,

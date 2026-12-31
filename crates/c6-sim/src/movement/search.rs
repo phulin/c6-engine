@@ -877,7 +877,7 @@ pub(super) fn run<const SINGLE: bool>(
     if fresh && !remaining.is_zero() {
         min_edge = min_edge.min(remaining.q8());
     }
-    let frontier = if goal.is_none() && bound.is_none() && ring.is_none() {
+    let frontier = if military_influence || goal.is_none() && bound.is_none() && ring.is_none() {
         state.players().get(u.owner).map(|p| &p.discovered)
     } else {
         None
@@ -1117,7 +1117,10 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
         }
         // BreadthFirstPathValid admits an occupied endpoint, but never
         // expands through a visible defender, even with flag 0x200.
-        if q.military_influence && nav.defended(q.profile.formations, a.plot) {
+        if q.military_influence
+            && (nav.defended(q.profile.formations, a.plot)
+                || frontier.is_some_and(|f| !f.contains(a.plot.index())))
+        {
             continue;
         }
         if q.avoid_hostile && nav.hostile(a.plot) {

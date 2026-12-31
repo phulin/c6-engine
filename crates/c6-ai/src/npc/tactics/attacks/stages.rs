@@ -211,7 +211,10 @@ impl MinorSeat {
                     field.pairs
                 });
                 while let Some((primary, reinforcement)) = pairs.pop() {
-                    if v.can_merge_units(primary, reinforcement) {
+                    if v.own_unit(reinforcement)
+                        .is_some_and(|u| u.formation == c6_rules::MilitaryFormation::Single)
+                        && v.can_merge_units(primary, reinforcement)
+                    {
                         self.activation.done.push(primary);
                         return Some(Command::Unit(UnitOrder::MergeUnits {
                             primary,
@@ -500,7 +503,7 @@ impl MinorSeat {
             let stationary = !self.activation.can_reposition()
                 || matches!(order, Some(Garrison { .. }))
                 || v.player().kind != PlayerKind::CityState
-                    && matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot);
+                    && matches!(order,Some(Relief{home_plot,..}) if *home_plot==u.plot);
             let before = shots.len();
             volley::collect(
                 v,

@@ -19,7 +19,7 @@ impl MinorSeat {
                 || !self.activation.available(unit)
                 || self.activation.formations.linked(unit)
                 || d.domain == Domain::Air
-                || (v.player().kind == PlayerKind::CityState || d.flags.explorer)
+                || (v.player().kind != PlayerKind::Barbarian || d.flags.explorer)
                     && !refuge::tactical(v, u)
                 || matches!(
                     order,
@@ -164,8 +164,11 @@ impl MinorSeat {
                 continue;
             }
             match TacticalOrder::for_unit(v, &self.operations, id) {
-                Some(DefendHome { home_plot, .. })
-                    if v.player().kind == PlayerKind::CityState || home_plot != u.plot => {}
+                Some(DefendHome { .. })
+                    if !u
+                        .tribe
+                        .and_then(|t| v.own_tribe(t))
+                        .is_some_and(|t| t.defender == u.id) => {}
                 None => {}
                 _ => continue,
             }
@@ -281,8 +284,7 @@ fn wander(
             .collect()
     });
     options.retain(|&p| {
-        area.is_none_or(|id| v.visible_owning_city(p) == Some(id))
-            && v.tactical_stop(u.id, p, false)
+        area.is_none_or(|id| v.npc_local_city_match(id, p)) && v.tactical_stop(u.id, p, false)
     });
     if options.is_empty() {
         let home = if minor {
@@ -350,8 +352,11 @@ impl MinorSeat {
             }
             match TacticalOrder::for_unit(v, &self.operations, unit) {
                 None => {}
-                Some(DefendHome { home_plot, .. })
-                    if v.player().kind == PlayerKind::CityState || home_plot != u.plot => {}
+                Some(DefendHome { .. })
+                    if !u
+                        .tribe
+                        .and_then(|t| v.own_tribe(t))
+                        .is_some_and(|t| t.defender == u.id) => {}
                 _ => continue,
             }
             let Some(action) = wander(v, &mut q, u, &self.activation.battle.plans, rng) else {

@@ -1,7 +1,6 @@
 //! Ordinary Barbarian tactical list, separate from an expedition's
 //! city-scoped pillage operation. Targets enter in map-index order.
 use super::*;
-use c6_sim::state::RememberedPlot;
 
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc::tactics) struct FieldOrders {
@@ -33,7 +32,7 @@ fn site(v: &PlayerView<'_>, targets: &Targets, p: PlotId) -> Option<Site> {
     let tile = v.remembered_plot(p)?;
     if tile.district_kind.is_some()
         && tile.owner().is_some_and(|owner| v.is_at_war(owner))
-        && tile.navigation & RememberedPlot::DISTRICT_ACTIVE != 0
+        && v.npc_active_district(p)
         && v.rules().district(tile.district_kind).specialty
     {
         return Some(Site::District);
@@ -53,13 +52,7 @@ fn site(v: &PlayerView<'_>, targets: &Targets, p: PlotId) -> Option<Site> {
 }
 fn eligible_unit(v: &PlayerView<'_>, u: &Unit, ops: &[NpcOperation]) -> bool {
     let def = v.rules().unit(u.kind);
-    if u.movement.is_zero()
-        || !def.is_combat()
-        || def.domain == Domain::Air
-        || u.tribe
-            .and_then(|id| v.own_tribe(id))
-            .is_some_and(|tribe| tribe.defender == u.id)
-    {
+    if u.movement.is_zero() || !def.is_combat() || def.domain == Domain::Air {
         return false;
     }
     let allowed = match TacticalOrder::for_unit(v, ops, u.id) {
@@ -70,9 +63,6 @@ fn eligible_unit(v: &PlayerView<'_>, u: &Unit, ops: &[NpcOperation]) -> bool {
             | Garrison { .. }
             | FreeCityAssault { .. },
         ) => false,
-        Some(DefendHome { home_plot, .. }) => {
-            v.player().kind == PlayerKind::CityState || home_plot != u.plot
-        }
         _ => true,
     };
     allowed && refuge::tactical(v, u)
@@ -208,6 +198,21 @@ impl MinorSeat {
                     };
                     to
                 } else {
+                    if u.tribe
+                        .and_then(|t| v.own_tribe(t))
+                        .is_some_and(|t| t.defender == unit)
+                        && !v.units_in_slot_order().any(|(id, a)| {
+                            self.activation.available(id)
+                                && eligible_unit(v, a, &self.operations)
+                                && !a
+                                    .tribe
+                                    .and_then(|t| v.own_tribe(t))
+                                    .is_some_and(|t| t.defender == id)
+                                && plans.reaches(id, p, 1)
+                        })
+                    {
+                        continue;
+                    }
                     if !plans.reaches(unit, p, 1) {
                         continue;
                     }
@@ -290,7 +295,8 @@ impl MinorSeat {
             .iter()
             .filter(|e| {
                 let d = v.rules().unit(e.kind);
-                d.formation == c6_rules::FormationClass::Civilian
+                (d.formation == c6_rules::FormationClass::Civilian
+                    || !v.is_visible(e.plot) && support::is_support(v, e.kind))
                     && d.on_primary_layer()
                     && !d.is_combat()
                     && targets.single_primary_target(v, e)
@@ -299,7 +305,7 @@ impl MinorSeat {
         if unguarded.is_empty() {
             return None;
         }
-        unguarded.sort_unstable_by_key(|e| e.plot);
+        unguarded.sort_by_key(|e| !v.is_visible(e.plot));
         let plans = &self.activation.battle.plans;
         for e in unguarded {
             // FindUnitsInStrikingDistance defers the last defender until
@@ -329,8 +335,10 @@ impl MinorSeat {
                         continue;
                     }
                     if entrants.is_empty()
-                        && v.player().kind == PlayerKind::CityState
-                        && self.standing.contains(id)
+                        && (v.player().kind == PlayerKind::CityState && self.standing.contains(id)
+                            || u.tribe
+                                .and_then(|id| v.own_tribe(id))
+                                .is_some_and(|t| t.defender == id))
                     {
                         waiting = Some(id);
                         continue;

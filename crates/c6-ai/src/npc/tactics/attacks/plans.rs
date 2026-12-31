@@ -313,8 +313,25 @@ impl Plans {
                 if !d.on_primary_layer() {
                     source.entry(v, &mut q, u, e, i32::from(e.hp) * 3 / 2);
                 } else if !d.is_combat() {
-                    if support::is_support(v, e.kind) {
-                        source.entry(v, &mut q, u, e, i32::from(e.hp));
+                    if support::is_support(v, e.kind) && v.is_visible(e.plot) {
+                        if def.range > 0 {
+                            let mode = if def.bombard > 0 {
+                                AttackMode::Bombard
+                            } else {
+                                AttackMode::Ranged
+                            };
+                            for p in q.candidate_positions(u.id, mode, e.plot, false) {
+                                source.occupations.push(Entry {
+                                    target: e.id,
+                                    origin: p.plot,
+                                    turn: p.turn,
+                                    damage: 100,
+                                });
+                                source.potential_kill |= e.hp < 100;
+                            }
+                        } else {
+                            source.entry(v, &mut q, u, e, 100);
+                        }
                     }
                     for p in q.candidate_positions(u.id, AttackMode::Melee, e.plot, true) {
                         let damage = if support::is_support(v, e.kind) {
@@ -455,17 +472,28 @@ impl Source {
             if positions.is_empty() {
                 continue;
             }
-            let Some(a) = v.projected_attack(u.id, mode, plot) else {
+            let def = v.rules().unit(u.kind);
+            let forecast = if mode == AttackMode::Ranged
+                && def.melee > def.ranged
+                && def.supports_attack_mode(AttackMode::Melee)
+            {
+                AttackMode::Melee
+            } else {
+                mode
+            };
+            let Some(mut a) = v.projected_attack(u.id, forecast, plot) else {
                 continue;
             };
             if matches!(a.target, CombatTarget::Unit(_)) != priority.is_some() {
                 continue;
             }
+            a.mode = mode;
             for p in positions {
                 let prediction = Prediction::simulate(v, u, a, p.plot, p.turn, priority);
                 self.potential_kill |= prediction.damage > i32::from(a.target_hp);
                 self.attacks.push(prediction);
             }
+            break;
         }
     }
 }

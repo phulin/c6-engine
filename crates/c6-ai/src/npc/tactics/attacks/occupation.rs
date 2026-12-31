@@ -169,11 +169,7 @@ fn offers(
         }
         return;
     }
-    for p in plans
-        .entries(u.id)
-        .iter()
-        .filter(|p| p.target == e.id && p.turn <= 2)
-    {
+    for p in plans.entries(u.id).iter().filter(|p| p.target == e.id) {
         let Some(occupant) = volley::occupant(v, targets, u, p.origin) else {
             continue;
         };
@@ -223,6 +219,7 @@ impl MinorSeat {
                 || !self.activation.available(id)
                 || !def.is_combat()
                 || !refuge::tactical(v, u)
+                    && !(plunder && matches!(self.activation.progress, Progress::Movement(_)))
                 || def.domain == Domain::Air
             {
                 continue;
@@ -241,10 +238,16 @@ impl MinorSeat {
                 }
                 // A naval scout has UNITAI_EXPLORE but no explorer
                 // pseudo-yield. Only its active courier tree reserves it.
-                Some(Scout { report: None, .. }) if plunder && !def.flags.explorer => None,
+                Some(Scout { report: None, .. })
+                    if plunder
+                        && (!def.flags.explorer
+                            || matches!(self.activation.progress, Progress::Movement(_))) =>
+                {
+                    None
+                }
                 Some(Scout { .. }) => continue,
-                Some(DefendHome { .. }) if v.player().kind == PlayerKind::CityState => None,
-                Some(DefendHome { home_plot, .. } | Relief { home_plot, .. }) => Some(home_plot),
+                Some(DefendHome { .. }) => None,
+                Some(Relief { home_plot, .. }) => Some(home_plot),
                 None => None,
             };
             if !plunder && home == Some(u.plot) && !guard
@@ -331,21 +334,10 @@ impl MinorSeat {
                     || u.plot != order.start
                     || TacticalOrder::for_unit(v, &self.operations, id).and_then(|o| o.key())
                         != order.mission
-                    || !targets.enemies.iter().any(|e| {
-                        e.id == order.target
-                            && e.plot == order.plot
-                            && self.activation.battle.plans.targeted(id, e)
-                    })
                 {
                     continue;
                 }
-                let Some(action) = v.visible_occupation_target(order.target) else {
-                    continue;
-                };
-                if !exposed(v, targets, order.plot, action) {
-                    continue;
-                }
-                action
+                Action::Condemn
             };
             if u.plot == order.plot {
                 if order.plunder {

@@ -106,7 +106,7 @@ impl MinorSeat {
                     phase,
                     units,
                     ..
-                } if phase.pillages() && matches!(phase, RaidPhase::Siege) == siege => {
+                } if (phase.pillages() || phase==RaidPhase::Return && units.first().and_then(|&id|v.own_unit(id)?.tribe).and_then(|id|v.own_tribe(id)).is_some_and(|t|t.raid_score<10 && t.expedition.as_ref().is_some_and(|e|matches!(e.progress,c6_sim::state::ExpeditionProgress::AtTarget{since} if v.turn()-since==11.max(v.game_speed().adjust(10) as u32))))) && matches!(phase, RaidPhase::Siege) == siege => {
                     (target_city, units)
                 }
                 CityAssault(f) if self.activation.assaults.owns(op) && f.locked() => {
@@ -137,12 +137,13 @@ impl MinorSeat {
                     || def.bombard > 0
                     || u.escort.is_some()
                     || self.activation.done.contains(&unit)
+                        && v.player().kind != c6_sim::state::PlayerKind::Barbarian
                     || best.as_ref().is_some_and(|(p, _, _)| *p <= u.plot)
                     || matches!(
                         TacticalOrder::for_unit(v, &self.operations, unit),
                         Some(Scout { .. })
                     )
-                    || city.is_some() && v.visible_owning_city(u.plot) != Some(city)
+                    || city.is_some() && !v.npc_local_city_match(city, u.plot)
                     || !pillage_target(v, targets, u, district_only)
                     || !v.can_pillage(unit)
                 {

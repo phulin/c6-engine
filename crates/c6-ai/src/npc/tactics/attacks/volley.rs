@@ -59,12 +59,6 @@ pub(super) fn same_controller(
                 | Garrison { .. }
         )
     ) || matches!(friend_order, Some(Scout { .. })) && !refuge::tactical(v, friend)
-        || v.player().kind != PlayerKind::CityState
-            && matches!(friend_order.as_ref(),Some(DefendHome{home_plot,..}) if *home_plot==friend.plot)
-        || friend
-            .tribe
-            .and_then(|id| v.own_tribe(id))
-            .is_some_and(|t| t.defender == other)
     {
         return false;
     }
@@ -187,7 +181,7 @@ pub(super) fn collect(
             || !defense
                 && v.player().kind != PlayerKind::CityState
                 && v.rules().unit(u.kind).domain != Domain::Sea
-                && matches!(order,Some(DefendHome{home_plot,..}| Relief{home_plot,..}) if v.distance(*home_plot,origin)>4)
+                && matches!(order,Some(Relief{home_plot,..}) if v.distance(*home_plot,origin)>4)
             || matches!(order,Some(Garrison{..}) if origin!=u.plot)
         {
             continue;
@@ -343,7 +337,7 @@ pub(super) fn assign_positions<T: Copy>(
             roster.push(unit(shot));
         }
     }
-    shots.sort_by_key(|s| target(s).index());
+    // Target collection is already ordered, with remembered units last.
     let mut positions = Vec::new();
     for shot in &shots {
         if !positions.contains(&origin(shot)) {
@@ -501,10 +495,7 @@ impl Volley {
                 && let Some(u) = v.own_unit(aim.unit)
             {
                 let def = v.rules().unit(u.kind);
-                if def.melee > def.ranged
-                    && battle.plans.reaches(u.id, aim.target, 1)
-                    && v.can_attack(u.id, AttackMode::Melee, aim.target)
-                {
+                if def.melee > def.ranged && battle.plans.reaches(u.id, aim.target, 1) {
                     aim.mode = AttackMode::Melee;
                 }
             }

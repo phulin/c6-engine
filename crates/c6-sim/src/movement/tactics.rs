@@ -160,7 +160,11 @@ impl<'a> SpatialQueries<'a> {
             &mut self.scratch.nav,
             &mut self.scratch.paths,
             u,
-            NavView::Observed(self.actor),
+            NavView::Observed(if matches!(target, Target::MilitaryInfluence { .. }) {
+                u.owner
+            } else {
+                self.actor
+            }),
             target,
             usize::MAX,
             start,

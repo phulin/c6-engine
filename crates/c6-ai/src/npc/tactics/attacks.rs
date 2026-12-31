@@ -46,10 +46,7 @@ fn strike_target(
         if preferred && !siege {
             continue;
         }
-        if v.visible_target(AttackMode::Ranged, t.unit.plot) != Some(CombatTarget::Unit(id)) {
-            continue;
-        }
-        let Some(f) = v.forecast_strike(site, id) else {
+        let Some(f) = v.npc_strike_bid(site, id) else {
             continue;
         };
         let damage = i32::from(Unit::MAX_HP - t.unit.hp) + f.defender_damage;
@@ -59,7 +56,7 @@ fn strike_target(
             best = (f.defender_damage > 0).then_some(id);
         }
     }
-    best
+    best.filter(|&id| v.forecast_strike(site, id).is_some())
 }
 
 // Relative order of the attack and promotion rows in the tactical lists.
@@ -81,6 +78,17 @@ enum Priority {
     Improve,
 }
 
+impl MinorSeat {
+    pub(super) fn homeland_plunder(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &Targets,
+        q: &mut SpatialQueries<'_>,
+    ) -> Option<Command> {
+        self.next_occupation(v, targets, q)
+            .or_else(|| self.occupy_target(v, targets, q, Priority::Plunder, None))
+    }
+}
 fn near_site(v: &PlayerView<'_>, t: VisibleThreat, p: PlotId) -> bool {
     let barb = v.player().kind == PlayerKind::Barbarian;
     let enemy = t.unit;
@@ -297,6 +305,8 @@ fn evaluate(
     if let Some(
         DefendHome { home_plot, .. } | Garrison { home_plot, .. } | Relief { home_plot, .. },
     ) = order
+        && priority != Priority::High
+        && guard
         && *home_plot == u.plot
         && v.player().kind != PlayerKind::CityState
     {
@@ -383,7 +393,8 @@ fn eligible(
             },
         ) => false,
         Some(Relief { .. } | Garrison { .. } | DefendHome { .. })
-            if v.player().kind == PlayerKind::CityState =>
+            if v.player().kind == PlayerKind::CityState
+                || matches!(order, Some(DefendHome { .. })) =>
         {
             matches!(target, CombatTarget::Unit(_))
         }

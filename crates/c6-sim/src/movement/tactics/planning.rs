@@ -244,6 +244,25 @@ impl SpatialQueries<'_> {
             if source.unit_remaining.is_none() {
                 continue;
             }
+            if !check_occupant
+                && player.kind != crate::state::PlayerKind::Major
+                && plot != u.plot
+                && self.state.units_at(plot).any(|id| {
+                    self.state.units().get(id).is_some_and(|other| {
+                        other.owner != self.actor
+                            && self.state.rules().unit(other.kind).formation == def.formation
+                    })
+                })
+            {
+                continue;
+            }
+            if !melee
+                && !capture
+                && range > 2
+                && !crate::visibility::clear_shot(self.state, player, plot, target, Some(u))
+            {
+                continue;
+            }
             let occupant = if plot == u.plot {
                 None
             } else {

@@ -42,7 +42,11 @@ impl SpatialQueries<'_> {
         let Some(mut fresh) = search::Start::restored(
             self.state,
             u,
-            NavView::Observed(self.actor),
+            NavView::Observed(if matches!(target, Target::MilitaryInfluence { .. }) {
+                u.owner
+            } else {
+                self.actor
+            }),
             Some(u.movement),
         ) else {
             return false;

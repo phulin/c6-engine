@@ -71,9 +71,11 @@ impl MinorSeat {
                         } else {
                             Site::District(district)
                         };
-                        if let Some(target) =
-                            strike_target(v, site, v.iter_site_strikes(site).filter(known))
-                        {
+                        if let Some(target) = strike_target(
+                            v,
+                            site,
+                            v.iter_visible_foreign_units().map(|e| e.id).filter(known),
+                        ) {
                             return Some(Command::Combat(CombatOrder::Strike(site, target)));
                         }
                     }

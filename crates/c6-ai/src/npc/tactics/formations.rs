@@ -75,8 +75,11 @@ impl MinorSeat {
             for (id, u) in v.units_in_slot_order() {
                 let d = v.rules().unit(u.kind);
                 let support = d.formation == FormationClass::Support && u.escort.is_none();
-                if (!support
-                    && (settlers.is_empty() || d.domain != Domain::Land || !refuge::tactical(v, u)))
+                if support && !refuge::tactical(v, u)
+                    || (!support
+                        && (settlers.is_empty()
+                            || d.domain != Domain::Land
+                            || !refuge::tactical(v, u)))
                     || u.movement.is_zero()
                     || !self.activation.available(id)
                     || (d.build_charges && u.charges > 0 && !d.great_person)

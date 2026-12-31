@@ -251,15 +251,6 @@ pub(super) enum StrengthRole {
     MissileDefense,
 }
 
-impl StrengthRole {
-    pub(super) fn defender_embarked(self, s: &GameState, u: &Unit, plot: PlotId) -> bool {
-        match self {
-            Self::Projected(viewer) => crate::movement::projected_embarked(s, viewer, u, plot),
-            _ => u.embarked,
-        }
-    }
-}
-
 // Player effects enter the proposed combat exactly once per side.
 // They do not affect the underlying district or garrison rating.
 pub(super) fn player_strength(
@@ -319,11 +310,7 @@ pub(super) fn observed_strength_q8(
     };
     let def = rules.unit(unit.kind);
 
-    let embarked = if attacking {
-        unit.embarked
-    } else {
-        role.defender_embarked(state, unit, defender_plot)
-    };
+    let embarked = unit.embarked;
     let (role, observer) = match role {
         StrengthRole::Projected(id) => (StrengthRole::Primary, Some(id)),
         other => (other, projection.map(|p| p.viewer)),
@@ -437,7 +424,7 @@ pub(super) fn observed_strength_q8(
             state,
             unit,
             attacker_plot,
-            defender_plot,
+            if attacking { defender_plot } else { unit.plot },
             attacking,
             observer,
             opp_owner,
@@ -561,19 +548,12 @@ pub(super) fn observed_strength_q8(
     let opp_def = opp_unit.map(|u| rules.unit(u.kind));
 
     // 2. Unified declarative modifiers (policies, governments, promotions, wonders, units).
-    // A prospective defender loses the source fortification on movement.
-    // Both Charge and the defender must see the same arrival grant.
+    // Tactical projections move the terrain query, not the live defender.
     let defender = if attacking { opp_unit } else { Some(unit) };
     let memory = viewer
         .filter(|p| !p.visible.contains(defender_plot.index()))
         .map(|p| p.remembered[defender_plot.index()]);
-    let turns = defender.map_or(0, |d| {
-        if projected(d) && d.plot != defender_plot {
-            crate::movement::placement::defenses(state, defender_plot, memory).1
-        } else {
-            d.fortified_turns
-        }
-    });
+    let turns = defender.map_or(0, |d| d.fortified_turns);
     if let Some(player) = state.players().get(unit.owner)
         && player.leader == Some(c6_rules::Leader::Suleiman)
     {
@@ -822,7 +802,7 @@ pub(super) fn observed_strength_q8(
             state,
             unit.owner,
             unit_id,
-            defender_plot,
+            if attacking { defender_plot } else { unit.plot },
             attacking,
             observer,
         );

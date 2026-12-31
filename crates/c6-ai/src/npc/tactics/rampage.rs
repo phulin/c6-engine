@@ -121,6 +121,25 @@ impl MinorSeat {
                 }
                 continue;
             };
+            if goal == Objective::Attack {
+                if let Some((prev, m)) = self.activation.rampagers.iter().find_map(|&prev| {
+                    [AttackMode::Ranged, AttackMode::Bombard]
+                        .into_iter()
+                        .find(|&m| v.can_attack(prev, m, plot))
+                        .map(|m| (prev, m))
+                }) {
+                    self.activation.done.push(prev);
+                    self.activation.rampagers.retain(|&i| i != prev);
+                    self.activation.progress = Progress::Rampage(slot);
+                    self.activation.queue(PendingStep::FinishMoves(prev));
+                    command = Some(Command::Combat(CombatOrder::Attack {
+                        attacker: prev,
+                        mode: m,
+                        plot,
+                    }));
+                    break;
+                }
+            }
             if goal == Objective::Attack && v.can_attack(id, mode, plot) {
                 command = Some(Command::Combat(CombatOrder::Attack {
                     attacker: id,
@@ -129,6 +148,13 @@ impl MinorSeat {
                 }));
             } else if goal == Objective::Attack {
                 command = advance(v, q, &self.activation.battle.plans, u, mode, range, plot);
+                if command.is_none() && mode != AttackMode::Melee {
+                    if v.distance(u.plot, plot) <= range && v.can_finish_moves(id) {
+                        command = Some(Command::Movement(MovementOrder::FinishMoves { unit: id }));
+                    } else {
+                        self.activation.rampagers.push(id);
+                    }
+                }
                 if let Some(from) = command.as_ref().and_then(PendingStep::destination)
                     && let Some(target) = v.visible_target(mode, plot)
                 {
@@ -143,6 +169,8 @@ impl MinorSeat {
             } else if plot == u.plot {
                 if let Objective::Occupy(target) = goal {
                     command = act_on_tile(v, targets, id, target);
+                } else if v.can_finish_moves(id) {
+                    command = Some(Command::Movement(MovementOrder::FinishMoves { unit: id }));
                 }
             } else {
                 let path = q.ordered(id, plot, MovePolicy::MOVE);
@@ -180,6 +208,9 @@ fn objective(
     p: PlotId,
 ) -> Option<Objective> {
     let units = || targets.enemies.iter().filter(|e| e.plot == p);
+    if !v.is_visible(p) && units().any(|e| e.owner == owner && v.rules().unit(e.kind).is_combat()) {
+        return Some(Objective::Attack);
+    }
     let primary = match v.visible_target(AttackMode::Melee, p) {
         Some(CombatTarget::District(_)) => {
             return (v.remembered_plot(p)?.owner() == Some(owner)).then_some(Objective::Attack);
@@ -221,10 +252,7 @@ fn objective(
 /// position. Live occupation and attacks are revalidated separately.
 fn district(v: &PlayerView<'_>, owner: PlayerId, p: PlotId) -> Option<Objective> {
     let m = v.remembered_plot(p)?;
-    if m.owner() != Some(owner)
-        || m.district_kind.is_none()
-        || m.navigation & c6_sim::state::RememberedPlot::DISTRICT_ACTIVE == 0
-    {
+    if m.owner() != Some(owner) || m.district_kind.is_none() || !v.npc_active_district(p) {
         return None;
     }
     let d = v.rules().district(m.district_kind);
@@ -270,6 +298,13 @@ pub(super) fn collect(
         .copied()
         .chain(targets.cities.iter().map(|&(_, p)| p))
         .chain(sites)
+        .chain(
+            targets
+                .enemies
+                .iter()
+                .filter(|e| !v.is_visible(e.plot))
+                .map(|e| e.plot),
+        )
     {
         if v.distance(u.plot, p) > radius || result.iter().any(|t: &Target| t.plot == p) {
             continue;
@@ -332,10 +367,17 @@ fn advance(
     if let Some(stop) = plans
         .stops(u.id)
         .iter()
-        .find(|a| a.turn == 0 && !a.remaining.is_zero() && v.distance(a.plot, plot) <= range)
+        .find(|a| {
+            a.turn == 0
+                && !a.remaining.is_zero()
+                && v.distance(a.plot, plot) <= range
+                && !v.friendly_blocker(u.id, a.plot)
+        })
         .map(|a| a.plot)
     {
         return movement(v, u, q.ordered(u.id, stop, MovePolicy::MOVE)?);
     }
-    movement(v, u, q.route_to_ring(u.id, plot, range.max(1))?)
+    v.ring(plot, range.max(1) as u16)
+        .filter(|&p| v.is_discovered(p) && !v.friendly_blocker(u.id, p))
+        .find_map(|p| movement(v, u, q.ordered(u.id, p, MovePolicy::MOVE)?))
 }

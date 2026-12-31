@@ -57,9 +57,35 @@ impl<'a> PlayerView<'a> {
             && c6_sim::world::ocean_coast(self.sim.state().board(), plot)
     }
 
+    pub fn npc_active_district(&self, plot: PlotId) -> bool {
+        if self.player.kind == PlayerKind::Major || !self.is_discovered(plot) {
+            return false;
+        }
+        let s = self.sim.state();
+        s.board()
+            .district(plot)
+            .and_then(|id| s.districts().get(id))
+            .is_some_and(|d| d.completed && !d.pillaged)
+    }
+    pub fn npc_local_city_match(&self, city: c6_core::CityId, plot: PlotId) -> bool {
+        if self.player.kind == PlayerKind::Major {
+            return false;
+        }
+        let s = self.sim.state();
+        let key = |id| {
+            s.players()
+                .get(s.cities().get(id)?.owner)?
+                .local_city_id(id)
+        };
+        key(city).is_some_and(|id| s.board().city_owner(plot).and_then(key) == Some(id))
+    }
     pub fn recent_enemies(&self) -> impl Iterator<Item = VisibleUnit> + '_ {
-        c6_sim::visibility::recent_enemies(self.sim.state(), self.player)
-            .map(|u| VisibleUnit::at(&u, u.plot))
+        let mut contacts: Vec<_> =
+            c6_sim::visibility::recent_enemies(self.sim.state(), self.player)
+                .map(|u| VisibleUnit::at(&u, u.plot))
+                .collect();
+        contacts.sort_by_key(|u| (u.owner, u.kind as usize));
+        contacts.into_iter()
     }
 
     pub fn scout_village(&self, plot: PlotId) -> bool {
@@ -554,6 +580,17 @@ impl<'a> PlayerView<'a> {
             })
     }
 
+    pub fn npc_strike_bid(
+        &self,
+        site: combat::strikes::Site,
+        target: UnitId,
+    ) -> Option<CombatForecast> {
+        let s = self.sim.state();
+        Some(combat::strikes::forecast(
+            s,
+            combat::strikes::candidate(s, self.actor, site, target, true).ok()?,
+        ))
+    }
     pub fn iter_site_strikes(
         &self,
         site: combat::strikes::Site,
@@ -687,12 +724,16 @@ impl PlayerView<'_> {
             }
             AttackMode::Theological
         } else {
-            if !self.is_at_war(enemy.owner) || !def.is_combat() {
+            if !self.is_at_war(enemy.owner) {
                 return None;
             }
-            [AttackMode::Melee, AttackMode::Bombard, AttackMode::Ranged]
-                .into_iter()
-                .find(|&m| def.supports_attack_mode(m))?
+            if def.formation == c6_rules::FormationClass::Support {
+                AttackMode::Melee
+            } else {
+                [AttackMode::Melee, AttackMode::Bombard, AttackMode::Ranged]
+                    .into_iter()
+                    .find(|&m| def.supports_attack_mode(m))?
+            }
         };
         Some(combat::forecast_counter(
             self.sim.state(),

@@ -50,35 +50,6 @@ impl MinorSeat {
                     civilian: charge,
                 }));
             };
-            if !task.detached {
-                // A capture can interrupt an assault while the melee unit
-                // still guards a ram. Never pull it out of its operation.
-                if !linked && g.escort.is_some() {
-                    return Some(Command::Movement(MovementOrder::BreakEscort {
-                        unit: guard,
-                    }));
-                }
-                // This request validates both recruits, including when
-                // separated. Only the nearest verifier may plan arrival.
-                if [g, c]
-                    .into_iter()
-                    .filter(|u| !v.rules().unit(u.kind).flags.paradrop)
-                    .min_by_key(|u| v.distance(u.plot, camp))
-                    .is_some_and(|u| {
-                        v.distance(u.plot, camp) <= 1 || q.planner_can_reach(u.id, camp, 1, 1, true)
-                    })
-                {
-                    task.detached = true;
-                    self.activation.done.retain(|&id| id != charge);
-                    if linked {
-                        return Some(Command::Movement(MovementOrder::BreakEscort {
-                            unit: charge,
-                        }));
-                    }
-                } else if !linked && v.can_escort(guard, charge) {
-                    return Some(Command::Movement(MovementOrder::Escort { guard, charge }));
-                }
-            }
             // Escort Worker To Camp runs Operation Defend Units alongside
             // the march, before detaching. The endangered list is fixed at
             // activation. Remaining damage and available plunder are live.
@@ -105,9 +76,34 @@ impl MinorSeat {
                     return Some(Command::Combat(CombatOrder::Pillage { unit: guard }));
                 }
             }
+            if !task.detached {
+                if [g, c].into_iter().any(|u| {
+                    !v.rules().unit(u.kind).flags.paradrop && v.distance(u.plot, camp) <= 1
+                }) {
+                    task.detached = true;
+                    self.activation
+                        .done
+                        .retain(|&id| id != charge && id != guard);
+                    if linked {
+                        return Some(Command::Movement(MovementOrder::BreakEscort {
+                            unit: charge,
+                        }));
+                    }
+                } else if !linked && g.escort.is_none() && v.can_escort(guard, charge) {
+                    return Some(Command::Movement(MovementOrder::Escort { guard, charge }));
+                }
+            }
             let goal = camp;
             let mover = if task.detached {
-                c
+                if g.plot != camp
+                    && !g.movement.is_zero()
+                    && self.activation.available(guard)
+                    && q.observed_stop(guard, camp).is_some()
+                {
+                    g
+                } else {
+                    c
+                }
             } else if linked {
                 if c.movement.is_zero() {
                     continue;
@@ -131,7 +127,7 @@ impl MinorSeat {
             // the expedition. An occupied camp needs a legal ring station.
             let region = v.npc_region(goal);
             let different = |p| region != 0 && v.npc_region(p) != 0 && region != v.npc_region(p);
-            let station = if linked && q.observed_stop(guard, goal).is_none() {
+            let station = if linked {
                 q.planning_reach(guard)
                     .iter()
                     .find(|a| a.turn < 2 && a.can_stop && v.distance(a.plot, goal) == 1)

@@ -59,6 +59,8 @@ pub struct Activation {
     pub(super) marched: Vec<UnitId>,
     pub(super) pending_march: Option<crate::npc::RaidPhase>,
     pub(super) active: Option<super::schedule::Job>,
+    pub(super) rampagers: Vec<UnitId>,
+    pub(super) outbound: Option<bool>,
     pub(super) tree_cursor: usize,
     pub(super) courier_ready: Option<bool>,
     pub(super) completed: Vec<super::schedule::Job>,
@@ -418,6 +420,12 @@ impl MinorSeat {
     ) -> Option<Command> {
         self.routes.prune(v);
         let mut q = v.spatial_queries(std::mem::take(scratch));
+        if v.player().kind == c6_sim::state::PlayerKind::Barbarian
+            && let Some(cmd) = self.homeland_plunder(v, targets, &mut q)
+        {
+            *scratch = q.into_scratch(None);
+            return Some(cmd);
+        }
         if let Some(cmd) = self
             .heal(v, &mut q, targets)
             .or_else(|| self.chase(v, targets))

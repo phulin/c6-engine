@@ -121,6 +121,7 @@ impl MinorSeat {
             };
             if self.activation.active.is_none() {
                 self.activation.courier_ready = None;
+                self.activation.outbound = None;
                 if !job.assault() {
                     self.activation.tree_cursor = self.schedule.slot(job) + 1;
                 }
@@ -299,6 +300,12 @@ impl MinorSeat {
                         return cmd;
                     }
                     ready = formed;
+                }
+                if phase == RaidPhase::Approach {
+                    ready &= *self
+                        .activation
+                        .outbound
+                        .get_or_insert_with(|| q.expedition_advance(id).is_some());
                 }
                 // Raid City visits Attack Units before Operation Move
                 // on both the outbound (10,11) and return (23,24) legs.

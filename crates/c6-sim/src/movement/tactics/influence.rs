@@ -220,6 +220,7 @@ impl SpatialQueries<'_> {
             let mobile = d.domain != Domain::Air && self.threat_origins(&u, true, target);
             let sets_one = exposure || capture && range > 0;
             let mut tiles = Vec::new();
+            let mut movable_land = Vec::new();
             let mut guarded = Vec::new();
             let mut ranged_guards = Vec::new();
             // Ranged units can take a settler by entering its tile. For
@@ -315,8 +316,12 @@ impl SpatialQueries<'_> {
                     } else {
                         range
                     };
-                    for (p, _) in g.in_radius(from, range) {
-                        add(p)
+                    if raid && mode == Influence::Military && !s.board().terrain(from).is_water() {
+                        movable_land.push(from);
+                    } else {
+                        for (p, _) in g.in_radius(from, range) {
+                            add(p)
+                        }
                     }
                     if capture && budget.is_some_and(MovementPoints::is_zero) {
                         return;
@@ -396,6 +401,9 @@ impl SpatialQueries<'_> {
             }
             tiles.sort_unstable();
             tiles.dedup();
+            movable_land.sort_unstable();
+            movable_land.dedup();
+            tiles.extend(movable_land);
             let power = if sets_one { 1 } else { power };
             for p in &tiles {
                 map.sum[p.index()] += u32::from(power);

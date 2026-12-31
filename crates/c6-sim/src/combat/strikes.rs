@@ -123,10 +123,19 @@ fn eligible_defender(r: &CompiledRules, u: &Unit) -> bool {
 }
 
 pub fn prepare(
+    state: &GameState,
+    actor: PlayerId,
+    site: Site,
+    target: UnitId,
+) -> Result<StrikePlan, CombatError> {
+    candidate(state, actor, site, target, false)
+}
+pub fn candidate(
     state: &crate::state::GameState,
     actor: PlayerId,
     site: Site,
     target: UnitId,
+    score_support: bool,
 ) -> Result<StrikePlan, CombatError> {
     let rules = state.rules();
 
@@ -149,8 +158,22 @@ pub fn prepare(
     // neither shoot through defenses nor single out a weaker passenger.
     // The district overload of GetBestDefender has no air exclusion.
     // TestRangedAttackInto and RangedAttackInto both use that overload.
-    if super::field_target(state, actor, defender.plot) != Some(CombatTarget::Unit(target))
-        || !eligible_defender(rules, defender)
+    let support = score_support
+        && p.kind != crate::state::PlayerKind::Major
+        && rules.unit(defender.kind).formation == c6_rules::FormationClass::Support
+        && state
+            .units_at(defender.plot)
+            .filter(|&id| {
+                state
+                    .units()
+                    .get(id)
+                    .is_some_and(|u| rules.unit(u.kind).on_primary_layer())
+            })
+            .count()
+            == 1;
+    if !support
+        && (super::field_target(state, actor, defender.plot) != Some(CombatTarget::Unit(target))
+            || !eligible_defender(rules, defender))
     {
         return Err(CombatError::NoValidTarget);
     }
