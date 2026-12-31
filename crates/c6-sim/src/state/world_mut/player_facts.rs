@@ -226,6 +226,10 @@ impl WorldMut<'_> {
     pub fn set_leader(&mut self, player: PlayerId, leader: Option<Leader>) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.facts.leader = leader;
+            for &id in &p.cities {
+                self.state.cities.get_mut(id).unwrap().extra_palace_slots =
+                    if leader == Some(Leader::Mvemba) { 4 } else { 0 };
+            }
             self.empire_tables(player);
             let cities = self.state.players.get(player).unwrap().cities.clone();
             self.state.owned_yields(&cities);

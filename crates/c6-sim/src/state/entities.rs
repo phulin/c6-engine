@@ -195,6 +195,7 @@ pub struct Player {
     pub(in crate::state) facts: PlayerFacts,
     #[serde(default)]
     pub village_history: VillageHistory,
+    pub post_boosts: BitMask64,
     /// Original construction events, including wonders and transient project buildings.
     pub buildings_constructed: u32,
     /// Original wonder completions by this player, retained after capture or destruction.
@@ -486,6 +487,7 @@ impl Player {
             espionage: Default::default(),
             promotion_history: Vec::new(),
             village_history: VillageHistory::default(),
+            post_boosts: BitMask64::EMPTY,
             buildings_constructed: 0,
             wonders_constructed: 0,
             specialty_districts_constructed: 0,
@@ -860,6 +862,7 @@ pub struct City {
     pub wonder_amenities: u8,
     pub incoming_trade_bonuses: u8,
     pub medici_bank: Option<BuildingKind>,
+    pub extra_palace_slots: u8,
     pub military_loyalty: i16,
     pub engineers: crate::state::great_people::EngineerBonuses,
     /// Players that have established trading posts here.
@@ -957,6 +960,7 @@ impl City {
             wonder_amenities: 0,
             incoming_trade_bonuses: 0,
             medici_bank: None,
+            extra_palace_slots: 0,
             military_loyalty: 0,
             engineers: Default::default(),
             trading_posts: Default::default(),

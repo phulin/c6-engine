@@ -337,6 +337,13 @@ impl<'a> WorldMut<'a> {
     pub fn insert_city(&mut self, mut city: City) -> CityId {
         let id = CityId::from_index(self.state.cities.slot_count());
         city.id = id;
+        city.extra_palace_slots = if self.state.players.get(city.owner).unwrap().leader
+            == Some(c6_rules::Leader::Mvemba)
+        {
+            4
+        } else {
+            0
+        };
         if city.faiths.is_empty() {
             city.population_pressure(0);
         }
@@ -552,6 +559,13 @@ impl<'a> WorldMut<'a> {
                 city.occupation_grievances.clear();
             }
             city.owner = new_owner;
+            city.extra_palace_slots = if self.state.players.get(new_owner).unwrap().leader
+                == Some(c6_rules::Leader::Mvemba)
+            {
+                4
+            } else {
+                0
+            };
             (old, city.plot, city.territory.clone())
         };
         if old_owner == new_owner {

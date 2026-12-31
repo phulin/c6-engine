@@ -263,7 +263,11 @@ impl Dispatch<'_> {
                     if extra > 0 {
                         w.set_unit_charges(unit, w.unit(unit).charges.saturating_add(extra as u8));
                     }
-                    movement::finish_preserving_activity(w, unit);
+                    if w.state().players().get(actor).unwrap().leader
+                        != Some(c6_rules::Leader::SimonBolivar)
+                    {
+                        movement::finish_preserving_activity(w, unit);
+                    }
                 }
                 Ok(())
             }

@@ -16,7 +16,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             science_multiplier: 2,
         }],
         Leader::MansaMusa => vec![GoldenAgeTradeCapacity(1)],
-        Leader::Trajan => vec![FoundBuilding(BuildingKind::Monument)],
+        Leader::Trajan => vec![FoundCheapestBuilding],
         Leader::Kupe => vec![
             StartTech(TechKind::Sailing),
             StartTech(TechKind::Shipbuilding),
@@ -344,6 +344,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             ),
         ],
         C::Germany => vec![city(DistrictCapacity, Always, 1)],
+        C::GranColombia => vec![effect(Unit, MovementAllowance, Always, Add(1))],
         C::America => vec![
             player(AllDiplomaticToWildcard, 1),
             player(FavorPerWildcard, 1),

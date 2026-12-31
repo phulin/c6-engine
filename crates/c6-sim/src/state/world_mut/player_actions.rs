@@ -642,6 +642,14 @@ impl WorldMut<'_> {
             self.state.touch_player(id);
         }
     }
+    pub(crate) fn first_post_boost(&mut self, id: PlayerId, owner: PlayerId) -> bool {
+        self.state
+            .players
+            .get_mut(id)
+            .unwrap()
+            .post_boosts
+            .insert(owner.index())
+    }
     pub fn record_trading_post_report(
         &mut self,
         id: PlayerId,

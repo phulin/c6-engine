@@ -128,7 +128,12 @@ pub(crate) fn annex(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId) -> bool
     activate(w, plot, owner, None)
 }
 
-fn activate(w: &mut WorldMut<'_>, plot: PlotId, owner: PlayerId, unit: Option<Unit>) -> bool {
+pub(crate) fn activate(
+    w: &mut WorldMut<'_>,
+    plot: PlotId,
+    owner: PlayerId,
+    unit: Option<Unit>,
+) -> bool {
     let r = w.rules();
     let s = w.state();
     let p = s.players().get(owner).unwrap();

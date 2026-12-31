@@ -197,6 +197,24 @@ fn base_income(
         record(cid, opening);
         total += opening.income;
     }
+    if player.leader == Some(c6_rules::Leader::Gandhi) {
+        let peaceful = state
+            .players()
+            .iter()
+            .filter(|(id, p)| {
+                p.alive
+                    && p.religion.is_some()
+                    && (*id == actor || state.diplomacy().has_met(actor, *id))
+                    && !state.players().iter().any(|(other, q)| {
+                        other != *id
+                            && q.alive
+                            && q.kind == crate::state::PlayerKind::Major
+                            && state.is_at_war(*id, other)
+                    })
+            })
+            .count();
+        total.faith += 5 * 256 * peaceful as i64;
+    }
     let pct = Evaluation::for_player(rules, state, actor)
         .sum_yields(TargetKind::Player, Channel::LocalYieldPercent);
     (total, pct)

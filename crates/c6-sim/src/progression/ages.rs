@@ -7,7 +7,7 @@ pub mod quests;
 pub(crate) mod settlement;
 use crate::WorldMut;
 use crate::state::{MomentKey, Player, PlayerKind};
-use c6_core::PlayerId;
+use c6_core::{EntityId, PlayerId};
 use c6_rules::{Age, Dedication, Era};
 
 #[derive(Clone, Copy, Debug)]
@@ -587,6 +587,18 @@ pub fn advance(world: &mut WorldMut<'_>, era: Era) -> Vec<(PlayerId, Age)> {
     }
     crate::economy::trade::extend_routes(world, era);
     world.set_world_era(era);
+    for &(id, _) in &ages {
+        if let Some(p) = world.state().players().get(id)
+            && p.leader == Some(c6_rules::Leader::SimonBolivar)
+            && let Some(capital) = p.capital.into_option()
+        {
+            crate::economy::construction::grant_exact_in_city(
+                world,
+                capital,
+                c6_core::UnitKind::ComandanteGeneral,
+            );
+        }
+    }
     crate::diplomacy::quests::refresh(world);
     ages
 }

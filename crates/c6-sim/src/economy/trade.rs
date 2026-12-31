@@ -31,6 +31,18 @@ pub(crate) fn establish_post(
     }
     let owner = c.owner;
     let plot = c.plot;
+    if actor != owner
+        && owner.index() < 64
+        && matches!(
+            w.state().players().get(actor)?.leader,
+            Some(c6_rules::Leader::KublaiChina | c6_rules::Leader::KublaiMongolia)
+        )
+        && w.state().players().get(owner)?.kind != crate::state::PlayerKind::CityState
+        && w.first_post_boost(actor, owner)
+    {
+        crate::movement::villages::eurekas(w, actor, 1);
+        crate::movement::villages::inspirations(w, actor, 1);
+    }
     w.record_trading_post_report(actor, city, plot);
     w.set_city_trading_post(city, actor, true);
     crate::progression::ages::exploration::post(w, actor, city, owner);

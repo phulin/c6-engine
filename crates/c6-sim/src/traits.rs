@@ -139,6 +139,11 @@ pub(crate) fn researched(w: &mut WorldMut<'_>, owner: PlayerId, tech: TechKind) 
     if rules.tech(tech).urban_defenses > 0 {
         crate::economy::defenses::research(w, owner);
     }
+    if tech == TechKind::Gunpowder
+        && w.state().players().get(owner).unwrap().leader == Some(c6_rules::Leader::Suleiman)
+    {
+        w.add_governor_titles(owner, 1);
+    }
     apply(w, owner, Event::Research(tech));
 }
 
@@ -169,6 +174,11 @@ pub(crate) fn camp(
     unit: Option<UnitId>,
 ) {
     apply(w, owner, Event::Camp(unit, plot));
+    if w.state().players().get(owner).unwrap().leader == Some(c6_rules::Leader::Gilgamesh)
+        && let Some(u) = unit.and_then(|id| w.state().units().get(id)).copied()
+    {
+        crate::movement::villages::activate(w, plot, owner, Some(u));
+    }
 }
 
 pub(crate) fn foreign_settlement(
@@ -365,8 +375,24 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, event: Event) {
             (Event::Found(city, _), Grant::FoundUnit(k)) => {
                 crate::economy::construction::grant_in_city(w, city, k);
             }
-            (Event::Found(city, _), Grant::FoundBuilding(b)) => {
-                crate::economy::construction::create_building(w, city, b)
+            (Event::Found(city, _), Grant::FoundCheapestBuilding) => {
+                if let Some(b) = rules
+                    .buildings
+                    .iter()
+                    .filter(|b| {
+                        b.cost > 0
+                            && crate::economy::construction::can_produce(
+                                rules,
+                                w.state(),
+                                city,
+                                crate::state::ProductionItem::Building(b.kind),
+                            )
+                            .is_ok()
+                    })
+                    .min_by_key(|b| (b.cost, b.collection_index))
+                {
+                    crate::economy::construction::create_building(w, city, b.kind);
+                }
             }
             (Event::Found(city, true), Grant::CapitalPopulation(n)) => {
                 crate::progression::religion::benefits::change_population(

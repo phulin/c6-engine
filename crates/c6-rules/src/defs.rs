@@ -254,11 +254,12 @@ pub enum GovernorKind {
     Amani = 4,
     Moksha = 5,
     Reyna = 6,
+    Ibrahim = 7,
 }
 
 impl GovernorKind {
-    pub const COUNT: usize = 7;
-    pub const ALL: [Self; 7] = [
+    pub const COUNT: usize = 8;
+    pub const ALL: [Self; Self::COUNT] = [
         Self::Magnus,
         Self::Pingala,
         Self::Victor,
@@ -266,6 +267,7 @@ impl GovernorKind {
         Self::Amani,
         Self::Moksha,
         Self::Reyna,
+        Self::Ibrahim,
     ];
 }
 

@@ -63,14 +63,21 @@ pub(super) fn split_output(
         },
         crate::diplomacy::congress::major_effects(state, city.owner),
         |venue| auto && auto_eligible(rules, city, venue),
-        |kind| {
+        |work| {
+            let kind = work.kind;
             let mut ctx = crate::modifiers::Evaluation::for_city(rules, state, city.owner, city.id);
             ctx.work = Some(kind);
             let extra = ctx.sum_i32(
                 c6_rules::TargetKind::City,
                 c6_rules::Channel::WorkTourismPercent,
             );
-            let flat = ctx.sum_yields(c6_rules::TargetKind::City, c6_rules::Channel::WorkYield);
+            let mut flat = ctx.sum_yields(c6_rules::TargetKind::City, c6_rules::Channel::WorkYield);
+            if city.extra_palace_slots > 0
+                && (matches!(kind, WorkKind::Relic | WorkKind::Artifact)
+                    || art(work) == Some(Artwork::Sculpture))
+            {
+                flat += Yields::whole(2, 2, 4, 0, 0, 1);
+            }
             let percent = if kind == WorkKind::Relic {
                 extra + super::culture::religious_tourism_bonus(rules, state, city)
             } else {
@@ -90,6 +97,7 @@ pub fn slots(rules: &CompiledRules, city: &City, building: BuildingKind) -> u8 {
         .filter(|_| city.has_building(building) || city.venues.contains(&Venue::Building(building)))
         .map_or(0, |b| {
             b.work_slots
+                + if b.palace { city.extra_palace_slots } else { 0 }
                 + if city.medici_bank == Some(building) {
                     2
                 } else {
@@ -316,7 +324,7 @@ fn output_with_theme(
     relic: RelicBonus,
     congress: Option<&crate::state::congress::Congress>,
     automatic: impl Fn(Venue) -> bool,
-    bonus: impl Fn(WorkKind) -> (Yields, i32),
+    bonus: impl Fn(&Work) -> (Yields, i32),
     mut record: impl FnMut(Venue, i32),
 ) -> (Yields, i32, i32) {
     let mut religious = 0;
@@ -330,7 +338,7 @@ fn output_with_theme(
             continue;
         }
         let (mut y, mut t) = work.kind.base_output(work.authorship.map(|a| a.id));
-        let (flat, percent) = bonus(work.kind);
+        let (flat, percent) = bonus(work);
         y += flat;
         let mut scale = 100 + percent;
         if work.kind == WorkKind::Relic {

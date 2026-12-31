@@ -346,7 +346,7 @@ mod tests {
                         assert!(n.era == Era::Ancient || !n.requires.is_empty())
                     }
                     assert!(!nodes[..i].iter().any(|a| a.key == n.key));
-                    if known.is_superset(edges(nodes, n)) {
+                    if known.is_superset(mask(&edges(nodes, n))) {
                         known.insert(i);
                     }
                 }
