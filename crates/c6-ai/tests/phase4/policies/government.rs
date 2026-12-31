@@ -69,7 +69,7 @@ fn partial_government_loadout_requires_completion_only_when_feasible() {
 }
 
 #[test]
-fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
+fn government_changes_are_independent_of_policy_unlocks_and_reuse_compatible_cards() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         ready(w, A, 2);
         ready(w, B, 19);
@@ -80,7 +80,7 @@ fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
     });
     let price = c6_sim::progression::policy_unlock_cost(sim.state(), A);
     assert!(price > 0);
-    assert!(sim.validate(A, &govern(GovernmentKind::Autocracy)).is_err());
+    assert!(sim.validate(A, &govern(GovernmentKind::Autocracy)).is_ok());
     sim.execute(A, Command::Progression(ProgressionOrder::UnlockPolicies))
         .unwrap();
     assert!(sim.validate(A, &govern(GovernmentKind::Chiefdom)).is_err());
@@ -95,17 +95,10 @@ fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
         p.active_policies,
         [PolicyKind::Discipline, PolicyKind::GodKing]
     );
-    assert!(sim.validate(A, &govern(GovernmentKind::Oligarchy)).is_err());
-    assert!(
-        sim.rules()
-            .governments
-            .iter()
-            .filter(|g| {
-                c6_sim::progression::can_adopt_government(sim.state(), A, g.kind).is_ok()
-            })
-            .next()
-            .is_none()
-    );
+    sim.execute(A, govern(GovernmentKind::Oligarchy)).unwrap();
+    let p = sim.state().players().get(A).unwrap();
+    assert_eq!(p.government, GovernmentKind::Oligarchy);
+    assert_eq!(p.gold, 100000 - price);
 }
 
 #[test]
@@ -151,7 +144,7 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
             PlayerView::from_simulator(&sim, A).unwrap().policy_slots(),
             [0; 4]
         );
-        assert!(sim.validate(A, &govern(GovernmentKind::Oligarchy)).is_err());
+        assert!(sim.validate(A, &govern(GovernmentKind::Oligarchy)).is_ok());
         assert!(sim.validate(A, &policies(&[PolicyKind::GodKing])).is_err());
         assert!(
             sim.state()
@@ -185,7 +178,7 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
                 assert_eq!(p.active_policies, [PolicyKind::Discipline]);
                 assert!(p.policy_unlocked_this_turn);
                 assert!(sim.obligations(A).contains(&Obligation::ChoosePolicies));
-                assert!(sim.validate(A, &govern(GovernmentKind::Autocracy)).is_err());
+                assert!(sim.validate(A, &govern(GovernmentKind::Autocracy)).is_ok());
             }
         }
     }
@@ -283,6 +276,41 @@ fn the_same_card_survives_removing_military_slots_only_when_assigned_to_wildcard
             slot == Wildcard
         );
     }
+}
+
+#[test]
+fn slot_edits_keep_clears_and_first_placement_when_a_duplicate_fails() {
+    let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        ready(w, A, 2);
+        ready(w, B, 19);
+        w.grant_civic(A, CivicKind::CodeOfLaws);
+        w.set_government(A, GovernmentKind::Oligarchy);
+        w.set_active_policies(A, vec![PolicyKind::Discipline, PolicyKind::GodKing]);
+        w.set_gold(A, 0);
+    });
+    let first = placed(Military, 0, PolicyKind::Discipline);
+    let second = placed(Wildcard, 0, PolicyKind::Discipline);
+    sim.execute(
+        A,
+        Command::Progression(ProgressionOrder::EditPolicySlots {
+            clear: vec![
+                first.position,
+                PolicyPosition {
+                    slot: Economic,
+                    index: 0,
+                },
+            ],
+            add: vec![first, second],
+        }),
+    )
+    .unwrap();
+    let p = sim.state().players().get(A).unwrap();
+    assert_eq!(
+        c6_sim::progression::government::placements(sim.state(), p),
+        [first]
+    );
+    assert_eq!(p.last_policy_change, Some(sim.state().turn()));
+    assert_eq!(p.gold, 0);
 }
 
 #[test]
@@ -469,7 +497,7 @@ fn exhausted_great_person_class_releases_exactly_its_own_slot_during_culture() {
         .set_great_person_offer(c6_rules::GreatPersonClass::Scientist, None);
     let mut sim = Simulator::from_snapshot(s);
     assert!(
-        !PlayerView::from_simulator(&sim, A)
+        PlayerView::from_simulator(&sim, A)
             .unwrap()
             .available_policies()
             .contains(&inspiration.kind)

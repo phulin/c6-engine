@@ -805,11 +805,36 @@ fn policy_filters_and_influence_follow_government_age_and_civic_unlocks() {
         Era::Renaissance,
         r.policy(monasticism)
     ));
-    assert!(!progression::policy_available(
+    // ObsoletePolicies is a sweep, not a permanent ban on slotting.
+    assert!(progression::policy_available(
         p,
         Era::Classical,
         r.policy(leader)
     ));
+    resumed
+        .execute(
+            A,
+            Command::Progression(ProgressionOrder::EditPolicySlots {
+                clear: vec![],
+                add: vec![c6_sim::state::PolicyPlacement {
+                    position: c6_sim::state::PolicyPosition {
+                        slot: c6_rules::PolicySlotKind::Diplomatic,
+                        index: 0,
+                    },
+                    policy: leader,
+                }],
+            }),
+        )
+        .unwrap();
+    assert!(
+        resumed
+            .state()
+            .players()
+            .get(A)
+            .unwrap()
+            .active_policies
+            .contains(&leader)
+    );
 }
 
 #[test]

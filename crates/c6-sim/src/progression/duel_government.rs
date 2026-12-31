@@ -238,7 +238,7 @@ fn returning_twice_to_oligarchy_restores_no_duplicate_legacy() {
 }
 
 #[test]
-fn losing_big_ben_clears_only_economic_slots_and_does_not_unlock_government() {
+fn losing_big_ben_clears_only_economic_slots_and_allows_a_new_loadout() {
     let r = stock_rules();
     let mut s = duel();
     let mut context = crate::SimRuntime::setup();

@@ -86,6 +86,7 @@ pub(crate) fn prepare(
         Ok(())
     };
     let previous = placements(s, p);
+    let order = plan.positions(&plan.grants(p.additional_policy_slots()));
     let (mut next, clear, enact) = match loadout {
         Loadout::Edit(clear, add) => {
             let mut next = previous;
@@ -106,7 +107,19 @@ pub(crate) fn prepare(
                 next.retain(|a| a.position != entry.position);
                 next.push(entry);
             }
-            (next, removed, accepted)
+            // MULTI_POLICY_CHANGE marks the change on every clear request,
+            // even for an empty slot. Only successful additions count. Unlock
+            // purchases are separate commands on this path.
+            if clear.is_empty() && accepted.is_empty() {
+                return Ok(None);
+            }
+            next.sort_unstable_by_key(|p| order.iter().position(|&pos| pos == p.position));
+            return Ok(Some(PolicyChange {
+                slots: next,
+                clear: removed,
+                enact: accepted,
+                price: 0,
+            }));
         }
         full => {
             let next = match full {
@@ -114,12 +127,12 @@ pub(crate) fn prepare(
                 Loadout::Explicit(cards) => cards.to_vec(),
                 Loadout::Edit(..) => unreachable!(),
             };
-            let clear = previous
+            let clear: Vec<_> = previous
                 .iter()
                 .filter(|a| !next.contains(a))
                 .map(|a| a.policy)
                 .collect();
-            let enact = next
+            let enact: Vec<_> = next
                 .iter()
                 .filter(|a| !previous.contains(a))
                 .copied()
@@ -132,7 +145,6 @@ pub(crate) fn prepare(
     }
     // Store the physical layout separately. CivicsCommand processes
     // the two lists in request order, even for a same-slot re-enactment.
-    let order = plan.positions(&plan.grants(p.additional_policy_slots()));
     next.sort_unstable_by_key(|p| order.iter().position(|&pos| pos == p.position));
     for (i, &PolicyPlacement { policy, position }) in next.iter().enumerate() {
         if enact.contains(&next[i]) {
