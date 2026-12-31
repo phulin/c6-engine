@@ -193,13 +193,7 @@ pub fn unit(
             return Some(Command::Religion(R::ActivateProphet { prophet: unit }));
         }
         "UNITOPERATION_EVANGELIZE_BELIEF" => {
-            return Some(Command::Religion(match request.get("belief") {
-                Some(value) => R::EvangelizeBelief {
-                    apostle: unit,
-                    belief: belief(sim.state(), value)?,
-                },
-                None => R::Evangelize { apostle: unit },
-            }));
+            return Some(Command::Religion(R::Evangelize { apostle: unit }));
         }
         "UNITOPERATION_EXCAVATE" => return Some(Command::Culture(C::ExtractArtifact { unit })),
         "UNITOPERATION_DESIGNATE_PARK" => {
@@ -220,8 +214,10 @@ pub fn unit(
             }));
         }
         "UNITOPERATION_TOURISM_BOMB" => {
-            return (s.units().get(unit)?.plot == target()?)
-                .then_some(Command::Culture(C::PerformConcert { unit }));
+            return Some(Command::Culture(C::PerformConcert {
+                unit,
+                target: Some(target()?),
+            }));
         }
         "finish_moves" => M::FinishMoves { unit },
         "UNITOPERATION_MOVE_TO" => {
@@ -299,9 +295,8 @@ pub fn unit(
         }
         "UNITCOMMAND_EXIT_FORMATION" => M::BreakEscort { unit },
         "UNITOPERATION_RANGE_ATTACK" => {
-            return Some(Command::Combat(CombatOrder::Attack {
+            return Some(Command::Combat(CombatOrder::RangeAttack {
                 attacker: unit,
-                mode: c6_rules::AttackMode::Ranged,
                 plot: target()?,
             }));
         }

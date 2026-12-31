@@ -604,14 +604,6 @@ fn spend_move(world: &mut WorldMut<'_>, plan: StepPlan, charge_formation: bool, 
         } else {
             u.eligible_to_heal
         };
-        // MoveTo clears partners only on the issuing turn, before
-        // pathfinding. Later updates leave independent orders intact.
-        if id != plan.unit
-            && world.unit(id).orders == UnitOrders::active(crate::state::UnitOperation::Fortify)
-            && world.unit(id).is_waiting()
-        {
-            world.set_unit_orders(id, UnitOrders::SENTRY);
-        }
         world.finish_unit_step(
             id,
             plan.cost,

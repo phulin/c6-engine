@@ -6,11 +6,24 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CultureOrder {
-    CreatePark { naturalist: UnitId, north: PlotId },
-    NameBand { unit: UnitId, name: String },
-    PerformConcert { unit: UnitId },
-    ExtractArtifact { unit: UnitId },
-    ChooseArtifactPlayer { player: PlayerId },
+    CreatePark {
+        naturalist: UnitId,
+        north: PlotId,
+    },
+    NameBand {
+        unit: UnitId,
+        name: String,
+    },
+    PerformConcert {
+        unit: UnitId,
+        target: Option<PlotId>,
+    },
+    ExtractArtifact {
+        unit: UnitId,
+    },
+    ChooseArtifactPlayer {
+        player: PlayerId,
+    },
 }
 
 impl Dispatch<'_> {
@@ -37,7 +50,12 @@ impl Dispatch<'_> {
                 }
                 Ok(())
             }
-            CultureOrder::PerformConcert { unit } => {
+            CultureOrder::PerformConcert { unit, target } => {
+                if let Some(plot) = target
+                    && !s.units().get(unit).is_some_and(|u| u.plot == plot)
+                {
+                    return Err("band away from concert site".into());
+                }
                 let plan =
                     progression::concerts::prepare(s, actor, unit).ok_or("concert unavailable")?;
                 if let Some(w) = &mut self.world() {

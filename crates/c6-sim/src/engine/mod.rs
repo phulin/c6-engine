@@ -6,6 +6,7 @@ mod decision;
 pub use decision::{Decision, DecisionDraws};
 mod dispatch;
 mod domains;
+mod operations;
 pub use domains::*;
 pub(crate) mod healing;
 mod orders;

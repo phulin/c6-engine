@@ -189,11 +189,6 @@ impl Dispatch<'_> {
                     // even when placement removes its defense bonus.
                     let u = w.state().units().get(unit).unwrap();
                     let plot = u.plot;
-                    if u.orders == UnitOrders::active(crate::state::UnitOperation::Fortify)
-                        && !u.has_pending_operation()
-                    {
-                        w.set_unit_orders(unit, UnitOrders::SENTRY);
-                    }
                     w.move_formation(unit, plot);
                     movement::placement::finish_placement(w, unit);
                 }

@@ -127,15 +127,19 @@ pub fn resolve(sim: &Simulator, cities: &Cities, kind: &str, a: &Value) -> Resul
             let local = field("e5f2cf9b", "city")? as u32;
             // AssignGovernor ignores an invalid target. Its instance hook
             // precedes CanAssignGovernor even on duplicates and neutralization.
-            if raw == -1 && local == u32::MAX || p.governors.neutralized[g as usize] != 0 {
+            if raw == -1 && local == u32::MAX {
                 Call::Ignored
             } else if let Some(&city) = cities.get(&(seat(raw as u32), local)) {
-                if callback {
-                    Call::Check("assignment", json!(city), json!(current))
-                } else if city == current {
+                let order = Order::AssignGovernor { governor: g, city };
+                if sim
+                    .validate(actor, &Command::Progression(order.clone()))
+                    .is_err()
+                {
                     Call::Ignored
+                } else if callback {
+                    Call::Check("assignment", json!(city), json!(current))
                 } else {
-                    Call::Issue(Order::AssignGovernor { governor: g, city })
+                    Call::Issue(order)
                 }
             } else {
                 Call::UnknownCity

@@ -90,13 +90,6 @@ pub(crate) fn relocate_prefix(w: &mut WorldMut<'_>, id: UnitId, to: PlotId, pref
         change_domain(w, member, embarked, c6_core::MovementPoints::ZERO);
         if prefix.is_none() {
             w.set_unit_orders(member, UnitOrders::IDLE);
-        } else if w.unit(member).orders == UnitOrders::active(crate::state::UnitOperation::Fortify)
-            && w.unit(member).is_waiting()
-        {
-            // Dispersal preserves the completed sentry activity. Check
-            // before the new plot resets the defense counter (Standard
-            // seed 46, save 62121 and the next order at 63096).
-            w.set_unit_orders(member, UnitOrders::SENTRY);
         }
         w.set_unit_fortified_turns(member, turns);
     }

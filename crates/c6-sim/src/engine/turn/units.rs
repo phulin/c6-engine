@@ -124,6 +124,19 @@ impl Simulator {
 
     fn continue_order(&mut self, actor: PlayerId, id: UnitId, surveyed: &mut bool) {
         let u = self.state.units().get(id).unwrap();
+        // A failed request made after moving stays at the front. Closing
+        // automation cannot start it just because the unit has fractional MP.
+        if matches!(u.orders.operation, Some(Pending(_)))
+            && u.movement < movement::individual_movement(self.state(), u)
+        {
+            return;
+        }
+        if let Some(Pending(kind)) = u.orders.operation
+            && !matches!(kind, MoveTo { .. } | Fortify | Teleport)
+        {
+            self.world_mut().resume_pending(actor, id, kind);
+            return;
+        }
         let human = self
             .state
             .players()
@@ -379,6 +392,11 @@ impl Simulator {
                 }
             }
             match order {
+                Pending(kind) if !matches!(kind, MoveTo { .. } | Fortify | Teleport) => {
+                    if !self.automation_after_orders(actor) {
+                        self.world_mut().resume_pending(actor, id, kind);
+                    }
+                }
                 Active(Teleport) | Held(Teleport) => {
                     self.world_mut().advance_teleports(id);
                 }

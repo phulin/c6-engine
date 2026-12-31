@@ -659,7 +659,7 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
             economy::faith_purchase_cost_hundredths(sim.state(), home, band.kind),
             Ok(60000)
         );
-        let play = Command::Culture(CultureOrder::PerformConcert { unit });
+        let play = Command::Culture(CultureOrder::PerformConcert { unit, target: None });
         assert!(sim.validate(A, &play).is_err());
         let plot = sim.state().units().get(unit).unwrap().plot;
         let status = c6_sim::progression::concerts::status_at(sim.state(), A, unit, plot).unwrap();

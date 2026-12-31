@@ -45,7 +45,7 @@ fn name(unit: UnitId) -> Command {
     })
 }
 fn play(unit: UnitId) -> Command {
-    Command::Culture(CultureOrder::PerformConcert { unit })
+    Command::Culture(CultureOrder::PerformConcert { unit, target: None })
 }
 fn ready(mut s: GameState) -> Simulator {
     let mut context = crate::SimRuntime::setup();

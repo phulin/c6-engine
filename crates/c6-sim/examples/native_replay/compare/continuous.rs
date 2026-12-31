@@ -261,7 +261,7 @@ fn civic(s: &GameState, name: &Value) -> Result<CivicKind> {
 mod spies;
 
 enum Subject {
-    Unit(UnitId),
+    Unit(UnitId, Option<(i64, bool)>),
     Spy(spies::Call),
 }
 
@@ -271,9 +271,7 @@ struct Run {
     units: Units,
     cities: HashMap<(PlayerId, u32), CityId>,
     works: HashMap<u32, WorkIdentity>,
-    deferred: HashMap<UnitId, (i64, String)>,
     controller: Arc<Recorded>,
-    unstarted: Option<String>,
     pending: Option<(u64, Subject)>,
 }
 
@@ -824,7 +822,7 @@ impl Run {
                 .pending
                 .replace((
                     a["event_index"].as_u64().ok_or("missing effect")?,
-                    Subject::Unit(id),
+                    Subject::Unit(id, None),
                 ))
                 .is_some()
             {
@@ -840,31 +838,41 @@ impl Run {
             if a["action"] != event {
                 return Err("mispaired result".into());
             }
-            let id = match subject {
+            let (id, request) = match subject {
                 Subject::Spy(call) => return self.spy_return(call, a),
-                Subject::Unit(id) => id,
+                Subject::Unit(id, request) => (id, request),
             };
-            if a["after"].is_null() {
-                if let Some(reason) = self.unstarted.take() {
-                    return Err(format!("request {event} {reason}, but native removed unit").into());
+            if let Some((handler, started)) = request {
+                let starts = a["starts"].as_array().ok_or("missing operation trace")?;
+                if started == starts.is_empty() {
+                    return Err(format!(
+                        "operation start expected {}, got {started}",
+                        !starts.is_empty()
+                    )
+                    .into());
                 }
+                if !started {
+                    let u = self
+                        .sim
+                        .state()
+                        .units()
+                        .get(id)
+                        .ok_or("unstarted operation removed unit")?;
+                    let queued = u.has_pending_operation();
+                    let front = if queued { handler } else { -1 };
+                    if a["after"]["queue"] != usize::from(queued) || a["after"]["front"] != front {
+                        return Err(
+                            format!("expected front {}, got {front}", a["after"]["front"]).into(),
+                        );
+                    }
+                }
+            }
+            if a["after"].is_null() {
                 return if self.sim.state().units().get(id).is_none() {
                     Ok(())
                 } else {
                     Err("expected unit removal".into())
                 };
-            }
-            if let Some(reason) = self.unstarted.take() {
-                let front = self.deferred.get(&id).map(|(handler, _)| *handler);
-                if !a["starts"]
-                    .as_array()
-                    .ok_or("missing execution trace")?
-                    .is_empty()
-                    || a["after"]["queue"] != usize::from(front.is_some())
-                    || a["after"]["front"] != front.unwrap_or(-1)
-                {
-                    return Err(format!("request {event} {reason}, predicted queue {front:?}, got front {} and starts {}",a["after"]["front"],a["starts"]).into());
-                }
             }
             return self.check(id, &serde_json::from_value(a["after"].clone())?);
         }
@@ -926,18 +934,6 @@ impl Run {
                     .units
                     .get(&(actor, number(a, "unit")?))
                     .ok_or("unknown cancellation")?;
-                if let Some((_, operation)) = self.deferred.remove(&unit) {
-                    let expected = match name {
-                        "cancel_move" => "UNITOPERATION_MOVE_TO",
-                        "cancel_swap" => "UNITOPERATION_SWAP_UNITS",
-                        "cancel_fortify" => "UNITOPERATION_FORTIFY",
-                        _ => "UNITOPERATION_BUILD_IMPROVEMENT",
-                    };
-                    if operation != expected {
-                        return Err(format!("cannot {name} with deferred {operation}").into());
-                    }
-                    return Ok(());
-                }
                 if a["phase"] == "opening" {
                     let current = s.units().get(unit).ok_or("missing unit after opening")?;
                     if current.has_pending_operation() {
@@ -1107,23 +1103,15 @@ impl Run {
                     &a["before"],
                     a["unit_key"].as_str().ok_or("missing unit type")?,
                 )?;
-                self.pending = Some((a["event_index"].as_u64().unwrap(), Subject::Unit(id)));
-                if let Some((front, _)) = self.deferred.remove(&id)
-                    && (a["before"]["queue"] != 1
-                        || a["before"]["front"] != front
-                        || a["append"] != 0)
-                {
-                    return Err("expected replacement of the deferred order".into());
-                }
-                // The naval AI can submit an invalid operation ID. No handler
-                // runs. Require an empty queue and verify the independent return.
+                let event = a["event_index"].as_u64().ok_or("missing request")?;
+                // NO_OPERATION has no payload or handler. Verify its return.
                 if name == "unit_operation"
                     && a["handler"] == -1
                     && a["hash"] == "00000000"
                     && a["parameters"].is_null()
                     && a["before"]["queue"] == 0
                 {
-                    self.unstarted = Some("invalid native handler".into());
+                    self.pending = Some((event, Subject::Unit(id, Some((-1, false)))));
                     return Ok(());
                 }
                 // A newly trained escort partner may have no earlier sample.
@@ -1145,61 +1133,19 @@ impl Run {
                         self.units.insert((actor, partner), found);
                     }
                 }
-                let order = orders::unit(&self.sim, &self.units, id, a);
-                // Manager::Add clears before testing the replacement. Even
-                // an unstarted MakeTradeRoute spends movement in Deactivate.
-                if a["type_key"] == "UNITOPERATION_MAKE_TRADE_ROUTE"
-                    && a["append"] == 0
-                    && a["before"]["queue"] == 1
-                    && a["before"]["front"] == a["handler"]
-                    && !self.sim.state().units().get(id).unwrap().movement.is_zero()
-                {
-                    self.issue(
-                        actor,
-                        Command::Movement(MovementOrder::FinishMoves { unit: id }),
-                    )?;
-                }
-                let s = self.sim.state();
-                let u = s.units().get(id).unwrap();
-                let moved = u.movement < c6_sim::movement::individual_movement(s, u);
-                let pending = u.has_pending_operation();
-                // Manager::Add queues a replacement before checking CanStart.
-                // Operations that need movement cannot run on a spent unit.
-                let blocked = u.movement.is_zero()
-                    && matches!(
-                        a["type_key"].as_str(),
-                        Some("UNITOPERATION_FOUND_CITY" | "UNITOPERATION_SWAP_UNITS")
-                    );
-                let reason = if a["type_key"] == "UNITOPERATION_TOURISM_BOMB"
-                    && u.plot
-                        != coordinate(
-                            number(&a["parameters"], "x")?,
-                            number(&a["parameters"], "y")?,
-                        )? {
-                    "band away from concert site".to_owned()
-                } else if blocked {
-                    "no movement".to_owned()
+                let order =
+                    orders::unit(&self.sim, &self.units, id, a).ok_or("unsupported unit order")?;
+                let request = if name == "unit_operation" {
+                    let started = self
+                        .sim
+                        .submit_operation(actor, order)
+                        .map_err(|e| format!("{e:?}"))?;
+                    Some((i64::from(number(a, "handler")?), started))
                 } else {
-                    match self.sim.step(actor, order.ok_or("unsupported unit order")?) {
-                        Ok(()) => return Ok(()),
-                        Err(
-                            e @ (c6_sim::CommandError::Rule(_) | c6_sim::CommandError::Move(_)),
-                        ) if name == "unit_operation" && a["append"] == 0 => format!("{e:?}"),
-                        Err(e) => return Err(format!("{e:?}").into()),
-                    }
+                    self.issue(actor, order)?;
+                    None
                 };
-                if pending {
-                    self.issue(actor, Command::Movement(MovementOrder::Cancel { unit: id }))?;
-                }
-                // Activate pops a fresh, unstartable order only if the unit
-                // hasn't moved. Its return must independently agree on the
-                // queue, lack of Start calls and all unit counters.
-                if moved {
-                    let kind = a["type_key"].as_str().ok_or("missing operation type")?;
-                    self.deferred
-                        .insert(id, (i64::from(number(a, "handler")?), kind.to_owned()));
-                }
-                self.unstarted = Some(reason);
+                self.pending = Some((event, Subject::Unit(id, request)));
                 Ok(())
             }
             "city_operation" | "city_command"
@@ -1318,8 +1264,6 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
             observations: VecDeque::new(),
             error: None,
         }))),
-        unstarted: None,
-        deferred: HashMap::new(),
     };
     if header["replay_version"] != 2 {
         return Err("expected replay version 2".into());

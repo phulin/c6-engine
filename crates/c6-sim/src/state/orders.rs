@@ -50,6 +50,48 @@ pub enum UnitOperation {
         target: c6_core::UnitId,
     },
     Teleport,
+    Sleep,
+    Skip,
+    Swap {
+        to: PlotId,
+    },
+    FoundCity,
+    EstablishTradeRoute {
+        destination: c6_core::CityId,
+    },
+    Improve {
+        improvement: c6_core::ImprovementKind,
+        plot: Option<PlotId>,
+    },
+    Build(crate::BuilderAction),
+    BuildRoute,
+    RepairRoute,
+    BuildTunnel {
+        mountain: PlotId,
+    },
+    PerformConcert {
+        target: PlotId,
+    },
+    ExtractArtifact,
+    CreatePark {
+        north: PlotId,
+    },
+    Pillage,
+    PillageRoute,
+    CoastalRaid {
+        plot: PlotId,
+    },
+    RaidClan,
+    DisperseClan,
+    SpreadReligion,
+    ConvertBarbarians,
+    ReligiousHeal,
+    LaunchInquisition,
+    Evangelize,
+    RemoveHeresy,
+    ActivateProphet,
+    Rebase(crate::state::air::Base),
+    Patrol(PlotId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -6,7 +6,7 @@ use crate::{combat, diplomacy, progression};
 use progression::works;
 
 impl Dispatch<'_> {
-    pub(super) fn order(self) -> Result<(), CommandError> {
+    pub(super) fn order(self) -> Result<bool, CommandError> {
         let (actor, command) = (self.actor, self.command);
         let s = self.state();
         let nested = self.nested();
@@ -33,7 +33,7 @@ impl Dispatch<'_> {
                         sim.continue_session();
                     }
                 }
-                return Ok(());
+                return Ok(true);
             }
             return Err(CommandError::GameFinished);
         }
@@ -58,7 +58,7 @@ impl Dispatch<'_> {
                     if let Some(sim) = self.commit() {
                         sim.continue_session();
                     }
-                    return Ok(());
+                    return Ok(true);
                 }
                 return Err("Congress is in session".into());
             }
@@ -81,6 +81,28 @@ impl Dispatch<'_> {
             )));
         }
 
+        if !self.checking()
+            && let Some((id, kind)) = command.operation(s)
+        {
+            let unit = s.units().get(id).ok_or("unknown unit")?;
+            if unit.owner != actor
+                || unit.hp <= 0
+                || unit.plot.is_none()
+                || crate::economy::trade::is_active_trader(s, id)
+            {
+                return Err("unit cannot accept operations".into());
+            }
+            return self
+                .world()
+                .unwrap()
+                .submit_operation(actor, id, kind, command);
+        }
+        self.domain().map(|()| true)
+    }
+
+    pub(super) fn domain(self) -> Result<(), CommandError> {
+        let (actor, command) = (self.actor, self.command);
+        let s = self.state();
         match command {
             Command::Movement(order) => self.movement(order),
             Command::Unit(order) => self.unit(order),
@@ -157,7 +179,7 @@ impl Dispatch<'_> {
             }
             Command::OneMoreTurn => Err("no victory to continue".into()),
             Command::ConsiderGovernors | Command::ConsiderEnvoys => {
-                if player.human_difficulty.is_none() {
+                if s.players().get(actor).unwrap().human_difficulty.is_none() {
                     return Err("review requires a human seat".into());
                 }
                 if let Some(w) = &mut self.world() {

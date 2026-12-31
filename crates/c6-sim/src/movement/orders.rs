@@ -330,6 +330,13 @@ pub fn ready_to_move(s: &GameState, actor: PlayerId, id: UnitId) -> bool {
 
 pub(crate) fn clear(w: &mut WorldMut<'_>, id: UnitId, wake: bool) {
     let u = w.state().units().get(id).unwrap();
+    if matches!(
+        u.orders.kind(),
+        Some(crate::state::UnitOperation::EstablishTradeRoute { .. })
+    ) {
+        super::finish_preserving_activity(w, id);
+    }
+    let u = w.unit(id);
     let held = u.is_waiting() && u.orders != UnitOrders::ALERT_SENTRY;
     if u.has_pending_operation() {
         // Manager::Clear also drops the formation's cached path. Other

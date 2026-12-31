@@ -25,6 +25,9 @@ pub(crate) fn prepare_swap_order(
     if a.owner != actor {
         return Err(MoveError::NotOwned);
     }
+    if a.movement.is_zero() {
+        return Err(MoveError::NoMovement);
+    }
     if a.plot.is_none()
         || to.index() >= state.board().plot_count()
         || !state.board().geometry().is_adjacent(a.plot, to)

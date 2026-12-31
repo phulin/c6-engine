@@ -48,6 +48,7 @@ impl Simulator {
             access: Access::Check(self.state()),
         }
         .order()
+        .map(drop)
     }
 
     /// Validate the order before applying it.
@@ -69,6 +70,19 @@ impl Simulator {
     /// Execute one command, stopping at the handoff before the next player's
     /// opening. Use `activate_selected` when the phase is `Starting`.
     pub fn step(&mut self, actor: PlayerId, command: Command) -> Result<(), CommandError> {
+        self.apply_step(actor, command, None).map(drop)
+    }
+
+    /// Submit a replace request and report whether the operation started.
+    /// An accepted request can cancel the old operation even if it cannot start.
+    pub fn submit_operation(
+        &mut self,
+        actor: PlayerId,
+        command: Command,
+    ) -> Result<bool, CommandError> {
+        if command.operation(self.state()).is_none() {
+            return Err("expected unit operation".into());
+        }
         self.apply_step(actor, command, None)
     }
 
@@ -77,8 +91,8 @@ impl Simulator {
         actor: PlayerId,
         command: Command,
         cursor: Option<c6_core::StockRng>,
-    ) -> Result<(), CommandError> {
-        Dispatch {
+    ) -> Result<bool, CommandError> {
+        let started = Dispatch {
             actor,
             command: &command,
             access: Access::Run(self, cursor),
@@ -91,7 +105,7 @@ impl Simulator {
             }
             _ => self.finish_command(matches!(command,Command::Movement(m) if m.is_unit_order())),
         }
-        Ok(())
+        Ok(started)
     }
 
     pub(super) fn finish_command(&mut self, unit_order: bool) {
@@ -136,6 +150,21 @@ impl<'a> Dispatch<'a> {
             Access::Nested(w) => w.state(),
         }
     }
+    pub(super) fn checking(&self) -> bool {
+        matches!(self.access, Access::Check(_))
+    }
+    pub(super) fn execute_domain(
+        world: crate::WorldMut<'_>,
+        actor: PlayerId,
+        command: &Command,
+    ) -> Result<(), CommandError> {
+        Dispatch {
+            actor,
+            command,
+            access: Access::Nested(world),
+        }
+        .domain()
+    }
     pub(super) fn nested(&self) -> bool {
         matches!(self.access, Access::Nested(_))
     }
@@ -152,18 +181,10 @@ impl<'a> Dispatch<'a> {
         Some(sim)
     }
     pub(super) fn world(self) -> Option<crate::WorldMut<'a>> {
-        let command = self.command;
-        let mut w = match self.access {
+        let w = match self.access {
             Access::Nested(w) => w,
             _ => self.commit()?.world_mut(),
         };
-        if let Some(id) = command.operation_issuer()
-            && w.units()
-                .get(id)
-                .is_some_and(|u| u.orders != crate::state::UnitOrders::IDLE)
-        {
-            crate::movement::orders::clear(&mut w, id, true);
-        }
         Some(w)
     }
 }
@@ -176,5 +197,6 @@ impl crate::WorldMut<'_> {
             access: Access::Nested(self.reborrow()),
         }
         .order()
+        .map(drop)
     }
 }
