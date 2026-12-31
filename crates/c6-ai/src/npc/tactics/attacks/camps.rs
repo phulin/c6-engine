@@ -307,9 +307,7 @@ impl MinorSeat {
                     .and_then(|p| super::super::movement(v, u, p))
             };
             if let Some(cmd) = order {
-                self.activation.queue(PendingStep::FinishMoves {
-                    unit: PendingActor::for_unit(v, &self.operations, unit),
-                });
+                self.activation.queue(PendingStep::FinishMoves(unit));
                 return Some(cmd);
             }
             if v.can_finish_moves(unit) {

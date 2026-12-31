@@ -98,11 +98,25 @@ impl MinorSeat {
                                         == v.rules().unit(u.kind).formation
                             })
                     })
-                    && let Some(path) = q.ordered(id, stop.plot, MovePolicy::MOVE)
-                    && let Some(order) = movement(v, u, path)
                 {
-                    command = Some(order);
-                    break;
+                    // MoveToEmptySpaceNearTarget spends the remainder of the
+                    // turn even when the first eligible station is our tile.
+                    self.activation.done.push(id);
+                    command = if stop.plot == u.plot {
+                        (u.standing_order != StandingOrder::Fortify && v.can_fortify(id))
+                            .then_some(Command::Movement(MovementOrder::FortifyUnit { unit: id }))
+                    } else {
+                        q.ordered(id, stop.plot, MovePolicy::MOVE)
+                            .and_then(|path| movement(v, u, path))
+                    };
+                    if command.is_some() {
+                        self.activation.queue(PendingStep::FinishMoves(id));
+                        break;
+                    }
+                    if v.can_finish_moves(id) {
+                        command = Some(Command::Movement(MovementOrder::FinishMoves { unit: id }));
+                        break;
+                    }
                 }
                 continue;
             };
@@ -224,7 +238,6 @@ pub(super) struct Target {
     owner: PlayerId,
     plot: PlotId,
     objective: Objective,
-    defender: Option<CombatTarget>,
     available: bool,
 }
 
@@ -267,7 +280,6 @@ pub(super) fn collect(
             owner,
             plot: p,
             objective: goal,
-            defender: v.visible_target(AttackMode::Melee, p),
             available: available(p)
                 || goal == Objective::Attack
                     && [AttackMode::Melee, AttackMode::Ranged, AttackMode::Bombard]
@@ -290,11 +302,10 @@ fn select(
         .iter()
         .filter(|t| {
             t.owner == owner
-                && v.visible_target(AttackMode::Melee, t.plot) == t.defender
                 && objective(v, targets, owner, t.plot).or_else(|| district(v, owner, t.plot))
                     == Some(t.objective)
         })
-        .min_by_key(|t| (!t.available, v.distance(u.plot, t.plot), t.plot))
+        .min_by_key(|t| (!t.available, v.distance(u.plot, t.plot)))
         .map(|t| (t.plot, t.objective))
 }
 

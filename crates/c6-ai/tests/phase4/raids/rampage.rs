@@ -243,7 +243,7 @@ fn survivors_move_to_exposed_targets_then_plunder_or_condemn_after_restore() {
 }
 
 #[test]
-fn a_survivor_does_not_retarget_a_replacement_between_rampage_orders() {
+fn a_rampaging_archer_fires_at_the_selected_plot_after_a_defender_replacement() {
     let (mut sim, (victim, scout, archer)) = scenario(PLAYERS, |w| {
         found(w, A, 2);
         found(w, B, 21);
@@ -279,7 +279,7 @@ fn a_survivor_does_not_retarget_a_replacement_between_rampage_orders() {
     let mut cold = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
     );
-    assert_ne!(cold.decide(&replacement).command(), &shot);
+    assert_eq!(cold.decide(&replacement).command(), &shot);
     assert_eq!(choose(&sim, &mut ai), shot);
     sim.execute(C, shot).unwrap();
 }

@@ -76,9 +76,7 @@ impl MinorSeat {
             {
                 self.activation.done.push(unit);
                 self.activation.sheltered.push(to);
-                self.activation.queue(PendingStep::FinishMoves {
-                    unit: PendingActor::for_unit(v, &self.operations, unit),
-                });
+                self.activation.queue(PendingStep::FinishMoves(unit));
                 return Some(cmd);
             }
         }
@@ -196,9 +194,7 @@ impl MinorSeat {
                 if order.is_none() {
                     return Some(Command::Movement(MovementOrder::FinishMoves { unit: id }));
                 }
-                self.activation.queue(PendingStep::FinishMoves {
-                    unit: PendingActor::for_unit(v, &self.operations, id),
-                });
+                self.activation.queue(PendingStep::FinishMoves(id));
             }
             if let Some(order) = order {
                 return Some(Command::Movement(order));
@@ -392,9 +388,7 @@ impl MinorSeat {
                 _ => None,
             };
             break if let Some(cmd) = cmd {
-                self.activation.queue(PendingStep::FinishMoves {
-                    unit: PendingActor::for_unit(v, &self.operations, unit),
-                });
+                self.activation.queue(PendingStep::FinishMoves(unit));
                 Some(cmd)
             } else {
                 Some(Command::Movement(MovementOrder::FinishMoves { unit }))

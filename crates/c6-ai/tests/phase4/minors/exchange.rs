@@ -661,6 +661,12 @@ fn occupation_and_support_bids_belong_to_the_original_pair_across_capture_and_re
             })
         );
         sim.execute(C, first).unwrap();
+        let finish = npc_order(&sim, &mut ai);
+        assert_eq!(
+            finish,
+            Command::Movement(MovementOrder::FinishMoves { unit: captor })
+        );
+        sim.execute(C, finish).unwrap();
         let release = npc_order(&sim, &mut ai);
         assert!(matches!(
             release,

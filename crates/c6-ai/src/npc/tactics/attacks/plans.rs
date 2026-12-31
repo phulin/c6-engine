@@ -59,30 +59,26 @@ impl Prediction {
         origin: PlotId,
         turn: u32,
         priority: Option<Priority>,
-    ) -> Option<Self> {
+    ) -> Self {
         let counter = match a.target {
-            CombatTarget::Unit(id)
-                if priority != Some(Priority::High) || camps::designated(v, u) =>
-            {
-                Some(v.forecast_return_at(u.id, id, origin)?)
-            }
-            CombatTarget::Unit(_) => None,
+            CombatTarget::Unit(id) => v.forecast_return_at(u.id, id, origin),
             _ => v.projected_site_return_at(u.id, a.target_plot, origin),
         };
-        Some(Self {
+        let damage = a.forecast.defender_damage.max(a.forecast.wall_damage);
+        Self {
             target: a.target,
             target_plot: a.target_plot,
             mode: a.mode,
             origin,
             turn,
-            damage: a.forecast.defender_damage.max(a.forecast.wall_damage),
+            damage,
             tracked_hp: None,
-            kills: a.forecast.defender_damage >= i32::from(a.target_hp),
+            kills: damage >= i32::from(a.target_hp),
             self_damage: a.forecast.attacker_damage,
             reply: counter.map_or(0, |c| c.defender_damage),
             reply_cost: counter.map_or(0, |c| c.attacker_damage),
             priority,
-        })
+        }
     }
 }
 
@@ -434,10 +430,9 @@ impl Source {
                 continue;
             }
             for p in positions {
-                if let Some(prediction) = Prediction::simulate(v, u, a, p.plot, p.turn, priority) {
-                    self.potential_kill |= prediction.damage > i32::from(a.target_hp);
-                    self.attacks.push(prediction);
-                }
+                let prediction = Prediction::simulate(v, u, a, p.plot, p.turn, priority);
+                self.potential_kill |= prediction.damage > i32::from(a.target_hp);
+                self.attacks.push(prediction);
             }
         }
     }

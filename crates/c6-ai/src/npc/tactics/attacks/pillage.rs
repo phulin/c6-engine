@@ -274,35 +274,15 @@ impl MinorSeat {
     }
 }
 
-pub(super) struct Capture {
-    unit: UnitId,
-    target: UnitId,
-    finish: bool,
-    command: Command,
-}
-impl Capture {
-    pub(super) fn issue(self, activation: &mut Activation) -> Command {
-        if self.finish {
-            activation.done.push(self.unit)
-        } else {
-            activation
-                .field_orders
-                .approaches
-                .push((self.unit, self.target));
-        }
-        self.command
-    }
-}
-
 impl MinorSeat {
     /// PlotCivilianAttackMoves uses its own list. An exposed support
     /// unit instead belongs to the ordinary military assignment pass.
     pub(super) fn capture_on_entry(
-        &self,
+        &mut self,
         v: &PlayerView<'_>,
         targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
-    ) -> Option<Capture> {
+    ) -> Option<Command> {
         let mut unguarded = targets
             .enemies
             .iter()
@@ -318,76 +298,93 @@ impl MinorSeat {
             return None;
         }
         unguarded.sort_unstable_by_key(|e| e.plot);
-        // FindUnitsInStrikingDistance holds only the last defender seen
-        // for each civilian until a non-defender can also reach it.
-        let mut waiting: Vec<Option<Capture>> = (0..unguarded.len()).map(|_| None).collect();
-        let mut best = None;
-        for (id, u) in v.units_in_slot_order() {
-            if v.player().kind == c6_sim::state::PlayerKind::CityState && !refuge::tactical(v, u) {
-                continue;
-            }
-            if u.movement.is_zero() || !self.activation.available(id) {
-                continue;
-            }
-            let def = v.rules().unit(u.kind);
-            if !def.can_capture_on_entry() || !eligible_unit(v, u, &self.operations) {
-                continue;
-            }
-            for (index, e) in unguarded.iter().enumerate() {
-                if self
-                    .activation
-                    .field_orders
-                    .approaches
-                    .contains(&(id, e.id))
+        let plans = &self.activation.battle.plans;
+        for e in unguarded {
+            // FindUnitsInStrikingDistance defers the last defender until
+            // the first field unit qualifies. Respond in roster order.
+            let mut waiting = None;
+            let mut entrant = None;
+            for (id, u) in v.units_in_slot_order() {
+                let def = v.rules().unit(u.kind);
+                if !self.activation.available(id)
+                    || !def.can_capture_on_entry()
+                    || !eligible_unit(v, u, &self.operations)
+                    || self
+                        .activation
+                        .field_orders
+                        .approaches
+                        .contains(&(id, e.id))
+                    || !plans.targeted(id, e)
+                    || !plans.reaches(id, e.plot, 2)
                 {
                     continue;
                 }
-                if !self.activation.battle.plans.targeted(id, e)
-                    || !self.activation.battle.plans.reaches(id, e.plot, 2)
-                {
-                    continue;
-                }
-                // PlotCivilianAttackMoves requests the target with 0x10.
-                // An adjacent legal capture is already a single entry step.
-                let command = if v.can_step(id, e.plot) {
-                    Command::Movement(MovementOrder::MoveUnit {
+                let order = if v.can_step(id, e.plot) {
+                    MovementOrder::MoveUnit {
                         unit: id,
                         to: e.plot,
-                    })
-                } else {
-                    if !v.can_queue_move_to(id, e.plot)
-                        || !q
-                            .ordered(id, e.plot, MovePolicy::PREVIEW)
-                            .is_some_and(|path| path.iter().any(|a| a.turn == 0 && a.can_stop))
-                    {
-                        continue;
                     }
-                    Command::Movement(MovementOrder::AttackMove {
+                } else if v.can_queue_move_to(id, e.plot)
+                    && q.ordered(id, e.plot, MovePolicy::PREVIEW)
+                        .is_some_and(|path| path.iter().any(|a| a.turn == 0 && a.can_stop))
+                {
+                    MovementOrder::AttackMove {
                         unit: id,
                         destination: e.plot,
-                    })
+                    }
+                } else {
+                    continue;
                 };
-                let candidate = Capture {
-                    unit: id,
-                    target: e.id,
-                    finish: def.ranged == 0 && def.bombard == 0,
-                    command,
-                };
+                let candidate = (id, order, def.ranged == 0 && def.bombard == 0);
                 if v.player().kind == PlayerKind::CityState && self.standing.contains(id) {
-                    waiting[index] = Some(candidate);
+                    waiting = Some(candidate);
                     continue;
                 }
-                best = Some(waiting[index].take().unwrap_or(candidate));
-                // Later responders can only improve the target plot.
-                // The first responder wins ties at the same destination.
-                if index == 0 {
-                    return best;
-                }
-                unguarded.truncate(index);
+                entrant = Some(waiting.unwrap_or(candidate));
                 break;
             }
+            if let Some((id, order, melee)) = entrant {
+                if melee {
+                    self.activation.done.push(id);
+                    self.activation.queue(PendingStep::FinishMoves(id));
+                } else {
+                    self.activation.field_orders.approaches.push((id, e.id));
+                }
+                return Some(Command::Movement(order));
+            }
+
+            // A surviving civilian gets a second pass from ranged responders.
+            // XP2 finishes the shooter even if RangeAttack cannot start.
+            for &(id, victim) in &self.activation.field_orders.approaches {
+                if victim != e.id || !self.activation.available(id) {
+                    continue;
+                }
+                let Some(u) = v.own_unit(id) else { continue };
+                let Some(mode) = [AttackMode::Ranged, AttackMode::Bombard]
+                    .into_iter()
+                    .find(|&m| {
+                        v.attack_range(id, m)
+                            .is_some_and(|r| v.distance(u.plot, e.plot) <= r)
+                    })
+                else {
+                    continue;
+                };
+                if !v.can_finish_moves(id) {
+                    continue;
+                }
+                self.activation.done.push(id);
+                if v.can_attack(id, mode, e.plot) {
+                    self.activation.queue(PendingStep::FinishMoves(id));
+                    return Some(Command::Combat(CombatOrder::Attack {
+                        attacker: id,
+                        mode,
+                        plot: e.plot,
+                    }));
+                }
+                return Some(Command::Movement(MovementOrder::FinishMoves { unit: id }));
+            }
         }
-        best
+        None
     }
 }
 

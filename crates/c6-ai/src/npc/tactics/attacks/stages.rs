@@ -168,9 +168,7 @@ impl MinorSeat {
             }
             let cmd = match stage {
                 Contest::Camps => self.defend_camps(v, targets, q),
-                Contest::Capture(_) => self
-                    .capture_on_entry(v, targets, q)
-                    .map(|order| order.issue(&mut self.activation)),
+                Contest::Capture(_) => self.capture_on_entry(v, targets, q),
                 Contest::Plunder => self.occupy_target(v, targets, q, Priority::Plunder, None),
                 Contest::Loot => self.loot(v, targets, q),
                 Contest::Shelter(_) if self.activation.can_reposition() => {
@@ -450,9 +448,9 @@ impl MinorSeat {
                     }
                     _ => None,
                 };
-                if let Some(prediction) = Prediction::simulate(v, u, attack, u.plot, 1, tier)
-                    && let Some(shot) =
-                        evaluate(v, targets, u, order, prediction, attack.target_hp, false)
+                let prediction = Prediction::simulate(v, u, attack, u.plot, 1, tier);
+                if let Some(shot) =
+                    evaluate(v, targets, u, order, prediction, attack.target_hp, false)
                     && shot.priority <= *priority
                 {
                     if !shot.guard

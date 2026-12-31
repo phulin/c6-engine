@@ -92,9 +92,7 @@ pub(super) enum PendingStep {
         promotion: c6_core::PromotionKind,
     },
     // Even a blocked return order finishes the tactical unit.
-    FinishMoves {
-        unit: PendingActor,
-    },
+    FinishMoves(UnitId),
 }
 
 impl PendingStep {
@@ -228,20 +226,12 @@ impl Activation {
                 let unit = assigned(unit, Some(to))?.id;
                 finish(v, unit)
             }
-            FinishMoves { unit } => {
-                if assigned(unit, None).is_none() {
-                    self.done.retain(|id| *id != unit.id);
-                    return None;
-                }
-                finish(v, unit.id)
-            }
+            FinishMoves(unit) => finish(v, unit),
             ScoutShelter(unit) => {
                 let u = v.own_unit(unit)?;
                 if u.standing_order != StandingOrder::Fortify && v.can_fortify(unit) {
                     if v.can_finish_moves(unit) {
-                        self.queue(FinishMoves {
-                            unit: PendingActor::for_unit(v, operations, unit),
-                        });
+                        self.queue(FinishMoves(unit));
                     }
                     Some(Command::Movement(MovementOrder::FortifyUnit { unit }))
                 } else {
@@ -317,7 +307,7 @@ mod tests {
         );
         assert!(matches!(
             restored.pending,
-            Some(PendingStep::FinishMoves { .. })
+            Some(PendingStep::FinishMoves(_))
         ));
         assert_eq!(
             restored.next_pending(&v, &mut targets, &[]),
@@ -377,8 +367,9 @@ mod tests {
         let v = PlayerView::from_simulator(&saved, actor).unwrap();
         let mut a = Activation::default();
         a.done.push(guard);
-        a.queue(PendingStep::FinishMoves {
+        a.queue(PendingStep::FinishAt {
             unit: PendingActor::for_unit(&v, &[], guard),
+            to: u.plot,
         });
         let mut restored: Activation =
             bincode::deserialize(&bincode::serialize(&a).unwrap()).unwrap();
@@ -402,7 +393,7 @@ mod tests {
                 .next_pending(&view, &mut Targets::default(), &[])
                 .is_none()
         );
-        assert!(restored.available(guard));
+        assert!(!restored.available(guard));
         assert!(restored.pending.is_none());
     }
 }
