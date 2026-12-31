@@ -71,14 +71,14 @@ fn engineer_requires_flight_flat_unobstructed_land_and_own_or_neutral_territory(
             valid
         );
         assert_eq!(
-            sim.execute(
+            sim.submit_operation(
                 A,
                 Command::Unit(UnitOrder::ImproveTile {
                     builder: unit,
                     improvement: ImprovementKind::Airstrip
                 })
             )
-            .is_ok(),
+            .unwrap(),
             valid
         );
         if valid {
@@ -124,7 +124,7 @@ fn neutral_strip_grants_sight_and_three_slots_across_a_snapshot() {
             c6_sim::combat::air::forecast_order(sim.state(), A, order).is_some(),
             n < 3
         );
-        assert_eq!(sim.execute(A, Command::Air(order)).is_ok(), n < 3);
+        assert_eq!(sim.submit_operation(A, Command::Air(order)).unwrap(), n < 3);
     }
     let state: GameState =
         serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();

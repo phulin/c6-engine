@@ -265,7 +265,7 @@ fn ski_resort_checks_adjacent_site_before_spending_and_lacks_tunnel_or_beach_bon
             improvement: ski,
         });
         let before = sim.snapshot();
-        assert_eq!(sim.execute(A, order).is_ok(), valid, "{case}");
+        assert_eq!(sim.submit_operation(A, order).unwrap(), valid, "{case}");
         if !valid {
             assert_eq!(&before, sim.state());
             continue;

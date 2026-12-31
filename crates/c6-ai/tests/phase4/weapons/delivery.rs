@@ -188,20 +188,34 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
                 target: plot(10),
             }
         });
-        let before = sim.snapshot();
+        let Launcher::Unit(plane) = strike.launcher else {
+            unreachable!()
+        };
+        let mut expected = sim.snapshot();
         for x in [5, 9, 11, 13, 14] {
             assert!(
-                sim.execute(
+                !sim.submit_operation(
                     A,
                     Command::Launch(Strike {
                         target: plot(x),
                         ..strike
                     })
                 )
-                .is_err()
+                .unwrap()
             );
+            // With no moves left, each request replaces the previous
+            // target. No war begins and no device is spent.
+            expected
+                .world_mut(&mut SimRuntime::setup())
+                .set_unit_orders(
+                    plane,
+                    UnitOrders::pending(c6_sim::state::UnitOperation::Strike {
+                        device: strike.device,
+                        plot: plot(x),
+                    }),
+                );
+            assert_eq!(sim.state(), &expected);
         }
-        assert_eq!(sim.state(), &before);
         assert_eq!(sim.validate(A, &Command::Launch(strike)).is_ok(), advanced);
         if advanced {
             sim.execute(A, Command::Launch(strike)).unwrap();
@@ -213,9 +227,6 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
             );
             sim.execute(A, Command::ForceEndTurn).unwrap();
             sim.execute(B, Command::ForceEndTurn).unwrap();
-            let Launcher::Unit(_plane) = strike.launcher else {
-                unreachable!()
-            };
 
             assert!(!sim.state().is_at_war(A, B));
             assert_eq!(sim.state().fallout(plot(11)), 20);

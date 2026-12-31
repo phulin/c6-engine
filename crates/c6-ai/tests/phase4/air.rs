@@ -31,14 +31,14 @@ fn carrier_moves_and_sinks_with_its_aircraft() {
     });
     assert!(available_base(sim.state(), A, Base::Center(home)).is_none());
     assert!(
-        sim.execute(
+        !sim.submit_operation(
             A,
             Command::Movement(MovementOrder::MoveTo {
                 unit: plane,
                 destination: plot(5)
             })
         )
-        .is_err()
+        .unwrap()
     );
     sim.execute(
         A,

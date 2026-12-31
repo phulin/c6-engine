@@ -79,8 +79,8 @@ fn district_reservation_requires_completion_before_pillage_and_repair() {
             .can_pillage(raider)
     );
     assert!(
-        sim.execute(B, Command::Combat(CombatOrder::Pillage { unit: raider }))
-            .is_err()
+        !sim.submit_operation(B, Command::Combat(CombatOrder::Pillage { unit: raider }))
+            .unwrap()
     );
     assert_eq!(sim.state(), &before);
     let mut state = sim.snapshot();

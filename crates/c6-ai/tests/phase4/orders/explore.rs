@@ -133,8 +133,8 @@ fn exploration_eligibility_rejects_nonhumans_civilians_huts_escorts_danger_and_p
             "case {case}"
         );
         assert!(
-            sim.execute(A, Command::Movement(AutomateExplore { unit }))
-                .is_err()
+            !sim.submit_operation(A, Command::Movement(AutomateExplore { unit }))
+                .unwrap()
         );
     }
 }

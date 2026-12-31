@@ -160,8 +160,8 @@ fn rest_repair_requires_positive_domain_rate_and_respects_religious_healing() {
             "{unit:?}"
         );
         assert_eq!(
-            sim.execute(A, Command::Movement(RestRepair { unit }))
-                .is_ok(),
+            sim.submit_operation(A, Command::Movement(RestRepair { unit }))
+                .unwrap(),
             allowed
         );
     }

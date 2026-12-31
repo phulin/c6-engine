@@ -51,8 +51,21 @@ fn war_history_counts_all_existing_opponents_before_the_blast_starts_new_wars() 
         .next()
         .is_none()
     );
-    assert!(game.execute(A, Command::Launch(strike)).is_err());
-    assert_eq!(game.state(), replay.state());
+    assert!(!game.submit_operation(A, Command::Launch(strike)).unwrap());
+    let Launcher::Unit(unit) = strike.launcher else {
+        unreachable!()
+    };
+    let mut expected = replay.snapshot();
+    expected
+        .world_mut(&mut SimRuntime::setup())
+        .set_unit_orders(
+            unit,
+            UnitOrders::pending(c6_sim::state::UnitOperation::Strike {
+                device: strike.device,
+                plot: strike.target,
+            }),
+        );
+    assert_eq!(game.state(), &expected);
 }
 
 #[test]
@@ -193,7 +206,7 @@ fn surviving_escort_detaches_and_cleanup_removes_the_projected_end_turn_damage()
         assert!(view(game).builder_action_yields(cleaner, action).is_some());
         game.execute(A, clean.clone()).unwrap();
         assert!(view(game).builder_action_yields(cleaner, action).is_none());
-        assert!(game.execute(A, clean.clone()).is_err());
+        assert!(!game.submit_operation(A, clean.clone()).unwrap());
     }
     assert_eq!(sim.state(), replay.state());
 }

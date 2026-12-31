@@ -31,8 +31,8 @@ fn temporary_stack_restricts_the_formation_until_a_member_leaves_or_is_deleted()
             && view(&deleted).can_fortify(guard)
     );
     assert!(
-        s.execute(A, Command::Movement(SkipUnit { unit: charge }))
-            .is_err()
+        !s.submit_operation(A, Command::Movement(SkipUnit { unit: charge }))
+            .unwrap()
     );
     issue(
         &mut s,

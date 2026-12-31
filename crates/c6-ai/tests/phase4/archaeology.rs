@@ -85,8 +85,8 @@ fn purchase_dig_resume_choose_and_theme() {
     let unit = assignment.unit;
     assert!(sim.execute(A, purchase(city)).is_err());
     assert!(
-        sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
-            .is_err()
+        !sim.submit_operation(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
+            .unwrap()
     );
     assert!(sim.state().units().get(unit).unwrap().movement.is_zero());
     let mut state = sim.snapshot();
@@ -282,8 +282,8 @@ fn shipwreck_requires_heritage_and_home_loss_cancels_excavation() {
     let unit = sim.state().archaeology().assignments[0].unit;
     sim = relocate(&sim, unit, 13);
     assert!(
-        sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
-            .is_err()
+        !sim.submit_operation(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
+            .unwrap()
     );
     let mut state = sim.state().clone();
     let mut log = c6_sim::SimRuntime::setup();

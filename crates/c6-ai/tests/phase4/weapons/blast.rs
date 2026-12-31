@@ -203,7 +203,7 @@ fn contamination_clearing_spends_build_charges_on_foreign_centers_and_unowned_la
             action: c6_sim::BuilderAction::CleanFallout,
         })
     };
-    assert!(sim.execute(A, clean(missionary)).is_err());
+    assert!(!sim.submit_operation(A, clean(missionary)).unwrap());
     for unit in [builder, engineer, legion] {
         sim.execute(A, clean(unit)).unwrap();
     }

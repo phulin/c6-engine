@@ -129,7 +129,7 @@ fn construction_list_and_execution_follow_live_envoys_and_site_restrictions() {
             .add_envoys(B, C, 3);
         let mut sim = Simulator::from_snapshot(state);
         assert!(!allowed(&sim, other));
-        assert!(sim.execute(A, build(other, minor)).is_err());
+        assert!(!sim.submit_operation(A, build(other, minor)).unwrap());
         assert_eq!(sim.state().board().improvement(plot(4)), Some(site(minor)));
         assert_eq!(tile(sim.state(), plot(4)), before);
     }

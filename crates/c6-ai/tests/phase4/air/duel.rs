@@ -781,7 +781,7 @@ fn concealed_scout_blocks_rebasing_only_when_resolving_the_order() {
         );
         let before = game.snapshot();
         for attempt in [order, Order::Patrol { unit, plot }] {
-            assert!(game.execute(A, Command::Air(attempt)).is_err());
+            assert!(!game.submit_operation(A, Command::Air(attempt)).unwrap());
             assert_eq!(game.state(), &before);
         }
     }

@@ -2,7 +2,7 @@ use super::*;
 use c6_core::UnitKind;
 
 #[test]
-fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
+fn unit_target_operations_check_coordinates_without_pathing_or_requiring_sight() {
     let (mut game, (unit, other, hidden)) = scenario(&[PlayerKind::Major; 2], |w| {
         let other = spawn(w, A, UnitKind::Settler, 1);
         let hidden = spawn(w, B, UnitKind::Settler, 20);
@@ -30,24 +30,19 @@ fn unit_target_operations_are_fog_safe_and_do_not_path_toward_the_target() {
         unit,
         true,
     ));
-    assert!(!c6_sim::movement::orders::can_target_unit(
-        game.state(),
-        view(&game).actor(),
-        unit,
-        hidden,
-        true,
-    ));
-    assert!(!c6_sim::movement::orders::can_target_unit(
-        game.state(),
-        view(&game).actor(),
-        unit,
-        hidden,
-        false,
-    ));
+    // WaitFor::CanStart ignores the ID. MoveToUnit::CanStart needs
+    // a target at a different location, even outside visibility.
+    assert!(!view(&game).is_visible(plot(20)));
     for target in [hidden, UnitId::NONE] {
-        for order in [MoveToUnit { unit, target }, WaitFor { unit, target }] {
+        for (order, starts) in [
+            (MoveToUnit { unit, target }, target == hidden),
+            (WaitFor { unit, target }, true),
+        ] {
             let snapshot = game.snapshot();
-            assert!(game.execute(A, Command::Movement(order)).is_err());
+            assert_eq!(
+                game.submit_operation(A, Command::Movement(order)).unwrap(),
+                starts
+            );
             assert_eq!(game.state(), &snapshot);
         }
     }

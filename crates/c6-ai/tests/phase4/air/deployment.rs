@@ -23,7 +23,7 @@ fn fighters_rebase_from_the_active_hex_using_twice_their_movement() {
             c6_sim::combat::air::forecast_order(sim.state(), A, order).is_some(),
             valid
         );
-        assert_eq!(sim.execute(A, Command::Air(order)).is_ok(), valid);
+        assert_eq!(sim.submit_operation(A, Command::Air(order)).unwrap(), valid);
         if valid {
             let f = sim.state().flight(plane).unwrap();
             assert_eq!((f.base, f.patrol), (base, None));
@@ -108,6 +108,6 @@ fn war_occupation_of_an_aerodrome_prevents_rebasing() {
             c6_sim::combat::air::forecast_order(sim.state(), A, order).is_some(),
             open
         );
-        assert_eq!(sim.execute(A, Command::Air(order)).is_ok(), open);
+        assert_eq!(sim.submit_operation(A, Command::Air(order)).unwrap(), open);
     }
 }

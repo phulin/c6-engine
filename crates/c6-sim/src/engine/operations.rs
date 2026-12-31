@@ -204,7 +204,9 @@ impl WorldMut<'_> {
             Op::RestRepair => Movement(M::RestRepair { unit }),
             Op::Fortify | Op::MoveTo { .. } | Op::Teleport => return,
         };
-        if self.advance_operation(actor, id, kind, &command).is_err() {
+        // Manager::Activate drops a failed request from an earlier turn,
+        // even if this unit still has less than its full movement.
+        if !matches!(self.advance_operation(actor, id, kind, &command), Ok(true)) {
             self.complete_operation(id);
         }
     }
@@ -219,7 +221,7 @@ impl WorldMut<'_> {
         // Replacing the queue does not itself wake a sentry or a held unit.
         if kind == Op::Fortify && self.unit(id).is_waiting() {
             if self.unit(id).has_pending_operation() {
-                crate::movement::orders::clear(self,id,false);
+                crate::movement::orders::clear(self, id, false);
             }
             return Ok(false);
         }
@@ -227,7 +229,14 @@ impl WorldMut<'_> {
             crate::movement::orders::clear(self, id, true);
         }
         self.set_unit_orders(id, UnitOrders::pending(kind));
-        self.advance_operation(actor, id, kind, command)
+        let started = self.advance_operation(actor, id, kind, command)?;
+        if !started {
+            let u = self.unit(id);
+            if u.movement >= crate::movement::individual_movement(self.state(), u) {
+                self.complete_operation(id);
+            }
+        }
+        Ok(started)
     }
 
     fn advance_operation(
@@ -248,10 +257,6 @@ impl WorldMut<'_> {
                 Ok(true)
             }
             Err(CommandError::Rule(_) | CommandError::Move(_) | CommandError::Combat(_)) => {
-                let u = self.unit(id);
-                if u.movement >= crate::movement::individual_movement(self.state(), u) {
-                    self.complete_operation(id);
-                }
                 Ok(false)
             }
             Err(e) => Err(e),

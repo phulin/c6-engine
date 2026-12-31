@@ -55,7 +55,7 @@ fn adjacent_tunnel_checks_its_origin_and_installs_the_best_unit_route_for_free()
             mountain: plot(7),
         });
         let before = sim.snapshot();
-        assert_eq!(sim.execute(A, order).is_ok(), valid);
+        assert_eq!(sim.submit_operation(A, order).unwrap(), valid);
         if !valid {
             assert_eq!(sim.state(), &before);
             continue;
@@ -114,14 +114,14 @@ fn silo_requires_clear_flat_or_volcanic_land_and_checks_resource_visibility() {
             valid
         );
         assert_eq!(
-            sim.execute(
+            sim.submit_operation(
                 A,
                 Command::Unit(UnitOrder::ImproveTile {
                     builder: unit,
                     improvement: ImprovementKind::MissileSilo
                 })
             )
-            .is_ok(),
+            .unwrap(),
             valid
         );
     }
@@ -198,7 +198,7 @@ fn improvement_repair_and_removal_have_distinct_ownership_and_fallout_rules() {
             let mut branch = Simulator::from_snapshot(sim.snapshot());
             let view = PlayerView::from_simulator(&branch, A).unwrap();
             assert_eq!(view.builder_action_yields(id, op).is_some(), valid);
-            assert_eq!(branch.execute(A, action(id, op)).is_ok(), valid);
+            assert_eq!(branch.submit_operation(A, action(id, op)).unwrap(), valid);
             if !valid {
                 assert_eq!(branch.state(), sim.state());
                 continue;
@@ -253,7 +253,7 @@ fn route_pillage_uses_war_and_movement_rules_but_has_no_plunder_and_preserves_th
         assert!(!c6_sim::economy::routes::repair(sim.state(), A, engineer).is_some());
         let gold = sim.state().players().get(A).unwrap().gold;
         let order = Command::Combat(CombatOrder::PillageRoute { unit });
-        assert_eq!(sim.execute(A, order).is_ok(), legal);
+        assert_eq!(sim.submit_operation(A, order).unwrap(), legal);
         if !legal {
             continue;
         }
@@ -303,11 +303,11 @@ fn religious_charges_do_not_repair_and_advanced_route_pillage_costs_one_move() {
     assert!(sim.state().units().get(missionary).unwrap().charges > 0);
     assert!(!c6_sim::economy::routes::repair(sim.state(), A, missionary).is_some());
     assert!(
-        sim.execute(
+        !sim.submit_operation(
             A,
             Command::Unit(UnitOrder::RepairRoute { unit: missionary })
         )
-        .is_err()
+        .unwrap()
     );
 }
 

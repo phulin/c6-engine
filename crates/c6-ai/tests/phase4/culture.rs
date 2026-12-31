@@ -134,9 +134,9 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .claim_plot_for_city(nearby, north);
     assert!(
-        Simulator::from_snapshot(invalid)
-            .execute(A, order.clone())
-            .is_err()
+        !Simulator::from_snapshot(invalid)
+            .submit_operation(A, order.clone())
+            .unwrap()
     );
     assert!(
         PlayerView::from_simulator(&sim, A)
@@ -169,14 +169,14 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
     }
     assert_eq!(player_tourism_per_turn(sim.state(), A), base + 10);
     assert!(
-        sim.execute(
+        !sim.submit_operation(
             A,
             Command::Unit(UnitOrder::ImproveTile {
                 builder,
                 improvement: c6_core::ImprovementKind::Farm
             })
         )
-        .is_err()
+        .unwrap()
     );
 }
 

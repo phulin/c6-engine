@@ -104,9 +104,9 @@ fn alert_wakes_at_turn_start_only_when_hostile_enters_own_sight() {
     ));
     assert_eq!(view(&restored).own_unit(unit).unwrap().fortified_turns, 1);
     assert!(
-        restored
-            .execute(A, Command::Movement(Alert { unit }))
-            .is_err()
+        !restored
+            .submit_operation(A, Command::Movement(Alert { unit }))
+            .unwrap()
     );
 }
 

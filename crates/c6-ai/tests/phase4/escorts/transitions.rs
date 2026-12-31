@@ -149,7 +149,7 @@ fn blocked_member_prevents_swap_and_support_first_is_not_the_attack_issuer() {
     });
     let before = sim.snapshot();
     assert!(!view(&sim).can_swap_units(first, second));
-    assert!(sim.execute(A, swap.clone()).is_err());
+    assert!(!sim.submit_operation(A, swap.clone()).unwrap());
     assert_eq!(sim.state(), &before);
     link(&mut sim, block, second);
     let mut query = view(&sim).spatial_queries(Default::default());

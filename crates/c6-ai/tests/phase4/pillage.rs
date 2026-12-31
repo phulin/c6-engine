@@ -44,8 +44,8 @@ fn full_allowance_exception_uses_actual_q8_balance_and_advanced_cost_is_one() {
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(v.can_pillage(id), remainder.is_some(), "{kind:?}, {q8}");
         let action = Command::Combat(CombatOrder::Pillage { unit: id });
-        let result = sim.execute(A, action.clone());
-        assert_eq!(result.is_ok(), remainder.is_some());
+        let result = sim.submit_operation(A, action.clone());
+        assert_eq!(result.unwrap(), remainder.is_some());
         if let Some(left) = remainder {
             assert_eq!(sim.state().units().get(id).unwrap().movement.q8(), left);
             assert!(sim.validate(A, &action).is_err());

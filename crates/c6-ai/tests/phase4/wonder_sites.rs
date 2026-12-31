@@ -729,9 +729,9 @@ fn wonder_district_protects_an_existing_railroad_from_activation_onward() {
         let mut other = Simulator::from_snapshot(state);
         assert!(!c6_sim::economy::routes::pillage(other.state(), B, unit).is_ok());
         assert!(
-            other
-                .execute(B, Command::Combat(CombatOrder::PillageRoute { unit }))
-                .is_err()
+            !other
+                .submit_operation(B, Command::Combat(CombatOrder::PillageRoute { unit }))
+                .unwrap()
         );
     }
 }

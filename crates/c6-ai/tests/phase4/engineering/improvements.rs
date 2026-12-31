@@ -85,7 +85,10 @@ fn legion_spends_its_charge_in_neutral_land_and_survives_fort_construction() {
         c6_sim::combat::terrain_defense_bonus(sim.state(), plot(6)),
         4
     );
-    assert!(sim.execute(A, action(soldier, RemoveImprovement)).is_err());
+    assert!(
+        !sim.submit_operation(A, action(soldier, RemoveImprovement))
+            .unwrap()
+    );
 }
 
 #[test]

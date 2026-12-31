@@ -300,11 +300,11 @@ fn raid_records_the_player_and_raw_turn_across_reload() {
             .is_ok()
         );
         assert_eq!(
-            sim.execute(
+            sim.submit_operation(
                 owner,
                 Command::Combat(CombatOrder::RaidClan { unit: fresh })
             )
-            .is_ok(),
+            .unwrap(),
             can_raid
         );
         if can_raid {

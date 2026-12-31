@@ -88,8 +88,8 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
         }
         check(&branch, engineer, allowed.then_some(Railroad));
         let before = branch.snapshot();
-        let result = branch.execute(A, build(engineer));
-        assert_eq!(result.is_ok(), allowed);
+        let result = branch.submit_operation(A, build(engineer));
+        assert_eq!(result.unwrap(), allowed);
         if !allowed {
             assert_eq!(branch.state(), &before);
             continue;

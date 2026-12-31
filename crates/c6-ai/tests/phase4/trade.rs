@@ -654,14 +654,14 @@ fn restored_trader_moves_cannot_be_spent_on_a_detour() {
             .can_swap_units(idle, trader)
     );
     assert!(
-        sim.execute(
+        !sim.submit_operation(
             A,
             Command::Movement(MovementOrder::SwapUnits {
                 unit: idle,
                 to: sim.state().units().get(trader).unwrap().plot
             })
         )
-        .is_err()
+        .unwrap()
     );
     assert_eq!(sim.state(), &saved);
     sim.execute(A, Command::EndTurn).unwrap();

@@ -347,16 +347,22 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
     assert_eq!(units.get(first).unwrap().movement, MovementPoints::ZERO);
     assert_eq!(units.get(second).unwrap().movement, MovementPoints::ONE);
     assert_eq!(sim.state().units_at(plot(4)).next(), Some(first));
-    let saved = sim.snapshot();
+    let mut saved = sim.snapshot();
     assert!(
-        sim.execute(
+        !sim.submit_operation(
             A,
             Command::Movement(MovementOrder::SwapUnits {
                 unit: second,
                 to: plot(4)
             })
         )
-        .is_err()
+        .unwrap()
+    );
+    // The second unit has spent one point. Its blocked swap remains
+    // pending, without reversing the first swap or paying again.
+    saved.world_mut(&mut SimRuntime::setup()).set_unit_orders(
+        second,
+        UnitOrders::pending(c6_sim::state::UnitOperation::Swap { to: plot(4) }),
     );
     assert_eq!(&saved, sim.state());
 }
@@ -390,7 +396,10 @@ fn harvest_spends_one_charge_and_chop_completes_production_immediately() {
     .unwrap();
     let command = |builder, action| Command::Unit(UnitOrder::BuilderAction { builder, action });
     let saved = sim.snapshot();
-    assert!(sim.execute(A, command(chopper, HarvestResource)).is_err());
+    assert!(
+        !sim.submit_operation(A, command(chopper, HarvestResource))
+            .unwrap()
+    );
     assert_eq!(&saved, sim.state());
     let reward = PlayerView::from_simulator(&sim, A)
         .unwrap()
