@@ -426,22 +426,21 @@ impl CityTargets {
             if id == v.actor() || !v.has_met(id) || !v.is_at_war(id) || !enemy.alive {
                 continue;
             }
-            for target in self
-                .reports
-                .iter()
-                .filter(|r| r.key.owner == id && self.connected(r.key))
-            {
-                // A foreign acquisition can overlap an earlier home assignment.
-                if active.iter().any(|op| match op {
-                    super::NpcOperation::Assault(f) => f.proposal.plot == target.plot,
-                    super::NpcOperation::Relief { home_plot, .. } => *home_plot == target.plot,
-                    super::NpcOperation::DefendHome { .. }
-                    | super::NpcOperation::Garrison { .. } => false,
-                    super::NpcOperation::FreeCityAssault { target_plot, .. } => {
-                        *target_plot == target.plot
-                    }
-                }) {
-                    continue;
+            for target in self.reports.iter().filter(|r| r.key.owner == id) {
+                // XP2 advances its index but keeps the rejected city pointer until
+                // this enemy's search is exhausted. No evaluator gets past it.
+                if !self.connected(target.key)
+                    || active.iter().any(|op| match op {
+                        super::NpcOperation::Assault(f) => f.proposal.plot == target.plot,
+                        super::NpcOperation::Relief { home_plot, .. } => *home_plot == target.plot,
+                        super::NpcOperation::DefendHome { .. }
+                        | super::NpcOperation::Garrison { .. } => false,
+                        super::NpcOperation::FreeCityAssault { target_plot, .. } => {
+                            *target_plot == target.plot
+                        }
+                    })
+                {
+                    break;
                 }
                 let Some(city) = s.cities().get(target.key.city).filter(|c| c.owner == id) else {
                     continue;

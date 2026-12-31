@@ -19,6 +19,12 @@ fn two_cities(start: &Simulator, actor: PlayerId) -> (NpcDriver, Simulator, City
     let f = force(&npc, actor).unwrap();
     assert!(f.locked());
     let spare = if f.proposal.target == a { b } else { a };
+    // A backup is reachable only if it was learned before the current objective.
+    npc.state
+        .seat_mut(actor)
+        .city_targets
+        .reports
+        .sort_by_key(|r| r.key.city != spare);
     (npc, sim, spare)
 }
 
@@ -73,6 +79,15 @@ fn same_enemy_and_definition_can_start_a_second_disjoint_team() {
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
         let (mut npc, sim, spare) = two_cities(&start, actor);
         let live = edit(&sim, |w| w.set_turn(sim.state().turn() + 1));
+        let mut blocked = npc.clone();
+        blocked
+            .state
+            .seat_mut(actor)
+            .city_targets
+            .reports
+            .sort_by_key(|r| r.key.city == spare);
+        assert!(observe(&mut blocked, &live).proposal().is_none());
+        assert!(force(&blocked, actor).unwrap().backup.is_none());
         let proposal = observe(&mut npc, &live).proposal().unwrap();
         let original = force(&npc, actor).unwrap();
         assert_eq!(proposal.target, spare);

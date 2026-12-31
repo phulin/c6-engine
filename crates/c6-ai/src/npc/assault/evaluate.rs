@@ -271,8 +271,11 @@ impl CityTargets {
         let backup = search.as_ref().map(|origin| origin.force);
         for group in targets.chunk_by(|a, b| a.target.key.owner == b.target.key.owner) {
             let mut best: [Option<AssaultProposal>; 4] = [None; 4];
+            // A wall ends only the non-siege searches for this enemy.
+            let mut siege_only = false;
             for info in group {
                 let target = info.target;
+                siege_only |= target.walled();
                 let id = target.key.owner;
                 if backup.is_some_and(|f| f.proposal.enemy != id) {
                     continue;
@@ -324,7 +327,7 @@ impl CityTargets {
                         if backup.is_some_and(|f| f.proposal.operation != operation)
                             || v.player().units.len() < minimum
                             || chance <= threshold
-                            || (!siege && target.walled())
+                            || (!siege && siege_only)
                             || (!same_area && !wartime)
                             || (same_area && !same_region && dist > if wartime { 45 } else { 30 })
                         {
