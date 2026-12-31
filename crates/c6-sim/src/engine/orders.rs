@@ -559,11 +559,15 @@ impl Simulator {
                 crate::combat::apply_unit_attack(&mut self.world_mut(), plan);
                 return Transition::Complete;
             }
-            // MoveTo tests IsEnemyAt after TestAttackInto fails. Stop at a
-            // defender even with no attack left. Exposed civilians still
-            // permit ordinary entry.
-            if crate::combat::resolve_target_on_plot(self.world(), actor, mode, destination)
-                .is_some()
+            // IsEnemyAt excludes exposed civilians, just as ranged targeting
+            // does. A failed attack can still enter and capture a civilian.
+            if crate::combat::resolve_target_on_plot(
+                self.world(),
+                actor,
+                AttackMode::Ranged,
+                destination,
+            )
+            .is_some()
             {
                 return Transition::Complete;
             }
