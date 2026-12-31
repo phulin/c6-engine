@@ -45,11 +45,11 @@ impl Effects {
     pub(crate) fn refresh_city(&mut self, s: &GameState, id: CityId) {
         self.cities.resize(s.cities().slot_count(), None);
         let slot = &mut self.cities[id.index()];
-        let Some(c) = s.cities().get(id) else {
+        let city = Evaluation::for_city(s, id);
+        let Some(c) = city.city else {
             *slot = None;
             return;
         };
-        let city = Evaluation::for_city(s, id);
         let mut plot = Evaluation::for_player(s, c.owner);
         plot.plot = Some(c.plot);
         *slot = Some(Arc::new([
@@ -59,8 +59,8 @@ impl Effects {
     }
     pub(crate) fn refresh_unit(&mut self, s: &GameState, id: UnitId) {
         self.units.resize(s.units().slot_count(), None);
-        self.units[id.index()] = s.units().get(id).map(|u| {
-            let ctx = Evaluation::for_unit(s, u.id);
+        let ctx = Evaluation::for_unit(s, id);
+        self.units[id.index()] = ctx.unit.map(|u| {
             let mut effects = UnitEffects {
                 unit: Table::build(ctx, TargetKind::Unit),
                 combat: Table::build(ctx, TargetKind::Combat),
@@ -90,9 +90,7 @@ impl Effects {
     }
 
     pub(crate) fn grant_promotion(&mut self, s: &GameState, id: UnitId, index: usize) {
-        let u = s.units().get(id).unwrap();
-        let ctx = Evaluation::for_unit(s, u.id);
-        self.unit_mut(id).grant(&ctx, index);
+        self.unit_mut(id).grant(&Evaluation::for_unit(s, id), index);
     }
 }
 

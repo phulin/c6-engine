@@ -85,7 +85,6 @@ enum CachedSearch {
 
 pub struct SpatialQueries<'a> {
     state: &'a GameState,
-
     actor: PlayerId,
     scratch: SpatialScratch,
     cached: CachedSearch,
@@ -101,7 +100,6 @@ impl<'a> SpatialQueries<'a> {
 
     pub fn with_scratch(
         state: &'a GameState,
-
         actor: PlayerId,
         mut scratch: SpatialScratch,
     ) -> Self {
@@ -117,14 +115,6 @@ impl<'a> SpatialQueries<'a> {
             indexed_reach: false,
             next_activation: false,
         }
-    }
-
-    pub fn from_simulator(
-        sim: &'a crate::Simulator,
-        actor: PlayerId,
-        scratch: SpatialScratch,
-    ) -> Self {
-        Self::with_scratch(sim.state(), actor, scratch)
     }
 
     /// The actor's own occupancy, borders and control over explored ground.

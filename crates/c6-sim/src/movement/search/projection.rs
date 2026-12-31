@@ -8,7 +8,6 @@ pub(super) struct Projection<'a> {
     pub policy: RoutePolicy,
     pub u: &'a Unit,
     pub state: &'a GameState,
-
     pub prefer_land: bool,
     pub visible: &'a c6_core::BitSet,
     pub revealed: &'a c6_core::BitSet,

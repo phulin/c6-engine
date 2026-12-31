@@ -107,7 +107,7 @@ fn check_access(sim: &Simulator, city: CityId, yes: bool) {
             .is_ok(),
         yes
     );
-    let q = SpatialQueries::from_simulator(sim, ROME, Default::default());
+    let q = SpatialQueries::new(sim.state(), ROME);
     assert_eq!(q.observed_naval_terrain(c.plot), yes);
 }
 
@@ -357,13 +357,13 @@ fn engineer_completion_publishes_the_city_and_crossing_before_the_next_order() {
     let unit = spawn_unit(&mut w, ROME, UnitKind::MilitaryEngineer, row(38), None);
     let ship = spawn_unit(&mut w, ROME, UnitKind::Caravel, row(39), None);
     let mut sim = checkpoint(w.state());
-    let mut q = SpatialQueries::from_simulator(&sim, ROME, Default::default());
+    let mut q = SpatialQueries::new(sim.state(), ROME);
     assert!(q.route(ship, row(37)).is_none());
     let scratch = q.into_scratch(None);
     sim.execute(ROME, Command::Unit(UnitOrder::DistrictProduction { unit }))
         .unwrap();
     check_access(&sim, city, true);
-    let mut q = SpatialQueries::from_simulator(&sim, ROME, scratch);
+    let mut q = SpatialQueries::with_scratch(sim.state(), ROME, scratch);
     assert!(q.route(ship, row(37)).is_some());
     let mut replay = checkpoint(sim.state());
     for b in [&mut sim, &mut replay] {

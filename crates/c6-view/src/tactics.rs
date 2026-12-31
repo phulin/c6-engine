@@ -339,7 +339,7 @@ impl<'a> PlayerView<'a> {
         &self,
         scratch: movement::SpatialScratch,
     ) -> movement::SpatialQueries<'a> {
-        movement::SpatialQueries::from_simulator(self.sim, self.actor, scratch)
+        movement::SpatialQueries::with_scratch(self.sim.state(), self.actor, scratch)
     }
 
     pub fn movement_allowance(&self, unit: UnitId) -> Option<c6_core::MovementPoints> {

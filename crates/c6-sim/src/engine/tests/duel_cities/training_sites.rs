@@ -62,6 +62,26 @@ fn credit(sim: &mut Simulator, city: CityId, n: i32) -> Option<ProductionItem> {
 }
 
 #[test]
+fn tied_garrisons_use_arrival_order_before_and_after_reload() {
+    let (mut state, city, center, site, _) = stage(DistrictKind::Encampment);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let older = spawn_unit(&mut w, ROME, UnitKind::Warrior, center, None);
+    let first = spawn_unit(&mut w, ROME, UnitKind::Warrior, site, None);
+    w.move_unit(older, site);
+
+    let check = |state: &GameState| {
+        let c = state.cities().get(city).unwrap();
+        let defender = economy::garrisons(state, c)
+            .find(|u| u.plot == site)
+            .unwrap();
+        assert_eq!(defender.id, first);
+    };
+    check(&state);
+    check(checkpoint(state).state());
+}
+
+#[test]
 fn full_encampment_and_center_block_payment_but_completion_stacks_at_the_camp() {
     let (mut s, city, center, site, _) = stage(DistrictKind::Encampment);
     let mut context = crate::SimRuntime::setup();

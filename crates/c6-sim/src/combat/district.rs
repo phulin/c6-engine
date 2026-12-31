@@ -57,7 +57,7 @@ pub(crate) fn outer_hp(d: &District, capacity: i16) -> i16 {
     (capacity - damage).clamp(0, capacity)
 }
 
-pub(crate) fn can_garrison(rules: &CompiledRules, u: &Unit, include_air: bool) -> bool {
+fn can_garrison(rules: &CompiledRules, u: &Unit, include_air: bool) -> bool {
     let def = rules.unit(u.kind);
     u.hp > 0
         && (def.domain != Domain::Air || include_air)
@@ -65,11 +65,12 @@ pub(crate) fn can_garrison(rules: &CompiledRules, u: &Unit, include_air: bool) -
         && def.is_combat()
 }
 
-pub(crate) fn garrison<'a>(
-    state: &'a crate::state::GameState,
+/// Equal ratings favor the first arrival in the plot's stack.
+pub(crate) fn garrison(
+    state: &crate::state::GameState,
     plot: PlotId,
     include_air: bool,
-) -> Option<&'a Unit> {
+) -> Option<&Unit> {
     let rules = state.rules();
 
     state
