@@ -281,10 +281,17 @@ pub(super) fn policy_command(s: &GameState, actor: PlayerId, a: &Value) -> Resul
             clear: vec![],
             add: vec![placement(s, actor, a)?],
         },
-        Some("next_civic") => QueueCivic {
-            selection: ResearchSelection::Single(civic(s, &a["key"])?),
-            mode: ResearchMode::Append,
-        },
+        Some("next_civic") => {
+            // A completion ballot pushes even an already queued civic, as
+            // WorldMut::vote_civic does. The UI's Append filters duplicates.
+            let player = s.players().get(actor).ok_or("missing civic voter")?;
+            let mut queue: Vec<_> = player.civic_queue().collect();
+            queue.push(civic(s, &a["key"])?);
+            QueueCivic {
+                selection: ResearchSelection::Path(queue),
+                mode: ResearchMode::Exclusive,
+            }
+        }
         _ => return Err(format!("unexpected policy input {a}").into()),
     }))
 }
