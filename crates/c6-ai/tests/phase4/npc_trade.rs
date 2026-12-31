@@ -171,7 +171,9 @@ fn last_seen_city_can_be_targeted_but_its_hidden_successor_cannot() {
         });
         let v = PlayerView::from_simulator(&changed, C).unwrap();
         assert!(!v.is_visible(plot(2)));
-        assert!(!v.legal_trade_destinations(trader).contains(&city));
+        // Nonmajor legality uses the live roster. The NPC still needs the
+        // remembered owner and site to match before it can target the city.
+        assert_eq!(v.legal_trade_destinations(trader).contains(&city), !raze);
         assert!(!v.trade_search().can_send(trader, city, A, plot(2)));
         assert!(!v.trade_search().can_send(trader, city, B, plot(2)));
         assert!(!matches!(

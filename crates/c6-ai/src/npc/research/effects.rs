@@ -170,7 +170,7 @@ impl<'a> Effects<'a> {
             (TradeSent, PerDestinationResource(class, y)) => self
                 .cities
                 .iter()
-                .flat_map(|o| v.visible_route_resources(o.city.id, *class))
+                .flat_map(|o| v.route_resources(o.city.id, *class))
                 .map(|n| self.route_stream(*y, n, horizon))
                 .sum(),
             (TradeTourismPercent, AddPercent(n)) => self.connected_tourism(*n),

@@ -461,6 +461,7 @@ impl<'a> Search<'a> {
     /// contact and Congress. Enemy centers still block physical movement.
     pub fn connected(&mut self, origin: CityId, destination: CityId) -> bool {
         origin != destination
+            && self.map.player.cities.contains(&origin)
             && self
                 .map
                 .state

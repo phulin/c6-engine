@@ -562,17 +562,6 @@ impl<'a> PlayerView<'a> {
 
     pub fn legal_trade_destinations(&self, trader: UnitId) -> Vec<CityId> {
         economy::trade::legal_destinations(self.sim.state(), self.actor, trader)
-            .into_iter()
-            .filter(|&id| {
-                self.player.kind == PlayerKind::Major
-                    || self
-                        .sim
-                        .state()
-                        .cities()
-                        .get(id)
-                        .is_some_and(|c| c.owner == self.actor || self.is_visible(c.plot))
-            })
-            .collect()
     }
 
     pub fn can_assign_governor(&self, governor: GovernorKind, city: CityId) -> bool {

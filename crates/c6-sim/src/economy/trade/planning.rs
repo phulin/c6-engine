@@ -35,13 +35,7 @@ impl ForeignMarket {
     pub fn observe(state: &GameState, origin: CityId, destination: CityId) -> Option<Self> {
         let orig = state.cities().get(origin)?;
         let dest = state.cities().get(destination)?;
-        if orig.owner == dest.owner
-            || !state
-                .players()
-                .get(orig.owner)?
-                .visible
-                .contains(dest.plot.index())
-        {
+        if orig.owner == dest.owner || observed_site(state, orig.owner, dest).is_none() {
             return None;
         }
         let (base, district_gold, minor_offer) = income::destination_terms(state, orig, dest);
@@ -86,7 +80,10 @@ impl Search<'_> {
             return None;
         }
         let (owner, plot, destination_data) = if let Some(m) = market
-            && !player.visible.contains(m.plot.index())
+            && !state
+                .cities()
+                .get(destination)
+                .is_some_and(|dest| observed_site(state, player.id, dest).is_some())
         {
             let memory = player.remembered.get(m.plot.index())?;
             if memory.district_city != Some(destination) || memory.owner() != Some(m.owner) {
@@ -96,7 +93,7 @@ impl Search<'_> {
         } else {
             let dest = state.cities().get(destination)?;
             if market.is_some_and(|m| dest.owner != m.owner || dest.plot != m.plot)
-                || dest.owner != player.id && !player.visible.contains(dest.plot.index())
+                || dest.owner != player.id && observed_site(state, player.id, dest).is_none()
             {
                 return None;
             }

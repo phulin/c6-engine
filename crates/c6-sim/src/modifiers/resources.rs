@@ -53,7 +53,7 @@ impl LocalResources {
         counts
     }
 
-    pub(super) fn get(self, class: ResourceClass) -> u8 {
+    pub(crate) fn get(self, class: ResourceClass) -> u8 {
         self.0[class as usize]
     }
 }

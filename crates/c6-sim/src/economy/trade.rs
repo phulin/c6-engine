@@ -48,6 +48,46 @@ pub(crate) fn establish_post(
     Some(plot)
 }
 
+/// Card valuation uses the same working-city and technology rules as settlement.
+pub fn route_resources(
+    state: &GameState,
+    actor: PlayerId,
+    origin: CityId,
+    class: c6_rules::ResourceClass,
+) -> impl Iterator<Item = i32> + '_ {
+    state.trade_routes().iter().filter_map(move |(_, route)| {
+        if route.owner != actor || route.origin != origin {
+            return None;
+        }
+        let dest = state.cities().get(route.destination)?;
+        Some(i32::from(
+            crate::modifiers::LocalResources::count(state, dest).get(class),
+        ))
+    })
+}
+
+/// Targets are encountered at the first visible district or wonder. A
+/// foreign center must already have been revealed to identify a route.
+pub fn observed_site(s: &GameState, actor: PlayerId, city: &crate::state::City) -> Option<PlotId> {
+    let player = s.players().get(actor)?;
+    let b = s.board();
+    if city.owner != actor && !player.discovered.contains(city.plot.index()) {
+        return None;
+    }
+    let center =
+        (city.owner == actor || player.visible.contains(city.plot.index())).then_some(city.plot);
+    city.territory
+        .iter()
+        .copied()
+        .filter(|&p| {
+            player.visible.contains(p.index())
+                && (b.district(p).is_some() || b.wonder(p).is_some())
+                && b.city_owner(p) == Some(city.id)
+        })
+        .chain(center)
+        .min()
+}
+
 /// Count of active trade routes currently operated by `actor`.
 pub fn active_route_count(state: &GameState, actor: PlayerId) -> usize {
     state

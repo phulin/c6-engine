@@ -14,27 +14,21 @@ impl<'a> PlayerView<'a> {
         trade::trade_capacity(self.sim.state(), self.actor)
     }
 
-    /// Targets::Update observes districts and wonders in plot order.
-    /// Do not infer a foreign city's center from an outlying district.
-    pub fn first_visible_city_site(&self, city: CityId) -> Option<PlotId> {
-        let c = self.sim.state().cities().get(city)?;
-        if c.owner != self.actor && !self.is_visible(c.plot) {
-            return None;
-        }
-        let b = self.sim.state().board();
-        Some(
-            c.territory
-                .iter()
-                .copied()
-                .filter(|&p| {
-                    p < c.plot
-                        && self.is_visible(p)
-                        && (b.district(p).is_some() || b.wonder(p).is_some())
-                        && b.city_owner(p) == Some(city)
-                })
-                .min()
-                .unwrap_or(c.plot),
-        )
+    /// Return trade targets in the order their districts are observed.
+    pub fn trade_targets(&self) -> impl Iterator<Item = (CityId, PlayerId, PlotId)> {
+        let s = self.sim.state();
+        let mut targets: Vec<_> = s
+            .cities()
+            .iter()
+            .filter_map(|(id, c)| {
+                Some((
+                    trade::observed_site(s, self.actor, c)?,
+                    (id, c.owner, c.plot),
+                ))
+            })
+            .collect();
+        targets.sort_unstable_by_key(|t| t.0);
+        targets.into_iter().map(|(_, c)| c)
     }
 
     pub fn foreign_market(
@@ -78,39 +72,12 @@ impl<'a> PlayerView<'a> {
 }
 
 impl PlayerView<'_> {
-    /// The XP2 card analyzer visits every outgoing route, counting duplicate and unimproved
-    /// deposits. Only count those currently visible to the observer.
-    pub fn visible_route_resources(
+    pub fn route_resources(
         &self,
         origin: CityId,
         class: c6_rules::ResourceClass,
     ) -> impl Iterator<Item = i32> + '_ {
-        self.sim
-            .state()
-            .trade_routes()
-            .iter()
-            .filter_map(move |(_, route)| {
-                if route.owner != self.actor || route.origin != origin {
-                    return None;
-                }
-                let city = self.sim.state().cities().get(route.destination)?;
-                let mut deposits = 0;
-                for &plot in &city.territory {
-                    if !self.is_visible(plot)
-                        || self.distance(plot, city.plot) > economy::CITY_WORK_RADIUS
-                    {
-                        continue;
-                    }
-                    if let Some(m) = self.remembered_plot(plot)
-                        && self.sim.state().board().city_owner(plot) == Some(route.destination)
-                        && m.resource.is_some()
-                        && self.rules().resource(m.resource).class == class
-                    {
-                        deposits += 1;
-                    }
-                }
-                Some(deposits)
-            })
+        trade::route_resources(self.sim.state(), self.actor, origin, class)
     }
 
     /// The player's own current tourism gains from major trading partners.

@@ -50,14 +50,18 @@ impl Connections {
         // Potential yields are a public endpoint quote. Record those even
         // for cities outside this turn's path-check budget, and only
         // refresh them while the endpoint is visible.
-        self.markets
-            .retain(|(c, _)| known.contains(c) && !v.is_visible(c.plot));
-        self.markets.extend(known.iter().filter_map(|&c| {
-            (c.owner != v.actor() && v.is_visible(c.plot)).then(|| {
-                v.foreign_market(self.city, c.city)
-                    .map(|market| (c, market))
-            })?
-        }));
+        self.markets.retain(|(c, _)| known.contains(c));
+        for &center in known {
+            if center.owner != v.actor()
+                && let Some(market) = v.foreign_market(self.city, center.city)
+            {
+                if let Some((_, old)) = self.markets.iter_mut().find(|(c, _)| *c == center) {
+                    *old = market;
+                } else {
+                    self.markets.push((center, market));
+                }
+            }
+        }
         let initial = self.paths.is_empty();
         let mut checked = 0;
         for &dest in known {
@@ -122,18 +126,10 @@ impl Connections {
 
 impl Trade {
     pub(super) fn observe(&mut self, v: &PlayerView<'_>) {
-        let own = v.owned_cities().map(|(city, c)| Center {
-            city,
-            owner: v.actor(),
-            plot: c.plot,
-        });
-        let others = v.iter_visible_foreign_cities().map(|c| Center {
-            city: c.id,
-            owner: c.owner,
-            plot: c.plot,
-        });
-        let mut now: Vec<_> = own.chain(others).collect();
-        now.sort_by_key(|c| v.first_visible_city_site(c.city).unwrap_or(c.plot));
+        let now: Vec<_> = v
+            .trade_targets()
+            .map(|(city, owner, plot)| Center { city, owner, plot })
+            .collect();
         self.known.retain(|c| {
             now.contains(c)
                 || (c.owner != v.actor()
