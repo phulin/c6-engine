@@ -834,3 +834,43 @@ fn kupe_uses_the_public_environment_ranking_after_ten_turns() {
         assert_eq!(score(&w, Environment).value, 0);
     }
 }
+
+#[test]
+fn ideologue_scales_own_intolerance_and_separately_scores_government_after_contact() {
+    use c6_core::GovernmentKind::*;
+    let mut s = pair();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    w.set_civic_agenda(CHINA, Some(c6_rules::RandomAgenda::Ideologue));
+    w.set_government(CHINA, Fascism);
+    w.set_government(ROME, Communism);
+    opinion::governments(&mut w, CHINA, ROME);
+    assert_eq!(score(&w, DifferentGovernment).value, -86);
+    assert_eq!(
+        w.state()
+            .diplomacy()
+            .opinion(ROME, CHINA, DifferentGovernment)
+            .value,
+        -86
+    );
+    tick(&mut w, CHINA);
+    assert!(!score(&w, IdeologueDifferent).active);
+    w.set_turn(w.state().turn() + 30);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, IdeologueDifferent).value, -6);
+    assert!(
+        !w.state()
+            .diplomacy()
+            .opinion(ROME, CHINA, IdeologueDifferent)
+            .active
+    );
+    w.set_government(ROME, Fascism);
+    opinion::governments(&mut w, CHINA, ROME);
+    assert_eq!(score(&w, SameGovernment).value, 40);
+    assert_eq!(score(&w, IdeologueSame).value, 6);
+    assert!(!score(&w, IdeologueDifferent).active);
+    w.set_government(CHINA, Autocracy);
+    w.set_government(ROME, ClassicalRepublic);
+    opinion::governments(&mut w, CHINA, ROME);
+    assert_eq!(score(&w, DifferentGovernment).value, 0);
+}

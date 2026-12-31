@@ -625,6 +625,16 @@ fn yields(
     }
 }
 
+pub(super) fn ideologue(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, same: bool) {
+    apply(
+        w,
+        owner,
+        other,
+        [IdeologueSame, IdeologueDifferent],
+        Some(if same { High } else { Low }),
+    );
+}
+
 fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: RandomAgenda) {
     let s = w.state();
     let p = s.players().get(owner).unwrap();
@@ -639,6 +649,7 @@ fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: Random
         return;
     }
     match agenda {
+        RandomAgenda::Ideologue => ideologue(w, owner, other, p.government == q.government),
         RandomAgenda::Explorer => exploration(w, owner, other, [ExplorerLeading, ExplorerLagging]),
         RandomAgenda::Populous => {
             let mut req = d.requirements(owner, other);

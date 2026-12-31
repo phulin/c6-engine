@@ -229,13 +229,60 @@ pub(crate) fn governments(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
     let value = if x.is_none() || y.is_none() {
         0
     } else {
-        let sum = r.government(x).other_government_intolerance
-            + r.government(y).other_government_intolerance;
+        // XP2 compares Government_SlotCounts rows, not tiers or total slots.
+        let slot_kinds = |gov| {
+            let g = r.government(gov);
+            [
+                g.military_slots,
+                g.economic_slots,
+                g.diplomatic_slots,
+                g.wildcard_slots,
+            ]
+            .into_iter()
+            .filter(|&n| n != 0)
+            .count()
+        };
+        let flat = if !same && slot_kinds(x) == slot_kinds(y) {
+            -6
+        } else {
+            0
+        };
+        let contribution = |id, gov| {
+            let base = r.government(gov).other_government_intolerance;
+            if s.players()
+                .get(id)
+                .unwrap()
+                .random_agendas()
+                .contains(&Some(c6_rules::RandomAgenda::Ideologue))
+            {
+                base * 3 + flat
+            } else {
+                base
+            }
+        };
+        let sum = contribution(a, x) + contribution(b, y);
         if same { -sum / 2 } else { sum }
     };
     for (owner, other) in [(a, b), (b, a)] {
         let mut req = w.state().diplomacy().requirements(owner, other);
         req.same_government = Some(same);
+        // Once the contact requirement has fired, enactment switches the hidden
+        // agenda immediately, independently of the bilateral intolerance score.
+        if w.state()
+            .diplomacy()
+            .opinion(
+                owner,
+                other,
+                if same {
+                    IdeologueDifferent
+                } else {
+                    IdeologueSame
+                },
+            )
+            .active
+        {
+            super::agendas::ideologue(w, owner, other, same);
+        }
         w.set_requirements(owner, other, req);
         let (current, old) = if same {
             (SameGovernment, DifferentGovernment)
