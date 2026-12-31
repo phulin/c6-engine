@@ -50,6 +50,14 @@ static void snapshot(void *context, int final) {
     write_roster();
 }
 
+static void finish_recording(void) {
+    if (depth || ferror(trace) || ferror(origins) || ferror(draws) || ferror(deals) ||
+        (routes && (ferror(routes) || fclose(routes))) || fclose(origins) || fclose(deals) ||
+        fclose(draws) || fclose(trace))
+        ExitProcess(94);
+    ExitProcess(0);
+}
+
 static void six_play(void *context) {
     pm = CALL(0x306b80, void *, void)();
     void *game = PTR(core, 0xb8aa68), *vm = PTR(game, 0x258);
@@ -98,7 +106,7 @@ static void six_play(void *context) {
             snapshot(context, winner != -1);
             if (routes && current > through && winner == -1) {
                 // Intentionally no victory footer on a diagnostic prefix.
-                ExitProcess(depth || fclose(routes) || fclose(deals) || fclose(draws) || fclose(trace) ? 94 : 0);
+                finish_recording();
             }
             if (winner != -1) {
                 if (winner < 0 || winner >= 6 || victory < 0 || victory >= 7 || depth)
@@ -106,8 +114,7 @@ static void six_play(void *context) {
                 row("footer");
                 fprintf(trace, ",\"winner\":%d,\"victory\":%d,\"frames\":%u}\n", winner, victory,
                         frames);
-                int failed = ferror(trace);
-                ExitProcess((routes && fclose(routes)) || fclose(deals) || fclose(draws) || fclose(trace) || failed ? 94 : 0);
+                finish_recording();
             }
             last = current;
             last_step = steps;

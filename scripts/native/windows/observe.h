@@ -27,20 +27,27 @@ typedef enum {
     DEAL,
     PATH_ADD,
     PATH_COPY,
-    DRAW
+    DRAW,
+    CONTROLLER,
+    POLICY_REVIEW,
+    NEXT_CIVIC
 } Family;
 typedef struct {
     unsigned rva;
     const char *name;
     Family kind;
 } Site;
-static FILE *draws, *routes, *deals;
+static FILE *draws, *routes, *deals, *origins;
 static unsigned inspect_action;
 static const Site sites[] = {
     {0x57960, "path_add", PATH_ADD},
     {0x58a328, "deal", DEAL},
     {0x57c50, "path", PATH_COPY},
     {0x5fa040, "draw", DRAW},
+    {0x401340, "controller", CONTROLLER},
+    {0x4182b0, "policy_review", POLICY_REVIEW},
+    {0x41891b, "next_civic", NEXT_CIVIC}, // CultureAi's highest rated choice
+    {0x418add, "next_civic", NEXT_CIVIC}, // random fallback
     {0x187ee0, "diplomatic_action", SESSION},
     {0x184060, "diplomatic_statement", STATEMENT},
     {0x183f60, "diplomatic_response", STATEMENT},
@@ -132,10 +139,52 @@ typedef struct {
 static Return waiting[64];
 static unsigned depth;
 
+// Record the native callers separately so diagnostic captures retain the
+// same event numbers, request bytes and draw log. Walk a copy of the entry
+// context. Only GameCore-relative return addresses leave the host.
+static void origin(CONTEXT entry, const char *name, void *rng) {
+    fprintf(origins, "{\"event_index\":%u,\"name\":\"%s\"", index_, name);
+    if (rng)
+        fprintf(origins, ",\"draw\":%u", (unsigned)I(rng, 12));
+    if (depth)
+        fprintf(origins, ",\"parent_action\":%u", waiting[depth - 1].index);
+    fputs(",\"callers\":[", origins);
+    // The first instruction has not run. The top word is the return address.
+    entry.Rip = *(DWORD64 *)entry.Rsp;
+    entry.Rsp += sizeof(DWORD64);
+    for (int n = 0; n < 16; ++n) {
+        DWORD64 image, frame;
+        void *data;
+        PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(entry.Rip, &image, NULL);
+        if (!fn || image != (uintptr_t)core)
+            break;
+        fprintf(origins, "%s\"%x\"", n ? "," : "", (unsigned)(entry.Rip - image));
+        RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, entry.Rip, fn, &entry, &data, &frame, NULL);
+    }
+    fputs("]}\n", origins);
+}
+
 static void observe(const Site *s, CONTEXT *r) {
     void *a = (void *)r->Rcx, *b = (void *)r->Rdx, *c = (void *)r->R8, *d = (void *)r->R9;
     int arg = (int)r->Rdx, extra = (int)r->R8, mode = (int)r->R9;
     Family k = s->kind;
+    if (k == CONTROLLER || k == POLICY_REVIEW || k == NEXT_CIVIC) {
+        // CultureAi pushes directly into the queue. Neither path passes
+        // through SetProgressingCivic. Capture the input before PushBack.
+        void *ai = k == CONTROLLER ? (void *)r->Rsi : k == NEXT_CIVIC ? (void *)r->R15 : a;
+        fprintf(origins, "{\"event_index\":%u,\"name\":\"%s\",\"owner\":%d",
+                index_, s->name, I(PTR(ai, 0x90), 0xd8));
+        if (k == POLICY_REVIEW)
+            fprintf(origins, ",\"civic\":%d", arg);
+        if (k == NEXT_CIVIC)
+            fprintf(origins, ",\"civic\":%d,\"choice\":%d", (int)r->R12, (int)r->Rsi);
+        if (depth)
+            fprintf(origins, ",\"parent_action\":%u", waiting[depth - 1].index);
+        fputs("}\n", origins);
+        return;
+    }
+    if (k != PATH_ADD && k != PATH_COPY && k != MOVES && k != ATTACKS && k != DAMAGE)
+        origin(*r, s->name, k == DRAW ? a : NULL);
     if (k == DEAL) {
         // EnactWorkingDeal has validated the proposal. Observe the two
         // parties and ordered items before removing it from working deals.
@@ -350,7 +399,8 @@ static void observe_start(void) {
     }
     draws = fopen("draws.txt", "wb");
     deals = fopen("deals.jsonl", "wb");
-    if (!draws || !deals)
+    origins = fopen("origins.jsonl", "wb");
+    if (!draws || !deals || !origins)
         ExitProcess(114);
     if (!AddVectoredExceptionHandler(1, debug_event))
         ExitProcess(113);

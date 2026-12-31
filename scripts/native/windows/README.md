@@ -110,6 +110,15 @@ then compares the turn, winner, victory and shared unit fields.
   serialized Unit v28 table and checked against counts and live samples.
   The first host build sampled only part of each live roster in the raw
   `native.jsonl`. Use the audited trace for complete rosters.
+* `origins.jsonl` records calls in execution order. Its `event_index` is the
+  next raw event number. Several decisions or draws can precede the same
+  event. Draws also carry the pre-draw count. `callers` lists up to 16
+  GameCore-relative return addresses, innermost first, for the pinned DLL.
+  `parent_action` identifies an enclosing unit call. `controller` marks
+  entry to AI activation. `policy_review` records the triggering civic
+  (−1 for a review without a civic). `next_civic` records CultureAi's
+  selection immediately before the queue write, including random fallback.
+  This file leaves the original event numbering and save stream intact.
 * `actions.jsonl` indexes observed decisions including player, city and
   unit requests, production, policy slots, governors, diplomacy, religion,
   recruitment and research/civic events. The major request count covers
