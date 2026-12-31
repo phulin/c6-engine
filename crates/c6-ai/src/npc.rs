@@ -130,6 +130,7 @@ pub struct MinorSeat {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Contracts {
     workers: Vec<tactics::workers::Contract>,
+    railroad: Option<production::Railroad>,
     districts: Vec<production::DistrictGoal>,
     orders: Vec<production::OrderGoal>,
     assaults: Vec<production::Request>,

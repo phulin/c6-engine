@@ -10,6 +10,7 @@ mod refit;
 pub(super) use refit::Pass as RefitPass;
 mod savings;
 mod trade;
+pub(super) use trade::Railroad;
 mod values;
 use super::{Contracts, Sighting, development::Research, value};
 use c6_core::{CityId, DistrictKind, PlotId, TechKind, UnitKind};

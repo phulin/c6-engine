@@ -20,6 +20,7 @@ pub(super) enum Source {
     Order(CityId),
     District(CityId),
     Worker(CityId, PlotId),
+    Railroad,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,7 +120,7 @@ impl Contracts {
         self.build_values.push((city, value));
     }
 
-    fn receive(
+    pub(super) fn receive(
         &mut self,
         v: &PlayerView<'_>,
         reviews: &crate::npc::homeland::Reviews,
@@ -292,7 +293,7 @@ impl Contracts {
                 Source::District(city) => {
                     self.district_request(v, city, eval, buildings).map(|x| x.0)
                 }
-                Source::Worker(_, _) => Some(r.value),
+                Source::Worker(_, _) | Source::Railroad => Some(r.value),
             };
             let Some(score) = score else { continue };
             let r = &mut self.receipts[index];
@@ -320,7 +321,7 @@ impl Contracts {
             Source::Assault(a) => self.assaults.retain(|&r| r != a),
             Source::Order(city) => self.orders.retain(|g| g.city != city),
             Source::District(city) => self.districts.retain(|g| g.city != city),
-            Source::Worker(..) => {}
+            Source::Worker(..) | Source::Railroad => {}
         }
     }
 
@@ -373,6 +374,7 @@ impl MinorSeat {
                     .districts
                     .iter()
                     .any(|g| g.city == city && g.stage == Stage::Build && g.item(v) == r.item),
+                Source::Railroad => active.railroad.is_some(),
                 Source::Worker(city, plot) => {
                     active.workers.iter().any(|w| w.awaiting(v, city, plot))
                 }
@@ -423,6 +425,11 @@ impl MinorSeat {
                             p.members.push(id);
                         }
                         p.request = None;
+                    }
+                }
+                Source::Railroad => {
+                    if let Some(job) = &mut active.railroad {
+                        job.engineer = unit;
                     }
                 }
                 Source::Worker(owner, plot) => {

@@ -27,7 +27,15 @@ pub(super) struct Trade {
     origins: Vec<Connections>,
     posts: Vec<Center>,
     railroad_after: u32,
-    railroad: Option<(CityId, CityId)>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub(in crate::npc) struct Railroad {
+    from: CityId,
+    to: CityId,
+    value: i32,
+    pub(in crate::npc) engineer: Option<UnitId>,
+    wait: u8,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -198,60 +206,35 @@ impl Trade {
         }
     }
 
-    pub(super) fn request_railroad(&mut self, v: &PlayerView<'_>) {
-        if !v.player().has_tech(TechKind::SteamPower) {
-            return;
+    pub(super) fn request_railroad(&mut self, v: &PlayerView<'_>) -> Option<Railroad> {
+        if !v.player().has_tech(TechKind::SteamPower) || v.turn() < self.railroad_after {
+            return None;
         }
-        if v.turn() >= self.railroad_after {
-            let mut best = 0;
-            for row in &self.origins {
-                let Some(from) = v.own_city(row.city) else {
-                    continue;
-                };
-                for q in &row.paths {
-                    let Some(to) = v.own_city(q.destination.city) else {
-                        continue;
-                    };
-                    let value = q.rail_value;
-                    if value > best {
-                        best = value;
-                        self.railroad = Some((from.id, to.id));
-                    }
+        let mut best = 0;
+        let mut job = None;
+        for row in &self.origins {
+            let Some(from) = v.own_city(row.city) else {
+                continue;
+            };
+            for q in &row.paths {
+                if q.rail_value > best
+                    && let Some(to) = v.own_city(q.destination.city)
+                {
+                    best = q.rail_value;
+                    job = Some(Railroad {
+                        from: from.id,
+                        to: to.id,
+                        value: best,
+                        engineer: None,
+                        wait: 0,
+                    });
                 }
             }
-            if best > 0 {
-                self.railroad_after = v.turn() + v.game_speed().adjust(10) as u32 + 1;
-            }
         }
-    }
-
-    pub(super) fn railroad(
-        &mut self,
-        v: &PlayerView<'_>,
-        done: &mut Vec<UnitId>,
-    ) -> Option<Command> {
-        let (from, to) = self.railroad?;
-        let search = v.trade_search();
-        let Some(destination) = search.rail_target(from, to) else {
-            self.railroad = None;
-            return None;
-        };
-        let (engineer, u) = v.units_in_slot_order().find(|(id, u)| {
-            u.kind == UnitKind::MilitaryEngineer && !done.contains(id) && !u.movement.is_zero()
-        })?;
-        done.push(engineer);
-        if u.plot == destination {
-            v.can_build_rail(engineer)
-                .then_some(Command::Unit(UnitOrder::BuildRoute { engineer }))
-        } else {
-            v.can_queue_move_to(engineer, destination)
-                .then_some(Command::Movement(c6_sim::MovementOrder::ProjectedMove {
-                    unit: engineer,
-                    destination,
-                    known_only: true,
-                    avoid_land_danger: true,
-                }))
+        if job.is_some() {
+            self.railroad_after = v.turn() + v.game_speed().adjust(10) as u32 + 1;
         }
+        job
     }
 
     pub(super) fn dispatch(
@@ -317,4 +300,73 @@ pub(super) fn recruit(v: &PlayerView<'_>, done: &[UnitId]) -> Vec<UnitId> {
         .collect();
     units.reverse();
     units
+}
+
+// Build Railroad first recruits or trains an engineer. Only then does
+// ChooseRailroadTarget look up the original pair's stored trade path.
+impl Contracts {
+    pub(super) fn run_railroad(
+        &mut self,
+        v: &PlayerView<'_>,
+        reviews: &crate::npc::homeland::Reviews,
+        done: &mut Vec<UnitId>,
+    ) -> Option<Command> {
+        let mut job = self.railroad.take()?;
+        let kind = UnitKind::MilitaryEngineer;
+        let engineer = if let Some(id) = job.engineer {
+            v.own_unit(id).map(|_| id)
+        } else {
+            v.units_in_slot_order().find_map(|(id, u)| {
+                (u.kind == kind && !done.contains(&id) && !self.protects(id)).then_some(id)
+            })
+        };
+        let Some(engineer) = engineer else {
+            if job.engineer.is_some()
+                || v.own_city(job.from).is_none()
+                || v.own_city(job.to).is_none()
+            {
+                self.retire(Source::Railroad);
+                return None;
+            }
+            if let Some(receipt) = self.receipts.iter().find(|r| r.source == Source::Railroad) {
+                if receipt.working.is_some() {
+                    job.wait = 0;
+                } else if job.wait >= 5 {
+                    self.retire(Source::Railroad);
+                    return None;
+                } else {
+                    job.wait += 1;
+                }
+            } else {
+                self.receive(
+                    v,
+                    reviews,
+                    Source::Railroad,
+                    ProductionItem::Unit(kind),
+                    job.value * 256,
+                );
+            }
+            self.railroad = Some(job);
+            return None;
+        };
+        self.retire(Source::Railroad);
+        let destination = v.trade_search().rail_target(job.from, job.to)?;
+        job.engineer = Some(engineer);
+        self.railroad = Some(job);
+        let u = v.own_unit(engineer)?;
+        if done.contains(&engineer) || u.movement.is_zero() {
+            return None;
+        }
+        done.push(engineer);
+        if u.plot == destination {
+            Some(Command::Unit(UnitOrder::BuildRoute { engineer }))
+        } else {
+            Some(Command::Movement(c6_sim::MovementOrder::ProjectedMove {
+                unit: engineer,
+                destination,
+                known_only: true,
+                avoid_land_danger: true,
+            }))
+        }
+    }
 }

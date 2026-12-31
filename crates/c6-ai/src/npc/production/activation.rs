@@ -49,6 +49,7 @@ pub(in crate::npc) enum Purchase {
     Reinforcement(Request),
     City(CityId),
     Worker(CityId, PlotId),
+    Engineer,
 }
 
 fn cities(v: &PlayerView<'_>) -> Vec<CityId> {
@@ -81,6 +82,7 @@ impl MinorSeat {
                 Source::Assault(a) => Purchase::Reinforcement(a),
                 Source::Order(id) => Purchase::City(id),
                 Source::Worker(id, plot) => Purchase::Worker(id, plot),
+                Source::Railroad => Purchase::Engineer,
                 Source::District(_) => continue,
             });
         }
@@ -121,8 +123,12 @@ impl MinorSeat {
                 }
                 None
             }
-            Purchase::Worker(city, plot) => {
-                let source = Source::Worker(city, plot);
+            Purchase::Worker(..) | Purchase::Engineer => {
+                let source = if let Purchase::Worker(city, plot) = request {
+                    Source::Worker(city, plot)
+                } else {
+                    Source::Railroad
+                };
                 if !active
                     .receipts
                     .iter()
@@ -284,7 +290,9 @@ impl MinorSeat {
                     {
                         return Some(Command::Unit(order));
                     }
-                    self.savings.trade.request_railroad(v);
+                    if let Some(job) = self.savings.trade.request_railroad(v) {
+                        self.development.railroad.get_or_insert(job);
+                    }
                     // Homeland settles in DoTurn at priority 3, after all
                     // DoTurnActivate visits. A new CityBuild controller
                     // can queue a default at priority 2 (Emergency below),
@@ -455,7 +463,10 @@ impl MinorSeat {
                         pending: cities(v),
                         ordered: false,
                     };
-                    if let Some(cmd) = self.savings.trade.railroad(v, &mut self.activation.done) {
+                    if let Some(cmd) =
+                        self.development
+                            .run_railroad(v, &self.reviews, &mut self.activation.done)
+                    {
                         return Some(cmd);
                     }
                     continue;
