@@ -82,7 +82,7 @@ impl Report {
         println!(
             "{}",
             json!({"seed":self.seed,"turn":self.turn,"step":self.step,"event":event,
-            "conditional":matches!(scope,"commands"|"command_rng"|"routes"|"unit_save"|"research_save"|"city_save"|"governor_save"|"governor_orders"|"governor_calls"),
+            "conditional":matches!(scope,"commands"|"command_rng"|"routes"|"unit_save"|"research_save"|"city_save"|"governor_save"|"governor_orders"|"governor_calls"|"government_orders"|"government_save"),
             "scope":scope,"entity":entity,"field":field,"expected":expected,"actual":actual})
         );
     }
@@ -348,7 +348,12 @@ pub fn interval(
     let mut predicted = HashMap::new();
     let mut research = BTreeSet::new();
     let mut draws = draws.into_iter().peekable();
-    for a in actions.iter().chain(std::iter::once(&Value::Null)) {
+    let mut consumed = 0;
+    for (i, a) in actions
+        .iter()
+        .chain(std::iter::once(&Value::Null))
+        .enumerate()
+    {
         let event = a["event_index"].as_u64().unwrap_or(right.event_index);
         while let Some((at, old, bound)) = draws.next_if(|d| d.0 <= event) {
             report.check(
@@ -360,6 +365,13 @@ pub fn interval(
                 [rng.seed(), rng.call_count()],
             );
             rng.below(bound);
+        }
+        if i < consumed {
+            continue;
+        }
+        if a["kind"] == "unlock" {
+            super::government::unlock(&mut sim, a, true)?;
+            continue;
         }
         if a["kind"] == "grant" {
             let actor = seat(a["owner"].as_u64().ok_or("title recipient")? as u32);
@@ -383,6 +395,10 @@ pub fn interval(
                 n,
                 u64::from(rng.call_count()),
             );
+        }
+        if matches!(name, "government" | "slot_policy") {
+            consumed = i + super::government::request(&mut sim, report, &actions[i..])?;
+            continue;
         }
         if name == "activate"
             && let Some(raw @ 0..=5) = a["owner"].as_u64()
@@ -519,6 +535,7 @@ pub fn interval(
     check_units(report, right, calls, &predicted, &mut scratch, &mut ids)?;
     check_research(report, right, &sim, research);
     check_cities(report, right, &sim, &cities);
+    super::government::check(&sim, report, right)?;
     super::governors::check(&sim, report, &cities, right)?;
     report.intervals += 1;
     Ok(())

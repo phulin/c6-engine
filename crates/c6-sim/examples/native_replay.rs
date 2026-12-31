@@ -1,4 +1,6 @@
 //! Independent XP2 interval comparisons. See scripts/native/windows/replay.md.
+#[path = "native_replay/government.rs"]
+mod government;
 #[path = "native_replay/governors.rs"]
 mod governors;
 #[path = "native_replay/import.rs"]

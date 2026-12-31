@@ -515,6 +515,10 @@ def prepare(run, limit=None, deals_from=None):
                 frame["camps"] = camp_orders(data)
                 frame["civic_queues"] = civic_queues(data, names)
                 yield frame
+            elif b'"name":"civic_completed"' in line or b'"name":"research_completed"' in line:
+                done = json.loads(line)
+                done.pop("payload")
+                yield dict(done, kind="unlock")
             elif not stack and b'"hash":"da3ef23d"' in line:
                 # Title changes are inputs to the isolated governor checks.
                 # A village grant inside a unit order belongs to its result.

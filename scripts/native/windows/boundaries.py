@@ -11,6 +11,7 @@ from pathlib import Path
 
 from audit import RULES, digest
 from capture import RE
+from context import policy_tables
 from game import cities, label_catalog, random_state, territories
 from roster import read_roster, read_tiles
 from saves import read_save
@@ -81,6 +82,21 @@ def research(data, names, first, size):
     if len(rows) != 17:
         raise ValueError(f"{len(rows)} accounts for {first}")
     return rows
+
+
+def governments(data, names):
+    first = next(k for k, v in names.items() if v == "POLICY_DISCIPLINE")
+    tables = policy_tables(data, 140, int.from_bytes(first, "little"), 17)
+    result = []
+    for start, slots in tables[:6]:
+        # PlayerCulture stores the current government before the usage
+        # and legacy tables. Keep empty slots and their physical classes.
+        current = names[data[start - 234:start - 230]]
+        if current and not current.startswith("GOVERNMENT_"):
+            raise ValueError(f"invalid government {current}")
+        result.append([current, [(kind, names[key.to_bytes(4, "little")])
+                                 for key, kind in slots]])
+    return result
 
 
 def districts(data, names, tiles):
@@ -241,6 +257,7 @@ def decode(data, header, frame, names, unit_types):
         "suzerains": suzerains(data),
         "contacts": contacts(data, players),
         "governors": governors(data),
+        "governments": governments(data, names),
         "unknown": unknown,
     }
 

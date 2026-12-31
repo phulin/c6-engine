@@ -30,6 +30,9 @@ class BoundaryTest(unittest.TestCase):
         self.assertEqual(header["seed"], 42)
         self.assertEqual(save["random"], [794569203, 20393])
         self.assertEqual(len(save["cities"]), 41)
+        government, cards = save["governments"][2]
+        self.assertEqual(government, "GOVERNMENT_OLIGARCHY")
+        self.assertEqual(cards[3], (4, "POLICY_LIMES"))
         titles, posts = save["governors"][0]
         self.assertEqual(titles, 7)
         self.assertEqual(posts[1], [0, 65536, [30, 31, 32], [(0, 65536, 5)], 0])

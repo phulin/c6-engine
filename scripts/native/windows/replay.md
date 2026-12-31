@@ -20,6 +20,13 @@ It keeps the simulation across requests within the interval. A unit's
 next recorded input can correct its own state after a prior discrepancy.
 Predictions for the next save come from executed operations. Results,
 future saves and copied native paths are only used for comparisons.
+The isolated controller checks take completed research and external title
+awards as inputs. XP2 calls the major controller before it reports civic
+completion. Consecutive government and policy commands in that callback
+therefore see the new unlock. The comparison does not establish what
+produced the unlock or award. A title awarded inside a unit operation
+remains an output of that operation.
+
 A separate scratch world handles nested counter operations so an attack
 cannot apply its damage twice.
 
@@ -48,6 +55,8 @@ One command can differ in several fields and still counts once.
 | `routes` | Compare independently planned paths with native copies before executing the order. |
 | `unit_save` | Compare the last available predictions for position, moves, attacks, damage, embarkation and fortification. Unsupported top-level calls clear predictions. |
 | `research_save` | Compare the resulting queue after the last accepted selection per player and research tree. |
+| `government_orders`, `government_save` | Apply major government changes and ordered card edits. Compare government, occupied count and each slot against the next save. |
+| `governor_orders`, `governor_calls`, `governor_save` | Apply title spending and postings once, check native calls and compare promotions, unspent titles, assignments, neutralization and progress. XP2 ignores invalid targets, duplicate postings and attempts while neutralized. |
 | `city_save` | Compare presence, owner, location and population. New city handles are matched by founding site. |
 
 A difference marked `conditional` needs investigation. The importer restores

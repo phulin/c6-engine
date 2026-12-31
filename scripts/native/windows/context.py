@@ -18,11 +18,10 @@ MOVEMENT_PROMOTIONS = (
 )
 
 
-def policy_slots(data, policies, players):
+def policy_tables(data, n, first, players):
     # Culture writes five parallel hash/bool tables before GovernmentSlots.
     # Also check the repeated slot count and resolve each hash from XP2.
-    n = len(policies)
-    tag = struct.pack("<II", n, next(iter(policies)))
+    tag = struct.pack("<II", n, first)
     stride = 4 + 5 * n
     result = []
     for match in re.finditer(re.escape(tag), data):
@@ -33,15 +32,19 @@ def policy_slots(data, policies, players):
         count, size = struct.unpack_from("<II", data, offset)
         if size != count or count > 64:
             raise ValueError("invalid policy slots")
-        slots = {}
-        for i in range(count):
-            (key,) = struct.unpack_from("<I", data, offset + 8 + 8 * i)
-            if key != 0xFFFFFFFF:
-                slots[i] = policies[key]
-        result.append(slots)
+        result.append((start, list(struct.iter_unpack(
+            "<II", data[offset + 8:offset + 8 + 8 * count]
+        ))))
     if len(result) != players:
         raise ValueError(f"expected {players} policy sets, found {len(result)}")
     return result
+
+
+def policy_slots(data, policies, players):
+    return [
+        {i: policies[key] for i, (key, _) in enumerate(slots) if key != 0xFFFFFFFF}
+        for _, slots in policy_tables(data, len(policies), next(iter(policies)), players)
+    ]
 
 
 def golden_dedications(data, types):
