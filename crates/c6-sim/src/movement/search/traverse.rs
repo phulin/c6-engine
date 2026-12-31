@@ -121,7 +121,7 @@ impl Query<'_> {
         {
             return None;
         }
-        if self.ranged_influence || self.military_influence {
+        if self.military_influence {
             edge.occupants = Default::default();
         }
         let tunnel = edge.dir == 6;

@@ -2027,6 +2027,37 @@ fn chariot_orders_preserve_the_start_bonus_only_on_the_current_leg() {
     );
 }
 
+// Standard 51, 77182. A horse archer can project from the first
+// warrior's tile, but cannot pass through it to fire from the second.
+#[test]
+fn ranged_influence_cannot_expand_through_a_defender() {
+    let actor = PlayerId::new(0);
+    let mut state = tactical_board();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    for i in 0..108 {
+        if !(51..=54).contains(&i) {
+            w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+        }
+    }
+    for p in [52, 53] {
+        spawn_unit(&mut w, actor, UnitKind::Warrior, PlotId::new(p), None);
+    }
+    spawn_unit(
+        &mut w,
+        PlayerId::new(1),
+        UnitKind::BarbarianHorseArcher,
+        PlotId::new(54),
+        None,
+    );
+    crate::visibility::survey_world(&mut w, actor);
+    crate::visibility::refresh_all(&mut w);
+    let mut q = SpatialQueries::new(w.state(), actor);
+    assert!(q.observed_influence()[52] > 0);
+    assert_eq!(q.observed_influence()[51], 0);
+    assert_eq!(q.civilian_danger().levels[51], 0);
+}
+
 // Standard 43, 117172. The horse archer has one MP left after
 // crossing the marsh. The scout blocks actual movement but not the
 // influence projected onto the rainforest behind it.

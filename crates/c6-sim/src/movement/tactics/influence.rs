@@ -196,9 +196,9 @@ impl SpatialQueries<'_> {
                 Target::ScoutCaptureReach
             } else if capture {
                 Target::Reach(1)
-            } else if exposure {
-                Target::RangedExposure
             } else {
+                // UnitInfluenceJob uses the same PlotsOnly flood for civilian
+                // routes. A visible defender can be an endpoint, never a parent.
                 Target::MilitaryInfluence { ranged: range > 0 }
             };
             if let Some(i) = old.iter().position(|e| e.unit.id == u.id) {

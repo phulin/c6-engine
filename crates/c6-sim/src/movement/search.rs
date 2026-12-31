@@ -456,8 +456,6 @@ pub(super) enum Target<'a> {
     ExplorationReach(&'a [u16]),
     /// One activation, restricted to stops that leave movement for an attack.
     AttackReach,
-    /// A firing position for influence can be occupied by another unit.
-    RangedExposure,
     /// PlotsOnly uses formation movement. Only ranged units need moves left.
     MilitaryInfluence {
         ranged: bool,
@@ -761,11 +759,8 @@ pub(super) fn run<const SINGLE: bool>(
     let avoid_hostile = matches!(target, Target::ExplorationReach(_));
     let capture_reach = matches!(target, Target::ScoutCaptureReach);
     let military_influence = matches!(target, Target::MilitaryInfluence { .. });
-    let ranged_influence = matches!(
-        target,
-        Target::RangedExposure | Target::MilitaryInfluence { ranged: true }
-    );
-    let attack_reach = matches!(target, Target::RangedExposure | Target::AttackReach);
+    let ranged_influence = matches!(target, Target::MilitaryInfluence { ranged: true });
+    let attack_reach = matches!(target, Target::AttackReach);
     // A frontier hint supplies a geometric endpoint for the lower bound.
     // It does not supply a destination to the feature danger test.
     let frontier_hint = matches!(target, Target::Candidate { frontier: true, .. });
@@ -831,10 +826,9 @@ pub(super) fn run<const SINGLE: bool>(
             )
         }
         Target::Restricted(p, _) | Target::Plot(p) => (Some(p), None, None),
-        Target::AttackReach
-        | Target::RangedExposure
-        | Target::MilitaryInfluence { .. }
-        | Target::ScoutCaptureReach => (None, Some(1), None),
+        Target::AttackReach | Target::MilitaryInfluence { .. } | Target::ScoutCaptureReach => {
+            (None, Some(1), None)
+        }
         Target::ExplorationReach(_) => (None, Some(1), None),
         Target::Reach(n) => (None, Some(n), None),
         Target::Frontier(f) => (None, None, Some(f)),
