@@ -1,7 +1,6 @@
 //! Ordinary Barbarian tactical list, separate from an expedition's
 //! city-scoped pillage operation. Targets enter in map-index order.
 use super::*;
-use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use c6_sim::state::RememberedPlot;
 
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -335,16 +334,11 @@ impl MinorSeat {
                             unit: id,
                             to: e.plot,
                         }
-                    } else if v.can_queue_move_to(id, e.plot)
-                        && q.ordered(id, e.plot, MovePolicy::PREVIEW)
-                            .is_some_and(|path| path.iter().any(|a| a.turn == 0 && a.can_stop))
-                    {
+                    } else {
                         MovementOrder::AttackMove {
                             unit: id,
                             destination: e.plot,
                         }
-                    } else {
-                        continue;
                     };
                     let candidate = (id, order, def.ranged == 0 && def.bombard == 0);
                     if entrants.is_empty()
@@ -372,17 +366,38 @@ impl MinorSeat {
                 .1
                 .pop()
             {
-                if !self.activation.available(id)
-                    || v.own_unit(id).is_none()
-                    || matches!(order,MovementOrder::MoveUnit{to,..} if !v.can_step(id,to))
-                {
+                if !self.activation.available(id) || v.own_unit(id).is_none() {
                     continue;
                 }
+                let valid = match order {
+                    MovementOrder::MoveUnit { to, .. } => v.can_step(id, to),
+                    MovementOrder::AttackMove { destination, .. } => {
+                        v.can_queue_move_to(id, destination)
+                            && q.ordered(
+                                id,
+                                destination,
+                                c6_sim::movement::search::MovementPolicy::PREVIEW,
+                            )
+                            .is_some()
+                    }
+                    _ => false,
+                };
                 if melee {
                     self.activation.done.push(id);
+                    if !valid {
+                        if v.can_finish_moves(id) {
+                            return Some(Command::Movement(MovementOrder::FinishMoves {
+                                unit: id,
+                            }));
+                        }
+                        continue;
+                    }
                     self.activation.queue(PendingStep::FinishMoves(id));
                 } else {
                     self.activation.field_orders.approaches.push((id, e.id));
+                    if !valid {
+                        continue;
+                    }
                 }
                 return Some(Command::Movement(order));
             }

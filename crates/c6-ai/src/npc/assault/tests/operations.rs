@@ -394,6 +394,7 @@ fn walled_duel_objective_requests_ram_then_locks_after_delivery_and_drops_on_los
         assert_eq!(
             npc.state().seats[actor.index()].development.assaults,
             [crate::npc::production::Request {
+                airstrike: None,
                 slot: f.slot,
                 kind: UnitKind::BatteringRam,
                 bid: (f.proposal.value_q8 >> 8) * 256

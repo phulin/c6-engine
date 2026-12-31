@@ -34,7 +34,6 @@ impl MinorSeat {
                             | Garrison { .. }
                     )
                 )
-                || barbarian && v.own_camps().any(|p| p == u.plot)
             {
                 continue;
             }
@@ -115,7 +114,6 @@ impl MinorSeat {
         for (id, u) in v.units_in_slot_order() {
             if u.hp == Unit::MAX_HP
                 || u.embarked
-                || u.movement.is_zero()
                 || !self.activation.available(id)
                 || !refuge::tactical(v, u)
                 || targets.influence.get(q)[u.plot.index()] != 0
@@ -206,16 +204,12 @@ fn chase_destination(
     targets: &Targets,
 ) -> Option<PlotId> {
     // FindNearbyTarget overwrites the candidate on every successful two-
-    // turn check. Targets are built in map order, independent of unit IDs.
+    // turn check. Recent sightings follow visible targets in the list.
     let mut best = None;
     for enemy in &targets.enemies {
         let plot = enemy.plot;
         let distance = v.distance(u.plot, plot);
-        if !plans.targeted(u.id, enemy)
-            || distance >= 8
-            || best.is_some_and(|old: PlotId| old.index() >= plot.index())
-            || !plans.low_priority(enemy)
-        {
+        if !plans.targeted(u.id, enemy) || distance >= 8 || !plans.low_priority(enemy) {
             continue;
         }
         if distance == 0 {
@@ -239,18 +233,13 @@ fn chase_destination(
         .stops(u.id)
         .iter()
         .find(|a| {
-            a.turn == 0
-                && v.distance(a.plot, goal) <= range
-                && !v.owned_units().any(|(_, other)| {
-                    other.id != u.id
-                        && other.plot == a.plot
-                        && v.rules().unit(other.kind).formation == v.rules().unit(u.kind).formation
-                })
+            a.turn == 0 && v.distance(a.plot, goal) <= range && !v.friendly_blocker(u.id, a.plot)
         })
         .map(|a| a.plot)
 }
 
 enum Wander {
+    Return(PlotId),
     Move(PlotId),
     Hold,
     Fortify,
@@ -307,7 +296,7 @@ fn wander(
         return Some(if u.plot == home {
             Wander::Hold
         } else {
-            Wander::Move(home)
+            Wander::Return(home)
         });
     }
     // Both XP2 trees call WeightedVector::ChooseAtRandom, which
@@ -370,6 +359,14 @@ impl MinorSeat {
             };
             self.activation.done.push(unit);
             let cmd = match action {
+                Wander::Return(destination) if v.can_queue_move_to(unit, destination) => {
+                    Some(Command::Movement(MovementOrder::ProjectedMove {
+                        unit,
+                        destination,
+                        known_only: false,
+                        avoid_land_danger: false,
+                    }))
+                }
                 Wander::Move(to) if v.can_queue_move_to(unit, to) => {
                     // Only the bid is frozen. Resolve the selected destination
                     // against current blockers and remaining movement.

@@ -6,6 +6,7 @@ use values::with_city;
 
 fn request(slot: usize) -> Request {
     Request {
+        airstrike: None,
         slot,
         kind: UnitKind::Warrior,
         bid: 50000 * 256,

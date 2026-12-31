@@ -240,7 +240,11 @@ fn evaluate(
         } else if priority != Priority::High {
             // Ordinary targets require both a favorable exchange and
             // survival, including the hypothetical reverse exchange.
-            if melee && v.in_defensible_district(u.id) {
+            if melee
+                && v.rules().unit(u.kind).range == 0
+                && v.rules().unit(u.kind).bombard == 0
+                && v.in_defensible_district(u.id)
+            {
                 return None;
             }
             let loss = attack.self_damage + attack.reply;

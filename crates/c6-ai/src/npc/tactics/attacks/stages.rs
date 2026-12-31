@@ -191,11 +191,15 @@ impl MinorSeat {
                         targets,
                         q,
                         Priority::Low,
-                        field.anchor.map(|p| p.index()),
+                        field.anchor.filter(|&p| v.is_visible(p)).map(|p| p.index()),
                     ),
                 };
                 if cmd.is_some() {
                     return cmd;
+                }
+                // Resume the religious scan after each Low military anchor.
+                if matches!(stage, Contest::LowOccupation) && field.anchor.is_some() {
+                    break;
                 }
                 self.activation.field_orders.contest += 1;
             }
@@ -350,11 +354,13 @@ impl MinorSeat {
             return field;
         }
         for (id, u) in v.units_in_slot_order() {
-            if !self.activation.available(id) {
+            let spent = !self.activation.available(id);
+            if spent && !attack_pass(floor).is_some_and(|i| orders.anchors[i].is_some()) {
                 continue;
             }
             let def = v.rules().unit(u.kind);
-            if !u.movement.is_zero()
+            if !spent
+                && !u.movement.is_zero()
                 && def.flags.can_improve
                 && v.player().kind == PlayerKind::Barbarian
             {
@@ -383,6 +389,20 @@ impl MinorSeat {
                 continue;
             }
 
+            if spent
+                || u.movement.is_zero()
+                    && attack_pass(floor).is_some_and(|i| orders.anchors[i].is_some())
+            {
+                if !self.standing.contains(id)
+                    && !camps::designated(v, u)
+                    && !matches!(order, Some(Garrison { .. }))
+                {
+                    field
+                        .recruits
+                        .recruit(v, targets, &self.activation.battle.plans, u, false);
+                }
+                continue;
+            }
             if minor && floor <= Priority::Promotion {
                 field.consider(id, Priority::Promotion, || {
                     self.promotion(v, u).map(|promotion| {
@@ -409,16 +429,17 @@ impl MinorSeat {
             field.priority = prior;
         }
         field.shots.retain(|s| s.priority >= floor);
+        let rank = |plot| self.activation.battle.plans.target_index(plot);
         let mut choose = |tier: Priority, plot: PlotId| {
             if tier < floor || tier > field.priority {
                 return;
             }
             if let Some(index) = attack_pass(tier)
-                && orders.anchors[index].is_some_and(|last| plot <= last)
+                && orders.anchors[index].is_some_and(|last| rank(plot) <= rank(last))
             {
                 return;
             }
-            if tier < field.priority || field.anchor.is_none_or(|p| plot < p) {
+            if tier < field.priority || field.anchor.is_none_or(|p| rank(plot) < rank(p)) {
                 field.priority = tier;
                 field.anchor = Some(plot);
             }

@@ -539,7 +539,7 @@ impl Volley {
             if !done.contains(&unit) {
                 done.push(unit);
             }
-            if v.can_queue_move_to(unit, aim.target) {
+            if !aim.next_turn && v.can_queue_move_to(unit, aim.target) {
                 self.finish = Some(unit);
                 return Some(Command::Movement(MovementOrder::AttackMove {
                     unit,

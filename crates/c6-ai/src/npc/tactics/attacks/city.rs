@@ -447,8 +447,10 @@ impl MinorSeat {
                     NpcOperation::Assault(f) if f.slot == slot => Some(f),
                     _ => None,
                 })
-                && f.request.is_none()
-                && let Some(city) = v.own_city(f.home)
+                && self.development.wants_bomber(slot, approaching)
+                && let Some(city) = v
+                    .own_city(f.home)
+                    .or_else(|| v.owned_cities().next().map(|(_, c)| c))
                 && let Some(kind) = crate::npc::production::Military::assess(
                     v,
                     city,
@@ -460,13 +462,16 @@ impl MinorSeat {
                     (d.domain == Domain::Air && d.bombard > 0).then_some(false)
                 })
             {
-                f.request = Some(kind);
+                self.development
+                    .assaults
+                    .retain(|r| r.slot != slot || r.airstrike != Some(approaching));
                 self.development
                     .assaults
                     .push(crate::npc::production::Request {
                         slot,
                         kind,
-                        bid: (f.proposal.value_q8 >> 8) * 256,
+                        bid: 0,
+                        airstrike: Some(approaching),
                     });
             }
             return None;

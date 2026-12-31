@@ -702,9 +702,17 @@ impl MinorSeat {
                     let bid =
                         (p.value_q8 >> 8) * 256 * if v.rules().unit(k).bombard > 0 { 3 } else { 1 };
                     let requests = &mut self.development.assaults;
-                    requests.retain(|r| r.slot != slot || r.kind == k);
-                    if !requests.iter().any(|r| r.slot == slot) {
-                        requests.push(crate::npc::production::Request { slot, kind: k, bid });
+                    requests.retain(|r| r.slot != slot || r.airstrike.is_some() || r.kind == k);
+                    if !requests
+                        .iter()
+                        .any(|r| r.slot == slot && r.airstrike.is_none())
+                    {
+                        requests.push(crate::npc::production::Request {
+                            slot,
+                            kind: k,
+                            bid,
+                            airstrike: None,
+                        });
                     }
                 } else {
                     // An assembled strength no longer solicits production,

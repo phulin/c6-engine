@@ -222,7 +222,6 @@ impl MinorSeat {
             if u.movement.is_zero()
                 || !self.activation.available(id)
                 || !def.is_combat()
-                || u.charges > 0
                 || !refuge::tactical(v, u)
                 || def.domain == Domain::Air
             {

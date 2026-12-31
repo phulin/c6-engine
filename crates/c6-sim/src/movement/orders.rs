@@ -124,6 +124,34 @@ pub(crate) fn friendly_slot(s: &GameState, u: &Unit, other: &Unit) -> bool {
         && !s.same_team(u.owner, other.owner))
 }
 
+/// Placement::GetFriendlyUnitsOfTypeCount tests every member, regardless
+/// of enemy occupancy or terrain legality.
+pub fn friendly_blocker(
+    state: &GameState,
+    actor: PlayerId,
+    unit: UnitId,
+    plot: c6_core::PlotId,
+) -> bool {
+    let Some(u) = state.units().get(unit).filter(|u| u.owner == actor) else {
+        return true;
+    };
+    if u.plot == plot {
+        return false;
+    }
+    let group = state.escort_group(unit);
+    state
+        .units_at(plot)
+        .filter_map(|id| state.units().get(id))
+        .any(|other| {
+            group.members().any(|id| {
+                state
+                    .units()
+                    .get(id)
+                    .is_some_and(|m| friendly_slot(state, m, other))
+            })
+        })
+}
+
 // Placement uses the largest count for any single member.
 pub(crate) fn crowded(state: &crate::state::GameState, u: &Unit) -> bool {
     crowded_with(state, u, || state.units_at(u.plot))

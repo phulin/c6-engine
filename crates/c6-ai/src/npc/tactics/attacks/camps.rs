@@ -152,8 +152,12 @@ fn select(
                     kills: true,
                 });
             }
-        } else if v.visible_field_target(e.plot) == Some(CombatTarget::Unit(e.id)) {
-            for a in projected.filter(|a| a.turn <= 2) {
+        } else {
+            for a in projected.filter(|a| {
+                a.turn <= 2
+                    && (a.tracked_hp.is_some()
+                        || v.visible_field_target(e.plot) == Some(CombatTarget::Unit(e.id)))
+            }) {
                 exchanges.push(Exchange {
                     victim: e.id,
                     plot: e.plot,
@@ -287,6 +291,7 @@ impl MinorSeat {
                     .ordered(unit, a.origin, MovePolicy::MOVE)
                     .and_then(|p| super::super::movement(v, u, p))
                 {
+                    self.activation.done.push(unit);
                     if a.origin != a.plot {
                         self.activation.queue(PendingStep::CampAttack {
                             unit,

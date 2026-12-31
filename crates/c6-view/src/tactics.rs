@@ -319,6 +319,10 @@ impl<'a> PlayerView<'a> {
         movement::orders::can_finish_moves(self.sim.state(), self.actor, unit)
     }
 
+    pub fn friendly_blocker(&self, unit: UnitId, plot: PlotId) -> bool {
+        movement::orders::friendly_blocker(self.sim.state(), self.actor, unit, plot)
+    }
+
     pub fn tactical_stop(&self, unit: UnitId, plot: PlotId, allow_capture: bool) -> bool {
         movement::orders::tactical_stop(self.sim.state(), self.actor, unit, plot, allow_capture)
     }

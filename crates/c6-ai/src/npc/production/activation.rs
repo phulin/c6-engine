@@ -361,6 +361,7 @@ impl MinorSeat {
                             if let Some(order) = order {
                                 if matches!(order, CityOrder::CancelProduction { .. })
                                     && let Some(Source::Assault(a)) = managed
+                                    && a.airstrike.is_none()
                                 {
                                     // UpdateWorkingContract cancels invalid work, allowing a
                                     // fresh request. Threat reprioritization fails the request

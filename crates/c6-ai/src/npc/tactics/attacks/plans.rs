@@ -134,6 +134,13 @@ impl Plans {
     pub(super) fn entries(&self, id: UnitId) -> &[Entry] {
         self.source(id).map_or(&[], |s| &s.occupations)
     }
+    pub(super) fn target_index(&self, plot: PlotId) -> usize {
+        self.targets
+            .iter()
+            .position(|t| t.plot == plot)
+            .unwrap_or(usize::MAX)
+    }
+
     fn observed(&self, e: &c6_view::VisibleUnit) -> Option<&Observed> {
         self.targets
             .iter()
@@ -169,19 +176,13 @@ impl Plans {
         needs_moves: bool,
         turns: u32,
     ) -> Option<PlotId> {
-        let d = v.rules().unit(u.kind);
         self.stops(u.id)
             .iter()
             .find(|a| {
                 a.turn < turns
                     && (!needs_moves || !a.remaining.is_zero())
                     && v.distance(a.plot, target) == range
-                    && (range == 0
-                        || a.plot == u.plot
-                        || !v.owned_units().any(|(_, other)| {
-                            other.plot == a.plot
-                                && v.rules().unit(other.kind).formation == d.formation
-                        }))
+                    && (range == 0 || a.plot == u.plot || !v.friendly_blocker(u.id, a.plot))
             })
             .map(|a| a.plot)
     }

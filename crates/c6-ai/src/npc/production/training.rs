@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc) struct Request {
     pub(in crate::npc) slot: usize,
+    // Each of the approach and final airstrike nodes owns a contract.
+    pub(in crate::npc) airstrike: Option<bool>,
     pub(in crate::npc) kind: UnitKind,
     pub(in crate::npc) bid: i32,
 }
@@ -94,6 +96,10 @@ fn validates(
 }
 
 impl Contracts {
+    pub(in crate::npc) fn wants_bomber(&self, slot: usize, approaching: bool) -> bool {
+        !self.receipts.iter().any(|r| matches!(r.source, Source::Assault(a) if a.slot == slot && a.airstrike == Some(approaching)) && (r.working.is_some() || !r.cities.is_empty()))
+    }
+
     pub(in crate::npc) fn working(&self, slot: usize, kind: UnitKind) -> bool {
         self.receipts.iter().any(|r| {
             r.working.is_some()
@@ -353,7 +359,7 @@ impl MinorSeat {
         active.review_cities(v);
         active.assaults.retain(|r| {
             self.operations.iter().any(|op| {
-                matches!(op, NpcOperation::Assault(f) if f.slot == r.slot && f.request == Some(r.kind))
+                matches!(op, NpcOperation::Assault(f) if f.slot == r.slot && (r.airstrike.is_some() || f.request == Some(r.kind)))
             })
         });
         let mut retired = Vec::new();
@@ -404,7 +410,9 @@ impl MinorSeat {
                         {
                             f.units.push(id)
                         }
-                        f.request = None;
+                        if a.airstrike.is_none() {
+                            f.request = None;
+                        }
                     }
                 }
                 Source::Worker(owner, plot) => {

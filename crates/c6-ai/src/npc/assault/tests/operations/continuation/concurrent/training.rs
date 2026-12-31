@@ -33,6 +33,7 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
                 f.stage = AssaultStage::Assemble;
                 f.request = Some(kind);
                 seat.development.assaults.push(Request {
+                    airstrike: None,
                     slot: f.slot,
                     kind,
                     bid: (100000 + f.slot as i32) * 256,
@@ -256,6 +257,7 @@ fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_u
             })
             .unwrap();
         seat.development.assaults.push(Request {
+            airstrike: None,
             slot,
             kind,
             bid: 100000 * 256,
@@ -331,6 +333,7 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
                 f.stage = AssaultStage::Assemble;
                 f.request = Some(UnitKind::Warrior);
                 seat.development.assaults.push(Request {
+                    airstrike: None,
                     slot: f.slot,
                     kind: UnitKind::Warrior,
                     bid: 100000 * 256,
@@ -442,6 +445,7 @@ fn lost_training_window_releases_the_request_before_the_defense_pass() {
         .unwrap();
     seat.activation.defense.remember(&seat.operations);
     seat.development.assaults.push(Request {
+        airstrike: None,
         slot,
         kind,
         bid: 100000 * 256,

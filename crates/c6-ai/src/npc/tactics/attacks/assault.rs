@@ -128,7 +128,8 @@ impl Deployment {
             // A reporting ship can remain on the raid roster while the
             // scout operation temporarily owns its commands.
             let assigned = |id: &UnitId| {
-                (!matches!(idx, Mission::Assault(..)) && task != Task::Position
+                (matches!(task, Task::Fire(_))
+                    || !matches!(idx, Mission::Assault(..)) && task != Task::Position
                     || !processed.contains(id))
                     && TacticalOrder::for_unit(v, ops, *id).and_then(|o| o.key()) == Some(idx)
             };
