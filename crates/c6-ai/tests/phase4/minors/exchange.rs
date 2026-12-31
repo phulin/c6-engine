@@ -20,6 +20,7 @@ fn wounded_support_is_a_strict_melee_kill_with_two_exchanges() {
     assert_eq!(first.forecast.attacker_damage, 1);
     let reply = v.forecast_return_at(unit, target, plot(10)).unwrap();
     assert_eq!(reply.defender_damage, 1);
+    assert_eq!(reply.attacker_damage, 65);
 }
 
 fn resume(ai: &NpcDriver) -> NpcDriver {
@@ -120,7 +121,7 @@ fn plunder_follows_civilian_capture_and_requires_an_active_route() {
 }
 
 #[test]
-fn dual_weapon_unit_prefers_legal_close_combat_then_uses_range_at_distance() {
+fn stronger_melee_suppresses_range_when_the_planner_can_reach_the_target() {
     let r = stock_rules();
     let immortal = r
         .units
@@ -128,7 +129,7 @@ fn dual_weapon_unit_prefers_legal_close_combat_then_uses_range_at_distance() {
         .find(|u| u.key == "persian_immortal")
         .unwrap()
         .kind;
-    for (x, mode) in [(9, AttackMode::Melee), (8, AttackMode::Ranged)] {
+    for x in [9, 8] {
         let (mut sim, unit) = scenario(BARBS, |w| {
             found(w, A, 2);
             found(w, B, 21);
@@ -143,18 +144,10 @@ fn dual_weapon_unit_prefers_legal_close_combat_then_uses_range_at_distance() {
         let cmd = npc_order(&sim, &mut NpcDriver::new());
         assert_eq!(
             cmd,
-            if mode == AttackMode::Melee {
-                Command::Movement(MovementOrder::AttackMove {
-                    unit,
-                    destination: plot(x),
-                })
-            } else {
-                Command::Combat(CombatOrder::Attack {
-                    attacker: unit,
-                    mode,
-                    plot: plot(x),
-                })
-            }
+            Command::Movement(MovementOrder::AttackMove {
+                unit,
+                destination: plot(x)
+            })
         );
         sim.execute(C, cmd).unwrap();
     }
@@ -375,7 +368,9 @@ fn religious_parent_requires_a_live_swap_or_an_alternative_approach() {
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .move_unit(target, plot(6));
         let advance = Command::Movement(MovementOrder::MoveUnit { unit, to: plot(8) });
-        assert_ne!(
+        // ExecuteAttack still submits the selected movement. Only Condemn
+        // depends on finding the target after that movement.
+        assert_eq!(
             npc_order(&Simulator::from_snapshot(moved), &mut resume(&ai)),
             advance
         );

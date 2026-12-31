@@ -286,10 +286,9 @@ fn only_the_designated_guard_holds_a_camp_during_a_lethal_exchange() {
         if designated {
             assert_eq!(cmd, Command::Movement(MovementOrder::FortifyUnit { unit }));
         } else {
-            // PlotMovesToSafety has no exception for an unprocessed
-            // barbarian just because it happens to occupy a camp.
+            // A mobile fighter can leave camp, including for a High attack.
             assert!(
-                matches!(cmd, Command::Movement(MovementOrder::MoveVia {unit:id,destination,..} | MovementOrder::MoveTo {unit:id,destination} | MovementOrder::MoveUnit {unit:id, to:destination}) if id==unit && destination!=plot(10)),
+                matches!(cmd, Command::Movement(MovementOrder::MoveVia {unit:id,destination,..} | MovementOrder::MoveTo {unit:id,destination} | MovementOrder::MoveUnit {unit:id, to:destination}| MovementOrder::AttackMove{unit:id,destination}) if id==unit && destination!=plot(10)),
                 "{cmd:?}"
             );
         }
@@ -337,7 +336,7 @@ fn attach_expedition(
 }
 
 #[test]
-fn raid_pillages_only_the_assigned_city() {
+fn raid_matches_the_assigned_city_by_owner_local_id() {
     let (sim, (a, b, unit)) = scenario(BARBS, |w| {
         let a = found(w, A, 3);
         let b = found(w, B, 21);
@@ -349,11 +348,7 @@ fn raid_pillages_only_the_assigned_city() {
         let mut game = Simulator::from_snapshot(sim.snapshot());
         attach_expedition(&mut game, target_city, target_plot, vec![unit], false);
         let cmd = npc_order(&game, &mut c6_ai::NpcDriver::new());
-        assert_eq!(
-            matches!(cmd, Command::Combat(CombatOrder::Pillage { .. })),
-            target_city == a,
-            "{cmd:?}"
-        );
+        assert_eq!(cmd, Command::Combat(CombatOrder::Pillage { unit }));
     }
 }
 

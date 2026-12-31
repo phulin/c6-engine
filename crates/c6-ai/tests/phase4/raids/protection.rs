@@ -39,19 +39,22 @@ fn ship(assault: bool, hp: i16) -> (Simulator, (TribeId, UnitId)) {
     })
 }
 #[test]
-fn damaged_ship_without_an_escape_remains_under_operation_control() {
+fn damaged_ship_is_released_by_raid_protection_but_stays_in_assault() {
     for (assault, hp) in [(false, 67), (true, 34)] {
         let (mut sim, (tribe, unit)) = ship(assault, hp);
         let cmd = choose(&sim, &mut NpcDriver::new());
+        if !assault {
+            assert_eq!(cmd, Command::Raid(RaidOrder::ReleaseShip { unit }));
+        }
         sim.execute(C, cmd).unwrap();
-        assert!(
+        assert_eq!(
             sim.state().tribes()[tribe.index()]
                 .expedition
                 .as_ref()
-                .unwrap()
-                .members
-                .contains(&unit)
+                .is_some_and(|e| e.members.contains(&unit)),
+            assault
         );
+        assert!(sim.state().units().get(unit).is_some());
     }
 }
 #[test]

@@ -265,7 +265,7 @@ fn capture_guard_survives_relocation_without_rebinding_to_a_colocated_warrior() 
 }
 
 #[test]
-fn escort_detaches_on_planned_arrival_only_with_movement_left() {
+fn escort_moves_to_the_ring_before_detaching_with_movement_left() {
     let (sim, guard, charge) = capture();
     for start in [9, 10] {
         let mut s = sim.snapshot();
@@ -278,7 +278,7 @@ fn escort_detaches_on_planned_arrival_only_with_movement_left() {
             w.set_unit_acted(unit, false);
         }
         w.link_escort(guard, charge);
-        let sim = resume(s);
+        let mut sim = resume(s);
         let mut ai = NpcDriver::new();
         let step = choose(&sim, &mut ai);
         if start == 9 {
@@ -293,6 +293,15 @@ fn escort_detaches_on_planned_arrival_only_with_movement_left() {
         } else {
             assert_eq!(
                 step,
+                Command::Movement(MovementOrder::MoveUnit {
+                    unit: guard,
+                    to: plot(11)
+                })
+            );
+            sim.execute(C, step).unwrap();
+            assert_eq!(sim.state().units().get(charge).unwrap().plot, plot(11));
+            assert_eq!(
+                choose(&sim, &mut ai),
                 Command::Movement(MovementOrder::BreakEscort { unit: charge })
             );
         }

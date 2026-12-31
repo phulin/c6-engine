@@ -444,19 +444,25 @@ fn simulate_units(
         role,
     );
     let def_str = (defense + 128) >> 8;
-    // Zero defense takes maximum damage without a draw. A support
-    // defender still retaliates and participates in the double-KO rule.
-    let mut def_dmg = if support && (defense == 0 || plan.mode == AttackMode::Melee) {
-        i32::from(Unit::MAX_HP)
-    } else {
-        damage::damage_q8(attack, defense, roll(), i32::from(Unit::MAX_HP), 0)
+    // CalculateUnitVsUnitDamage has a no-draw branch for zero strength.
+    // Melee alone overrides the damage dealt to support after the exchange.
+    let mut strike = |from, to| {
+        if to == 0 {
+            CIVILIAN_DAMAGE
+        } else {
+            damage::damage_q8(from, to, roll(), i32::from(Unit::MAX_HP), 0)
+        }
     };
+    let mut def_dmg = strike(attack, defense);
     let mut atk_dmg =
-        if plan.mode == AttackMode::Theological || (plan.mode == AttackMode::Melee && retaliates) {
-            damage::damage_q8(defense, attack, roll(), i32::from(Unit::MAX_HP), 0)
+        if plan.mode == AttackMode::Theological || plan.mode == AttackMode::Melee && retaliates {
+            strike(defense, attack)
         } else {
             0
         };
+    if support && plan.mode == AttackMode::Melee {
+        def_dmg = i32::from(Unit::MAX_HP);
+    }
     // XP2 previews lethal damage before breaking a simultaneous knockout.
     let capture = if def_dmg >= i32::from(defender.hp) {
         capture::preview(state, attacker, defender)
