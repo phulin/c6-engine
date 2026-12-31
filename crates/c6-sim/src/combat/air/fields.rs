@@ -21,12 +21,11 @@ pub(super) fn check_occupation(s: &GameState, actor: PlayerId, p: PlotId, observ
     else {
         return false;
     };
-    s.units().iter().any(|(_, u)| {
+    s.units_at(p).filter_map(|id| s.units().get(id)).any(|u| {
         u.hp > 0
             && s.is_at_war(actor, u.owner)
             && r.unit(u.kind).on_primary_layer()
             && r.unit(u.kind).is_combat()
-            && u.plot == p
             && (!observed || crate::visibility::sees_unit(s, player, u))
     })
 }
@@ -137,9 +136,8 @@ fn destinations<'a>(
             && exclude.is_none_or(|loss| loss.allows(s, base, p)))
         .then_some((base, p))
     };
-    // The forced relocation path checks the *current* base for an
-    // occupying enemy before listing district destinations.
-    let districts = (!check_occupation(s, u.owner, origin, observed))
+    // Enumeration checks the entire primary layer at the origin.
+    let districts = (!occupied(s, u.owner, origin))
         .then_some(())
         .into_iter()
         .flat_map(move |_| player.districts_in_slot_order())
@@ -288,28 +286,14 @@ pub(crate) fn opening(w: &mut WorldMut<'_>, actor: PlayerId) {
             .filter_map(|id| s.districts().get(id))
             .filter_map(|d| {
                 let base = district_base(r, d)?;
-                (d.completed && (d.pillaged || occupied(s, actor, d.plot))).then_some(base)
+                let city = s.cities().get(d.city)?;
+                (d.completed
+                    && district_slots(s, d, city) > 0
+                    && (d.pillaged || occupied(s, actor, d.plot)))
+                .then_some(base)
             })
             .collect();
-        // Lost improvement sites are absent from the live acquisition list.
-        let mut detached: Vec<_> = s
-            .flights()
-            .iter()
-            .filter_map(|f| match f.base {
-                Base::Airstrip(p)
-                    if !is_strip(s, actor, p) && s.units().get(f.unit)?.owner == actor =>
-                {
-                    Some(p)
-                }
-                _ => None,
-            })
-            .collect();
-        detached.sort_unstable();
-        detached.dedup();
-        for base in disabled
-            .into_iter()
-            .chain(detached.into_iter().map(Base::Airstrip))
-        {
+        for base in disabled {
             evacuate_base(w, actor, base, None)
         }
     }

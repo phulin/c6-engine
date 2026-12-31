@@ -102,7 +102,15 @@ pub(super) fn install(r: &mut Ruleset) {
             } else {
                 0
             },
-            neutral_site: matches!(key, "fort" | "roman_fort" | "airstrip" | "mountain_tunnel"),
+            neutral_site: matches!(
+                key,
+                "fort"
+                    | "roman_fort"
+                    | "airstrip"
+                    | "mountain_tunnel"
+                    | "maori_pa"
+                    | "mountain_road"
+            ),
             engineer_only: matches!(
                 key,
                 "fort" | "missile_silo" | "mountain_tunnel" | "airstrip"
