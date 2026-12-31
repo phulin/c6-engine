@@ -279,8 +279,11 @@ fn protector(s: &GameState, plots: &[PlotId]) -> Option<PlotId> {
         })
         .or_else(|| {
             plots.iter().copied().find(|&p| {
-                b.wonder(p)
-                    .is_some_and(|k| r.wonders[k.index()].prevents_floods && !b.wonder_pillaged(k))
+                // River mitigation checks the completed wonder district.
+                // Building damage disables yields but leaves that district intact.
+                b.wonder(p).is_some_and(|k| {
+                    r.wonders[k.index()].prevents_floods && s.wonder_city(k).is_some()
+                })
             })
         })
 }

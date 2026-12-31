@@ -120,41 +120,44 @@ fn named_river_rolls_before_fertility_and_before_the_no_event_interval() {
 #[test]
 fn great_bath_tracks_flood_history_and_protects_at_half_fertility() {
     let r = stock_rules();
-    let (mut sim, _) = prepared(|w, city| {
-        floodplain(w, 1);
-        floodplain(w, 3);
-        w.complete_wonder(
-            r.wonders.iter().find(|k| k.prevents_floods).unwrap().kind,
-            city,
-            plot(1),
+    for damaged in [false, true] {
+        let (mut sim, _) = prepared(|w, city| {
+            floodplain(w, 1);
+            floodplain(w, 3);
+            w.complete_wonder(
+                r.wonders.iter().find(|k| k.prevents_floods).unwrap().kind,
+                city,
+                plot(1),
+            );
+            w.set_wonder_pillaged(plot(1), damaged);
+            w.set_improvement(plot(3), ImprovementKind::Farm);
+        });
+        let d = roll_round(&mut sim, |rng| {
+            if rng.below(2000) >= 26 {
+                return false;
+            }
+            rng.below(100);
+            rng.below(100);
+            rng.below(100) < 7 && (7..15).contains(&rng.below(100))
+        })
+        .unwrap();
+        assert!(d.mitigated);
+        assert!(
+            sim.state()
+                .history()
+                .contains(&(A, c6_sim::state::MomentKey::RiverFloodPrevented))
         );
-        w.set_improvement(plot(3), ImprovementKind::Farm);
-    });
-    let d = roll_round(&mut sim, |rng| {
-        if rng.below(2000) >= 26 {
-            return false;
-        }
-        rng.below(100);
-        rng.below(100);
-        rng.below(100) < 7 && (7..15).contains(&rng.below(100))
-    })
-    .unwrap();
-    assert!(d.mitigated);
-    assert!(
-        sim.state()
-            .history()
-            .contains(&(A, c6_sim::state::MomentKey::RiverFloodPrevented))
-    );
-    assert_eq!(d.fertility_added, 1);
-    assert!(!sim.state().board().is_improvement_pillaged(plot(3)));
-    assert_eq!(
-        sim.state().climate().disasters.fertility(plot(3)),
-        Yields::ZERO
-    );
-    assert_eq!(
-        economy::plot_yields(sim.state(), plot(3), Some(A)).faith,
-        100
-    );
+        assert_eq!(d.fertility_added, 1);
+        assert!(!sim.state().board().is_improvement_pillaged(plot(3)));
+        assert_eq!(
+            sim.state().climate().disasters.fertility(plot(3)),
+            Yields::ZERO
+        );
+        assert_eq!(
+            economy::plot_yields(sim.state(), plot(3), Some(A)).faith,
+            if damaged { 0 } else { 100 }
+        );
+    }
 }
 
 #[test]
