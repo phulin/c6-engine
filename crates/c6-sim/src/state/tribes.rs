@@ -290,8 +290,10 @@ impl Tribe {
         self.muster.is_none() && self.expedition.is_none() && self.released(self.last_recruit, turn)
     }
 
-    pub fn can_report(&self, turn: u32) -> bool {
-        self.report.is_none() && self.released(self.last_delivery, turn)
+    pub fn can_report(&self) -> bool {
+        // A finished tree still owns its slot until the tribe next checks
+        // for destroyed trees, after placing all recruits.
+        self.report_sequence == 0
     }
 
     pub fn assembling_assault(&self, _turn: u32) -> bool {

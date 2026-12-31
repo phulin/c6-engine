@@ -52,7 +52,7 @@ pub(super) fn report(sim: &Simulator) {
                 "interval": interval,
                 "ranged_percent": t.name.ranged_percent(),
                 "needed": needed,
-                "scouting": !t.can_report(last),
+                "scouting": !t.can_report(),
                 "attack": !t.can_launch(last),
                 "assault": assault == Some(true),
             })

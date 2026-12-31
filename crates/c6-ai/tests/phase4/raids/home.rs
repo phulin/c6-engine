@@ -111,6 +111,7 @@ fn sea_messenger_rejects_a_visible_land_camp_before_selecting_a_coastal_station(
     let tribe = &sim.state().tribes()[0];
     assert!(tribe.report.is_none() && tribe.delivered.is_empty());
     assert_eq!(tribe.last_delivery, None);
+    assert!(!tribe.can_report());
     assert_eq!(sim.state().raid_allowed_turn(A), 13);
     assert_eq!(sim.state().units().get(scout).unwrap().plot, plot(10));
     assert!(sim.execute(C, cmd).is_err());

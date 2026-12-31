@@ -857,7 +857,7 @@ fn dispersed_courier_notifies_once_and_cannot_restart_a_closed_controller() {
         super::raids::deliver(&mut w, ID);
         w.set_turn(turn + 2);
         let t = &w.state().tribes()[0];
-        assert!(!t.can_report(turn + 2));
+        assert!(!t.can_report());
         assert_eq!(t.delivered.len(), usize::from(busy));
         assert_eq!(t.muster.is_some(), !busy);
         assert_eq!(super::raids::delivery(w.state(), BARB, scout), None);

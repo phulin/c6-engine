@@ -72,7 +72,7 @@ impl MinorSeat {
                 && !u
                     .tribe
                     .and_then(|id| v.own_tribe(id))
-                    .is_some_and(|t| t.last_delivery == Some(v.turn()))
+                    .is_some_and(|t| t.scout == u.id && t.last_delivery == Some(v.turn()))
                 && matches!(
                     TacticalOrder::for_unit(v, &state.operations, u.id),
                     Some(Scout { .. })

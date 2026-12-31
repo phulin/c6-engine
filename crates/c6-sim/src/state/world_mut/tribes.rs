@@ -648,6 +648,9 @@ impl WorldMut<'_> {
         boldness_delta: i32,
     ) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
+            if t.report.is_none() {
+                t.report_sequence = 0;
+            }
             t.boldness += boldness_delta;
             t.needed = needed;
             t.scout_turns = scout_turns;

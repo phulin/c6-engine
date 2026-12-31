@@ -24,7 +24,7 @@ pub(crate) fn sighting(
         player.difficulty().unwrap_or_default(),
     ));
     if player.kind == PlayerKind::Major
-        && s.tribes()[id.index()].can_report(s.turn())
+        && s.tribes()[id.index()].can_report()
         && let Some(city) = s
             .board()
             .city_owner(plot)

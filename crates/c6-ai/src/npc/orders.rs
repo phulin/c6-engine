@@ -210,7 +210,7 @@ impl<'a> TacticalOrder<'a> {
                 });
         };
         let t = v.own_tribe(tribe)?;
-        if t.explorers.contains(&id) && (t.alive || t.scout == id && t.report.is_some()) {
+        if t.explorers.contains(&id) && (t.alive || t.rampage_target.is_none()) {
             return Some(Scout {
                 tribe,
                 unit: id,
