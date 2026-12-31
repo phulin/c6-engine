@@ -17,7 +17,7 @@ impl WorldMut<'_> {
         let board = &mut self.state.board;
         let i = usize::from(board.territory_ids[plot.index()]) - 1;
         let t = &mut board.territories[i];
-        assert!(t.name.is_none() && name < t.class.name_count());
+        assert!(t.name.is_none() && name < c6_rules::NamePool::Territory(t.class).count());
         t.name = Some((name, player));
     }
 

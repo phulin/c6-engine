@@ -553,10 +553,6 @@ impl Board {
                 .unwrap_or(false)
     }
 
-    pub fn has_territory_map(&self) -> bool {
-        !self.territory_ids.is_empty()
-    }
-
     pub fn territories(&self) -> &[Territory] {
         &self.territories
     }

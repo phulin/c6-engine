@@ -77,7 +77,15 @@ fn named_river_rolls_before_fertility_and_before_the_no_event_interval() {
         floodplain(w, 3);
         w.set_improvement(plot(3), ImprovementKind::Farm);
     });
-    assert!(sim.state().climate().disasters.river(1).unwrap().named);
+    assert!(
+        sim.state()
+            .climate()
+            .disasters
+            .river(1)
+            .unwrap()
+            .name
+            .is_named()
+    );
     let d = roll_round(&mut sim, |rng| {
         if rng.below(2000) >= 26 {
             return false;
@@ -277,7 +285,7 @@ fn only_discovered_ordinary_volcanoes_activate_then_erupt() {
             .flatten(),
         None
     );
-    assert!(!v[1].named);
+    assert!(!v[1].name.is_named());
     assert_eq!(v[1].active_since, None);
 }
 

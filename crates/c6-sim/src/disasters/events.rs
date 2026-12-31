@@ -31,7 +31,7 @@ fn activity(w: &mut WorldMut<'_>, turns: u32) {
     for v in &sites.volcanoes {
         if s.board().natural_wonder(v.plot).is_none() {
             normal += 1;
-            named += u32::from(v.named);
+            named += u32::from(v.name.is_named());
             active += u32::from(v.active_since.is_some());
         }
     }
@@ -62,7 +62,7 @@ fn activity(w: &mut WorldMut<'_>, turns: u32) {
         .enumerate()
         .filter(|(_, v)| {
             s.board().natural_wonder(v.plot).is_none()
-                && v.named
+                && v.name.is_named()
                 && v.active_since.is_none() == activate
         })
         .nth(index)
@@ -114,7 +114,7 @@ fn candidates(s: &GameState) -> Vec<Candidate> {
         };
         if event.source == Source::River {
             for (i, river) in sites.rivers.iter().enumerate() {
-                if river.named && floodplains(s, river).next().is_some() {
+                if river.name.is_named() && floodplains(s, river).next().is_some() {
                     add(i, river.floods);
                 }
             }
@@ -122,7 +122,9 @@ fn candidates(s: &GameState) -> Vec<Candidate> {
             for (i, v) in sites.volcanoes.iter().enumerate() {
                 let source = match s.board().natural_wonder(v.plot) {
                     Some(k) => r.natural_wonders[k.index()].eruption,
-                    None => (v.named && v.active_since.is_some()).then_some(Source::Volcano),
+                    None => {
+                        (v.name.is_named() && v.active_since.is_some()).then_some(Source::Volcano)
+                    }
                 };
                 if Some(event.source) == source {
                     add(i, v.eruptions);

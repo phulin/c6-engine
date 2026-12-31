@@ -31,7 +31,7 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
         hazards
             .rivers
             .iter()
-            .filter(|river| river.named)
+            .filter(|river| river.name.is_named())
             .map(|river| river.id)
             .collect::<Vec<_>>(),
         [1]
@@ -52,14 +52,18 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
             .discovered
             .contains(volcano.index())
     );
-    assert!(!w.state().climate().disasters.volcanoes[0].named);
+    assert!(!w.state().climate().disasters.volcanoes[0].name.is_named());
     // This bank is also in sight of Mohenjo-Daro's settler. Isolate
     // synchronized name draws from the first contact quest selection.
     w.set_met(ROME, PlayerId::new(2));
     let named = |s: &GameState| {
         let hazards = &s.climate().disasters;
-        hazards.rivers.iter().filter(|r| r.named).count()
-            + hazards.volcanoes.iter().filter(|v| v.named).count()
+        hazards.rivers.iter().filter(|r| r.name.is_named()).count()
+            + hazards
+                .volcanoes
+                .iter()
+                .filter(|v| v.name.is_named())
+                .count()
     };
     let before = named(w.state());
     let start = w.state().rng().gameplay;
@@ -69,8 +73,8 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
 
     let s = sim.state();
     let hazards = &s.climate().disasters;
-    assert!(hazards.volcanoes[0].named);
-    assert!(hazards.river(2).unwrap().named);
+    assert!(hazards.volcanoes[0].name.is_named());
+    assert!(hazards.river(2).unwrap().name.is_named());
     assert!(named(s) >= before + 2, "{hazards:?}");
     let mut expected = start;
     for _ in before..named(s) {
@@ -256,7 +260,15 @@ fn meteor_replacing_external_improvement_removes_remote_sight() {
         .set_improvement_by(p, ImprovementKind::Mine, Some(ROME));
 
     assert!(visible(sim.state()));
-    assert!(!sim.state().climate().disasters.river(2).unwrap().named);
+    assert!(
+        !sim.state()
+            .climate()
+            .disasters
+            .river(2)
+            .unwrap()
+            .name
+            .is_named()
+    );
     let mut sim = checkpoint(sim.state());
     sim.world_mut().place_meteor(p);
 
@@ -520,7 +532,7 @@ fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_r
         }
         let mut volcanoes = w.state().climate().disasters.volcanoes.clone();
         volcanoes.truncate(1);
-        volcanoes[0].named = true;
+        volcanoes[0].name = crate::state::disasters::HazardName::Unspecified;
         volcanoes[0].active_since = Some(29);
         w.set_volcanoes(volcanoes);
     };

@@ -25,20 +25,48 @@ pub struct Disasters {
     fertility: Vec<Yields>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HazardName {
+    Unnamed,
+    /// Import with only the named flag available.
+    Unspecified,
+    Known(u16, c6_core::PlayerId),
+}
+
+impl HazardName {
+    pub fn is_named(&self) -> bool {
+        !matches!(self, Self::Unnamed)
+    }
+    pub(crate) fn index(&self) -> Option<u16> {
+        if let Self::Known(id, _) = self {
+            Some(*id)
+        } else {
+            None
+        }
+    }
+    pub(crate) fn from_flag(named: bool) -> Self {
+        if named {
+            Self::Unspecified
+        } else {
+            Self::Unnamed
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct River {
     pub id: u32,
     /// A major can discover a river anywhere along it, including stretches
     /// without floodplains. River IDs follow map insertion order.
     pub banks: Vec<PlotId>,
-    pub named: bool,
+    pub name: HazardName,
     pub floods: [u32; 3],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Volcano {
     pub plot: PlotId,
-    pub named: bool,
+    pub name: HazardName,
     pub active_since: Option<u32>,
     pub eruptions: [u32; 3],
 }
@@ -223,7 +251,7 @@ impl crate::state::GameState {
         if b.is_impassable(plot)
             || b.floodplain(plot)
                 .and_then(|f| d.river(f.river))
-                .is_some_and(|r| r.named)
+                .is_some_and(|r| r.name.is_named())
         {
             return None;
         }

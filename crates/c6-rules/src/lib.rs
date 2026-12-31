@@ -25,7 +25,7 @@ mod espionage;
 pub use espionage::{Mission, SpyEffect};
 mod geography;
 mod governors;
-pub use geography::TerritoryClass;
+pub use geography::{NamePool, TerritoryClass};
 pub mod great_people;
 pub use governors::GovernorPromotion;
 mod governance;

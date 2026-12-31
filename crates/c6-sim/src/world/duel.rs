@@ -203,7 +203,7 @@ fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
     assert_eq!(
         d.rivers
             .iter()
-            .filter(|n| n.named)
+            .filter(|n| n.name.is_named())
             .map(|n| n.id)
             .collect::<Vec<_>>(),
         [1]
@@ -212,7 +212,7 @@ fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
     assert_eq!(
         d.volcanoes
             .iter()
-            .map(|n| (n.plot.index(), n.named))
+            .map(|n| (n.plot.index(), n.name.is_named()))
             .collect::<Vec<_>>(),
         [(428, false), (451, true)]
     );

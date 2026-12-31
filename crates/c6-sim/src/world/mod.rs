@@ -388,17 +388,8 @@ pub fn generate(
             &biases,
         )
     };
-    // Territory names use the participating civilizations' reserved pools.
-    // Only the supported Duel rosters have those name associations.
-    let configured = leaders.get(..usize::from(cfg.major_players));
-    if configured.is_some_and(|seats| {
-        seats.iter().all(|leader| {
-            rules
-                .leader(Some(*leader))
-                .is_some_and(|d| d.civilization.has_territory_names())
-        })
-    }) {
-        geography::assign(&mut world, stock);
+    if let Some((size, _)) = stock {
+        geography::assign(&mut world, size);
     }
     populate(&mut world, cfg, setup, &roster, &start_plots);
 

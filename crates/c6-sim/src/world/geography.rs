@@ -1,21 +1,28 @@
 //! XP2 territory labels are independent of continents and barbarian regions.
 //! Generation freezes the boundaries. A major's first unit sight names
 //! the entire territory, including tiles the major hasn't seen.
-use super::{MapScript, MapSize, landscape};
+use super::{MapSize, landscape};
 use crate::WorldMut;
 use crate::state::Board;
 use c6_core::{EntityId, PlayerId, PlotId};
-use c6_rules::{Terrain, TerritoryClass as Class};
+use c6_rules::{NamePool, Terrain, TerritoryClass as Class};
 
-#[derive(Default)]
 struct Labels {
+    size: MapSize,
     ids: Vec<u16>,
     classes: Vec<Class>,
 }
 
 impl Labels {
     fn add(&mut self, plots: &[usize], class: Class, counted: usize) {
-        if counted < class.minimum() {
+        // Maps_XP2 plot thresholds in map-size order.
+        let minimum = match class {
+            Class::Lake => 1,
+            Class::Sea => [3, 4, 4, 5, 5, 6][self.size as usize],
+            Class::Ocean => [6, 8, 8, 10, 10, 12][self.size as usize],
+            Class::Desert | Class::Mountain => [3, 3, 4, 4, 5, 5][self.size as usize],
+        };
+        if counted < minimum {
             return;
         }
         self.classes.push(class);
@@ -260,8 +267,9 @@ impl Grid<'_> {
     }
 }
 
-fn partition(b: &Board) -> Labels {
+fn partition(b: &Board, size: MapSize) -> Labels {
     let mut labels = Labels {
+        size,
         ids: vec![0; b.plot_count()],
         classes: Vec::new(),
     };
@@ -269,14 +277,19 @@ fn partition(b: &Board) -> Labels {
         board: b,
         marks: vec![OUT; b.plot_count()],
     };
+    let mut waters = Vec::new();
     for area in landscape::areas(b) {
         if b.terrain(PlotId::from_index(area[0])).is_water() {
             if area.len() <= 9 {
                 labels.add(&area, Class::Lake, area.len());
             } else {
-                grid.water(&area, &mut labels);
+                waters.push(area);
             }
         }
+    }
+    waters.sort_by_key(|a| std::cmp::Reverse(a.len()));
+    for area in waters {
+        grid.water(&area, &mut labels);
     }
     for (i, mark) in grid.marks.iter_mut().enumerate() {
         *mark = match b.terrain(PlotId::from_index(i)) {
@@ -285,60 +298,83 @@ fn partition(b: &Board) -> Labels {
             _ => OUT,
         };
     }
-    grid.terrain(0, Class::Desert, &mut labels);
-    grid.terrain(1, Class::Mountain, &mut labels);
+    for i in 0..grid.marks.len() {
+        let class = match grid.marks[i] {
+            0 => Class::Desert,
+            1 => Class::Mountain,
+            _ => continue,
+        };
+        let cells = grid.component(i, OUT);
+        labels.add(&cells, class, cells.len() - 1);
+    }
     labels
 }
 
-pub(super) fn assign(w: &mut WorldMut<'_>, stock: Option<(MapSize, MapScript)>) {
-    if stock == Some((MapSize::Duel, MapScript::Pangaea)) {
-        let labels = partition(w.state().board());
-        w.set_territories(labels.ids, labels.classes);
-    }
+pub(super) fn assign(w: &mut WorldMut<'_>, size: MapSize) {
+    let labels = partition(w.state().board(), size);
+    w.set_territories(labels.ids, labels.classes);
 }
 
 pub(crate) fn discover(w: &mut WorldMut<'_>, actor: PlayerId, p: PlotId) {
-    let r = w.rules();
-    w.discover_hazards(p);
-    let s = w.state();
-    let b = s.board();
-    let Some(t) = b.territory(p).filter(|t| t.name.is_none()) else {
-        return;
-    };
-    let class = t.class;
-    let unused = |name: u16| {
-        !b.territories()
-            .iter()
-            .any(|t| t.class == class && t.name.is_some_and(|n| n.0 == name))
-    };
-    let civ = s
-        .players()
-        .get(actor)
-        .and_then(|player| r.leader(player.leader))
-        .map(|d| d.civilization);
-    let mut choices: Vec<_> = civ
-        .map_or(&[][..], |c| class.preferred(c))
-        .iter()
-        .copied()
-        .filter(|&n| unused(n))
-        .collect();
-    if choices.is_empty() {
-        let others: Vec<_> = s
-            .players()
-            .iter()
-            .filter_map(|(_, player)| r.leader(player.leader))
-            .map(|d| d.civilization)
-            .filter(|&c| Some(c) != civ)
-            .collect();
-        choices
-            .extend((0..class.name_count()).filter(|&n| {
-                unused(n) && !others.iter().any(|&c| class.preferred(c).contains(&n))
-            }));
-    }
-    if !choices.is_empty() {
-        let name = choices[w.draw_gameplay_index(choices.len())];
+    w.discover_hazards(actor, p);
+    if let Some(t) = w.board().territory(p).filter(|t| t.name.is_none())
+        && let Some(name) = choose_name(w, actor, NamePool::Territory(t.class))
+    {
         w.name_territory(p, actor, name);
     }
+}
+
+pub(crate) fn choose_name(w: &mut WorldMut<'_>, actor: PlayerId, pool: NamePool) -> Option<u16> {
+    let s = w.state();
+    let r = s.rules();
+    let hazards = &s.climate().disasters;
+    let mut free = vec![true; usize::from(pool.count())];
+    match pool {
+        NamePool::Territory(class) => {
+            for t in s.board().territories().iter().filter(|t| t.class == class) {
+                if let Some((name, _)) = t.name {
+                    free[usize::from(name)] = false;
+                }
+            }
+        }
+        NamePool::River => {
+            for river in &hazards.rivers {
+                if let Some(name) = river.name.index() {
+                    free[usize::from(name)] = false;
+                }
+            }
+        }
+        NamePool::Volcano => {
+            for v in &hazards.volcanoes {
+                if let Some(name) = v.name.index() {
+                    free[usize::from(name)] = false;
+                }
+            }
+        }
+    }
+    let civ = r
+        .leader(s.players().get(actor)?.leader)
+        .map(|d| d.civilization);
+    let mut choices: Vec<_> = civ
+        .map_or(&[][..], |c| pool.preferred(c))
+        .iter()
+        .copied()
+        .filter(|&n| free[usize::from(n)])
+        .collect();
+    if choices.is_empty() {
+        for (_, player) in s.players().iter() {
+            if player.kind == crate::state::PlayerKind::Major
+                && let Some(d) = r.leader(player.leader)
+                && Some(d.civilization) != civ
+            {
+                for &name in pool.preferred(d.civilization) {
+                    free[usize::from(name)] = false;
+                }
+            }
+        }
+        choices.extend((0..pool.count()).filter(|&n| free[usize::from(n)]));
+    }
+    (!choices.is_empty()).then(|| choices[w.draw_gameplay_index(choices.len())])
 }
 
 #[cfg(test)]
@@ -366,7 +402,7 @@ mod tests {
         for i in (80..89).chain(140..150) {
             w.set_terrain(PlotId::new(i), Terrain::Coast, false);
         }
-        let labels = partition(state.board());
+        let labels = partition(state.board(), MapSize::Duel);
         assert_eq!(labels.classes.len(), 3);
         assert_eq!(labels.ids[20], labels.ids[38]);
         let class = |i: usize| labels.classes[usize::from(labels.ids[i]) - 1];
@@ -374,6 +410,35 @@ mod tests {
         assert_eq!(labels.ids[46], 0);
         assert_eq!(class(80), Class::Lake);
         assert_eq!(class(140), Class::Sea);
+    }
+
+    #[test]
+    fn geography_river_names_are_unique_and_exhaustion_does_not_draw() {
+        let mut state =
+            crate::world::generate(Default::default(), crate::StockSetup::default()).unwrap();
+        let mut context = crate::SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
+        let actor = PlayerId::new(0);
+        let plot = PlotId::new(21);
+        w.set_river(plot, c6_core::Direction::East);
+        for id in 1000..=1000 + u32::from(NamePool::River.count()) {
+            w.add_river_bank(plot, id);
+        }
+        w.discover_hazards(actor, plot);
+        let rivers = &w.state().climate().disasters.rivers;
+        let names: Vec<_> = rivers.iter().filter_map(|r| r.name.index()).collect();
+        assert!(!names.is_empty());
+        assert_eq!(
+            names.len(),
+            names
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+        );
+        assert!(!rivers.last().unwrap().name.is_named());
+        let calls = w.state().rng().gameplay.call_count();
+        w.discover_hazards(actor, plot);
+        assert_eq!(w.state().rng().gameplay.call_count(), calls);
     }
 
     #[test]

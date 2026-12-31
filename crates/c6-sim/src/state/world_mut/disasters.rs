@@ -1,5 +1,5 @@
 use super::{PlotId, WorldMut};
-use crate::state::disasters::{River, Volcano};
+use crate::state::disasters::{HazardName, River, Volcano};
 use c6_rules::Feature;
 
 impl WorldMut<'_> {
@@ -22,7 +22,7 @@ impl WorldMut<'_> {
                 return Err("invalid ordinary volcano");
             }
             let mut site = remaining.remove(index);
-            site.named = named;
+            site.name = HazardName::from_flag(named);
             site.active_since = (turn > 0).then_some(turn as u32);
             ordered.push(site);
         }
@@ -136,7 +136,7 @@ impl WorldMut<'_> {
                     River {
                         id: river,
                         banks: Vec::new(),
-                        named: false,
+                        name: HazardName::Unnamed,
                         floods: [0; 3],
                     },
                 );
@@ -150,39 +150,38 @@ impl WorldMut<'_> {
         }
     }
 
-    /// An ordinary volcano and each distinct river acquire a name the
-    /// first time a major unit brings the plot into sight. Stock names
-    /// affect eligibility, but their localized text is not simulated.
-    pub fn discover_hazards(&mut self, plot: PlotId) {
-        let sites = &mut self.state.climate.disasters;
-        let mut draws = 0;
-        if self.state.board.natural_wonder(plot).is_none()
-            && let Some(v) = sites
+    pub(crate) fn discover_hazards(&mut self, actor: c6_core::PlayerId, plot: PlotId) {
+        use crate::world::geography::choose_name;
+        use c6_rules::NamePool;
+        if self.board().feature(plot) == Feature::Volcano
+            && self.board().natural_wonder(plot).is_none()
+            && let Some(i) = self
+                .state
+                .climate
+                .disasters
                 .volcanoes
-                .iter_mut()
-                .find(|v| v.plot == plot && !v.named)
+                .iter()
+                .position(|v| v.plot == plot && !v.name.is_named())
+            && let Some(name) = choose_name(self, actor, NamePool::Volcano)
         {
-            v.named = true;
-            draws += 1;
+            self.state.climate.disasters.volcanoes[i].name = HazardName::Known(name, actor);
         }
-        if self.state.board.has_any_river(plot) {
-            let start = sites.banks.partition_point(|&(p, _)| p < plot);
-            for &(p, id) in &sites.banks[start..] {
-                if p != plot {
-                    break;
-                }
-                let i = sites.rivers.binary_search_by_key(&id, |r| r.id).unwrap();
-                let river = &mut sites.rivers[i];
-                if !river.named {
-                    river.named = true;
-                    draws += 1;
-                }
+        if !self.board().has_any_river(plot) {
+            return;
+        }
+        let sites = &self.state.climate.disasters;
+        let start = sites.banks.partition_point(|&(p, _)| p < plot);
+        for row in start..sites.banks.len() {
+            let sites = &self.state.climate.disasters;
+            let (p, id) = sites.banks[row];
+            if p != plot {
+                break;
             }
-        }
-        if draws > 0 {
-            let stream = &mut self.state.rng.gameplay;
-            for _ in 0..draws {
-                stream.advance();
+            let i = sites.rivers.binary_search_by_key(&id, |r| r.id).unwrap();
+            if !sites.rivers[i].name.is_named()
+                && let Some(name) = choose_name(self, actor, NamePool::River)
+            {
+                self.state.climate.disasters.rivers[i].name = HazardName::Known(name, actor);
             }
         }
     }
@@ -204,7 +203,7 @@ impl WorldMut<'_> {
             }
             volcanoes.push(Volcano {
                 plot,
-                named: false,
+                name: HazardName::Unnamed,
                 active_since: self
                     .state
                     .board

@@ -208,8 +208,7 @@ pub(super) fn participants(
 fn reveal(s: &GameState, id: UnitId, seen: &mut BitSet, discoveries: &mut Vec<(PlayerId, PlotId)>) {
     let r = s.rules();
     let u = s.units().get(id).unwrap();
-    let names = s.board().has_territory_map()
-        && s.players().get(u.owner).unwrap().kind == PlayerKind::Major;
+    let names = s.players().get(u.owner).unwrap().kind == PlayerKind::Major;
     Source::resolve(s, u).visit(r, s.board(), s.districts(), |i, _| {
         if seen.insert(i) && names {
             discoveries.push((u.owner, PlotId::from_index(i)));

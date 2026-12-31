@@ -49,7 +49,7 @@ pub(crate) fn founded(w: &mut WorldMut<'_>, actor: PlayerId, plot: PlotId) {
                     .disasters
                     .volcanoes
                     .iter()
-                    .any(|v| v.plot == n && v.named);
+                    .any(|v| v.plot == n && v.name.is_named());
         }
     }
     let rival = s.cities().iter().any(|(_, c)| {

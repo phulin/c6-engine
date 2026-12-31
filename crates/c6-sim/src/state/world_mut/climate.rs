@@ -366,12 +366,12 @@ impl WorldMut<'_> {
             .iter_mut()
             .find(|river| river.id == id)
         {
-            river.named = named;
+            river.name = crate::state::disasters::HazardName::from_flag(named);
         }
     }
     pub fn set_all_volcanoes_named(&mut self, named: bool) {
         for volcano in &mut self.state.climate.disasters.volcanoes {
-            volcano.named = named;
+            volcano.name = crate::state::disasters::HazardName::from_flag(named);
         }
     }
     pub fn set_volcanoes(&mut self, volcanoes: Vec<crate::state::disasters::Volcano>) {
