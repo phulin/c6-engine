@@ -320,7 +320,8 @@ mod tests {
         let t = &s.tribes()[0];
         assert_eq!(t.name.kind, TribeKind::Clan(ClanKind::Open));
         assert_eq!(s.units().get(t.defender).unwrap().kind, UnitKind::Spearman);
-        assert_eq!(s.rng().gameplay.call_count() - calls, 12);
+        // Three research choices precede the twelve clan draws.
+        assert_eq!(s.rng().gameplay.call_count() - calls, 3 + 12);
         let clan = t.clan.unwrap();
         assert!(clan.stolen.contains(c6_core::TechKind::Archery.index()));
         assert!((15..=24).contains(&clan.steal_cooldown));

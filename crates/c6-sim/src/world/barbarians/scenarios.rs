@@ -157,6 +157,11 @@ fn speed_adjusts_first_military_spawn_after_tribe_initialization() {
 fn defender_scout_and_reinforcements_share_the_live_occupancy_index() {
     let mut s = setup();
     let mut draws = s.rng().gameplay;
+    // Sailing, Bronze Working and Shipbuilding each select a successor
+    // before the first camp draws its name.
+    for _ in 0..3 {
+        draws.advance();
+    }
     let name = draws.below(10) as u8 + 1;
     run(&mut s, 1);
     let t = s.tribes()[0].clone();
