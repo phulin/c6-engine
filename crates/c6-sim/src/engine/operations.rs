@@ -218,6 +218,25 @@ impl WorldMut<'_> {
         kind: Op,
         command: &Command,
     ) -> Result<bool, CommandError> {
+        // Deactivating MakeTradeRoute recalls the trader and consumes
+        // its movement before the replacement can start.
+        if self
+            .state()
+            .rules()
+            .unit(self.unit(id).kind)
+            .flags
+            .is_trader
+        {
+            let route = self
+                .state()
+                .trade_routes()
+                .iter()
+                .find_map(|(route, r)| (r.trader_unit == id).then_some(route));
+            if let Some(route) = route {
+                self.cancel_trade_route(route);
+                crate::movement::finish_preserving_activity(self, id);
+            }
+        }
         // Replacing an operation does not itself wake a sentry or a held unit.
         if kind == Op::Fortify && self.unit(id).is_waiting() {
             if self.unit(id).has_pending_operation() {

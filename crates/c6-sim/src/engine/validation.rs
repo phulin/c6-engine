@@ -85,11 +85,7 @@ impl Dispatch<'_> {
             && let Some((id, kind)) = command.operation(s)
         {
             let unit = s.units().get(id).ok_or("unknown unit")?;
-            if unit.owner != actor
-                || unit.hp <= 0
-                || unit.plot.is_none()
-                || crate::economy::trade::is_active_trader(s, id)
-            {
+            if unit.owner != actor || unit.hp <= 0 || unit.plot.is_none() {
                 return Err("unit cannot accept operations".into());
             }
             return self
