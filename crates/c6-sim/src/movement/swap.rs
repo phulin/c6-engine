@@ -33,13 +33,14 @@ pub(crate) fn prepare_swap_order(
         return Err(MoveError::InvalidSwap);
     }
     // GetSwapUnit scans the destination layer in arrival order.
+    // The stack bit encodes both the layer and formation class.
     for id in state.units_at(to) {
         let Some(b) = state.units().get(id) else {
             continue;
         };
         if b.owner == actor
             && b.hp > 0
-            && world.rules().unit(a.kind).formation == world.rules().unit(b.kind).formation
+            && world.rules().unit(a.kind).stack_bit() == world.rules().unit(b.kind).stack_bit()
             && let Ok(steps) = exchange(world, a, b)
         {
             return Ok((id, steps));

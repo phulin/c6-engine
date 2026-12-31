@@ -85,8 +85,8 @@ fn fire_blocks_computer_and_automated_crossings_except_on_either_destination_axi
 #[test]
 fn fire_trade_uses_live_features_for_quotes_and_dispatch() {
     for (last, live, visible, open, influence) in [
-        (BurntRainforest, BurningRainforest, false, false, 0),
-        (BurningRainforest, BurntRainforest, false, true, 80),
+        (BurntRainforest, BurningRainforest, false, false, 80),
+        (BurningRainforest, BurntRainforest, false, true, 0),
         (BurntRainforest, BurningRainforest, true, false, 80),
         (BurningRainforest, BurntRainforest, true, true, 0),
     ] {
@@ -117,7 +117,7 @@ fn fire_trade_uses_live_features_for_quotes_and_dispatch() {
 }
 
 #[test]
-fn fire_out_of_sight_does_not_block_formation_routes_or_refresh_influence() {
+fn fire_out_of_sight_changes_military_influence_without_blocking_formation_routes() {
     for remembered in [BurningWoods, BurntWoods] {
         let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
             corridor(w, remembered);
@@ -131,9 +131,11 @@ fn fire_out_of_sight_does_not_block_formation_routes_or_refresh_influence() {
             let path = q.route(id, plot(6)).unwrap().to_vec();
             (path, q.observed_influence())
         };
-        let result = query(BurningWoods);
-        assert_eq!(result, query(BurntWoods));
-        assert_eq!(result.1[CROSSING.index()], remembered.danger() as u16);
+        let (path, burning) = query(BurningWoods);
+        let (clear_path, clear) = query(BurntWoods);
+        assert_eq!(path, clear_path);
+        assert_eq!(burning[CROSSING.index()], 80);
+        assert_eq!(clear[CROSSING.index()], 0);
     }
 }
 
@@ -148,7 +150,7 @@ fn fire_features_use_one_antiquity_weight_until_regrowth() {
 }
 
 #[test]
-fn undiscovered_fire_does_not_affect_influence_and_bermuda_uses_its_own_value() {
+fn undiscovered_fire_and_bermuda_add_their_own_danger_to_military_influence() {
     let r = stock_rules();
     let triangle = r
         .natural_wonders
@@ -174,7 +176,7 @@ fn undiscovered_fire_does_not_affect_influence_and_bermuda_uses_its_own_value() 
     let influence = view
         .spatial_queries(Default::default())
         .observed_influence();
-    assert_eq!(influence[plot(1).index()], 0);
+    assert_eq!(influence[plot(1).index()], 80);
     assert_eq!(influence[plot(3).index()], 80);
     assert_eq!(influence[plot(5).index()], 10);
 }
