@@ -393,14 +393,19 @@ fn gifts_from_a_foreign_occupier_queue_recipient_choices_without_capture_charges
     sim.execute(B, accept(A)).unwrap();
     assert_eq!(sim.state().pending_capture().unwrap().city, first);
     let mut sim = reload(&sim, B, 1);
-    reject(
-        &mut sim,
-        B,
-        Command::City(CityOrder::ResolveCapture {
-            city: first,
-            disposition: Choice::Raze,
-        }),
-    );
+    // A direct Destroy command is accepted even for a gifted city.
+    let mut destroy = reload(&sim, B, 1);
+    destroy
+        .execute(
+            B,
+            Command::City(CityOrder::ResolveCapture {
+                city: first,
+                disposition: Choice::Raze,
+            }),
+        )
+        .unwrap();
+    assert!(destroy.state().cities().get(first).is_none());
+    assert_eq!(destroy.state().pending_capture().unwrap().city, second);
     sim.execute(
         B,
         Command::City(CityOrder::ResolveCapture {

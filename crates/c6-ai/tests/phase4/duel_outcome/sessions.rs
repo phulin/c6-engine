@@ -188,6 +188,7 @@ fn both_city_states_can_be_taken_and_liberated_without_forming_a_coalition() {
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = state.world_mut(&mut context);
             w.set_active_player(actor);
+            w.set_human_difficulty(actor, Some(c6_rules::Difficulty::Prince));
             w.set_war(actor, enemy, true);
             if actor == A {
                 w.add_envoys(B, minor, 1);
