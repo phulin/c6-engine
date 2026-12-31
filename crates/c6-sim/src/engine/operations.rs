@@ -227,8 +227,9 @@ impl WorldMut<'_> {
         }
         // Upgrade copies ACTIVITY_OPERATION without its queue. Activate
         // then enters Continue directly. Start-only handlers do nothing.
-        let continuing = self.unit(id).orders == UnitOrders::OPERATING;
-        if self.unit(id).orders != UnitOrders::IDLE {
+        let previous = self.unit(id).orders;
+        let continuing = previous == UnitOrders::OPERATING;
+        if previous != UnitOrders::IDLE {
             crate::movement::orders::clear(self, id, true);
         }
         if continuing
@@ -255,6 +256,11 @@ impl WorldMut<'_> {
             let u = self.unit(id);
             if u.movement >= crate::movement::individual_movement(self.state(), u) {
                 self.complete_operation(id);
+                // Deactivate only wakes ACTIVITY_OPERATION. An invalid
+                // request on a sleeping unit never reached Start.
+                if !continuing && previous.operation.is_none() && previous != UnitOrders::IDLE {
+                    self.set_unit_orders(id, previous);
+                }
             }
         }
         Ok(started && !continuing)
