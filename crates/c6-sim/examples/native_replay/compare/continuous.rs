@@ -43,11 +43,11 @@ struct Run {
     sim: Simulator,
     units: HashMap<(PlayerId, u32), UnitId>,
     cities: HashMap<(PlayerId, u32), CityId>,
-    deferred: HashMap<UnitId, i64>,
+    deferred: HashMap<UnitId, (i64, String)>,
     research: std::collections::VecDeque<(String, u32, u32, usize)>,
     controller: Arc<Recorded>,
     research_draw: Option<(u32, u32, usize)>,
-    retired: bool,
+    unstarted: Option<String>,
     pending: Option<(u64, UnitId)>,
 }
 
@@ -577,29 +577,26 @@ impl Run {
                 return Err("mispaired result".into());
             }
             if a["after"].is_null() {
+                if let Some(reason) = self.unstarted.take() {
+                    return Err(format!("request {event} {reason}, but native removed unit").into());
+                }
                 return if self.sim.state().units().get(id).is_none() {
                     Ok(())
                 } else {
                     Err("expected unit removal".into())
                 };
             }
-            if (self.retired || self.deferred.contains_key(&id))
-                && !a["starts"]
+            if let Some(reason) = self.unstarted.take() {
+                let front = self.deferred.get(&id).map(|(handler, _)| *handler);
+                if !a["starts"]
                     .as_array()
                     .ok_or("missing execution trace")?
                     .is_empty()
-            {
-                return Err(format!("native executed request {event}").into());
-            }
-            if let Some(&front) = self.deferred.get(&id)
-                && (a["after"]["queue"] != 1 || a["after"]["front"] != front)
-            {
-                return Err("deferred queue disagrees".into());
-            }
-            if std::mem::take(&mut self.retired)
-                && (a["after"]["queue"] != 0 || a["after"]["front"] != -1)
-            {
-                return Err("expected native operation to retire".into());
+                    || a["after"]["queue"] != usize::from(front.is_some())
+                    || a["after"]["front"] != front.unwrap_or(-1)
+                {
+                    return Err(format!("request {event} {reason}, predicted queue {front:?}, got front {} and starts {}",a["after"]["front"],a["starts"]).into());
+                }
             }
             return self.check(id, &serde_json::from_value(a["after"].clone())?);
         }
@@ -661,6 +658,18 @@ impl Run {
                     .units
                     .get(&(actor, number(a, "unit")?))
                     .ok_or("unknown cancellation")?;
+                if let Some((_, operation)) = self.deferred.remove(&unit) {
+                    let expected = match name {
+                        "cancel_move" => "UNITOPERATION_MOVE_TO",
+                        "cancel_swap" => "UNITOPERATION_SWAP_UNITS",
+                        "cancel_fortify" => "UNITOPERATION_FORTIFY",
+                        _ => "UNITOPERATION_BUILD_IMPROVEMENT",
+                    };
+                    if operation != expected {
+                        return Err(format!("cannot {name} with deferred {operation}").into());
+                    }
+                    return Ok(());
+                }
                 self.issue(actor, Command::Movement(MovementOrder::Cancel { unit }))
             }
             "research" if actor == seat(63) && !self.research.is_empty() => {
@@ -766,108 +775,49 @@ impl Run {
                     a["unit_key"].as_str().ok_or("missing unit type")?,
                 )?;
                 self.pending = Some((a["event_index"].as_u64().unwrap(), id));
-                let replaced = self.deferred.remove(&id);
-                if let Some(front) = replaced {
-                    if a["before"]["queue"] != 1
+                if let Some((front, _)) = self.deferred.remove(&id)
+                    && (a["before"]["queue"] != 1
                         || a["before"]["front"] != front
-                        || a["append"] != 0
-                    {
-                        return Err("expected a replacement of the deferred order".into());
-                    }
+                        || a["append"] != 0)
+                {
+                    return Err("expected replacement of the deferred order".into());
                 }
-                // The native controller queues these requests without
-                // starting them when movement is spent. Require replacement
-                // before dispatch and check the queue on both sides.
-                if a["before"]["moves"] == 0
-                    && a["append"] == 0
+                let order = orders::unit(&self.sim, id, a).ok_or("unsupported unit order")?;
+                let s = self.sim.state();
+                let u = s.units().get(id).unwrap();
+                let moved = u.movement < c6_sim::movement::individual_movement(s, u);
+                let pending = u.has_pending_operation();
+                // Manager::Add queues a replacement before checking CanStart.
+                // Operations that need movement cannot run on a spent unit.
+                let blocked = u.movement.is_zero()
                     && matches!(
                         a["type_key"].as_str(),
                         Some("UNITOPERATION_FOUND_CITY" | "UNITOPERATION_SWAP_UNITS")
-                    )
-                {
+                    );
+                let reason = if blocked {
+                    "no movement".to_owned()
+                } else {
+                    match self.sim.step(actor, order) {
+                        Ok(()) => return Ok(()),
+                        Err(
+                            e @ (c6_sim::CommandError::Rule(_) | c6_sim::CommandError::Move(_)),
+                        ) if name == "unit_operation" && a["append"] == 0 => format!("{e:?}"),
+                        Err(e) => return Err(format!("{e:?}").into()),
+                    }
+                };
+                if pending {
+                    self.issue(actor, Command::Movement(MovementOrder::Cancel { unit: id }))?;
+                }
+                // Activate pops a fresh, unstartable order only if the unit
+                // hasn't moved. Its return must independently agree on the
+                // queue, lack of Start calls and all unit counters.
+                if moved {
+                    let kind = a["type_key"].as_str().ok_or("missing operation type")?;
                     self.deferred
-                        .insert(id, a["handler"].as_i64().ok_or("missing handler")?);
-                    return Ok(());
+                        .insert(id, (i64::from(number(a, "handler")?), kind.to_owned()));
                 }
-                // XP2 MoveTo::CheckComplete immediately retires this request.
-                // A replacement with a previous order or spent movement can
-                // have queue effects and must still go through dispatch.
-                if a["type_key"] == "UNITOPERATION_MOVE_TO"
-                    && a["append"] == 0
-                    && a["before"]["moves"] == number(&a["before"], "max_moves")? * 256
-                    && crate::plot(&a["before"]) == crate::plot(&a["parameters"])
-                    && !self
-                        .sim
-                        .state()
-                        .units()
-                        .get(id)
-                        .unwrap()
-                        .has_pending_operation()
-                {
-                    self.retired = true;
-                    return Ok(());
-                }
-                if a["type_key"] == "UNITOPERATION_FORTIFY"
-                    && a["before"]["fortify"] == 2
-                    && a["before"]["activity"] == "d0aed661"
-                    && a["before"]["queue"] == 0
-                {
-                    self.retired = true;
-                    return Ok(());
-                }
-                let order = orders::unit(&self.sim, id, a).ok_or("unsupported unit order")?;
-                match self.sim.step(actor, order) {
-                    Ok(()) => Ok(()),
-                    // The tactical controller probes SwapUnits before a move.
-                    // Replacing an existing route cancels it even when
-                    // the swap handler retires without a Start call.
-                    Err(c6_sim::CommandError::Move(ref reason))
-                        if reason == "InvalidSwap"
-                            && a["type_key"] == "UNITOPERATION_SWAP_UNITS"
-                            && a["append"] == 0
-                            && a["before"]["moves"] != 0 =>
-                    {
-                        if self
-                            .sim
-                            .state()
-                            .units()
-                            .get(id)
-                            .unwrap()
-                            .has_pending_operation()
-                        {
-                            self.issue(
-                                actor,
-                                Command::Movement(MovementOrder::Cancel { unit: id }),
-                            )?;
-                        }
-                        self.retired = true;
-                        Ok(())
-                    }
-                    // Operations::Activate leaves an unstartable new order
-                    // queued if the unit has spent any movement this turn.
-                    Err(c6_sim::CommandError::Rule(ref reason))
-                        if matches!(
-                            (reason.as_str(), a["type_key"].as_str()),
-                            (
-                                "missing harvest technology",
-                                Some(
-                                    "UNITOPERATION_REMOVE_FEATURE"
-                                        | "UNITOPERATION_HARVEST_RESOURCE"
-                                )
-                            ) | ("unit cannot take this order", Some("UNITOPERATION_FORTIFY"))
-                        ) && (a["before"]["queue"] == 0 || replaced.is_some())
-                            && a["before"]["moves"] != 0 =>
-                    {
-                        if number(&a["before"], "moves")? < number(&a["before"], "max_moves")? * 256
-                        {
-                            self.deferred.insert(id, i64::from(number(a, "handler")?));
-                        } else {
-                            self.retired = true;
-                        }
-                        Ok(())
-                    }
-                    Err(e) => Err(format!("{e:?}").into()),
-                }
+                self.unstarted = Some(reason);
+                Ok(())
             }
             "city_operation" | "city_command"
                 if a["type_key"] == "CITYOPERATION_BUILD"
@@ -980,7 +930,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         pending: None,
         controller: Arc::default(),
         research_draw: None,
-        retired: false,
+        unstarted: None,
         research: Default::default(),
         deferred: HashMap::new(),
     };
