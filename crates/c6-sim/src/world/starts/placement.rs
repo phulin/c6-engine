@@ -10,7 +10,7 @@ fn impassable(b: &Board, p: PlotId) -> bool {
     b.terrain(p) == Terrain::Mountain || b.blocked_feature(p)
 }
 
-fn surroundings(b: &Board, p: PlotId, minor: bool, mode: StartPosition) -> bool {
+fn surroundings(b: &Board, p: PlotId, minor: bool, mode: StartPosition, water_map: bool) -> bool {
     let g = b.geometry();
     let margin = if minor {
         0
@@ -31,8 +31,8 @@ fn surroundings(b: &Board, p: PlotId, minor: bool, mode: StartPosition) -> bool 
     }
     let strict = usize::from(!minor && mode == StartPosition::Balanced);
     let extra = 2 * usize::from(minor);
-    blocked < 2 + extra - strict
-        && water + blocked < 4 + extra - strict
+    blocked < 2 + if water_map { 2 * extra } else { extra } - strict
+        && (water_map || water + blocked < 4 + extra - strict)
         && water < 3 + extra - strict
         && if minor {
             snow <= 2
@@ -49,6 +49,7 @@ fn checks(
     minors: Option<&[PlotId]>,
     luxury: bool,
     mode: StartPosition,
+    water_map: bool,
 ) -> Option<u8> {
     let class = |q| b.resource(q).map(|k| r.resource(k).class);
     let too_close = |starts: &[PlotId], distance| {
@@ -63,7 +64,7 @@ fn checks(
         return Some(1);
     }
     let minor = minors.is_some();
-    if too_close(majors, if minor { 6 } else { 10 }) {
+    if too_close(majors, if minor { 6 - u32::from(water_map) } else { 10 }) {
         return Some(2);
     }
     if let Some(others) = minors {
@@ -79,7 +80,7 @@ fn checks(
         }
     }
     let k = if minor { 4 } else { 5 };
-    if !surroundings(b, p, minor, mode) {
+    if !surroundings(b, p, minor, mode, water_map) {
         return Some(k);
     }
     let distance = if minor { 3 } else { 2 };
@@ -110,6 +111,7 @@ pub(super) fn choose(
     minors: Option<&[PlotId]>,
     luxury: bool,
     mode: StartPosition,
+    water_map: bool,
 ) -> Option<Selection> {
     let r = w.rules();
     let s = w.state();
@@ -130,7 +132,7 @@ pub(super) fn choose(
     let mut best = plots.first()?.0;
     let mut stage = 0;
     for (p, _) in plots {
-        if let Some(n) = checks(r, b, p, majors, minors, luxury, mode) {
+        if let Some(n) = checks(r, b, p, majors, minors, luxury, mode, water_map) {
             if n > stage {
                 best = p;
                 stage = n;

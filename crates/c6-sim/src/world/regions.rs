@@ -159,10 +159,13 @@ fn crossing(lines: &[Cut], from: Point, to: Point, src: bool, dst: bool) -> (boo
     (true, None)
 }
 
-struct Analysis {
+struct Areas {
     land: Vec<bool>,
     area: Vec<usize>,
     sizes: Vec<usize>,
+}
+
+pub(super) struct Analysis {
     near: Vec<bool>,
     cuts: Vec<Cut>,
 }
@@ -171,7 +174,7 @@ pub(super) fn preliminary(b: &Board) -> Vec<Cut> {
     analyze(b).cuts
 }
 
-fn analyze(b: &Board) -> Analysis {
+fn areas(b: &Board) -> Areas {
     let g = b.geometry();
     let land: Vec<_> = (0..b.plot_count())
         .map(|i| b.is_passable_land(PlotId::from_index(i)))
@@ -179,11 +182,9 @@ fn analyze(b: &Board) -> Analysis {
     let mut area = vec![usize::MAX; land.len()];
     let mut queue = Vec::new();
     let mut sizes = Vec::new();
-    let mut points = Vec::new();
     for i in 0..land.len() {
         let start = PlotId::from_index(i);
         if !land[i] {
-            points.push(Point::at(g, start));
             continue;
         }
         if area[i] != usize::MAX {
@@ -204,6 +205,17 @@ fn analyze(b: &Board) -> Analysis {
         }
         sizes.push(queue.len());
     }
+    Areas { land, area, sizes }
+}
+
+pub(super) fn analyze(b: &Board) -> Analysis {
+    let g = b.geometry();
+    let Areas { land, area, .. } = areas(b);
+    let points = land
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &passable)| (!passable).then(|| Point::at(g, PlotId::from_index(i))))
+        .collect();
     let faces = mesh::triangulate(points);
     let mut cuts = cuts::locate(b, &faces);
     let mut near = vec![false; land.len()];
@@ -232,31 +244,23 @@ fn analyze(b: &Board) -> Analysis {
         }
         seen.insert((line.a, line.b))
     });
-    Analysis {
-        land,
-        area,
-        sizes,
-        near,
-        cuts,
-    }
+    Analysis { near, cuts }
 }
 
-/// Both XP2 map scripts analyze the base terrain, then analyze again
-/// after lakes. Lines accumulate, but only the current pass flags plots.
-pub(super) fn assign(world: &mut WorldMut<'_>, earlier: Vec<Cut>) {
-    let (labels, eligible, links) = partition(world.state().board(), earlier);
+// Cut lines accumulate across script passes. Build regions on the finished
+// map, with the proximity flags left by the last analysis.
+pub(super) fn assign(world: &mut WorldMut<'_>, earlier: Vec<Cut>, analysis: Analysis) {
+    let (labels, eligible, links) = partition(world.board(), earlier, analysis);
     world.set_linked_regions(labels, eligible, links);
 }
 
-fn partition(b: &Board, mut earlier: Vec<Cut>) -> (Vec<u16>, Vec<bool>, Vec<[u16; 2]>) {
+fn partition(
+    b: &Board,
+    mut earlier: Vec<Cut>,
+    Analysis { near, cuts }: Analysis,
+) -> (Vec<u16>, Vec<bool>, Vec<[u16; 2]>) {
     let g = b.geometry();
-    let Analysis {
-        land,
-        area,
-        sizes,
-        near,
-        cuts,
-    } = analyze(b);
+    let Areas { land, area, sizes } = areas(b);
     let prior: std::collections::BTreeSet<_> =
         earlier.iter().map(|line| (line.a, line.b)).collect();
     earlier.extend(
@@ -340,13 +344,13 @@ mod tests {
                 w.set_terrain(PlotId::new(p), Terrain::Grassland, false);
             }
         }
-        let (small, eligible, _) = partition(w.state().board(), vec![]);
+        let (small, eligible, _) = partition(w.board(), vec![], analyze(w.board()));
         assert_eq!(small[0], 1);
         assert_eq!(small[9], 2);
         assert_eq!(small[1], 0);
         assert!(eligible.iter().all(|&v| !v));
         w.set_terrain(PlotId::new(50), Terrain::Grassland, false);
-        let (regions, eligible, _) = partition(w.state().board(), vec![]);
+        let (regions, eligible, _) = partition(w.board(), vec![], analyze(w.board()));
         assert!(eligible.iter().all(|&v| v));
         assert_eq!(regions.iter().filter(|&&id| id != 0).count(), 11);
         assert_ne!(regions[0], regions[9]);

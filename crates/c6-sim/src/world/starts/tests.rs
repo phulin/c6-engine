@@ -143,6 +143,7 @@ fn valid_start_consumes_food_direction_then_production_shuffle_but_fallback_keep
             None,
             false,
             StartPosition::Standard,
+            false,
         )
         .unwrap()
     };
@@ -256,8 +257,10 @@ fn native_sort_partitions_large_equal_groups_only_and_ocean_lottery_uses_nearest
     region::order(&mut large, |_| 1);
     assert_eq!(large[0], 28);
     let b = Board::new(24, 16, true, Terrain::Ocean);
+    assert_eq!(ocean_candidates(&b, 2).count(), 384 - 4);
+    assert_eq!(ocean_candidates(&b, 1).next(), Some(PlotId::new(1)));
     let mut starts = [at(1, 6), PlotId::NONE];
-    set_ocean(&b, &[at(2, 6), at(23, 6), at(13, 6)], &[1], &mut starts);
+    set_ocean(&b, &[at(2, 6), at(23, 6), at(13, 6)], 3, &[1], &mut starts);
     assert_eq!(starts[1], at(13, 6));
 }
 #[test]
@@ -353,6 +356,7 @@ fn balanced_majors_reject_an_adjacent_peak_and_legendary_allows_nearby_wonders()
             if minor { Some(&[]) } else { None },
             false,
             mode,
+            false,
         )
         .unwrap()
         .accepted

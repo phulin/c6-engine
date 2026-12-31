@@ -43,23 +43,28 @@ fn ocean(b: &Board, p: PlotId) -> bool {
     b.terrain(p) == Terrain::Ocean && b.feature(p) == Feature::None && b.natural_wonder(p).is_none()
 }
 
-fn ocean_candidates(b: &Board) -> Vec<PlotId> {
+fn ocean_candidates(b: &Board, radius: usize) -> impl Iterator<Item = PlotId> + '_ {
     let mut run = 0;
-    let mut out = Vec::new();
-    for i in 0..b.plot_count() {
+    (0..b.plot_count()).filter_map(move |i| {
         if ocean(b, PlotId::from_index(i)) {
             run += 1;
-            if run > 6 {
-                out.push(PlotId::from_index(i - 3));
+            if run > 2 * radius {
+                return Some(PlotId::from_index(i - radius));
             }
         } else {
             run = 0;
         }
-    }
-    out
+        None
+    })
 }
 
-fn set_ocean(b: &Board, candidates: &[PlotId], seats: &[usize], starts: &mut [PlotId]) {
+fn set_ocean(
+    b: &Board,
+    candidates: &[PlotId],
+    clearance: u16,
+    seats: &[usize],
+    starts: &mut [PlotId],
+) {
     let mut taken: Vec<_> = starts
         .iter()
         .copied()
@@ -67,7 +72,7 @@ fn set_ocean(b: &Board, candidates: &[PlotId], seats: &[usize], starts: &mut [Pl
         .collect();
     let g = b.geometry();
     let mut pool = Vec::new();
-    for radius in (0..=3).rev() {
+    for radius in (0..=clearance).rev() {
         pool.extend(
             candidates
                 .iter()
@@ -146,12 +151,13 @@ pub(super) fn place(
         })
         .collect();
     let water: Vec<_> = (0..majors).filter(|&i| seats[i].ocean).collect();
-    let candidates = if water.is_empty() {
-        vec![]
-    } else {
-        ocean_candidates(w.state().board())
-    };
-    let all = candidates.len() < 8 * water.len();
+    let water_map = matches!(
+        stock.1,
+        MapScript::SmallContinents | MapScript::IslandPlates
+    );
+    let (range, per_seat) = if water_map { (2, 1) } else { (3, 8) };
+    let all =
+        !water.is_empty() && ocean_candidates(w.board(), range).count() < per_seat * water.len();
     let land: Vec<_> = (0..majors).filter(|&i| all || !seats[i].ocean).collect();
     let mut values = scores(w);
     let minimum = match stock.1 {
@@ -175,6 +181,7 @@ pub(super) fn place(
             None,
             luxury,
             mode,
+            water_map,
         ) {
             if p.accepted {
                 placement::boost(w, p.plot);
@@ -216,6 +223,7 @@ pub(super) fn place(
                 Some(&minor),
                 false,
                 mode,
+                water_map,
             ) {
                 minor.push(p.plot);
             }
@@ -224,9 +232,12 @@ pub(super) fn place(
         starts.extend(assign(w, bases, &minor, &seats, true));
     }
     if !water.is_empty() {
+        let clearance = if water_map { 1 } else { 3 };
+        let candidates: Vec<_> = ocean_candidates(w.board(), clearance).collect();
         set_ocean(
-            w.state().board(),
+            w.board(),
             &candidates,
+            clearance as u16,
             &water,
             &mut starts[..majors],
         );

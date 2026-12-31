@@ -316,7 +316,9 @@ pub(crate) fn activate(world: &mut WorldMut, owner: PlayerId) {
         i += 1;
     }
     if turn.world.state().board().camp_regions().is_empty() {
-        super::super::regions::assign(turn.world, Vec::new());
+        use super::super::regions;
+        let analysis = regions::analyze(turn.world.board());
+        regions::assign(turn.world, Vec::new(), analysis);
     }
     let mut map = turn.world.runtime_mut().camp_map.take().unwrap_or_default();
     let draws = map.evaluate(turn.world.state());
