@@ -84,7 +84,7 @@ static void six_play(void *context) {
         int human = CALL(0x2f9820, unsigned char, void *)(p);
         int major = CALL(0x2f9860, unsigned char, void *)(p);
         fprintf(stderr, "SIX owner=%d team=%d major=%d human=%d\n", i, team, major, human);
-        if (human || major != (i < 6) || team != i || B(p, 0x288))
+        if (human || major != (i < 6) || team != (i < 15 ? i : i - 47) || B(p, 0x288))
             ExitProcess(104);
         fprintf(trace, "%s{\"owner\":%d,\"team\":%d,\"civ\":\"%s\",\"leader\":\"%s\",\"human\":false,\"major\":%s}",
                 i ? "," : "", i, team, civs[i], leaders[i], major ? "true" : "false");

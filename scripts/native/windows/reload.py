@@ -3,11 +3,12 @@
 import argparse
 import hashlib
 import json
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from audit import XP2, check
-from capture import BUILD, ONLINE, launch, native_seats
+from capture import BUILD, launch
 from saves import read_save, write_save
 
 
@@ -26,11 +27,9 @@ def reload_frame(run, index):
         dest = Path(tmp)
         write_save(dest / "six.bin.gz", data)
         speed = summary["header"]["speed"]
-        seats = run / "seats.tsv"
-        if speed == "online" and not seats.exists():
-            (dest / "seats.tsv").write_text(native_seats(ONLINE))
-        else:
-            (dest / "seats.tsv").write_text(seats.read_text())
+        shutil.copyfile(run / "seats.tsv", dest / "seats.tsv")
+        if (run / "packs.json").exists():
+            shutil.copyfile(run / "packs.json", dest / "packs.json")
         try:
             launch(dest, speed, reload=True)
         except Exception:

@@ -67,6 +67,7 @@ typedef struct {
 _Static_assert(sizeof(Request) == 40, "XP2 request");
 
 #include "six.h"
+#include "new_game.h"
 
 int __wrap_bootstrap_save_probe(HMODULE image, void *context, const wchar_t *path) {
     (void)path;
@@ -94,12 +95,14 @@ int __wrap_bootstrap_save_probe(HMODULE image, void *context, const wchar_t *pat
     slots[6] = (uintptr_t)disabled;                    // single-threaded, no script lock
     PTR(PTR(PTR(core, 0xb8aa90), 0), 0x18) = disabled; // path logging off
     METHOD(context, 0x60, void, void *)(context, engine);
-    int result = six_load(context);
+    int result = 0;
+    if (!getenv("C6_NEW_SEED")) result = six_load(context);
     fflush(stdout);
     if (result)
         ExitProcess(result);
     slots[2] = scripts;
     METHOD(context, 0x60, void, void *)(context, engine);
+    if (getenv("C6_NEW_SEED")) new_game(context, engine);
     trace = fopen("native.jsonl", "wb");
     if (!trace)
         ExitProcess(93);

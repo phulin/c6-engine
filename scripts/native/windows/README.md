@@ -6,24 +6,28 @@ Small Pangaea (74 × 46), Prince, hotseat, six AI majors on separate teams,
 nine city-states, free cities and barbarians. Each game starts with its
 own map, gameplay stream and native player configuration.
 
-For seeds 47–51 the capture recipe loaded only `Base/Assets` and
-`DLC/Expansion2`. Each recording lists its sources in `inputs.json`
-under `configuration.content_recipe.steps`. The Gathering Storm ruleset
-alone does not identify the enabled packs. Seed 51 uses the original
-Teddy Roosevelt, since these captures omit the Teddy Persona Pack.
+For seeds 52–56, Windows GameCore generates the map, chooses city-states,
+initializes the game and plays it through victory. Each game includes the
+24 gameplay packs in `content.py`, including both expansions, the personas,
+Julius Caesar and all six Leader Pass packs. Optional modes stay off.
+The host supplies the major seats, seeds and settings. It stages the retail
+Pangaea script with the Gathering Storm overrides and WorldCongress.lua.
+GameCore registers its Lua libraries on the Windows Havok runtime.
 
 | Seed | Major civilizations in seat order |
 | --- | --- |
-| 47 | Germany, Egypt, India, Greece, Russia, England |
-| 48 | France, Arabia, Sumeria, Norway, Kongo, Spain |
-| 49 | Phoenicia, Sweden, Mali, Hungary, Inca, Ottomans |
-| 50 | Canada, France, Greece, Japan, Māori, Brazil |
-| 51 | England, China, America, Scythia, Rome, Germany |
+| 52 | America (Bull Moose), Korea, Australia, Macedon, Poland, Gran Colombia |
+| 53 | Egypt, Maya, Ethiopia, Mongolia, Gaul, Netherlands |
+| 54 | Norway, Vietnam, Zulu, Khmer, Portugal, Cree |
+| 55 | France, Babylon, Indonesia, Aztec, Byzantium, Georgia |
+| 56 | America (Rough Rider), China, Nubia, Persia, Mapuche, Scotland |
 
-The Linux harness in `../c6-six-ai` generates each new game. The Windows
-host loads only the opening save before the first decision. It supplies
-the slots resolved in the native GameCore log, including city-states.
-All recorded decisions, results and comparison saves come from Windows.
+The host pins the standard database actions and file ordering. It supplies
+full content allowances. It does not run the front-end mod manager. See
+`inputs.json` for ordered files and hashes and `opening.json` for script
+hashes. Each recording includes its Windows configuration and gameplay
+databases for decoding save arrays and numerical IDs. The older seeds 47–51
+used only Base and Expansion2 and used a different opening procedure.
 
 ## Reproduce
 
@@ -35,29 +39,24 @@ with other native runners. Windows readers can run together. To collect
 several games concurrently in one worktree, use a distinct `--worker`
 from 1 through 5 and a distinct output directory for each game. Each
 worker has its own executable, Wine prefix and lock. The offline audit reads the pinned Windows DLL
-and `../c6-re/artifacts/rules/run-1/gameplay.sqlite` to resolve names.
+and the captured `gameplay.sqlite` to resolve names.
 The SHA-256 pins are in `capture.py` and `audit.py`. Use fresh output paths
 and allow several GB per game. Keep game data, logs and saves private.
 
-Generate the openings once. This uses a temporary sibling clone of
-`c6-six-ai` to stage the slot lists for its pinned build. Its Linux runs
-are serial. The Windows recordings can then run concurrently.
+Launch the five independent games concurrently.
 
 ```bash
 tools=scripts/native/windows
-openings=target/native/openings-xp2
-python3 -B "$tools/openings.py" "$openings"
-for seed in {47..51}; do
-  python3 -B "$tools/capture.py" standard --worker "$((seed-46))" \
-    --opening "$openings/seed-$seed" --routes-through 500 \
-    --output "artifacts/windows-xp2/full-standard/seed-$seed" &
+for seed in {52..56}; do
+  python3 -B "$tools/capture.py" standard --worker "$((seed-51))" \
+    --seed "$seed" --routes-through 500 \
+    --output "artifacts/windows-xp2/installed/seed-$seed" &
 done
 wait
 ```
 
 The launcher builds a small host against the original bootstrap services.
-It restores the seat configuration, loads the stream, reattaches scripts,
-runs native jobs synchronously and pumps updates and loopback messages.
+It runs native jobs synchronously and pumps updates and loopback messages.
 There is no app mod manager, UI, achievements or Hall of Fame. The host
 checks AI status and team IDs and never submits an order or ends a turn.
 The probes observe native method entry and unit returns on the host thread.
@@ -89,7 +88,7 @@ python3 -B scripts/native/windows/test_saves.py
 ## Inspect a recording
 
 ```sh
-run=artifacts/windows-xp2/full-standard/seed-47
+run=artifacts/windows-xp2/installed/seed-52
 python3 -B scripts/native/windows/audit.py "$run"
 python3 -B scripts/native/windows/reload.py "$run" -1
 python3 -B scripts/native/windows/formations.py "$run"
@@ -103,8 +102,8 @@ It checks the digest, asks the Windows DLL to load that frame in isolation,
 then compares the turn, winner, victory and shared unit fields.
 
 * `summary.json` lists file hashes, seat and call counts, winner and the
-  ordered frame index. `six.bin.gz` holds the opening. `seats.tsv` supplies
-  the player configuration. `opening.json` records both seeds and the
+  ordered frame index. `state-000000.bin.gz` holds the opening. `seats.tsv` records
+  the resolved player configuration. `opening.json` records both seeds and the
   digest of the uncompressed opening.
 * `state-NNNNNN.bin.gz` holds the full native GameCore stream at each turn
   boundary and at victory. Online reached victory during turn 238, so two
@@ -168,7 +167,7 @@ difference ends the run. A save is a checkpoint and never resets the
 simulator. See the [comparison design](replay.md) for limitations.
 
 ```sh
-run=artifacts/windows-xp2/full-standard/seed-47
+run=artifacts/windows-xp2/installed/seed-52
 python3 -B scripts/native/windows/game.py "$run"
 python3 -B scripts/native/windows/boundaries.py "$run" > "$run/boundaries.jsonl"
 cargo build --release --locked -p c6-sim --example native_replay
@@ -182,7 +181,7 @@ Differences and incomplete inputs produce a nonzero exit.
 
 ```sh
 target/release/examples/native_replay "$run" "$run/boundaries.jsonl" "$run/routes.jsonl" > "$run/differences.jsonl"
-C6_STANDARD_47="$run" C6_NATIVE_REPLAY="$PWD/target/release/examples/native_replay" \
+C6_STANDARD_47=artifacts/windows-xp2/full-standard/seed-47 C6_NATIVE_REPLAY="$PWD/target/release/examples/native_replay" \
   python3 -B -m unittest discover -s scripts/native/windows -p 'test_*.py'
 ```
 

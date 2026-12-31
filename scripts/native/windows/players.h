@@ -1,11 +1,11 @@
 // The host supplies the seat configuration separately from the GameCore stream.
 static char civs[64][48], leaders[64][48];
 
-static void setup(void) {
-    FILE *slots = fopen("seats.tsv", "r");
+static void setup(int fresh) {
+    FILE *slots = fopen(fresh ? "majors.tsv" : "seats.tsv", "r");
     if (!slots)
         ExitProcess(114);
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < (fresh ? 6 : 64); i++) {
         if (i >= 15 && i < 62)
             continue;
         int owner;
@@ -24,8 +24,13 @@ static void setup(void) {
     CALL(0x165b40, void, void *, char *)(cfg, "RULESET_EXPANSION_2");
     CALL(0x165b70, void, void *, int)(cfg, 0);
     for (int i = 0; i < 64; i++) {
-        if (!*civs[i])
+        if (!*civs[i]) {
+            if (fresh) {
+                void *p = CALL(0x164d60, void *, void *, int)(cfg, i);
+                METHOD(PTR(p,16), 0x130, void, int, int)(PTR(p,16), I(core,0xb8d668), 2);
+            }
             continue;
+        }
         void *p = CALL(0x164d60, void *, void *, int)(cfg, i);
         char name[96];
         sprintf(name, "CIVILIZATION_%s", civs[i]);
@@ -39,7 +44,7 @@ static void setup(void) {
                           : "CITY_STATE");
         CALL(0x16b1b0, void, void *, char *)(p, name);
         METHOD(PTR(p, 16), 0x128, void, int, int)(PTR(p, 16), I(core, 0xb8d650), 0xf54624af);
-        CALL(0x16b9a0, void, void *, int)(p, i);
+        CALL(0x16b9a0, void, void *, int)(p, i >= 62 && getenv("C6_INSTALLED") ? i - 47 : i);
         CALL(0x16aae0, void, void *)(p);
         CALL(0x16aac0, void, void *, int)(p, 1);
         unsigned level = i < 6     ? 0x253718b0
@@ -54,5 +59,5 @@ static int allowance(void *self, int player, int cap) {
     (void)self;
     (void)player;
     (void)cap;
-    return 2;
+    return 1; // AllowanceTypes::Full for every installed pack.
 }

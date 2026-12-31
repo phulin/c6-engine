@@ -6,40 +6,70 @@ use c6_sim::state::{Board, GameState};
 use c6_sim::{CityStateSelection, GameSettings, MapSize, Roster, Simulator};
 use serde_json::Value;
 
-fn major(seat: &Value) -> Result<Leader, String> {
+fn major(seat: &Value, installed: bool) -> Result<Leader, String> {
     use Leader::*;
     let civ = seat["civ"].as_str().ok_or("missing civilization")?;
     let leader = seat["leader"].as_str().ok_or("missing leader")?;
     Ok(match (civ, leader) {
+        ("AMERICA", "T_ROOSEVELT") if installed => BullMoose,
         ("AMERICA", "T_ROOSEVELT") => TeddyRoosevelt,
+        ("AMERICA", "T_ROOSEVELT_ROUGHRIDER") => RoughRider,
         ("ARABIA", "SALADIN") => Saladin,
+        ("AUSTRALIA", "JOHN_CURTIN") => JohnCurtin,
+        ("AZTEC", "MONTEZUMA") => Montezuma,
+        ("BABYLON_STK", "HAMMURABI") => Hammurabi,
         ("BRAZIL", "PEDRO") => Pedro,
+        ("BYZANTIUM", "BASIL") => BasilII,
         ("CANADA", "LAURIER") => Laurier,
+        ("CHINA", "KUBLAI_KHAN_CHINA") => KublaiChina,
         ("CHINA", "QIN") => QinShiHuang,
+        ("CREE", "POUNDMAKER") => Poundmaker,
         ("EGYPT", "CLEOPATRA") => Cleopatra,
+        ("EGYPT", "RAMSES") => Ramses,
         ("ENGLAND", "ELEANOR_ENGLAND") => EleanorEngland,
         ("ENGLAND", "VICTORIA") => Victoria,
+        ("ETHIOPIA", "MENELIK") => Menelik,
         ("FRANCE", "CATHERINE_DE_MEDICI") => Catherine,
+        ("FRANCE", "CATHERINE_DE_MEDICI_ALT") => Magnificence,
         ("FRANCE", "ELEANOR_FRANCE") => EleanorFrance,
+        ("GAUL", "AMBIORIX") => Ambiorix,
+        ("GEORGIA", "TAMAR") => Tamar,
         ("GERMANY", "BARBAROSSA") => Frederick,
+        ("GRAN_COLOMBIA", "SIMON_BOLIVAR") => SimonBolivar,
         ("GREECE", "GORGO") => Gorgo,
         ("GREECE", "PERICLES") => Pericles,
         ("HUNGARY", "MATTHIAS_CORVINUS") => Matthias,
         ("INCA", "PACHACUTI") => Pachacuti,
         ("INDIA", "GANDHI") => Gandhi,
+        ("INDONESIA", "GITARJA") => Gitarja,
         ("JAPAN", "HOJO") => Hojo,
+        ("KHMER", "JAYAVARMAN") => Jayavarman,
         ("KONGO", "MVEMBA") => Mvemba,
+        ("KOREA", "SEJONG") => Sejong,
+        ("MACEDON", "ALEXANDER") => Alexander,
         ("MALI", "MANSA_MUSA") => MansaMusa,
         ("MAORI", "KUPE") => Kupe,
+        ("MAPUCHE", "LAUTARO") => Lautaro,
+        ("MAYA", "LADY_SIX_SKY") => LadySixSky,
+        ("MONGOLIA", "GENGHIS_KHAN") => GenghisKhan,
+        ("NETHERLANDS", "WILHELMINA") => Wilhelmina,
+        ("NORWAY", "HARALD_ALT") => HaraldVarangian,
         ("NORWAY", "HARDRADA") => Harald,
+        ("NUBIA", "AMANITORE") => Amanitore,
         ("OTTOMAN", "SULEIMAN") => Suleiman,
+        ("PERSIA", "CYRUS") => Cyrus,
         ("PHOENICIA", "DIDO") => Dido,
+        ("POLAND", "JADWIGA") => Jadwiga,
+        ("PORTUGAL", "JOAO_III") => Joao,
         ("ROME", "TRAJAN") => Trajan,
         ("RUSSIA", "PETER_GREAT") => Peter,
+        ("SCOTLAND", "ROBERT_THE_BRUCE") => RobertTheBruce,
         ("SCYTHIA", "TOMYRIS") => Tomyris,
         ("SPAIN", "PHILIP_II") => Philip,
         ("SUMERIA", "GILGAMESH") => Gilgamesh,
         ("SWEDEN", "KRISTINA") => Kristina,
+        ("VIETNAM", "LADY_TRIEU") => LadyTrieu,
+        ("ZULU", "SHAKA") => Shaka,
         _ => return Err(format!("unsupported XP2 leader {civ}/{leader}")),
     })
 }
@@ -61,6 +91,7 @@ fn minor(seat: &Value) -> Result<Option<CityState>, String> {
 }
 
 pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
+    let installed = header["installed"] == true;
     let slots = header["seats"].as_array().ok_or("missing participants")?;
     if header["schema"] != "windows-xp2-six-v1"
         || slots.len() != 17
@@ -69,7 +100,7 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
         || slots.iter().enumerate().any(|(i, p)| {
             p["human"] != false
                 || p["major"] != (i < 6)
-                || p["owner"] != p["team"]
+                || p["team"] != if installed || i < 15 { i } else { i + 47 }
                 || p["owner"] != if i < 15 { i } else { i + 47 }
         })
         || frame["kind"] != "frame"
@@ -85,7 +116,7 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
     };
     let leaders = slots[..6]
         .iter()
-        .map(major)
+        .map(|seat| major(seat, installed))
         .collect::<Result<Vec<_>, _>>()?;
     let seats = slots[6..15]
         .iter()
@@ -102,15 +133,17 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
         },
         ..Default::default()
     };
-    // The Windows capture manifest loads only Base/Assets and DLC/Expansion2.
-    // Additional packs change village weights and disaster rolls.
     let mut state = GameState::new(
         Board::new(74, 46, true, Terrain::Ocean),
         GameSettings {
             seed: header["seed"].as_u64().ok_or("missing game seed")?,
             map_seed: header["map_seed"].as_u64().ok_or("missing map seed")?,
             turn_limit: speed.turn_limit(),
-            content: c6_rules::Content::NO_EXTRA_PACKS,
+            content: if installed {
+                c6_rules::Content::INSTALLED
+            } else {
+                c6_rules::Content::NO_EXTRA_PACKS
+            },
             speed,
             ..Default::default()
         },

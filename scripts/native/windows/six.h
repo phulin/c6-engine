@@ -7,7 +7,7 @@ __declspec(dllimport) int gzwrite(gzFile, const void *, unsigned);
 __declspec(dllimport) int gzclose(gzFile);
 
 static int six_load(void *context) {
-    setup();
+    setup(0);
     gzFile f = gzopen("six.bin.gz", "rb");
     if (!f)
         return 100;

@@ -39,6 +39,14 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def gameplay_database(run):
+    if (run / "packs.json").exists():
+        return (run / "gameplay.sqlite").resolve(strict=True)
+    db = RE / "artifacts/rules/run-1/gameplay.sqlite"
+    check(digest(db) == RULES, "unexpected Windows rules snapshot")
+    return db
+
+
 class Commanders:
     """Link observed recruits to new units, keeping their last known positions."""
 
@@ -94,8 +102,7 @@ class Commanders:
 def index(run, decisions, transitions, trace, *, prefix=False):
     meta = json.loads((run / "inputs.json").read_text())["configuration"]
     check(meta["target_sha256"] == XP2, "wrong GameCore")
-    db = RE / "artifacts/rules/run-1/gameplay.sqlite"
-    check(digest(db) == RULES, "unexpected Windows rules snapshot")
+    db = gameplay_database(run)
     with sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True) as conn:
         types = {
             f"{h & 0xFFFFFFFF:08x}": name
@@ -194,7 +201,8 @@ def index(run, decisions, transitions, trace, *, prefix=False):
                 check(
                     [s["owner"] for s in row["seats"] if s["major"]] == list(range(6))
                     and all(
-                        not s["human"] and s["owner"] == s["team"] for s in row["seats"]
+                        not s["human"] and s["team"] == (i if (run / "packs.json").exists() else s["owner"])
+                        for i, s in enumerate(row["seats"])
                     ),
                     "unexpected seats",
                 )
@@ -205,6 +213,7 @@ def index(run, decisions, transitions, trace, *, prefix=False):
                     == {"online": 251, "standard": 501}[row["speed"]],
                     "unexpected game settings",
                 )
+                row["installed"] = (run / "packs.json").exists()
                 header = row
                 manifest = run / "opening.json"
                 if manifest.exists():
@@ -223,7 +232,7 @@ def index(run, decisions, transitions, trace, *, prefix=False):
                     opening_sha256 = "73d9a1e44fe2bf77bf28ecff6cebfc236f48db2ddf42389225ac36ff6c61250b"
                 row["seed"] = seed
                 check(
-                    hashlib.sha256(read_save(run / "six.bin")).hexdigest() == opening_sha256,
+                    hashlib.sha256(read_save(run / ("state-000000.bin" if row["installed"] else "six.bin"))).hexdigest() == opening_sha256,
                     "wrong opening",
                 )
             elif kind == "frame":
@@ -430,6 +439,7 @@ def index(run, decisions, transitions, trace, *, prefix=False):
         "winner_team": footer["winner"],
         "victory_index": footer["victory"],
         "dll": XP2,
+        "gameplay_sha256": digest(db),
         "winner": header["seats"][footer["winner"]]["civ"],
         "victory": VICTORIES[footer["victory"]],
         "turn": turn,

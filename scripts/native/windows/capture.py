@@ -1,4 +1,4 @@
-"""Run a complete game from a native turn-one opening with the Windows XP2 DLL."""
+"""Generate and play a Standard game entirely with Windows XP2 under Wine."""
 
 import argparse
 import fcntl
@@ -6,13 +6,13 @@ import gzip
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from saves import write_save
+from content import configure, database_actions
+from openings import LEADERS
 
 ROOT = Path(__file__).resolve().parents[3]
 RE = ROOT.parent / "c6-re"
@@ -25,49 +25,32 @@ def win(path):
     return "Z:" + str(path.resolve()).replace("/", "\\")
 
 
-ONLINE = ROOT.parent / "c6-six-ai/artifacts/native-detail/seed-42"
-
-
-def native_seats(source):
-    # Use the resolved slots after native city-state selection, including
-    # replacements whose internal identifiers differ from displayed names.
-    log = (source / "logs/GameCore.log").read_text()
-    slots = {
-        int(owner): (civ, leader or civ)
-        for owner, civ, leader in re.findall(
-            r"Player (\d+): Civilization - CIVILIZATION_(\w+) \(-?\d+\) +Leader - (?:LEADER_(\w+)|\(null\))",
-            log,
-        )
-    }
-    if sorted(slots) != [*range(15), 62, 63] or len({slots[i][0] for i in range(6)}) != 6:
-        raise ValueError("incomplete native roster")
-    return "".join(f"{i}\t{civ}\t{leader}\n" for i, (civ, leader) in sorted(slots.items()))
-
-
-def stage_opening(dest, speed, source):
-    with (source / "turns.jsonl").open() as f:
-        first = json.loads(next(f))
-    frame = json.loads((source / "capture.json").read_text())["states"][0]
-    data = gzip.decompress((source / frame["file"]).read_bytes())
-    if first["turn"] != 1 or frame["turn"] != 1 or hashlib.sha256(data).hexdigest() != frame["sha256"]:
-        raise ValueError("wrong native opening")
-    seats = native_seats(source)
+def stage_opening(dest, speed, seed):
     dest.mkdir(parents=True, exist_ok=False)
-    write_save(dest / "six.bin.gz", data)
-    (dest / "seats.tsv").write_text(seats)
-    manifest = {
-        "map_seed": first["map_seed_input"],
-        "seed": first["sync_seed_input"],
-        "speed": speed,
-        "sha256": frame["sha256"],
-    }
-    (dest / "opening.json").write_text(json.dumps(manifest) + "\n")
+    # Stage the exact map imports, with the expansion's overrides taking precedence.
+    scripts = dest / "scripts"
+    scripts.mkdir()
+    xp2 = ASSETS / "DLC/Expansion2"
+    sources = [xp2 / "Maps/Pangaea.lua", xp2 / "Scripts/WorldCongress.lua"]
+    for folder in (ASSETS / "Base/Assets/Maps/Utility", xp2 / "Maps/Utility"):
+        sources.extend(p for p in folder.iterdir() if p.suffix.lower() == ".lua")
+    files = {}
+    for src in sources:
+        name = src.stem + ".lua"
+        shutil.copyfile(src, scripts / name)
+        files[name] = hashlib.sha256(src.read_bytes()).hexdigest()
+    actions = database_actions(ASSETS)
+    (dest / "packs.json").write_text(json.dumps(actions, indent=2) + "\n")
+    slots = [pair.split("/") for pair in LEADERS[seed].split()]
+    (dest / "majors.tsv").write_text("".join(
+        f"{i}\t{civ}\t{leader}\n" for i, (civ, leader) in enumerate(slots)))
+    (dest / "opening.json").write_text(json.dumps(dict(seed=seed, map_seed=seed, speed=speed, scripts=files)) + "\n")
 
 
 def capture():
     parser = argparse.ArgumentParser()
     parser.add_argument("speed", choices=["standard", "online"])
-    parser.add_argument("--opening", type=Path, help="native opening directory")
+    parser.add_argument("--seed", type=int, choices=LEADERS, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
         "--routes-through",
@@ -84,10 +67,12 @@ def capture():
     if args.routes_through is not None and not 1 <= args.routes_through <= 500:
         parser.error("expected a turn from 1 to 500")
     dest = args.output.resolve()
-    if args.speed == "standard" and args.opening is None:
-        parser.error("Standard requires --opening from openings.py")
-    stage_opening(dest, args.speed, args.opening or ONLINE)
+    stage_opening(dest, args.speed, args.seed)
     launch(dest, args.speed, routes_through=args.routes_through, worker=args.worker)
+    opening = dest / "opening.json"
+    data = json.loads(opening.read_text())
+    data["sha256"] = hashlib.sha256(gzip.decompress((dest / "state-000000.bin.gz").read_bytes())).hexdigest()
+    opening.write_text(json.dumps(data, indent=2) + "\n")
     if args.routes_through is not None and args.routes_through < 500:
         return
     subprocess.run(
@@ -137,7 +122,11 @@ def run_host(dest, speed, reload, routes_through, build):
         ],
         check=True,
     )
-    config = json.loads(manifest.read_text())["configuration"]
+    inventory = json.loads(manifest.read_text())
+    if (dest / "packs.json").exists():
+        configure(inventory, json.loads((dest / "packs.json").read_text()))
+        manifest.write_text(json.dumps(inventory, indent=2) + "\n")
+    config = inventory["configuration"]
     if config["target_sha256"] != XP2:
         raise ValueError("unsupported DLL")
     for runtime in config["runtime_providers"]:
@@ -171,11 +160,16 @@ def run_host(dest, speed, reload, routes_through, build):
         C6_BOOTSTRAP_LOCALIZATION_MANIFEST=win(loc),
         C6_BOOTSTRAP_ICU_PATH=win(ASSETS / "Base/Assets/Text/icudt56l.dat"),
     )
+    if (dest / "packs.json").exists():
+        env["C6_BOOTSTRAP_RULES_SNAPSHOT_DIR"] = win(dest)
+        env["C6_INSTALLED"] = "1"
     env.pop("C6_ROUTES_ONLY", None)
     env.pop("C6_ROUTES_THROUGH", None)
     if routes_through is not None:
         env["C6_ROUTES_THROUGH"] = str(routes_through)
     env.pop("C6_RELOAD", None)
+    if not reload:
+        env["C6_NEW_SEED"] = str(json.loads((dest / "opening.json").read_text())["seed"])
     if reload:
         env["C6_RELOAD"] = "1"
     wine = shutil.which("wine64") or "/usr/lib/wine/wine64"
@@ -199,7 +193,7 @@ def run_host(dest, speed, reload, routes_through, build):
     ]
     with (dest / "out").open("w") as out, (dest / "err").open("w") as err:
         subprocess.run(
-            cmd, cwd=dest, env=env, stdout=out, stderr=err, timeout=3600, check=True
+            cmd, cwd=dest, env=env, stdout=out, stderr=err, timeout=7200, check=True
         )
 
 

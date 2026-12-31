@@ -9,8 +9,7 @@ import struct
 from itertools import zip_longest
 from pathlib import Path
 
-from audit import RULES, digest
-from capture import RE
+from audit import gameplay_database
 from context import era_table, policy_tables
 from game import cities, label_catalog, random_state, territories
 from roster import read_roster, read_tiles
@@ -18,10 +17,8 @@ from saves import read_save
 from territory import contacts, suzerains
 
 
-def catalog():
-    db = RE / "artifacts/rules/run-1/gameplay.sqlite"
-    if digest(db) != RULES:
-        raise ValueError("wrong XP2 catalog")
+def catalog(run):
+    db = gameplay_database(run)
     with sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True) as conn:
         names = {
             struct.pack("<i", h): t
@@ -34,7 +31,8 @@ def catalog():
                 "SELECT UnitType,Hash FROM Units JOIN Types ON UnitType=Type ORDER BY Units.rowid"
             ))
         }
-        return names, units, label_catalog(conn)
+        counts = conn.execute("SELECT (SELECT count(*) FROM UnitPromotions), (SELECT count(*) FROM Buildings)").fetchone()
+        return names, units, label_catalog(conn), counts
 
 
 def research(data, names, first, size):
@@ -131,10 +129,10 @@ def focus(data, names, cities_at):
     return result
 
 
-def experience(data, names, units):
+def experience(data, names, units, count):
     # Experience v7 appears exactly once per Unit v28 in roster order.
     first = next(k for k, v in names.items() if v == "PROMOTION_RANGER")
-    tag = re.escape(struct.pack("<I", 140) + first)
+    tag = re.escape(struct.pack("<I", count) + first)
     for unit, m in zip(units, re.finditer(tag, data), strict=True):
         pos = m.start()
         version, _, _, xp, level, stored, keep_moves, modifier = struct.unpack_from(
@@ -142,18 +140,18 @@ def experience(data, names, units):
         )
         if version != 7 or level < 1 or xp < 0 or stored < 0:
             raise ValueError(f"invalid experience for {unit['id']}")
-        earned = [names[data[i - 4:i]] for i in range(pos + 8, pos + 704, 5) if data[i]]
+        earned = [names[data[i - 4:i]] for i in range(pos + 8, pos + 4 + 5*count, 5) if data[i]]
         unit["experience"] = [xp, level - 1, stored, keep_moves, modifier, earned]
 
 
-def production(data, names, cities_at):
+def production(data, names, cities_at, count):
     # BuildQueue stores Q8 investment even after a queue cancellation.
     monument = next(k for k, v in names.items() if v == "BUILDING_MONUMENT")
-    tag = struct.pack("<I", 109) + monument
+    tag = struct.pack("<I", count) + monument
     rows = []
     for p, owner, city in cities_at:
         start = data.find(tag, p, p + 14000)
-        while start >= 0 and not data.startswith(tag, start + 876):
+        while start >= 0 and not data.startswith(tag, start + 4 + 8*count):
             start = data.find(tag, start + 1, p + 14000)
         if start < 0:
             raise ValueError(f"missing build queue for {owner}/{city}")
@@ -166,29 +164,31 @@ def production(data, names, cities_at):
             for key, value in struct.iter_unpack("<4si", data[at+4:end]):
                 if value:
                     rows.append([owner, city, names[key], value])
-            at = end + (658 if prefix == "BUILDING_" else 0)
+            at = end + (4 + 6*count if prefix == "BUILDING_" else 0)
     return rows
 
 
-def buildings(data, names, cities_at):
-    # CityBuildings writes 109 entries each for completed sites, damage,
+def buildings(data, names, cities_at, count):
+    # CityBuildings writes parallel arrays for completed sites, damage,
     # construction eras and repairs. The separate production arrays include
     # incomplete wonder districts and cannot identify finished buildings.
     first = next(k for k, v in names.items() if v == "BUILDING_MONUMENT")
-    tag = struct.pack("<I", 109) + first
+    tag = struct.pack("<I", count) + first
+    damage = 4 + 6*count
+    eras = damage + 4 + 5*count
     tables = [m.start() for m in re.finditer(re.escape(tag), data)
-              if all(data.startswith(tag, m.start() + i) for i in (658, 1207, 1865))]
+              if all(data.startswith(tag, m.start() + i) for i in (damage, eras, eras + damage))]
     ends = ([pos for pos, _, _ in cities_at] + [len(data)])[1:]
     result = []
     for (start, owner, city), p, stop in zip(cities_at, tables, ends, strict=True):
         if not start < p < stop:
             raise ValueError("building inventory outside city record")
-        for i in range(109):
+        for i in range(count):
             h, plot = struct.unpack_from("<4sh", data, p + 4 + 6*i)
             if plot == -1:
                 continue
-            b, damaged = struct.unpack_from("<4sB", data, p + 662 + 5*i)
-            e, era = struct.unpack_from("<4sh", data, p + 1211 + 6*i)
+            b, damaged = struct.unpack_from("<4sB", data, p + damage + 4 + 5*i)
+            e, era = struct.unpack_from("<4sh", data, p + eras + 4 + 6*i)
             if b != h or e != h or not 0 <= plot < 3404 or damaged > 1 or not 0 <= era <= 8:
                 raise ValueError(f"invalid building at {plot}, era {era}, damage {damaged}")
             result.append([owner, city, names[h], plot, bool(damaged), era])
@@ -304,12 +304,12 @@ def labels(data, header, names, catalog, rivers):
     ])
 
 
-def decode(data, header, frame, names, unit_types):
+def decode(data, header, frame, names, unit_types, counts):
     if len(data) != frame["size"] or hashlib.sha256(data).hexdigest() != frame["sha256"]:
         raise ValueError("save digest mismatch")
     players = [p["owner"] for p in header["seats"]]
     units = read_roster(data, players, unit_types, frame["units"])
-    experience(data, names, units)
+    experience(data, names, units, counts[0])
     if len(units) != frame["unit_count"]:
         raise ValueError("roster count differs")
     tiles = read_tiles(data, names, details=True)
@@ -345,9 +345,9 @@ def decode(data, header, frame, names, unit_types):
         "random": random_state(data, header["seed"]),
         "units": units,
         "cities": roster,
-        "buildings": buildings(data, names, offsets),
+        "buildings": buildings(data, names, offsets, counts[1]),
         "focus": focus(data, names, offsets),
-        "production": production(data, names, offsets),
+        "production": production(data, names, offsets, counts[1]),
         "ages": ages(data, names),
         "land": land,
         "roads": roads,
@@ -398,7 +398,7 @@ def align_routes(run, detail, output):
 
 
 def frames(run, turn=None, detail=None):
-    names, units, geography = catalog()
+    names, units, geography, counts = catalog(run)
     with (run / "game.jsonl").open("rb") as index:
         header = json.loads(next(index))
         yield header
@@ -416,7 +416,7 @@ def frames(run, turn=None, detail=None):
             seen.add(file.removesuffix(".gz"))
             try:
                 data = read_save(run / file)
-                row = decode(data, header, f, names, units)
+                row = decode(data, header, f, names, units, counts)
                 if rivers is None:
                     raise ValueError("missing opening river registry")
                 row.update(labels(data, header, names, geography, rivers))
@@ -426,7 +426,7 @@ def frames(run, turn=None, detail=None):
                     repeated = read_save(detail / file)
                     other = decode(repeated, header, dict(
                         f, sha256=hashlib.sha256(repeated).hexdigest()
-                    ), names, units)
+                    ), names, units, counts)
                     other.update(labels(repeated, header, names, geography, rivers))
                     if other != row:
                         raise ValueError("route capture diverged at this boundary")

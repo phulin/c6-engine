@@ -22,7 +22,7 @@ class BoundaryTest(unittest.TestCase):
 
     def test_incomplete_file_fails_before_decoding(self):
         with self.assertRaisesRegex(ValueError, "digest"):
-            decode(b"", {}, {"size": 10}, {}, {})
+            decode(b"", {}, {"size": 10}, {}, {}, (0, 0))
 
     @unittest.skipUnless(os.getenv("C6_STANDARD_47"), "private Standard seed 47")
     def test_opening(self):

@@ -10,8 +10,7 @@ from collections import Counter
 from timeline import player_operations, records, transitions
 from pathlib import Path
 
-from audit import RULES, VICTORIES, digest
-from capture import RE
+from audit import VICTORIES, gameplay_database
 from deals import confirmed_deal, deal_effect, read_deals
 from parameters import annotate
 from roster import read_tiles
@@ -383,9 +382,7 @@ def selected_belief(row, owner, beliefs):
 
 
 def prepare(run, limit=None, deals_from=None):
-    db = RE / "artifacts/rules/run-1/gameplay.sqlite"
-    if digest(db) != RULES:
-        raise ValueError("wrong XP2 catalog")
+    db = gameplay_database(run)
     with sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True) as conn:
         names = {
             struct.pack("<i", h): t
