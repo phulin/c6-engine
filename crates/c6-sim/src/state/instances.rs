@@ -256,6 +256,13 @@ impl Player {
         }
     }
 
+    pub fn delayed_unit_at(&self, slot: usize) -> Option<(UnitKind, i16)> {
+        match *self.instances.slots.get(slot)? {
+            Slot::Delayed { kind, hp, .. } => Some((kind, hp)),
+            _ => None,
+        }
+    }
+
     /// Units::GetNumUnitsOfType includes removed units until DoEndTurn.
     /// Unlike fuel demand, the type count includes maintenance exemptions.
     pub fn delayed_unit_types(&self) -> impl Iterator<Item = UnitKind> + '_ {

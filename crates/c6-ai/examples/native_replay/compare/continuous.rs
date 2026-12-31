@@ -21,6 +21,7 @@ mod spies;
 
 enum Subject {
     Unit(UnitId, Option<(i64, bool)>),
+    DelayedMove(Value),
     Spy(spies::Call),
 }
 
@@ -33,6 +34,7 @@ struct Run {
     works: HashMap<u32, WorkIdentity>,
     controller: Arc<Recorded>,
     pending: Option<(u64, Subject)>,
+    delayed_moves: BTreeSet<UnitId>,
 }
 
 impl Run {
@@ -147,6 +149,9 @@ impl Run {
         })
     }
     fn end(&mut self, actor: PlayerId) -> Result<()> {
+        if !self.delayed_moves.is_empty() {
+            return Err("uncleared move on a delayed casualty".into());
+        }
         // The native AI can leave production empty after clearing a queue.
         let pending = self.sim.obligations(actor);
         let end = if !pending.is_empty()
@@ -780,6 +785,12 @@ impl Run {
                 return Err("mispaired result".into());
             }
             let (id, request) = match subject {
+                Subject::DelayedMove(expected) => {
+                    if a["starts"] != json!([]) || a["after"] != expected {
+                        return Err("move on a casualty started or changed the unit".into());
+                    }
+                    return Ok(());
+                }
                 Subject::Spy(call) => return self.spy_return(call, a),
                 Subject::Unit(id, request) => (id, request),
             };
@@ -899,6 +910,9 @@ impl Run {
                     .units
                     .get(&(actor, number(a, "unit")?))
                     .ok_or("unknown cancellation")?;
+                if name == "cancel_move" && self.delayed_moves.remove(&unit) {
+                    return Ok(());
+                }
                 if a["phase"] == "opening" {
                     let current = s.units().get(unit).ok_or("missing unit after opening")?;
                     if current.has_pending_operation() {
@@ -1162,6 +1176,46 @@ impl Run {
                 }
                 let order =
                     orders::unit(&self.sim, &self.units, id, a).ok_or("unsupported unit order")?;
+                // Tactical AI can submit another move after a lethal attack.
+                // Manager::Activate leaves it pending until roster cleanup.
+                // No operation runs on the map. Verify the slot and the entire result.
+                let before = &a["before"];
+                if name == "unit_operation"
+                    && a["type_key"] == "UNITOPERATION_MOVE_TO"
+                    && before["x"] == -9999
+                    && before["y"] == -9999
+                    && before["damage"] == 100
+                    && before["moves"] == 0
+                    && before["queue"] == 0
+                    && before["front"] == -1
+                    && a["handler"] == 19
+                    && a["append"] == 0
+                {
+                    let slot = (number(before, "id")? & 0xffff) as usize;
+                    let s = self.sim.state();
+                    let (kind, hp) = s
+                        .players()
+                        .get(actor)
+                        .and_then(|p| p.delayed_unit_at(slot))
+                        .ok_or("missing delayed casualty")?;
+                    if hp > 0
+                        || !s
+                            .rules()
+                            .unit(kind)
+                            .key
+                            .eq_ignore_ascii_case(key(a["unit_key"].as_str().unwrap()))
+                    {
+                        return Err(format!("unexpected delayed unit {kind:?} with {hp} HP").into());
+                    }
+                    if !self.delayed_moves.insert(id) {
+                        return Err("duplicate move on a delayed casualty".into());
+                    }
+                    let mut expected = before.clone();
+                    expected["queue"] = json!(1);
+                    expected["front"] = json!(19);
+                    self.pending = Some((event, Subject::DelayedMove(expected)));
+                    return Ok(());
+                }
                 let request = if name == "unit_operation" {
                     let started = self
                         .sim
@@ -1304,6 +1358,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         cities: HashMap::new(),
         works: HashMap::new(),
         pending: None,
+        delayed_moves: BTreeSet::new(),
         schedule: Default::default(),
         spies: HashMap::new(),
         controller: Recorded::new(rows),
