@@ -831,13 +831,13 @@ fn combatant_visible(v: &PlayerView<'_>, u: &Unit) -> bool {
 #[test]
 fn war_history_exposes_only_the_observers_direction_after_contact() {
     use c6_rules::Leader;
-    let mut s = Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
+    let mut s = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let mut context = c6_sim::SimRuntime::setup();

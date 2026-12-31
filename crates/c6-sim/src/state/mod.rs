@@ -51,5 +51,5 @@ pub use entities::{
     FocusYield, NalandaReward, Phase, Player, PlayerKind, ProductionItem, ProductionOrder,
     Religion, SpaceProgress, StandingOrder, TradeRoute, Unit, Victory, VictoryKind,
 };
-pub use game::{GameState, MomentKey, PendingCapture};
+pub use game::{GameSettings, GameState, MomentKey, PendingCapture};
 pub use world_mut::{TeamSetupError, WorldMut};

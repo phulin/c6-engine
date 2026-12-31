@@ -24,11 +24,11 @@ fn restore(s: &GameState) -> Simulator {
 fn field() -> GameState {
     let r = stock_rules();
     let mut s = GameState::new(
-        1,
-        1,
-        500,
         Board::new(12, 8, false, Terrain::Grassland),
-        r.content,
+        crate::GameSettings {
+            content: r.content,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -49,13 +49,13 @@ fn field() -> GameState {
 
 #[test]
 fn founder_is_consumed_after_city_creation_and_delete_still_eliminates() {
-    let mut s = Simulator::new_stock_with_setup(
-        Default::default(),
-        crate::StockSetup {
+    let mut s = Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let founder = |s: &GameState, owner| {

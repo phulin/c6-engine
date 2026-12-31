@@ -186,13 +186,13 @@ fn orders(
 
 #[test]
 fn natural_history_excavation_and_attribution_survive_reload() {
-    let mut sim = Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
+    let mut sim = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let mut npc = NpcDriver::new();
     let mut rng = sim.state().rng().policy;

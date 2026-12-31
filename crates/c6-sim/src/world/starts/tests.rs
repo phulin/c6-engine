@@ -6,11 +6,13 @@ use c6_rules::stock_rules;
 
 fn field() -> GameState {
     let mut s = GameState::new(
-        3,
-        17,
-        100,
         Board::new(24, 16, true, Terrain::Grassland),
-        c6_rules::Content::INSTALLED,
+        crate::GameSettings {
+            seed: 3,
+            map_seed: 17,
+            turn_limit: 100,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -427,13 +429,13 @@ fn spanish_and_hungarian_bias_rows_prefer_a_nearby_geothermal_fissure() {
 
 #[test]
 fn duel_desert_floodplain_has_two_food_and_seven_start_fertility() {
-    let sim = crate::Simulator::new_stock_with_setup(
-        crate::MatchConfig::default(),
-        crate::StockSetup {
+    let sim = crate::Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let s = sim.state();
     let p = PlotId::new(762);

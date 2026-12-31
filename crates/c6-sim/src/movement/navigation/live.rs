@@ -292,13 +292,13 @@ mod tests {
 
     fn board() -> GameState {
         let r = stock_rules();
-        let mut s = GameState::new_at_speed(
-            1,
-            1,
-            500,
+        let mut s = GameState::new(
             Board::new(12, 9, false, Terrain::Grassland),
-            r.content,
-            GameSpeed::Standard,
+            crate::GameSettings {
+                content: r.content,
+                speed: GameSpeed::Standard,
+                ..Default::default()
+            },
         );
         let mut context = crate::SimRuntime::setup();
         s.world_mut(&mut context).add_player(

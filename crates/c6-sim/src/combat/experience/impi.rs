@@ -18,7 +18,13 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
         .geometry()
         .neighbor(target, Direction::NorthEast)
         .unwrap();
-    let mut s = GameState::new(1, 1, 500, board, r.content);
+    let mut s = GameState::new(
+        board,
+        crate::GameSettings {
+            content: r.content,
+            ..Default::default()
+        },
+    );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
     let mut player = || w.add_player(String::new(), PlayerKind::Major, GovernmentKind::Chiefdom);
@@ -92,11 +98,11 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
         (artillery, Army, 82, 0, 97),
     ] {
         let mut s = GameState::new(
-            1,
-            1,
-            500,
             Board::new(10, 8, false, Terrain::Grassland),
-            r.content,
+            crate::GameSettings {
+                content: r.content,
+                ..Default::default()
+            },
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);

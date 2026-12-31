@@ -48,15 +48,8 @@ impl Simulator {
         result
     }
 
-    pub fn new_stock(cfg: MatchConfig) -> Self {
-        Self::new_stock_with_setup(cfg, Default::default()).expect("default roster")
-    }
-
-    pub fn new_stock_with_setup(
-        cfg: MatchConfig,
-        setup: crate::StockSetup<'_>,
-    ) -> Result<Self, TeamMatchError> {
-        let state = crate::world::generate(cfg, setup)?;
+    pub fn new_stock(cfg: MatchConfig<'_>) -> Result<Self, TeamMatchError> {
+        let state = crate::world::generate(cfg)?;
         let mut sim = Self::from_scenario(state);
         sim.initialize_match();
         Ok(sim)
@@ -65,14 +58,13 @@ impl Simulator {
     /// Populate a custom map and start the first activation.
     pub fn from_map(
         mut state: GameState,
-        cfg: MatchConfig,
-        setup: crate::StockSetup<'_>,
+        roster: crate::Roster<'_>,
         starts: &[c6_core::PlotId],
         opening_rng: c6_core::StockRng,
     ) -> Result<Self, TeamMatchError> {
         let mut context = SimRuntime::setup();
         let mut world = state.world_mut(&mut context);
-        crate::world::populate_map(&mut world, cfg, setup, starts)?;
+        crate::world::populate_map(&mut world, roster, starts)?;
         if world.state().pantheon_founder().is_none() {
             progression::religion::select_pantheon_founder(&mut world);
         }

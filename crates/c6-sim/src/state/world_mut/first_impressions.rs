@@ -57,11 +57,11 @@ mod tests {
     fn first_impressions_retain_reset_rows_in_configuration_order() {
         // Seed 1, after the two 48-row shuffles and both research trees.
         let mut state = GameState::new(
-            3466080766,
-            1,
-            500,
             Board::new(4, 4, false, Terrain::Grassland),
-            c6_rules::Content::INSTALLED,
+            crate::GameSettings {
+                seed: 3466080766,
+                ..Default::default()
+            },
         );
         let mut log = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut log);

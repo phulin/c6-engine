@@ -24,7 +24,13 @@ fn uninvested_units_pay_even_on_zero_production_updates() {
     for key in ["artillery", "tank"] {
         let def = r.units.iter().find(|u| u.key == key).unwrap();
         let board = Board::new(74, 46, true, Terrain::Grassland);
-        let mut s = GameState::new(1, 1, 500, board, r.content);
+        let mut s = GameState::new(
+            board,
+            crate::GameSettings {
+                content: r.content,
+                ..Default::default()
+            },
+        );
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         let center = PlotId::new(1064);
@@ -112,7 +118,13 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
         (Army, 4, 2, true),
     ] {
         let board = Board::new(74, 46, true, Terrain::Grassland);
-        let mut s = GameState::new(1, 1, 500, board, r.content);
+        let mut s = GameState::new(
+            board,
+            crate::GameSettings {
+                content: r.content,
+                ..Default::default()
+            },
+        );
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         let (owner, city) = shaka_city(&mut w, PlotId::new(1235));

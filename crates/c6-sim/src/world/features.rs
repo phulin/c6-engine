@@ -216,11 +216,12 @@ mod tests {
             (Random, 2773692779, 302, 90994, [79, 38, 13, 5, 3, 3]),
         ] {
             let mut state = GameState::new(
-                1,
-                17,
-                100,
                 Board::new(32, 20, true, Terrain::Coast),
-                c6_rules::Content::INSTALLED,
+                crate::GameSettings {
+                    map_seed: 17,
+                    turn_limit: 100,
+                    ..Default::default()
+                },
             );
             let before = state.rng().gameplay;
             let mut context = crate::SimRuntime::setup();

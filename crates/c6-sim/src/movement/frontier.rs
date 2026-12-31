@@ -296,14 +296,18 @@ mod tests {
         let mut counts = [0; 4];
         for seed in 1..=24 {
             let sim = Simulator::new_stock(MatchConfig {
-                map_seed: seed,
                 profile: MapProfile::Custom {
                     width: 24,
                     height: 16,
                     wrap_x: seed % 2 == 0,
                 },
+                game: crate::GameSettings {
+                    map_seed: seed,
+                    ..Default::default()
+                },
                 ..Default::default()
-            });
+            })
+            .unwrap();
             for n in [0, 1, 3, 6, 10, 40] {
                 let mut state = sim.snapshot();
                 let units = state.players().get(actor).unwrap().units.clone();

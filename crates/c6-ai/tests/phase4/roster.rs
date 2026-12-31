@@ -9,19 +9,20 @@ fn setup(
     count: u8,
     selection: CityStateSelection<'_>,
 ) -> Result<GameState, Error> {
-    c6_sim::world::generate(
-        MatchConfig {
+    c6_sim::world::generate(c6_sim::MatchConfig {
+        game: c6_sim::GameSettings {
             content,
             seed: 77,
             map_seed: 123,
-            city_states: count,
             ..Default::default()
         },
-        c6_sim::StockSetup {
+        roster: c6_sim::Roster {
+            city_states: count,
             minors: selection,
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .map_err(|e| match e {
         c6_sim::TeamMatchError::CityStates(e) => e,
         _ => unreachable!(),
@@ -31,11 +32,14 @@ fn setup(
 fn check_research_after_shuffle(s: &GameState, count: usize, shuffles: usize) -> u32 {
     let r = stock_rules();
     let mut control = GameState::new(
-        77,
-        123,
-        150,
         Board::new(8, 6, false, Terrain::Grassland),
-        r.content,
+        c6_sim::GameSettings {
+            seed: 77,
+            map_seed: 123,
+            turn_limit: 150,
+            content: r.content,
+            ..Default::default()
+        },
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = control.world_mut(&mut context);
@@ -191,19 +195,22 @@ fn validation_handles_empty_exhausted_duplicate_and_unavailable_seats() {
 #[test]
 fn identity_is_revealed_at_contact_and_survives_reload() {
     let config = MatchConfig {
-        city_states: 1,
+        roster: c6_sim::Roster {
+            city_states: 1,
+            ..Default::default()
+        },
         ..Default::default()
     };
-    let sim = Simulator::new_stock_with_setup(
-        config,
-        c6_sim::StockSetup {
+    let sim = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             minors: CityStateSelection {
                 seats: &[Some(Wolin)],
                 ..Default::default()
             },
-            ..Default::default()
+            ..config.roster
         },
-    )
+        ..config
+    })
     .unwrap();
     let mut state = sim.snapshot();
     let minor = state

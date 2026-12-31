@@ -47,11 +47,14 @@ fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitI
 fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately() {
     let r = stock_rules();
     let mut s = GameState::new(
-        7,
-        7,
-        200,
         Board::new(24, 8, false, Terrain::Grassland),
-        r.content,
+        c6_sim::GameSettings {
+            seed: 7,
+            map_seed: 7,
+            turn_limit: 200,
+            content: r.content,
+            ..Default::default()
+        },
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -157,11 +160,14 @@ fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
         .modifiers;
     let tech = |key: &str| r.techs.iter().find(|t| t.key == key).unwrap().kind;
     let mut state = GameState::new(
-        7,
-        7,
-        200,
         Board::new(24, 8, false, Terrain::Plains),
-        r.content,
+        c6_sim::GameSettings {
+            seed: 7,
+            map_seed: 7,
+            turn_limit: 200,
+            content: r.content,
+            ..Default::default()
+        },
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

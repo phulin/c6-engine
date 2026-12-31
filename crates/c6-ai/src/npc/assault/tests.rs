@@ -2,19 +2,19 @@ use super::*;
 use c6_core::{BuildingKind, UnitKind};
 use c6_rules::{Leader, WorkKind};
 use c6_sim::WorldMut;
-use c6_sim::{Command, MatchConfig, lifecycle};
+use c6_sim::{Command, lifecycle};
 
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 
 fn duel() -> Simulator {
-    let sim = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        c6_sim::StockSetup {
+    let sim = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let turn = sim.state().turn();
     let mut run = crate::stock_heuristic_runner(sim);

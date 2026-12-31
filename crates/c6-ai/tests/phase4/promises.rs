@@ -31,16 +31,26 @@ fn may_ask(sim: &Simulator, actor: PlayerId, target: PlayerId, kind: PromiseKind
 fn generated_regions_and_rng_streams_are_independent_of_barbarian_activation() {
     for seed in [1701, 23] {
         let cfg = c6_sim::MatchConfig {
-            seed,
-            map_seed: seed,
-            barbarians: false,
+            game: c6_sim::GameSettings {
+                seed,
+                map_seed: seed,
+                ..Default::default()
+            },
+            roster: c6_sim::Roster {
+                barbarians: false,
+                ..Default::default()
+            },
             ..Default::default()
         };
-        let ordinary = Simulator::new_stock(cfg);
+        let ordinary = Simulator::new_stock(cfg).unwrap();
         let camps = Simulator::new_stock(c6_sim::MatchConfig {
-            barbarians: true,
+            roster: c6_sim::Roster {
+                barbarians: true,
+                ..cfg.roster
+            },
             ..cfg
-        });
+        })
+        .unwrap();
         assert_eq!(ordinary.state().rng(), camps.state().rng());
         let labels = ordinary.state().board().camp_regions();
         assert!(labels.iter().any(|&r| r != 0));

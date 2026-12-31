@@ -578,8 +578,9 @@ fn generated_floodplains_keep_their_own_river_edges() {
     use c6_sim::{MapProfile, MatchConfig};
     let sim = Simulator::new_stock(MatchConfig {
         profile: MapProfile::StandardContinents,
-        ..MatchConfig::default()
-    });
+        ..Default::default()
+    })
+    .unwrap();
     let board = sim.state().board();
     let mut candidates = 0;
     for i in 0..board.plot_count() {

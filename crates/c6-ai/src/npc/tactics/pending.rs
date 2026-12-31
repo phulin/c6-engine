@@ -289,7 +289,7 @@ mod tests {
 
     #[test]
     fn resumed_finish_consumes_once_even_if_commands_replan() {
-        let sim = Simulator::new_stock(Default::default());
+        let sim = Simulator::new_stock(Default::default()).unwrap();
         let v = PlayerView::from_simulator(&sim, PlayerId::new(0)).unwrap();
         let (unit, _) = v
             .owned_units()
@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn wrong_origin_or_wrong_owner_cancels_a_finish_without_leaving_pending_state() {
-        let sim = Simulator::new_stock(Default::default());
+        let sim = Simulator::new_stock(Default::default()).unwrap();
         let v = PlayerView::from_simulator(&sim, PlayerId::new(0)).unwrap();
         let other = PlayerView::from_simulator(&sim, PlayerId::new(1)).unwrap();
         let (unit, u) = v
@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn restored_actor_requires_the_same_members_even_when_the_group_slot_is_reused() {
-        let sim = Simulator::new_stock(Default::default());
+        let sim = Simulator::new_stock(Default::default()).unwrap();
         let actor = PlayerId::new(0);
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
         let (guard, u) = v

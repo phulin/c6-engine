@@ -15,13 +15,13 @@ use c6_sim::{
 
 fn setup() -> (Simulator, CityId, PlotId) {
     let r = stock_rules();
-    let mut sim = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        c6_sim::StockSetup {
+    let mut sim = Simulator::new_stock(MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let settler = sim
         .state()

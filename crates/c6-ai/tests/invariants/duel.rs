@@ -2,20 +2,20 @@
 use c6_ai::{HeuristicPolicy, MatchRunner, stock_heuristic_runner};
 use c6_rules::{CityState, Leader, SpaceProject};
 use c6_sim::state::{Phase, PlayerKind, VictoryKind};
-use c6_sim::{MatchConfig, Simulator, lifecycle, progression};
+use c6_sim::{Simulator, lifecycle, progression};
 use std::cmp::Reverse;
 
 const LEADERS: [Leader; 2] = [Leader::Trajan, Leader::QinShiHuang];
 
 fn start() -> MatchRunner {
     stock_heuristic_runner(
-        Simulator::new_stock_with_setup(
-            MatchConfig::default(),
-            c6_sim::StockSetup {
+        Simulator::new_stock(c6_sim::MatchConfig {
+            roster: c6_sim::Roster {
                 leaders: &LEADERS,
                 ..Default::default()
             },
-        )
+            ..Default::default()
+        })
         .unwrap(),
     )
 }

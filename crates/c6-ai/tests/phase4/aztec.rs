@@ -33,13 +33,13 @@ fn initial_guard_and_training_replace_warriors_and_tlachtli_replaces_arena() {
         (r.unit(k).cost, r.unit(k).melee, r.unit(k).upgrade_to),
         (65, 28, Some(UnitKind::Swordsman))
     );
-    let mut sim = Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
+    let mut sim = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Montezuma],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(sim.state().units().get(p.units[1]).unwrap().kind, k);

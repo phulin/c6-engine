@@ -56,14 +56,17 @@ fn formation(n: i8) -> MilitaryFormation {
 }
 
 fn duel_at_speed(speed: c6_rules::GameSpeed) -> GameState {
-    let mut s = Simulator::new_stock_with_setup(
-        Default::default(),
-        crate::StockSetup {
-            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+    let mut s = Simulator::new_stock(crate::MatchConfig {
+        game: crate::GameSettings {
             speed,
             ..Default::default()
         },
-    )
+        roster: crate::Roster {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            ..Default::default()
+        },
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let mut context = crate::SimRuntime::setup();

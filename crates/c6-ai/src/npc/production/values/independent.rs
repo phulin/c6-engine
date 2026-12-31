@@ -13,11 +13,12 @@ fn independent(
 ) {
     let r = stock_rules();
     let mut s = GameState::new(
-        1,
-        1,
-        300,
         Board::new(20, 10, false, Terrain::Plains),
-        r.content,
+        c6_sim::GameSettings {
+            turn_limit: 300,
+            content: r.content,
+            ..Default::default()
+        },
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

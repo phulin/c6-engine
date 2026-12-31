@@ -12,20 +12,25 @@ use c6_rules::{AttackMode, stock_rules};
 #[test]
 fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
     let mut sim = Simulator::new_stock(MatchConfig {
-        content: c6_rules::Content::INSTALLED,
-        seed: 42,
-        map_seed: 42,
         profile: MapProfile::Custom {
             width: 24,
             height: 16,
             wrap_x: true,
         },
-        major_players: 2,
-        city_states: 1,
-        barbarians: true,
         tribal_villages: true,
-        turn_limit: 50,
-    });
+        game: crate::GameSettings {
+            seed: 42,
+            map_seed: 42,
+            turn_limit: 50,
+            ..Default::default()
+        },
+        roster: crate::Roster {
+            city_states: 1,
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .unwrap();
 
     let p0 = PlayerId::new(0);
     assert_eq!(sim.state().active_player(), p0);
@@ -94,11 +99,14 @@ fn vertical_slice_found_move_research_produce_combat_and_snapshot() {
 fn combat_forecast_matches_execution_strengths_and_river_penalty() {
     let rules = stock_rules();
     let mut state = GameState::new(
-        7,
-        7,
-        100,
         crate::state::Board::new(10, 8, false, c6_rules::Terrain::Grassland),
-        rules.content,
+        crate::GameSettings {
+            seed: 7,
+            map_seed: 7,
+            turn_limit: 100,
+            content: rules.content,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let (p0, p1, u0, u1, p_atk, p_def) = {
@@ -177,16 +185,22 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
 fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
     use c6_core::{EntityId, PlotId, RouteTier};
     let mut sim = Simulator::new_stock(MatchConfig {
-        content: c6_rules::Content::INSTALLED,
-        seed: 42,
-        map_seed: 42,
         profile: MapProfile::DuelPangaea,
-        major_players: 2,
-        city_states: 1,
-        barbarians: false,
         tribal_villages: false,
-        turn_limit: 50,
-    });
+        game: crate::GameSettings {
+            seed: 42,
+            map_seed: 42,
+            turn_limit: 50,
+            ..Default::default()
+        },
+        roster: crate::Roster {
+            city_states: 1,
+            barbarians: false,
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .unwrap();
     let actor = PlayerId::new(0);
     let p = sim.state.players().get(actor).unwrap();
     let seen = PlotId::from_index(p.visible.iter_ones().next().unwrap());
@@ -221,16 +235,22 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
 #[test]
 fn each_move_updates_occupancy_and_sight_immediately() {
     let mut sim = Simulator::new_stock(MatchConfig {
-        content: c6_rules::Content::INSTALLED,
-        seed: 42,
-        map_seed: 42,
         profile: MapProfile::DuelPangaea,
-        major_players: 2,
-        city_states: 1,
-        barbarians: false,
         tribal_villages: false,
-        turn_limit: 50,
-    });
+        game: crate::GameSettings {
+            seed: 42,
+            map_seed: 42,
+            turn_limit: 50,
+            ..Default::default()
+        },
+        roster: crate::Roster {
+            city_states: 1,
+            barbarians: false,
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .unwrap();
     let a = PlayerId::new(0);
     let uid = sim.state.players().get(a).unwrap().units[0];
     let at = sim.state.units().get(uid).unwrap().plot;
@@ -253,7 +273,7 @@ fn each_move_updates_occupancy_and_sight_immediately() {
 #[test]
 fn roads_during_shared_movement_update_both_memories() {
     use c6_core::RouteTier;
-    let mut sim = Simulator::new_stock(MatchConfig::default());
+    let mut sim = Simulator::new_stock(MatchConfig::default()).unwrap();
     let major = PlayerId::new(0);
     let minor = PlayerId::new(2);
     let id = sim.state.players().get(minor).unwrap().units[0];
@@ -296,10 +316,14 @@ fn snapshot_restores_pack_selection_without_replaying_setup() {
         ..Default::default()
     };
     let sim = Simulator::new_stock(MatchConfig {
-        content,
+        game: crate::GameSettings {
+            content,
+            ..Default::default()
+        },
         ..Default::default()
-    });
-    let stock = Simulator::new_stock(MatchConfig::default());
+    })
+    .unwrap();
+    let stock = Simulator::new_stock(MatchConfig::default()).unwrap();
     assert!(!std::ptr::eq(stock.rules(), sim.rules()));
     assert!(stock.rules().industry.is_none());
     assert!(sim.rules().industry.is_some());

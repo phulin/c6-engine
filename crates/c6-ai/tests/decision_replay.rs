@@ -5,20 +5,20 @@ use c6_ai::{
 use c6_core::{PlayerId, StockRng};
 use c6_rules::{CityState, Leader};
 use c6_sim::state::PlayerKind;
-use c6_sim::{Command, Decision, MatchConfig, Simulator};
+use c6_sim::{Command, Decision, Simulator};
 use c6_view::PlayerView;
 
 const THROUGH: u32 = 12;
 
 fn start() -> MatchRunner {
     stock_heuristic_runner(
-        Simulator::new_stock_with_setup(
-            MatchConfig::default(),
-            c6_sim::StockSetup {
+        Simulator::new_stock(c6_sim::MatchConfig {
+            roster: c6_sim::Roster {
                 leaders: &[Leader::Trajan, Leader::QinShiHuang],
                 ..Default::default()
             },
-        )
+            ..Default::default()
+        })
         .unwrap(),
     )
 }

@@ -385,11 +385,8 @@ mod tests {
     #[test]
     fn geography_wraps_land_and_distinguishes_lakes_from_narrow_seas() {
         let mut state = GameState::new(
-            1,
-            1,
-            500,
             Board::new(20, 12, true, Terrain::Grassland),
-            c6_rules::Content::INSTALLED,
+            Default::default(),
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
@@ -414,8 +411,7 @@ mod tests {
 
     #[test]
     fn geography_river_names_are_unique_and_exhaustion_does_not_draw() {
-        let mut state =
-            crate::world::generate(Default::default(), crate::StockSetup::default()).unwrap();
+        let mut state = crate::world::generate(Default::default()).unwrap();
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
         let actor = PlayerId::new(0);
@@ -444,13 +440,13 @@ mod tests {
     #[test]
     fn geography_exhausted_preference_reserves_other_civilizations_names() {
         use c6_rules::Leader;
-        let mut s = crate::world::generate(
-            Default::default(),
-            crate::StockSetup {
+        let mut s = crate::world::generate(crate::MatchConfig {
+            roster: crate::Roster {
                 leaders: &[Leader::Trajan, Leader::QinShiHuang],
                 ..Default::default()
             },
-        )
+            ..Default::default()
+        })
         .unwrap();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);

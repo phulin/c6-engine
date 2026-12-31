@@ -9,11 +9,14 @@ use c6_sim::{modifiers::Evaluation, progression};
 fn layout(seed: u64) -> GameState {
     let r = stock_rules();
     let mut s = GameState::new(
-        seed,
-        7,
-        150,
         Board::new(8, 6, false, Terrain::Grassland),
-        r.content,
+        c6_sim::GameSettings {
+            seed,
+            map_seed: 7,
+            turn_limit: 150,
+            content: r.content,
+            ..Default::default()
+        },
     );
     progression::research::initialize(&mut s.world_mut(&mut c6_sim::SimRuntime::setup()));
     s

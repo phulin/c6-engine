@@ -3,11 +3,12 @@ use c6_core::ResourceKind;
 
 fn fixture() -> GameState {
     let mut state = GameState::new(
-        1,
-        17,
-        100,
         Board::new(32, 20, true, Terrain::Coast),
-        c6_rules::Content::INSTALLED,
+        crate::GameSettings {
+            map_seed: 17,
+            turn_limit: 100,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -110,11 +111,12 @@ fn abundance_matches_stock_lua_on_a_two_continent_fixture() {
 #[test]
 fn duplicate_removal_is_immediate_wraps_and_only_targets_bonuses() {
     let mut state = GameState::new(
-        1,
-        17,
-        100,
         Board::new(8, 6, true, Terrain::Grassland),
-        c6_rules::Content::INSTALLED,
+        crate::GameSettings {
+            map_seed: 17,
+            turn_limit: 100,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

@@ -85,13 +85,14 @@ fn scenario_with_content<T>(
     content: c6_rules::Content,
     setup: impl FnOnce(&mut WorldMut<'_>) -> T,
 ) -> (Simulator, T) {
-    let mut state = GameState::new_at_speed(
-        1,
-        1,
-        200,
+    let mut state = GameState::new(
         Board::new(24, 8, false, Terrain::Grassland),
-        content,
-        speed,
+        c6_sim::GameSettings {
+            turn_limit: 200,
+            content,
+            speed,
+            ..Default::default()
+        },
     );
     let mut log = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut log);
@@ -473,7 +474,7 @@ fn lazy_actions_respect_ownership_and_visibility() {
 
 #[test]
 fn sparse_fog_reads_legacy_dense_json_and_rejects_bad_indices() {
-    let sim = Simulator::new_stock(c6_sim::MatchConfig::default());
+    let sim = Simulator::new_stock(c6_sim::MatchConfig::default()).unwrap();
     let player = sim.state().players().get(A).unwrap();
     let mut wire = serde_json::to_value(player).unwrap();
     let dense = serde_json::to_value(&player.remembered).unwrap();

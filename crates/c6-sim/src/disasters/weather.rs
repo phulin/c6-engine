@@ -263,13 +263,14 @@ mod tests {
     };
 
     fn field(speed: GameSpeed, limit: u32) -> GameState {
-        GameState::new_at_speed(
-            9,
-            1,
-            limit,
+        GameState::new(
             Board::new(12, 10, false, Terrain::Plains),
-            c6_rules::Content::INSTALLED,
-            speed,
+            crate::GameSettings {
+                seed: 9,
+                turn_limit: limit,
+                speed,
+                ..Default::default()
+            },
         )
     }
 

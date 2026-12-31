@@ -284,11 +284,12 @@ mod tests {
     fn dead_majors_and_minors_do_not_supply_knowledge_and_adoption_is_permanent() {
         let r = stock_rules();
         let mut state = GameState::new(
-            1,
-            1,
-            100,
             Board::new(8, 8, false, Terrain::Grassland),
-            r.content,
+            crate::GameSettings {
+                turn_limit: 100,
+                content: r.content,
+                ..Default::default()
+            },
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);

@@ -708,7 +708,7 @@ mod tests {
     use super::*;
     #[test]
     fn siege_support_capacity_is_distinct_from_the_required_siege_role() {
-        let sim = Simulator::new_stock(Default::default());
+        let sim = Simulator::new_stock(Default::default()).unwrap();
         let v = PlayerView::from_simulator(&sim, PlayerId::new(2)).unwrap();
         let mut counts = Roles::default();
         let ram = Roles::of(&v, UnitKind::BatteringRam);

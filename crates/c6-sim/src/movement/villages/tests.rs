@@ -17,13 +17,15 @@ fn setup(kind: UnitKind, cities: &[u32]) -> (GameState, UnitId) {
 
 fn setup_speed(kind: UnitKind, cities: &[u32], speed: c6_rules::GameSpeed) -> (GameState, UnitId) {
     let r = stock_rules();
-    let mut s = GameState::new_at_speed(
-        19,
-        5,
-        500,
+    let mut s = GameState::new(
         Board::new(20, 12, false, Terrain::Grassland),
-        r.content,
-        speed,
+        crate::GameSettings {
+            seed: 19,
+            map_seed: 5,
+            content: r.content,
+            speed,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

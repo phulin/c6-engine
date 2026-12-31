@@ -82,11 +82,14 @@ mod tests {
     fn position() -> (GameState, UnitId, UnitId) {
         let r = stock_rules();
         let mut s = GameState::new(
-            7,
-            7,
-            200,
             Board::new(24, 8, false, Terrain::Grassland),
-            r.content,
+            c6_sim::GameSettings {
+                seed: 7,
+                map_seed: 7,
+                turn_limit: 200,
+                content: r.content,
+                ..Default::default()
+            },
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);

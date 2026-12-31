@@ -562,7 +562,9 @@ mod tests {
 
     #[test]
     fn movement_rows_match_full_source_scan_for_every_promotion() {
-        let mut state = crate::Simulator::new_stock(Default::default()).snapshot();
+        let mut state = crate::Simulator::new_stock(Default::default())
+            .unwrap()
+            .snapshot();
         let rules = state.rules();
         let owner = PlayerId::new(0);
         let uid = state.players().get(owner).unwrap().units[0];

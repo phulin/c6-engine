@@ -463,13 +463,14 @@ fn disaster_expected_turns_use_explicit_limit_then_speed_calendar() {
         (Marathon, 1500),
     ] {
         for (limit, total) in [(0, turns), (135, 135)] {
-            let state = GameState::new_at_speed(
-                1,
-                2,
-                limit,
+            let state = GameState::new(
                 crate::state::Board::new(8, 8, true, Terrain::Plains),
-                c6_rules::Content::INSTALLED,
-                speed,
+                crate::GameSettings {
+                    map_seed: 2,
+                    turn_limit: limit,
+                    speed,
+                    ..Default::default()
+                },
             );
             assert_eq!(expected_turns(&state), total);
         }
@@ -480,15 +481,16 @@ fn disaster_expected_turns_use_explicit_limit_then_speed_calendar() {
 fn disaster_expected_turns_count_only_rounds_after_the_opening() {
     use c6_rules::{Era, GameSpeed};
     for (limit, custom) in [(500, false), (150, true), (0, false), (10, false)] {
-        let s = GameState::new_at_era(
-            1,
-            2,
-            limit,
+        let s = GameState::new(
             crate::state::Board::new(8, 8, true, Terrain::Plains),
-            c6_rules::Content::INSTALLED,
-            GameSpeed::Standard,
-            Era::Industrial,
-            custom,
+            crate::GameSettings {
+                map_seed: 2,
+                turn_limit: limit,
+                speed: GameSpeed::Standard,
+                start_era: Era::Industrial,
+                custom_turn_limit: custom,
+                ..Default::default()
+            },
         );
         assert!(s.start_turn() > 11);
         assert_eq!(

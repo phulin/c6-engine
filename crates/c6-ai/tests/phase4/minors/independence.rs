@@ -105,13 +105,13 @@ fn policies() -> Vec<Box<dyn Policy>> {
 
 #[test]
 fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
-    let sim = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        c6_sim::StockSetup {
+    let sim = Simulator::new_stock(MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let mut runner = c6_ai::stock_heuristic_runner(sim);
     let start = runner.sim.state().turn();

@@ -3,11 +3,11 @@ use crate::state::GameState;
 
 fn field(seed: u64) -> GameState {
     let mut s = GameState::new(
-        1,
-        seed,
-        500,
         Board::new(40, 24, true, Terrain::Grassland),
-        c6_rules::Content::INSTALLED,
+        crate::GameSettings {
+            map_seed: seed,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -120,11 +120,11 @@ fn xp2_river_edge_order_and_lake_expansion_match_stock_scripts() {
 #[test]
 fn connected_water_crosses_seam_and_only_small_basins_supply_fresh_water() {
     let mut s = GameState::new(
-        1,
-        9,
-        500,
         Board::new(20, 12, true, Terrain::Plains),
-        c6_rules::Content::INSTALLED,
+        crate::GameSettings {
+            map_seed: 9,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -147,11 +147,11 @@ fn connected_water_crosses_seam_and_only_small_basins_supply_fresh_water() {
 fn cliffs_use_original_hills_and_require_flat_coast_in_the_same_passable_area() {
     for case in 0..6 {
         let mut s = GameState::new(
-            1,
-            2,
-            500,
             Board::new(20, 12, true, Terrain::Coast),
-            c6_rules::Content::INSTALLED,
+            crate::GameSettings {
+                map_seed: 2,
+                ..Default::default()
+            },
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);

@@ -11,9 +11,8 @@ const MOHENJO: PlayerId = PlayerId::new(2);
 const BOLOGNA: PlayerId = PlayerId::new(3);
 
 fn duel() -> GameState {
-    let sim = Simulator::new_stock_with_setup(
-        Default::default(),
-        crate::StockSetup {
+    let sim = Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             minors: crate::CityStateSelection {
                 seats: &[None, None],
@@ -21,7 +20,8 @@ fn duel() -> GameState {
             },
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let mut state = sim.snapshot();
     let mut context = crate::SimRuntime::setup();

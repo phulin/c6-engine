@@ -1,18 +1,18 @@
 use c6_rules::{Leader, barbarians::TribeKind};
-use c6_sim::{MatchConfig, Simulator};
+use c6_sim::Simulator;
 
 // Regression for the README driver. The stock setup consumes its draws
 // before either the major orders or the first camp placement.
 #[test]
 fn duel_first_two_camps_follow_the_opening_draws() {
     let mut runner = c6_ai::stock_heuristic_runner(
-        Simulator::new_stock_with_setup(
-            MatchConfig::default(),
-            c6_sim::StockSetup {
+        Simulator::new_stock(c6_sim::MatchConfig {
+            roster: c6_sim::Roster {
                 leaders: &[Leader::Trajan, Leader::QinShiHuang],
                 ..Default::default()
             },
-        )
+            ..Default::default()
+        })
         .unwrap(),
     );
     assert!(runner.sim.state().camps().is_empty());
@@ -52,13 +52,13 @@ fn newly_settled_minors_invest_in_monuments_before_builder_contracts() {
     use c6_ai::NpcDriver;
     use c6_sim::Command;
     use c6_sim::state::{PlayerKind, ProductionItem};
-    let mut sim = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        c6_sim::StockSetup {
+    let mut sim = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let mut npc = NpcDriver::new();
     let monument = ProductionItem::Building(c6_core::BuildingKind::Monument);

@@ -436,13 +436,13 @@ pub(super) fn weather(
 fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target() {
     use crate::{Simulator, world::spawn_unit};
 
-    let mut s = Simulator::new_stock_with_setup(
-        Default::default(),
-        crate::StockSetup {
+    let mut s = Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let mut context = crate::SimRuntime::setup();
@@ -484,13 +484,13 @@ fn extreme_hurricane_rolls_once_for_the_ship_and_sinks_its_remote_patrol_with_th
         .into_iter()
         .find(|e| e.source == Source::Hurricane && e.severity == Severity::Extreme)
         .unwrap();
-    let mut s = Simulator::new_stock_with_setup(
-        Default::default(),
-        crate::StockSetup {
+    let mut s = Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let b = s.board();
@@ -547,11 +547,13 @@ fn drought_revealed_neighbor_and_minor_losses_have_distinct_audiences() {
     use c6_rules::{Terrain, stock_rules, weather::DROUGHTS};
     let r = stock_rules();
     let mut state = GameState::new(
-        1,
-        2,
-        200,
         Board::new(12, 8, false, Terrain::Grassland),
-        r.content,
+        crate::GameSettings {
+            map_seed: 2,
+            turn_limit: 200,
+            content: r.content,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

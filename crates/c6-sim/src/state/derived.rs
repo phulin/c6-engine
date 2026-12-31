@@ -1005,7 +1005,7 @@ impl std::fmt::Debug for SightRevision {
 fn named_writes_match_a_fresh_snapshot_between_operations() {
     use crate::{SimRuntime, Simulator, economy, lifecycle};
     use c6_core::{BuildingKind, ImprovementKind, ResourceKind, UnitKind};
-    let sim = Simulator::new_stock(Default::default());
+    let sim = Simulator::new_stock(Default::default()).unwrap();
     let mut state = sim.snapshot();
     let actor = PlayerId::new(0);
     let mut runtime = SimRuntime::setup();

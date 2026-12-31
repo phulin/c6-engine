@@ -16,11 +16,11 @@ fn urban_transfer_restores_before_damage_but_turn_refresh_requires_intact_defens
 fn capture(breached_camp: bool) {
     let r = stock_rules();
     let mut s = GameState::new(
-        1,
-        1,
-        500,
         Board::new(74, 46, true, Terrain::Grassland),
-        r.content,
+        crate::GameSettings {
+            content: r.content,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

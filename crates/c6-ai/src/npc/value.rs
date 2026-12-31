@@ -335,11 +335,12 @@ mod appeal_tests {
             (PlayerKind::FreeCities, Era::Information, 256),
         ] {
             let mut s = GameState::new(
-                1,
-                1,
-                200,
                 Board::new(10, 10, false, Terrain::Grassland),
-                r.content,
+                c6_sim::GameSettings {
+                    turn_limit: 200,
+                    content: r.content,
+                    ..Default::default()
+                },
             );
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = s.world_mut(&mut context);

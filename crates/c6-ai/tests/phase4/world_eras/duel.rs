@@ -2,16 +2,16 @@
 use super::*;
 use c6_core::{CivicKind, GovernmentKind, TechKind};
 use c6_rules::{Leader, MilitaryFormation};
-use c6_sim::{MatchConfig, StockSetup};
+use c6_sim::{MatchConfig, Roster};
 const LEADERS: [Leader; 2] = [Leader::Trajan, Leader::QinShiHuang];
 fn start() -> Simulator {
-    Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        c6_sim::StockSetup {
+    Simulator::new_stock(MatchConfig {
+        roster: Roster {
             leaders: &LEADERS,
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
 }
 fn reload(s: &GameState) -> Simulator {
@@ -308,14 +308,17 @@ fn last_era_victory_ends_bonuses_before_extended_play_only_in_future() {
 
 #[test]
 fn later_start_omits_ancient_shift_and_obsoletes_land_formations_only() {
-    let mut state = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        StockSetup {
-            leaders: &LEADERS,
+    let mut state = Simulator::new_stock(MatchConfig {
+        game: c6_sim::GameSettings {
             start_era: Era::Atomic,
             ..Default::default()
         },
-    )
+        roster: Roster {
+            leaders: &LEADERS,
+            ..Default::default()
+        },
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let mut context = c6_sim::SimRuntime::setup();

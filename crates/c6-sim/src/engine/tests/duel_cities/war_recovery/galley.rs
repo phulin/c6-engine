@@ -1,14 +1,13 @@
 //! Isolate the two native attacks from NPC routing and unrelated RNG draws.
 use super::*;
-use crate::{SeatDifficulty, StockSetup};
+use crate::SeatDifficulty;
 use c6_core::{PlotId, StockRng};
 use c6_rules::Difficulty;
 
 #[test]
 fn native_galley_hits_and_rome_repairs_after_barbarians() {
-    let start = Simulator::new_stock_with_setup(
-        Default::default(),
-        StockSetup {
+    let start = Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             seats: &[SeatDifficulty {
                 human: true,
@@ -17,7 +16,8 @@ fn native_galley_hits_and_rome_repairs_after_barbarians() {
             difficulty: Difficulty::Prince,
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let barb = PlayerId::new(4);

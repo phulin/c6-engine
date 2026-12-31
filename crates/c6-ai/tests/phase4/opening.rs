@@ -1,7 +1,7 @@
 use super::*;
 use c6_core::{GovernmentKind, UnitKind};
 use c6_rules::{Difficulty::*, FoundingGrants, Leader};
-use c6_sim::{MatchConfig, SeatDifficulty, StockSetup};
+use c6_sim::{MatchConfig, Roster, SeatDifficulty};
 
 #[test]
 fn opening_seat_fallback_and_human_overrides_preserve_map_stream_and_initial_visibility() {
@@ -20,20 +20,24 @@ fn opening_seat_fallback_and_human_overrides_preserve_map_stream_and_initial_vis
             difficulty: Some(Prince),
         },
     ];
-    let setup = StockSetup {
+    let setup = Roster {
         difficulty: Deity,
         seats: &seats,
         leaders: &[Leader::Montezuma, Leader::Montezuma],
         ..Default::default()
     };
-    let sim = Simulator::new_stock_with_setup(cfg, setup).unwrap();
-    let default = Simulator::new_stock_with_setup(
-        cfg,
-        c6_sim::StockSetup {
+    let sim = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: setup,
+        ..cfg
+    })
+    .unwrap();
+    let default = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: setup.leaders,
-            ..Default::default()
+            ..cfg.roster
         },
-    )
+        ..cfg
+    })
     .unwrap();
     let s = sim.state();
     assert_eq!(s.rng().map, default.state().rng().map);
@@ -78,13 +82,13 @@ fn opening_seat_fallback_and_human_overrides_preserve_map_stream_and_initial_vis
 
 #[test]
 fn opening_deity_grants_one_per_type_per_founding_after_reload_without_population_or_payment() {
-    let mut sim = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        StockSetup {
+    let mut sim = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             difficulty: Deity,
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let p = sim.state().players().get(A).unwrap();
     let initial = p.gold;
@@ -260,7 +264,7 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
 #[test]
 fn opening_prince_default_and_garrison_martial_law_bonuses_are_independent() {
     use c6_sim::diplomacy::loyalty::loyalty_per_turn_q8;
-    let sim = Simulator::new_stock(MatchConfig::default());
+    let sim = Simulator::new_stock(MatchConfig::default()).unwrap();
     for (_, p) in sim.state().players().iter() {
         assert_eq!(p.computer_difficulty(), Some(Prince));
     }
@@ -339,13 +343,13 @@ fn advanced_opening_seeds_all_start_eras_then_founds_and_resumes() {
         Atomic,
         Information,
     ] {
-        let mut sim = Simulator::new_stock_with_setup(
-            MatchConfig::default(),
-            StockSetup {
+        let mut sim = Simulator::new_stock(c6_sim::MatchConfig {
+            game: c6_sim::GameSettings {
                 start_era,
                 ..Default::default()
             },
-        )
+            ..Default::default()
+        })
         .unwrap();
         let s = sim.state();
         assert_eq!(s.start_era(), start_era);
@@ -436,15 +440,17 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
         Atomic,
         Information,
     ] {
-        let mut state = GameState::new_at_era(
-            1,
-            2,
-            7,
+        let mut state = GameState::new(
             Board::new(24, 8, false, Terrain::Grassland),
-            r.content,
-            c6_rules::GameSpeed::Standard,
-            era,
-            true,
+            c6_sim::GameSettings {
+                map_seed: 2,
+                turn_limit: 7,
+                content: r.content,
+                speed: c6_rules::GameSpeed::Standard,
+                start_era: era,
+                custom_turn_limit: true,
+                ..Default::default()
+            },
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
@@ -492,17 +498,20 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
 
 #[test]
 fn human_advanced_start_review_expires_after_the_second_turn_and_does_not_use_chiefdom() {
-    let mut sim = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        StockSetup {
+    let mut sim = Simulator::new_stock(c6_sim::MatchConfig {
+        game: c6_sim::GameSettings {
             start_era: c6_rules::Era::Medieval,
+            ..Default::default()
+        },
+        roster: c6_sim::Roster {
             seats: &[SeatDifficulty {
                 human: true,
                 difficulty: None,
             }],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     assert!(!sim.obligations(A).contains(&Obligation::ConsiderGovernment));
     let settler = sim.state().players().get(A).unwrap().units[0];
@@ -551,15 +560,17 @@ fn human_advanced_start_review_expires_after_the_second_turn_and_does_not_use_ch
 #[test]
 fn advanced_start_replacement_city_keeps_first_settlement_bonuses_through_capture_and_reload() {
     let r = stock_rules();
-    let mut state = GameState::new_at_era(
-        1,
-        2,
-        200,
+    let mut state = GameState::new(
         Board::new(24, 8, false, Terrain::Grassland),
-        r.content,
-        c6_rules::GameSpeed::Standard,
-        c6_rules::Era::Renaissance,
-        true,
+        c6_sim::GameSettings {
+            map_seed: 2,
+            turn_limit: 200,
+            content: r.content,
+            speed: c6_rules::GameSpeed::Standard,
+            start_era: c6_rules::Era::Renaissance,
+            custom_turn_limit: true,
+            ..Default::default()
+        },
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
@@ -613,16 +624,14 @@ mod annexations;
 #[test]
 fn free_cities_open_without_orders_then_choose_before_barbarians() {
     for barbarians in [true, false] {
-        let mut sim = Simulator::new_stock_with_setup(
-            MatchConfig {
+        let mut sim = Simulator::new_stock(c6_sim::MatchConfig {
+            roster: c6_sim::Roster {
                 barbarians,
-                ..Default::default()
-            },
-            StockSetup {
                 difficulty: Deity,
                 ..Default::default()
             },
-        )
+            ..Default::default()
+        })
         .unwrap();
         let free = PlayerId::new(if barbarians { 5 } else { 4 });
         let s = sim.state();

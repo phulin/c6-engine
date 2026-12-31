@@ -159,11 +159,14 @@ mod tests {
     fn fixture() -> Simulator {
         let rules = stock_rules();
         let mut state = GameState::new(
-            7,
-            7,
-            100,
             Board::new(12, 8, false, Terrain::Grassland),
-            rules.content,
+            crate::GameSettings {
+                seed: 7,
+                map_seed: 7,
+                turn_limit: 100,
+                content: rules.content,
+                ..Default::default()
+            },
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);

@@ -14,13 +14,13 @@ use c6_view::PlayerView;
 
 const A: PlayerId = PlayerId::new(0);
 fn duel() -> Simulator {
-    Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
+    Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
 }
 fn tech(mode: ResearchMode, selection: ResearchSelection<TechKind>) -> Command {

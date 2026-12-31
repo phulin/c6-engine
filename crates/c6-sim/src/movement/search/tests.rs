@@ -9,14 +9,18 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
     let mut paths = PathScratch::default();
     for seed in 1..=12 {
         let mut state = Simulator::new_stock(MatchConfig {
-            map_seed: seed,
             profile: MapProfile::Custom {
                 width: 24,
                 height: 16,
                 wrap_x: seed % 2 == 0,
             },
+            game: crate::GameSettings {
+                map_seed: seed,
+                ..Default::default()
+            },
             ..Default::default()
         })
+        .unwrap()
         .snapshot();
         let id = state.players().get(actor).unwrap().units[1];
         let start = state.units().get(id).unwrap().plot;
@@ -77,14 +81,18 @@ fn testing_a_goal_agrees_with_the_full_search_while_exploring() {
     let (mut reached, mut refused) = (0, 0);
     for seed in 1..=12u32 {
         let mut state = Simulator::new_stock(MatchConfig {
-            map_seed: seed.into(),
             profile: MapProfile::Custom {
                 width: 24,
                 height: 16,
                 wrap_x: seed % 2 == 0,
             },
+            game: crate::GameSettings {
+                map_seed: seed.into(),
+                ..Default::default()
+            },
             ..Default::default()
         })
+        .unwrap()
         .snapshot();
         let id = state.players().get(actor).unwrap().units[1];
         let start = state.units().get(id).unwrap().plot;

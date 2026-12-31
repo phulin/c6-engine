@@ -33,8 +33,8 @@ pub use lifecycle::ownership::CaptureDisposition;
 pub use runtime::SimRuntime;
 pub use world::{
     CityStateSelection, CityStateSelectionError, MapOptions, MapProfile, MapScript, MapSettings,
-    MapSize, MatchConfig, Rainfall, ResourceAbundance, SeaLevel, SeatDifficulty, StartPosition,
-    StockSetup, Temperature, WorldAge,
+    MapSize, MatchConfig, Rainfall, ResourceAbundance, Roster, SeaLevel, SeatDifficulty,
+    StartPosition, Temperature, WorldAge,
 };
 
-pub use state::WorldMut;
+pub use state::{GameSettings, WorldMut};

@@ -3,7 +3,7 @@ use super::plot;
 use c6_core::{Direction, NaturalWonderKind, PlotId, StockRng};
 use c6_rules::{CityState::*, Difficulty, Feature, GameSpeed, Leader::*, Terrain};
 use c6_sim::state::{Board, GameState};
-use c6_sim::{CityStateSelection, MapScript, MapSize, MatchConfig, Simulator, StockSetup};
+use c6_sim::{CityStateSelection, GameSettings, MapSize, Roster, Simulator};
 use serde_json::Value;
 
 pub fn load(header: &Value, frame: &Value) -> Simulator {
@@ -12,10 +12,6 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
         "standard" => GameSpeed::Standard,
         x => panic!("unsupported speed {x}"),
     };
-    let mut cfg =
-        MatchConfig::stock(MapSize::Small, MapScript::Pangaea).with_stock_turn_limit(speed);
-    cfg.seed = header["seed"].as_u64().unwrap_or(42);
-    cfg.map_seed = 42;
     let leaders = [TeddyRoosevelt, Hojo, Trajan, QinShiHuang, Pedro, Tomyris];
     let seats = [
         Kabul,
@@ -29,9 +25,10 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
         RapaNui,
     ]
     .map(Some);
-    let setup = StockSetup {
+    let roster = Roster {
+        major_players: 6,
+        city_states: 9,
         leaders: &leaders,
-        speed,
         difficulty: Difficulty::Prince,
         minors: CityStateSelection {
             seats: &seats,
@@ -41,18 +38,21 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
     };
     // These games load XP2 alone. Later packs change village weights
     // and add disasters such as meteor showers.
-    cfg.content = Default::default();
-    let mut state = GameState::new_at_speed(
-        cfg.seed,
-        cfg.map_seed,
-        cfg.turn_limit,
+    let mut state = GameState::new(
         Board::new(74, 46, true, Terrain::Ocean),
-        cfg.content,
-        speed,
+        GameSettings {
+            seed: header["seed"].as_u64().unwrap_or(42),
+            map_seed: 42,
+            turn_limit: speed.turn_limit(),
+            content: Default::default(),
+            speed,
+            ..Default::default()
+        },
     );
     let r = state.rules();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
+    w.set_climate_map_size(Some(MapSize::Small));
     for i in 0..17 {
         w.set_external_controller(c6_core::PlayerId::new(i), true);
     }
@@ -150,7 +150,7 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
         }
         w.set_river_named(i as u32, named);
     }
-    let mut rng = StockRng::from_seed(cfg.seed);
+    let mut rng = StockRng::from_seed(w.state().seed());
     for _ in 0..frame["random"][1].as_u64().unwrap() {
         rng.advance();
     }
@@ -167,7 +167,7 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
             )
         })
         .collect();
-    Simulator::from_map(state, cfg, setup, &starts, rng).unwrap()
+    Simulator::from_map(state, roster, &starts, rng).unwrap()
 }
 
 pub fn validate(header: &Value, frame: &Value) -> Result<(), String> {

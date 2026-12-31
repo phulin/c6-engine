@@ -11,13 +11,13 @@ fn resume(s: &GameState) -> Simulator {
 #[test]
 fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_once() {
     let r = stock_rules();
-    let mut state = Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
+    let mut state = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let mut context = c6_sim::SimRuntime::setup();

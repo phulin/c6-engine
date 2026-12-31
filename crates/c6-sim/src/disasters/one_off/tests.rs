@@ -5,11 +5,12 @@ use c6_rules::{disasters::Intensity, stock_rules};
 
 fn board() -> GameState {
     GameState::new(
-        1,
-        2,
-        200,
         Board::new(8, 8, false, Terrain::Grassland),
-        c6_rules::Content::INSTALLED,
+        crate::GameSettings {
+            map_seed: 2,
+            turn_limit: 200,
+            ..Default::default()
+        },
     )
 }
 
@@ -17,11 +18,13 @@ fn board() -> GameState {
 fn one_off_weights_and_empty_fire_site_do_not_draw_a_location() {
     let mut s = board();
     let base = GameState::new(
-        1,
-        2,
-        200,
         Board::new(8, 8, false, Terrain::Grassland),
-        Default::default(),
+        crate::GameSettings {
+            map_seed: 2,
+            turn_limit: 200,
+            content: Default::default(),
+            ..Default::default()
+        },
     );
     assert!(candidates(&base).iter().all(|x| x.1 == 0));
     assert_eq!(

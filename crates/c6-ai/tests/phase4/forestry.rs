@@ -181,13 +181,13 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
         (Epic, -3975, 34, 51, 2),
         (Marathon, -3985, 69, 103, 1),
     ] {
-        let mut state = GameState::new_at_speed(
-            1,
-            1,
-            500,
+        let mut state = GameState::new(
             Board::new(24, 8, false, Terrain::Grassland),
-            r.content,
-            speed,
+            c6_sim::GameSettings {
+                content: r.content,
+                speed,
+                ..Default::default()
+            },
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);

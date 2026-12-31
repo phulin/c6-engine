@@ -137,11 +137,8 @@ mod tests {
     #[test]
     fn coastal_eligibility_prioritizes_marsh_and_excludes_hazards() {
         let mut state = GameState::new(
-            1,
-            1,
-            500,
             Board::new(5, 5, false, Terrain::Grassland),
-            c6_rules::Content::INSTALLED,
+            Default::default(),
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);
@@ -170,8 +167,8 @@ mod tests {
                 profile,
                 ..Default::default()
             };
-            let state = generate(cfg, Default::default()).unwrap();
-            let second = generate(cfg, Default::default()).unwrap();
+            let state = generate(cfg).unwrap();
+            let second = generate(cfg).unwrap();
             assert_eq!(state.board(), second.board());
             assert_eq!(state.climate(), second.climate());
             assert!(!state.climate().melting_ice.is_empty());

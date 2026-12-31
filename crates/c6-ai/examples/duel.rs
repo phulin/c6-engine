@@ -6,18 +6,18 @@ use c6_sim::{MatchConfig, Simulator};
 fn main() {
     let cfg = MatchConfig::default();
     let leaders = [Leader::Trajan, Leader::QinShiHuang];
-    let limit = cfg.turn_limit;
+    let limit = cfg.game.turn_limit;
     println!(
         "{leaders:?} on {:?}, seed {}, map seed {}",
-        cfg.profile, cfg.seed, cfg.map_seed
+        cfg.profile, cfg.game.seed, cfg.game.map_seed
     );
-    let sim = Simulator::new_stock_with_setup(
-        cfg,
-        c6_sim::StockSetup {
+    let sim = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &leaders,
-            ..Default::default()
+            ..cfg.roster
         },
-    )
+        ..cfg
+    })
     .unwrap();
     for (_, player) in sim.state().players().iter() {
         if let Some(identity) = player.city_state {

@@ -16,7 +16,8 @@ fn climate_stock_map_baseline_and_thresholds() {
         let sim = Simulator::new_stock(MatchConfig {
             profile,
             ..Default::default()
-        });
+        })
+        .unwrap();
         let c = sim.state().climate();
         assert_eq!(c.map_size, Some(size));
         assert!(c.initial_removable.unwrap() > 0);
@@ -28,7 +29,9 @@ fn climate_stock_map_baseline_and_thresholds() {
 #[test]
 fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() {
     let rules = stock_rules();
-    let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
+    let mut state = Simulator::new_stock(MatchConfig::default())
+        .unwrap()
+        .snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     // 763 coal -> 2502, less 20% from light clearing -> 2001.
@@ -61,7 +64,9 @@ fn climate_one_phase_per_round_even_with_overshoot_and_no_reversal_on_cooling() 
 #[test]
 fn climate_sums_rounded_major_footprints_and_keeps_eliminated_emissions() {
     let r = stock_rules();
-    let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
+    let mut state = Simulator::new_stock(MatchConfig::default())
+        .unwrap()
+        .snapshot();
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     consume(
@@ -124,13 +129,13 @@ fn climate_speed_normalizes_each_payment_but_accumulates_full_fuel_before_player
         (Epic, 653, 218),
         (Marathon, 326, 109),
     ] {
-        let mut state = Simulator::new_stock_with_setup(
-            MatchConfig::default(),
-            crate::StockSetup {
+        let mut state = Simulator::new_stock(crate::MatchConfig {
+            game: crate::GameSettings {
                 speed,
                 ..Default::default()
             },
-        )
+            ..Default::default()
+        })
         .unwrap()
         .snapshot();
         let mut context = crate::SimRuntime::setup();
@@ -164,13 +169,13 @@ fn climate_speed_normalizes_each_payment_but_accumulates_full_fuel_before_player
 fn quick_climate_divides_before_scaling_and_subtracts_unscaled_capture() {
     let r = stock_rules();
     let speed = GameSpeed::Quick;
-    let mut s = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        crate::StockSetup {
+    let mut s = Simulator::new_stock(crate::MatchConfig {
+        game: crate::GameSettings {
             speed,
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let mut context = crate::SimRuntime::setup();
@@ -192,13 +197,13 @@ fn quick_climate_divides_before_scaling_and_subtracts_unscaled_capture() {
 
 #[test]
 fn climate_later_opening_waits_one_round_even_when_a_sea_event_is_due() {
-    let mut state = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        crate::StockSetup {
+    let mut state = Simulator::new_stock(crate::MatchConfig {
+        game: crate::GameSettings {
             start_era: c6_rules::Era::Industrial,
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let mut context = crate::SimRuntime::setup();

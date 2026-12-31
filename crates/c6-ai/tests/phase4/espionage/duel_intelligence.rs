@@ -15,13 +15,13 @@ fn capital(s: &GameState, owner: PlayerId) -> CityId {
 }
 
 fn setup() -> GameState {
-    let mut state = Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
+    let mut state = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let r = stock_rules();

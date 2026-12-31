@@ -2,7 +2,7 @@ use super::*;
 use crate::lifecycle::apply_found_city;
 use crate::state::Board;
 use c6_core::{BuildingKind, CivicKind, TechKind, UnitKind};
-use c6_rules::{CityState::Akkad, Difficulty::*, FoundingGrants, Terrain, stock_rules};
+use c6_rules::{CityState::Akkad, Difficulty::*, FoundingGrants, GameSpeed, Terrain, stock_rules};
 
 const A: PlayerId = PlayerId::new(0);
 fn at(x: u32, y: u32) -> PlotId {
@@ -10,13 +10,15 @@ fn at(x: u32, y: u32) -> PlotId {
 }
 
 fn field(speed: GameSpeed) -> GameState {
-    GameState::new_at_speed(
-        17,
-        19,
-        100,
+    GameState::new(
         Board::new(12, 10, true, Terrain::Grassland),
-        c6_rules::Content::INSTALLED,
-        speed,
+        crate::GameSettings {
+            seed: 17,
+            map_seed: 19,
+            turn_limit: 100,
+            speed,
+            ..Default::default()
+        },
     )
 }
 
@@ -40,11 +42,11 @@ fn ancient_opening_handicaps_and_city_state_walls() {
         let starts = [at(0, 4), at(6, 4)];
         participants(
             &mut w,
-            StockSetup {
+            Roster {
                 difficulty,
+                major_players: 1,
                 ..Default::default()
             },
-            1,
             &[Akkad],
             &starts,
         );
@@ -143,8 +145,10 @@ fn forced_alternate_respects_the_search_radius_and_does_not_cross_unrevealed_fog
         }
         participants(
             &mut w,
-            StockSetup::default(),
-            u8::from(major),
+            Roster {
+                major_players: u8::from(major),
+                ..Default::default()
+            },
             if major { &[] } else { &[Akkad] },
             &[start],
         );
@@ -163,11 +167,10 @@ fn starting_gold_scales_before_any_turn_income() {
         let mut w = state.world_mut(&mut context);
         participants(
             &mut w,
-            StockSetup {
-                speed,
+            Roster {
+                major_players: 1,
                 ..Default::default()
             },
-            1,
             &[Akkad],
             &[at(2, 3), at(8, 3)],
         );
@@ -211,7 +214,15 @@ fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
     let mut w = state.world_mut(&mut context);
     let home = at(2, 3);
     let p = at(3, 3);
-    participants(&mut w, StockSetup::default(), 1, &[], &[home]);
+    participants(
+        &mut w,
+        Roster {
+            major_players: 1,
+            ..Default::default()
+        },
+        &[],
+        &[home],
+    );
     w.set_terrain(p, Terrain::Desert, false);
     w.set_feature(p, Feature::Floodplains);
     w.set_resource(p, c6_core::ResourceKind::Wheat);
@@ -256,11 +267,11 @@ fn automatic_city_names_use_leader_capitals_and_reserve_supplied_keys() {
     let mut w = state.world_mut(&mut context);
     participants(
         &mut w,
-        StockSetup {
+        Roster {
             leaders: &[Leader::Gorgo],
+            major_players: 1,
             ..Default::default()
         },
-        1,
         &[Akkad],
         &[at(0, 4), at(6, 4)],
     );

@@ -22,13 +22,13 @@ pub(super) fn change(
 }
 
 fn duel() -> Simulator {
-    let sim = Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
+    let sim = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     change(&sim, A, |w| {
         w.set_met(A, B);

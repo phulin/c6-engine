@@ -61,10 +61,16 @@ fn main() {
         );
     }
     let cfg = MatchConfig {
-        content,
-        seed: input.seed.into(),
-        map_seed: input.map_seed.into(),
-        city_states: input.city_states,
+        game: c6_sim::GameSettings {
+            content,
+            seed: input.seed.into(),
+            map_seed: input.map_seed.into(),
+            ..Default::default()
+        },
+        roster: c6_sim::Roster {
+            city_states: input.city_states,
+            ..Default::default()
+        },
         ..Default::default()
     };
     let [a, t, r, s, d, p] = input.options.map(|i| i - 1);
@@ -109,15 +115,15 @@ fn main() {
         seats: &input.seats,
         ..Default::default()
     };
-    let mut state = generate(
-        cfg,
-        c6_sim::StockSetup {
+    let mut state = generate(c6_sim::MatchConfig {
+        options,
+        roster: c6_sim::Roster {
             leaders: &input.leaders,
             minors,
-            options,
-            ..Default::default()
+            ..cfg.roster
         },
-    )
+        ..cfg
+    })
     .unwrap();
     // Compute starting sight after placing the units.
     c6_sim::visibility::refresh_all(&mut state.world_mut(&mut c6_sim::SimRuntime::setup()));

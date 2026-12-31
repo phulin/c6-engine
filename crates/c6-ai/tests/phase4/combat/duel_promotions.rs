@@ -49,13 +49,13 @@ fn duel_on<T>(
     setup: impl FnOnce(&mut WorldMut<'_>, [PlotId; 3]) -> T,
     accept: impl Fn(&Board, [PlotId; 3]) -> bool,
 ) -> (Simulator, T) {
-    let mut s = Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
+    let mut s = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let b = s.board();

@@ -16,13 +16,13 @@ fn next_round(sim: &mut Simulator) {
 }
 
 fn open(leader: Leader) -> (Simulator, CityId) {
-    let mut sim = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        c6_sim::StockSetup {
+    let mut sim = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[leader],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let settler = sim.state().players().get(A).unwrap().units[0];
     if leader == Leader::Kupe {
@@ -213,19 +213,22 @@ fn wounded_defender_activates_tomyris_in_both_forecast_and_kill_hook() {
 fn stock_roster_self_play_is_deterministic() {
     for (i, pair) in Leader::ALL.chunks(2).enumerate() {
         let cfg = MatchConfig {
-            seed: i as u64 + 10,
-            map_seed: i as u64 + 10,
-            turn_limit: 60,
+            game: c6_sim::GameSettings {
+                seed: i as u64 + 10,
+                map_seed: i as u64 + 10,
+                turn_limit: 60,
+                ..Default::default()
+            },
             ..Default::default()
         };
         let run = || {
-            let sim = Simulator::new_stock_with_setup(
-                cfg,
-                c6_sim::StockSetup {
+            let sim = Simulator::new_stock(c6_sim::MatchConfig {
+                roster: c6_sim::Roster {
                     leaders: pair,
-                    ..Default::default()
+                    ..cfg.roster
                 },
-            )
+                ..cfg
+            })
             .unwrap();
             let mut runner = c6_ai::stock_heuristic_runner(sim);
             let stats = runner.run_until(60).unwrap_or_else(|e| {

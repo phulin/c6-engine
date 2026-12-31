@@ -443,13 +443,13 @@ impl Simulator {
 fn flood_protection_on_the_era_boundary_counts_before_expiration_and_congress() {
     use c6_rules::{Age, Dedication, Era, Leader};
     use progression::ages::{self, Moment};
-    let mut sim = Simulator::new_stock_with_setup(
-        Default::default(),
-        crate::StockSetup {
+    let mut sim = Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let player = PlayerId::new(0);
     let mut w = sim.world_mut();

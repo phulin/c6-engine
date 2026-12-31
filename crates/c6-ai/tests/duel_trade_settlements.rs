@@ -10,13 +10,13 @@ use c6_view::PlayerView;
 fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     let rome = PlayerId::new(0);
     let minor = PlayerId::new(2);
-    let sim = Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
+    let sim = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let mut s = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();

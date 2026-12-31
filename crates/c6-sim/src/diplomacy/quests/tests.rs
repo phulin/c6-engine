@@ -20,11 +20,12 @@ fn setup(seed: u64) -> GameState {
 
 fn setup_with_content(seed: u64, content: c6_rules::Content) -> GameState {
     let mut s = GameState::new(
-        seed,
-        1,
-        500,
         Board::new(20, 12, false, Terrain::Grassland),
-        content,
+        crate::GameSettings {
+            seed,
+            content,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

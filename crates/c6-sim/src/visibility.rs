@@ -945,7 +945,7 @@ mod tests {
 
     #[test]
     fn two_tile_sight_matches_distance_and_blockers_including_map_edges() {
-        let sim = crate::Simulator::new_stock(crate::MatchConfig::default());
+        let sim = crate::Simulator::new_stock(crate::MatchConfig::default()).unwrap();
         let board = sim.state().board();
         let geometry = board.geometry();
         let mut actual = BitSet::new(board.plot_count());

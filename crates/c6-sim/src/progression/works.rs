@@ -730,7 +730,7 @@ pub(crate) fn relic(
 #[test]
 fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
     let rules = c6_rules::stock_rules();
-    let mut s = crate::world::generate(Default::default(), Default::default()).unwrap();
+    let mut s = crate::world::generate(Default::default()).unwrap();
     let mut context = crate::SimRuntime::setup();
     let mut world = s.world_mut(&mut context);
     let actor = PlayerId::new(0);

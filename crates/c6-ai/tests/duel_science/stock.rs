@@ -11,13 +11,13 @@ fn stock_space_race_links_and_future_unlocks() {
         (port.prereq_tech, port.cost, port.hills),
         (Some(c6_core::TechKind::Rocketry), 1800, Some(false))
     );
-    let sim = Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
+    let sim = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let v = PlayerView::from_simulator(&sim, ROME).unwrap();
     for (stage, kind, parent, unlock, cost) in [

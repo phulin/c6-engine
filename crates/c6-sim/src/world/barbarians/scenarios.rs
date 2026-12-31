@@ -19,13 +19,15 @@ pub(super) fn setup() -> GameState {
 
 fn setup_speed(speed: c6_rules::GameSpeed) -> GameState {
     let r = stock_rules();
-    let mut s = GameState::new_at_speed(
-        31,
-        10,
-        500,
+    let mut s = GameState::new(
         Board::new(20, 12, false, Terrain::Grassland),
-        r.content,
-        speed,
+        crate::GameSettings {
+            seed: 31,
+            map_seed: 10,
+            content: r.content,
+            speed,
+            ..Default::default()
+        },
     );
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);

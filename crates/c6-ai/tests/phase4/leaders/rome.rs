@@ -18,13 +18,13 @@ fn setup(w: &mut WorldMut<'_>) {
 
 #[test]
 fn duel_opening_grants_monument_palace_and_post_before_first_production() {
-    let mut sim = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        c6_sim::StockSetup {
+    let mut sim = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let settler = sim.state().players().get(A).unwrap().units[0];
     sim.execute(

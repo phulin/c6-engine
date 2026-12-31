@@ -309,7 +309,9 @@ mod tests {
     fn promotion_effects_follow_the_unit_across_edits_and_restoration() {
         use c6_core::{PromotionKind::*, UnitId};
         use c6_rules::RuleFlag;
-        let mut s = crate::Simulator::new_stock(Default::default()).snapshot();
+        let mut s = crate::Simulator::new_stock(Default::default())
+            .unwrap()
+            .snapshot();
         let owner = PlayerId::new(0);
         let id = s.players().get(owner).unwrap().units[1];
         let mut runtime = crate::SimRuntime::setup();
@@ -368,7 +370,9 @@ mod tests {
         use Channel::*;
         use c6_core::{PromotionKind, UnitKind};
         use c6_rules::{Leader, MilitaryFormation::*, RuleFlag, training::Training};
-        let mut s = crate::Simulator::new_stock(Default::default()).snapshot();
+        let mut s = crate::Simulator::new_stock(Default::default())
+            .unwrap()
+            .snapshot();
         let owner = PlayerId::new(0);
         let id = s.players().get(owner).unwrap().units[1];
         let mut runtime = crate::SimRuntime::setup();
@@ -430,7 +434,9 @@ mod tests {
     #[test]
     fn cached_totals_match_catalog_after_edits() {
         let rules = c6_rules::stock_rules();
-        let mut state = crate::Simulator::new_stock(Default::default()).snapshot();
+        let mut state = crate::Simulator::new_stock(Default::default())
+            .unwrap()
+            .snapshot();
         let owner = PlayerId::new(0);
         let mut context = crate::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);

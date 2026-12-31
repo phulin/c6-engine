@@ -11,14 +11,18 @@ fn solo_and_group_loops_agree_on_every_label() {
     let actor = PlayerId::new(0);
     for seed in 1..=12 {
         let mut state = Simulator::new_stock(MatchConfig {
-            map_seed: seed,
             profile: MapProfile::Custom {
                 width: 24,
                 height: 16,
                 wrap_x: seed % 2 == 0,
             },
+            game: crate::GameSettings {
+                map_seed: seed,
+                ..Default::default()
+            },
             ..Default::default()
         })
+        .unwrap()
         .snapshot();
         let id = state.players().get(actor).unwrap().units[1];
         let mut context = crate::SimRuntime::setup();

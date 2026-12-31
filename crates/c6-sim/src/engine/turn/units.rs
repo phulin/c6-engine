@@ -502,7 +502,7 @@ impl Simulator {
 fn computer_fortification_waits_for_the_order_after_restoring_moves() {
     use crate::{Command, MovementOrder};
 
-    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default());
+    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default()).unwrap();
     let actor = sim.state.active_player();
     let unit = sim
         .state
@@ -560,13 +560,13 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
     use crate::combat::{self, Approach, CombatError};
     use c6_rules::{AttackMode::*, Leader};
 
-    let mut sim = Simulator::new_stock_with_setup(
-        crate::world::MatchConfig::default(),
-        crate::StockSetup {
+    let mut sim = Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
-            ..Default::default()
+            ..crate::world::MatchConfig::default().roster
         },
-    )
+        ..crate::world::MatchConfig::default()
+    })
     .unwrap();
     let owner = PlayerId::new(0);
     let id = sim.state.players().get(owner).unwrap().units[0];
@@ -589,7 +589,7 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
 #[test]
 fn a_move_issued_without_movement_survives_the_end_of_the_round() {
     use crate::{Command, MovementOrder};
-    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default());
+    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default()).unwrap();
     let actor = sim.state.active_player();
     let unit = sim.state.players().get(actor).unwrap().units[0];
     let origin = sim.state.units().get(unit).unwrap().plot;
@@ -629,7 +629,7 @@ fn a_move_issued_without_movement_survives_the_end_of_the_round() {
 fn fortified_builder_holds_its_move_until_the_controller_replaces_it() {
     use crate::{Command, MovementOrder};
 
-    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default());
+    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default()).unwrap();
     let actor = sim.state.active_player();
     let [origin, destination] = [0, 1].map(c6_core::PlotId::new);
     let mut w = sim.world_mut();
@@ -673,7 +673,7 @@ fn barbarian_held_move_waits_for_closing_automation() {
     use crate::{Command, MovementOrder};
     use c6_core::{MovementPoints, PlotId};
     use c6_rules::Terrain;
-    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default());
+    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default()).unwrap();
     let actor = sim
         .state
         .players()
@@ -716,7 +716,7 @@ fn barbarian_held_move_waits_for_closing_automation() {
 fn closing_automation_preserves_a_future_capture_but_cannot_initiate_it() {
     use c6_core::PlotId;
 
-    let mut sim = Simulator::new_stock(Default::default());
+    let mut sim = Simulator::new_stock(Default::default()).unwrap();
     let enemy = sim.state.active_player();
     let actor = sim
         .state
@@ -764,7 +764,7 @@ fn closing_automation_preserves_a_future_capture_but_cannot_initiate_it() {
 fn barbarian_held_shot_can_be_replaced_before_closing_automation() {
     use crate::{CombatOrder, Command, MovementOrder};
     use c6_core::{MovementPoints, PlotId};
-    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default());
+    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default()).unwrap();
     let enemy = sim.state.active_player();
     let actor = sim
         .state

@@ -15,15 +15,15 @@ const TEAMS: [TeamId; 3] = [RED, BLUE, RED];
 fn generated_teams_preserve_default_seats_rng_and_roundtrip() {
     let cfg = MatchConfig::default();
     let team = |teams: &[TeamId]| {
-        Simulator::new_stock_with_setup(
-            cfg,
-            c6_sim::StockSetup {
+        Simulator::new_stock(c6_sim::MatchConfig {
+            roster: c6_sim::Roster {
                 teams: Some(teams),
-                ..Default::default()
+                ..cfg.roster
             },
-        )
+            ..cfg
+        })
     };
-    let ordinary = Simulator::new_stock(cfg);
+    let ordinary = Simulator::new_stock(cfg).unwrap();
     assert_eq!(
         ordinary.state(),
         team(&[TeamId::new(0), TeamId::new(1)]).unwrap().state()

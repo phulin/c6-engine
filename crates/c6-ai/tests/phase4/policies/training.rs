@@ -139,15 +139,14 @@ fn era_less_training_uses_start_chronology_but_forge_checks_prerequisites() {
         (Era::Classical, 0, 50),
         (Era::Information, 0, 0),
     ] {
-        let mut state = GameState::new_at_era(
-            1,
-            1,
-            500,
+        let mut state = GameState::new(
             Board::new(24, 8, false, Terrain::Grassland),
-            r.content,
-            GameSpeed::Standard,
-            era,
-            false,
+            c6_sim::GameSettings {
+                content: r.content,
+                speed: GameSpeed::Standard,
+                start_era: era,
+                ..Default::default()
+            },
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut context);

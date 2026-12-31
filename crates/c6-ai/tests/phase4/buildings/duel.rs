@@ -371,13 +371,13 @@ fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order()
 fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_damage() {
     use c6_sim::state::income::TICK;
     let r = stock_rules();
-    let mut state = Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
+    let mut state = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let mut context = c6_sim::SimRuntime::setup();

@@ -352,53 +352,51 @@ impl<'de> Deserialize<'de> for GameState {
     }
 }
 
+/// Parameters fixed when the board becomes a game, independent of its roster.
+#[derive(Clone, Copy, Debug)]
+pub struct GameSettings {
+    pub content: Content,
+    pub seed: u64,
+    pub map_seed: u64,
+    pub speed: c6_rules::GameSpeed,
+    pub start_era: Era,
+    pub turn_limit: u32,
+    /// Measure the limit from the start turn. Zero disables either limit.
+    pub custom_turn_limit: bool,
+    pub victories: crate::state::VictoryOptions,
+}
+
+impl Default for GameSettings {
+    fn default() -> Self {
+        Self {
+            content: Content::INSTALLED,
+            seed: 1,
+            map_seed: 1,
+            speed: c6_rules::GameSpeed::Standard,
+            start_era: Era::Ancient,
+            turn_limit: 500,
+            custom_turn_limit: false,
+            victories: Default::default(),
+        }
+    }
+}
+
 impl GameState {
     pub fn rules(&self) -> &'static CompiledRules {
         self.rules.0
     }
 
-    pub fn new(seed: u64, map_seed: u64, turn_limit: u32, board: Board, content: Content) -> Self {
-        Self::new_at_speed(
+    pub fn new(board: Board, settings: GameSettings) -> Self {
+        let GameSettings {
             seed,
             map_seed,
             turn_limit,
-            board,
             content,
-            c6_rules::GameSpeed::Standard,
-        )
-    }
-
-    pub fn new_at_speed(
-        seed: u64,
-        map_seed: u64,
-        turn_limit: u32,
-        board: Board,
-        content: Content,
-        game_speed: c6_rules::GameSpeed,
-    ) -> Self {
-        Self::new_at_era(
-            seed,
-            map_seed,
-            turn_limit,
-            board,
-            content,
-            game_speed,
-            Era::Ancient,
-            false,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub fn new_at_era(
-        seed: u64,
-        map_seed: u64,
-        turn_limit: u32,
-        board: Board,
-        content: Content,
-        game_speed: c6_rules::GameSpeed,
-        start_era: Era,
-        custom_turn_limit: bool,
-    ) -> Self {
+            speed: game_speed,
+            start_era,
+            custom_turn_limit,
+            victories,
+        } = settings;
         let rules = content.compiled();
         let start_era = start_era.start();
         let year = c6_rules::Calendar::StandardFromStartEra(start_era).start_year();
@@ -434,7 +432,7 @@ impl GameState {
             initial_danger: None,
             pending_capture: None,
             victory: None,
-            victory_options: crate::state::VictoryOptions::default(),
+            victory_options: victories,
             victory_order: crate::state::victory::VictoryOrder::default(),
             had_units: BitMask64::EMPTY,
             had_cities: BitMask64::EMPTY,

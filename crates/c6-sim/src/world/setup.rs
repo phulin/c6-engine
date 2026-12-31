@@ -131,7 +131,7 @@ impl MapProfile {
         }
     }
 }
-impl MatchConfig {
+impl MatchConfig<'_> {
     /// Use the official lobby defaults for a map size. Explicit seat counts
     /// in MatchConfig always win, including those on the convenience presets.
     pub fn stock(size: MapSize, script: MapScript) -> Self {
@@ -149,8 +149,11 @@ impl MatchConfig {
         };
         Self {
             profile,
-            major_players,
-            city_states,
+            roster: super::Roster {
+                major_players,
+                city_states,
+                ..Default::default()
+            },
             ..Self::default()
         }
     }

@@ -29,7 +29,15 @@ fn replay(frame: Frame) {
     let board = Board::new(frame.width, frame.height, true, Terrain::Grassland);
     let count = board.geometry().plot_count();
     let mut expected = BitSet::new(count);
-    let mut state = GameState::new(0, 0, 1, board, c6_rules::Content::INSTALLED);
+    let mut state = GameState::new(
+        board,
+        crate::GameSettings {
+            seed: 0,
+            map_seed: 0,
+            turn_limit: 1,
+            ..Default::default()
+        },
+    );
     let mut context = crate::SimRuntime::setup();
     let mut world = state.world_mut(&mut context);
     for tile in frame.plots {

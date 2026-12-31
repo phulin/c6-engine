@@ -14,13 +14,13 @@ use c6_sim::state::{
 use c6_sim::{MatchConfig, diplomacy::congress};
 
 fn duel() -> GameState {
-    let sim = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        c6_sim::StockSetup {
+    let sim = Simulator::new_stock(MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let s = sim.state();
     assert_eq!(s.end_turn(), Some(501));

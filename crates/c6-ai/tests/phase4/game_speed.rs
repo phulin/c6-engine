@@ -80,30 +80,34 @@ fn speed_scaling_overrides_calendar_and_fixed_point_boundaries() {
 #[test]
 fn setup_preserves_explicit_turn_limit_and_stock_is_opt_in() {
     let cfg = MatchConfig {
-        turn_limit: 97,
+        game: c6_sim::GameSettings {
+            turn_limit: 97,
+            ..Default::default()
+        },
         ..Default::default()
     };
     assert_eq!(
-        Simulator::new_stock(cfg).state().game_speed(),
+        Simulator::new_stock(cfg).unwrap().state().game_speed(),
         GameSpeed::Standard
     );
-    let quick = Simulator::new_stock_with_setup(
-        cfg,
-        c6_sim::StockSetup {
+    let quick = Simulator::new_stock(c6_sim::MatchConfig {
+        game: c6_sim::GameSettings {
             speed: GameSpeed::Quick,
-            ..Default::default()
+            ..cfg.game
         },
-    )
+        ..cfg
+    })
     .unwrap();
     assert_eq!(quick.state().turn_limit(), 97);
     let speed = GameSpeed::Online;
-    let sim = Simulator::new_stock_with_setup(
-        cfg.with_stock_turn_limit(speed),
-        c6_sim::StockSetup {
+    let sim = Simulator::new_stock(c6_sim::MatchConfig {
+        game: c6_sim::GameSettings {
             speed,
-            ..Default::default()
+            turn_limit: speed.turn_limit(),
+            ..cfg.game
         },
-    )
+        ..cfg
+    })
     .unwrap();
     assert_eq!(sim.state().turn_limit(), 250);
     let restored = Simulator::from_snapshot(

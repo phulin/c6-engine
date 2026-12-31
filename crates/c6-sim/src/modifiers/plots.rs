@@ -46,11 +46,12 @@ mod tests {
     fn plot_sources_match_full_scan_for_city_border_and_changed_ownership() {
         let rules = stock_rules();
         let mut game = GameState::new(
-            1,
-            1,
-            200,
             Board::new(12, 12, false, Terrain::Grassland),
-            rules.content,
+            crate::GameSettings {
+                turn_limit: 200,
+                content: rules.content,
+                ..Default::default()
+            },
         );
         let mut context = crate::SimRuntime::setup();
         let mut w = game.world_mut(&mut context);

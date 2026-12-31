@@ -63,11 +63,13 @@ fn rays_match_coordinate_oracle_over_mixed_terrain_and_wrapped_seams() {
     for wrap in [false, true] {
         for _ in 0..4 {
             let mut state = GameState::new(
-                0,
-                0,
-                10,
                 Board::new(13, 11, wrap, Terrain::Grassland),
-                c6_rules::Content::INSTALLED,
+                crate::GameSettings {
+                    seed: 0,
+                    map_seed: 0,
+                    turn_limit: 10,
+                    ..Default::default()
+                },
             );
             let mut changes = crate::SimRuntime::setup();
             let mut world = state.world_mut(&mut changes);
@@ -114,7 +116,9 @@ fn shared_moves_match_full_refresh() {
     let ally = PlayerId::new(1);
     let minor = PlayerId::new(2);
     for owner in [ally, minor] {
-        let mut s = Simulator::new_stock(MatchConfig::default()).snapshot();
+        let mut s = Simulator::new_stock(MatchConfig::default())
+            .unwrap()
+            .snapshot();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
         w.add_envoys(recipient, minor, 3);
@@ -161,7 +165,9 @@ fn shared_moves_match_full_refresh() {
 fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
     use crate::{MatchConfig, SimRuntime, Simulator};
     use c6_core::PlayerId;
-    let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
+    let mut state = Simulator::new_stock(MatchConfig::default())
+        .unwrap()
+        .snapshot();
     let a = PlayerId::new(0);
     let b = PlayerId::new(1);
     let minor = PlayerId::new(2);
@@ -207,11 +213,13 @@ fn a_seam_changes_the_preferred_inward_plot_behind_a_second_ring_hill() {
     // using a wrapped target at x=0. The nearer inward plot reverses.
     for x in [5, 10] {
         let mut s = GameState::new(
-            0,
-            0,
-            10,
             Board::new(13, 11, true, Terrain::Grassland),
-            c6_rules::Content::INSTALLED,
+            crate::GameSettings {
+                seed: 0,
+                map_seed: 0,
+                turn_limit: 10,
+                ..Default::default()
+            },
         );
         let p = |dx: u32, y: u32| PlotId::new(y * 13 + (x + dx) % 13);
         let origin = p(0, 5);
@@ -234,11 +242,13 @@ fn rainforest_hill_masks_an_equal_mountain_but_not_a_mountain_wonder() {
     // Same offsets as the XP2 Balanced opening. The woods on the inner
     // branch are half-blocked, so the other branch determines visibility.
     let mut s = GameState::new(
-        0,
-        0,
-        10,
         Board::new(11, 11, false, Terrain::Grassland),
-        c6_rules::Content::INSTALLED,
+        crate::GameSettings {
+            seed: 0,
+            map_seed: 0,
+            turn_limit: 10,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -280,7 +290,9 @@ fn rainforest_hill_masks_an_equal_mountain_but_not_a_mountain_wonder() {
 #[test]
 fn stacked_contacts_follow_layers_then_reversed_arrivals() {
     use crate::{MatchConfig, SimRuntime, Simulator};
-    let mut state = Simulator::new_stock(MatchConfig::default()).snapshot();
+    let mut state = Simulator::new_stock(MatchConfig::default())
+        .unwrap()
+        .snapshot();
     let plot = (0..state.board().plot_count())
         .map(PlotId::from_index)
         .find(|&p| !state.has_any_unit(p))

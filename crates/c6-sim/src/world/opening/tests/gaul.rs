@@ -13,7 +13,7 @@ fn opening_at(speed: GameSpeed) -> GameState {
     let mut state = field(speed);
     participants(
         &mut state.world_mut(&mut crate::SimRuntime::setup()),
-        StockSetup {
+        Roster {
             leaders: &[Leader::Ambiorix],
             difficulty: Deity,
             seats: &[SeatDifficulty {
@@ -22,7 +22,6 @@ fn opening_at(speed: GameSpeed) -> GameState {
             }; 2],
             ..Default::default()
         },
-        2,
         &[],
         &[at(3, 4), at(9, 4)],
     );
@@ -175,7 +174,7 @@ fn starting_unique_unit_scores_once_per_owner_even_before_founding() {
     // Warriors do not earn a moment. The human gets just one guard.
     participants(
         &mut state.world_mut(&mut context),
-        StockSetup {
+        Roster {
             leaders: &[Leader::Ambiorix, Leader::Trajan, Leader::Ambiorix],
             difficulty: Deity,
             seats: &[
@@ -186,9 +185,9 @@ fn starting_unique_unit_scores_once_per_owner_even_before_founding() {
                     difficulty: None,
                 },
             ],
+            major_players: 3,
             ..Default::default()
         },
-        3,
         &[],
         &[at(2, 3), at(8, 3), at(5, 7)],
     );
@@ -357,11 +356,11 @@ fn gaul_suzerain_mine_claims_for_the_host_city_state() {
     let mut w = state.world_mut(&mut context);
     participants(
         &mut w,
-        StockSetup {
+        Roster {
             leaders: &[Leader::Ambiorix],
+            major_players: 1,
             ..Default::default()
         },
-        1,
         &[Akkad],
         &[at(3, 4), at(9, 4)],
     );

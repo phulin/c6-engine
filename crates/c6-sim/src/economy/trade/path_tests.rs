@@ -16,13 +16,13 @@ fn noise(seed: u32, i: u32) -> u32 {
 
 fn world(seed: u32) -> (GameState, Vec<CityId>) {
     let r = stock_rules();
-    let mut s = GameState::new_at_speed(
-        1,
-        1,
-        500,
+    let mut s = GameState::new(
         Board::new(24, 16, true, Terrain::Grassland),
-        r.content,
-        GameSpeed::Standard,
+        crate::GameSettings {
+            content: r.content,
+            speed: GameSpeed::Standard,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

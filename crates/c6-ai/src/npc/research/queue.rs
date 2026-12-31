@@ -329,11 +329,12 @@ mod tests {
     fn minor() -> (Simulator, PlayerId) {
         let r = stock_rules();
         let mut s = GameState::new(
-            1,
-            1,
-            200,
             Board::new(12, 12, false, Terrain::Grassland),
-            r.content,
+            c6_sim::GameSettings {
+                turn_limit: 200,
+                content: r.content,
+                ..Default::default()
+            },
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);

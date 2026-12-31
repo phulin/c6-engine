@@ -561,7 +561,7 @@ mod tests {
     fn unassigned_bomber_switches_from_improvement_to_center_for_final_assault() {
         use c6_core::{ImprovementKind, MovementPoints, UnitKind};
         use c6_sim::{Simulator, lifecycle, state::air::Base};
-        let mut sim = Simulator::new_stock(Default::default());
+        let mut sim = Simulator::new_stock(Default::default()).unwrap();
         let actor = PlayerId::new(2);
         let enemy = PlayerId::new(0);
         let mut w = sim.world_mut();

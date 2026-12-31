@@ -18,7 +18,7 @@ struct Census {
 
 fn bench_profile(name: &str, cfg: MatchConfig, turns: u32) {
     let t0 = Instant::now();
-    let sim = Simulator::new_stock(cfg);
+    let sim = Simulator::new_stock(cfg).unwrap();
     let gen_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
     let mut runner = stock_heuristic_runner(sim);
@@ -90,30 +90,34 @@ fn main() {
     bench_profile(
         "Duel Pangaea (2M+2CS+Barbs, fast)",
         MatchConfig {
-            content: c6_rules::Content::INSTALLED,
-            seed: 1,
-            map_seed: 1,
             profile: MapProfile::DuelPangaea,
-            major_players: 2,
-            city_states: 2,
-            barbarians: true,
             tribal_villages: true,
-            turn_limit: 200,
+            game: c6_sim::GameSettings {
+                turn_limit: 200,
+                ..Default::default()
+            },
+            roster: Default::default(),
+            ..Default::default()
         },
         200,
     );
     bench_profile(
         "Standard Continents (6M+6CS+Barbs, fast)",
         MatchConfig {
-            content: c6_rules::Content::INSTALLED,
-            seed: 7,
-            map_seed: 7,
             profile: MapProfile::StandardContinents,
-            major_players: 6,
-            city_states: 6,
-            barbarians: true,
             tribal_villages: true,
-            turn_limit: 150,
+            game: c6_sim::GameSettings {
+                seed: 7,
+                map_seed: 7,
+                turn_limit: 150,
+                ..Default::default()
+            },
+            roster: c6_sim::Roster {
+                major_players: 6,
+                city_states: 6,
+                ..Default::default()
+            },
+            ..Default::default()
         },
         150,
     );

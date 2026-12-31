@@ -27,11 +27,11 @@ struct Frontier {
 fn frontier() -> Frontier {
     let r = stock_rules();
     let mut s = GameState::new(
-        1,
-        1,
-        500,
         Board::new(20, 12, false, Terrain::Grassland),
-        r.content,
+        crate::GameSettings {
+            content: r.content,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);

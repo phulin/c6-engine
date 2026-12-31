@@ -1,12 +1,12 @@
 //! Era-specific starting units and balances. Each player resolves their own
 //! handicap before the first unit is initialized.
-use super::{CityStateSelection, MapOptions, landscape, spawn_unit};
+use super::{CityStateSelection, landscape, spawn_unit};
 use crate::WorldMut;
 use crate::state::{GameState, Player, PlayerKind};
 use crate::{economy::construction, movement, visibility::units::Source};
 use c6_core::GovernmentKind;
 use c6_core::{BitSet, CityId, DistrictKind, EntityId, PlayerId, PlotId, TeamId, UnitId, UnitKind};
-use c6_rules::{CityState, CompiledRules, Difficulty, Era, GameSpeed, Leader};
+use c6_rules::{CityState, CompiledRules, Difficulty, Era, Leader};
 
 /// A missing handicap inherits the game value, including for human seats.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -15,31 +15,41 @@ pub struct SeatDifficulty {
     pub difficulty: Option<Difficulty>,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-pub struct StockSetup<'a> {
+#[derive(Clone, Copy, Debug)]
+pub struct Roster<'a> {
+    pub major_players: u8,
+    pub city_states: u8,
+    pub barbarians: bool,
     pub leaders: &'a [Leader],
     /// Enable Barbarian Clans mode, including candidate city-state seats.
     pub barbarian_clans: bool,
     pub minors: CityStateSelection<'a>,
-    pub options: MapOptions,
     pub teams: Option<&'a [TeamId]>,
-    pub speed: GameSpeed,
-    /// Ancient through Information. Unconfigured eras fall back to Ancient.
-    pub start_era: Era,
-    /// Count MatchConfig.turn_limit from the start turn instead of using
-    /// the normal absolute GameSpeed deadline. A zero cap disables both.
-    pub custom_turn_limit: bool,
-    pub victories: crate::state::VictoryOptions,
     pub difficulty: Difficulty,
     /// Player order, majors then city-states. Missing entries are computer
     /// seats at the game difficulty. City-states are always computer seats.
     pub seats: &'a [SeatDifficulty],
 }
 
+impl Default for Roster<'_> {
+    fn default() -> Self {
+        Self {
+            major_players: 2,
+            city_states: 2,
+            barbarians: true,
+            leaders: &[],
+            barbarian_clans: false,
+            minors: Default::default(),
+            teams: None,
+            difficulty: Default::default(),
+            seats: &[],
+        }
+    }
+}
+
 pub(super) fn participants(
     w: &mut WorldMut<'_>,
-    setup: StockSetup<'_>,
-    majors: u8,
+    setup: Roster<'_>,
     minors: &[CityState],
     starts: &[PlotId],
 ) {
@@ -54,7 +64,7 @@ pub(super) fn participants(
             area_ids[plot] = id;
         }
     }
-    let majors = usize::from(majors);
+    let majors = usize::from(setup.major_players);
     let mut seen = BitSet::new(count);
     let mut discoveries = Vec::new();
     for index in 0..majors + minors.len() {
@@ -85,8 +95,8 @@ pub(super) fn participants(
         if player.government.is_some() {
             player.government_changed_on = Some(w.state().turn());
         }
-        player.gold = i64::from(setup.speed.adjust(opening.gold)) * 100;
-        player.faith = i64::from(setup.speed.adjust(opening.faith)) * 100;
+        player.gold = i64::from(w.state().game_speed().adjust(opening.gold)) * 100;
+        player.faith = i64::from(w.state().game_speed().adjust(opening.faith)) * 100;
         player.highest_melee_strength = opening.melee[usize::from(minor.is_some())];
         player.highest_ranged_strength = opening.ranged;
         if minor.is_none() {

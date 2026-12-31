@@ -15,14 +15,20 @@ fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
     ] {
         let config = MatchConfig {
             profile,
-            map_seed,
-            major_players: count,
-            city_states: count,
+            game: c6_sim::GameSettings {
+                map_seed,
+                ..Default::default()
+            },
+            roster: c6_sim::Roster {
+                major_players: count,
+                city_states: count,
+                ..Default::default()
+            },
             ..Default::default()
         };
-        let sim = Simulator::new_stock(config);
+        let sim = Simulator::new_stock(config).unwrap();
         let state = sim.state();
-        assert_eq!(state, Simulator::new_stock(config).state());
+        assert_eq!(state, Simulator::new_stock(config).unwrap().state());
         let b = state.board();
         let all = (0..b.plot_count()).map(PlotId::from_index);
         let mut footprints = vec![0usize; sim.rules().natural_wonders.len()];
@@ -113,7 +119,7 @@ fn stock_landscapes_are_seeded_and_spread_settlers_across_fertile_land() {
 
 #[test]
 fn board_reads_legacy_dense_columns_and_rejects_bad_terrain_codes() {
-    let sim = Simulator::new_stock(MatchConfig::default());
+    let sim = Simulator::new_stock(MatchConfig::default()).unwrap();
     let b = sim.state().board();
     let mut data = serde_json::to_value(b).unwrap();
     let all = (0..b.plot_count()).map(PlotId::from_index);
@@ -131,9 +137,13 @@ fn native_map_stream_starts_at_the_configured_low_word_and_survives_both_save_fo
     use c6_core::StockRng;
     let make = |map_seed| {
         Simulator::new_stock(MatchConfig {
-            map_seed,
+            game: c6_sim::GameSettings {
+                map_seed,
+                ..Default::default()
+            },
             ..Default::default()
         })
+        .unwrap()
     };
     let sim = make(42);
     let state = sim.state();
@@ -190,8 +200,11 @@ fn stock_map_sizes_and_scripts_select_gameplay_rows_and_lobby_defaults_independe
             let config = MatchConfig::stock(size, script);
             assert_eq!(config.profile.stock_selection(), Some((size, script)));
             assert_eq!(config.profile.dimensions(), (width, height, true));
-            assert_eq!((config.major_players, config.city_states), (majors, minors));
-            let sim = Simulator::new_stock(config);
+            assert_eq!(
+                (config.roster.major_players, config.roster.city_states),
+                (majors, minors)
+            );
+            let sim = Simulator::new_stock(config).unwrap();
             let state = sim.state();
             assert_eq!(state.climate().map_size, Some(size));
             assert_eq!(
@@ -218,7 +231,10 @@ fn stock_map_sizes_and_scripts_select_gameplay_rows_and_lobby_defaults_independe
         }
     }
     let standard = MatchConfig::for_profile(MapProfile::StandardContinents);
-    assert_eq!((standard.major_players, standard.city_states), (8, 12));
+    assert_eq!(
+        (standard.roster.major_players, standard.roster.city_states),
+        (8, 12)
+    );
 }
 
 #[test]
@@ -228,10 +244,14 @@ fn overriding_dimensions_preserves_the_selected_size_and_explicit_seats() {
     let profile = cfg.profile.with_dimensions(60, 38, false);
     let sim = Simulator::new_stock(MatchConfig {
         profile,
-        major_players: 3,
-        city_states: 1,
+        roster: c6_sim::Roster {
+            major_players: 3,
+            city_states: 1,
+            ..cfg.roster
+        },
         ..cfg
-    });
+    })
+    .unwrap();
     let b = sim.state().board();
     assert_eq!(
         (
@@ -265,11 +285,14 @@ fn overriding_dimensions_preserves_the_selected_size_and_explicit_seats() {
         wrap_x: false,
     });
     assert_eq!(custom.profile.stock_selection(), None);
-    assert_eq!((custom.major_players, custom.city_states), (8, 12));
-    assert_eq!(MatchConfig::default().city_states, 2);
+    assert_eq!(
+        (custom.roster.major_players, custom.roster.city_states),
+        (8, 12)
+    );
+    assert_eq!(MatchConfig::default().roster.city_states, 2);
     let fallback = MatchConfig::for_profile(MapProfile::unlisted(true));
     assert_eq!(fallback.profile.dimensions(), (64, 32, true));
-    let sim = Simulator::new_stock(fallback);
+    let sim = Simulator::new_stock(fallback).unwrap();
     assert_eq!(sim.state().climate().map_size, None);
     assert_eq!(sim.state().board().plot_count(), 64 * 32);
 }
@@ -279,20 +302,17 @@ fn generation_options_preserve_default_matches_and_deterministically_change_depo
     use c6_sim::{MapOptions, ResourceAbundance};
     let cfg = MatchConfig::default();
     let generate = |resources| {
-        Simulator::new_stock_with_setup(
-            cfg,
-            c6_sim::StockSetup {
-                options: MapOptions {
-                    resources,
-                    ..Default::default()
-                },
+        Simulator::new_stock(c6_sim::MatchConfig {
+            options: MapOptions {
+                resources,
                 ..Default::default()
             },
-        )
+            ..cfg
+        })
         .unwrap()
     };
     let standard = generate(ResourceAbundance::Standard);
-    assert_eq!(standard.state(), Simulator::new_stock(cfg).state());
+    assert_eq!(standard.state(), Simulator::new_stock(cfg).unwrap().state());
     for option in [
         ResourceAbundance::Sparse,
         ResourceAbundance::Abundant,
@@ -316,19 +336,16 @@ fn generation_options_preserve_default_matches_and_deterministically_change_depo
 fn balanced_and_legendary_starts_preserve_other_rng_streams_and_reload() {
     use c6_sim::{MapOptions, StartPosition};
     let cfg = MatchConfig::default();
-    let standard = Simulator::new_stock(cfg);
+    let standard = Simulator::new_stock(cfg).unwrap();
     for starts in [StartPosition::Balanced, StartPosition::Legendary] {
         let make = || {
-            Simulator::new_stock_with_setup(
-                cfg,
-                c6_sim::StockSetup {
-                    options: MapOptions {
-                        starts,
-                        ..Default::default()
-                    },
+            Simulator::new_stock(c6_sim::MatchConfig {
+                options: MapOptions {
+                    starts,
                     ..Default::default()
                 },
-            )
+                ..cfg
+            })
             .unwrap()
         };
         let s = make();
@@ -356,16 +373,13 @@ fn rainfall_changes_vegetation_before_wonders_and_leaves_non_map_streams_alone()
     // Compare streams at map completion. Starting the first activation
     // also samples gameplay events whose eligibility depends on terrain.
     let make = |rainfall| {
-        c6_sim::world::generate(
-            MatchConfig::default(),
-            c6_sim::StockSetup {
-                options: MapOptions {
-                    rainfall,
-                    ..Default::default()
-                },
+        c6_sim::world::generate(c6_sim::MatchConfig {
+            options: MapOptions {
+                rainfall,
                 ..Default::default()
             },
-        )
+            ..Default::default()
+        })
         .unwrap()
     };
     let baseline = make(Rainfall::Standard);
@@ -407,7 +421,10 @@ fn layered_map_options_preserve_random_streams_across_replay_and_restore() {
         MapScript::IslandPlates,
     ] {
         let config = MatchConfig {
-            map_seed: 17,
+            game: c6_sim::GameSettings {
+                map_seed: 17,
+                ..MatchConfig::stock(MapSize::Duel, script).game
+            },
             ..MatchConfig::stock(MapSize::Duel, script)
         };
         let options = MapOptions {
@@ -418,16 +435,7 @@ fn layered_map_options_preserve_random_streams_across_replay_and_restore() {
             rainfall: Rainfall::Random,
             starts: StartPosition::Balanced,
         };
-        let make = || {
-            Simulator::new_stock_with_setup(
-                config,
-                c6_sim::StockSetup {
-                    options,
-                    ..Default::default()
-                },
-            )
-            .unwrap()
-        };
+        let make = || Simulator::new_stock(c6_sim::MatchConfig { options, ..config }).unwrap();
         let sim = make();
         let bytes = bincode::serialize(sim.state()).unwrap();
         let resumed = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap());

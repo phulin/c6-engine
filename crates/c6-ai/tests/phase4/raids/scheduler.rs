@@ -170,13 +170,13 @@ fn assault_volley_beats_a_waiting_report_and_cancellation_releases_the_next_slot
 #[test]
 fn duel_replays_from_the_middle_of_a_multi_unit_operation_through_both_minor_seats() {
     let mut runner = c6_ai::stock_heuristic_runner(
-        Simulator::new_stock_with_setup(
-            Default::default(),
-            c6_sim::StockSetup {
+        Simulator::new_stock(c6_sim::MatchConfig {
+            roster: c6_sim::Roster {
                 leaders: &[Leader::Trajan, Leader::QinShiHuang],
                 ..Default::default()
             },
-        )
+            ..Default::default()
+        })
         .unwrap(),
     );
     runner.run_until(15).unwrap();

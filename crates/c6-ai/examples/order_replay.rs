@@ -7,15 +7,13 @@ use c6_core::{
 use c6_rules::{Difficulty, Leader, PolicySlotKind};
 use c6_sim::state::{PlayerKind, PolicyPlacement, PolicyPosition, ProductionItem};
 use c6_sim::{
-    CityOrder, Command, MatchConfig, MovementOrder, ProgressionOrder, SeatDifficulty, Simulator,
-    StockSetup, UnitOrder,
+    CityOrder, Command, MovementOrder, ProgressionOrder, SeatDifficulty, Simulator, UnitOrder,
 };
 use c6_view::PlayerView;
 
 fn duel() -> Simulator {
-    Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        StockSetup {
+    Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             difficulty: Difficulty::Prince,
             seats: &[SeatDifficulty {
@@ -24,7 +22,8 @@ fn duel() -> Simulator {
             }; 2],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
 }
 #[path = "order_replay/audit.rs"]

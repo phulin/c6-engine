@@ -298,11 +298,8 @@ mod tests {
     #[test]
     fn mouth_first_run_skips_short_stretches_and_caps_at_ten_banks() {
         let mut state = GameState::new(
-            1,
-            1,
-            500,
             Board::new(16, 2, false, Terrain::Plains),
-            c6_rules::Content::INSTALLED,
+            Default::default(),
         );
         let mut context = crate::SimRuntime::setup();
         let mut world = state.world_mut(&mut context);

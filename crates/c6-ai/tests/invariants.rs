@@ -16,17 +16,18 @@ mod duel;
 
 fn make_runner(seed: u64) -> MatchRunner {
     let cfg = MatchConfig {
-        content: c6_rules::Content::INSTALLED,
-        seed,
-        map_seed: seed,
         profile: MapProfile::DuelPangaea,
-        major_players: 2,
-        city_states: 2,
-        barbarians: true,
         tribal_villages: true,
-        turn_limit: 100,
+        game: c6_sim::GameSettings {
+            seed,
+            map_seed: seed,
+            turn_limit: 100,
+            ..Default::default()
+        },
+        roster: Default::default(),
+        ..Default::default()
     };
-    let sim = Simulator::new_stock(cfg);
+    let sim = Simulator::new_stock(cfg).unwrap();
     let policies: Vec<Box<dyn Policy>> = vec![
         Box::new(HeuristicPolicy::new()),
         Box::new(HeuristicPolicy::new()),
@@ -105,16 +106,21 @@ fn mid_match_binary_and_json_snapshot_resume_matches_uninterrupted_run() {
 #[test]
 fn rejected_command_mutates_zero_state_and_fog_redacts_unseen_enemies() {
     let mut sim = Simulator::new_stock(MatchConfig {
-        content: c6_rules::Content::INSTALLED,
-        seed: 5,
-        map_seed: 5,
         profile: MapProfile::DuelPangaea,
-        major_players: 2,
-        city_states: 1,
-        barbarians: true,
         tribal_villages: true,
-        turn_limit: 50,
-    });
+        game: c6_sim::GameSettings {
+            seed: 5,
+            map_seed: 5,
+            turn_limit: 50,
+            ..Default::default()
+        },
+        roster: c6_sim::Roster {
+            city_states: 1,
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .unwrap();
 
     let p0 = PlayerId::new(0);
     let p1 = PlayerId::new(1);
@@ -149,11 +155,14 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
 
     let rules = stock_rules();
     let mut state = GameState::new(
-        11,
-        11,
-        100,
         Board::new(12, 8, false, Terrain::Grassland),
-        rules.content,
+        c6_sim::GameSettings {
+            seed: 11,
+            map_seed: 11,
+            turn_limit: 100,
+            content: rules.content,
+            ..Default::default()
+        },
     );
     let mut context = c6_sim::SimRuntime::setup();
     let (p0, p1, u_warrior, u_pillager) = {
@@ -311,11 +320,14 @@ fn phase3_trade_routes_religion_and_religious_victory() {
 
     let rules = stock_rules();
     let mut state = GameState::new(
-        21,
-        21,
-        100,
         Board::new(14, 8, false, Terrain::Grassland),
-        rules.content,
+        c6_sim::GameSettings {
+            seed: 21,
+            map_seed: 21,
+            turn_limit: 100,
+            content: rules.content,
+            ..Default::default()
+        },
     );
     let mut context = c6_sim::SimRuntime::setup();
     let (p0, p1, trader, prophet, city1) = {
@@ -487,7 +499,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
 
 #[test]
 fn nonspatial_writes_preserve_the_position_index() {
-    let sim = Simulator::new_stock(MatchConfig::default());
+    let sim = Simulator::new_stock(MatchConfig::default()).unwrap();
     let mut state = sim.snapshot();
     let actor = state.active_player();
     let unit = state.players().get(actor).unwrap().units[0];

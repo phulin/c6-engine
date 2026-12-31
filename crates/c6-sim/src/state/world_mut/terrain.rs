@@ -195,11 +195,8 @@ fn fresh_water_tracks_local_sources_and_receiving_terrain() {
     use c6_core::Direction;
 
     let mut s = GameState::new(
-        1,
-        1,
-        500,
         Board::new(5, 5, true, Terrain::Grassland),
-        c6_rules::Content::INSTALLED,
+        Default::default(),
     );
     let mut log = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut log);

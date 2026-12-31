@@ -8,11 +8,12 @@ use c6_view::PlayerView;
 fn camp_memory_is_separate_from_live_sight() {
     let r = stock_rules();
     let mut s = GameState::new(
-        1,
-        1,
-        100,
         Board::new(8, 8, false, Terrain::Grassland),
-        r.content,
+        c6_sim::GameSettings {
+            turn_limit: 100,
+            content: r.content,
+            ..Default::default()
+        },
     );
     let mut context = c6_sim::SimRuntime::setup();
     let plot = PlotId::new(31);

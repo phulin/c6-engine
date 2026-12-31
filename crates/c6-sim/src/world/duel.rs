@@ -93,7 +93,7 @@ fn duel_roster_and_future_columns_use_collection_order_before_agendas() {
     );
     assert_eq!(at(rng), (96, 2077067425));
     let r = stock_rules();
-    let neutral = generate(MatchConfig::default(), Default::default()).unwrap();
+    let neutral = generate(Default::default()).unwrap();
     assert!(
         neutral
             .players()
@@ -183,13 +183,13 @@ fn duel_roster_and_future_columns_use_collection_order_before_agendas() {
 
 #[test]
 fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
-    let mut state = generate(
-        MatchConfig::default(),
-        crate::StockSetup {
+    let mut state = generate(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &LEADERS,
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     assert_eq!(
         state
@@ -246,13 +246,13 @@ fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
     }
     assert_eq!(at(state.rng().gameplay), (910, 3747147131));
 
-    let sim = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        crate::StockSetup {
+    let sim = Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &LEADERS,
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let s = sim.state();
     let offers = GreatPersonClass::TIMELINE
@@ -285,13 +285,13 @@ fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
 
 #[test]
 fn duel_map_units_and_sight_regression() {
-    let sim = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        crate::StockSetup {
+    let sim = Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &LEADERS,
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let s = sim.state();
     let b = s.board();

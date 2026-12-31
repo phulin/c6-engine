@@ -222,27 +222,28 @@ mod tests {
     #[test]
     fn full_self_play_match_is_deterministic() {
         let cfg = MatchConfig {
-            content: c6_rules::Content::INSTALLED,
-            seed: 99,
-            map_seed: 99,
             profile: MapProfile::Custom {
                 width: 24,
                 height: 16,
                 wrap_x: true,
             },
-            major_players: 2,
-            city_states: 2,
-            barbarians: true,
             tribal_villages: true,
-            turn_limit: 40,
+            game: c6_sim::GameSettings {
+                seed: 99,
+                map_seed: 99,
+                turn_limit: 40,
+                ..Default::default()
+            },
+            roster: Default::default(),
+            ..Default::default()
         };
 
-        let mut r1 = stock_heuristic_runner(Simulator::new_stock(cfg));
+        let mut r1 = stock_heuristic_runner(Simulator::new_stock(cfg).unwrap());
         let s1 = r1.run_until(40).unwrap();
         assert!(s1.commands_executed > 50);
 
         // Exact determinism check: identical seed produces byte-identical GameState.
-        let mut r2 = stock_heuristic_runner(Simulator::new_stock(cfg));
+        let mut r2 = stock_heuristic_runner(Simulator::new_stock(cfg).unwrap());
         let s2 = r2.run_until(40).unwrap();
         assert_eq!(s1.commands_executed, s2.commands_executed);
         assert_eq!(r1.sim.snapshot(), r2.sim.snapshot());

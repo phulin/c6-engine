@@ -18,7 +18,7 @@ mod landscape;
 pub use features::Rainfall;
 mod natural;
 mod opening;
-pub use opening::{SeatDifficulty, StockSetup};
+pub use opening::{Roster, SeatDifficulty};
 pub(crate) use opening::{founding, starting_buildings};
 mod ranking;
 use ranking::rank;
@@ -101,58 +101,40 @@ pub(crate) fn activate_site(
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct MatchConfig {
-    pub content: c6_rules::Content,
-    pub seed: u64,
-    pub map_seed: u64,
+pub struct MatchConfig<'a> {
+    pub game: crate::GameSettings,
+    pub roster: Roster<'a>,
     pub profile: MapProfile,
-    pub major_players: u8,
-    pub city_states: u8,
-    pub barbarians: bool,
+    pub options: MapOptions,
     pub tribal_villages: bool,
-    pub turn_limit: u32,
 }
 
-impl MatchConfig {
-    /// Use the stock calendar limit in place of an explicit turn limit.
-    pub fn with_stock_turn_limit(mut self, speed: c6_rules::GameSpeed) -> Self {
-        self.turn_limit = speed.turn_limit();
-        self
-    }
-}
-
-impl Default for MatchConfig {
+impl Default for MatchConfig<'_> {
     fn default() -> Self {
         Self {
-            content: c6_rules::Content::INSTALLED,
-            seed: 1,
-            map_seed: 1,
+            game: Default::default(),
+            roster: Default::default(),
             profile: MapProfile::DuelPangaea,
-            major_players: 2,
-            city_states: 2,
-            barbarians: true,
+            options: Default::default(),
             tribal_villages: true,
-            turn_limit: 500,
         }
     }
 }
 
 pub(crate) fn resolve_minors(
     world: &mut crate::WorldMut<'_>,
-    setup: StockSetup<'_>,
-    majors: u8,
-    count: u8,
-    barbarians: bool,
+    setup: Roster<'_>,
 ) -> Result<Vec<c6_rules::CityState>, CityStateSelectionError> {
     let mut rng = world.state().rng().gameplay;
-    let slots = setup
-        .minors
-        .resolve_slots(world.rules().content, count as usize, &mut rng);
+    let slots =
+        setup
+            .minors
+            .resolve_slots(world.rules().content, setup.city_states as usize, &mut rng);
     world.set_gameplay_rng(rng);
     let (roster, mut candidates) = slots?;
-    if setup.barbarian_clans && barbarians {
+    if setup.barbarian_clans && setup.barbarians {
         // The last two slots belong to Free Cities and Barbarians.
-        candidates.truncate(62usize.saturating_sub(majors as usize + roster.len()));
+        candidates.truncate(62usize.saturating_sub(setup.major_players as usize + roster.len()));
         world.set_clan_claim_counter(0);
         world.set_clan_seats(
             candidates
@@ -164,44 +146,27 @@ pub(crate) fn resolve_minors(
     Ok(roster)
 }
 
-pub fn generate(
-    cfg: MatchConfig,
-    setup: StockSetup<'_>,
-) -> Result<GameState, crate::TeamMatchError> {
-    let StockSetup {
-        leaders,
+pub fn generate(cfg: MatchConfig<'_>) -> Result<GameState, crate::TeamMatchError> {
+    let MatchConfig {
+        game,
+        roster: setup,
+        profile,
         options,
-        speed,
-        ..
-    } = setup;
-    let (width, height, wrap_x) = cfg.profile.dimensions();
-    let stock = cfg.profile.stock_selection();
+        tribal_villages,
+    } = cfg;
+    let leaders = setup.leaders;
+    let (width, height, wrap_x) = profile.dimensions();
+    let stock = profile.stock_selection();
     let board = Board::new(width, height, wrap_x, Terrain::Ocean);
-    let mut state = GameState::new_at_era(
-        cfg.seed,
-        cfg.map_seed,
-        cfg.turn_limit,
-        board,
-        cfg.content,
-        speed,
-        setup.start_era,
-        setup.custom_turn_limit,
-    );
+    let mut state = GameState::new(board, game);
     let rules = state.rules();
     let mut context = crate::SimRuntime::setup();
     let mut world = state.world_mut(&mut context);
-    let roster = resolve_minors(
-        &mut world,
-        setup,
-        cfg.major_players,
-        cfg.city_states,
-        cfg.barbarians,
-    )
-    .map_err(crate::TeamMatchError::CityStates)?;
+    let roster = resolve_minors(&mut world, setup).map_err(crate::TeamMatchError::CityStates)?;
     // InitializeGameInstance builds both trees before player setup. The
     // first Great Person timeline follows later, at DoBeginTurn.
     crate::progression::research::initialize(&mut world);
-    world.initialize_first_impressions(usize::from(cfg.major_players) + roster.len());
+    world.initialize_first_impressions(usize::from(setup.major_players) + roster.len());
 
     world.set_climate_map_size(stock.map(|(size, _)| size));
     let plot_count = world.state().board().plot_count();
@@ -345,7 +310,7 @@ pub fn generate(
         starts::place(
             &mut world,
             stock,
-            cfg.major_players.into(),
+            setup.major_players.into(),
             leaders,
             &roster,
             &bases,
@@ -353,7 +318,7 @@ pub fn generate(
         )
     } else {
         // Explicit, unlisted custom boards keep their original placement policy.
-        let total_settled = cfg.major_players as usize + roster.len();
+        let total_settled = setup.major_players as usize + roster.len();
 
         // Pick well-spaced fertile land start positions.
         candidates = (0..plot_count)
@@ -368,7 +333,7 @@ pub fn generate(
 
         let biases: Vec<_> = leaders
             .iter()
-            .take(cfg.major_players as usize)
+            .take(setup.major_players as usize)
             .map(|&l| {
                 rules
                     .leader(Some(l))
@@ -378,7 +343,7 @@ pub fn generate(
         landscape::starts(
             world.state().board(),
             &candidates,
-            cfg.major_players as usize,
+            setup.major_players as usize,
             total_settled,
             1,
             &biases,
@@ -387,12 +352,12 @@ pub fn generate(
     if let Some((size, _)) = stock {
         geography::assign(&mut world, size);
     }
-    populate(&mut world, cfg, setup, &roster, &start_plots);
+    populate(&mut world, setup, &roster, &start_plots);
 
     // Tribal Villages.
-    if cfg.tribal_villages && stock.is_some() {
+    if tribal_villages && stock.is_some() {
         starts::villages(&mut world, &start_plots);
-    } else if cfg.tribal_villages {
+    } else if tribal_villages {
         let village_target = (plot_count / 120).clamp(3, 24);
         let mut placed = 0;
         for &cand in &candidates {
@@ -415,28 +380,26 @@ pub fn generate(
 
 fn configure_seats(
     world: &mut crate::WorldMut<'_>,
-    setup: StockSetup<'_>,
+    setup: Roster<'_>,
 ) -> Result<(), crate::TeamMatchError> {
     if let Some(teams) = setup.teams {
         world
             .initialize_teams(teams)
             .map_err(crate::TeamMatchError::Teams)?;
     }
-    world.set_victory_options(setup.victories);
     Ok(())
 }
 
 fn populate(
     world: &mut crate::WorldMut<'_>,
-    cfg: MatchConfig,
-    setup: StockSetup<'_>,
+    setup: Roster<'_>,
     roster: &[c6_rules::CityState],
     start_plots: &[PlotId],
 ) {
-    opening::participants(world, setup, cfg.major_players, roster, start_plots);
+    opening::participants(world, setup, roster, start_plots);
 
     // The first camp draw belongs to the first barbarian activation.
-    if cfg.barbarians {
+    if setup.barbarians {
         let barbarian = world.add_player(
             "Barbarians".into(),
             PlayerKind::Barbarian,
@@ -477,25 +440,16 @@ fn populate(
 
 pub(crate) fn populate_map(
     world: &mut crate::WorldMut<'_>,
-    cfg: MatchConfig,
-    setup: StockSetup<'_>,
+    setup: Roster<'_>,
     starts: &[PlotId],
 ) -> Result<(), crate::TeamMatchError> {
-    let roster = resolve_minors(
-        world,
-        setup,
-        cfg.major_players,
-        cfg.city_states,
-        cfg.barbarians,
-    )
-    .map_err(crate::TeamMatchError::CityStates)?;
-    assert_eq!(starts.len(), cfg.major_players as usize + roster.len());
+    let roster = resolve_minors(world, setup).map_err(crate::TeamMatchError::CityStates)?;
+    assert_eq!(starts.len(), setup.major_players as usize + roster.len());
     crate::progression::research::initialize(world);
     world.initialize_first_impressions(starts.len());
-    world.set_climate_map_size(cfg.profile.stock_selection().map(|(size, _)| size));
     world.recompute_fresh_water();
     coast::mark_lowlands(world);
-    populate(world, cfg, setup, &roster, starts);
+    populate(world, setup, &roster, starts);
     configure_seats(world, setup)
 }
 

@@ -22,11 +22,12 @@ fn measure(label: &str, iterations: u32, mut query: impl FnMut(u32) -> usize) {
 fn main() {
     let rules = stock_rules();
     let mut state = GameState::new(
-        1,
-        1,
-        200,
         Board::new(84, 54, false, Terrain::Grassland),
-        rules.content,
+        c6_sim::GameSettings {
+            turn_limit: 200,
+            content: rules.content,
+            ..Default::default()
+        },
     );
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

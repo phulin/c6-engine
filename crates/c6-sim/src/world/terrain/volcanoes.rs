@@ -225,11 +225,12 @@ mod tests {
             ),
         ] {
             let mut state = GameState::new(
-                1,
-                seed,
-                100,
                 Board::new(40, 24, true, Terrain::Grassland),
-                c6_rules::Content::INSTALLED,
+                crate::GameSettings {
+                    map_seed: seed,
+                    turn_limit: 100,
+                    ..Default::default()
+                },
             );
             let mut context = crate::SimRuntime::setup();
             let mut w = state.world_mut(&mut context);

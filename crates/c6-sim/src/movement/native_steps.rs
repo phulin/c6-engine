@@ -17,13 +17,14 @@ type Probe = (UnitKind, Hex, Hex, Tile, Tile, u32, u32);
 
 fn replay(turn: u32, (kind, from, to, a, b, start, end): Probe, bonus: i32) {
     let r = stock_rules();
-    let mut s = GameState::new_at_speed(
-        1,
-        1,
-        250,
+    let mut s = GameState::new(
         Board::new(74, 46, true, Terrain::Grassland),
-        r.content,
-        GameSpeed::Online,
+        crate::GameSettings {
+            turn_limit: 250,
+            content: r.content,
+            speed: GameSpeed::Online,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -278,11 +279,11 @@ fn scout_and_horseman_lose_excess_movement_before_paying_for_embarkation() {
 fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
     let r = stock_rules();
     let mut s = GameState::new(
-        1,
-        1,
-        500,
         Board::new(8, 6, false, Terrain::Coast),
-        r.content,
+        crate::GameSettings {
+            content: r.content,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = s.world_mut(&mut context);
@@ -302,13 +303,15 @@ fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
 #[test]
 fn city_state_warrior_continues_past_first_sight_of_an_enemy() {
     let rules = stock_rules();
-    let mut state = GameState::new_at_speed(
-        42,
-        42,
-        500,
+    let mut state = GameState::new(
         Board::new(12, 9, false, Terrain::Grassland),
-        rules.content,
-        GameSpeed::Standard,
+        crate::GameSettings {
+            seed: 42,
+            map_seed: 42,
+            content: rules.content,
+            speed: GameSpeed::Standard,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut world = state.world_mut(&mut context);
@@ -453,13 +456,15 @@ fn occupied_ai_goal(attack: bool) {
 
 fn tactical_board() -> GameState {
     let r = stock_rules();
-    let mut state = GameState::new_at_speed(
-        42,
-        42,
-        500,
+    let mut state = GameState::new(
         Board::new(12, 9, false, Terrain::Grassland),
-        r.content,
-        GameSpeed::Standard,
+        crate::GameSettings {
+            seed: 42,
+            map_seed: 42,
+            content: r.content,
+            speed: GameSpeed::Standard,
+            ..Default::default()
+        },
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);

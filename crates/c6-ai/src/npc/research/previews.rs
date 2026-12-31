@@ -170,11 +170,14 @@ mod tests {
     fn npc_fixture(kind: PlayerKind, island: bool, test: impl FnOnce(&PlayerView<'_>)) {
         let r = stock_rules();
         let mut s = GameState::new(
-            7,
-            7,
-            200,
             Board::new(12, 12, false, Terrain::Grassland),
-            r.content,
+            c6_sim::GameSettings {
+                seed: 7,
+                map_seed: 7,
+                turn_limit: 200,
+                content: r.content,
+                ..Default::default()
+            },
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);

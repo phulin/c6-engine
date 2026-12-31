@@ -9,13 +9,13 @@ const CHINA: PlayerId = PlayerId::new(1);
 const BANK: PlotId = PlotId::new(429);
 
 fn opening() -> GameState {
-    Simulator::new_stock_with_setup(
-        Default::default(),
-        crate::StockSetup {
+    Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot()
 }

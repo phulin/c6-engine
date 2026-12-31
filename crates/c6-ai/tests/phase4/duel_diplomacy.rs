@@ -74,13 +74,13 @@ fn offer(r: &mut MatchRunner, terms: Terms) {
 
 #[test]
 fn seeded_contact_to_alliance_renewal_war_and_negotiated_peace() {
-    let sim = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        c6_sim::StockSetup {
+    let sim = Simulator::new_stock(MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     assert_eq!(
         view(&sim, A)

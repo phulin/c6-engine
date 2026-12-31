@@ -11,13 +11,13 @@ use c6_sim::state::{
 };
 
 fn start() -> Simulator {
-    Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
+    Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
 }
 

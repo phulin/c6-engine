@@ -1,6 +1,6 @@
 //! Research boundaries on the README match, without a major-player driver.
 use super::*;
-use crate::{MatchConfig, Simulator, diplomacy::congress};
+use crate::{Simulator, diplomacy::congress};
 use c6_core::{CivicKind, TechKind};
 use c6_rules::{Age, CityState, Era, Leader, stock_rules};
 
@@ -8,13 +8,13 @@ const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 
 fn duel() -> GameState {
-    let s = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        crate::StockSetup {
+    let s = Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let minors: Vec<_> = s

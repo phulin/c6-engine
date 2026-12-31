@@ -9,11 +9,11 @@ fn site(name: &str) -> &'static Landmark {
 }
 fn field(terrain: Terrain) -> GameState {
     GameState::new(
-        1,
-        1,
-        100,
         Board::new(24, 14, true, terrain),
-        c6_rules::Content::INSTALLED,
+        crate::GameSettings {
+            turn_limit: 100,
+            ..Default::default()
+        },
     )
 }
 fn footprint(s: &GameState, p: PlotId, name: &str, placed: &[PlotId]) -> Option<Vec<PlotId>> {
@@ -91,10 +91,14 @@ fn generated_footprints_match_sight_and_navigation_across_restart() {
     for profile in [MapProfile::DuelPangaea, MapProfile::StandardContinents] {
         for map_seed in [1, 17] {
             let mut state = Simulator::new_stock(MatchConfig {
-                map_seed,
                 profile,
+                game: crate::GameSettings {
+                    map_seed,
+                    ..Default::default()
+                },
                 ..Default::default()
             })
+            .unwrap()
             .snapshot();
             let b = state.board();
             let wonders: Vec<_> = (0..b.plot_count())
@@ -204,11 +208,11 @@ fn ice_exclusion_matches_the_direct_distance_scan_across_wrap_and_radius_boundar
     for (width, height) in [(1, 513), (15, 17), (16, 16), (44, 26), (84, 54), (106, 66)] {
         for wrap in [false, true] {
             let mut s = GameState::new(
-                1,
-                1,
-                100,
                 Board::new(width, height, wrap, Terrain::Coast),
-                c6_rules::Content::INSTALLED,
+                crate::GameSettings {
+                    turn_limit: 100,
+                    ..Default::default()
+                },
             );
             let g = s.board().geometry().clone();
             let ice = [(0, 0), (0, height / 2), (width - 1, height - 1)]
@@ -264,20 +268,21 @@ fn automatic_setter_rebuilds_the_pair_over_a_reef_after_strict_admission() {
 fn xp2_only_duel_reef_replacement_preserves_resource_and_start_sequence() {
     use crate::world::{MapOptions, StartPosition, generate};
     use c6_rules::Leader;
-    let state = generate(
-        MatchConfig {
+    let state = generate(crate::MatchConfig {
+        options: MapOptions {
+            starts: StartPosition::Balanced,
+            ..Default::default()
+        },
+        game: crate::GameSettings {
             content: c6_rules::Content::default(),
             ..Default::default()
         },
-        crate::StockSetup {
+        roster: crate::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
-            options: MapOptions {
-                starts: StartPosition::Balanced,
-                ..Default::default()
-            },
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let b = state.board();
     let reef = PlotId::new(576);

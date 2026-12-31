@@ -17,13 +17,13 @@ pub(super) fn checkpoint(s: &GameState) -> Simulator {
 
 #[test]
 fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
-    let mut sim = Simulator::new_stock_with_setup(
-        Default::default(),
-        crate::StockSetup {
+    let mut sim = Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let hazards = &sim.state().climate().disasters;
     assert_eq!(hazards.rivers.len(), 7);
@@ -244,13 +244,13 @@ fn coal_drives_all_seven_phases_and_a_captured_barrier_preserves_repaired_land()
 
 #[test]
 fn meteor_replacing_external_improvement_removes_remote_sight() {
-    let mut sim = Simulator::new_stock_with_setup(
-        Default::default(),
-        crate::StockSetup {
+    let mut sim = Simulator::new_stock(crate::MatchConfig {
+        roster: crate::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     let p = PlotId::new(429);
     let visible = |s: &GameState| s.players().get(ROME).unwrap().visible.contains(p.index());

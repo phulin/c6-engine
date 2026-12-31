@@ -1,16 +1,16 @@
 use super::*;
 use c6_core::TechKind;
 use c6_rules::Leader;
-use c6_sim::{MatchConfig, MovementOrder};
+use c6_sim::MovementOrder;
 
 fn opening() -> (Simulator, PlayerId) {
-    let mut s = Simulator::new_stock_with_setup(
-        MatchConfig::default(),
-        c6_sim::StockSetup {
+    let mut s = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap();
     loop {
         let actor = s.state().active_player();

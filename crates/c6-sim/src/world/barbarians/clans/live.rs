@@ -304,11 +304,13 @@ mod tests {
         let mut s = setup();
         let mut context = crate::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let setup = world::StockSetup {
+        let setup = world::Roster {
+            major_players: 1,
+            city_states: 1,
             barbarian_clans: true,
             ..Default::default()
         };
-        let active = world::resolve_minors(&mut w, setup, 1, 1, true).unwrap();
+        let active = world::resolve_minors(&mut w, setup).unwrap();
         let reserved = w.state().clan_seats().to_vec();
         assert_eq!(reserved.len(), 47);
         assert!(!reserved.iter().any(|e| active.contains(&e.0)));
@@ -407,14 +409,16 @@ mod tests {
             let mut s = setup();
             let mut context = crate::SimRuntime::setup();
             let mut w = s.world_mut(&mut context);
-            let mut setup = world::StockSetup {
+            let mut setup = world::Roster {
+                major_players: 1,
+                city_states: count,
                 barbarian_clans: true,
                 ..Default::default()
             };
             if count == 1 {
                 setup.minors.seats = &[Some(CityState::Hunza)];
             }
-            world::resolve_minors(&mut w, setup, 1, count, true).unwrap();
+            world::resolve_minors(&mut w, setup).unwrap();
             assert!(w.state().clan_seats().is_empty());
             run(&mut s, 1);
             assert_eq!(s.tribes()[0].clan.unwrap().conversion_points, -1);

@@ -28,13 +28,13 @@ fn stage<T>(
     setup: impl FnOnce(&mut WorldMut<'_>, &Front) -> T,
 ) -> (Simulator, Front, T) {
     let r = stock_rules();
-    let mut s = Simulator::new_stock_with_setup(
-        Default::default(),
-        c6_sim::StockSetup {
+    let mut s = Simulator::new_stock(c6_sim::MatchConfig {
+        roster: c6_sim::Roster {
             leaders: &[Leader::Trajan, Leader::QinShiHuang],
             ..Default::default()
         },
-    )
+        ..Default::default()
+    })
     .unwrap()
     .snapshot();
     let mut context = c6_sim::SimRuntime::setup();
