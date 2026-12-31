@@ -315,6 +315,7 @@ pub(crate) fn prepare(
                 .unwrap()
                 .visible
                 .contains(plot.index())
+                || board.landmark(plot).is_some_and(|l| l.teleport)
                 || !(board.is_passable_land(plot) || board.is_navigable_water(plot))
                 || board.geometry().distance(current, plot) > moves
                 || board.geometry().distance(home, plot) > moves
@@ -378,7 +379,7 @@ fn receiver(
         // CanStart accepts a patrol even if this receiver is full.
         // ReBaseUnit still needs a vacant slot or the aircraft's own slot.
         let accepts = if explicit.is_some() && allow_return {
-            base_capacity(state, u.owner, base, Some(u.id)).is_some_and(|(_, slots)| slots > 0)
+            base_capacity(state, u.owner, base, Some(u.id)).is_some()
         } else {
             base_slot(state, u.owner, base, Some(u.id)).is_some()
         };

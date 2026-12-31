@@ -177,7 +177,7 @@ impl BarbarianCapture {
 /// must remain second even if its ID precedes the support unit's ID.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::state) struct Placements {
-    serial: u64,
+    pub(in crate::state) serial: u64,
     arrivals: Vec<u64>,
     // The map keeps empty layers, so live occupants cannot reconstruct this.
     secondary_layers: [u8; 3],

@@ -122,10 +122,11 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
             && c.worked_plots.contains(&p)
             && economy::citizens::can_work(s, c, p)
         {
+            let workers = c.worked_plots.iter().filter(|&&plot| plot == p).count() as u16;
             if let Some((_, count)) = population.iter_mut().find(|(city, _)| *city == id) {
-                *count += 1;
+                *count += workers;
             } else {
-                population.push((id, 1));
+                population.push((id, workers));
             }
         }
         if let Some(city) = s
@@ -158,7 +159,9 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
         if w.state().board().improvement(p).is_some() {
             w.damage_improvement(p);
         }
-        w.set_route_pillaged(p, true);
+        if w.board().route(p) != c6_core::RouteTier::None {
+            w.set_route_pillaged(p, true);
+        }
         w.set_fallout(p, strike.device.duration().max(w.state().fallout(p)));
 
         // Native layer order is primary, trade, espionage, religious.
@@ -187,7 +190,12 @@ pub(super) fn detonate(w: &mut WorldMut<'_>, actor: PlayerId, strike: Strike) {
                 rules.unit(s.units().get(id).unwrap().kind).layer_mask(),
                 s.arrival_order(id),
             ),
-            Casualty::Spy(..) => (c6_rules::UnitDef::SPY, 0),
+            Casualty::Spy(owner, i) => (
+                c6_rules::UnitDef::SPY,
+                s.players().get(owner).unwrap().espionage.spies[i]
+                    .unwrap()
+                    .arrival,
+            ),
         });
     }
     if city_hits > 0 {

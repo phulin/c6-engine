@@ -98,6 +98,7 @@ pub(super) fn civilian(
     if killed {
         // AttackInto awards post-combat effects only on a failed capture.
         // A successful replacement that fails placement still counts as captured.
+        super::experience::victory_loyalty(w, attacker, w.unit(id).owner);
         super::experience::kill_points(w, attacker, id);
         crate::lifecycle::destroy_unit(w, id);
     }

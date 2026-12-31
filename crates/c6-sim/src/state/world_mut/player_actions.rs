@@ -1424,6 +1424,9 @@ impl WorldMut<'_> {
 }
 impl WorldMut<'_> {
     pub(crate) fn name_band(&mut self, actor: PlayerId, unit: UnitId, name: String) {
+        if name.is_empty() {
+            return;
+        }
         self.state
             .players
             .get_mut(actor)

@@ -240,9 +240,6 @@ impl WorldMut<'_> {
         old: Option<Spy>,
         displaced: bool,
     ) {
-        if !self.runtime.is_live() {
-            return;
-        }
         let new = self
             .state
             .players
@@ -280,6 +277,16 @@ impl WorldMut<'_> {
                         Some(Mission::Counterspy | Mission::GuardDistrict(_))
                     ));
         if from != to || replaces {
+            if to.is_some() {
+                self.state.placements.serial += 1;
+                self.state.players.get_mut(owner).unwrap().espionage.spies[index as usize]
+                    .as_mut()
+                    .unwrap()
+                    .arrival = self.state.placements.serial;
+            }
+            if !self.runtime.is_live() {
+                return;
+            }
             if let Some(plot) = to {
                 crate::engine::arrivals::arrive(self, None, from, plot);
             }

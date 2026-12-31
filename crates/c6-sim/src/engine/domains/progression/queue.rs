@@ -35,6 +35,9 @@ fn prepare<K: Copy + Eq>(
         ResearchSelection::Path(items) => items.as_slice(),
     };
     let array = matches!(selection, ResearchSelection::Path(_));
+    if !array && matches!(mode, ResearchMode::Exclusive) && old.first() == incoming.first() {
+        return Ok((old.len() > 1).then(|| incoming.to_vec()));
+    }
     // A path is already a native queue. Scalar requests check ownership
     // and repeatability. Prerequisites only constrain suggested research.
     if !incoming.iter().all(|&item| valid(item, array)) {

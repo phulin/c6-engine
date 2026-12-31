@@ -249,12 +249,12 @@ pub(super) fn approach(w: &mut WorldMut<'_>, attacker: UnitId, defender: UnitId)
 pub(super) fn victory(
     world: &mut WorldMut<'_>,
     winner: UnitId,
-    loser: UnitId,
+    loser: Unit,
     mode: c6_rules::AttackMode,
 ) {
     use c6_rules::{AttackMode, RuleFlag};
     let s = world.state();
-    let (Some(victor), Some(loser)) = (s.units().get(winner), s.units().get(loser).copied()) else {
+    let Some(victor) = s.units().get(winner) else {
         return;
     };
     if mode != AttackMode::Theological

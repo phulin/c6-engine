@@ -122,7 +122,11 @@ impl Dispatch<'_> {
                             crate::state::MomentKey::Inquisition,
                         ),
                     );
-                    religion::spend_charges(w, apostle, cost);
+                    if cost >= w.unit(apostle).charges {
+                        w.delay_unit_death(apostle);
+                    } else {
+                        religion::spend_charges(w, apostle, cost);
+                    }
                 }
                 Ok(())
             }

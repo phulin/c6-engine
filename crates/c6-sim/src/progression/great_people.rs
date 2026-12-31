@@ -511,8 +511,8 @@ fn pass(w: &mut WorldMut<'_>, actor: PlayerId, class: Class, mut offer: Offer, f
     offer.claimant = None;
     offer.passed.insert(actor.index());
     offer.cost -= fee;
-    w.set_great_person_offer(class, Some(offer));
     w.change_person_points(actor, class, -100 * fee);
+    w.set_great_person_offer(class, Some(offer));
     if let Some(other) = highest(w.state(), class, offer) {
         claim(w, other, class, offer);
     } else if !w

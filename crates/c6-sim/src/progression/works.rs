@@ -568,19 +568,11 @@ pub fn prepare_move(
         return Err("unavailable source slot");
     }
     let work = at(state, from).ok_or("no work here")?;
-    if work.kind == WorkKind::Artifact
-        && (!full(rules, source, from.venue) || !full(rules, dest, to.venue))
-    {
-        return Err("artifacts require full museums");
-    }
     if from == to || !accepts(state, dest, to, work.kind, art(&work)) {
         return Err("cannot move this work");
     }
     let swap = at(state, to);
-    if swap.is_some_and(|w| {
-        (w.kind == WorkKind::Artifact && !full(rules, dest, to.venue))
-            || !accepts(state, source, from, w.kind, art(&w))
-    }) {
+    if swap.is_some_and(|w| !accepts(state, source, from, w.kind, art(&w))) {
         return Err("cannot swap these works");
     }
     Ok(Transfer { work, to, swap })

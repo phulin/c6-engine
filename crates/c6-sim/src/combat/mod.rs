@@ -554,6 +554,7 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
         CombatTarget::Location(_) => None,
     };
     let mut advance_won = false;
+    let mut melee_victim = None;
     let mut combat_prize = false;
     let mut spent = false;
     let mut defender_killed = false;
@@ -657,10 +658,18 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
                 theology::approach(world, plan.attacker, def_id);
             }
             if atk_remaining_hp <= 0 {
-                theology::victory(world, def_id, plan.attacker, plan.mode);
+                let loser = *world.unit(plan.attacker);
+                theology::victory(world, def_id, loser, plan.mode);
+                experience::victory_loyalty(world, def_id, loser.owner);
                 experience::kill_points(world, def_id, plan.attacker);
             } else if def_remaining_hp <= 0 {
-                theology::victory(world, plan.attacker, def_id, plan.mode);
+                let loser = *world.unit(def_id);
+                if plan.mode == AttackMode::Melee {
+                    melee_victim = Some(loser);
+                } else {
+                    theology::victory(world, plan.attacker, loser, plan.mode);
+                    experience::victory_loyalty(world, plan.attacker, loser.owner);
+                }
                 experience::kill_points(world, plan.attacker, def_id);
             }
             if plan.mode != AttackMode::Theological {
@@ -820,6 +829,10 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
 
     if !attacker_killed && !spent {
         advance::resolve(world, plan, advance_won, combat_prize);
+        if let Some(loser) = melee_victim {
+            theology::victory(world, plan.attacker, loser, plan.mode);
+            experience::victory_loyalty(world, plan.attacker, loser.owner);
+        }
         spend_attack(world, plan.attacker);
         // ResolveAirUnitVsUnitCombat finishes movement even with a
         // spare attack. District and location missions use normal spending.

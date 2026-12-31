@@ -283,6 +283,7 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, unit: UnitId, par
         // DelayedDestroy removes the civilian from its formation first.
         // The survivors retain their balances but refresh movement status
         // against their current personal allowances.
+        world.spend_unit_charge(unit);
         crate::movement::change_escort(world, unit, None);
         world.delay_unit_death(unit);
     } else {

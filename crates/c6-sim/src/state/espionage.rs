@@ -36,6 +36,7 @@ pub enum Escape {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spy {
+    pub arrival: u64,
     /// Damage belongs to the on-map unit. A returning agent gets a fresh unit.
     pub damage: i16,
     /// FinishMoves blocks promotion and travel until this unit's next activation.

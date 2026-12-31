@@ -243,15 +243,6 @@ pub(super) fn kill_points(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
     }
     let points = modifiers::unit_bonus(s, victor, Channel::GeneralPointsOnKill);
     let survives = victor.hp > 0;
-    if s.players().get(owner).unwrap().leader == Some(c6_rules::Leader::Lautaro)
-        && let Some(city) = s
-            .board()
-            .city_owner(victor.plot)
-            .filter(|&id| s.cities().get(id).is_some_and(|c| c.owner == defeated))
-    {
-        let golden = s.players().get(defeated).unwrap().ages.age.is_golden();
-        w.change_city_loyalty(city, -256 * if golden { 40 } else { 20 });
-    }
     if heal > 0 && survives {
         w.set_unit_hp(
             winner,
@@ -294,3 +285,20 @@ pub(super) fn kill_points(w: &mut WorldMut<'_>, winner: UnitId, loser: UnitId) {
 
 #[cfg(test)]
 mod impi;
+
+pub(super) fn victory_loyalty(w: &mut WorldMut<'_>, winner: UnitId, defeated: PlayerId) {
+    let s = w.state();
+    let Some(victor) = s.units().get(winner) else {
+        return;
+    };
+    let owner = victor.owner;
+    if s.players().get(owner).unwrap().leader == Some(c6_rules::Leader::Lautaro)
+        && let Some(city) = s
+            .board()
+            .city_owner(victor.plot)
+            .filter(|&id| s.cities().get(id).is_some_and(|c| c.owner == defeated))
+    {
+        let golden = s.players().get(defeated).unwrap().ages.age.is_golden();
+        w.change_city_loyalty(city, -256 * if golden { 40 } else { 20 });
+    }
+}
