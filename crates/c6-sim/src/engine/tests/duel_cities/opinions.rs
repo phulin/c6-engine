@@ -874,3 +874,25 @@ fn ideologue_scales_own_intolerance_and_separately_scores_government_after_conta
     opinion::governments(&mut w, CHINA, ROME);
     assert_eq!(score(&w, DifferentGovernment).value, 0);
 }
+
+#[test]
+fn returning_liberator_gets_credit_for_a_known_minor_without_a_new_liberation() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    let minor = PlayerId::new(2);
+    opinion::incident(&mut w, minor, ROME, LiberatedCity);
+    opinion::major_status_changed(&mut w, ROME);
+    assert!(!score(&w, LiberatedCity).active);
+    w.set_met(CHINA, minor);
+    assert!(!score(&w, LiberatedCity).active);
+    w.set_alive(ROME, false);
+    opinion::major_status_changed(&mut w, ROME);
+    assert!(!score(&w, LiberatedCity).active);
+    w.revive(ROME);
+    opinion::major_status_changed(&mut w, ROME);
+    assert_eq!(score(&w, LiberatedCity).value, 20);
+    let d = w.state().diplomacy();
+    assert_eq!(d.get(ROME, CHINA).history.cities_liberated, 0);
+    assert_eq!(d.requirements(CHINA, ROME).liberated_on, None);
+}

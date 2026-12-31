@@ -368,7 +368,7 @@ fn eliminate(world: &mut WorldMut<'_>, pid: PlayerId) {
     if let Some(old) = patron {
         crate::economy::envoys::lost_patronage(world, old, pid);
     }
-    crate::diplomacy::opinion::religious_contact_changed(world, pid);
+    crate::diplomacy::opinion::major_status_changed(world, pid);
     world.clear_visible(pid);
     world.clear_detection(pid);
     world.reconcile_post_reports(pid, false);

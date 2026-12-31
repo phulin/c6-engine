@@ -389,7 +389,7 @@ fn apply_disposition(
                 world.revive(recipient);
                 crate::diplomacy::neighbors::revived(world, recipient);
                 crate::diplomacy::agendas::comparisons::revived(world, recipient);
-                crate::diplomacy::opinion::religious_contact_changed(world, recipient);
+                crate::diplomacy::opinion::major_status_changed(world, recipient);
                 if let Some(palace) = rules.available_buildings().find(|b| b.palace) {
                     economy::create_building(world, city, palace.kind);
                 }

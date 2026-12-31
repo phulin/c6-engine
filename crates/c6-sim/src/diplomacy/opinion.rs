@@ -364,10 +364,45 @@ pub(crate) fn religion_founded(w: &mut WorldMut<'_>, owner: PlayerId) {
 }
 
 /// MajorPlayers removes a defeated subject and adds it back on revival.
-pub(crate) fn religious_contact_changed(w: &mut WorldMut<'_>, player: PlayerId) {
+pub(crate) fn major_status_changed(w: &mut WorldMut<'_>, player: PlayerId) {
     for i in 0..w.state().players().slot_count() {
         let other = PlayerId::from_index(i);
         accepted_conversion(w, player, other);
         accepted_conversion(w, other, player);
+        let s = w.state();
+        if player == other
+            || ![player, other].into_iter().all(|id| {
+                s.players()
+                    .get(id)
+                    .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
+            })
+        {
+            continue;
+        }
+        // Only the beneficiary receives the original signal. Re-adding the
+        // liberator to MajorPlayers evaluates the full history for every owner.
+        let d = s.diplomacy();
+        if d.get(player, other).history.cities_liberated > 0
+            || liberated_known_city(s, other, player)
+        {
+            w.set_opinion(
+                other,
+                player,
+                LiberatedCity,
+                OpinionScore {
+                    active: true,
+                    value: LiberatedCity.def().amount,
+                    turns_since_change: 0,
+                },
+            );
+        }
+        super::agendas::curtin_liberation(w, other, player);
     }
+}
+
+pub(super) fn liberated_known_city(s: &GameState, owner: PlayerId, other: PlayerId) -> bool {
+    let d = s.diplomacy();
+    s.players().iter().any(|(id, p)| {
+        p.alive && d.has_met(owner, id) && d.get(other, id).history.cities_liberated > 0
+    })
 }

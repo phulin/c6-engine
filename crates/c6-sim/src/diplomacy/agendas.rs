@@ -251,9 +251,7 @@ pub(crate) fn curtin_liberation(w: &mut WorldMut<'_>, owner: PlayerId, other: Pl
     {
         return;
     }
-    if s.players().iter().any(|(id, p)| {
-        p.alive && d.has_met(owner, id) && d.get(other, id).history.cities_liberated > 0
-    }) {
+    if super::opinion::liberated_known_city(s, owner, other) {
         record(
             w,
             owner,
