@@ -615,6 +615,7 @@ pub struct TechDef {
     pub era: Era,
     pub cost: i32,
     pub prereqs: BitMask128,
+    pub prerequisite_order: Vec<u8>,
     pub repeatable: bool,
     #[serde(default)]
     pub barbarian_free: bool,
@@ -640,6 +641,7 @@ pub struct CivicDef {
     pub era: Era,
     pub cost: i32,
     pub prereqs: BitMask128,
+    pub prerequisite_order: Vec<u8>,
     pub repeatable: bool,
     #[serde(default)]
     pub barbarian_free: bool,

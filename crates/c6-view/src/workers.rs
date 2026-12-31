@@ -93,7 +93,7 @@ impl PlayerView<'_> {
 
     /// Definition-based AI valuation, independent of current harvest legality.
     pub fn harvest_credit(&self, p: PlotId, action: BuilderAction) -> Option<Yields> {
-        if !self.visible_site(p) {
+        if !self.visible_site(p) && !self.district_expansion_site(p) {
             return None;
         }
         let b = self.sim.state().board();
@@ -303,7 +303,7 @@ impl PlayerView<'_> {
     /// climate warming and the active/dormant volcano state.
     pub fn improvement_horizon(&self, p: PlotId, turns: i32) -> Option<i32> {
         use c6_rules::disasters::{EVENTS, Source};
-        if !self.visible_site(p) {
+        if !self.visible_site(p) && !self.district_expansion_site(p) {
             return None;
         }
         let board = self.sim.state().board();

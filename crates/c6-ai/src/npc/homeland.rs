@@ -130,6 +130,11 @@ pub(super) fn strength(v: &PlayerView<'_>, s: &Sighting) -> i32 {
         MilitaryFormation::Corps => 10,
         MilitaryFormation::Army => 17,
     };
+    let bonus = if bonus > 0 && d.domain == c6_rules::Domain::Land {
+        bonus + v.observed_formation_bonus(s.owner)
+    } else {
+        bonus
+    };
     i32::from(d.melee.max(d.ranged)) + bonus - (f32::from(s.damage) * 10.0 * 0.01) as i32
 }
 

@@ -9,7 +9,8 @@ pub(crate) struct Research<'a> {
     rates: c6_sim::economy::IncomeQ8,
 }
 #[derive(Clone, Copy)]
-struct Node {
+struct Node<'a> {
+    order: &'a [u8],
     cost: i32,
     accumulated: i64,
     prereqs: BitMask128,
@@ -40,44 +41,56 @@ impl Costs {
     }
 }
 
-fn estimate(
+fn estimate<'a>(
     goal: usize,
     current: Option<usize>,
     known: BitMask128,
     rate: i64,
-    read: impl Fn(usize) -> Option<Node>,
+    read: impl Fn(usize) -> Option<Node<'a>>,
     include_delay: bool,
 ) -> (i32, usize) {
     if known.contains(goal) {
         return (0, goal);
     }
-    let mut needed = BitMask128::EMPTY;
-    needed.insert(goal);
+    let mut needed = vec![goal];
+    let mut pending = Vec::new();
     let mut next = goal;
     let mut total = 0;
     let remaining = |node: Node| c6_sim::economy::research_turns(node.cost, node.accumulated, rate);
     for _ in 0..3 {
         let mut layer = BitMask128::EMPTY;
-        for id in needed.iter_ones() {
+        for id in needed.drain(..) {
             let Some(node) = read(id) else {
                 return (if include_delay { 500 } else { -1 }, goal);
             };
             let turns = remaining(node);
             total += if turns <= 0 { node.cost / 100 } else { turns };
-            for prereq in node.prereqs.iter_ones() {
+            // Keep database order within and across each layer. Future edges are rolled at setup.
+            let mut edges = node.prereqs;
+            let ordered = node
+                .order
+                .iter()
+                .copied()
+                .map(usize::from)
+                .filter(|&i| node.prereqs.contains(i));
+            for i in ordered.clone() {
+                edges.remove(i);
+            }
+            for prereq in ordered.chain(edges.iter_ones()) {
                 if !known.contains(prereq) && layer.insert(prereq) {
+                    pending.push(prereq);
                     if Some(prereq) != current {
                         next = prereq
                     }
                 }
             }
         }
-        needed = layer;
-        if needed.0 == 0 {
+        std::mem::swap(&mut needed, &mut pending);
+        if needed.is_empty() {
             break;
         }
     }
-    if needed.0 != 0 || total <= 0 {
+    if !needed.is_empty() || total <= 0 {
         // Evaluate still records the last unmet prerequisite at the
         // depth cutoff. Such a leaf is not immediately researchable.
         return if include_delay {
@@ -146,6 +159,7 @@ impl Research<'_> {
             |i| {
                 let t = TechKind::new(i as u16);
                 Some(Node {
+                    order: &v.rules().tech(t).prerequisite_order,
                     cost: self.tech_cost(v, t)?,
                     accumulated: p.tech_progress_precise(i) + p.science_overflow_precise().max(0),
                     prereqs: v.technology_node(t)?.prereqs,
@@ -183,6 +197,7 @@ impl Research<'_> {
             |i| {
                 let c = CivicKind::new(i as u16);
                 Some(Node {
+                    order: &v.rules().civic(c).prerequisite_order,
                     cost: self.civic_cost(v, c)?,
                     accumulated: p.civic_progress_precise(i) + p.culture_overflow_precise(),
                     prereqs: v.civic_node(c)?.prereqs,
@@ -207,6 +222,7 @@ mod tests {
     fn development_deduplicates_prerequisites_within_layers_and_adds_current_delay() {
         let read = |i: usize| {
             Some(Node {
+                order: &[],
                 cost: 500,
                 accumulated: if i == 5 { 250 * 64 } else { 0 },
                 prereqs: BitMask128([0, 1, 1, 6, 8, 0][i]),

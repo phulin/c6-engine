@@ -37,17 +37,20 @@ impl Node {
     }
 }
 
-fn edges(nodes: &[Node], node: &Node) -> BitMask128 {
-    let mut mask = BitMask128::EMPTY;
-    for &key in node.requires {
-        mask.insert(
+fn edges(nodes: &[Node], node: &Node) -> Vec<u8> {
+    node.requires
+        .iter()
+        .map(|&key| {
             nodes
                 .iter()
                 .position(|n| n.key == key)
-                .expect("valid prerequisite"),
-        );
-    }
-    mask
+                .expect("valid prerequisite") as u8
+        })
+        .collect()
+}
+
+fn mask(order: &[u8]) -> BitMask128 {
+    BitMask128(order.iter().fold(0, |bits, i| bits | (1u128 << i)))
 }
 
 #[rustfmt::skip]
@@ -200,41 +203,45 @@ pub(crate) fn install(r: &mut Ruleset) {
     r.techs = TECHS
         .iter()
         .enumerate()
-        .map(|(i, n)| TechDef {
-            random_costs: (n.era == Era::Future && n.cost == 2200).then_some([2200, 2300]),
-            victory_points: u16::from(n.key == "seasteads"),
-            grants_promotion: None,
-            urban_defenses: if n.key == "steel" { 400 } else { 0 },
-            has_boost: !matches!(
-                n.key,
-                "pottery" | "animal_husbandry" | "mining" | "future_tech"
-            ),
-            kind: TechKind::new(i as u16),
-            collection_index: n.collection_index,
-            critical: matches!(
-                n.key,
-                "rocketry"
-                    | "nuclear_fission"
-                    | "lasers"
-                    | "stealth_technology"
-                    | "nuclear_fusion"
-                    | "seasteads"
-                    | "advanced_ai"
-                    | "advanced_power_cells"
-                    | "cybernetics"
-                    | "smart_materials"
-                    | "predictive_systems"
-                    | "offworld_mission"
-            ),
-            key: n.key.into(),
-            name: n.name.into(),
-            era: n.era,
-            cost: n.cost,
-            prereqs: edges(TECHS, n),
-            barbarian_free: matches!(n.key, "sailing" | "bronze_working" | "shipbuilding"),
-            allows_embark: n.key == "shipbuilding",
-            allows_ocean: n.key == "cartography",
-            repeatable: n.key == "future_tech",
+        .map(|(i, n)| {
+            let prerequisite_order = edges(TECHS, n);
+            TechDef {
+                random_costs: (n.era == Era::Future && n.cost == 2200).then_some([2200, 2300]),
+                victory_points: u16::from(n.key == "seasteads"),
+                grants_promotion: None,
+                urban_defenses: if n.key == "steel" { 400 } else { 0 },
+                has_boost: !matches!(
+                    n.key,
+                    "pottery" | "animal_husbandry" | "mining" | "future_tech"
+                ),
+                kind: TechKind::new(i as u16),
+                collection_index: n.collection_index,
+                critical: matches!(
+                    n.key,
+                    "rocketry"
+                        | "nuclear_fission"
+                        | "lasers"
+                        | "stealth_technology"
+                        | "nuclear_fusion"
+                        | "seasteads"
+                        | "advanced_ai"
+                        | "advanced_power_cells"
+                        | "cybernetics"
+                        | "smart_materials"
+                        | "predictive_systems"
+                        | "offworld_mission"
+                ),
+                key: n.key.into(),
+                name: n.name.into(),
+                era: n.era,
+                cost: n.cost,
+                prereqs: mask(&prerequisite_order),
+                prerequisite_order,
+                barbarian_free: matches!(n.key, "sailing" | "bronze_working" | "shipbuilding"),
+                allows_embark: n.key == "shipbuilding",
+                allows_ocean: n.key == "cartography",
+                repeatable: n.key == "future_tech",
+            }
         })
         .collect();
     // Each technology adjusts the owner's embarked base by its own amount.
@@ -259,61 +266,65 @@ pub(crate) fn install(r: &mut Ruleset) {
     r.civics = CIVICS
         .iter()
         .enumerate()
-        .map(|(i, n)| CivicDef {
-            collection_index: n.collection_index,
-            random_costs: (n.era == Era::Future && n.cost == 3200).then_some([3200, 3300]),
-            victory_points: u16::from(n.key == "global_warming_mitigation"),
-            favor: if n.key == "future_civic" { 50 } else { 0 },
-            has_boost: n.era != Era::Future && !matches!(n.key, "code_of_laws" | "ideology"),
-            kind: CivicKind::new(i as u16),
-            key: n.key.into(),
-            name: n.name.into(),
-            era: n.era,
-            cost: n.cost,
-            prereqs: edges(CIVICS, n),
-            barbarian_free: false,
-            grants_spy: matches!(
-                n.key,
-                "diplomatic_service" | "nationalism" | "ideology" | "cold_war"
-            ),
-            enforces_borders: n.key == "early_empire",
-            enables_embassies: n.key == "diplomatic_service",
-            unlocks_flanking: n.key == "military_tradition",
-            envoy_grant: match n.key {
-                "mysticism" | "military_training" | "theology" | "naval_tradition"
-                | "mercenaries" => 1,
-                "colonialism" | "opera_ballet" | "scorched_earth" | "natural_history" => 2,
-                "conservation"
-                | "cultural_heritage"
-                | "near_future_governance"
-                | "global_warming_mitigation" => 3,
-                _ => 0,
-            },
-            trade_routes: u8::from(n.key == "foreign_trade"),
-            governor_titles: u8::from(matches!(
-                n.key,
-                "state_workforce"
-                    | "early_empire"
-                    | "defensive_tactics"
-                    | "recorded_history"
-                    | "medieval_faires"
-                    | "guilds"
-                    | "civil_engineering"
-                    | "nationalism"
-                    | "mass_media"
-                    | "mobilization"
-                    | "globalization"
-                    | "social_media"
+        .map(|(i, n)| {
+            let prerequisite_order = edges(CIVICS, n);
+            CivicDef {
+                collection_index: n.collection_index,
+                random_costs: (n.era == Era::Future && n.cost == 3200).then_some([3200, 3300]),
+                victory_points: u16::from(n.key == "global_warming_mitigation"),
+                favor: if n.key == "future_civic" { 50 } else { 0 },
+                has_boost: n.era != Era::Future && !matches!(n.key, "code_of_laws" | "ideology"),
+                kind: CivicKind::new(i as u16),
+                key: n.key.into(),
+                name: n.name.into(),
+                era: n.era,
+                cost: n.cost,
+                prereqs: mask(&prerequisite_order),
+                prerequisite_order,
+                barbarian_free: false,
+                grants_spy: matches!(
+                    n.key,
+                    "diplomatic_service" | "nationalism" | "ideology" | "cold_war"
+                ),
+                enforces_borders: n.key == "early_empire",
+                enables_embassies: n.key == "diplomatic_service",
+                unlocks_flanking: n.key == "military_tradition",
+                envoy_grant: match n.key {
+                    "mysticism" | "military_training" | "theology" | "naval_tradition"
+                    | "mercenaries" => 1,
+                    "colonialism" | "opera_ballet" | "scorched_earth" | "natural_history" => 2,
+                    "conservation"
+                    | "cultural_heritage"
                     | "near_future_governance"
-                    | "future_civic"
-            )),
-            repeatable: n.key == "future_civic",
-            grants_random_agenda: n.key == "nationalism",
-            unlocks_formation: match n.key {
-                "nationalism" => Some(crate::MilitaryFormation::Corps),
-                "mobilization" => Some(crate::MilitaryFormation::Army),
-                _ => None,
-            },
+                    | "global_warming_mitigation" => 3,
+                    _ => 0,
+                },
+                trade_routes: u8::from(n.key == "foreign_trade"),
+                governor_titles: u8::from(matches!(
+                    n.key,
+                    "state_workforce"
+                        | "early_empire"
+                        | "defensive_tactics"
+                        | "recorded_history"
+                        | "medieval_faires"
+                        | "guilds"
+                        | "civil_engineering"
+                        | "nationalism"
+                        | "mass_media"
+                        | "mobilization"
+                        | "globalization"
+                        | "social_media"
+                        | "near_future_governance"
+                        | "future_civic"
+                )),
+                repeatable: n.key == "future_civic",
+                grants_random_agenda: n.key == "nationalism",
+                unlocks_formation: match n.key {
+                    "nationalism" => Some(crate::MilitaryFormation::Corps),
+                    "mobilization" => Some(crate::MilitaryFormation::Army),
+                    _ => None,
+                },
+            }
         })
         .collect();
 }

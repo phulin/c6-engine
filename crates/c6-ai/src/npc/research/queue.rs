@@ -147,6 +147,21 @@ impl MinorSeat {
                         }
                         row.full = bid.value;
                     }
+                    // Completion executes active contracts after CalculateFullValue.
+                    for (tech, _, value) in self.requests(v) {
+                        if let Some(t) = tech
+                            && !known.contains(t.index())
+                            && rows[t.index()].solo >= 0
+                            && let Some((bid, _)) = self
+                                .pending_research
+                                .techs
+                                .iter_mut()
+                                .find(|(b, _)| b.goal == t)
+                        {
+                            bid.value += value / 256 * 256;
+                            rows[t.index()].full = bid.value;
+                        }
+                    }
                     let candidate = best_after(&mut rows, true, done.index());
                     let mut legal = v
                         .rules()

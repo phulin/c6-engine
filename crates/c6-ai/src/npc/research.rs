@@ -98,6 +98,24 @@ fn best(rows: &[Entry], tech: bool) -> Option<Entry> {
         .reduce(|a, b| if better(a, b, tech) { b } else { a })
 }
 impl MinorSeat {
+    fn requests(&self, v: &PlayerView<'_>) -> Vec<(Option<TechKind>, Option<CivicKind>, i32)> {
+        let mut requests: Vec<_> = self.development.order_goals(v).collect();
+        for (kind, _, bid) in self.development.worker_goals(v) {
+            let d = v.rules().improvement(kind);
+            requests.push((d.prereq_tech, d.prereq_civic, bid));
+        }
+        for (kind, _, bid) in self.development.district_goals(v) {
+            let d = v.rules().district(kind);
+            requests.push((d.prereq_tech, d.prereq_civic, bid));
+        }
+        requests.extend(
+            self.development
+                .clearance_goals(v)
+                .map(|(tech, bid)| (Some(tech), None, bid)),
+        );
+        requests
+    }
+
     pub(super) fn choose_research(
         &mut self,
         v: &PlayerView<'_>,
@@ -130,20 +148,7 @@ impl MinorSeat {
             self.activation.efficiency_techs,
             self.savings.best_trade(v),
         );
-        let mut requests: Vec<_> = self.development.order_goals(v).collect();
-        for (kind, _, bid) in self.development.worker_goals(v) {
-            let d = v.rules().improvement(kind);
-            requests.push((d.prereq_tech, d.prereq_civic, bid));
-        }
-        for (kind, _, bid) in self.development.district_goals(v) {
-            let d = v.rules().district(kind);
-            requests.push((d.prereq_tech, d.prereq_civic, bid));
-        }
-        requests.extend(
-            self.development
-                .clearance_goals(v)
-                .map(|(tech, bid)| (Some(tech), None, bid)),
-        );
+        let requests = self.requests(v);
         for science in [true, false] {
             if science && !technology {
                 continue;
@@ -211,13 +216,6 @@ impl MinorSeat {
                     .refresh(&effects, &mut self.previews, |c| rows[c.index()].solo);
             }
             aggregate(&mut rows, if science { p.techs } else { p.civics }, science);
-            if science {
-                for row in &mut rows {
-                    if row.turns > 0 && self.preferences.favors(r.techs[row.id].kind) {
-                        row.full = (row.full * 3) >> 1;
-                    }
-                }
-            }
             for &(tech, civic, bid) in &requests {
                 let index = if science {
                     tech.map(|t| t.index())
@@ -230,6 +228,13 @@ impl MinorSeat {
                 {
                     // AddGoalTechNode passes an integer to its contract.
                     rows[i].full += bid / 256 * 256;
+                }
+            }
+            if science {
+                for row in &mut rows {
+                    if row.turns > 0 && self.preferences.favors(r.techs[row.id].kind) {
+                        row.full = (row.full * 3) >> 1;
+                    }
                 }
             }
             self.pending_research.record(v, &rows, science);

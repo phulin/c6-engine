@@ -302,8 +302,19 @@ fn transfer_with_identity(
 }
 
 pub(crate) fn resolve(world: &mut WorldMut<'_>, city: CityId, choice: CaptureDisposition) {
+    let actor = world.state().cities().get(city).unwrap().owner;
+    apply_disposition(world, city, actor, choice);
+    world.set_pending_capture(None);
+    queue_accession(world, actor);
+}
+
+fn apply_disposition(
+    world: &mut WorldMut<'_>,
+    city: CityId,
+    actor: PlayerId,
+    choice: CaptureDisposition,
+) {
     let rules = world.rules();
-    let actor = world.state().active_player();
     let identity = &world.state().cities().get(city).unwrap().identity;
     match choice {
         CaptureDisposition::Reject => {
@@ -403,8 +414,6 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>, city: CityId, choice: CaptureDis
     if choice == CaptureDisposition::Keep {
         crate::diplomacy::loyalty::refresh_trend(world, city);
     }
-    world.set_pending_capture(None);
-    queue_accession(world, actor);
 }
 
 /// Cities::Destroy clears the center before displacing ships. Transfers
@@ -568,6 +577,22 @@ pub(crate) fn rebel(world: &mut WorldMut<'_>, city: CityId, target: Rebellion) -
     }
     if matches!(target, Rebellion::Join(_)) {
         world.set_city_identity_rebelled_from(city, Some(previous));
+        if world
+            .state()
+            .players()
+            .get(recipient)?
+            .human_difficulty
+            .is_none()
+        {
+            let relation = world.state().diplomacy().get(recipient, previous);
+            let choice = if relation.alliance && !relation.permanent_alliance {
+                CaptureDisposition::Reject
+            } else {
+                CaptureDisposition::Keep
+            };
+            apply_disposition(world, city, recipient, choice);
+            return Some(world.state().cities().get(city)?.owner);
+        }
     }
     Some(recipient)
 }

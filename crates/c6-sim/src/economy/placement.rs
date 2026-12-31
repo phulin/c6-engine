@@ -429,7 +429,9 @@ fn district_site<const FORECAST: bool>(
             .into_iter()
             .filter_map(PlotId::into_option)
     };
-    if b.owner(plot) != Some(player.id) || b.city_owner(plot) != Some(city.id) {
+    if !(FORECAST && b.owner(plot).is_none() && neighbors().any(|p| b.owner(p) == Some(player.id)))
+        && (b.owner(plot) != Some(player.id) || b.city_owner(plot) != Some(city.id))
+    {
         return Err("district must belong to its building city");
     }
     if b.natural_wonder(plot).is_some() {

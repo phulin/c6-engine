@@ -288,6 +288,19 @@ impl<'a> PlayerView<'a> {
 
     /// Terrain, occupancy and working-city checks without the district's
     /// tech, civic, clearance research or population requirements.
+    pub fn district_expansion_site(&self, plot: PlotId) -> bool {
+        let b = self.sim.state().board();
+        self.player.kind == PlayerKind::CityState
+            && plot.index() < self.plot_count()
+            && self.is_visible(plot)
+            && b.owner(plot).is_none()
+            && self
+                .neighbors(plot)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .any(|p| b.owner(p) == Some(self.actor))
+    }
+
     pub fn district_site_valid(
         &self,
         city: CityId,
@@ -311,7 +324,7 @@ impl<'a> PlayerView<'a> {
         else {
             return false;
         };
-        c.territory.contains(&plot)
+        (c.territory.contains(&plot) || self.district_expansion_site(plot))
             && plot != c.plot
             && self.is_visible(plot)
             && self.distance(c.plot, plot) <= economy::CITY_WORK_RADIUS
@@ -376,6 +389,7 @@ impl<'a> PlayerView<'a> {
         if plot.index() >= self.plot_count()
             || !self.is_visible(plot)
             || self.sim.state().board().owner(plot) != Some(self.actor)
+                && !self.district_expansion_site(plot)
         {
             return None;
         }
@@ -484,7 +498,8 @@ impl<'a> PlayerView<'a> {
         use ProductionItem::*;
         let valid = match item {
             District { kind, plot } => {
-                self.rules().content.district_enabled(kind) && c.territory.contains(&plot)
+                self.rules().content.district_enabled(kind)
+                    && (c.territory.contains(&plot) || self.district_expansion_site(plot))
             }
             Wonder { kind, plot } => {
                 kind.index() < self.rules().wonders.len() && c.territory.contains(&plot)
@@ -569,6 +584,7 @@ impl<'a> PlayerView<'a> {
             || plot.index() >= self.plot_count()
             || !self.is_visible(plot)
             || self.sim.state().board().owner(plot) != Some(self.actor)
+                && !self.district_expansion_site(plot)
         {
             return None;
         }
@@ -593,6 +609,7 @@ impl<'a> PlayerView<'a> {
         if plot.index() >= self.plot_count()
             || !self.is_visible(plot)
             || self.sim.state().board().owner(plot) != Some(self.actor)
+                && !self.district_expansion_site(plot)
         {
             return None;
         }

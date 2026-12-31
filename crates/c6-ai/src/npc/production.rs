@@ -541,7 +541,10 @@ fn district(
         .collect();
     candidates.sort_unstable_by_key(|d| d.collection_index);
     let mut best: Option<DistrictGoal> = None;
-    for plot in v.city_radius(c.id).filter(|p| c.territory.contains(p)) {
+    for plot in v
+        .city_radius(c.id)
+        .filter(|&p| c.territory.contains(&p) || v.district_expansion_site(p))
+    {
         let site = v.own_district_at(plot);
         if site.is_some_and(|d| d.completed && !d.pillaged) {
             continue;

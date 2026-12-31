@@ -22,6 +22,21 @@ impl<'a> PlayerView<'a> {
             && self.sim.state().board().has_goody(plot)
     }
 
+    pub fn observed_formation_bonus(&self, owner: PlayerId) -> i32 {
+        if self.has_met(owner)
+            && self
+                .sim
+                .state()
+                .players()
+                .get(owner)
+                .is_some_and(|p| p.leader == Some(c6_rules::Leader::Shaka))
+        {
+            5
+        } else {
+            0
+        }
+    }
+
     pub fn rampage_city(&self, tribe: c6_core::TribeId) -> Option<PlotId> {
         let t = self.own_tribe(tribe)?;
         self.sim.state().clan_claim_counter()?;
