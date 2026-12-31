@@ -253,6 +253,29 @@ mod tests {
     }
 
     #[test]
+    fn completion_promotes_ordinary_orders_in_between_teleports() {
+        use crate::state::StandingOrder;
+        let mut sim = fixture();
+        let id = spawn(&mut sim, ENTRY);
+        let mut w = sim.world_mut();
+        let route = StandingOrder::MoveTo {
+            destination: EXIT,
+            allow_attack: false,
+        };
+        w.append_operation(id, route, true, vec![]);
+        w.append_teleport(id, ENTRY);
+        w.append_operation(id, StandingOrder::Alert, false, vec![]);
+        w.complete_operation(id);
+        assert_eq!(w.unit(id).standing_order, route);
+        assert!(w.unit(id).avoid_capture);
+        w.complete_operation(id);
+        assert_eq!(w.unit(id).standing_order, StandingOrder::Teleport);
+        w.complete_operation(id);
+        assert_eq!(w.unit(id).standing_order, StandingOrder::Alert);
+        assert!(!w.unit(id).avoid_capture);
+    }
+
+    #[test]
     fn queued_exits_revalidate_in_order_without_redrawing_and_expire_on_replacement() {
         let mut sim = fixture();
         let id = spawn(&mut sim, ENTRY);

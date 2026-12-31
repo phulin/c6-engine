@@ -32,7 +32,21 @@ pub(in crate::state) struct ExplorationRegions {
     pub known: BitSet,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 409;
+pub const SNAPSHOT_VERSION: u32 = 410;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(in crate::state) enum QueuedOperation {
+    Order {
+        order: crate::state::StandingOrder,
+        avoid_capture: bool,
+        steps: Vec<Waypoint>,
+    },
+    // The sampled destination stays private even while the teleport is active.
+    Teleport {
+        plot: PlotId,
+        pushed: u32,
+    },
+}
 
 /// The first government enacted at a tier, even after changing within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -321,9 +335,7 @@ game_state! {
     #[serde(default)]
     pub(in crate::state) flights: Vec<crate::state::air::Flight>,
     #[serde(default)]
-    /// UnitTeleport is the stock effect that appends operations. Keep the
-    /// sampled plots private from Unit observers until placement.
-    pub(in crate::state) teleports: Vec<(UnitId, PlotId, u32)>,
+    pub(in crate::state) operations:Vec<(UnitId,QueuedOperation)>,
     pub(in crate::state) waypoints: Vec<(UnitId, Vec<Waypoint>)>,
     pub(in crate::state) units: EntityStore<UnitId, Unit>,
     pub(in crate::state) placed_sight: Vec<crate::state::reports::PlacedSight>,
@@ -456,7 +468,7 @@ impl GameState {
             cities: EntityStore::new(),
             districts: EntityStore::new(),
             flights: Vec::new(),
-            teleports: Vec::new(),
+            operations: Vec::new(),
             waypoints: Vec::new(),
             units: EntityStore::new(),
             placed_sight: Vec::new(),

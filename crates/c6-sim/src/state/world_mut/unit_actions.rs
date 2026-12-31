@@ -186,6 +186,9 @@ impl WorldMut<'_> {
     }
 
     pub fn set_unit_standing_order(&mut self, id: UnitId, order: StandingOrder) {
+        self.change_order(id, order, false);
+    }
+    pub(super) fn change_order(&mut self, id: UnitId, order: StandingOrder, advancing: bool) {
         let Some(old) = self.state.units.get(id).map(|u| u.standing_order) else {
             return;
         };
@@ -205,7 +208,7 @@ impl WorldMut<'_> {
         if old != order {
             self.unit_stats_changed(id);
         }
-        if old != order && !self.state.teleports.is_empty() {
+        if !advancing && old != order && !self.state.operations.is_empty() {
             use StandingOrder::*;
             if !matches!(
                 (old, order),
@@ -216,7 +219,7 @@ impl WorldMut<'_> {
                     | (HeldHeal, FortifyUntilHealed)
                     | (Alert, AlertSentry)
             ) {
-                self.discard_teleports(id);
+                self.discard_operations(id);
             }
         }
         if old != order
