@@ -640,6 +640,13 @@ impl GameState {
         self.touch_city(city);
     }
     fn refresh_endpoints(&mut self, origin: CityId, destination: CityId) {
+        // Singapore's distinct trading partners affect the origin's
+        // flat production independently of the route income itself.
+        if let Some(city) = self.cities().get(origin)
+            && self.has_city_state_bonus(city.owner, c6_rules::CityState::Singapore)
+        {
+            self.refresh_parts(origin);
+        }
         self.refresh_route_total(origin);
         self.refresh_route_total(destination);
     }

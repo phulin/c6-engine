@@ -117,7 +117,8 @@ fn singapore_counts_distinct_foreign_major_partners_per_origin_outside_route_yie
         let initial = output(w);
         for (dest, count) in [(local, 0), (minor, 0), (first, 1), (second, 1), (other, 2)] {
             let trader = spawn(w, A, UnitKind::Trader, 2);
-            w.add_trade_route(c6_sim::state::TradeRoute {
+            let before = economy::city_yields(w.state(), home).production;
+            let id = w.add_trade_route(c6_sim::state::TradeRoute {
                 owner: A,
                 origin: home,
                 destination: dest,
@@ -127,6 +128,11 @@ fn singapore_counts_distinct_foreign_major_partners_per_origin_outside_route_yie
                 turns_remaining: 10,
             });
             assert_eq!(output(w), initial + count * 200);
+            if dest == other {
+                assert!(economy::city_yields(w.state(), home).production > before);
+                w.remove_trade_route(id);
+                assert_eq!(economy::city_yields(w.state(), home).production, before);
+            }
         }
     });
 }
