@@ -52,7 +52,9 @@ impl UnlockIndex {
                 }
             };
         }
-        catalog!(units, r.units.iter());
+        let mut units: Vec<_> = r.units.iter().collect();
+        units.sort_unstable_by_key(|u| u.collection_index);
+        catalog!(units, units);
         catalog!(buildings, r.available_buildings());
         catalog!(wonders, r.wonders.iter());
         catalog!(districts, r.available_districts());
