@@ -3,7 +3,7 @@ use super::{Result, compare::Report, import::Frame, seat};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{GovernorKind as G, GovernorPromotion as P};
 use c6_sim::{Command, ProgressionOrder as Order, Simulator, WorldMut};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 type Cities = HashMap<(PlayerId, u32), CityId>;
@@ -60,13 +60,27 @@ pub fn restore(w: &mut WorldMut<'_>, cities: &Cities, frame: &Frame) -> Result<(
     Ok(())
 }
 
-pub fn request(
-    sim: &mut Simulator,
-    report: &mut Report,
-    cities: &Cities,
-    kind: &str,
-    a: &Value,
-) -> Result<()> {
+pub fn kind(a: &Value) -> Option<&str> {
+    match a["name"].as_str()? {
+        "player_operation" => a["type_key"].as_str().filter(|key| {
+            matches!(
+                *key,
+                "ASSIGN_GOVERNOR" | "APPOINT_GOVERNOR" | "PROMOTE_GOVERNOR"
+            )
+        }),
+        name @ ("assign_governor" | "appoint_governor" | "promote_governor") => Some(name),
+        _ => None,
+    }
+}
+
+pub enum Call {
+    Issue(Order),
+    Check(&'static str, Value, Value),
+    Ignored,
+    UnknownCity,
+}
+
+pub fn resolve(sim: &Simulator, cities: &Cities, kind: &str, a: &Value) -> Result<(G, Call)> {
     let event = a["event_index"].as_u64().ok_or("event")?;
     let callback = a["name"] != "player_operation";
     let actor = seat(a["owner"].as_u64().ok_or("owner")? as u32);
@@ -86,90 +100,88 @@ pub fn request(
         .get(actor)
         .ok_or("unknown governor owner")?;
     let current = p.governor_assignments[g as usize];
-    let entity = format!("player/{}/{g:?}", actor.index());
-    let command = match kind {
-        "APPOINT_GOVERNOR" => Order::AppointGovernor { governor: g },
-        "appoint_governor" => {
-            report.check(
-                "governor_calls",
-                event,
-                &entity,
-                "appointed",
-                true,
-                p.has_governor(g),
-            );
-            return Ok(());
-        }
+    let call = match kind {
+        "APPOINT_GOVERNOR" => Call::Issue(Order::AppointGovernor { governor: g }),
+        "appoint_governor" => Call::Check("appointed", json!(true), json!(p.has_governor(g))),
         "promote_governor" | "PROMOTE_GOVERNOR" => {
             let i = field("6d4bd4ea", "promotion")? as usize;
             if governor(i / 6)? != g {
                 return Err("invalid governor promotion".into());
             }
             if callback {
-                report.check(
-                    "governor_calls",
-                    event,
-                    &entity,
+                Call::Check(
                     "promotion",
-                    true,
-                    p.governors.earned[g as usize] & bit(i) != 0,
-                );
-                return Ok(());
+                    json!(true),
+                    json!(p.governors.earned[g as usize] & bit(i) != 0),
+                )
+            } else {
+                let promotion = *P::ALL
+                    .iter()
+                    .find(|p| p.governor() == g && p.bit() == bit(i))
+                    .ok_or("invalid base promotion")?;
+                Call::Issue(Order::PromoteGovernor { promotion })
             }
-            let promotion = *P::ALL
-                .iter()
-                .find(|p| p.governor() == g && p.bit() == bit(i))
-                .ok_or("invalid base promotion")?;
-            Order::PromoteGovernor { promotion }
         }
         "ASSIGN_GOVERNOR" | "assign_governor" => {
             let raw = field("0483191c", "city_owner")?;
             let local = field("e5f2cf9b", "city")? as u32;
-            // Player::Governors::AssignGovernor returns before looking up
-            // an invalid target. The instance hook runs *before* CanAssignGovernor,
-            // including for duplicate and neutralized attempts.
+            // AssignGovernor ignores an invalid target. Its instance hook
+            // precedes CanAssignGovernor even on duplicates and neutralization.
             if raw == -1 && local == u32::MAX || p.governors.neutralized[g as usize] != 0 {
-                report
-                    .count(if callback {
-                        "governor_calls"
-                    } else {
-                        "governor_orders"
-                    })
-                    .skipped += 1;
-                return Ok(());
+                Call::Ignored
+            } else if let Some(&city) = cities.get(&(seat(raw as u32), local)) {
+                if callback {
+                    Call::Check("assignment", json!(city), json!(current))
+                } else if city == current {
+                    Call::Ignored
+                } else {
+                    Call::Issue(Order::AssignGovernor { governor: g, city })
+                }
+            } else {
+                Call::UnknownCity
             }
-            let host = seat(raw as u32);
-            let Some(&city) = cities.get(&(host, local)) else {
-                report.count("governor_orders").unknown += 1;
-                return Ok(());
-            };
-            if !callback && current == city {
-                report.count("governor_orders").skipped += 1;
-                return Ok(());
-            }
-            if callback {
-                report.check(
-                    "governor_calls",
-                    event,
-                    &entity,
-                    "assignment",
-                    city,
-                    current,
-                );
-                return Ok(());
-            }
-            Order::AssignGovernor { governor: g, city }
         }
-        _ => unreachable!(),
+        _ => return Err(format!("unknown governor call {kind}").into()),
     };
-    let mut w = sim.world_mut();
-    w.set_active_player(actor);
-    w.set_turn(a["turn"].as_u64().ok_or("turn")? as u32);
-    let error = sim
-        .execute(actor, Command::Progression(command))
-        .err()
-        .map(|e| format!("{e:?}"));
-    report.check("governor_orders", event, &entity, "rejection", None, error);
+    Ok((g, call))
+}
+
+pub fn request(
+    sim: &mut Simulator,
+    report: &mut Report,
+    cities: &Cities,
+    kind: &str,
+    a: &Value,
+) -> Result<()> {
+    let event = a["event_index"].as_u64().ok_or("event")?;
+    let actor = seat(a["owner"].as_u64().ok_or("owner")? as u32);
+    let (g, call) = resolve(sim, cities, kind, a)?;
+    let entity = format!("player/{}/{g:?}", actor.index());
+    match call {
+        Call::Issue(order) => {
+            let mut w = sim.world_mut();
+            w.set_active_player(actor);
+            w.set_turn(a["turn"].as_u64().ok_or("turn")? as u32);
+            let error = sim
+                .execute(actor, Command::Progression(order))
+                .err()
+                .map(|e| format!("{e:?}"));
+            report.check("governor_orders", event, &entity, "rejection", None, error);
+        }
+        Call::Check(field, expected, actual) => {
+            report.check("governor_calls", event, &entity, field, expected, actual)
+        }
+        Call::UnknownCity => report.count("governor_orders").unknown += 1,
+        Call::Ignored => {
+            report
+                .count(if a["name"] == "player_operation" {
+                    "governor_orders"
+                } else {
+                    "governor_calls"
+                })
+                .skipped += 1
+        }
+    }
     Ok(())
 }
 

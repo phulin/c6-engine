@@ -593,6 +593,29 @@ impl Run {
             }
             return Ok(());
         }
+        if let Some(kind) = crate::governors::kind(a) {
+            use crate::governors::Call;
+            let actor = seat(number(a, "owner")?);
+            let s = self.sim.state();
+            if actor != s.active_player() || a["turn"] != s.turn() {
+                return Err("governor decision outside player turn".into());
+            }
+            let (governor, call) = crate::governors::resolve(&self.sim, &self.cities, kind, a)?;
+            match call {
+                Call::Issue(order) => self.issue(actor, Command::Progression(order))?,
+                Call::Check(field, expected, actual) if actual != expected => {
+                    return Err(
+                        format!("{governor:?} {field} expected {expected}, got {actual}").into(),
+                    );
+                }
+                Call::UnknownCity => return Err("unknown governor post".into()),
+                Call::Check(..) | Call::Ignored => (),
+            }
+            if a["name"] == "player_operation" && !a["processed_at"].is_u64() {
+                return Err("missing governor execution report".into());
+            }
+            return Ok(());
+        }
         if a["kind"] == "effect" {
             let actor = seat(number(a, "owner")?);
             if matches!(a["name"].as_str(), Some("delegation" | "embassy")) {

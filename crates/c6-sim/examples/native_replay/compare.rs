@@ -381,10 +381,13 @@ pub fn interval(
                 .add_governor_titles(actor, a["titles"].as_u64().ok_or("title count")? as u8);
             continue;
         }
-        if !matches!(
-            a["kind"].as_str(),
-            Some("action" | "phase" | "clear" | "input")
-        ) {
+        let governor = super::governors::kind(a);
+        if governor.is_none()
+            && !matches!(
+                a["kind"].as_str(),
+                Some("action" | "phase" | "clear" | "input")
+            )
+        {
             continue;
         }
         report.turn = a["turn"].as_u64().ok_or("missing turn")? as u32;
@@ -410,15 +413,7 @@ pub fn interval(
         {
             sim.world_mut().advance_governors(seat(raw as u32));
         }
-        if matches!(
-            kind,
-            "appoint_governor"
-                | "APPOINT_GOVERNOR"
-                | "assign_governor"
-                | "ASSIGN_GOVERNOR"
-                | "promote_governor"
-                | "PROMOTE_GOVERNOR"
-        ) {
+        if let Some(kind) = governor {
             super::governors::request(&mut sim, report, &cities, kind, a)?;
             continue;
         }
