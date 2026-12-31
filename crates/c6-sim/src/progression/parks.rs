@@ -157,6 +157,48 @@ pub fn site(state: &GameState, north: PlotId) -> Option<[PlotId; 4]> {
     (west != east).then_some([north, west, east, south])
 }
 
+fn site_score(state: &GameState, actor: PlayerId, city: CityId, tiles: [PlotId; 4]) -> Option<i32> {
+    let b = state.board();
+    if tiles.iter().all(|&q| b.is_impassable(q)) {
+        return None;
+    }
+    let mut sum = 0;
+    for q in tiles {
+        if b.city_owner(q) != Some(city)
+            || b.owner(q) != Some(actor)
+            || state.in_park(q)
+            || b.has_structure(q)
+            || b.improvement(q).is_some()
+            || b.has_camp(q)
+            || b.has_goody(q)
+        {
+            return None;
+        }
+        let value = appeal(state, q);
+        if value < 2 && b.terrain(q) != Terrain::Mountain && b.natural_wonder(q).is_none() {
+            return None;
+        }
+        sum += value;
+    }
+    Some(sum)
+}
+
+// The first ranked site always survives overlap elimination. A defender
+// can be released for park duty before it reaches the site.
+pub fn has_site(state: &GameState, actor: PlayerId) -> bool {
+    state.players().get(actor).is_some_and(|p| {
+        p.cities_in_slot_order().any(|id| {
+            state.cities().get(id).is_some_and(|c| {
+                c.territory.iter().any(|&tip| {
+                    site(state, tip)
+                        .and_then(|tiles| site_score(state, actor, id, tiles))
+                        .is_some()
+                })
+            })
+        })
+    })
+}
+
 pub fn prepare(state: &GameState, actor: PlayerId, unit: UnitId, north: PlotId) -> Option<Park> {
     let rules = state.rules();
     let u = state.units().get(unit)?;
@@ -176,38 +218,14 @@ pub fn prepare(state: &GameState, actor: PlayerId, unit: UnitId, north: PlotId) 
     if state.cities().get(city)?.owner != actor {
         return None;
     }
-    let score = |city: CityId, tiles: [PlotId; 4]| {
-        if tiles.iter().all(|&q| b.is_impassable(q)) {
-            return None;
-        }
-        let mut sum = 0;
-        for q in tiles {
-            if b.city_owner(q) != Some(city)
-                || b.owner(q) != Some(actor)
-                || state.in_park(q)
-                || b.has_structure(q)
-                || b.improvement(q).is_some()
-                || b.has_camp(q)
-                || b.has_goody(q)
-            {
-                return None;
-            }
-            let value = appeal(state, q);
-            if value < 2 && b.terrain(q) != Terrain::Mountain && b.natural_wonder(q).is_none() {
-                return None;
-            }
-            sum += value;
-        }
-        Some(sum)
-    };
     // GetPossibleParks scans southern tips in map order. Above 28 sites,
     // even disjoint candidates in another city can reorder equal scores.
-    let mut candidates = vec![(score(city, plots)?, plots)];
+    let mut candidates = vec![(site_score(state, actor, city, plots)?, plots)];
     for id in state.players().get(actor)?.cities_in_slot_order() {
         for &tip in &state.cities().get(id)?.territory {
             if tip != north
                 && let Some(candidate) = site(state, tip)
-                && let Some(value) = score(id, candidate)
+                && let Some(value) = site_score(state, actor, id, candidate)
             {
                 candidates.push((value, candidate));
             }

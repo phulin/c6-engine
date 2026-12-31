@@ -16,8 +16,11 @@ impl StandingArmy {
         previous: &[NpcOperation],
         controllers: &Controllers,
     ) {
+        let park_builder = |u: &Unit| u.charges > 0 && v.rules().unit(u.kind).flags.can_create_park;
+        let reserve = v.units_in_slot_order().any(|(_, u)| park_builder(u)) && v.has_park_site();
         self.0.retain(|&(city, id)| {
-            (city.is_none() || v.own_city(city).is_some()) && v.own_unit(id).is_some()
+            (city.is_none() || v.own_city(city).is_some())
+                && v.own_unit(id).is_some_and(|u| !reserve || !park_builder(u))
         });
         let strength = |id| v.observed_weapon(id, AttackMode::Melee).unwrap_or_default();
         for (city, c) in v.cities_in_slot_order() {
@@ -40,7 +43,7 @@ impl StandingArmy {
                     || d.promotion_class == c6_rules::UnitClass::Recon
                     || !(d.domain == Domain::Land
                         || d.domain == Domain::Sea && v.coastal_city(city))
-                    || d.flags.can_create_park && v.iter_park_sites(id).next().is_some()
+                    || reserve && park_builder(u)
                 {
                     continue;
                 }

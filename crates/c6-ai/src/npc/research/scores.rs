@@ -44,6 +44,9 @@ impl<'a> Scores<'a> {
         }
     }
     fn stream(&self, amount: i32, start: i32) -> i32 {
+        if start == self.horizon {
+            return value::fixed(amount, self.discount, start);
+        }
         value::income(amount, self.discount, self.horizon)
             - value::income(amount, self.discount, start)
     }

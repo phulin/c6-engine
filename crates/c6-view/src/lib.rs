@@ -303,6 +303,10 @@ impl<'a> PlayerView<'a> {
             .then(|| self.sim.state().fallout(plot))
     }
 
+    pub fn has_park_site(&self) -> bool {
+        progression::parks::has_site(self.sim.state(), self.actor)
+    }
+
     pub fn iter_park_sites(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
         self.owned_cities()
             .flat_map(|(_, c)| c.territory.iter().copied())

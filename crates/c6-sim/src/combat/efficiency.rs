@@ -35,6 +35,15 @@ pub fn against(known: &UnitDef, candidate: &UnitDef) -> i64 {
         return ONE;
     }
     let reverse = known.collection_index > candidate.collection_index;
+    // XP2 fills both directions in collection order. A civilian in the
+    // second slot gets a neutral reverse entry even against a combat unit.
+    let civilian = |u: &UnitDef| u.melee.max(u.ranged).max(u.bombard) == 0 && u.anti_air == 0;
+    match (civilian(known), civilian(candidate)) {
+        (true, true) => return ONE,
+        (false, true) => return 100 * ONE,
+        (true, false) => return if reverse { ONE } else { ONE / 100 },
+        (false, false) => {}
+    }
     let (a, b) = if reverse {
         (candidate, known)
     } else {

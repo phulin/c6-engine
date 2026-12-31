@@ -10,6 +10,27 @@ impl<'a> PlayerView<'a> {
             && !b.is_improvement_pillaged(plot)
     }
 
+    // OperationTeam projects on the live map, including water under fog.
+    // Only the major-civ settler team uses SafeRallyPoint.
+    pub fn npc_rally(&self, candidate: PlotId, target: PlotId, naval: bool) -> Option<PlotId> {
+        let b = self.sim.state().board();
+        let g = b.geometry();
+        if self.player.kind == PlayerKind::Major
+            || candidate.index() >= g.plot_count()
+            || target.index() >= g.plot_count()
+        {
+            return None;
+        }
+        if naval
+            && !b.terrain(candidate).is_water()
+            && let Some(water) = g.neighborhood(target, 3).find(|&p| b.terrain(p).is_water())
+        {
+            return Some(water);
+        }
+        (!b.is_impassable(candidate) && b.owner(candidate).is_none_or(|id| id == self.actor))
+            .then_some(candidate)
+    }
+
     pub fn npc_raid_coast(&self, plot: PlotId) -> bool {
         self.player.kind != PlayerKind::Major
             && self.is_discovered(plot)

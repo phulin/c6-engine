@@ -19,7 +19,7 @@ pub(super) fn advance(
     members: &[UnitId],
     domain: Option<Domain>,
 ) -> PlotId {
-    if members.is_empty() || rally == target {
+    if members.is_empty() {
         return rally;
     }
     let width = i32::from(v.map_width());
@@ -60,7 +60,7 @@ pub(super) fn advance(
     if progress == 0 && !naval {
         return rally;
     }
-    let length = dot(axis, axis);
+    let length = dot(axis, axis).max(1);
     let y = start.1 + axis.1 * progress / length;
     let mut x = start.0 - start.1 / 2 + axis.0 * progress / length + y / 2;
     if v.wraps_x() {
@@ -70,25 +70,5 @@ pub(super) fn advance(
         return rally;
     }
     let candidate = PlotId::new((x + width * y) as u32);
-    let Some(m) = v.remembered_plot(candidate) else {
-        return rally;
-    };
-    // A land projection redirects a naval team to the first water plot
-    // around the target, even if the projected plot itself was occupied.
-    if naval
-        && !m.terrain.is_water()
-        && let Some(water) = (1..=3)
-            .flat_map(|r| v.ring(target, r))
-            .find(|&p| v.remembered_plot(p).is_some_and(|m| m.terrain.is_water()))
-    {
-        return water;
-    }
-    if candidate != target
-        && m.owner().is_none_or(|id| id == v.actor())
-        && v.known_passable(candidate)
-    {
-        candidate
-    } else {
-        rally
-    }
+    v.npc_rally(candidate, target, naval).unwrap_or(rally)
 }
