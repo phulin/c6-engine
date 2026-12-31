@@ -567,6 +567,7 @@ impl<'a> WorldMut<'a> {
         if old_owner == new_owner {
             return;
         }
+        crate::diplomacy::statements::register_regions(self, new_owner, plot);
         self.state.diplomacy.forget_war_city(city_id);
         for damage in &mut self.state.board.damaged_wonders {
             if self.state.wonders_built[damage.kind.index()] == WonderStatus::Standing(city_id) {

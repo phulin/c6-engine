@@ -182,7 +182,7 @@ impl Contracts {
             ProductionItem::Building(k) => {
                 let price = v.purchase_cost(city, goal.item, c6_sim::economy::Currency::Gold)?;
                 let bonus = super::gold_bonus(v);
-                if i64::from(buildings.score(k)?) < price * (256 + bonus) / 800 {
+                if i64::from(buildings.raw[k.index()]?) < price * (256 + bonus) / 800 {
                     return None;
                 }
                 false

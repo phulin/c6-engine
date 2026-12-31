@@ -42,6 +42,24 @@ impl<'a> PlayerView<'a> {
         trade::ForeignMarket::observe(self.sim.state(), origin, destination)
     }
 
+    pub fn npc_market_exists(&self, id: CityId, owner: PlayerId) -> bool {
+        self.player.kind != PlayerKind::Major
+            && self
+                .sim
+                .state()
+                .cities()
+                .get(id)
+                .is_some_and(|c| c.owner == owner && self.is_discovered(c.plot))
+    }
+    pub fn npc_post_in_empire(&self, owner: PlayerId) -> bool {
+        self.player.kind != PlayerKind::Major
+            && self
+                .sim
+                .state()
+                .cities()
+                .iter()
+                .any(|(_, c)| c.owner == owner && c.trading_posts.contains(self.actor.index()))
+    }
     pub fn observed_trading_post(&self, city: CityId) -> bool {
         self.sim.state().cities().get(city).is_some_and(|c| {
             self.is_visible(c.plot) && c.trading_posts.contains(self.actor.index())

@@ -4,6 +4,7 @@
 mod production;
 use c6_sim::{CityOrder, UnitOrder};
 mod assault;
+mod collections;
 pub(crate) mod development;
 mod dispatch;
 mod homeland;
@@ -121,6 +122,7 @@ pub struct MinorSeat {
     standing: homeland::StandingArmy,
     controllers: homeland::Controllers,
     pub savings: production::Savings,
+    prices: Vec<production::CityBids>,
     pub captives: Vec<Captive>,
     schedule: schedule::Schedule,
     pub development: Contracts,
@@ -131,7 +133,7 @@ pub struct MinorSeat {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Contracts {
     workers: Vec<tactics::workers::Contract>,
-    railroad: Option<production::Railroad>,
+
     districts: Vec<production::DistrictGoal>,
     orders: Vec<production::OrderGoal>,
     assaults: Vec<production::Request>,
@@ -233,7 +235,6 @@ impl MinorSeat {
 /// Saves and equality include the observations, never the evaluation scratch.
 #[derive(Default)]
 struct Values {
-    production: production::Bids,
     research: research::Analyses,
 }
 impl Clone for Values {

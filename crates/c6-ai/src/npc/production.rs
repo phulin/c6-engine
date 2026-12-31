@@ -10,7 +10,7 @@ mod refit;
 pub(super) use refit::Pass as RefitPass;
 mod savings;
 mod trade;
-pub(super) use trade::Railroad;
+
 mod values;
 use super::{Contracts, Sighting, development::Research, value};
 use c6_core::{CityId, DistrictKind, PlotId, TechKind, UnitKind};
@@ -20,7 +20,7 @@ use c6_sim::{CityOrder, Command};
 use c6_view::PlayerView;
 pub(super) use military::Military;
 pub use savings::Savings;
-pub(super) use values::{Bids, Evaluation};
+pub(super) use values::{CityBids, Evaluation};
 
 // Economic::YieldBonus constructs -0.2 with floor, i.e. -52 Q8.
 pub(super) fn gold_bonus(v: &PlayerView<'_>) -> i64 {
@@ -162,7 +162,7 @@ fn city_order(
         }
     }
     if !military.defensive {
-        for item in v.iter_city_projects(city) {
+        for item in v.project_bids(city) {
             if let Project(k) = item
                 && let Some(score) = eval.project(k)
             {
@@ -190,6 +190,9 @@ fn city_order(
         }
         (score, item)
     };
+    if matches!(item, Project(_)) && v.production_cost(city, item).is_none() {
+        return None;
+    }
     active.remember_build(city, value);
     if let Unit(kind) = item {
         for rank in [MilitaryFormation::Army, MilitaryFormation::Corps] {
@@ -291,13 +294,14 @@ enum Reservation {
 enum Stage {
     Unlock,
     Clear(TechKind),
+    Purchase,
     Build,
 }
 impl Stage {
     fn limit(self) -> u8 {
         match self {
             Self::Unlock => 8,
-            Self::Clear(_) => 10,
+            Self::Clear(_) | Self::Purchase => 10,
             Self::Build => 15,
         }
     }
@@ -321,6 +325,9 @@ impl DistrictGoal {
         let Some(m) = v.remembered_plot(plot) else {
             return Stage::Build;
         };
+        if m.owner().is_none() {
+            return Stage::Purchase;
+        }
         if m.resource.is_some() {
             let res = v.rules().resource(m.resource);
             let connector = res.improvement_on(m.terrain);
@@ -369,6 +376,7 @@ impl DistrictGoal {
                 d.prereq_tech.is_some() && d.prereq_tech == p.current_tech
                     || d.prereq_civic.is_some() && d.prereq_civic == p.current_civic
             }
+            Stage::Purchase => false,
             Stage::Clear(t) => Some(t) == p.current_tech,
             Stage::Build => v
                 .own_city(self.city)
@@ -422,12 +430,31 @@ impl Contracts {
         eval: &Evaluation<'_>,
         buildings: &BuildingBids,
     ) -> Option<(i32, ProductionItem)> {
+        let reserved = self.reservation(v, city);
         let goal = self
             .districts
             .iter_mut()
             .find(|g| g.city == city && g.stage == Stage::Build)?;
         if eval.military.defensive && !v.rules().district(goal.kind).defensible {
             return None;
+        }
+        if goal.reservation == Reservation::Displaced {
+            let scoring = DistrictScoring::new(eval.forecast, v, buildings);
+            let mut best = None;
+            for plot in v
+                .city_radius(city)
+                .filter(|&p| reserved.is_none_or(|(at, _)| at != p))
+            {
+                let item = district_item(v.own_district_at(plot), goal.kind, plot);
+                if v.production_cost(city, item).is_some()
+                    && let Some(value) = eval.district(goal.kind, plot, item, scoring)
+                    && best.is_none_or(|(old, _)| value > old)
+                {
+                    best = Some((value, plot));
+                }
+            }
+            goal.plot = best?.1;
+            goal.reservation = Reservation::Held;
         }
         let item = goal.item(v);
         v.production_cost(city, item)?;
@@ -542,6 +569,32 @@ fn district(
     worker: Option<(PlotId, i32)>,
     rng: &mut c6_sim::DecisionDraws,
 ) -> Option<DistrictGoal> {
+    let mut best: Option<DistrictGoal> = None;
+    district_bids(v, c, eval, buildings, |kind, plot, value| {
+        if worker.is_none_or(|(site, score)| site != plot || value > score / 256 * 256)
+            && best.is_none_or(|old| value > old.value || value == old.value && rng.below(2) != 0)
+        {
+            best = Some(DistrictGoal {
+                city: c.id,
+                kind,
+                plot,
+                value,
+                reservation: Reservation::Pending,
+                stage: DistrictGoal::stage(v, kind, plot),
+                waited: 0,
+            });
+        }
+    });
+    best.filter(|g| worker.is_none_or(|(site, score)| site != g.plot || replaces(g.value, score)))
+}
+
+fn district_bids(
+    v: &PlayerView<'_>,
+    c: &City,
+    eval: &Evaluation<'_>,
+    buildings: &BuildingBids,
+    mut accept: impl FnMut(DistrictKind, PlotId, i32),
+) {
     let scoring = DistrictScoring::new(eval.forecast, v, buildings);
     let mut candidates: Vec<_> = v
         .rules()
@@ -549,7 +602,7 @@ fn district(
         .filter(|d| scoring.considers(d))
         .collect();
     candidates.sort_unstable_by_key(|d| d.collection_index);
-    let mut best: Option<DistrictGoal> = None;
+
     for plot in v
         .city_radius(c.id)
         .filter(|&p| c.territory.contains(&p) || v.district_expansion_site(p))
@@ -566,26 +619,12 @@ fn district(
                 continue;
             }
             let item = district_item(site, kind, plot);
-            if let Some(value) = eval.district(kind, plot, item, scoring)
-                && worker.is_none_or(|(site, score)| site != plot || value > score / 256 * 256)
-                && best
-                    .is_none_or(|old| value > old.value || value == old.value && rng.below(2) != 0)
-            {
-                best = Some(DistrictGoal {
-                    city: c.id,
-                    kind,
-                    plot,
-                    value,
-                    reservation: Reservation::Pending,
-                    stage: DistrictGoal::stage(v, kind, plot),
-                    waited: 0,
-                });
+            if let Some(value) = eval.district(kind, plot, item, scoring) {
+                accept(kind, plot, value)
             }
         }
     }
-    best.filter(|g| worker.is_none_or(|(site, score)| site != g.plot || replaces(g.value, score)))
 }
-
 fn must_clear(
     v: &PlayerView<'_>,
     c: &City,
@@ -606,12 +645,17 @@ fn must_clear(
                 }
                 Some(work.value.max(eval.unit(k).unwrap_or(0)))
             } else {
-                // An ordinary military build without a managed contract is retained.
-                return !u.is_combat() && (u.melee == 0 || u.bombard > 0);
+                if u.domain == c6_rules::Domain::Land && u.is_combat() && !u.flags.explorer {
+                    return false;
+                }
+                if u.melee == 0 || u.bombard > 0 || u.promotion_class == UnitClass::Recon {
+                    return true;
+                }
+                eval.unit(k)
             }
         }
         Building(k) | RepairBuilding(k) => {
-            if v.rules().building(k).defense == 0 {
+            if v.rules().building(k).defense == 0 || v.rules().building(k).outer_defense_hp > 0 {
                 return true;
             }
             buildings.score(k)

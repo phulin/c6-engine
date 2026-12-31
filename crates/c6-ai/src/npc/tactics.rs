@@ -41,6 +41,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Activation {
+    pub(super) works: Vec<c6_sim::progression::works::Order>,
     pub(super) progress: Progress,
     pub(super) review: super::dispatch::Review,
     // CalculateBestUnits precedes this activation's research proposals.

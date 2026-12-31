@@ -27,7 +27,7 @@ pub(in crate::npc) enum EconomicActivation {
     Patrol {
         naval: bool,
     },
-    Railroad,
+
     Emergency {
         pending: Vec<CityId>,
         ordered: bool,
@@ -49,7 +49,6 @@ pub(in crate::npc) enum Purchase {
     Reinforcement(Request),
     City(CityId),
     Worker(CityId, PlotId),
-    Engineer,
 }
 
 fn cities(v: &PlayerView<'_>) -> Vec<CityId> {
@@ -69,6 +68,30 @@ impl Savings {
 }
 
 impl MinorSeat {
+    pub(in crate::npc) fn price_cities(&mut self, v: &PlayerView<'_>) {
+        let (research, outputs) = Research::forecasts(v);
+        let best = self.savings.best_trade(v);
+        self.prices = outputs
+            .iter()
+            .map(|&forecast| {
+                let mut military = Military::reviewed(
+                    v,
+                    forecast.city(),
+                    &self.observations,
+                    self.activation.efficiency_techs,
+                    &self.reviews,
+                );
+                military.assigned(v, &self.standing);
+                military.naval = self.preferences.naval;
+                Evaluation::new(v, forecast, &outputs, research, military, best).off_turn(
+                    &self.prices,
+                    self.savings.gold_bonus,
+                    &self.city_targets,
+                )
+            })
+            .collect();
+    }
+
     // Only accepted contracts from earlier tree updates reach Economic.
     // Operations.xml gives both assault trees priority 3. City requests
     // have priority 2 and retain submission order on a tie.
@@ -82,7 +105,7 @@ impl MinorSeat {
                 Source::Assault(a) => Purchase::Reinforcement(a),
                 Source::Order(id) => Purchase::City(id),
                 Source::Worker(id, plot) => Purchase::Worker(id, plot),
-                Source::Railroad => Purchase::Engineer,
+
                 Source::District(_) => continue,
             });
         }
@@ -123,12 +146,8 @@ impl MinorSeat {
                 }
                 None
             }
-            Purchase::Worker(..) | Purchase::Engineer => {
-                let source = if let Purchase::Worker(city, plot) = request {
-                    Source::Worker(city, plot)
-                } else {
-                    Source::Railroad
-                };
+            Purchase::Worker(city, plot) => {
+                let source = Source::Worker(city, plot);
                 if !active
                     .receipts
                     .iter()
@@ -169,7 +188,7 @@ impl MinorSeat {
                     military,
                     self.savings.best_trade(v),
                 )
-                .cached(&mut self.values.production);
+                .priced(&self.prices);
                 let order = active.purchase(
                     v,
                     city,
@@ -208,7 +227,7 @@ impl MinorSeat {
             military,
             self.savings.best_trade(v),
         )
-        .cached(&mut self.values.production);
+        .priced(&self.prices);
         city_order(v, c, &mut Stage::Review, eval, &mut self.development, None)
     }
 
@@ -233,6 +252,7 @@ impl MinorSeat {
             let next = match step {
                 Complete => return None,
                 Allocate => {
+                    self.savings.gold_bonus = gold_bonus(v);
                     let need = self.savings.allocate(
                         v.player().gold_precise() / TICK,
                         v.has_great_people_available(),
@@ -290,9 +310,6 @@ impl MinorSeat {
                     {
                         return Some(Command::Unit(order));
                     }
-                    if let Some(job) = self.savings.trade.request_railroad(v) {
-                        self.development.railroad.get_or_insert(job);
-                    }
                     // Homeland settles in DoTurn at priority 3, after all
                     // DoTurnActivate visits. A new CityBuild controller
                     // can queue a default at priority 2 (Emergency below),
@@ -343,9 +360,8 @@ impl MinorSeat {
                                     military,
                                     self.savings.best_trade(v),
                                 )
-                                .cached(&mut self.values.production);
+                                .priced(&self.prices);
                             if let Some(command) = focus {
-                                eval.hold_center_bids();
                                 return Some(command);
                             }
                             let managed = self
@@ -454,22 +470,11 @@ impl MinorSeat {
                     if !sea {
                         Patrol { naval: true }
                     } else {
-                        Railroad
+                        Emergency {
+                            pending: cities(v),
+                            ordered: false,
+                        }
                     }
-                }
-                Railroad => {
-                    // Build Railroad is a priority-two behavior tree.
-                    *step = Emergency {
-                        pending: cities(v),
-                        ordered: false,
-                    };
-                    if let Some(cmd) =
-                        self.development
-                            .run_railroad(v, &self.reviews, &mut self.activation.done)
-                    {
-                        return Some(cmd);
-                    }
-                    continue;
                 }
                 Emergency { pending, ordered } => {
                     while let Some(&city) = pending.last() {

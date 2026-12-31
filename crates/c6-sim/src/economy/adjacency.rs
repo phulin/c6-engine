@@ -32,13 +32,20 @@ pub(super) fn at_event(
     plot: PlotId,
     restoring: Option<PlotId>,
 ) -> Yields {
-    let rules = state.rules();
-    let b = state.board();
-    // Map::Improvement::Yields::GetYieldFrom only enters the district
-    // adjacency calculation for an owned site, even for static rows.
-    let Some(owner) = b.owner(plot) else {
+    let Some(owner) = state.board().owner(plot) else {
         return Yields::ZERO;
     };
+    district_adjacency_for(state, owner, district_kind, plot, restoring)
+}
+pub fn district_adjacency_for(
+    state: &GameState,
+    owner: c6_core::PlayerId,
+    district_kind: DistrictKind,
+    plot: PlotId,
+    restoring: Option<PlotId>,
+) -> Yields {
+    let rules = state.rules();
+    let b = state.board();
     let player = state.players().get(owner);
     let def = rules.district(district_kind);
     let role = def.role;

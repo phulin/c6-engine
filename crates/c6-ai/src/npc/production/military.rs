@@ -178,7 +178,7 @@ impl Military {
             if power + 20 > reference { power } else { 0 }
         };
         let mut own = 0;
-        let mut regions = Vec::new();
+        let mut regions = v.player().primary_regions.clone();
         for (id, c) in v.owned_cities() {
             let center = v.npc_region(c.plot);
             if !regions.contains(&center) {
@@ -212,7 +212,10 @@ impl Military {
                 )
             })
             .collect();
-        for (_, u) in v.owned_units().filter(|(_, u)| local(u.plot)) {
+        for u in memory
+            .iter()
+            .filter(|u| u.owner == v.actor() && u.age <= 2 && local(u.plot))
+        {
             own += regional(u.kind);
         }
         let mut needed = 0;
@@ -400,7 +403,8 @@ impl Military {
             };
             let d = v.rules().unit(k);
             if !eligible(k)
-                || d.resource_upkeep > 0
+                || d.promotion_class != UnitClass::AirBomber
+                    && d.resource_upkeep > 0
                     && d.prereq_resource.is_some_and(|resource| {
                         // Only a fresh GetBestUnitWith bid must leave a
                         // surplus after both military and plant demand.

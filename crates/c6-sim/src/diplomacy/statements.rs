@@ -143,24 +143,9 @@ pub(crate) fn active_spread(
 /// AI primary regions accumulate at founding. They survive city transfers.
 /// Region zero represents water or an unassigned plot. Small islands count.
 pub(crate) fn founded(w: &mut WorldMut<'_>, actor: PlayerId, plot: c6_core::PlotId, capital: bool) {
-    let board = w.state().board();
-    let regions = board.camp_regions();
-    let Some(&region) = regions.get(plot.index()).filter(|&&r| r != 0) else {
+    let Some(region) = register_regions(w, actor, plot) else {
         return;
     };
-    let mut additions = [0; 37];
-    let mut n = 0;
-    let existing = &w.state().players().get(actor).unwrap().primary_regions;
-    for p in board.geometry().neighborhood(plot, 3) {
-        let id = regions[p.index()];
-        if id != 0 && !existing.contains(&id) && !additions[..n].contains(&id) {
-            additions[n] = id;
-            n += 1;
-        }
-    }
-    if n != 0 {
-        w.add_primary_regions(actor, &additions[..n]);
-    }
     if capital {
         return;
     }
@@ -343,4 +328,28 @@ pub(crate) fn destroyed(w: &mut WorldMut<'_>, target: PlayerId) {
             w.set_promise(owner, target, kind, PromiseStatus::default());
         }
     }
+}
+
+pub(crate) fn register_regions(
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    plot: c6_core::PlotId,
+) -> Option<u16> {
+    let board = w.state().board();
+    let regions = board.camp_regions();
+    let region = *regions.get(plot.index()).filter(|&&r| r != 0)?;
+    let mut additions = [0; 37];
+    let mut n = 0;
+    let existing = &w.state().players().get(actor).unwrap().primary_regions;
+    for p in board.geometry().neighborhood(plot, 3) {
+        let id = regions[p.index()];
+        if id != 0 && !existing.contains(&id) && !additions[..n].contains(&id) {
+            additions[n] = id;
+            n += 1;
+        }
+    }
+    if n != 0 {
+        w.add_primary_regions(actor, &additions[..n]);
+    }
+    Some(region)
 }

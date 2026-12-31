@@ -20,7 +20,6 @@ pub(super) enum Source {
     Order(CityId),
     District(CityId),
     Worker(CityId, PlotId),
-    Railroad,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,7 +54,7 @@ fn validates(
             {
                 return false;
             }
-            if matches!(source, Source::Assault(_))
+            if matches!(source, Source::Assault(r) if r.airstrike.is_none())
                 && !v.production_turns(c.id, item).is_some_and(|t| t <= 10)
             {
                 return false;
@@ -184,6 +183,9 @@ impl Contracts {
             return;
         };
         let district = self.districts[index];
+        if district.stage == Stage::Purchase {
+            return;
+        }
         self.districts[index].reservation = Reservation::Held;
         let Some((plot, value)) = self
             .reservation(v, city)
@@ -282,7 +284,7 @@ impl Contracts {
             if r.working.is_some() || !r.cities.contains(&c.id) {
                 continue;
             }
-            if !validates(v, c, r.item, r.source, eval.military.defensive, false) {
+            if !validates(v, c, r.item, r.source, false, false) {
                 // QueueNextBuild releases this city's handle permanently.
                 r.cities.retain(|&id| id != c.id);
                 continue;
@@ -293,7 +295,7 @@ impl Contracts {
                 Source::District(city) => {
                     self.district_request(v, city, eval, buildings).map(|x| x.0)
                 }
-                Source::Worker(_, _) | Source::Railroad => Some(r.value),
+                Source::Worker(_, _) => Some(r.value),
             };
             let Some(score) = score else { continue };
             let r = &mut self.receipts[index];
@@ -321,7 +323,7 @@ impl Contracts {
             Source::Assault(a) => self.assaults.retain(|&r| r != a),
             Source::Order(city) => self.orders.retain(|g| g.city != city),
             Source::District(city) => self.districts.retain(|g| g.city != city),
-            Source::Worker(..) | Source::Railroad => {}
+            Source::Worker(..) => {}
         }
     }
 
@@ -336,7 +338,7 @@ impl Contracts {
             return false;
         };
         if matches!(r.item, ProductionItem::Unit(_))
-            && !validates(v, c, r.item, r.source, eval.military.defensive, false)
+            && !validates(v, c, r.item, r.source, false, false)
         {
             let source = r.source;
             self.retire(source);
@@ -374,7 +376,7 @@ impl MinorSeat {
                     .districts
                     .iter()
                     .any(|g| g.city == city && g.stage == Stage::Build && g.item(v) == r.item),
-                Source::Railroad => active.railroad.is_some(),
+
                 Source::Worker(city, plot) => {
                     active.workers.iter().any(|w| w.awaiting(v, city, plot))
                 }
@@ -425,11 +427,6 @@ impl MinorSeat {
                             p.members.push(id);
                         }
                         p.request = None;
-                    }
-                }
-                Source::Railroad => {
-                    if let Some(job) = &mut active.railroad {
-                        job.engineer = unit;
                     }
                 }
                 Source::Worker(owner, plot) => {

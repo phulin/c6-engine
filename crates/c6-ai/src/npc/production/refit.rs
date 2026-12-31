@@ -158,7 +158,11 @@ impl Pass {
             // FindAvailableUnit recruits in local unit slot order. An
             // existing controller retains its own units between turns.
             let controlled = |id| {
-                NpcOperation::defender(&seat.operations, id)
+                seat.patrols
+                    .iter()
+                    .flatten()
+                    .any(|p| p.members.contains(&id))
+                    || NpcOperation::defender(&seat.operations, id)
                     || seat
                         .operations
                         .iter()
@@ -210,6 +214,11 @@ impl Pass {
             // node can keep the tree running into the following activation.
             self.running = self.recruits.iter().any(|&(unit, to)| {
                 let Some(to) = to else { return false };
+                if v.own_unit(unit)
+                    .is_some_and(|u| v.rules().unit(u.kind).domain == c6_rules::Domain::Air)
+                {
+                    return true;
+                }
                 if v.own_unit(unit).is_some_and(|u| u.plot == to) {
                     return false;
                 }

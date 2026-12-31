@@ -17,10 +17,16 @@ fn percent(a: i32, b: i32) -> i32 {
 }
 
 pub(super) fn gold(v: &PlayerView<'_>, amount: i32) -> i32 {
-    (i64::from(amount / 2) * (256 + super::production::gold_bonus(v)) >> 8) as i32
+    weighted_gold(super::production::gold_bonus(v), amount)
 }
-pub(super) fn yield_value(v: &PlayerView<'_>, mut y: Yields) -> i32 {
-    let money = gold(v, y.gold * ONE / 100);
+pub(super) fn weighted_gold(bonus: i64, amount: i32) -> i32 {
+    (i64::from(amount / 2) * (256 + bonus) >> 8) as i32
+}
+pub(super) fn yield_value(v: &PlayerView<'_>, y: Yields) -> i32 {
+    weighted_yields(super::production::gold_bonus(v), y)
+}
+pub(super) fn weighted_yields(bonus: i64, mut y: Yields) -> i32 {
+    let money = weighted_gold(bonus, y.gold * ONE / 100);
     y.gold = 0;
     normalize(y) + money
 }
@@ -97,6 +103,12 @@ pub(super) struct Housing {
     surplus: i32,
     growth: i32,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(super) struct Boundary {
+    turn: i32,
+    pop: u16,
+    lost: i32,
+}
 impl Housing {
     pub(super) fn forecast(v: &PlayerView<'_>, f: c6_view::ProductionForecast<'_>) -> Self {
         Self::new(v, f.city(), f.yields().food, f.net_amenities())
@@ -113,19 +125,64 @@ impl Housing {
             stored: c.food_stored,
             housing: v.city_housing(c.id).unwrap_or_default(),
             surplus: (food - 200 * i32::from(c.population)) * ONE / 100,
-            growth: 100 + economy::amenity_modifiers(amenities).0,
+            growth: if v.player().kind == c6_sim::state::PlayerKind::FreeCities {
+                0
+            } else {
+                100 + economy::amenity_modifiers(amenities).0 + v.opening_growth()
+            },
         }
     }
     pub(super) fn interval(self, delta: i32, discount: i32, start: i32, end: i32) -> i32 {
-        self.value(delta, discount, end) - self.value(delta, discount, start)
+        self.with_curve(&self.boundaries(), delta, discount, start, end)
     }
-    /// Later population increases consume two additional food each.
     pub(super) fn value(self, delta: i32, discount: i32, turns: i32) -> i32 {
+        self.interval(delta, discount, 0, turns)
+    }
+    pub(super) fn with_curve(
+        self,
+        curve: &[Boundary],
+        delta: i32,
+        discount: i32,
+        start: i32,
+        end: i32,
+    ) -> i32 {
+        let loss = |pop, extra| {
+            mul(
+                self.surplus,
+                ONE - economy::housing_growth_percent(self.housing + extra, pop) * ONE / 100,
+            )
+        };
+        let mut pop = self.population;
+        let mut lost = loss(pop, 0);
+        let mut at = -1;
+        let mut total = 0;
+        for b in curve {
+            if b.turn <= at {
+                continue;
+            }
+            if at >= end {
+                break;
+            }
+            if b.turn >= start {
+                let bonus = 2 * (lost - loss(pop, delta));
+                total += income(bonus, discount, b.turn.min(end))
+                    - income(bonus, discount, start.max(at));
+            }
+            at = b.turn;
+            pop = b.pop;
+            lost = b.lost;
+        }
+        if lost > 0 && at < end {
+            let bonus = 2 * (lost - loss(pop, delta));
+            total += income(bonus, discount, end) - income(bonus, discount, start.max(at));
+        }
+        total
+    }
+    pub(super) fn boundaries(self) -> Vec<Boundary> {
+        let mut curve = Vec::new();
         let mut pop = self.population;
         let base = self.surplus;
-        if base <= 0 {
-            return 0;
-        }
+
         let factor =
             |extra, pop| economy::housing_growth_percent(self.housing + extra, pop) * ONE / 100;
         let mut current = factor(0, pop);
@@ -138,19 +195,23 @@ impl Housing {
             i32::MAX
         };
         let mut projected = base;
-        let mut lost = mul(base, ONE - current);
-        let mut bonus = 2 * (lost - mul(base, ONE - factor(delta, pop)));
-        let mut start = 0;
-        let mut total = 0;
-        while boundary < 100 && boundary < turns {
+        if current != ONE {
+            curve.push(Boundary {
+                turn: 0,
+                pop,
+                lost: mul(base, ONE - current),
+            });
+        }
+        while boundary < 100 {
             pop += 1;
             let next = factor(0, pop);
             if current != next {
-                total += income(bonus, discount, boundary) - income(bonus, discount, start);
                 current = next;
-                start = boundary;
-                lost = mul(projected, ONE - current);
-                bonus = 2 * (lost - mul(base, ONE - factor(delta, pop)));
+                curve.push(Boundary {
+                    turn: boundary,
+                    pop,
+                    lost: mul(projected, ONE - current),
+                });
             }
             let growth = mul(projected, current);
             if growth <= 0 {
@@ -159,10 +220,7 @@ impl Housing {
             boundary += threshold(pop) * ONE / 100 / growth;
             projected = (projected - 2 * ONE).max(0);
         }
-        if lost > 0 {
-            total += income(bonus, discount, turns) - income(bonus, discount, start)
-        }
-        total
+        curve
     }
 }
 

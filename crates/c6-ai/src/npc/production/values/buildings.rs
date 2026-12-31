@@ -7,9 +7,10 @@ use c6_rules::BuildingDef;
 
 const SWITCH_DELAY: i32 = 10;
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(in crate::npc::production) struct BuildingBids {
     buildings: Vec<Option<i32>>,
+    pub(in crate::npc::production) raw: Vec<Option<i32>>,
     pub(in crate::npc::production) districts: Vec<i32>,
 }
 
@@ -43,7 +44,7 @@ impl BuildingBids {
 
     pub(in crate::npc::production) fn new(eval: &Evaluation<'_>) -> Self {
         match eval.bids {
-            Some(row) => row.buildings.get_or_init(|| Self::compute(eval)).clone(),
+            Some(row) => row.buildings.clone(),
             None => Self::compute(eval),
         }
     }
@@ -51,6 +52,7 @@ impl BuildingBids {
         let r = eval.v.rules();
         let c = eval.c;
         let mut result = Self {
+            raw: Vec::new(),
             buildings: vec![None; r.buildings.len()],
             districts: vec![0; r.districts.len()],
         };
@@ -68,6 +70,7 @@ impl BuildingBids {
                 considered.push(b);
             }
         }
+        result.raw = result.buildings.clone();
         // Free Cities skip CalculateDistrictValues during activation.
         // Only the off-turn center values reach their default build pass.
         if eval.v.player().kind == PlayerKind::FreeCities {

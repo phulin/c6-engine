@@ -431,10 +431,7 @@ impl Contracts {
     }
 
     pub(in crate::npc) fn protects(&self, unit: UnitId) -> bool {
-        self.railroad
-            .as_ref()
-            .is_some_and(|r| r.engineer == Some(unit))
-            || self.workers.iter().any(|c| c.builder == Some(unit))
+        self.workers.iter().any(|c| c.builder == Some(unit))
     }
 
     pub(super) fn choose_worker(

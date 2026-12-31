@@ -173,6 +173,17 @@ fn length(x: [i32; 3]) -> u32 {
 }
 
 impl CityTargets {
+    pub(in crate::npc) fn own_value(
+        &self,
+        v: &PlayerView<'_>,
+        city: CityId,
+        pressure: i32,
+    ) -> Option<i32> {
+        self.reports
+            .iter()
+            .find(|r| r.key.owner == v.actor() && r.key.city == city)
+            .map(|r| r.value(pressure, v))
+    }
     fn capture(&self, v: &PlayerView<'_>, memory: &[Sighting], info: &Candidate) -> i32 {
         let target = info.target;
         let owner = target.key.owner;

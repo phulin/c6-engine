@@ -3,6 +3,9 @@ use c6_sim::progression::works;
 use c6_sim::state::works::{Slot, Work};
 
 impl PlayerView<'_> {
+    pub fn can_move_work(&self, from: Slot, to: Slot) -> bool {
+        works::prepare_move(self.sim.state(), self.actor, from, to).is_ok()
+    }
     pub fn iter_work_slots(&self) -> impl Iterator<Item = Slot> + '_ {
         self.player
             .cities_in_slot_order()

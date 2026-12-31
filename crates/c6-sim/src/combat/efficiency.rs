@@ -7,6 +7,33 @@ const ONE: i64 = 256;
 
 /// Damage dealt and received by the acting unit.
 fn exchange(a: &UnitDef, b: &UnitDef) -> (i64, i64) {
+    if a.domain == Domain::Air {
+        // GenerateAirCombatResults starts at combat strength. Only a ground
+        // target switches the strike to ranged or bombard strength.
+        let (mode, base) = if b.domain == Domain::Air || a.ranged == a.bombard {
+            (AttackMode::Melee, a.melee)
+        } else if a.ranged > a.bombard {
+            (AttackMode::Ranged, a.ranged)
+        } else {
+            (AttackMode::Bombard, a.bombard)
+        };
+        let fighter = b.promotion_class == c6_rules::UnitClass::AirFighter;
+        let defense = if !fighter && b.anti_air > 0 {
+            b.anti_air
+        } else {
+            b.melee
+        };
+        let atk = i32::from(base) + matchup(a, Some(b), false, true, mode);
+        let def = i32::from(defense) + matchup(b, Some(a), false, false, mode);
+        return (
+            i64::from(compute_damage(atk, def, COMBAT_FORECAST_ROLL, 100)),
+            if fighter || b.anti_air > 0 {
+                i64::from(compute_damage(def, atk, COMBAT_FORECAST_ROLL, 100))
+            } else {
+                0
+            },
+        );
+    }
     let (mode, base) = if a.ranged > a.bombard.max(a.melee) {
         (AttackMode::Ranged, a.ranged)
     } else if a.bombard > a.ranged.max(a.melee) {

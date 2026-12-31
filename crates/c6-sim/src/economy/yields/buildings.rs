@@ -177,7 +177,9 @@ pub fn building_output_before_happiness(
     id: CityId,
     kind: BuildingKind,
 ) -> Option<Yields> {
-    project_building(s, id, kind, 0)
+    let city = s.cities().get(id)?;
+    let b = s.rules().buildings.get(kind.index())?;
+    Some(b.yields + local_changes(s, city, b))
 }
 
 fn project_building(

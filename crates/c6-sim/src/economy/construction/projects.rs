@@ -12,6 +12,7 @@ pub(super) fn district_available(
     city: &City,
     player: &Player,
     required: DistrictKind,
+    preview: bool,
 ) -> bool {
     let rules = state.rules();
     let completed = city
@@ -34,7 +35,7 @@ pub(super) fn district_available(
     };
     completed
         .filter(|d| d.kind == selected)
-        .any(|d| !d.pillaged && state.fallout(d.plot) == 0)
+        .any(|d| preview || !d.pillaged && state.fallout(d.plot) == 0)
 }
 
 pub(super) fn eligible(city: &City, plant: PlantProject) -> Result<(), &'static str> {

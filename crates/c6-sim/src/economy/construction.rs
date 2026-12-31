@@ -36,8 +36,12 @@ pub(super) enum OrderCheck {
     // FreeCities::Initialize tests training without strategic costs and
     // snapshots every unlocked wall tier without its building prerequisite.
     Independence,
+    ProjectBid,
 }
 
+pub fn project_bid(s: &GameState, city: CityId, k: c6_core::ProjectKind) -> bool {
+    check_item(s, city, ProductionItem::Project(k), OrderCheck::ProjectBid).is_ok()
+}
 pub(crate) fn inherited_option(state: &GameState, city: CityId, item: ProductionItem) -> bool {
     check_item(state, city, item, OrderCheck::Independence).is_ok()
 }
@@ -140,7 +144,7 @@ pub(super) fn check_item(
             {
                 return Err("not participating in this competition");
             }
-            if def.repair_outer_defenses {
+            if def.repair_outer_defenses && check != OrderCheck::ProjectBid {
                 super::defenses::eligible(state, city)?;
             }
             if def.prereq_civic.is_some_and(|c| !player.has_civic(c)) {
@@ -167,7 +171,13 @@ pub(super) fn check_item(
             {
                 products::eligible(state, city, k, product)?;
             }
-            if !projects::district_available(state, city, player, def.district) {
+            if !projects::district_available(
+                state,
+                city,
+                player,
+                def.district,
+                check == OrderCheck::ProjectBid,
+            ) {
                 return Err("missing required district for project");
             }
             if kind == c6_core::ProjectKind::CourtFestival

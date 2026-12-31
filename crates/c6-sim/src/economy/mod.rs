@@ -10,7 +10,7 @@ pub use citizens::reassign_citizens;
 pub use successors::available_upgrade;
 pub(crate) mod adjacency;
 pub(crate) mod building_policies;
-pub use adjacency::district_adjacency_yields;
+pub use adjacency::{district_adjacency_for, district_adjacency_yields};
 pub mod coastal_raid;
 pub(crate) mod congress;
 pub mod construction;

@@ -305,12 +305,16 @@ impl MinorSeat {
                         self.find_battle_lines(v, targets, scratch);
                     }
                     if kind == PlayerKind::CityState {
+                        self.price_cities(v);
                         self.savings.observe_markets(v);
                         self.development.review_sites(v);
                     }
                     match kind {
                         PlayerKind::Barbarian => Tribe,
-                        _ => Research(Default::default()),
+                        _ => {
+                            self.activation.works = collections::plan(v);
+                            Research(Default::default())
+                        }
                     }
                 }
                 Tribe => {
@@ -320,6 +324,16 @@ impl MinorSeat {
                     Rampage(0)
                 }
                 Research(_) => {
+                    while let Some(c6_sim::progression::works::Order::Move { from, to }) =
+                        self.activation.works.pop()
+                    {
+                        if v.can_move_work(from, to) {
+                            return Command::GreatWork(c6_sim::progression::works::Order::Move {
+                                from,
+                                to,
+                            });
+                        }
+                    }
                     if let Some(order) = self.choose_research(v, rng) {
                         return Command::Progression(order);
                     }

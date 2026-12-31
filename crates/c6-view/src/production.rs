@@ -78,6 +78,23 @@ impl<'a> ProductionForecast<'a> {
 }
 
 impl<'a> PlayerView<'a> {
+    // GetChanceOfNuclearAccident(1) excludes minor accidents. Major and
+    // catastrophic have identical frequencies, so the earlier threshold wins.
+    pub fn reactor_risk(&self, city: CityId) -> Option<(i32, i32)> {
+        let c = self.own_city(city)?;
+        let s = self.sim.state();
+        let d = &s.climate().disasters;
+        let reactor = d.reactors.iter().find(|r| r.city == city && r.age > 20)?;
+        let frequency = if d.intensity == c6_rules::disasters::Intensity::Minimal {
+            2
+        } else {
+            1
+        };
+        Some((
+            s.game_speed().inverse_q8(256) * (reactor.age as i32 - 20) * frequency,
+            c6_sim::diplomacy::loyalty::captured_identity_pressure_q8(s, c, self.actor),
+        ))
+    }
     pub fn npc_plot_price(&self, city: CityId, plot: PlotId) -> Option<i32> {
         if !self.is_discovered(plot) {
             return None;
@@ -607,6 +624,12 @@ impl<'a> PlayerView<'a> {
         ))
     }
 
+    pub fn district_base_yields(&self, k: c6_core::DistrictKind, p: PlotId) -> Yields {
+        if !self.is_visible(p) {
+            return Yields::ZERO;
+        }
+        economy::district_adjacency_yields(self.sim.state(), k, p)
+    }
     pub fn district_site_yields(
         &self,
         kind: c6_core::DistrictKind,
@@ -614,16 +637,18 @@ impl<'a> PlayerView<'a> {
     ) -> Option<Yields> {
         if !self.rules().content.district_enabled(kind)
             || plot.index() >= self.plot_count()
-            || !self.is_visible(plot)
+            || !self.is_discovered(plot)
             || self.sim.state().board().owner(plot) != Some(self.actor)
                 && !self.district_expansion_site(plot)
         {
             return None;
         }
-        Some(economy::district_adjacency_yields(
+        Some(economy::district_adjacency_for(
             self.sim.state(),
+            self.actor,
             kind,
             plot,
+            None,
         ))
     }
 
@@ -721,6 +746,18 @@ impl<'a> PlayerView<'a> {
         economy::building_output(self.sim.state(), city, kind)
     }
 
+    pub fn opening_growth(&self) -> i32 {
+        self.sim.state().start_era().opening().growth as i32
+    }
+    pub fn project_bids(&self, city: CityId) -> impl Iterator<Item = ProductionItem> + '_ {
+        self.rules()
+            .available_projects()
+            .filter(move |p| {
+                self.own_city(city).is_some()
+                    && economy::project_bid(self.sim.state(), city, p.kind)
+            })
+            .map(|p| ProductionItem::Project(p.kind))
+    }
     pub fn iter_city_projects(&self, city: CityId) -> impl Iterator<Item = ProductionItem> + '_ {
         self.rules()
             .available_projects()
