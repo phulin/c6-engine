@@ -202,6 +202,7 @@ impl Simulator {
             }
         }
         crate::world::barbarians::reprisals(&mut self.world_mut());
+        diplomacy::sessions::close_all(&mut self.world_mut());
         self.finish_action();
     }
 
@@ -256,6 +257,17 @@ impl Simulator {
                 }
             };
             let mut w = self.world_mut();
+            let Some(u) = w.state().units().get(uid).filter(|u| u.plot.is_some()) else {
+                continue;
+            };
+            if w.state().has_fallout() && w.state().fallout(u.plot) > 0 {
+                crate::combat::weapons::expose(&mut w, uid);
+            } else {
+                let heal = super::healing::recovery(w.as_world(), u);
+                if heal > 0 {
+                    w.heal_unit(uid, heal);
+                }
+            }
             // DoEndTurn wakes HOLD even if the unit did not heal. Preserve
             // the queued operation behind a held move, fortify or repair.
             // Windows Standard 27187 wakes the warrior. The following
@@ -284,18 +296,6 @@ impl Simulator {
             if let Some(order) = next {
                 w.set_unit_standing_order(uid, order);
             }
-            let Some(u) = w.state().units().get(uid) else {
-                continue;
-            };
-            if w.state().has_fallout() && w.state().fallout(u.plot) > 0 {
-                crate::combat::weapons::expose(&mut w, uid);
-
-                continue;
-            }
-            let heal = super::healing::recovery(w.as_world(), u);
-            if heal > 0 {
-                w.heal_unit(uid, heal);
-            }
         }
 
         self.world_mut().finish_unit_turn(pass);
@@ -304,26 +304,14 @@ impl Simulator {
     fn heal_cities(&mut self, actor: PlayerId) {
         // Garrison healing is per district. Outer defenses are repaired
         // separately, and neither a siege nor fallout permits recovery.
-        let mut heal = Vec::new();
-        let mut sieges = Vec::new();
-        let reports = self.state.players().iter().any(|(p, _)| {
-            self.state
-                .intelligence()
-                .contact(p, actor)
-                .is_some_and(|c| c.level >= 1)
-        });
-        for city in self
-            .state
-            .players()
-            .get(actor)
-            .unwrap()
-            .cities_in_slot_order()
-        {
-            let Some(c) = self.state.cities().get(city) else {
-                continue;
-            };
-            for &id in &c.districts {
-                let Some(d) = self.state.districts().get(id) else {
+        let mut cursor = 0;
+        let mut w = self.world_mut();
+        while let Some(city) = w.players().get(actor).unwrap().next_city(&mut cursor) {
+            let count = w.cities().get(city).unwrap().districts.len();
+            for i in 0..count {
+                let c = w.cities().get(city).unwrap();
+                let id = c.districts[i];
+                let Some(d) = w.state().districts().get(id) else {
                     continue;
                 };
                 let center = d.plot == c.plot;
@@ -332,30 +320,20 @@ impl Simulator {
                 } else {
                     d.hp < d.max_hp
                 };
-                let eligible =
-                    damaged && d.completed && !d.pillaged && self.state.fallout(d.plot) == 0;
-                // The city-center signal also fires at full health.
-                if !eligible && !(center && reports) {
+                if !center && !damaged {
                     continue;
                 }
-                if crate::combat::besieged(self.world(), id) {
+                if crate::combat::besieged(w.as_world(), id) {
                     if center {
-                        sieges.push(city);
+                        gossip::notify(&mut w, Gossip::Besieged(city), actor, None);
                     }
-                } else if eligible {
-                    heal.push((id, center.then_some(city)));
+                } else if damaged && !d.pillaged && w.state().fallout(d.plot) == 0 {
+                    if center {
+                        w.heal_city(city, 20);
+                    } else {
+                        w.heal_district(id, 20);
+                    }
                 }
-            }
-        }
-        let mut world = self.world_mut();
-        for city in sieges {
-            gossip::notify(&mut world, Gossip::Besieged(city), actor, None);
-        }
-        for (id, city) in heal {
-            if let Some(city) = city {
-                world.heal_city(city, 20);
-            } else {
-                world.heal_district(id, 20);
             }
         }
     }
@@ -365,6 +343,7 @@ impl Simulator {
     fn begin_activation(&mut self, actor: PlayerId) {
         let mut w = self.world_mut();
         diplomacy::intelligence::gossip::select(&mut w);
+        diplomacy::statements::start(&mut w, actor);
 
         let Some(player_kind) = w.state().players().get(actor).map(|p| p.kind) else {
             return;
@@ -400,7 +379,6 @@ impl Simulator {
         }
         if player_kind != PlayerKind::Barbarian {
             diplomacy::levy::settle(&mut w);
-            diplomacy::statements::settle(&mut w, actor);
             income::activate(&mut w, actor);
         } else if crate::world::barbarians::activate_research(&mut w, actor)
             && w.state().phase() != Phase::Finished

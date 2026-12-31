@@ -6,7 +6,6 @@ impl Simulator {
     pub(super) fn begin_world_turn(&mut self) {
         let mut w = self.world_mut();
 
-        diplomacy::sessions::close_all(&mut w);
         w.begin_world_turn();
         crate::climate::warming(&mut w);
 

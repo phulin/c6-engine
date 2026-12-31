@@ -116,6 +116,17 @@ impl Player {
             .filter_map(|&(id, _)| id.is_some().then_some(id))
     }
 
+    /// Re-read the next slot after callbacks that can found or remove cities.
+    pub(crate) fn next_city(&self, cursor: &mut usize) -> Option<CityId> {
+        while let Some(&(city, _)) = self.instances.cities.get(*cursor) {
+            *cursor += 1;
+            if city.is_some() {
+                return Some(city);
+            }
+        }
+        None
+    }
+
     /// Local allocation serial and recycled slot, in XP2 city ID order.
     pub fn local_city_id(&self, city: CityId) -> Option<(u16, usize)> {
         if city.is_none() {

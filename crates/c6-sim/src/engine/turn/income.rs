@@ -78,6 +78,7 @@ pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
     // subsequent luxury allocation and city turns see the new
     // weariness penalties, including recovery after peace.
     diplomacy::weariness::settle(w, actor);
+    diplomacy::statements::settle(w, actor);
     crate::espionage::return_spies(w, actor);
     crate::climate::reset_consumption(w, actor);
     let extracted = economy::stockpile::collect(w, actor);

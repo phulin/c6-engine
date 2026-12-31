@@ -278,10 +278,34 @@ fn process(
     w.set_promise(requester, target, kind, status);
 }
 
+pub(crate) fn start(w: &mut WorldMut<'_>, requester: PlayerId) {
+    let turn = w.state().turn();
+    for i in 0..w.state().diplomacy().warnings().len() {
+        let (owner, target, kind, status) = w.state().diplomacy().warnings()[i];
+        if owner == requester {
+            process(w, owner, target, kind, status);
+        }
+    }
+    w.expire_incursions(requester);
+    // Purging the last incursion can remove a record. Work backwards so
+    // later rows are never visited twice.
+    for i in (0..w.state().diplomacy().warnings().len()).rev() {
+        let (owner, target, kind, mut status) = w.state().diplomacy().warnings()[i];
+        if owner != requester {
+            continue;
+        }
+        if status
+            .incursion
+            .is_some_and(|start| turn.saturating_sub(start) > 50)
+        {
+            status.incursion = None;
+            w.set_promise(owner, target, kind, status);
+        }
+    }
+}
+
 pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId) {
     let turn = w.state().turn();
-
-    w.expire_incursions(requester);
     for i in 0..w.state().players().slot_count() {
         let target = PlayerId::from_index(i);
         let mut req = w.state().diplomacy().requirements(requester, target);
@@ -305,22 +329,6 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId) {
         if h != previous {
             w.set_diplomatic_history(requester, target, h);
         }
-    }
-    // Purging the last incursion can remove a record. Work backwards so
-    // later rows are never visited twice.
-    for i in (0..w.state().diplomacy().warnings().len()).rev() {
-        let (owner, target, kind, mut status) = w.state().diplomacy().warnings()[i];
-        if owner != requester {
-            continue;
-        }
-        if status
-            .incursion
-            .is_some_and(|start| turn.saturating_sub(start) > 50)
-        {
-            status.incursion = None;
-            w.set_promise(owner, target, kind, status);
-        }
-        process(w, owner, target, kind, status);
     }
     w.recover_opinions(requester);
 }
