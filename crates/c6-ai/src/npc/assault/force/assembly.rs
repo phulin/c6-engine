@@ -31,11 +31,15 @@ impl AssaultForce {
     pub(in crate::npc::assault) fn rallied(&mut self, v: &PlayerView<'_>, previous: usize) -> bool {
         let goal = self.land_rally;
         let siege = self.proposal.operation.siege();
+        let mut ships = Vec::new();
         let mut verifying = Vec::new();
         let mut waiting = Vec::new();
         for (i, &id) in self.units.iter().enumerate() {
             let Some(u) = v.own_unit(id) else { continue };
             let d = v.rules().unit(u.kind);
+            if !siege && d.domain == Domain::Sea && (i >= previous || self.detached.contains(&id)) {
+                ships.push(u);
+            }
             if d.domain != Domain::Land {
                 continue;
             }
@@ -71,6 +75,7 @@ impl AssaultForce {
             }
             i += 1;
         }
+        let recruits = waiting.len();
         self.detached.clear();
         self.detached.extend(
             waiting
@@ -82,7 +87,23 @@ impl AssaultForce {
                 })
                 .map(|u| u.id),
         );
-        2 * linked.len() > verifying.len()
+        let good = 2 * linked.len() > verifying.len() || self.detached.len() < recruits;
+        if let (Some(rally), Some(first)) = (self.naval_rally, ships.first()) {
+            let good = v.distance(first.plot, rally) <= 2;
+            let nearest = ships
+                .iter()
+                .min_by_key(|u| v.distance(u.plot, rally))
+                .unwrap()
+                .id;
+            self.detached.extend(
+                ships
+                    .into_iter()
+                    .filter(|u| u.id != nearest && v.distance(u.plot, rally) > 2)
+                    .map(|u| u.id),
+            );
+            return good;
+        }
+        good
     }
 
     // Target nodes accept a forecast only from the closest veteran.

@@ -11,6 +11,7 @@ mod assembly;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AssaultStage {
     Assemble,
+    SiegeWait(u32),
     March(u32),
     Attack,
 }
@@ -31,6 +32,7 @@ pub struct AssaultForce {
     detached: Vec<UnitId>,
     pub(super) backup: Option<AssaultProposal>,
     pub(super) last_power: i32,
+    resistance: Option<(u32, i32, i32)>,
     breach_checked: Option<u32>,
 }
 
@@ -170,11 +172,8 @@ impl AssaultForce {
         if !self.refresh(v) || reports.report(self.proposal).is_none() {
             return self.change_target(v, reports);
         }
-        // The off-turn district rating can predate a sighting. Forecast
-        // only at first actual contact and never through the fog.
         if !self.proposal.operation.siege()
             && self.breach_checked != Some(v.turn())
-            && v.is_visible(self.proposal.plot)
             && (reports.report(self.proposal).unwrap().walled()
                 || v.iter_visible_foreign_cities()
                     .any(|c| c.id == self.proposal.target && c.outer_hp > 0))
@@ -194,7 +193,7 @@ impl AssaultForce {
             return false;
         }
         let adjustment = match self.stage {
-            AssaultStage::Assemble => return false,
+            AssaultStage::Assemble | AssaultStage::SiegeWait(_) => return false,
             AssaultStage::March(_) => -base >> 1,
             AssaultStage::Attack => -2 * base,
         };
@@ -478,13 +477,9 @@ impl MinorSeat {
             .iter()
             .filter(|op| matches!(op, Assault(_)))
             .count();
-        let limit = 1 + v
-            .iter_known_players()
-            .filter(|(_, k, war)| *k == PlayerKind::Major && *war)
-            .count();
         if self.city_targets.turn == Some(v.turn())
             && let Some(p) = self.city_targets.proposal()
-            && active < limit
+            && active == 0
             && !self
                 .operations
                 .iter()
@@ -509,6 +504,7 @@ impl MinorSeat {
                 detached: Vec::new(),
                 backup: None,
                 last_power: 0,
+                resistance: None,
                 breach_checked: None,
             };
             if force.valid(v, &self.city_targets) {
@@ -535,6 +531,7 @@ impl MinorSeat {
                 let peak = self.city_targets.report(p).unwrap().peak;
                 let base = i32::from(v.player().highest_melee_strength).min(peak);
                 let opposition = self.city_targets.resistance(v, p, &self.observations, peak);
+                f.resistance = Some((v.turn(), opposition, base));
                 if reserved.contains(&b.plot) {
                     f.backup = None;
                 } else if f.outmatched(opposition, base) && !f.change_target(v, &self.city_targets)
@@ -617,20 +614,41 @@ impl MinorSeat {
             let Some(report) = self.city_targets.report(p) else {
                 return false;
             };
-            let enemy = self
-                .city_targets
-                .resistance(v, p, &self.observations, report.peak);
-            let base = i32::from(v.player().highest_melee_strength).min(report.peak);
+            let (enemy, base) = match f.resistance.take() {
+                Some((turn, enemy, base)) if turn == v.turn() => (enemy, base),
+                _ => (
+                    self.city_targets
+                        .resistance(v, p, &self.observations, report.peak),
+                    i32::from(v.player().highest_melee_strength).min(report.peak),
+                ),
+            };
             f.advance_rallies(v);
             let previous = f.units.len();
-            let mut ready = f.recruit(v, &mut pool, enemy, base);
+            if let AssaultStage::SiegeWait(turn) = f.stage
+                && v.turn() >= turn + 2
+            {
+                f.stage = AssaultStage::March(v.turn());
+            }
+            let mut ready = matches!(f.stage, AssaultStage::SiegeWait(_))
+                || f.recruit(v, &mut pool, enemy, base);
             self.activation.assign_recruits(v, &f.units, previous);
-            if !offers.is_empty() {
+            if !offers.is_empty() && !matches!(f.stage, AssaultStage::SiegeWait(_)) {
                 ready = f.recruit(v, &mut offers, enemy, base);
             }
             if f.units.len() != previous {
                 f.advance_rallies(v);
             }
+            let mut ongoing = |f: &mut AssaultForce, activation: &mut crate::npc::Activation| {
+                let assembled = f.units.len();
+                f.recruit(v, &mut pool, enemy, base);
+                activation.assign_recruits(v, &f.units, assembled);
+                if !offers.is_empty() {
+                    f.recruit(v, &mut offers, enemy, base);
+                }
+                if f.units.len() != assembled {
+                    f.advance_rallies(v);
+                }
+            };
             if !f.locked() {
                 let paired = !p.operation.siege() || self.activation.match_siege(v, f);
                 let rallied = f.rallied(v, previous);
@@ -659,23 +677,18 @@ impl MinorSeat {
                 }
                 if ready && paired && rallied {
                     f.detached.clear();
-                    f.stage = AssaultStage::March(v.turn());
-                    let assembled = f.units.len();
-                    f.recruit(v, &mut pool, enemy, base);
-                    self.activation.assign_recruits(v, &f.units, assembled);
-                    if !offers.is_empty() {
-                        f.recruit(v, &mut offers, enemy, base);
-                    }
-                    // Ongoing recruitment can add the first ship when a
-                    // weak city required no initial naval strength.
-                    if f.units.len() != assembled {
-                        f.advance_rallies(v);
+                    if p.operation.siege() {
+                        f.stage = AssaultStage::SiegeWait(v.turn());
+                    } else {
+                        f.stage = AssaultStage::March(v.turn());
+                        ongoing(f, &mut self.activation);
                     }
                 }
             }
             if let AssaultStage::March(start) = f.stage {
                 if f.arrived(v, &self.activation, previous) {
                     f.stage = AssaultStage::Attack;
+                    ongoing(f, &mut self.activation);
                 } else if v.turn().saturating_sub(start) >= v.game_speed().adjust(15) as u32 {
                     return false;
                 }

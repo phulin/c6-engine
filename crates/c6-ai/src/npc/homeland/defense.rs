@@ -270,6 +270,7 @@ impl<'a> Defense<'a> {
     fn recruit(&mut self, v: &PlayerView<'_>, troops: &mut Vec<&'a Unit>) {
         self.reinforce(v, troops, Domain::Land);
         if self.coastal {
+            troops.sort_by_key(|u| u.id);
             self.reinforce(v, troops, Domain::Sea);
         }
     }
@@ -352,12 +353,23 @@ pub(super) fn allocate(
     let mut defenses = Vec::new();
     // CityBuild starts one tree per threat. The manager visits trees
     // in slot order. Recruit priority is set only at creation.
+    let mut retiring: Vec<&Unit> = Vec::new();
     priorities.claims.retain(|claim| {
         if homes
             .iter()
             .any(|h| h.city.id == claim.city && h.threat.is_some())
         {
             return true;
+        }
+        if let Some(city) = v.own_city(claim.city) {
+            retiring.extend(troops.extract_if(.., |u| {
+                previous.iter().any(|op| match op {
+                    Relief { home_plot, .. } | Garrison { home_plot, .. } => {
+                        *home_plot == city.plot && op.members().contains(&u.id)
+                    }
+                    _ => false,
+                })
+            }));
         }
         priorities.ending_defenses.push(claim.slot);
         false
@@ -440,6 +452,7 @@ pub(super) fn allocate(
             }
         }
     }
+    troops.extend(retiring);
     ops.extend(assaults.into_iter().map(Assault));
     for mut team in defenses {
         if team.members.is_empty() {

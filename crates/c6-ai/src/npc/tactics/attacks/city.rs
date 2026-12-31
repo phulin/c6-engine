@@ -61,6 +61,9 @@ impl Pass {
                 }
             }
         }
+        if matches!(after, AssaultStage::SiegeWait(_)) {
+            return;
+        }
         if before != AssaultStage::Attack && after != AssaultStage::Assemble {
             self.nodes.extend(contact.iter().map(|&(d, _)| Units(d)));
             if siege {
