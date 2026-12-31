@@ -142,6 +142,16 @@ pub(super) fn disperse(
     let tribe = clan_clear
         .then(|| interaction::tribe(world.state(), plot))
         .flatten();
+    // Modified goodies resolve while the camp is still present, before
+    // dispersal gold or the destruction rewards.
+    if !clan_clear
+        && major
+        && p.leader == Some(c6_rules::Leader::Gilgamesh)
+        && world.board().has_camp(plot)
+        && let Some(u) = unit.and_then(|id| world.state().units().get(id)).copied()
+    {
+        crate::movement::villages::activate(world, plot, actor, Some(u));
+    }
     if unit.is_none() {
         recruitment::transfer_camp(world, plot);
     }

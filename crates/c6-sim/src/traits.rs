@@ -191,11 +191,6 @@ pub(crate) fn camp(
     unit: Option<UnitId>,
 ) {
     apply(w, owner, Event::Camp(unit, plot));
-    if w.state().players().get(owner).unwrap().leader == Some(c6_rules::Leader::Gilgamesh)
-        && let Some(u) = unit.and_then(|id| w.state().units().get(id)).copied()
-    {
-        crate::movement::villages::activate(w, plot, owner, Some(u));
-    }
 }
 
 pub(crate) fn foreign_settlement(
