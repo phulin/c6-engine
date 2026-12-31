@@ -80,8 +80,12 @@ def transitions(rows):
             if phase not in ("world", "selected"):
                 raise ValueError(f"save during {phase} for {player}")
             row["selected"] = player
-        elif row["kind"] == "action" and row["name"] == "finish_moves":
-            if phase in ("opening", "closing", "world"):
+        elif row["kind"] == "action":
+            if row["name"] in ("delegation", "embassy"):
+                # SetHasDelegationAt and SetHasEmbassyAt write the relationship
+                # after the host answers. They also run on removal.
+                row["kind"] = "effect"
+            elif row["name"] == "finish_moves" and phase in ("opening", "closing", "world"):
                 row["kind"] = "effect"
         row["phase"] = phase
         yield row

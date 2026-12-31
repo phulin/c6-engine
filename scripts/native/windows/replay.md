@@ -50,6 +50,12 @@ world processing. Compare the return without issuing another command.
 a unit request. It records the observed change. It does not identify the
 caller that initiated the cancellation.
 
+`delegation` and `embassy` effects observe the sender's relationship with
+the host. These capture sites run after the diplomatic AI has answered.
+The runner checks the relationship and stops if it differs. Replaying the
+negotiation requires both the sender's proposal and the host's answer.
+The current six-AI capture lacks those calls.
+
 A `review` records the actual policy callback and its civic argument.
 The caller of `government` and `slot_policy` identifies a `civic` or
 `slots` trigger. A `next_civic` input can accompany a discovery.
@@ -57,7 +63,8 @@ The runner supplies the decisions to a synchronous controller during the
 enclosing operation. It includes world processing between the last seat
 closing and the next selection. Only the simulation grants the civic.
 The new government determines physical card positions. Its nested slot
-notification returns immediately while CultureAi changes government. `unlock` checks the discovery and `selection` records a progress
+notification returns immediately while CultureAi changes government.
+`unlock` checks the discovery and `selection` records a progress
 notification, which can also come from an inspiration. A save's civic
 queues and camp requests are never sent back as controller inputs.
 

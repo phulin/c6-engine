@@ -591,9 +591,26 @@ impl Run {
             return Ok(());
         }
         if a["kind"] == "effect" {
-            // Closing automation already ran. Compare its return instead of
-            // executing the counter mutation again on the incoming player.
             let actor = seat(number(a, "owner")?);
+            if matches!(a["name"].as_str(), Some("delegation" | "embassy")) {
+                use c6_sim::state::diplomacy::{DiplomaticMission, Representation};
+                let host = seat(number(a, "choice")?);
+                let mission = if a["name"] == "delegation" {
+                    DiplomaticMission::Delegation
+                } else {
+                    DiplomaticMission::Embassy
+                };
+                let actual = self.sim.state().diplomacy().get(actor, host).representation;
+                let present = actual == Representation::Present(mission);
+                if a["flag"] != u8::from(present) {
+                    return Err(format!("mission {actor:?} to {host:?} flag {}, got {actual:?}. Capture lacks proposal and host response",a["flag"]).into());
+                }
+                return Ok(());
+            }
+            // Automatic movement exhaustion already ran in the enclosing phase.
+            if a["name"] != "finish_moves" {
+                return Err(format!("unknown effect {}", a["name"]).into());
+            }
             let id = *self
                 .units
                 .get(&(actor, number(a, "unit")?))

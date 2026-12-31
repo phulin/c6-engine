@@ -80,6 +80,10 @@ class Timeline(unittest.TestCase):
         policy_trigger(row)
         self.assertNotIn("trigger", row)
 
+    def test_set_mission_is_an_observation(self):
+        rows = [dict(kind="action", name=name, flag=1) for name in ("embassy", "delegation")]
+        self.assertEqual([r["kind"] for r in transitions(rows)], ["effect", "effect"])
+
     def test_opening_movement_is_an_effect(self):
         rows = [dict(kind="phase", owner=1, name=name) for name in ("selected", "activate")]
         rows.append(dict(kind="action", name="finish_moves"))
