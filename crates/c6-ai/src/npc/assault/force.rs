@@ -72,7 +72,7 @@ impl Roles {
         let artillery = d.bombard > 0;
         let robot = d.promotion_class == UnitClass::GiantDeathRobot;
         Self {
-            melee: usize::from(robot || combat && d.ranged == 0 && !artillery),
+            melee: usize::from(crate::npc::land_melee(d)),
             ranged: usize::from(d.ranged > 0 || artillery),
             combat: usize::from(combat),
             artillery: usize::from(artillery),

@@ -28,6 +28,19 @@ use c6_sim::state::PlayerKind;
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 
+/// Land members of UNITTYPE_MELEE in UnitAiInfos. Ranged strength
+/// does not disqualify the Immortal, Keshig or Giant Death Robot.
+fn land_melee(d: &c6_rules::UnitDef) -> bool {
+    use c6_core::UnitKind;
+    use c6_rules::UnitClass::*;
+    d.formation == c6_rules::FormationClass::LandCombat
+        && match d.kind {
+            UnitKind::BarbarianHorseman => false,
+            UnitKind::MongolianKeshig => true,
+            _ => matches!(d.class, Melee | AntiCavalry | HeavyCavalry | LightCavalry),
+        }
+}
+
 /// An independent garrison, reinforcement or free-city assignment.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NpcOperation {

@@ -214,12 +214,7 @@ impl Activation {
             .filter_map(|&id| {
                 let guard = v.own_unit(id)?;
                 let d = v.rules().unit(guard.kind);
-                if !self.single_after_assignment(v, guard)
-                    || d.formation != FormationClass::LandCombat
-                    || d.promotion_class == c6_rules::UnitClass::Recon
-                    || d.bombard > 0
-                    || d.ranged > 0 && d.promotion_class != c6_rules::UnitClass::GiantDeathRobot
-                {
+                if !self.single_after_assignment(v, guard) || !crate::npc::land_melee(d) {
                     return None;
                 }
                 let stop = self.stops(id).iter().find(|a| a.plot == charge.plot)?;
@@ -249,9 +244,11 @@ impl Activation {
     fn match_team(&mut self, v: &PlayerView<'_>, units: &[UnitId]) -> bool {
         let mut ready = true;
         let mut pairs = Vec::new();
+        // The raid and siege trees both request UNITTYPE_SIEGE_SUPPORT
+        // only. Captive escorts use the separate worker operation.
         for charge in units.iter().filter_map(|&id| v.own_unit(id)).filter(|u| {
             self.single_after_assignment(v, u)
-                && v.rules().unit(u.kind).promotion_class == c6_rules::UnitClass::Support
+                && v.rules().unit(u.kind).formation == FormationClass::Support
         }) {
             if let Some((turn, pair)) = self.partner(v, units, charge) {
                 ready &= turn == 0;
