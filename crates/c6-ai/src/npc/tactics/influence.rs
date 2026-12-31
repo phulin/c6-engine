@@ -186,8 +186,6 @@ mod tests {
                 fresh.planning_reach(guard),
                 "edit {step}"
             );
-            let key = q.reach_revision(guard).unwrap();
-            assert!(q.reach_current(&key));
             scratch = q.into_scratch(None);
         }
     }

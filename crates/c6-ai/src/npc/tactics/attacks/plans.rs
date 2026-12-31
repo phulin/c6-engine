@@ -195,15 +195,12 @@ impl Plans {
     pub(in crate::npc::tactics) fn prepare(
         &mut self,
         v: &PlayerView<'_>,
-        targets: &mut Targets,
+        targets: &Targets,
         scratch: &mut SpatialScratch,
         opening: bool,
         sites: &[PlotId],
     ) {
         if opening {
-            targets
-                .stops
-                .retain(|id, (key, _)| key.owner() != v.actor() || v.own_unit(*id).is_some());
             self.sources = v
                 .owned_units()
                 .filter(|(_, u)| {
@@ -262,27 +259,14 @@ impl Plans {
                 continue;
             };
             let def = v.rules().unit(u.kind);
-            if let Some((_, stops)) = targets
+            source
                 .stops
-                .get(&u.id)
-                .filter(|(key, _)| q.reach_current(key))
-            {
-                source.stops.clone_from(stops);
-            } else {
-                source
-                    .stops
-                    .extend(q.planning_reach(u.id).iter().map(|a| Stop {
-                        plot: a.plot,
-                        turn: a.turn,
-                        remaining: a.remaining,
-                        embarked: a.embarked,
-                    }));
-                if let Some(key) = q.reach_revision(u.id) {
-                    targets.stops.insert(u.id, (key, source.stops.clone()));
-                } else {
-                    targets.stops.remove(&u.id);
-                }
-            }
+                .extend(q.planning_reach(u.id).iter().map(|a| Stop {
+                    plot: a.plot,
+                    turn: a.turn,
+                    remaining: a.remaining,
+                    embarked: a.embarked,
+                }));
             if !def.is_combat() {
                 continue;
             }

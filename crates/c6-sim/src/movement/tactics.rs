@@ -19,7 +19,7 @@ use crate::state::{GameState, Unit};
 use crate::{SimRuntime, combat};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, Domain};
-pub use planning::{NavalContact, PlannedPosition, ReachRevision};
+pub use planning::{NavalContact, PlannedPosition};
 
 /// The occupant must vacate the firing position or participate in a legal
 /// swap before the attacker can fire. Recheck after every command.
@@ -59,7 +59,6 @@ pub struct SpatialScratch {
     nav: Navigation,
     paths: PathScratch,
     frontiers: Frontiers,
-    reach_seen: c6_core::BitSet,
     origins: Vec<PlotId>,
     positions: Vec<AttackPosition>,
     planned: Vec<PlannedPosition>,

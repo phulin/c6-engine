@@ -119,7 +119,6 @@ pub(super) struct Targets {
     observed: Option<(PlayerId, u32)>,
     sight: c6_sim::state::SightRevision,
     changed: c6_core::BitSet,
-    stops: std::collections::HashMap<UnitId, (c6_sim::movement::ReachRevision, Vec<attacks::Stop>)>,
     plots: Vec<PlotId>,
     cities: Vec<(c6_core::CityId, PlotId)>,
     enemies: Vec<c6_view::VisibleUnit>,
