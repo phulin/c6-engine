@@ -246,9 +246,7 @@ pub(super) fn reinforce_districts(
 ) {
     let r = w.rules();
     let s = w.state();
-    let kind = r
-        .leader(s.players().get(owner).unwrap().leader)
-        .map_or(base, |l| l.unit(base));
+    let kind = s.players().get(owner).unwrap().unit_replacement(r, base);
     let districts = s.cities().get(city).unwrap().districts.clone();
     for id in districts {
         let s = w.state();

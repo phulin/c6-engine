@@ -761,6 +761,9 @@ pub(crate) fn populate(r: &mut Ruleset) {
     for l in &r.leaders {
         for &u in &l.unlocks {
             match u {
+                Unlock::Unit(k, Some(base)) => {
+                    r.units[k.index()].civilization_replacement = Some((l.civilization, base));
+                }
                 Unlock::District(k, Some(base)) => {
                     let generic = &r.districts[base.index()];
                     let (role, travel) = (generic.role, generic.spy_travel_turns);
