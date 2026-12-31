@@ -1284,6 +1284,19 @@ impl WorldMut<'_> {
             self.state.touch_player(id);
         }
     }
+    pub(crate) fn record_loyalty_transfer(&mut self, from: PlayerId, to: PlayerId) {
+        self.state
+            .players
+            .get_mut(from)
+            .unwrap()
+            .net_loyalty_transfers -= 1;
+        self.state
+            .players
+            .get_mut(to)
+            .unwrap()
+            .net_loyalty_transfers += 1;
+    }
+
     pub fn increment_emergencies_joined(&mut self, id: PlayerId) {
         if let Some(p) = self.state.players.get_mut(id) {
             p.emergencies_joined = p.emergencies_joined.saturating_add(1);

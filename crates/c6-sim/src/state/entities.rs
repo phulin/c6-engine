@@ -270,6 +270,8 @@ pub struct Player {
     pub new_favor: i32,
     /// Includes targetless scored competitions, counted on activation.
     pub emergencies_joined: u32,
+    /// Cities gained less cities lost by cultural identity.
+    pub net_loyalty_transfers: i32,
     pub competition_rewards: crate::state::congress::CompetitionRewards,
     pub(in crate::state) enacted_policies: BitMask192,
     /// SetModifiedPolicySlot appends each grant before Congress and replacements.
@@ -523,6 +525,7 @@ impl Player {
             favor_at_activation: 0,
             new_favor: 0,
             emergencies_joined: 0,
+            net_loyalty_transfers: 0,
             competition_rewards: Default::default(),
             enacted_policies: BitMask192::default(),
             additional_policy_slots: Vec::new(),

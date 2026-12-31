@@ -270,6 +270,7 @@ fn transfer_with_identity(
     // CulturalIdentity runs with restored districts but no improvements.
     // The additional deal-item sweep occurs after Transfer returns.
     if cultural {
+        world.record_loyalty_transfer(old, recipient);
         movement::borders::transferred(world, city, true);
     }
     movement::borders::transfer_center(world, center);

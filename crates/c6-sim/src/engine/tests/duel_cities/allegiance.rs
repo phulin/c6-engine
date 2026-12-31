@@ -222,6 +222,14 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
         w.advance_governors(CHINA);
     }
     let free = ownership::rebel(&mut w, city, Rebellion::Free).unwrap();
+    assert_eq!(
+        w.state()
+            .players()
+            .get(CHINA)
+            .unwrap()
+            .net_loyalty_transfers,
+        -1
+    );
     let c = w.state().cities().get(city).unwrap();
     let defenders = c.identity.independent.as_ref().unwrap().roster.clone();
     assert_eq!(
@@ -250,6 +258,14 @@ fn defenders_use_the_pre_transfer_map_and_kept_accessions_start_fresh() {
     assert_eq!(c.identity.accumulated[0].0, CHINA);
     w.set_human_difficulty(CHINA, Some(c6_rules::Difficulty::Prince));
     ownership::rebel(&mut w, city, target).unwrap();
+    assert_eq!(
+        w.state()
+            .players()
+            .get(CHINA)
+            .unwrap()
+            .net_loyalty_transfers,
+        0
+    );
     assert!(
         defenders
             .into_iter()
@@ -326,7 +342,7 @@ fn forced_deactivation_resolves_unhandled_accessions_in_slot_order() {
             assert_eq!(c.identity.accumulated.is_empty(), human);
             assert_eq!(c.identity.rejected.is_empty(), human);
         }
-        // A combat decision still blocks the forced request.
+        // A conquest ahead of the second accession also drains both decisions.
         let mut w = state.world_mut(&mut context);
         w.set_city_identity_rebelled_from(first, None);
         w.set_pending_capture(Some(crate::state::PendingCapture {
@@ -334,7 +350,17 @@ fn forced_deactivation_resolves_unhandled_accessions_in_slot_order() {
             previous_owner: CHINA,
         }));
         let mut sim = checkpoint(w.state());
-        assert!(sim.execute(ROME, Command::ForceEndTurn).is_err());
+        sim.execute(ROME, Command::ForceEndTurn).unwrap();
+        assert!(sim.state().pending_capture().is_none());
+        assert!(
+            sim.state()
+                .cities()
+                .get(second)
+                .unwrap()
+                .identity
+                .rebelled_from
+                .is_none()
+        );
         w.set_city_identity_gifted_from(first, Some(CHINA));
         let mut sim = checkpoint(w.state());
         sim.execute(ROME, Command::ForceEndTurn).unwrap();
