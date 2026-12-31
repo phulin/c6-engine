@@ -259,8 +259,7 @@ impl Dispatch<'_> {
             }
         };
         let favor = s.players().get(id).unwrap().diplomatic_favor;
-        let scale = s.game_speed().adjust(5);
-        let limit = (((4.0 * favor.max(0) as f32 / scale as f32 + 1.0).sqrt() + 1.0) * 0.5) as u32;
+        let limit = Vote::limit(favor, s.game_speed());
         let votes = count.unsigned_abs().min(limit) as u16;
         let mut vote = Vote { choice, votes };
         let cost = vote.cost(s.game_speed());

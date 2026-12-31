@@ -148,7 +148,7 @@ impl Dispatch<'_> {
             }
             Command::Congress(order) => self.congress(*order),
             Command::Vote(vote) => {
-                diplomacy::congress::validate_with_rules(s, actor, *vote)?;
+                diplomacy::congress::validate(s, actor, *vote)?;
                 if let Some(sim) = self.commit() {
                     diplomacy::congress::cast(&mut sim.world_mut(), actor, *vote);
                     sim.finish_action();

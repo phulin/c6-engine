@@ -16,8 +16,8 @@ impl WorldMut<'_> {
             .outcome(Target::Grievances(a))
             .or_else(|| c.outcome(Target::Grievances(b)))
         {
-            Some(true) => amount.saturating_mul(2),
-            Some(false) => amount / 2,
+            Some(true) => amount.wrapping_mul(200) / 100,
+            Some(false) => amount.wrapping_mul(50) / 100,
             None => amount,
         }
     }

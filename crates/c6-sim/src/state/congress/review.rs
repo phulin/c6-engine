@@ -85,6 +85,13 @@ pub enum Tier {
 
 impl Competition {
     pub fn tier(&self, actor: PlayerId) -> Option<Tier> {
+        if self
+            .entrants
+            .iter()
+            .any(|e| e.player == actor && e.score < 0)
+        {
+            return Some(Tier::Unplaced);
+        }
         let place = standings(&self.entrants)
             .into_iter()
             .find(|p| p.actor == actor)?;

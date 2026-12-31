@@ -126,9 +126,14 @@ impl Resolution {
 }
 
 impl Vote {
+    pub(crate) fn limit(favor: i32, speed: c6_rules::GameSpeed) -> u32 {
+        let scaled = 4.0 * favor.max(0) as f32 / speed.adjust(5) as f32;
+        (((scaled + 1.0).sqrt() + 1.0) * 0.5) as u32
+    }
+
     pub fn cost(self, speed: c6_rules::GameSpeed) -> i32 {
         let n = i32::from(self.votes);
-        speed.adjust(5).saturating_mul(n).saturating_mul(n - 1)
+        speed.adjust(5).wrapping_mul(n).wrapping_mul(n - 1)
     }
 }
 

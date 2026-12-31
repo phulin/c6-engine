@@ -49,15 +49,7 @@ pub(crate) fn major_effects(
     major(s, actor).then(|| s.congress())
 }
 
-pub fn validate(s: &GameState, actor: PlayerId, vote: Vote) -> Result<(), &'static str> {
-    validate_with_rules(s, actor, vote)
-}
-
-pub(crate) fn validate_with_rules(
-    state: &GameState,
-    actor: PlayerId,
-    vote: Vote,
-) -> Result<(), &'static str> {
+pub fn validate(state: &GameState, actor: PlayerId, vote: Vote) -> Result<(), &'static str> {
     let player = state.players().get(actor).ok_or("unknown voter")?;
     if !major(state, actor)
         || !state
@@ -70,7 +62,9 @@ pub(crate) fn validate_with_rules(
     if !vote.choice.allows_voter(actor) {
         return Err("invalid vote by emergency target");
     }
-    if vote.votes == 0 || vote.cost(state.game_speed()) > player.diplomatic_favor {
+    if vote.votes == 0
+        || u32::from(vote.votes) > Vote::limit(player.diplomatic_favor, state.game_speed())
+    {
         return Err("invalid count or insufficient diplomatic favor");
     }
     if !choices(state, actor, vote.choice.target.issue()).contains(&vote.choice.target) {
