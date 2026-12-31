@@ -306,6 +306,22 @@ pub fn projected_improvement_site(
     if state.in_park(plot) {
         return Err("protected national park");
     }
+    if kind == ImprovementKind::Chemamull
+        && crate::progression::parks::appeal(rules, state, plot) < 4
+    {
+        return Err("requires breathtaking appeal");
+    }
+    if kind == ImprovementKind::Polder
+        && b.geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .filter(|&p| b.terrain(p).is_passable_land())
+            .count()
+            < 3
+    {
+        return Err("requires three adjacent land tiles");
+    }
     if idef.adjacent_land && !state.adjacent_land(plot) {
         return Err("requires adjacent land");
     }
@@ -496,6 +512,12 @@ pub fn projected_improvement_site(
         return valid_feature().then_some(plot).ok_or("unsuitable feature");
     }
     let tbit = 1u8 << b.terrain(plot) as u8;
+    if kind == ImprovementKind::Farm
+        && player.leader == Some(c6_rules::Leader::Laurier)
+        && b.terrain(plot) == c6_rules::Terrain::Tundra
+    {
+        return Ok(plot);
+    }
     if idef.allowed_terrains & tbit == 0 {
         return Err("invalid terrain for improvement");
     }

@@ -41,7 +41,7 @@ pub(super) fn install(r: &mut Ruleset) {
      -> ImprovementKind {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
-            one_per_city: key == "ice_hockey_rink",
+            one_per_city: matches!(key, "ice_hockey_rink" | "open_air_museum" | "golf_course"),
             city_state: None,
             exclusive_builder: None,
             only_open_borders: false,
@@ -76,7 +76,7 @@ pub(super) fn install(r: &mut Ruleset) {
             excludes_adjacent_copy: false,
             seaside_resort: key == "beach_resort",
             appeal_tourism: matches!(key, "beach_resort" | "ski_resort"),
-            adjacent_build: matches!(key, "mountain_tunnel" | "ski_resort"),
+            adjacent_build: matches!(key, "mountain_tunnel" | "mountain_road" | "ski_resort"),
             amenities: i32::from(key == "ski_resort"),
             drought_vulnerable: matches!(
                 key,
@@ -96,7 +96,8 @@ pub(super) fn install(r: &mut Ruleset) {
                 "mountain_tunnel" | "mountain_road" | "ski_resort" | "great_wall"
             ),
             air_slots: if key == "airstrip" { 3 } else { 0 },
-            grant_fortification: if matches!(key, "fort" | "roman_fort" | "great_wall") {
+            grant_fortification: if matches!(key, "fort" | "roman_fort" | "great_wall" | "maori_pa")
+            {
                 2
             } else {
                 0
@@ -109,7 +110,7 @@ pub(super) fn install(r: &mut Ruleset) {
             // Stock forts provide defense and fortification but have no movement damage.
             movement_damage: 0,
             adjacent_movement_damage: 0,
-            tunnel: key == "mountain_tunnel",
+            tunnel: matches!(key, "mountain_tunnel" | "mountain_road"),
             silo: key == "missile_silo",
             mine: key == "mine",
             quarry: key == "quarry",
@@ -246,6 +247,37 @@ pub(super) fn install(r: &mut Ruleset) {
             false,
             0,
         );
+        use crate::Civilization;
+        #[rustfmt::skip]
+        let unique = [
+            ("chateau", "Château", None, Yields::whole(0, 0, 1, 0, 2, 0), 0, 0, PlunderKind::Faith, false, false, land, Civilization::France, Some(CivicKind::Humanism)),
+            ("mission", "Mission", Some(TechKind::Education), Yields::whole(0, 0, 0, 0, 0, 2), 0, 0, PlunderKind::Faith, false, false, land, Civilization::Spain, None),
+            ("stepwell", "Stepwell", Some(TechKind::Irrigation), Yields::whole(1, 0, 0, 0, 0, 0), 100, 0, PlunderKind::Heal, false, false, land, Civilization::India, None),
+            ("ziggurat", "Ziggurat", None, Yields::whole(0, 0, 0, 2, 0, 0), 0, 0, PlunderKind::Gold, false, false, land, Civilization::Sumeria, None),
+            ("pyramid", "Nubian Pyramid", Some(TechKind::Masonry), Yields::whole(2, 0, 0, 0, 0, 2), 0, 0, PlunderKind::Faith, false, false, terrain_mask(&[Terrain::Desert]), Civilization::Nubia, None),
+            ("chemamull", "Chemamull", None, Yields::whole(0, 1, 0, 0, 0, 0), 0, 0, PlunderKind::Faith, false, false, land, Civilization::Mapuche, Some(CivicKind::Craftsmanship)),
+            ("golf_course", "Golf Course", None, Yields::whole(0, 0, 2, 0, 0, 0), 0, 0, PlunderKind::Heal, false, false, land & !terrain_mask(&[Terrain::Desert]), Civilization::Scotland, Some(CivicKind::ReformedChurch)),
+            ("polder", "Polder", None, Yields::whole(1, 1, 0, 0, 0, 0), 50, 0, PlunderKind::Faith, false, true, terrain_mask(&[Terrain::Coast]), Civilization::Netherlands, Some(CivicKind::Guilds)),
+            ("open_air_museum", "Open-Air Museum", None, Yields::whole(0, 0, 0, 0, 0, 0), 0, 0, PlunderKind::Faith, false, false, land, Civilization::Sweden, Some(CivicKind::Nationalism)),
+            ("terrace_farm", "Terrace Farm", None, Yields::whole(1, 0, 0, 0, 0, 0), 100, 0, PlunderKind::Heal, true, false, fertile, Civilization::Inca, None),
+            ("maori_pa", "Pā", None, Yields::whole(0, 0, 0, 0, 0, 0), 0, 4, PlunderKind::None, true, false, land, Civilization::Maori, None),
+            ("mountain_road", "Qhapaq Ñan", None, Yields::whole(0, 0, 0, 0, 0, 0), 0, 0, PlunderKind::None, false, false, terrain_mask(&[Terrain::Mountain]), Civilization::Inca, Some(CivicKind::ForeignTrade)),
+            ("hacienda", "Hacienda", None, Yields::whole(0, 1, 2, 0, 0, 0), 50, 0, PlunderKind::Heal, false, false, terrain_mask(&[Terrain::Grassland,Terrain::Plains]), Civilization::GranColombia, Some(CivicKind::Mercantilism)),
+        ];
+        for &(key, name, tech, yields, housing, defense, plunder, hills, water, terrain, _, _) in
+            &unique
+        {
+            add_imp(
+                key, name, tech, yields, housing, defense, plunder, hills, water, terrain,
+            );
+        }
+        for (def, (.., civ, civic)) in r.improvements[ImprovementKind::Chateau.index()..]
+            .iter_mut()
+            .zip(unique)
+        {
+            def.civilization = Some(civ);
+            def.prereq_civic = civic;
+        }
         r.improvements[corporation.index()].requires_resource = true;
         r.improvements[kind.index()].requires_resource = true;
         r.industry = r.content.monopolies.then_some(IndustryRules {

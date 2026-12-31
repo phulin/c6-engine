@@ -309,6 +309,8 @@ kinds! {
     ColombianLlanero = 139 => "colombian_llanero",
     ByzantineDromon = 140 => "byzantine_dromon",
     EthiopianOromoCavalry = 141 => "ethiopian_oromo_cavalry",
+    ComandanteGeneral = 142 => "comandante_general",
+    ByzantineTagma = 143 => "byzantine_tagma",
 }
 
 kinds! {
@@ -483,6 +485,19 @@ kinds! {
     Kurgan = 42 => "kurgan",
     Industry = 43 => "industry",
     Corporation = 44 => "corporation",
+    Chateau = 45 => "chateau",
+    Mission = 46 => "mission",
+    Stepwell = 47 => "stepwell",
+    Ziggurat = 48 => "ziggurat",
+    Pyramid = 49 => "pyramid",
+    Chemamull = 50 => "chemamull",
+    GolfCourse = 51 => "golf_course",
+    Polder = 52 => "polder",
+    OpenAirMuseum = 53 => "open_air_museum",
+    TerraceFarm = 54 => "terrace_farm",
+    MaoriPa = 55 => "maori_pa",
+    MountainRoad = 56 => "mountain_road",
+    Hacienda = 57 => "hacienda",
 }
 
 kinds! {

@@ -840,7 +840,71 @@ fn improvement_yields(
     owner: Option<PlayerId>,
     def: &c6_rules::ImprovementDef,
 ) -> Yields {
+    use c6_core::ImprovementKind as I;
+    let b = state.board();
+    let neighbors = || {
+        b.geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+    };
+    let district = |k| {
+        neighbors().any(|n| {
+            b.district(n)
+                .and_then(|id| state.districts().get(id))
+                .is_some_and(|d| d.kind == k && d.completed && !d.pillaged)
+        })
+    };
     let mut y = def.yields;
+    match def.kind {
+        I::Stepwell => {
+            if neighbors()
+                .any(|p| b.improvement(p) == Some(I::Farm) && !b.is_improvement_pillaged(p))
+            {
+                y.food += 100;
+            }
+            if district(c6_core::DistrictKind::HolySite) {
+                y.faith += 100;
+            }
+        }
+        I::TerraceFarm if b.has_fresh_water(plot) && !district(c6_core::DistrictKind::Aqueduct) => {
+            y.production += 100
+        }
+        I::Chateau => {
+            if b.has_any_river(plot) {
+                y.gold += 200;
+            }
+            let flight = owner
+                .and_then(|id| state.players().get(id))
+                .is_some_and(|p| p.has_tech(c6_core::TechKind::Flight));
+            y.culture += neighbors()
+                .filter(|&p| b.operating_wonder(p).is_some())
+                .count() as i32
+                * if flight { 200 } else { 100 };
+        }
+        I::Ziggurat if b.has_any_river(plot) => y.culture += 100,
+        I::Chemamull => {
+            y.culture += 100 * (crate::progression::parks::appeal(rules, state, plot) * 75 / 100)
+        }
+        I::Mission
+            if owner
+                .and_then(|id| state.cities().get(state.players().get(id)?.capital))
+                .is_some_and(|c| b.continent(c.plot) != b.continent(plot)) =>
+        {
+            y += Yields::whole(1, 1, 0, 0, 0, 2)
+        }
+        I::OpenAirMuseum => {
+            if let Some(p) = owner.and_then(|id| state.players().get(id)) {
+                let terrain = p
+                    .cities
+                    .iter()
+                    .filter_map(|&id| state.cities().get(id))
+                    .fold(0u8, |mask, c| mask | (1 << b.terrain(c.plot) as u8));
+                y.culture += 200 * terrain.count_ones() as i32;
+            }
+        }
+        _ => {}
+    }
     y += improvement_adjacency(rules, state, plot, def);
     if let Some(player) = owner.and_then(|id| state.players().get(id)) {
         use c6_rules::resources::YieldRequirement::*;

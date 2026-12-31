@@ -23,7 +23,120 @@ pub(in crate::catalog) fn install(r: &mut Ruleset) {
         d.science_improvements = Some((ImprovementKind::Farm, ImprovementKind::Plantation));
     }
     for imp in &mut r.improvements {
+        use c6_core::DistrictKind as D;
+        let science = Yields::whole(0, 0, 0, 1, 0, 0);
+        let gold = Yields::whole(0, 0, 1, 0, 0, 0);
+        let parts = Some(Tech(TechKind::ReplaceableParts));
         match imp.key.as_str() {
+            "chateau" => {
+                imp.excludes_adjacent_copy = true;
+                imp.requires_adjacent_bonus_or_luxury = true;
+                imp.appeal = 1;
+                imp.valid_features.push(feature(Floodplains));
+                imp.culture_tourism_tech = Some(TechKind::Flight);
+            }
+            "mission" => {
+                imp.district_yields = vec![(D::Campus, science), (D::HolySite, science)];
+                imp.bonus_yields
+                    .push((Civic(CivicKind::CulturalHeritage), science + science));
+            }
+            "stepwell" => {
+                imp.clear_site_hills = Some(0);
+                imp.excludes_adjacent_copy = true;
+                imp.housing_tech = Some(TechKind::Sanitation);
+                imp.bonus_yields = vec![
+                    (Civic(CivicKind::Feudalism), Yields::whole(0, 0, 0, 0, 0, 1)),
+                    (Civic(CivicKind::ProfessionalSports), food),
+                ];
+            }
+            "ziggurat" => {
+                imp.clear_site_hills = Some(0);
+                imp.valid_features.push(feature(Floodplains));
+                imp.bonus_yields
+                    .push((Civic(CivicKind::NaturalHistory), culture));
+                imp.culture_tourism_tech = Some(TechKind::Flight);
+            }
+            "pyramid" => {
+                imp.valid_features.push(feature(Floodplains));
+                imp.district_yields = vec![
+                    (D::Campus, science),
+                    (D::CityCenter, food),
+                    (D::CommercialHub, gold),
+                    (D::Harbor, gold),
+                    (D::HolySite, Yields::whole(0, 0, 0, 0, 0, 1)),
+                    (D::IndustrialZone, production),
+                    (D::TheaterSquare, culture),
+                ];
+            }
+            "chemamull" => imp.culture_tourism_tech = Some(TechKind::Flight),
+            "golf_course" => {
+                imp.housing_civic = Some(CivicKind::Globalization);
+                imp.amenities = 2;
+                imp.appeal = 1;
+                imp.district_yields =
+                    vec![(D::CityCenter, culture), (D::EntertainmentComplex, culture)];
+                imp.culture_tourism_tech = Some(TechKind::Flight);
+            }
+            "polder" => {
+                imp.bonus_yields.push((
+                    Civic(CivicKind::CivilEngineering),
+                    Yields::whole(0, 0, 4, 0, 0, 0),
+                ));
+                imp.adjacency = vec![
+                    row(Improvement(imp.kind), 1, food, None, None),
+                    row(Improvement(imp.kind), 1, food + production, parts, None),
+                ];
+            }
+            "open_air_museum" => imp.unconditional_culture_tourism = true,
+            "terrace_farm" => {
+                imp.valid_features.push(volcanic);
+                imp.adjacency = vec![
+                    row(
+                        ImprovementNeighbor::TerrainMask(terrain_mask(&[Terrain::Mountain])),
+                        1,
+                        food,
+                        None,
+                        None,
+                    ),
+                    row(
+                        Improvement(imp.kind),
+                        2,
+                        food,
+                        Some(Civic(CivicKind::Feudalism)),
+                        parts,
+                    ),
+                    row(Improvement(imp.kind), 1, food, parts, None),
+                    row(
+                        District(D::Aqueduct),
+                        1,
+                        production + production,
+                        None,
+                        None,
+                    ),
+                ];
+            }
+            "maori_pa" => imp.exclusive_builder = Some(c6_core::UnitKind::MaoriToa),
+            "hacienda" => {
+                let rapid = Some(Civic(CivicKind::RapidDeployment));
+                imp.adjacency = vec![
+                    row(
+                        Improvement(ImprovementKind::Plantation),
+                        2,
+                        food,
+                        None,
+                        parts,
+                    ),
+                    row(
+                        Improvement(ImprovementKind::Plantation),
+                        1,
+                        food,
+                        parts,
+                        None,
+                    ),
+                    row(Improvement(imp.kind), 2, production, None, rapid),
+                    row(Improvement(imp.kind), 1, production, rapid, None),
+                ];
+            }
             "farm" => {
                 imp.allowed_terrains = terrain_mask(&[Terrain::Grassland, Terrain::Plains]);
                 imp.valid_features = vec![volcanic, feature(Floodplains)];

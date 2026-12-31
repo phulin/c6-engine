@@ -311,6 +311,8 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(136, "colombian_llanero", "Llanero", Land, LandCombat, LightCavalry, Tech("military_science"), 330, 5, 2, 2, 62, 0, 0, 0, 0, 0, 0, 0, 0, 0, "horses", 20, 0, "", "helicopter", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);
     unit!(137, "byzantine_dromon", "Dromon", Sea, Naval, NavalRanged, Tech("shipbuilding"), 120, 3, 2, 2, 20, 25, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "steel", "frigate", [exerts_zoc, can_attack_after_moving, unique]);
     unit!(141, "ethiopian_oromo_cavalry", "Oromo Cavalry", Land, LandCombat, LightCavalry, Tech("castles"), 200, 5, 3, 3, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, "horses", 10, 0, "synthetic_materials", "cavalry", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);
+    unit!(135, "comandante_general", "Comandante General", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [untrainable, unique]);
+    unit!(138, "byzantine_tagma", "Tagma", Land, LandCombat, HeavyCavalry, Civic("divine_right"), 220, 4, 2, 4, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 10, 0, "composites", "cuirassier", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);
     for (key, civ, base) in [
         ("colombian_llanero", crate::Civilization::GranColombia, "cavalry"),
         ("byzantine_dromon", crate::Civilization::Byzantium, "quadrireme"),
@@ -513,7 +515,7 @@ mod tests {
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
         let r = stock_rules();
-        assert_eq!(r.units.len(), 142);
+        assert_eq!(r.units.len(), 144);
         assert!(r.unit(c6_core::UnitKind::SiegeTower).flags.siege_tower);
         assert!(r.unit(c6_core::UnitKind::BatteringRam).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {
