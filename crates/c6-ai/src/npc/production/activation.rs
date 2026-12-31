@@ -275,6 +275,9 @@ impl MinorSeat {
                     {
                         return Some(Command::Unit(order));
                     }
+                    if let Some(cmd) = self.savings.trade.railroad(v, &mut self.activation.done) {
+                        return Some(cmd);
+                    }
                     // Homeland settles in DoTurn at priority 3, after all
                     // DoTurnActivate visits. A new CityBuild controller
                     // can queue a default at priority 2 (Emergency below),

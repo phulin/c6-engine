@@ -230,6 +230,10 @@ impl<'a> PlayerView<'a> {
             kind,
         ))
     }
+    pub fn can_build_rail(&self, unit: UnitId) -> bool {
+        self.player.has_tech(c6_core::TechKind::SteamPower)
+            && economy::routes::prepare(self.sim.state(), self.actor, unit).is_some()
+    }
     pub fn unit_maintenance_discount(&self) -> i32 {
         use c6_sim::modifiers::Evaluation;
         Evaluation::for_player(self.sim.state(), self.actor).sum_i32(

@@ -25,6 +25,8 @@ pub(super) struct Trade {
     known: Vec<Center>,
     origins: Vec<Connections>,
     posts: Vec<Center>,
+    railroad_after: u32,
+    railroad: Option<(CityId, CityId)>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -32,9 +34,29 @@ struct Connections {
     city: CityId,
     paths: Vec<Quote>,
     failed: Vec<Center>,
-    /// A visible city may go back into fog before it gets a path check.
-    #[serde(default)]
-    markets: Vec<(Center, c6_sim::economy::trade::ForeignMarket)>,
+}
+
+fn quote(v: &PlayerView<'_>, dest: Center, offer: c6_sim::economy::trade::Offer) -> Quote {
+    let domestic = dest.owner == v.actor();
+    let normalized = |q: c6_sim::economy::trade::RouteYieldsQ8| {
+        let gold = (i64::from(q.gold / 2) * (256 + super::gold_bonus(v)) >> 8) as i32;
+        q.food + q.production + gold + q.science + q.culture + q.faith
+    };
+    let incoming = if domestic {
+        normalized(offer.received_q8)
+    } else {
+        0
+    };
+    let factor = if domestic {
+        if offer.connected_by_road { 1 } else { 3 }
+    } else {
+        1
+    };
+    Quote {
+        destination: dest,
+        base: normalized(offer.forecast_q8) + incoming,
+        rank: (normalized(offer.dispatched_q8) + incoming) * factor,
+    }
 }
 
 impl Connections {
@@ -47,21 +69,6 @@ impl Connections {
         self.paths
             .retain(|offer| known.contains(&offer.destination));
         self.failed.retain(|center| known.contains(center));
-        // Potential yields are a public endpoint quote. Record those even
-        // for cities outside this turn's path-check budget, and only
-        // refresh them while the endpoint is visible.
-        self.markets.retain(|(c, _)| known.contains(c));
-        for &center in known {
-            if center.owner != v.actor()
-                && let Some(market) = v.foreign_market(self.city, center.city)
-            {
-                if let Some((_, old)) = self.markets.iter_mut().find(|(c, _)| *c == center) {
-                    *old = market;
-                } else {
-                    self.markets.push((center, market));
-                }
-            }
-        }
         let initial = self.paths.is_empty();
         let mut checked = 0;
         for &dest in known {
@@ -69,14 +76,6 @@ impl Connections {
             {
                 continue;
             }
-            let market = if dest.owner == v.actor() {
-                None
-            } else {
-                let Some((_, market)) = self.markets.iter().find(|(c, _)| *c == dest) else {
-                    continue;
-                };
-                Some(market)
-            };
             let existing = self.paths.iter_mut().find(|q| q.destination == dest);
             // AI/Trade/City::Update tests every destination if the city has
             // no known path. Only new candidates spend the two checks.
@@ -86,33 +85,20 @@ impl Connections {
                     continue;
                 }
             }
-            let offer = search.bid(self.city, dest.city, market);
+            let offer = search.minor_bid(
+                self.city,
+                dest.city,
+                dest.owner,
+                dest.plot,
+                existing.is_none(),
+            );
             let Some(offer) = offer else {
                 if existing.is_none() {
                     self.failed.push(dest)
                 }
                 continue;
             };
-            let domestic = dest.owner == v.actor();
-            let normalized = |q: c6_sim::economy::trade::RouteYieldsQ8| {
-                let gold = (i64::from(q.gold / 2) * (256 + super::gold_bonus(v)) >> 8) as i32;
-                q.food + q.production + gold + q.science + q.culture + q.faith
-            };
-            let incoming = if domestic {
-                normalized(offer.received_q8)
-            } else {
-                0
-            };
-            let factor = if domestic {
-                if offer.connected_by_road { 1 } else { 3 }
-            } else {
-                1
-            };
-            let q = Quote {
-                destination: dest,
-                base: normalized(offer.forecast_q8) + incoming,
-                rank: (normalized(offer.dispatched_q8) + incoming) * factor,
-            };
+            let q = quote(v, dest, offer);
             if let Some(old) = existing {
                 *old = q
             } else {
@@ -165,7 +151,6 @@ impl Trade {
                     city,
                     paths: vec![],
                     failed: vec![],
-                    markets: vec![],
                 });
                 self.origins.len() - 1
             };
@@ -202,6 +187,59 @@ impl Trade {
         }
     }
 
+    pub(super) fn railroad(
+        &mut self,
+        v: &PlayerView<'_>,
+        done: &mut Vec<UnitId>,
+    ) -> Option<Command> {
+        if !v.player().has_tech(TechKind::SteamPower) {
+            return None;
+        }
+        let search = v.trade_search();
+        if v.turn() >= self.railroad_after {
+            let mut best = 0;
+            for row in &self.origins {
+                let Some(from) = v.own_city(row.city) else {
+                    continue;
+                };
+                for q in &row.paths {
+                    let Some(to) = v.own_city(q.destination.city) else {
+                        continue;
+                    };
+                    let value = from.population.max(to.population);
+                    if value > best && search.rail_target(from.id, to.id).is_some() {
+                        best = value;
+                        self.railroad = Some((from.id, to.id));
+                    }
+                }
+            }
+            if best > 0 {
+                self.railroad_after = v.turn() + v.game_speed().adjust(10) as u32 + 1;
+            }
+        }
+        let (from, to) = self.railroad?;
+        let Some(destination) = search.rail_target(from, to) else {
+            self.railroad = None;
+            return None;
+        };
+        let (engineer, u) = v.units_in_slot_order().find(|(id, u)| {
+            u.kind == UnitKind::MilitaryEngineer && !done.contains(id) && !u.movement.is_zero()
+        })?;
+        done.push(engineer);
+        if u.plot == destination {
+            v.can_build_rail(engineer)
+                .then_some(Command::Unit(UnitOrder::BuildRoute { engineer }))
+        } else {
+            v.can_queue_move_to(engineer, destination)
+                .then_some(Command::Movement(c6_sim::MovementOrder::ProjectedMove {
+                    unit: engineer,
+                    destination,
+                    known_only: true,
+                    avoid_land_danger: true,
+                }))
+        }
+    }
+
     pub(super) fn dispatch(
         &self,
         v: &PlayerView<'_>,
@@ -224,7 +262,13 @@ impl Trade {
                 .iter()
                 .filter(|dest| dest.owner == v.actor() || !v.is_at_war(dest.owner))
                 .filter_map(|dest| city.paths.iter().find(|q| q.destination == *dest))
-                .map(|q| (self.rank(v, q), q))
+                .filter_map(|q| {
+                    let d = q.destination;
+                    let offer = search
+                        .get_or_insert_with(|| v.trade_search())
+                        .minor_bid(origin, d.city, d.owner, d.plot, false)?;
+                    Some((self.rank(v, &quote(v, d, offer)), q))
+                })
                 .collect();
             ranking::order(&mut offers);
             for (_, q) in offers {

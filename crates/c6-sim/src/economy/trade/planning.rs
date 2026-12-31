@@ -59,6 +59,43 @@ impl ForeignMarket {
 }
 
 impl Search<'_> {
+    /// CityTrade discovers new connections with TestPath even when a
+    /// trade graph edge already exists. Valuation prefers a forward edge.
+    pub fn minor_bid(
+        &mut self,
+        origin: CityId,
+        destination: CityId,
+        owner: PlayerId,
+        plot: PlotId,
+        discover: bool,
+    ) -> Option<Offer> {
+        let (state, player) = (self.map.state, self.map.player);
+        let dest = state.cities().get(destination)?;
+        if player.kind != crate::state::PlayerKind::CityState
+            || dest.owner != owner
+            || dest.plot != plot
+            || !player.discovered.contains(plot.index())
+        {
+            return None;
+        }
+        if discover && state.trade_itinerary(origin, destination).is_some() {
+            self.fresh(origin, destination, plot).ok()?;
+        }
+        self.bid(origin, destination, None)
+    }
+    pub fn rail_target(&self, origin: CityId, destination: CityId) -> Option<PlotId> {
+        let s = self.map.state;
+        if ![origin, destination]
+            .iter()
+            .all(|id| self.map.player.cities.contains(id))
+        {
+            return None;
+        }
+        s.trade_itinerary(origin, destination)?
+            .iter()
+            .copied()
+            .find(|&p| s.board().route_tier(p) < c6_core::RouteTier::Railroad)
+    }
     /// Never read a foreign city's current state when pricing a remembered market.
     pub fn bid(
         &mut self,
@@ -93,7 +130,9 @@ impl Search<'_> {
         } else {
             let dest = state.cities().get(destination)?;
             if market.is_some_and(|m| dest.owner != m.owner || dest.plot != m.plot)
-                || dest.owner != player.id && observed_site(state, player.id, dest).is_none()
+                || player.kind != crate::state::PlayerKind::CityState
+                    && dest.owner != player.id
+                    && observed_site(state, player.id, dest).is_none()
             {
                 return None;
             }
@@ -104,7 +143,15 @@ impl Search<'_> {
         {
             return None;
         }
-        let route = self.route(origin, destination, plot).ok()?;
+        let route = if player.kind == crate::state::PlayerKind::CityState {
+            if let Some(path) = state.trade_itinerary(origin, destination) {
+                path::Itinerary::Forward(path)
+            } else {
+                self.fresh(origin, destination, plot).ok()?
+            }
+        } else {
+            self.route(origin, destination, plot).ok()?
+        };
         let established = matches!(route, path::Itinerary::Forward(_));
         let path = route.plots();
         let (forecast_q8, dispatched_q8, bonus) =
