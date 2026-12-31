@@ -1,3 +1,5 @@
+#[path = "compare/continuous.rs"]
+pub mod continuous;
 use super::{
     Frame, Result,
     import::{Sample, Snapshot, coordinate, key},

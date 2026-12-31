@@ -1,0 +1,494 @@
+//! Stop at the first disagreement. Later inputs never overwrite simulated state.
+use super::*;
+use crate::{opening, rows};
+use c6_core::CityId;
+use c6_sim::{
+    CityOrder, Command,
+    state::{ProductionItem, QueuePlacement},
+};
+use std::path::Path;
+
+struct Run {
+    sim: Simulator,
+    units: HashMap<(PlayerId, u32), UnitId>,
+    cities: HashMap<(PlayerId, u32), CityId>,
+    deferred: HashMap<UnitId, i64>,
+    research: std::collections::VecDeque<(String, u32, u32, usize)>,
+    ended: bool,
+    retired: bool,
+    pending: Option<(u64, UnitId)>,
+}
+
+fn number(row: &Value, field: &str) -> Result<u32> {
+    Ok(row[field]
+        .as_u64()
+        .ok_or_else(|| format!("missing {field}"))?
+        .try_into()?)
+}
+
+impl Run {
+    fn sample(&mut self, b: &Value, kind: &str) -> Result<UnitId> {
+        let actor = seat(number(b, "owner")?);
+        let local = number(b, "id")?;
+        let row: Sample = serde_json::from_value(b.clone())?;
+        let s = self.sim.state();
+        let id = match self.units.get(&(actor, local)) {
+            Some(&id) => id,
+            None => {
+                let mut matches = s.units().iter().filter(|(id, u)| {
+                    u.owner == actor
+                        && u.plot == crate::plot(b)
+                        && s.rules().unit(u.kind).key.eq_ignore_ascii_case(key(kind))
+                        && !self.units.values().any(|bound| bound == id)
+                });
+                let (id, _) = matches.next().ok_or_else(|| {
+                    format!(
+                        "no {kind} for {actor:?}/{local} at {}",
+                        crate::plot(b).index()
+                    )
+                })?;
+                if matches.next().is_some() {
+                    return Err("ambiguous unit".into());
+                }
+                self.units.insert((actor, local), id);
+                id
+            }
+        };
+        self.check(id, &row)?;
+        Ok(id)
+    }
+
+    fn check(&self, id: UnitId, row: &Sample) -> Result<()> {
+        let got = actual(self.sim.state().units().get(id));
+        let want = expected(row);
+        let n = if want[0] < 0 { 1 } else { FIELDS.len() };
+        for i in 0..n {
+            if got[i] != want[i] {
+                return Err(format!(
+                    "unit {}/{} {} expected {}, got {}",
+                    row.owner, row.id, FIELDS[i], want[i], got[i]
+                )
+                .into());
+            }
+        }
+        Ok(())
+    }
+
+    fn cursor(&self, a: &Value) -> Result<()> {
+        let cursor = self.sim.state().rng().gameplay;
+        if let Some(expected) = a["calls"].as_u64()
+            && u64::from(cursor.call_count()) != expected
+        {
+            return Err(format!("expected {expected} draws, got {}", cursor.call_count()).into());
+        }
+        Ok(())
+    }
+
+    fn issue(&mut self, p: PlayerId, c: Command) -> Result<()> {
+        self.sim.execute(p, c).map_err(|e| {
+            format!("{e:?} for {p:?}, obligations {:?}", self.sim.obligations(p)).into()
+        })
+    }
+    fn end(&mut self, actor: PlayerId) -> Result<()> {
+        if !self.research.is_empty() {
+            return Err("missing barbarian research record".into());
+        }
+        let barbs = seat(63);
+        let mut known = self.sim.state().players().get(barbs).unwrap().techs;
+        let mut rng = self.sim.state().rng().gameplay;
+        // The native AI can leave production empty after clearing a queue.
+        let pending = self.sim.obligations(actor);
+        let end = if !pending.is_empty()
+            && pending
+                .iter()
+                .all(|o| matches!(o, c6_sim::Obligation::ChooseProduction(_)))
+        {
+            Command::ForceEndTurn
+        } else {
+            Command::EndTurn
+        };
+        self.issue(actor, end)?;
+        let s = self.sim.state();
+        if s.active_player() != barbs {
+            return Ok(());
+        }
+        // SetTech runs the fallback after each grant, before camp placement.
+        // Reconstruct each candidate set from the independently simulated
+        // grants. Check all choices, even if the next grant supersedes one.
+        let p = s.players().get(barbs).unwrap();
+        let mut techs: Vec<_> = s.rules().techs.iter().collect();
+        techs.sort_by_key(|t| t.collection_index);
+        for t in &techs {
+            if !p.has_tech(t.kind) || known.contains(t.kind.index()) {
+                continue;
+            }
+            known.insert(t.kind.index());
+            let pool: Vec<_> = techs
+                .iter()
+                .filter(|d| {
+                    let n = s.technology_node(d);
+                    n.available(known, false)
+                        && (d.era != c6_rules::Era::Future
+                            || (s.research().is_some() && p.technology_revealed(d.kind, n)))
+                })
+                .collect();
+            if pool.is_empty() {
+                continue;
+            }
+            let seed = rng.seed();
+            let calls = rng.call_count();
+            let choice = pool[rng.draw_index(pool.len())];
+            self.research
+                .push_back((choice.key.clone(), seed, calls, pool.len()));
+        }
+        if let Some((want, ..)) = self.research.back()
+            && p.current_tech.map(|k| &s.rules().tech(k).key) != Some(want)
+        {
+            return Err("barbarian research outcome".into());
+        }
+        Ok(())
+    }
+
+    fn boundary(&mut self, a: &Value) -> Result<()> {
+        let rng = self.sim.state().rng().gameplay;
+        let cursor = json!([rng.seed(), rng.call_count()]);
+        if a["random"] != cursor {
+            return Err(format!("RNG expected {}, got {cursor}", a["random"]).into());
+        }
+        let units = a["units"].as_array().ok_or("no units")?;
+        for u in units {
+            self.sample(u, u["unit_key"].as_str().ok_or("unit key")?)?;
+        }
+        let s = self.sim.state();
+        let n = s.units().iter().count();
+        if a["unit_count"] != n {
+            return Err(format!("expected {} units, got {n}", a["unit_count"]).into());
+        }
+        let cities = a["cities"].as_array().ok_or("no cities")?;
+        for row in cities {
+            let (x, y, raw, pop, native): (u32, u32, u32, u16, u32) =
+                serde_json::from_value(row.clone())?;
+            let pos = coordinate(x, y)?;
+            let (id, c) = s
+                .cities()
+                .iter()
+                .find(|(_, c)| c.plot == pos)
+                .ok_or_else(|| format!("missing city {row}"))?;
+            if c.owner != seat(raw)
+                || c.population != pop
+                || self
+                    .cities
+                    .insert((seat(raw), native), id)
+                    .is_some_and(|old| old != id)
+            {
+                return Err(format!(
+                    "city {row} has owner {:?} population {}",
+                    c.owner, c.population
+                )
+                .into());
+            }
+        }
+        if cities.len() != s.cities().iter().count() {
+            return Err("city count".into());
+        }
+        Ok(())
+    }
+    fn step(&mut self, a: &Value) -> Result<()> {
+        // EndTurn includes the following activation. Native saves can
+        // land between the requests, before the next player's income.
+        if a["kind"] == "frame" {
+            return self.boundary(a);
+        }
+        if self.ended {
+            if a["name"] != "activate" {
+                return Err("expected activation".into());
+            }
+            self.end(self.sim.state().active_player())?;
+            self.ended = false;
+        }
+        if let Some(draws) = a["choices"].as_array()
+            && !(a["owner"] == 63 && a["name"] == "research" && !self.research.is_empty())
+        {
+            for d in draws {
+                let (event, seed, calls, bound): (u64, u32, u32, u32) =
+                    serde_json::from_value(d.clone())?;
+                let r = self.sim.state().rng().gameplay;
+                if (r.seed(), r.call_count()) != (seed, calls) {
+                    return Err(format!(
+                        "AI draw {event} expected {seed}/{calls}, got {}/{}",
+                        r.seed(),
+                        r.call_count()
+                    )
+                    .into());
+                }
+                self.sim.world_mut().draw_gameplay(bound);
+            }
+        }
+        self.cursor(a)?;
+        if a["kind"] == "result" {
+            let (event, id) = self.pending.take().ok_or("unexpected unit result")?;
+            if a["action"] != event {
+                return Err("mispaired result".into());
+            }
+            if a["after"].is_null() {
+                return Err("missing result".into());
+            }
+            if let Some(&front) = self.deferred.get(&id)
+                && (a["after"]["queue"] != 1 || a["after"]["front"] != front)
+            {
+                return Err("deferred queue disagrees".into());
+            }
+            if std::mem::take(&mut self.retired)
+                && (a["after"]["queue"] != 0 || a["after"]["front"] != -1)
+            {
+                return Err("expected native operation to retire".into());
+            }
+            return self.check(id, &serde_json::from_value(a["after"].clone())?);
+        }
+        if a["kind"] != "action" {
+            return Err(format!("unhandled {}", a["kind"]).into());
+        }
+        let actor = seat(number(a, "owner")?);
+        let s = self.sim.state();
+        let name = a["name"].as_str().ok_or("no name")?;
+        let player = s.players().get(actor).ok_or("missing player")?;
+        // start_roster_player completes an empty Free Cities activation
+        // internally once both research queues are occupied.
+        let empty_minor = actor == seat(62)
+            && s.active_player() == seat(63)
+            && player.units.is_empty()
+            && player.cities.is_empty()
+            && player.current_civic.is_some()
+            && player.current_tech.is_some();
+        if (actor != s.active_player() && !empty_minor) || a["turn"] != s.turn() {
+            return Err(format!(
+                "expected {:?} on {}, got {:?} on {}",
+                actor,
+                a["turn"],
+                s.active_player(),
+                s.turn()
+            )
+            .into());
+        }
+        // civic_selected can report progress on the current civic. Reissuing
+        // it would incorrectly replace the rest of the research path.
+        if name == "civic"
+            && player.current_civic.is_some_and(|k| {
+                s.rules()
+                    .civic(k)
+                    .key
+                    .eq_ignore_ascii_case(key(a["key"].as_str().unwrap()))
+            })
+        {
+            return Ok(());
+        }
+        if empty_minor {
+            return match name {
+                "activate" | "deactivate" => Ok(()),
+                _ => Err("unexpected Free Cities input".into()),
+            };
+        }
+        match name {
+            "activate" => Ok(()),
+            "deactivate" => {
+                self.ended = true;
+                Ok(())
+            }
+            "research" if actor == seat(63) && !self.research.is_empty() => {
+                let (choice, seed, calls, bound) = self.research.pop_front().unwrap();
+                let expected = json!([[a["event_index"], seed, calls, bound]]);
+                if a["choices"] != expected
+                    || !key(a["key"].as_str().unwrap()).eq_ignore_ascii_case(&choice)
+                {
+                    return Err(format!(
+                        "predicted {choice} {expected}, recorded {} {}",
+                        a["key"], a["choices"]
+                    )
+                    .into());
+                }
+                Ok(())
+            }
+            "production_clear" => {
+                let city = *self
+                    .cities
+                    .get(&(actor, number(a, "city")?))
+                    .ok_or("unknown city")?;
+                for index in (0..s.cities().get(city).ok_or("lost city")?.queue.len()).rev() {
+                    self.issue(
+                        actor,
+                        Command::City(CityOrder::CancelProduction { city, index }),
+                    )?;
+                }
+                Ok(())
+            }
+            "civic" | "research" => self.issue(
+                actor,
+                orders::research(&self.sim, a).ok_or("unknown research")?,
+            ),
+            "unit_operation" | "unit_command" | "finish_moves" => {
+                if self.pending.is_some() {
+                    return Err("unfinished request".into());
+                }
+                let id = self.sample(
+                    &a["before"],
+                    a["unit_key"].as_str().ok_or("missing unit type")?,
+                )?;
+                self.pending = Some((a["event_index"].as_u64().unwrap(), id));
+                if let Some(front) = self.deferred.remove(&id) {
+                    if a["before"]["queue"] != 1
+                        || a["before"]["front"] != front
+                        || a["append"] != 0
+                    {
+                        return Err("expected a replacement of the deferred order".into());
+                    }
+                }
+                // A zero-movement FoundCity enters the native controller's
+                // queue. It cannot execute until replaced or started.
+                if a["type_key"] == "UNITOPERATION_FOUND_CITY" && a["before"]["moves"] == 0 {
+                    self.deferred.insert(id, 14);
+                    return Ok(());
+                }
+                // XP2 MoveTo::CheckComplete immediately retires this request.
+                // A replacement with a previous order or spent movement can
+                // have queue effects and must still go through dispatch.
+                if a["type_key"] == "UNITOPERATION_MOVE_TO"
+                    && a["append"] == 0
+                    && a["before"]["moves"] == number(&a["before"], "max_moves")? * 256
+                    && crate::plot(&a["before"]) == crate::plot(&a["parameters"])
+                    && !self
+                        .sim
+                        .state()
+                        .units()
+                        .get(id)
+                        .unwrap()
+                        .has_pending_operation()
+                {
+                    self.retired = true;
+                    return Ok(());
+                }
+                let order = orders::unit(&self.sim, id, a).ok_or("unsupported unit order")?;
+                match self.sim.execute(actor, order) {
+                    Ok(()) => Ok(()),
+                    // The tactical controller probes SwapUnits before a move.
+                    // A failed, unspent request must leave the queue empty
+                    // and must have no native Start call or state change.
+                    Err(c6_sim::CommandError::Move(ref reason))
+                        if reason == "InvalidSwap"
+                            && a["type_key"] == "UNITOPERATION_SWAP_UNITS"
+                            && a["before"]["queue"] == 0
+                            && a["before"]["moves"] == number(&a["before"], "max_moves")? * 256 =>
+                    {
+                        self.retired = true;
+                        Ok(())
+                    }
+                    Err(e) => Err(format!("{e:?}").into()),
+                }
+            }
+            "city_operation" if a["type_key"] == "CITYOPERATION_BUILD" => {
+                let local = number(a, "city")?;
+                let city = match self.cities.get(&(actor, local)) {
+                    Some(&id) => id,
+                    None => {
+                        let mut new = s.cities().iter().filter(|(id, c)| {
+                            c.owner == actor && !self.cities.values().any(|v| v == id)
+                        });
+                        let (id, _) = new.next().ok_or("missing city")?;
+                        if new.next().is_some() {
+                            return Err("ambiguous city".into());
+                        }
+                        self.cities.insert((actor, local), id);
+                        id
+                    }
+                };
+                let name = a["parameters"]["item"].as_str().ok_or("unknown build")?;
+                let r = self.sim.rules();
+                let item = if name.starts_with("UNIT_") {
+                    ProductionItem::Unit(
+                        r.units
+                            .iter()
+                            .find(|d| d.key.eq_ignore_ascii_case(key(name)))
+                            .ok_or("unit")?
+                            .kind,
+                    )
+                } else {
+                    ProductionItem::Building(
+                        r.buildings
+                            .iter()
+                            .find(|d| d.key.eq_ignore_ascii_case(key(name)))
+                            .ok_or("building")?
+                            .kind,
+                    )
+                };
+                self.issue(
+                    actor,
+                    Command::City(CityOrder::Produce {
+                        city,
+                        item,
+                        placement: QueuePlacement::Exclusive,
+                    }),
+                )
+            }
+            _ => Err("unsupported request".into()),
+        }
+    }
+}
+
+pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
+    let path = args.next().ok_or("--from-start RUN")?;
+    let mut rows = rows::<Value>(&Path::new(&path).join("game.jsonl"))?;
+    let header = rows.next().ok_or("no header")??;
+    let start = rows.next().ok_or("no opening")??;
+    opening::validate(&header, &start)?;
+    let mut run = Run {
+        sim: opening::load(&header, &start),
+        units: HashMap::new(),
+        cities: HashMap::new(),
+        pending: None,
+        ended: false,
+        retired: false,
+        research: Default::default(),
+        deferred: HashMap::new(),
+    };
+    for u in start["units"].as_array().ok_or("missing roster")? {
+        run.sample(u, u["unit_key"].as_str().unwrap())?;
+    }
+    if run.units.len() != run.sim.state().units().iter().count() {
+        return Err("opening roster mismatch".into());
+    }
+    let mut calls = crate::rows::<Call>(&Path::new(&path).join("units.jsonl"))?.peekable();
+    for (i, row) in rows.enumerate() {
+        let a = row?;
+        let kind = a["type_key"]
+            .as_str()
+            .or_else(|| a["name"].as_str())
+            .or_else(|| a["kind"].as_str())
+            .unwrap();
+        if a["kind"] == "result" {
+            let mut paired = false;
+            while let Some(c) = calls.next_if(|c| {
+                c.as_ref().is_err()
+                    || c.as_ref().unwrap().result_index <= a["event_index"].as_u64().unwrap()
+            }) {
+                let c = c?;
+                if c.event_index == a["action"].as_u64().unwrap() {
+                    paired = true;
+                }
+                if c.parent_action == a["action"].as_u64() && c.name == "unit_start" && run.retired
+                {
+                    return Err(format!("native executed retired request {}", a["action"]).into());
+                }
+            }
+            if !paired {
+                return Err(format!("missing unit log for {}", a["action"]).into());
+            }
+        }
+        if let Err(e) = run.step(&a) {
+            return Err(format!(
+                "seed {} after {i} rows, turn {} step {} event {} {kind}: {e}",
+                header["seed"], a["turn"], a["step"], a["event_index"]
+            )
+            .into());
+        }
+    }
+    Err("no terminal result".into())
+}

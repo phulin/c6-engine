@@ -76,7 +76,11 @@ fn frame(
 }
 
 fn main() -> Result<()> {
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args().skip(1).peekable();
+    if args.peek().map(String::as_str) == Some("--from-start") {
+        args.next();
+        return compare::continuous::run(args);
+    }
     let run = args
         .next()
         .ok_or("usage: native_replay RUN BOUNDARIES.jsonl [ROUTES.jsonl]")?;
