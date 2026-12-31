@@ -190,7 +190,7 @@ pub fn raid_bids(s: &GameState, actor: PlayerId, id: TribeId) -> Vec<UnitId> {
             || u.acted_this_turn
             || s.barbarian_captures()
                 .iter()
-                .any(|event| event.blocks_recruitment(uid, t))
+                .any(|event| event.civilian == uid || event.captor == uid)
         {
             continue;
         }
@@ -247,7 +247,11 @@ pub(crate) fn muster(
     let captures = s.barbarian_captures();
     let mut needed = force.slots.map(|(_, n)| n);
     for (i, &uid) in recruits.iter().enumerate() {
-        if recruits[..i].contains(&uid) || captures.iter().any(|e| e.blocks_recruitment(uid, t)) {
+        if recruits[..i].contains(&uid)
+            || captures
+                .iter()
+                .any(|e| e.civilian == uid || e.captor == uid)
+        {
             return None;
         }
         let slot = role(uid)?;
@@ -256,11 +260,12 @@ pub(crate) fn muster(
     // XP2 starts the loan pass with empty role vectors. Only a
     // complete second team can replace the first pass and its deficits.
     let mut guards = Vec::new();
-    if !assault && needed != [0; 4] && !captures.is_empty() {
+    if assault && needed != [0; 4] && !captures.is_empty() {
         let mut unfilled = force.slots.map(|(_, n)| n);
         for uid in player.units_in_slot_order() {
-            if captures.iter().any(|e| e.captor == uid)
-                && s.units().get(uid).is_some_and(|u| u.escort.is_none())
+            if captures.iter().any(|e| {
+                e.captor == uid && (t.muster.is_none() || e.sequence <= t.expedition_sequence)
+            }) && s.units().get(uid).is_some_and(|u| u.escort.is_none())
                 && let Some(slot) = role(uid)
                 && unfilled[slot] != 0
             {

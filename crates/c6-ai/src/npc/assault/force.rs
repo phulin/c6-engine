@@ -21,7 +21,6 @@ pub struct AssaultForce {
     pub(in crate::npc) slot: usize,
     pub proposal: AssaultProposal,
     pub home: CityId,
-    home_generation: u32,
     pub(in crate::npc) land_rally: PlotId,
     // The coastal condition is evaluated only when the operation starts.
     pub(in crate::npc) naval_rally: Option<PlotId>,
@@ -133,8 +132,6 @@ impl AssaultForce {
     pub(in crate::npc) fn refresh(&mut self, v: &PlayerView<'_>) -> bool {
         let p = self.proposal;
         if !v.is_at_war(p.enemy)
-            || v.own_city(self.home)
-                .is_none_or(|c| c.ownership_generation != self.home_generation)
             || v.own_city(p.target).is_some()
             || v.is_visible(p.plot)
                 && !v
@@ -144,7 +141,7 @@ impl AssaultForce {
             return false;
         }
         self.units.retain(|&id| v.own_unit(id).is_some());
-        !self.locked() || !self.units.is_empty()
+        true
     }
 
     fn change_target(&mut self, v: &PlayerView<'_>, reports: &CityTargets) -> bool {
@@ -157,9 +154,17 @@ impl AssaultForce {
         // SwitchToBackupTarget changes both team points. The trigger value,
         // recruiting city, locked roster and march clock belong to the tree.
         let trigger = self.proposal.value_q8;
-        if self.locked() || self.land_rally != next.rally {
-            self.detached.clear();
-        }
+        let locked = self.locked();
+        self.detached.retain(|&id| {
+            !locked
+                && v.own_unit(id).is_some_and(|u| {
+                    if v.rules().unit(u.kind).domain == Domain::Sea {
+                        self.naval_rally == Some(next.rally)
+                    } else {
+                        self.land_rally == next.rally
+                    }
+                })
+        });
         self.land_rally = next.rally;
         self.naval_rally = self.naval_rally.map(|_| next.rally);
         self.proposal = next;
@@ -188,11 +193,12 @@ impl AssaultForce {
 
     // Operation Change Target nodes 35 and 42/43. Failure modifiers
     // below -5 cancel the whole resistance, not five melee units.
-    fn outmatched(&self, opposition: i32, base: i32) -> bool {
+    fn outmatched(&self, opposition: i32, base: i32, turn: u32) -> bool {
         if self.backup.is_none() || opposition <= 0 {
             return false;
         }
         let adjustment = match self.stage {
+            AssaultStage::SiegeWait(start) if turn >= start + 2 => -base >> 1,
             AssaultStage::Assemble | AssaultStage::SiegeWait(_) => return false,
             AssaultStage::March(_) => -base >> 1,
             AssaultStage::Attack => -2 * base,
@@ -378,7 +384,11 @@ impl AssaultForce {
         // active only with artillery and has priority over SIEGE_ALL.
         let preference = |k| {
             let r = Roles::of(v, k);
-            if !counts.admits(r, siege) {
+            let mut caps = counts;
+            if caps.artillery == 0 {
+                caps.support = 0;
+            }
+            if !caps.admits(r, siege) {
                 return None;
             }
             if needs != [0; 4] {
@@ -398,8 +408,6 @@ impl AssaultForce {
         let Some(k) = self.request else { return false };
         if old != self.request || contracts.working(self.slot, k) {
             self.waiting = 0
-        } else if self.waiting >= if siege { 10 } else { 8 } {
-            return false;
         } else {
             self.waiting += 1
         }
@@ -453,6 +461,19 @@ impl MinorSeat {
             let NpcOperation::Assault(f) = op else {
                 return true;
             };
+            // Update opposition before IsTargetValid can consume the backup.
+            if f.backup.is_some()
+                && let Some(report) = self.city_targets.report(f.proposal)
+            {
+                let opposition =
+                    self.city_targets
+                        .resistance(v, f.proposal, &self.observations, report.peak);
+                f.resistance = Some((
+                    v.turn(),
+                    opposition,
+                    i32::from(v.player().highest_melee_strength).min(report.peak),
+                ));
+            }
             if !f.valid(v, &self.city_targets) || selected.contains(&f.proposal.plot) {
                 self.activation.retire_assault(&f.units);
                 return false;
@@ -484,13 +505,12 @@ impl MinorSeat {
                 .operations
                 .iter()
                 .any(|op| matches!(op, Assault(f) if f.proposal.plot == p.plot))
-            && let Some((home, city)) = v.owned_cities().find(|(_, c)| c.plot == p.rally)
+            && let Some((home, _)) = v.owned_cities().find(|(_, c)| c.plot == p.rally)
         {
             let mut force = AssaultForce {
                 slot: self.controllers.create(),
                 proposal: p,
                 home,
-                home_generation: city.ownership_generation,
                 land_rally: p.rally,
                 naval_rally: self
                     .city_targets
@@ -525,16 +545,13 @@ impl MinorSeat {
         let mut reserved = Vec::new();
         self.operations.retain_mut(|op| {
             let Assault(f) = op else { return true };
-            let p = f.proposal;
             f.last_power = f.power(v, Domain::Land) + f.power(v, Domain::Sea);
             if let Some(b) = f.backup {
-                let peak = self.city_targets.report(p).unwrap().peak;
-                let base = i32::from(v.player().highest_melee_strength).min(peak);
-                let opposition = self.city_targets.resistance(v, p, &self.observations, peak);
-                f.resistance = Some((v.turn(), opposition, base));
+                let (_, opposition, base) = f.resistance.unwrap();
                 if reserved.contains(&b.plot) {
                     f.backup = None;
-                } else if f.outmatched(opposition, base) && !f.change_target(v, &self.city_targets)
+                } else if f.outmatched(opposition, base, v.turn())
+                    && !f.change_target(v, &self.city_targets)
                 {
                     return false;
                 }
@@ -629,11 +646,24 @@ impl MinorSeat {
             {
                 f.stage = AssaultStage::March(v.turn());
             }
+            // ContractManagerDecorator precedes Recruit Units. A new
+            // candidate cannot rescue an expired accepted request.
+            if let Some(k) = f.request
+                && !self.development.working(f.slot, k)
+                && f.waiting >= if p.operation.siege() { 10 } else { 8 }
+                && (f.roles(v).minimums(p.operation.siege()) != [0; 4]
+                    || f.power(v, Domain::Land) < enemy + p.operation.advantage(false) * base / 2)
+            {
+                return false;
+            }
             let mut ready = matches!(f.stage, AssaultStage::SiegeWait(_))
                 || f.recruit(v, &mut pool, enemy, base);
             self.activation.assign_recruits(v, &f.units, previous);
             if !offers.is_empty() && !matches!(f.stage, AssaultStage::SiegeWait(_)) {
                 ready = f.recruit(v, &mut offers, enemy, base);
+            }
+            if f.locked() && f.units.is_empty() && !matches!(f.stage, AssaultStage::SiegeWait(_)) {
+                return false;
             }
             if f.units.len() != previous {
                 f.advance_rallies(v);
@@ -653,9 +683,15 @@ impl MinorSeat {
                 let paired = !p.operation.siege() || self.activation.match_siege(v, f);
                 let rallied = f.rallied(v, previous);
                 if !ready {
+                    let Some(city) = v
+                        .own_city(f.home)
+                        .or_else(|| v.owned_cities().next().map(|(_, c)| c))
+                    else {
+                        return false;
+                    };
                     let military = Military::assess(
                         v,
-                        v.own_city(f.home).unwrap(),
+                        city,
                         &self.observations,
                         self.activation.efficiency_techs,
                     );

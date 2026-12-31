@@ -353,7 +353,7 @@ pub(super) fn allocate(
     let mut defenses = Vec::new();
     // CityBuild starts one tree per threat. The manager visits trees
     // in slot order. Recruit priority is set only at creation.
-    let mut retiring: Vec<&Unit> = Vec::new();
+    let mut retiring: Vec<(Claim, &Unit)> = Vec::new();
     priorities.claims.retain(|claim| {
         if homes
             .iter()
@@ -362,14 +362,18 @@ pub(super) fn allocate(
             return true;
         }
         if let Some(city) = v.own_city(claim.city) {
-            retiring.extend(troops.extract_if(.., |u| {
-                previous.iter().any(|op| match op {
-                    Relief { home_plot, .. } | Garrison { home_plot, .. } => {
-                        *home_plot == city.plot && op.members().contains(&u.id)
-                    }
-                    _ => false,
-                })
-            }));
+            retiring.extend(
+                troops
+                    .extract_if(.., |u| {
+                        previous.iter().any(|op| match op {
+                            Relief { home_plot, .. } | Garrison { home_plot, .. } => {
+                                *home_plot == city.plot && op.members().contains(&u.id)
+                            }
+                            _ => false,
+                        })
+                    })
+                    .map(|u| (*claim, u)),
+            );
         }
         priorities.ending_defenses.push(claim.slot);
         false
@@ -408,6 +412,7 @@ pub(super) fn allocate(
     for index in 0..defenses.len() {
         let tail = &mut defenses[index..];
         let (team, after) = tail.split_first_mut().unwrap();
+        troops.sort_by_key(|u| v.player().units_in_slot_order().position(|id| id == u.id));
         team.recruit(v, troops);
         // Control::RecruitUnits requests loans only after exhausting
         // free troops. ReleaseUnits compares with the donor's operation
@@ -435,11 +440,19 @@ pub(super) fn allocate(
                                     || !f.locked() && team.claim.value > f.proposal.value_q8 >> 8)
                         }))
             }));
+            offers.extend(retiring.iter().filter_map(|(claim, u)| {
+                (claim.slot > team.claim.slot
+                    && u.escort.is_none()
+                    && (team.claim.priority > 4
+                        || team.claim.priority == 4 && team.claim.value > claim.value))
+                    .then_some(*u)
+            }));
             offers.sort_by_key(|u| u.id);
             team.recruit(v, &mut offers);
             priorities
                 .refitting
                 .retain(|(_, id)| !team.members.iter().any(|m| m.id == *id));
+            retiring.retain(|(_, u)| !team.members.iter().any(|m| m.id == u.id));
             assigned.retain(|u| !team.members.iter().any(|m| m.id == u.id));
             for f in &mut assaults {
                 f.units
@@ -452,7 +465,7 @@ pub(super) fn allocate(
             }
         }
     }
-    troops.extend(retiring);
+    troops.extend(retiring.into_iter().map(|(_, u)| u));
     ops.extend(assaults.into_iter().map(Assault));
     for mut team in defenses {
         if team.members.is_empty() {

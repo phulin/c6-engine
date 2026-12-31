@@ -83,6 +83,8 @@ pub struct Tribe {
     #[serde(default)]
     pub raid_score: i32,
     #[serde(default)]
+    pub(crate) scored_this_turn: Option<u32>,
+    #[serde(default)]
     pub raided: Vec<ScoutReport>,
     #[serde(default)]
     pub expedition: Option<Expedition>,
@@ -205,7 +207,8 @@ impl Tribe {
                     ExpeditionProgress::Returning => true,
                     ExpeditionProgress::AtTarget { since } => {
                         let elapsed = turn.saturating_sub(since);
-                        self.raid_score >= 10 || elapsed > 10 && elapsed >= speed.adjust(10) as u32
+                        self.raid_score >= 10 && self.scored_this_turn != Some(turn)
+                            || elapsed > 10 && elapsed >= speed.adjust(10) as u32
                     }
                     _ => false,
                 }

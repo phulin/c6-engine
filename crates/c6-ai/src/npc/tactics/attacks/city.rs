@@ -52,6 +52,8 @@ impl Pass {
                 self.nodes.push(Formation);
             }
             self.nodes.push(Clear);
+        }
+        if matches!(before, AssaultStage::Assemble | AssaultStage::SiegeWait(_)) {
             if siege && after != AssaultStage::Assemble {
                 // Siege node 29 tests the line of march on leaving rally.
                 for &(domain, center) in contact {
@@ -62,6 +64,7 @@ impl Pass {
             }
         }
         if matches!(after, AssaultStage::SiegeWait(_)) {
+            self.nodes.reverse();
             return;
         }
         if before != AssaultStage::Attack && after != AssaultStage::Assemble {
@@ -257,14 +260,15 @@ impl MinorSeat {
             }) {
                 // Battle lines use the roster before new recruits join. Keep
                 // the center fixed through earlier attacks in this same pass.
-                let center = if before == AssaultStage::Assemble
-                    && f.stage != AssaultStage::Assemble
-                    && f.proposal.operation.siege()
-                {
-                    team::midpoint(v, targets, &previous, domain)
-                } else {
-                    None
-                };
+                let center =
+                    if matches!(before, AssaultStage::Assemble | AssaultStage::SiegeWait(_))
+                        && f.stage != AssaultStage::Assemble
+                        && f.proposal.operation.siege()
+                    {
+                        team::midpoint(v, targets, &previous, domain)
+                    } else {
+                        None
+                    };
                 contact.push((domain, center));
             }
         }

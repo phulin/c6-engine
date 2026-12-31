@@ -252,6 +252,7 @@ impl WorldMut<'_> {
             needed: [0; 4],
             last_recruit: None,
             raid_score: 0,
+            scored_this_turn: None,
             raided: Vec::new(),
             expedition: None,
         });
@@ -383,10 +384,16 @@ impl WorldMut<'_> {
     pub fn set_tribe_raid_score(&mut self, id: TribeId, score: i32) {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
             t.raid_score = score;
+            t.scored_this_turn = None;
         }
     }
     pub fn change_tribe_raid_score(&mut self, id: TribeId, delta: i32) {
+        let turn = self.state.turn();
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
+            // Node 13 has already run when the team's pillage lands.
+            if t.raid_score < 10 && t.raid_score.saturating_add(delta) >= 10 {
+                t.scored_this_turn = Some(turn);
+            }
             t.raid_score = t.raid_score.saturating_add(delta);
         }
     }
@@ -455,6 +462,7 @@ impl WorldMut<'_> {
             let idle = t.muster.is_none() && t.expedition.is_none();
             if !assault {
                 t.raid_score = 0;
+                t.scored_this_turn = None;
             }
             t.muster = Some(Muster {
                 target,

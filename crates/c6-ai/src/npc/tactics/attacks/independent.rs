@@ -70,6 +70,7 @@ impl MinorSeat {
             for op in TacticalOrder::groups(v, &self.operations).rev() {
                 let FreeCityAssault {
                     home_city,
+                    target_plot,
                     units,
                     at_target,
                     ..
@@ -107,7 +108,11 @@ impl MinorSeat {
                 // before district pillage and the siege's own Nearby pass.
                 let pass = &self.activation.independent;
                 if at_target && !pass.besieging.contains(&key) {
-                    tasks.extend([(key, Clear), (key, Units)]);
+                    let positioned = units.iter().filter_map(|&id| v.own_unit(id)).any(|u| {
+                        !v.rules().unit(u.kind).flags.paradrop
+                            && v.distance(u.plot, target_plot) <= 2
+                    });
+                    tasks.extend([(key, if positioned { Clear } else { Move }), (key, Units)]);
                 }
                 // Node 5 and node 7 have identical filters but execute
                 // separate plans. A surviving target can receive another

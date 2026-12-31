@@ -123,12 +123,15 @@ impl NpcDriver {
 
 impl NpcAiState {
     // Only the operation's yes/no condition crosses seats. The incident
-    // is cancelled by WorldMut on any change of target ownership.
+    // follows the objective city even when ownership changes.
     pub(in crate::npc) fn threatened_incidents(&self, v: &PlayerView<'_>) -> Vec<u64> {
         v.cities_in_slot_order()
             .filter_map(|(_, home)| {
                 let raid = home.identity.independent.as_ref()?.retaliation.as_ref()?;
-                let owner = self.seats.get(raid.attacker.index())?;
+                let (_, owner, ..) = v
+                    .retaliation_defenses()
+                    .find(|&(city, _, plot, ..)| city == raid.city && plot == raid.plot)?;
+                let owner = self.seats.get(owner.index())?;
                 owner
                     .reviews
                     .cities

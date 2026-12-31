@@ -105,10 +105,12 @@ fn duel_assault_orders_resume_from_the_first_deployment_for_each_minor() {
             observe(&mut npc, &next);
             let v = PlayerView::from_simulator(&next, actor).unwrap();
             npc.state.seat_mut(actor).check_assaults(&v);
-            if n == 3 && f.stage == AssaultStage::Assemble {
-                assert!(force(&npc, actor).unwrap().units.is_empty())
-            } else {
-                assert!(force(&npc, actor).is_none())
+            match n {
+                0 | 1 => assert!(force(&npc, actor).is_none()),
+                // The objective survives loss of the original rally.
+                2 => assert_eq!(force(&npc, actor).unwrap().proposal.target, id),
+                // Recruitment runs after validation, even for locked teams.
+                _ => assert!(force(&npc, actor).unwrap().units.is_empty()),
             }
         }
     }

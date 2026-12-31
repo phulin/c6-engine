@@ -174,20 +174,6 @@ pub struct BarbarianCapture {
     pub destination: Option<PlotId>,
 }
 
-impl BarbarianCapture {
-    /// A city assault can take over an existing guard, but cannot
-    /// reclaim a soldier assigned to an escort after the assault began.
-    /// Ordinary raids and prisoners never participate in this transfer.
-    pub fn blocks_recruitment(self, unit: UnitId, tribe: &crate::state::Tribe) -> bool {
-        self.civilian == unit
-            || self.captor == unit
-                && match tribe.muster {
-                    Some(m) => !m.assault || self.sequence > tribe.expedition_sequence,
-                    None => tribe.queued_assault() != Some(true),
-                }
-    }
-}
-
 /// Arrival order is gameplay state. A civilian arriving after a support unit
 /// must remain second even if its ID precedes the support unit's ID.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
