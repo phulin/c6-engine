@@ -32,6 +32,7 @@ pub enum Opinion {
     ProgressLeading, ProgressLagging,
     OptimusPrinceps, Expansionist, QueenOfNile, Bushido, AmbiorixArmy, Paranoid,
     MauryaNeighbor, MauryaDistant, TomyrisFriend, EnkiduFriend, TomyrisSurpriseWar, EnkiduDenouncedFriend,
+    HighCoastal, LowCoastal, HighMountain, LowMountain, SharedHome, OverseasCities,
 }
 }
 
@@ -118,9 +119,12 @@ impl crate::Leader {
         }
     }
 
-    /// Historical agenda effects for neighboring and distant opponents.
-    pub const fn neighbor_opinions(self) -> Option<[Opinion; 2]> {
+    /// Agendas that compare city locations on founding, occupation and destruction.
+    pub const fn geography_opinions(self) -> Option<[Opinion; 2]> {
         match self {
+            Self::Dido => Some([HighCoastal, LowCoastal]),
+            Self::Pachacuti => Some([HighMountain, LowMountain]),
+            Self::Victoria => Some([SharedHome, OverseasCities]),
             Self::LadySixSky => Some([SixSkyNeighbor, SixSkyDistant]),
             Self::Chandragupta => Some([MauryaNeighbor, MauryaDistant]),
             _ => None,
@@ -264,6 +268,12 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(EnkiduFriend, 12, 10),
     row(TomyrisSurpriseWar, -10, 10),
     row(EnkiduDenouncedFriend, -12, 10),
+    row(HighCoastal, -8, 0),
+    row(LowCoastal, 8, 0),
+    row(HighMountain, -8, 0),
+    row(LowMountain, 8, 0),
+    row(SharedHome, 12, 0),
+    row(OverseasCities, -5, 0),
 ];
 
 const _: () = {

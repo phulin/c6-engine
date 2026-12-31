@@ -47,8 +47,8 @@ pub struct PairRequirements {
     pub sampled_pact: bool,
     /// HadFriendlyMeeting at the last PlayersMet signal involving the owner.
     pub sampled_meeting: bool,
-    /// PlayerIsNeighbor updates on city signals, even before contact.
-    pub neighbor: bool,
+    /// Once contact matures, only city changes resample geography.
+    pub geography_contact_mature: bool,
     /// City Planner samples the subject on city and district events.
     pub district_lead: Option<c6_rules::modifier::opinion::AgendaLead>,
     pub district_contact_mature: bool,

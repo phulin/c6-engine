@@ -1,8 +1,11 @@
-//! XP2 PlayerIsNeighbor and the territorial war casus belli.
+//! City locations in historical agendas and the territorial war casus belli.
 use crate::WorldMut;
 use crate::state::{GameState, PlayerKind, diplomacy::OpinionScore};
 use c6_core::{EntityId, PlayerId};
-use c6_rules::modifier::opinion::Opinion;
+use c6_rules::{
+    Terrain,
+    modifier::opinion::Opinion::{self, *},
+};
 
 /// AreAdjacentEmpires counts distinct cities of the observer. One
 /// opposing center can satisfy the distance test for both of them.
@@ -20,9 +23,54 @@ pub(crate) fn adjacent(s: &GameState, owner: PlayerId, other: PlayerId) -> bool 
         .is_some()
 }
 
+fn city_share(count: usize, total: usize, coastal: bool) -> [bool; 2] {
+    if total < 3 {
+        return [false; 2];
+    }
+    let percent = 100 * count / total;
+    let (high, low) = if coastal { (70, 40) } else { (65, 35) };
+    [percent > high, percent < low]
+}
+
 fn apply(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kinds: [Opinion; 2]) {
-    let nearby = w.state().diplomacy().requirements(owner, other).neighbor;
-    for (kind, active) in kinds.into_iter().zip([nearby, !nearby]) {
+    let s = w.state();
+    let b = s.board();
+    let p = s.players().get(other).unwrap();
+    let cities = || p.cities.iter().filter_map(|&id| s.cities().get(id));
+    let active = match kinds[0] {
+        HighCoastal | HighMountain => {
+            let coastal = kinds[0] == HighCoastal;
+            let relevant = cities()
+                .filter(|c| {
+                    if coastal {
+                        b.is_coastal_land(c.plot)
+                    } else {
+                        b.geometry()
+                            .neighborhood(c.plot, 2)
+                            .any(|q| b.terrain(q) == Terrain::Mountain)
+                    }
+                })
+                .count();
+            city_share(relevant, p.cities.len(), coastal)
+        }
+        SharedHome => {
+            // These tests are independent. An overseas colony can coexist
+            // with a capital on the observer's home continent.
+            match s.players().get(owner).unwrap().home_continent {
+                Some(home) if home != 0 => [
+                    p.home_continent == Some(home),
+                    cities().any(|c| b.continent(c.plot) != home),
+                ],
+                _ => [false, false],
+            }
+        }
+        MauryaNeighbor | SixSkyNeighbor => {
+            let nearby = adjacent(s, owner, other);
+            [nearby, !nearby]
+        }
+        _ => unreachable!(),
+    };
+    for (kind, active) in kinds.into_iter().zip(active) {
         if w.state().diplomacy().opinion(owner, other, kind).active == active {
             continue;
         }
@@ -48,8 +96,19 @@ pub(super) fn activate(
     kinds: [Opinion; 2],
 ) {
     let s = w.state();
-    let rel = s.diplomacy().get(owner, other);
-    if rel.met && s.turn().saturating_sub(rel.met_turn) >= 10 {
+    let d = s.diplomacy();
+    let mut req = d.requirements(owner, other);
+    let turns = if matches!(kinds[0], HighCoastal | HighMountain) {
+        30
+    } else {
+        10
+    };
+    if !req.geography_contact_mature
+        && d.has_met(owner, other)
+        && s.turn().saturating_sub(d.get(owner, other).met_turn) >= turns
+    {
+        req.geography_contact_mature = true;
+        w.set_requirements(owner, other, req);
         apply(w, owner, other, kinds);
     }
 }
@@ -69,7 +128,7 @@ fn refresh(w: &mut WorldMut<'_>, player: PlayerId, revival: bool) {
         let Some(p) = w.state().players().get(owner) else {
             continue;
         };
-        let Some(kinds) = p.leader.and_then(c6_rules::Leader::neighbor_opinions) else {
+        let Some(kinds) = p.leader.and_then(c6_rules::Leader::geography_opinions) else {
             continue;
         };
         if !p.alive || p.kind != PlayerKind::Major {
@@ -88,22 +147,24 @@ fn refresh(w: &mut WorldMut<'_>, player: PlayerId, revival: bool) {
             {
                 continue;
             }
-            let d = s.diplomacy();
-            let mut req = d.requirements(owner, other);
-            let nearby = adjacent(s, owner, other);
-            if req.neighbor == nearby && !revival {
-                continue;
-            }
-            let active = kinds
-                .iter()
-                .any(|&kind| d.opinion(owner, other, kind).active);
-            req.neighbor = nearby;
-            w.set_requirements(owner, other, req);
-            if revival {
-                activate(w, owner, other, kinds);
-            } else if active {
+            if s.diplomacy()
+                .requirements(owner, other)
+                .geography_contact_mature
+            {
                 apply(w, owner, other, kinds);
+            } else if revival {
+                activate(w, owner, other, kinds);
             }
         }
     }
+}
+
+#[test]
+fn city_percentages_require_three_cities_and_exclude_both_thresholds() {
+    assert_eq!(city_share(2, 2, true), [false, false]);
+    assert_eq!(city_share(7, 10, true), [false, false]);
+    assert_eq!(city_share(2, 5, true), [false, false]);
+    assert_eq!(city_share(2, 3, false), [true, false]);
+    assert_eq!(city_share(1, 3, false), [false, true]);
+    assert_eq!(city_share(19, 29, false), [false, false]);
 }
