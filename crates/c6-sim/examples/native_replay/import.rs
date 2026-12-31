@@ -13,39 +13,48 @@ use std::collections::{BTreeSet, HashMap};
 
 #[derive(Deserialize)]
 pub struct Frame {
-    turn: u32,
-    random: [u32; 2],
-    units: Vec<Sample>,
-    cities: Vec<(u32, u32, u32, u16, u32, u32, bool, bool)>,
-    land: Vec<(u32, u32, u32)>,
-    wonders: HashMap<u32, String>,
-    districts: Vec<(u32, u32, String, bool)>,
-    tiles: Vec<(String, String, Option<String>, Option<String>, bool)>,
-    tech: Vec<Account>,
-    civic: Vec<Account>,
-    unknown: Vec<String>,
+    pub(super) event_index: u64,
+    pub(super) step: u32,
+    pub(super) file: String,
+    pub(super) terminal: bool,
+    pub(super) turn: u32,
+    pub(super) random: [u32; 2],
+    pub(super) units: Vec<Sample>,
+    pub(super) cities: Vec<(u32, u32, u32, u16, u32, u32, bool, bool)>,
+    pub(super) land: Vec<(u32, u32, u32)>,
+    pub(super) wonders: HashMap<u32, String>,
+    pub(super) districts: Vec<(u32, u32, String, bool)>,
+    pub(super) tiles: Vec<(String, String, Option<String>, Option<String>, bool)>,
+    pub(super) tech: Vec<Account>,
+    pub(super) civic: Vec<Account>,
+    pub(super) unknown: Vec<String>,
 }
 
 #[derive(Deserialize)]
-struct Account {
-    values: Vec<(String, bool, bool, i64)>,
-    queue: Option<Vec<String>>,
-    overflow: Option<i64>,
+pub(super) struct Account {
+    pub(super) values: Vec<(String, bool, bool, i64)>,
+    pub(super) queue: Option<Vec<String>>,
+    pub(super) overflow: Option<i64>,
 }
 
 #[derive(Deserialize)]
-struct Sample {
-    owner: u32,
-    id: u32,
-    unit_key: String,
-    x: i32,
-    y: i32,
-    activity: String,
-    moves: u32,
-    damage: i16,
-    attacks: u8,
-    embarked: u8,
-    fortify: u8,
+pub(super) struct Sample {
+    pub(super) owner: u32,
+    pub(super) id: u32,
+    #[serde(default)]
+    pub(super) unit_key: String,
+    pub(super) x: i32,
+    pub(super) y: i32,
+    pub(super) activity: String,
+    pub(super) moves: u32,
+    pub(super) damage: i16,
+    pub(super) attacks: u8,
+    pub(super) embarked: u8,
+    pub(super) fortify: u8,
+    #[serde(default)]
+    pub(super) max_moves: u32,
+    #[serde(default)]
+    pub(super) max_attacks: u8,
 }
 
 // The closed list of imported fields above is intentional. Storage required by
@@ -62,9 +71,9 @@ pub const UNRESOLVED: &[&str] = &[
 ];
 
 pub struct Snapshot {
-    state: GameState,
-    cities: HashMap<(PlayerId, u32), CityId>,
-    units: HashMap<(PlayerId, u32), UnitId>,
+    pub(super) state: GameState,
+    pub(super) cities: HashMap<(PlayerId, u32), CityId>,
+    pub(super) units: HashMap<(PlayerId, u32), UnitId>,
     pub unknown: BTreeSet<String>,
 }
 
@@ -73,7 +82,7 @@ pub struct Template {
     owners: Vec<u32>,
 }
 
-fn coordinate(x: u32, y: u32) -> Result<PlotId, String> {
+pub(super) fn coordinate(x: u32, y: u32) -> Result<PlotId, String> {
     if x < 74 && y < 46 {
         Ok(PlotId::new(y * 74 + x))
     } else {
@@ -81,7 +90,7 @@ fn coordinate(x: u32, y: u32) -> Result<PlotId, String> {
     }
 }
 
-fn key(s: &str) -> &str {
+pub(super) fn key(s: &str) -> &str {
     match s.split_once('_').map_or(s, |(_, k)| k) {
         "THEATER" => "theater_square",
         "THE_WHEEL" => "wheel",
@@ -393,7 +402,7 @@ impl Template {
 }
 
 impl Sample {
-    fn place(&self, w: &mut WorldMut<'_>) -> Result<Option<UnitId>, String> {
+    pub(super) fn place(&self, w: &mut WorldMut<'_>) -> Result<Option<UnitId>, String> {
         let r = w.rules();
         let Some(d) = r
             .units

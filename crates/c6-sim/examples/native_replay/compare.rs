@@ -1,0 +1,533 @@
+use super::{
+    Frame, Result,
+    import::{Sample, Snapshot, coordinate, key},
+    orders, seat,
+};
+use c6_core::{MovementPoints as Mp, PlayerId, UnitId};
+use c6_sim::{
+    SimRuntime, Simulator, WorldMut,
+    state::{StandingOrder, Unit},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, HashMap};
+
+#[derive(Deserialize)]
+pub struct Call {
+    event_index: u64,
+    pub result_index: u64,
+    name: String,
+    owner: u32,
+    unit: u32,
+    unit_key: String,
+    before: Sample,
+    after: Option<Sample>,
+    damage: Option<i16>,
+    parent_action: Option<u64>,
+}
+
+#[derive(Default, Serialize)]
+struct Counts {
+    compared: u64,
+    divergent: u64,
+    unknown: u64,
+    unsupported: u64,
+    skipped: u64,
+}
+
+#[derive(Default, Serialize)]
+pub struct Report {
+    seed: u64,
+    intervals: u32,
+    pub skipped: u32,
+    counts: BTreeMap<&'static str, Counts>,
+    unsupported: BTreeMap<String, u32>,
+    rejected: BTreeMap<String, u32>,
+    #[serde(skip)]
+    turn: u32,
+    #[serde(skip)]
+    step: u32,
+}
+impl Report {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            seed,
+            ..Self::default()
+        }
+    }
+    fn count(&mut self, scope: &'static str) -> &mut Counts {
+        self.counts.entry(scope).or_default()
+    }
+    fn diff(
+        &self,
+        scope: &str,
+        event: u64,
+        entity: &str,
+        field: &str,
+        expected: impl Serialize,
+        actual: impl Serialize,
+    ) {
+        println!(
+            "{}",
+            json!({"seed":self.seed,"turn":self.turn,"step":self.step,"event":event,
+            "scope":scope,"entity":entity,"field":field,"expected":expected,"actual":actual})
+        );
+    }
+    fn check<T: PartialEq + Serialize>(
+        &mut self,
+        scope: &'static str,
+        event: u64,
+        entity: &str,
+        field: &str,
+        expected: T,
+        actual: T,
+    ) {
+        self.count(scope).compared += 1;
+        if expected != actual {
+            self.count(scope).divergent += 1;
+            self.diff(scope, event, entity, field, expected, actual);
+        }
+    }
+    pub fn finish(self, broken: u32) -> Result<()> {
+        println!("{}", json!({"summary":self}));
+        if broken > 0
+            || self.intervals == 0
+            || ["commands", "unit_calls", "draws", "save_fields"]
+                .iter()
+                .any(|s| self.counts.get(s).is_none_or(|c| c.compared == 0))
+        {
+            return Err("incomplete comparison".into());
+        }
+        if self.counts.values().any(|c| c.divergent > 0) {
+            return Err("replay differences".into());
+        }
+        Ok(())
+    }
+}
+
+type Id = (u32, u32);
+fn label((owner, id): Id) -> String {
+    format!("unit/{owner}/{id}")
+}
+type Units = HashMap<(PlayerId, u32), UnitId>;
+
+fn bind(w: &mut WorldMut<'_>, units: &mut Units, b: &Sample) -> Result<Option<UnitId>> {
+    if b.x < 0 {
+        return Ok(None);
+    }
+    let pos = coordinate(b.x as u32, b.y as u32)?;
+    let actor = seat(b.owner);
+    let id = match units
+        .get(&(actor, b.id))
+        .copied()
+        .filter(|&id| w.state().units().get(id).is_some())
+    {
+        Some(id) => id,
+        None => {
+            let Some(id) = b.place(w)? else {
+                return Ok(None);
+            };
+            units.insert((actor, b.id), id);
+            id
+        }
+    };
+    if w.unit(id).plot != pos {
+        w.move_unit(id, pos)
+    }
+    w.set_unit_hp(id, 100 - b.damage);
+    w.set_unit_movement(id, Mp::from_q8(b.moves));
+    w.set_unit_attacks_remaining(id, b.attacks);
+    w.set_unit_fortified_turns(id, b.fortify);
+    w.set_unit_embarked(id, b.embarked != 0);
+    Ok(Some(id))
+}
+
+const FIELDS: [&str; 6] = ["plot", "moves", "attacks", "damage", "embarked", "fortify"];
+type Values = [i64; 6];
+fn actual(u: Option<&Unit>) -> Values {
+    match u {
+        None => [-1; 6],
+        Some(u) => [
+            u.plot.index() as i64,
+            u.movement.q8().into(),
+            u.attacks_remaining.into(),
+            i64::from(100 - u.hp),
+            u.embarked.into(),
+            u.fortified_turns.into(),
+        ],
+    }
+}
+fn expected(u: &Sample) -> Values {
+    [
+        if u.x < 0 {
+            -1
+        } else {
+            i64::from(u.x + 74 * u.y)
+        },
+        u.moves.into(),
+        u.attacks.into(),
+        u.damage.into(),
+        u.embarked.into(),
+        u.fortify.into(),
+    ]
+}
+
+// Run nested counter writes on a separate world. Their enclosing command
+// already applies its own effects. Only the last writer can predict a save.
+fn counters(w: &mut WorldMut<'_>, units: &mut Units, c: &Call) -> Result<Option<(usize, i64)>> {
+    let Some(id) = bind(w, units, &c.before)? else {
+        return Ok(None);
+    };
+    let field = match c.name.as_str() {
+        "restore_moves" => {
+            w.begin_unit_turn(
+                id,
+                Mp::from_whole(c.before.max_moves),
+                c.before.attacks,
+                true,
+            );
+            1
+        }
+        "restore_attacks" => {
+            w.set_unit_attacks_remaining(id, c.before.max_attacks);
+            2
+        }
+        "finish_moves" => {
+            w.set_unit_movement(id, Mp::ZERO);
+            1
+        }
+        "damage" => {
+            w.damage_unit(id, c.damage.ok_or("missing damage")? - c.before.damage);
+            3
+        }
+        _ => unreachable!(),
+    };
+    Ok(Some((field, actual(Some(w.unit(id)))[field])))
+}
+
+fn route(report: &mut Report, sim: &Simulator, c: &Call, id: UnitId, path: &[[i64; 5]]) {
+    // CopyPath stores the origin last. Only check the first edge's cost,
+    // independently of our own route search or the final command result.
+    let Some((origin, rest)) = path.split_last() else {
+        return;
+    };
+    let Some(to) = rest.last() else { return };
+    let u = sim.state().units().get(id).unwrap();
+    let dest = coordinate(to[0] as u32, to[1] as u32);
+    if origin[0] + 74 * origin[1] != u.plot.index() as i64
+        || origin[3] != i64::from(c.before.moves)
+        || to[2] != 1
+        || dest.is_err()
+    {
+        report.count("edges").skipped += 1;
+        return;
+    }
+    match c6_sim::movement::evaluate_step(sim.state(), id, u.plot, dest.unwrap(), u.embarked, true)
+    {
+        Ok(step) => {
+            let left = if step.triggers_zoc {
+                0
+            } else {
+                c.before.moves.saturating_sub(step.cost.q8())
+            };
+            report.check(
+                "edges",
+                c.event_index,
+                &label((c.owner, c.unit)),
+                "remaining",
+                to[3],
+                i64::from(left),
+            );
+        }
+        Err(_) => report.count("edges").unknown += 1,
+    }
+}
+
+pub fn interval(
+    report: &mut Report,
+    left: Frame,
+    snapshot: Snapshot,
+    right: &Frame,
+    actions: Vec<Value>,
+    mut calls: Vec<Call>,
+    draws: Vec<(u64, [u32; 2], u32)>,
+    routes: &HashMap<u64, Vec<[i64; 5]>>,
+) -> Result<()> {
+    report.step = left.step;
+    report.turn = left.turn;
+    let Snapshot {
+        state,
+        mut units,
+        cities,
+        ..
+    } = snapshot;
+    let mut scratch = state.clone();
+    let mut ids = units.clone();
+    let mut runtime = SimRuntime::setup();
+    let mut w = scratch.world_mut(&mut runtime);
+    let mut rng = state.rng().gameplay;
+    let mut sim = Simulator::from_snapshot(state);
+    c6_sim::visibility::refresh_all(&mut sim.world_mut());
+    let mut by_event = HashMap::new();
+    for (i, c) in calls.iter_mut().enumerate() {
+        if c.event_index <= left.event_index
+            || c.result_index <= c.event_index
+            || (c.owner, c.unit) != (c.before.owner, c.before.id)
+            || by_event.insert(c.event_index, i).is_some()
+        {
+            return Err(format!("invalid unit call {}", c.event_index).into());
+        }
+        c.before.unit_key = std::mem::take(&mut c.unit_key);
+    }
+    let results: HashMap<_, _> = actions
+        .iter()
+        .filter_map(|a| Some((a["action"].as_u64()?, a)))
+        .collect();
+    let mut predicted = HashMap::new();
+    let mut research = BTreeMap::new();
+    let mut draws = draws.into_iter().peekable();
+    for a in actions.iter().chain(std::iter::once(&Value::Null)) {
+        let event = a["event_index"].as_u64().unwrap_or(right.event_index);
+        while let Some((at, old, bound)) = draws.next_if(|d| d.0 <= event) {
+            report.check(
+                "draws",
+                at,
+                "gameplay",
+                "cursor",
+                old,
+                [rng.seed(), rng.call_count()],
+            );
+            rng.below(bound);
+        }
+        if a["kind"] != "action" {
+            continue;
+        }
+        let name = a["name"].as_str().ok_or("missing action name")?;
+        let kind = a["type_key"].as_str().unwrap_or(name);
+        if let Some(n) = a["calls"].as_u64() {
+            report.check(
+                "cursors",
+                event,
+                "gameplay",
+                "input",
+                n,
+                u64::from(rng.call_count()),
+            );
+        }
+        let call = by_event.get(&event).map(|&i| &calls[i]);
+        let choice = matches!(name, "research" | "civic");
+        if call.is_none() && !choice {
+            if matches!(name, "activate" | "deactivate") {
+                report.count("commands").skipped += 1;
+            } else {
+                report.count("commands").unsupported += 1;
+                *report.unsupported.entry(kind.into()).or_default() += 1;
+            }
+            continue;
+        }
+        let raw = a["owner"].as_u64().ok_or("missing player")? as u32;
+        let actor = seat(raw);
+        let mut world = sim.world_mut();
+        world.set_turn(a["turn"].as_u64().ok_or("missing turn")? as u32);
+        world.set_active_player(actor);
+        world.set_gameplay_rng(rng);
+        let mut bound = None;
+        let command = if let Some(c) = call {
+            if c.owner != raw || a["unit"] != c.unit {
+                return Err(format!("wrong unit at {event}").into());
+            }
+            let Some(id) = bind(&mut world, &mut units, &c.before)? else {
+                report.count("commands").unknown += 1;
+                continue;
+            };
+            world.set_unit_standing_order(id, StandingOrder::None);
+            world.set_unit_movement_start(id, Mp::from_whole(c.before.max_moves));
+            world.set_unit_has_moved(id, c.before.moves < c.before.max_moves * 256);
+            world.set_unit_acted(id, false);
+            if let Some(path) = routes.get(&event) {
+                route(report, &sim, c, id, path)
+            }
+            bound = Some((c, id));
+            orders::unit(&sim, id, a)
+        } else {
+            research.remove(&(raw, name));
+            orders::research(&sim, a)
+        };
+        let Some(cmd) = command else {
+            report.count("commands").unsupported += 1;
+            *report.unsupported.entry(kind.into()).or_default() += 1;
+            continue;
+        };
+        if let Err(e) = sim.execute(actor, cmd) {
+            report.count("commands").unknown += 1;
+            *report.rejected.entry(format!("{kind}/{e:?}")).or_default() += 1;
+            continue;
+        }
+        if choice {
+            research.insert((raw, name), event);
+            continue;
+        }
+        let (c, id) = bound.unwrap();
+        let values = actual(sim.state().units().get(id));
+        predicted.insert(event, values);
+        let Some(after) = &c.after else {
+            report.count("commands").unknown += 1;
+            continue;
+        };
+        let entity = label((raw, c.unit));
+        let mut bad = false;
+        for (i, v) in expected(after).into_iter().enumerate() {
+            if i > 0 && (values[0] < 0 || after.x < 0) {
+                break;
+            }
+            if values[i] != v {
+                report.diff("commands", event, &entity, FIELDS[i], v, values[i]);
+                bad = true;
+            }
+        }
+        report.count("commands").compared += 1;
+        report.count("commands").divergent += u64::from(bad);
+        if let Some(n) = results.get(&event).and_then(|r| r["calls"].as_u64()) {
+            report.check(
+                "command_rng",
+                event,
+                &entity,
+                "calls",
+                n,
+                u64::from(sim.state().rng().gameplay.call_count()),
+            );
+        }
+    }
+    report.check(
+        "save_fields",
+        right.event_index,
+        "gameplay",
+        "cursor",
+        right.random,
+        [rng.seed(), rng.call_count()],
+    );
+    let mut pending: BTreeMap<Id, [Option<i64>; 6]> = BTreeMap::new();
+    for c in calls {
+        let id = (c.owner, c.unit);
+        let entry = pending.entry(id).or_default();
+        if matches!(
+            c.name.as_str(),
+            "restore_moves" | "restore_attacks" | "damage" | "finish_moves"
+        ) {
+            if let (Some((i, value)), Some(after)) = (counters(&mut w, &mut ids, &c)?, &c.after) {
+                report.check(
+                    "unit_calls",
+                    c.event_index,
+                    &label(id),
+                    FIELDS[i],
+                    expected(after)[i],
+                    value,
+                );
+                entry[i] = Some(value);
+            } else {
+                report.count("unit_calls").unknown += 1;
+                *entry = [None; 6];
+            }
+        } else if let Some(values) = predicted.get(&c.event_index) {
+            *entry = values.map(Some);
+            report.count("unit_calls").skipped += 1;
+        } else if c.parent_action.is_some() {
+            report.count("unit_calls").skipped += 1;
+        } else {
+            *entry = [None; 6];
+            report.count("unit_calls").unsupported += 1;
+        }
+    }
+    let event = right.event_index;
+    let next: HashMap<_, _> = right
+        .units
+        .iter()
+        .map(|u| ((u.owner, u.id), expected(u)))
+        .collect();
+    for (id, fields) in pending {
+        let values = next.get(&id);
+        for (i, val) in fields.into_iter().enumerate() {
+            if let Some(val) = val
+                && (i == 0 || (values.is_some() && fields[0] != Some(-1)))
+            {
+                report.check(
+                    "unit_save",
+                    event,
+                    &label(id),
+                    FIELDS[i],
+                    values.map_or(-1, |v| v[i]),
+                    val,
+                );
+            } else {
+                report.count("unit_save").unknown += 1;
+            }
+        }
+    }
+    for ((raw, name), _) in research {
+        let p = sim.state().players().get(seat(raw)).unwrap();
+        let (account, queue) = if name == "research" {
+            (
+                &right.tech,
+                p.tech_queue()
+                    .map(|k| sim.rules().tech(k).key.as_str())
+                    .collect::<Vec<_>>(),
+            )
+        } else {
+            (
+                &right.civic,
+                p.civic_queue()
+                    .map(|k| sim.rules().civic(k).key.as_str())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let seat_index = if raw < 15 { raw } else { raw - 47 };
+        if let Some(q) = &account[seat_index as usize].queue {
+            let want = q
+                .iter()
+                .map(|s| key(s).to_ascii_lowercase())
+                .collect::<Vec<_>>();
+            let got = queue
+                .iter()
+                .map(|s| s.to_ascii_lowercase())
+                .collect::<Vec<_>>();
+            report.check(
+                "research_save",
+                event,
+                &format!("player/{raw}"),
+                name,
+                want,
+                got,
+            );
+        } else {
+            report.count("research_save").unknown += 1;
+        }
+    }
+    for &(x, y, owner, pop, native, _, _, _) in &right.cities {
+        let Some(city) = cities
+            .get(&(seat(owner), native))
+            .and_then(|&id| sim.state().cities().get(id))
+        else {
+            report.count("city_save").unknown += 1;
+            continue;
+        };
+        let entity = format!("city/{owner}/{native}");
+        report.check(
+            "city_save",
+            event,
+            &entity,
+            "plot",
+            x + 74 * y,
+            city.plot.index() as u32,
+        );
+        report.check(
+            "city_save",
+            event,
+            &entity,
+            "population",
+            pop,
+            city.population,
+        );
+    }
+    report.intervals += 1;
+    Ok(())
+}

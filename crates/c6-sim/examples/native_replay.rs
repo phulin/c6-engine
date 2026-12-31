@@ -1,4 +1,4 @@
-//! Import-only stub. See scripts/native/windows/replay.md.
+//! Independent XP2 interval comparisons. See scripts/native/windows/replay.md.
 #[path = "native_replay/import.rs"]
 mod import;
 #[path = "native_replay/opening.rs"]
@@ -26,52 +26,166 @@ fn seat(raw: u32) -> PlayerId {
     })
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut args = std::env::args_os().skip(1);
+#[path = "native_replay/compare.rs"]
+mod compare;
+#[path = "native_replay/orders.rs"]
+mod orders;
+
+use compare::{Call, Report};
+use serde::Deserialize;
+use std::collections::{BTreeSet, HashMap};
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+#[derive(Deserialize)]
+struct Route {
+    action: Option<u64>,
+    path: Option<Vec<[i64; 5]>>,
+}
+
+fn rows<T: serde::de::DeserializeOwned>(
+    path: &Path,
+) -> Result<impl Iterator<Item = Result<T>> + use<T>> {
+    Ok(BufReader::new(File::open(path)?)
+        .lines()
+        .enumerate()
+        .map(|(n, l)| Ok(serde_json::from_str(&l?).map_err(|e| format!("line {}: {e}", n + 1))?)))
+}
+
+fn frame(
+    row: Result<Frame>,
+    index: &Value,
+    template: &Template,
+) -> Result<(Frame, import::Snapshot)> {
+    let f = row?;
+    if index["kind"] != "frame"
+        || index["event_index"] != f.event_index
+        || index["step"] != f.step
+        || index["file"] != f.file
+        || index["turn"] != f.turn
+        || index["terminal"] != f.terminal
+    {
+        return Err(format!("wrong save at {}", index["file"]).into());
+    }
+    let snapshot = template.load(&f)?;
+    snapshot.check_import(&f)?;
+    Ok((f, snapshot))
+}
+
+fn main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
     let run = args
         .next()
-        .ok_or("usage: native_replay RUN BOUNDARIES.jsonl")?;
-    let mut index = BufReader::new(File::open(Path::new(&run).join("game.jsonl"))?).lines();
-    let header: Value = serde_json::from_str(&index.next().ok_or("missing header")??)?;
-    let start: Value = serde_json::from_str(&index.next().ok_or("missing opening")??)?;
+        .ok_or("usage: native_replay RUN BOUNDARIES.jsonl [ROUTES.jsonl]")?;
+    let run = Path::new(&run);
+    let mut index = rows::<Value>(&run.join("game.jsonl"))?;
+    let header = index.next().ok_or("missing header")??;
+    let mut start = index.next().ok_or("missing opening")??;
     opening::validate(&header, &start)?;
-    let mut saves =
-        BufReader::new(File::open(args.next().ok_or("missing boundary stream")?)?).lines();
-    let config: Value = serde_json::from_str(&saves.next().ok_or("missing save header")??)?;
-    if config != header || !header["seed"].is_u64() {
+    let mut saves = BufReader::new(File::open(args.next().ok_or("missing boundaries")?)?).lines();
+    if serde_json::from_str::<Value>(&saves.next().ok_or("missing scenario")??)? != header {
         return Err("inconsistent scenario".into());
     }
+    let seed = header["seed"].as_u64().ok_or("missing seed")?;
     let template = Template::new(&header, &start);
-    eprintln!("Unresolved in each import: {:?}", import::UNRESOLVED);
-    let mut imported = 0;
-    let mut failed = 0;
-    let mut unknown = std::collections::BTreeSet::new();
-    for (n, line) in saves.enumerate() {
-        let result = serde_json::from_str::<Frame>(&line?)
-            .map_err(|e| e.to_string())
-            .and_then(|frame| {
-                let snapshot = template.load(&frame)?;
-                snapshot.check_import(&frame)?;
-                Ok(snapshot)
-            });
-        match result {
-            Ok(snapshot) => {
-                imported += 1;
-                unknown.extend(snapshot.unknown);
-            }
-            Err(error) => {
-                failed += 1;
-                eprintln!("seed {} save {n}: {error}", header["seed"]);
+    let mut calls = rows::<Call>(&run.join("units.jsonl"))?.peekable();
+    let mut draws = BufReader::new(File::open(run.join("draws.txt"))?)
+        .lines()
+        .map(|line| -> Result<_> {
+            let line = line?;
+            let mut cols = line.split_whitespace();
+            let mut next = || -> Result<u32> { Ok(cols.next().ok_or("short draw")?.parse()?) };
+            Ok((u64::from(next()?), [next()?, next()?], next()?))
+        })
+        .peekable();
+    let mut routes = HashMap::new();
+    if let Some(path) = args.next() {
+        for line in rows::<Route>(Path::new(&path))? {
+            if let Route {
+                action: Some(id),
+                path: Some(path),
+            } = line?
+            {
+                routes.entry(id).or_insert(path);
             }
         }
+        if routes.is_empty() {
+            return Err("empty routes".into());
+        }
     }
-    println!(
-        "seed {} imported {imported}, failed {failed}, unknown definitions {unknown:?}",
-        header["seed"]
+    let mut report = Report::new(seed);
+    let mut previous = None;
+    let mut unknown = BTreeSet::new();
+    let mut broken = 0;
+    let mut total = 0;
+    loop {
+        let current = match frame(
+            serde_json::from_str(&saves.next().ok_or("missing save")??).map_err(Into::into),
+            &start,
+            &template,
+        ) {
+            Ok((f, s)) => {
+                unknown.extend(s.unknown.iter().cloned());
+                Some((f, s))
+            }
+            Err(error) => {
+                eprintln!("seed {seed} save {total}: {error}");
+                broken += 1;
+                None
+            }
+        };
+        if total > 0 {
+            let end = start["event_index"].as_u64().ok_or("missing event")?;
+            let mut units = vec![];
+            while calls
+                .peek()
+                .is_some_and(|r| r.as_ref().map_or(true, |c| c.result_index < end))
+            {
+                units.push(calls.next().unwrap()?);
+            }
+            let mut random = vec![];
+            while draws
+                .peek()
+                .is_some_and(|r| r.as_ref().map_or(true, |d| d.0 < end))
+            {
+                random.push(draws.next().unwrap()?);
+            }
+            if let (Some((left, snapshot, actions)), Some((right, _))) = (previous.take(), &current)
+            {
+                compare::interval(
+                    &mut report,
+                    left,
+                    snapshot,
+                    right,
+                    actions,
+                    units,
+                    random,
+                    &routes,
+                )?;
+            } else {
+                report.skipped += 1;
+            }
+        }
+        total += 1;
+        if start["terminal"] == true {
+            break;
+        }
+        let mut actions = vec![];
+        loop {
+            start = index.next().ok_or("missing terminal frame")??;
+            if start["kind"] == "frame" {
+                break;
+            }
+            actions.push(start);
+        }
+        previous = current.map(|(f, s)| (f, s, actions));
+    }
+    if saves.next().is_some() || calls.next().is_some() || draws.next().is_some() {
+        return Err("unconsumed records after terminal".into());
+    }
+    eprintln!(
+        "seed {seed} saves {total}, broken {broken}, unresolved {:?}, unknown definitions {:?}",
+        import::UNRESOLVED,
+        unknown
     );
-    println!("Import only. No actions replayed or successive saves compared.");
-    if imported == 0 || failed > 0 {
-        return Err("incomplete import".into());
-    }
-    Ok(())
+    report.finish(broken)
 }
