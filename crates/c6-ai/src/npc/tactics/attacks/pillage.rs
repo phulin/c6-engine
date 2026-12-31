@@ -39,7 +39,7 @@ pub(in crate::npc::tactics) fn site(
     {
         return Some(Site::District);
     }
-    if tile.improvement.is_none() || tile.improvement_pillaged {
+    if !v.npc_improvement_target(p) {
         return None;
     }
     if v.is_visible(p)
@@ -157,9 +157,7 @@ impl MinorSeat {
                 v.wraps_x(),
                 |row| {
                     for (offset, tile) in memory[row.clone()].iter().enumerate() {
-                        if (tile.improvement.is_none() || tile.improvement_pillaged)
-                            && tile.navigation & RememberedPlot::DISTRICT_ACTIVE == 0
-                        {
+                        if !tile.owner().is_some_and(|o| v.is_at_war(o)) {
                             continue;
                         }
                         let p = PlotId::new((row.start + offset) as u32);
@@ -174,6 +172,7 @@ impl MinorSeat {
                         }
                         if naval
                             && !tile.terrain.is_water()
+                            && v.npc_raid_coast(p)
                             && !self.activation.field_orders.coastal.contains(&(unit, p))
                         {
                             candidates.push(((Objective::Coastal, p), kind));

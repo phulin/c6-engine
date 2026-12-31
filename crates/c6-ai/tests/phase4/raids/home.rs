@@ -671,8 +671,8 @@ fn duel_opening_camps_raise_defenders_but_only_the_land_messenger_launches_a_rai
                 for &id in &e.members {
                     let unit = s.units().get(id).unwrap();
                     assert_eq!(unit.tribe, Some(TribeId::new(i as u32)));
-                    let tags = runner.sim.rules().unit(unit.kind).recruit_tags;
-                    counts[force.slot(tags).unwrap()] += 1;
+                    let def = runner.sim.rules().unit(unit.kind);
+                    counts[force.slot(def).unwrap()] += 1;
                 }
                 assert_eq!(counts, force.slots.map(|(_, n)| n));
                 launched.push((t.camp, e.target.owner, delivered, turn));

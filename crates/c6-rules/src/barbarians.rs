@@ -225,7 +225,13 @@ impl AttackForce {
         }
         self
     }
-    pub fn slot(&self, tags: RecruitTags) -> Option<usize> {
+    pub fn slot(&self, unit: &crate::UnitDef) -> Option<usize> {
+        // A clan can already own a unit outside the generic tribe build map.
+        let tags = if unit.recruit_tags.0 == 0 {
+            clans::claim_tags(&unit.key)
+        } else {
+            unit.recruit_tags
+        };
         [0, 1, 3, 2]
             .into_iter()
             .find(|&i| tags.contains(self.slots[i].0))

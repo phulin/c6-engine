@@ -118,12 +118,19 @@ fn needs_repair(world: crate::World<'_>, city: CityId) -> bool {
     {
         return false;
     }
-    // Targets::PrioritizeUnitsNearMyCities. Count only known combatants
+    // Targets::PrioritizeUnitsNearMyCities. Count combatants and unescorted support units
     // that threaten one of our cities, within five of the repair site.
     let player = s.players().get(c.owner).unwrap();
     !visibility::observed_units(world, player).any(|(u, plot)| {
         let d = r.unit(u.kind);
-        if g.distance(c.plot, plot) >= 6 || !d.is_combat() || !s.is_at_war(c.owner, u.owner) {
+        let support = d.formation == c6_rules::FormationClass::Support
+            && !s
+                .units_at(plot)
+                .any(|id| id != u.id && r.unit(s.units().get(id).unwrap().kind).on_primary_layer());
+        if g.distance(c.plot, plot) >= 6
+            || !(d.is_combat() || support)
+            || !s.is_at_war(c.owner, u.owner)
+        {
             return false;
         }
         player

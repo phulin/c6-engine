@@ -141,7 +141,7 @@ impl ClanKind {
 
 /// Only civilization traits participate in claims. Leader-only and minor
 /// unlocks never enter the pool. Keep claim tags separate from CanEverTrain.
-fn claim_tags(key: &str) -> RecruitTags {
+pub(super) fn claim_tags(key: &str) -> RecruitTags {
     use RecruitTag::*;
     let tags: &[RecruitTag] = match key {
         // These two have the separate barbarian Civilopedia trait.

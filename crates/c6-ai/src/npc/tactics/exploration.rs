@@ -30,7 +30,7 @@ fn destination(
     let mut choices = c6_sim::movement::exploration::Outlook::default();
     q.barbarian_scout_outlooks(u.id, |p, fresh, unseen, road| {
         if valid(p) {
-            if v.is_visible_goody(p) {
+            if v.scout_village(p) {
                 choices.consider(p, 0, unseen, false);
             } else {
                 choices.consider(p, fresh, unseen, road);
@@ -92,8 +92,13 @@ impl MinorSeat {
         }
         let occupied = v
             .owned_units()
+            .filter(|(_, u)| v.rules().unit(u.kind).on_primary_layer())
             .map(|(_, u)| u.plot)
-            .chain(v.iter_visible_foreign_units().map(|u| u.plot))
+            .chain(
+                v.iter_visible_foreign_units()
+                    .filter(|u| v.rules().unit(u.kind).on_primary_layer())
+                    .map(|u| u.plot),
+            )
             .collect::<Vec<_>>();
         let mut reserved = self
             .activation

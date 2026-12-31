@@ -10,43 +10,22 @@ pub(crate) struct KnownCity {
     id: CityId,
     owner: PlayerId,
     plot: PlotId,
-    districts: Vec<(PlotId, i32)>,
-    militia_base: i32,
+    defense: i32,
+    reserve: i32,
 }
 
 pub(super) fn observe_cities(v: &PlayerView<'_>, cities: &mut Vec<KnownCity>) {
-    cities.retain_mut(|c| {
-        c.districts.retain(|&(p, _)| !v.is_visible(p));
-        !v.is_visible(c.plot)
-            || (v.visible_owning_city(c.plot) == Some(c.id) && v.own_city(c.id).is_none())
-    });
-    for city in v
-        .iter_visible_foreign_cities()
-        .filter(|c| v.is_at_war(c.owner))
-    {
-        let known = if let Some(known) = cities.iter_mut().find(|c| c.id == city.id) {
-            if known.owner != city.owner || known.plot != city.plot {
-                known.owner = city.owner;
-                known.plot = city.plot;
-                known.districts.clear();
-                known.militia_base = -10;
-            }
-            known
-        } else {
-            cities.push(KnownCity {
-                id: city.id,
-                owner: city.owner,
-                plot: city.plot,
-                militia_base: -10,
-                districts: Vec::new(),
-            });
-            cities.last_mut().unwrap()
-        };
-        for (plot, defense, base) in v.visible_city_defenses(city.id) {
-            known.militia_base = base;
-            known.districts.push((plot, defense));
-        }
-    }
+    cities.clear();
+    cities.extend(
+        v.retaliation_defenses()
+            .map(|(id, owner, plot, defense, reserve)| KnownCity {
+                id,
+                owner,
+                plot,
+                defense,
+                reserve,
+            }),
+    );
 }
 
 pub(super) fn resistance(
@@ -62,20 +41,13 @@ pub(super) fn resistance(
         .filter(|s| s.age <= 2 && nearby(s.owner, s.plot))
         .map(|s| strength(v, s))
         .sum::<i32>();
-    // With no designated enemy, Operation::UpdateEnemyInfo adds one
-    // reserve for the first defended city. District.GetBaseDefenseStrength
-    // displays that owner's historical melee maximum less the militia penalty.
     let mut reserve = None;
     let mut total = army;
     for city in cities.iter().filter(|c| nearby(c.owner, c.plot)) {
-        let defense = city.districts.iter().map(|&(_, s)| s).max().unwrap_or(0);
+        let defense = city.defense;
         total += defense;
         if defense > 0 && reserve.is_none() {
-            reserve = cities
-                .iter()
-                .filter(|c| c.owner == city.owner)
-                .map(|c| c.militia_base + 10)
-                .max();
+            reserve = Some(city.reserve);
         }
     }
     total + reserve.unwrap_or(0)

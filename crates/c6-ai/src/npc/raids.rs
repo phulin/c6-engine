@@ -411,7 +411,7 @@ impl MinorSeat {
             {
                 continue;
             }
-            let Some(i) = force.slot(v.rules().unit(u.kind).recruit_tags) else {
+            let Some(i) = force.slot(v.rules().unit(u.kind)) else {
                 continue;
             };
             // XP2 replaces the first weaker member, not necessarily the

@@ -87,6 +87,23 @@ impl MinorSeat {
             let q = queries.get_or_insert_with(|| v.spatial_queries(std::mem::take(scratch)));
             let Some((plot, goal)) = select(v, &self.activation.battle.plans, targets, u, owner)
             else {
+                if let Some(city) = u.tribe.and_then(|t| v.rampage_city(t))
+                    && let Some(stop) = self.activation.battle.plans.stops(id).iter().find(|a| {
+                        a.turn == 0
+                            && v.distance(city, a.plot) <= range.max(1)
+                            && !v.owned_units().any(|(other, x)| {
+                                other != id
+                                    && x.plot == a.plot
+                                    && v.rules().unit(x.kind).formation
+                                        == v.rules().unit(u.kind).formation
+                            })
+                    })
+                    && let Some(path) = q.ordered(id, stop.plot, MovePolicy::MOVE)
+                    && let Some(order) = movement(v, u, path)
+                {
+                    command = Some(order);
+                    break;
+                }
                 continue;
             };
             if goal == Objective::Attack && v.can_attack(id, mode, plot) {

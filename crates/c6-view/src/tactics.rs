@@ -1,6 +1,84 @@
 use super::*;
 
 impl<'a> PlayerView<'a> {
+    // XP2 tactical targets refresh revealed improvements even under fog.
+    pub fn npc_improvement_target(&self, plot: PlotId) -> bool {
+        let b = self.sim.state().board();
+        self.player.kind != PlayerKind::Major
+            && self.is_discovered(plot)
+            && b.improvement(plot).is_some()
+            && !b.is_improvement_pillaged(plot)
+    }
+
+    pub fn npc_raid_coast(&self, plot: PlotId) -> bool {
+        self.player.kind != PlayerKind::Major
+            && self.is_discovered(plot)
+            && c6_sim::world::ocean_coast(self.sim.state().board(), plot)
+    }
+
+    pub fn scout_village(&self, plot: PlotId) -> bool {
+        self.player.kind == PlayerKind::Barbarian
+            && self.is_discovered(plot)
+            && self.sim.state().board().has_goody(plot)
+    }
+
+    pub fn rampage_city(&self, tribe: c6_core::TribeId) -> Option<PlotId> {
+        let t = self.own_tribe(tribe)?;
+        self.sim.state().clan_claim_counter()?;
+        let owner = t.rampage_target?;
+        let s = self.sim.state();
+        let candidate = |id| {
+            let c = s.cities().get(id)?;
+            let distance = self.distance(c.plot, t.camp);
+            (c.owner == owner && distance <= 16).then_some((distance, c.plot))
+        };
+        t.delivered
+            .iter()
+            .chain(&t.raided)
+            .filter(|r| r.owner == owner)
+            .filter_map(|r| candidate(r.city))
+            .min_by_key(|v| v.0)
+            .or_else(|| {
+                s.players()
+                    .get(owner)?
+                    .cities_in_slot_order()
+                    .filter_map(candidate)
+                    .min_by_key(|v| v.0)
+            })
+            .map(|v| v.1)
+    }
+
+    /// Free Cities resolve the owner of each revealed defensive district
+    /// independently of the city center's visibility.
+    pub fn retaliation_defenses(
+        &self,
+    ) -> impl Iterator<Item = (CityId, PlayerId, PlotId, i32, i32)> + '_ {
+        let s = self.sim.state();
+        s.cities().iter().filter_map(move |(id, c)| {
+            if self.player.kind != PlayerKind::FreeCities || !self.is_at_war(c.owner) {
+                return None;
+            }
+            let defense = c
+                .districts
+                .iter()
+                .filter_map(|&d| {
+                    let plot = s.districts().get(d)?.plot;
+                    if !self.is_discovered(plot) {
+                        return None;
+                    }
+                    Some(combat::observed_defense(self.sim.world(), self.actor, plot)?.0)
+                })
+                .max()?;
+            Some((
+                id,
+                c.owner,
+                c.plot,
+                defense,
+                i32::from(s.players().get(c.owner)?.highest_melee_strength),
+            ))
+        })
+    }
+
     /// Defensive sites seen now. A visible city banner does not expose
     /// outlying districts still hidden by fog.
     pub fn visible_city_defenses(

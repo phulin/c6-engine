@@ -161,7 +161,7 @@ pub(crate) fn muster(
         {
             return None;
         }
-        force.slot(r.unit(u.kind).recruit_tags)
+        force.slot(r.unit(u.kind))
     };
     let captures = s.barbarian_captures();
     let mut needed = force.slots.map(|(_, n)| n);

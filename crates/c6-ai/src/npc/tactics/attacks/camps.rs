@@ -143,6 +143,10 @@ fn select(
         if !high && (moving || ranged) {
             continue;
         }
+        // Threats count even when the only attack position is late or occupied.
+        if high && (!entry || plans.entries(u.id).iter().any(|a| a.target == e.id)) {
+            threats += 1;
+        }
         let before = exchanges.len();
         if entry {
             for p in plans.entries(u.id).iter().filter(|p| {
@@ -181,9 +185,7 @@ fn select(
         }
         if let Some(first) = exchanges.get(before) {
             moving |= first.retaliation == 0;
-            if high {
-                threats += 1;
-            } else {
+            if !high {
                 exchanges.truncate(before);
             }
         }

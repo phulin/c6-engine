@@ -608,14 +608,18 @@ pub(super) fn production(v: &PlayerView<'_>, city: &City) -> Option<c6_sim::stat
     v.iter_city_construction(city.id)
         .filter_map(|item| {
             let key = match item {
-                RepairDistrict(id) => (
-                    0,
-                    u16::from(
-                        v.rules()
-                            .district(v.own_district(id)?.kind)
-                            .collection_index,
-                    ),
-                ),
+                RepairDistrict(id) => {
+                    let k = v.own_district(id)?.kind;
+                    if city
+                        .districts
+                        .iter()
+                        .filter_map(|&d| v.own_district(d))
+                        .any(|d| d.kind == k && !d.pillaged)
+                    {
+                        return None;
+                    }
+                    (0, u16::from(v.rules().district(k).collection_index))
+                }
                 RepairBuilding(b) => (1, v.rules().building(b).collection_index),
                 Building(b) if city.identity.independent.as_ref()?.walls.contains(&b) => {
                     (2, u16::MAX - v.rules().building(b).collection_index)

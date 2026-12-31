@@ -34,6 +34,14 @@ pub(super) fn reaches_size<const N: usize>(
     false
 }
 
+pub fn ocean_coast(b: &Board, plot: PlotId) -> bool {
+    b.geometry()
+        .neighbors_raw(plot)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+        .any(|p| b.is_navigable_water(p) && reaches_size::<10>(b, p, |q| b.terrain(q).is_water()))
+}
+
 pub(super) fn classify(b: &Board, camp: PlotId, rules: &CompiledRules) -> TribeKind {
     if !reaches_size::<15>(b, camp, |p| b.is_passable_land(p)) {
         return TribeKind::Naval;

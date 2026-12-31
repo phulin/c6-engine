@@ -70,12 +70,11 @@ impl WorldMut<'_> {
         let Some(origin) = self.state.cities.get(home) else {
             return;
         };
-        if origin.owner == attacker
-            || origin
-                .identity
-                .independent
-                .as_ref()
-                .is_none_or(|f| f.retaliation.is_some())
+        if origin
+            .identity
+            .independent
+            .as_ref()
+            .is_none_or(|f| f.retaliation.is_some())
         {
             return;
         }
@@ -101,17 +100,15 @@ impl WorldMut<'_> {
         }) {
             return;
         }
-        let Some(city) = self
+        // Even a tree that immediately fails to find a hostile city consumes this incident.
+        let city = self
             .state
             .players
             .get(attacker)
             .and_then(|p| p.cities_in_slot_order().next())
-        else {
-            return;
-        };
-        let Some(plot) = self.state.cities.get(city).map(|c| c.plot) else {
-            return;
-        };
+            .unwrap_or(CityId::NONE);
+        let plot = self.state.cities.get(city).map_or(PlotId::NONE, |c| c.plot);
+        let cancelled = city.is_none() || origin.owner == attacker;
         self.state.placements.independent_sequence += 1;
         let sequence = self.state.placements.independent_sequence;
         self.set_city_independent_retaliation(
@@ -121,7 +118,7 @@ impl WorldMut<'_> {
                 attacker,
                 city,
                 plot,
-                cancelled: false,
+                cancelled,
                 waiting: None,
                 members: None,
             }),

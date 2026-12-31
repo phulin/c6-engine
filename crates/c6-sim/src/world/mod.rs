@@ -5,6 +5,7 @@
 pub(crate) mod barbarians;
 pub use barbarians::deals::{ClanOffer, clan_offers};
 pub use barbarians::interaction::{ClanOptions, clan_options};
+pub use barbarians::ocean_coast;
 pub use barbarians::raids::{at_objective as expedition_at_objective, can_release_raider};
 pub use barbarians::rallied as tribe_rallied;
 mod coast;

@@ -2,6 +2,7 @@
 mod clans;
 pub(crate) mod deals;
 pub mod interaction;
+pub use recruitment::ocean_coast;
 pub(crate) use recruitment::reprisals;
 mod placement;
 pub(crate) mod raids;

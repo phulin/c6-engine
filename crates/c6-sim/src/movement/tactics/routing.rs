@@ -138,7 +138,8 @@ impl<'a> SpatialQueries<'a> {
                 || !player.discovered.contains(p.index())
                 || self.state.units_at(p).any(|id| {
                     self.state.units().get(id).is_some_and(|other| {
-                        crate::visibility::sees_unit(self.rules, self.state, player, other)
+                        self.rules.unit(other.kind).on_primary_layer()
+                            && crate::visibility::sees_unit(self.rules, self.state, player, other)
                     })
                 })
             {
