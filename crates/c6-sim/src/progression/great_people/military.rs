@@ -3,7 +3,7 @@ use crate::WorldMut;
 use crate::state::{GameState, Unit};
 use crate::{economy, modifiers, world};
 use c6_core::{PlayerId, PlotId, UnitId};
-use c6_rules::{AbilityTags, Era, GreatPersonClass as Class, great_people::actions::Reinforcement};
+use c6_rules::{AbilityTags, Era, GreatPersonClass as Class};
 
 // A General or Admiral commands its own era and the next one. Recipients
 // of the same domain and era share the list, including newly created units.
@@ -63,7 +63,7 @@ impl Commanders {
         };
         // XP2's Information-era sea grant supplies ModifierId instead of
         // AbilityType. Only Clancy Fernando's strength effect attaches.
-        let movement = person.key != "clancy_fernando";
+        let movement = person.class != Class::Comandante && person.key != "clancy_fernando";
         let eras = if person.class == Class::Comandante {
             0..ERAS
         } else {
@@ -191,22 +191,11 @@ pub(super) fn reinforce(
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     plot: PlotId,
-    kind: Reinforcement,
+    kind: c6_core::UnitKind,
     promote: bool,
 ) {
     let player = w.state().players().get(owner).unwrap();
-    let Some(def) = w
-        .rules()
-        .units
-        .iter()
-        .filter(|d| {
-            d.reinforcement == Some(kind)
-                && (!d.flags.unique || player.unique_units.contains(d.kind.index()))
-        })
-        .max_by_key(|d| d.flags.unique)
-    else {
-        return;
-    };
+    let def = w.rules().unit(player.unit_replacement(w.rules(), kind));
     let new = world::spawn_unit(w, owner, def.kind, plot, None);
     crate::progression::unit_created(w, new);
     let embarked =
@@ -303,7 +292,7 @@ pub(super) fn area_effect(
             let def = w.rules().unit(u.kind);
             match effect {
                 HealLlaneros => u.owner == owner && u.kind == c6_core::UnitKind::ColombianLlanero,
-                DamageEnemies => w.state().is_at_war(owner, u.owner),
+                DamageEnemies => def.on_primary_layer() && w.state().is_at_war(owner, u.owner),
                 TrainNearby(t) => {
                     u.owner == owner && def.domain == c6_rules::Domain::Land && t.accepts(def)
                 }
@@ -322,7 +311,13 @@ pub(super) fn area_effect(
                 }
             }
             TrainNearby(t) => w.add_unit_training(id, t),
-            ResetNearby => w.reset_unit_movement(id),
+            ResetNearby => {
+                w.set_unit_movement(id, crate::movement::max_movement(w.state(), id));
+                w.set_unit_attacks_remaining(
+                    id,
+                    crate::combat::attacks_per_turn(w.state(), w.unit(id)),
+                );
+            }
             _ => unreachable!(),
         }
     }

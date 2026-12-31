@@ -173,7 +173,7 @@ pub enum Effect {
     NearestTrader,
     HealLlaneros,
     Form(crate::MilitaryFormation),
-    Spawn(Reinforcement, bool),
+    Spawn(c6_core::UnitKind, bool),
     Loyalty(i16),
     Relic,
     Convert,
@@ -195,49 +195,18 @@ pub struct Action {
     pub effects: &'static [Effect],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Reinforcement {
-    WarriorMonk,
-    Bombard,
-    Cavalry,
-    SpecOps,
-    Tank,
-    ModernAt,
-    Quadrireme,
-    Privateer,
-    Ironclad,
-    Battleship,
-    Submarine,
-}
-impl Reinforcement {
-    pub(crate) fn stock(key: &str) -> Option<Self> {
-        use Reinforcement::*;
-        Some(match key {
-            "warrior_monk" => WarriorMonk,
-            "bombard" => Bombard,
-            "cavalry" | "russian_cossack" | "hungary_huszar" => Cavalry,
-            "spec_ops" => SpecOps,
-            "tank" => Tank,
-            "modern_at" => ModernAt,
-            "quadrireme" => Quadrireme,
-            "privateer" | "english_seadog" | "ottoman_barbary_corsair" => Privateer,
-            "ironclad" => Ironclad,
-            "battleship" | "brazilian_minas_geraes" => Battleship,
-            "submarine" | "german_uboat" => Submarine,
-            _ => return None,
-        })
-    }
-}
-
 impl super::Individual {
     pub fn action(&self) -> Option<Action> {
         use crate::MilitaryFormation::{Army, Corps};
         use Effect::*;
         use Era::*;
         use Legacy::*;
-        use Reinforcement::*;
         use Site::*;
         use Surrounding::*;
+        use c6_core::UnitKind::{
+            Battleship, Bombard, Cavalry, Ironclad, ModernAt, Privateer, Quadrireme, SpecOps,
+            Submarine, Tank, WarriorMonk,
+        };
         let harbor = District(D::Harbor);
         let hub = District(D::CommercialHub);
         let center = District(D::Center);
@@ -250,7 +219,7 @@ impl super::Individual {
                 NearbyTag(crate::AbilityTags::LIGHT_CAVALRY.or(crate::AbilityTags::HEAVY_CAVALRY)),
                 &[TrainNearby(crate::training::Training::Paez), HealLlaneros],
             ),
-            "commandante_urdaneta" => (NearbyLand, &[ResetNearby, HealLlaneros]),
+            "commandante_urdaneta" => (NearbyLand, &[HealLlaneros, ResetNearby]),
             "commandante_marino" => (
                 NearbyTag(crate::AbilityTags::MELEE.or(crate::AbilityTags::ANTI_CAVALRY)),
                 &[TrainNearby(crate::training::Training::Marino), HealLlaneros],
@@ -271,7 +240,7 @@ impl super::Individual {
                     HealLlaneros,
                 ],
             ),
-            "commandante_ribas" => (NearbyEnemy, &[DamageEnemies, HealLlaneros]),
+            "commandante_ribas" => (NearbyEnemy, &[HealLlaneros, DamageEnemies]),
             "boudica" => (Barbarians, &[Convert]),
             "hannibal_barca" | "artemisia" => (Experience, &[Promote]),
             "aethelflaed" => (center, &[Loyalty(2)]),

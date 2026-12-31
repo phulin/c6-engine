@@ -112,7 +112,6 @@ pub(crate) fn install(r: &mut Ruleset) {
             };
             r.units.push(UnitDef {
                 civilization_replacement: None, combat_capture: None,
-                reinforcement: crate::great_people::actions::Reinforcement::stock($key),
                 great_person: $key.starts_with("great_") || $key=="comandante_general",
                 collection_index: $index,
                 rebel_role: unit!(@role $($rebel)?),

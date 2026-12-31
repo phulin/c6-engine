@@ -54,11 +54,13 @@ pub(super) fn draw(
     w: &mut WorldMut<'_>,
     class: Class,
     min: Era,
-    ignore_map_cap: bool,
+    free_recipient: Option<PlayerId>,
 ) -> Option<Offer> {
     let rules = w.rules();
     let state = w.state();
-    if class == Class::Prophet && past_prophets(state) >= prophet_limit(state, ignore_map_cap) {
+    if class == Class::Prophet
+        && past_prophets(state) >= prophet_limit(state, free_recipient.is_some())
+    {
         return None;
     }
     // RollNewPerson scans eras in ascending order and draws once from the
@@ -69,7 +71,10 @@ pub(super) fn draw(
         if d.class != class
             || d.era < min
             || d.era > era
-            || state.great_people().past.iter().any(|p| p.person == id)
+            || state.great_people().past.iter().any(|p| {
+                p.person == id
+                    && (class != Class::Comandante || p.recipient.map(|r| r.0) == free_recipient)
+            })
         {
             continue;
         }
@@ -104,7 +109,7 @@ pub fn initialize(w: &mut WorldMut<'_>) {
     let mut current = [None; Class::COUNT];
     let start = w.state().start_era();
     for class in Class::TIMELINE {
-        current[class as usize] = draw(w, class, start, false);
+        current[class as usize] = draw(w, class, start, None);
     }
     w.set_great_person_offers(current);
 }
@@ -126,7 +131,7 @@ pub(super) fn replace(w: &mut WorldMut<'_>, offer: Offer, recipient: Option<(Pla
     }
     w.set_great_person_offer(def.class, None);
     let min = w.state().world_era().max(def.era);
-    let next = draw(w, def.class, min, false);
+    let next = draw(w, def.class, min, None);
     w.set_great_person_offer(def.class, next);
 }
 
@@ -153,7 +158,7 @@ pub(super) fn check_guarantee(w: &mut WorldMut<'_>) {
     if let Some(offer) = offered {
         grant(w, actor, offer, Recruitment::Free);
     } else if s.start_era() < Era::Industrial
-        && let Some(offer) = draw(w, class, Era::Ancient, true)
+        && let Some(offer) = draw(w, class, Era::Ancient, Some(actor))
     {
         grant(w, actor, offer, Recruitment::Free);
     }

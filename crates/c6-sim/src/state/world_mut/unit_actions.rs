@@ -151,11 +151,6 @@ impl WorldMut<'_> {
             u.movement_start = value;
         }
     }
-    pub fn reset_unit_movement(&mut self, id: UnitId) {
-        if let Some(u) = self.state.units.get_mut(id) {
-            u.movement = u.movement_start;
-        }
-    }
     pub fn set_unit_has_moved(&mut self, id: UnitId, value: bool) {
         if let Some(u) = self.state.units.get_mut(id) {
             u.has_moved = value;

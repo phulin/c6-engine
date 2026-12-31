@@ -824,10 +824,7 @@ fn paez_heals_llaneros_and_leaves_an_independent_cavalry_bonus() {
     let moves = movement::max_movement(sim.state(), warrior);
     activate(&mut sim, leader);
     assert_eq!(before - strength(&sim, warrior), 5);
-    assert_eq!(
-        moves,
-        movement::max_movement(sim.state(), warrior) + MovementPoints::from_whole(1)
-    );
+    assert_eq!(moves, movement::max_movement(sim.state(), warrior));
     assert_eq!(sim.state().units().get(cavalry).unwrap().hp, 100);
     assert!(
         sim.state()

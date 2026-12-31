@@ -97,7 +97,7 @@ pub fn prepare(
                     Site::NearbyLand => {
                         u.owner == actor && d.is_combat() && d.domain == c6_rules::Domain::Land
                     }
-                    Site::NearbyEnemy => state.is_at_war(actor, u.owner) && d.is_combat(),
+                    Site::NearbyEnemy => state.is_at_war(actor, u.owner) && d.on_primary_layer(),
                     _ => unreachable!(),
                 }
             }) {

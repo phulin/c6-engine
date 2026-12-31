@@ -397,8 +397,6 @@ pub struct UnitDef {
     pub combat_capture: Option<CombatCapture>,
     #[serde(default)]
     pub great_person: bool,
-    #[serde(default)]
-    pub reinforcement: Option<crate::great_people::actions::Reinforcement>,
     /// XP2 definition order, distinct from our stable entity IDs.
     pub collection_index: u8,
     /// Rebellion tag after applying the forbidden AI tags.

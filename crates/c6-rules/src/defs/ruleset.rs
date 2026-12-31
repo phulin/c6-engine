@@ -86,7 +86,7 @@ impl Content {
         maya_gran_colombia: true,
         babylon: true,
         vietnam_kublai_khan: true,
-        teddy_personas: true,
+        teddy_personas: false,
     };
 }
 

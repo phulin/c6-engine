@@ -530,7 +530,7 @@ pub(crate) fn begin_round(w: &mut WorldMut<'_>) {
 }
 
 pub(crate) fn comandante(w: &mut WorldMut<'_>, actor: PlayerId) {
-    if let Some(offer) = pool::draw(w, Class::Comandante, c6_rules::Era::Ancient, true) {
+    if let Some(offer) = pool::draw(w, Class::Comandante, c6_rules::Era::Ancient, Some(actor)) {
         grant(w, actor, offer, Recruitment::Free);
     }
 }
