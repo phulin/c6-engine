@@ -274,7 +274,7 @@ fn xp2_only_duel_reef_replacement_preserves_resource_and_start_sequence() {
             ..Default::default()
         },
         game: crate::GameSettings {
-            content: c6_rules::Content::default(),
+            content: c6_rules::Content::NO_EXTRA_PACKS,
             ..Default::default()
         },
         roster: crate::Roster {

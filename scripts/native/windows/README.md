@@ -6,6 +6,12 @@ Small Pangaea (74 × 46), Prince, hotseat, six AI majors on separate teams,
 nine city-states, free cities and barbarians. Each game starts with its
 own map, gameplay stream and native player configuration.
 
+For seeds 47–51 the capture recipe loaded only `Base/Assets` and
+`DLC/Expansion2`. Each recording lists its sources in `inputs.json`
+under `configuration.content_recipe.steps`. The Gathering Storm ruleset
+alone does not identify the enabled packs. Seed 51 uses the original
+Teddy Roosevelt, since these captures omit the Teddy Persona Pack.
+
 | Seed | Major civilizations in seat order |
 | --- | --- |
 | 47 | Germany, Egypt, India, Greece, Russia, England |

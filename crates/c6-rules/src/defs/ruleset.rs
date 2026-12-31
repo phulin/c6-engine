@@ -1,10 +1,10 @@
 use super::*;
 
 /// Rules differences between installed Gathering Storm content packs.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Content {
     /// The Monopolies and Corporations game mode is opt-in even with every pack installed.
-    #[serde(default)]
     pub monopolies: bool,
     pub vikings: bool,
     pub australia: bool,
@@ -13,14 +13,17 @@ pub struct Content {
     pub ethiopia: bool,
     pub maya_gran_colombia: bool,
     /// Enables the additional Great People in the Babylon pack.
-    #[serde(default)]
     pub babylon: bool,
     /// Enables the Preserve, Grove and Sanctuary from the Vietnam and Kublai Khan pack.
-    #[serde(default)]
     pub vietnam_kublai_khan: bool,
     pub teddy_personas: bool,
-    #[serde(default)]
     pub leader_pass: bool,
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Self::INSTALLED
+    }
 }
 
 impl Content {
@@ -78,6 +81,7 @@ impl Content {
         }
     }
 
+    /// All supported expansions and packs, with optional game modes off.
     pub const INSTALLED: Self = Self {
         vikings: true,
         australia: true,
@@ -88,6 +92,21 @@ impl Content {
         maya_gran_colombia: true,
         babylon: true,
         vietnam_kublai_khan: true,
+        teddy_personas: true,
+        leader_pass: true,
+    };
+
+    /// Disable all optional pack flags. Gathering Storm rules still apply.
+    pub const NO_EXTRA_PACKS: Self = Self {
+        vikings: false,
+        australia: false,
+        khmer_indonesia: false,
+        rise_and_fall: false,
+        ethiopia: false,
+        monopolies: false,
+        maya_gran_colombia: false,
+        babylon: false,
+        vietnam_kublai_khan: false,
         teddy_personas: false,
         leader_pass: false,
     };

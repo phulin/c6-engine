@@ -163,7 +163,7 @@ fn ancient_district_quests_use_the_installed_district_pool() {
             46,
             c6_rules::Content {
                 vietnam_kublai_khan,
-                ..Default::default()
+                ..c6_rules::Content::NO_EXTRA_PACKS
             },
         );
         let r = s.rules();

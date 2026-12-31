@@ -102,15 +102,15 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
         },
         ..Default::default()
     };
-    // These games load XP2 alone. Later packs change village weights
-    // and add disasters such as meteor showers.
+    // The Windows capture manifest loads only Base/Assets and DLC/Expansion2.
+    // Additional packs change village weights and disaster rolls.
     let mut state = GameState::new(
         Board::new(74, 46, true, Terrain::Ocean),
         GameSettings {
             seed: header["seed"].as_u64().ok_or("missing game seed")?,
             map_seed: header["map_seed"].as_u64().ok_or("missing map seed")?,
             turn_limit: speed.turn_limit(),
-            content: Default::default(),
+            content: c6_rules::Content::NO_EXTRA_PACKS,
             speed,
             ..Default::default()
         },

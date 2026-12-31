@@ -147,7 +147,7 @@ fn category_weight_rounds_once_and_invalid_subtypes_do_not_dilute_draws() {
     w.set_alive(MINOR, false);
     assert_eq!(weights(w.state(), id)[6], 60);
     let weights: Vec<_> = (0..12)
-        .map(|n| Category::Gold.weight(n, c6_rules::Content::default()))
+        .map(|n| Category::Gold.weight(n, c6_rules::Content::NO_EXTRA_PACKS))
         .collect();
     assert_eq!(weights, [700, 350, 175, 88, 44, 22, 11, 5, 3, 1, 1, 1]);
 }

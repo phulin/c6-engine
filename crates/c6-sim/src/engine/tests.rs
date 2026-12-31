@@ -313,6 +313,8 @@ mod clan_observers;
 fn snapshot_restores_pack_selection_without_replaying_setup() {
     let content = c6_rules::Content {
         monopolies: true,
+        teddy_personas: false,
+        leader_pass: false,
         ..Default::default()
     };
     let sim = Simulator::new_stock(MatchConfig {
@@ -324,6 +326,20 @@ fn snapshot_restores_pack_selection_without_replaying_setup() {
     })
     .unwrap();
     let stock = Simulator::new_stock(MatchConfig::default()).unwrap();
+    assert_eq!(stock.rules().content, c6_rules::Content::default());
+    assert_eq!(
+        serde_json::from_str::<c6_rules::Content>("{}").unwrap(),
+        stock.rules().content
+    );
+    for leader in c6_rules::Leader::ALL {
+        assert_eq!(stock.rules().leader(Some(leader)).unwrap().leader, leader);
+    }
+    assert!(
+        sim.rules()
+            .leader(Some(c6_rules::Leader::BullMoose))
+            .is_none()
+    );
+    assert!(sim.rules().leader(Some(c6_rules::Leader::Sejong)).is_none());
     assert!(!std::ptr::eq(stock.rules(), sim.rules()));
     assert!(stock.rules().industry.is_none());
     assert!(sim.rules().industry.is_some());

@@ -88,7 +88,7 @@ fn seats(s: &GameState) -> Vec<CityState> {
 fn expansion_and_dlc_pools_use_civilization_order_and_consume_every_shuffle_draw() {
     for (pool, n, seed, expected) in [
         (
-            Content::default(),
+            Content::NO_EXTRA_PACKS,
             30,
             387832273,
             [Cahokia, Kandy, LaVenta, Geneva, NanMadol, Brussels],
@@ -197,7 +197,7 @@ fn validation_handles_empty_exhausted_duplicate_and_unavailable_seats() {
     );
     assert_eq!(
         setup(
-            Content::default(),
+            Content::NO_EXTRA_PACKS,
             1,
             CityStateSelection {
                 seats: &[Some(Wolin)],

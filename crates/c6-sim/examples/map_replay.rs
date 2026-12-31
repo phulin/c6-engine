@@ -38,7 +38,7 @@ fn main() {
             khmer_indonesia: input.wonders.contains(&12),
             australia: input.wonders.contains(&16),
             rise_and_fall: input.wonders.contains(&17),
-            ..Default::default()
+            ..Content::NO_EXTRA_PACKS
         }
     };
     let rules = content.compiled();

@@ -22,7 +22,7 @@ fn one_off_weights_and_empty_fire_site_do_not_draw_a_location() {
         crate::GameSettings {
             map_seed: 2,
             turn_limit: 200,
-            content: Default::default(),
+            content: c6_rules::Content::NO_EXTRA_PACKS,
             ..Default::default()
         },
     );

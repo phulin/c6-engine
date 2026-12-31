@@ -171,7 +171,7 @@ mod tests {
         for (babylon, first, classical) in [(false, "sun_tzu", 3), (true, "trung_trac", 4)] {
             let content = c6_rules::Content {
                 babylon,
-                ..Default::default()
+                ..c6_rules::Content::NO_EXTRA_PACKS
             };
             let board = crate::state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
             let mut state = GameState::new(

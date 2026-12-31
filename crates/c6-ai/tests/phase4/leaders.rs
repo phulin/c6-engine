@@ -85,7 +85,7 @@ fn open(leader: Leader) -> (Simulator, CityId) {
 #[test]
 fn every_leader_has_a_legal_start_and_typed_unlocks() {
     let rules = stock_rules();
-    for l in rules.leaders.iter().map(|d| d.leader) {
+    for l in Leader::ALL {
         let (sim, city) = open(l);
         let p = sim.state().players().get(A).unwrap();
         assert_eq!(p.leader, Some(l));
@@ -211,8 +211,7 @@ fn wounded_defender_activates_tomyris_in_both_forecast_and_kill_hook() {
 
 #[test]
 fn stock_roster_self_play_is_deterministic() {
-    let leaders: Vec<_> = stock_rules().leaders.iter().map(|d| d.leader).collect();
-    for (i, pair) in leaders.chunks(2).enumerate() {
+    for (i, pair) in Leader::ALL.chunks(2).enumerate() {
         let cfg = MatchConfig {
             game: c6_sim::GameSettings {
                 seed: i as u64 + 10,

@@ -6,17 +6,9 @@ use c6_core::UnitKind;
 use c6_rules::{Leader, stock_rules};
 
 fn america(width: u16, height: u16, wrap: bool) -> (GameState, PlayerId) {
-    let r = c6_rules::Content {
-        teddy_personas: true,
-        ..c6_rules::Content::INSTALLED
-    }
-    .compiled();
     let mut game = GameState::new(
         Board::new(width, height, wrap, Terrain::Grassland),
-        crate::GameSettings {
-            content: r.content,
-            ..Default::default()
-        },
+        crate::GameSettings::default(),
     );
     let mut context = crate::SimRuntime::setup();
     let mut w = game.world_mut(&mut context);
