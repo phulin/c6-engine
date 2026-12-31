@@ -26,6 +26,7 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
         };
         let target = base.plot(w.state()).unwrap();
         w.add_city_building(qin, hangar);
+        w.add_city_building_plot(qin, hangar, target);
         let patrol = plane(w, B, UnitKind::Fighter, base);
         let deck = pairing::deck(w, target);
         let staging = strip_site(w.state(), target, 4, 8);

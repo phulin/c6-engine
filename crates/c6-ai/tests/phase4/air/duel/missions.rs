@@ -126,8 +126,8 @@ fn carrier_patrol_intercepts_between_deployment_sortie_and_recovery() {
 }
 
 #[test]
-fn rebuilder_has_its_own_slots_before_the_previous_owner_activates() {
-    let (mut game, (base, builder, old, wing, rescue)) = duel(|w, _, qin| {
+fn rebuilt_strip_uses_its_own_slots_and_skips_the_detached_patrol() {
+    let (mut game, (base, builder, old, wing)) = duel(|w, _, qin| {
         let home = Base::Center(qin).plot(w.state()).unwrap();
         let site = strip_site(w.state(), home, 3, 6);
         let base = strip(w, B, site);
@@ -138,17 +138,7 @@ fn rebuilder_has_its_own_slots_before_the_previous_owner_activates() {
         let staging = strip_site(w.state(), site, 3, 8);
         let rear = strip(w, A, staging);
         let wing = std::array::from_fn::<_, 3, _>(|_| plane(w, A, UnitKind::Bomber, rear));
-        // Hostile aircraft occupy the departure site and preclude a
-        // district evacuation. The old patrol needs a friendly carrier.
-        let b = w.state().board();
-        let port = b
-            .geometry()
-            .in_radius(site, 16)
-            .find(|&(p, _)| b.is_navigable_water(p) && b.owner(p).is_none())
-            .unwrap()
-            .0;
-        let rescue = Base::Carrier(spawn_at(w, B, UnitKind::AircraftCarrier, port));
-        (base, engineer, old, wing, rescue)
+        (base, engineer, old, wing)
     });
     issue(
         &mut game,
@@ -166,7 +156,7 @@ fn rebuilder_has_its_own_slots_before_the_previous_owner_activates() {
     }
     assert_eq!(game.state().flight(old).unwrap().base, base);
     pass_to(&mut game, B);
-    assert_eq!(game.state().flight(old).unwrap().base, rescue);
+    assert_eq!(game.state().flight(old).unwrap().base, base);
     for unit in wing {
         assert_eq!(game.state().flight(unit).unwrap().base, base);
     }

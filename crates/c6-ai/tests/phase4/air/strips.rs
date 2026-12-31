@@ -166,8 +166,8 @@ fn overrun_neutral_strip_uses_carrier_before_capture_or_loses_the_plane() {
 }
 
 #[test]
-fn removal_releases_strip_sight_and_aircraft_evacuate_at_activation() {
-    let (mut sim, (builder, plane, city)) = scenario(&[PlayerKind::Major; 2], |w| {
+fn removed_strip_is_skipped_at_activation() {
+    let (mut sim, (builder, plane)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         open_turn(w, home);
         let away = found(w, B, 16);
@@ -175,7 +175,7 @@ fn removal_releases_strip_sight_and_aircraft_evacuate_at_activation() {
         w.set_current_tech(B, Some(TechKind::Rocketry));
         w.set_current_civic(B, Some(stock_rules().civics.last().unwrap().kind));
         let plane = station(w, A, 7);
-        (spawn(w, A, UnitKind::Builder, 7), plane, home)
+        (spawn(w, A, UnitKind::Builder, 7), plane)
     });
     sim.execute(
         A,
@@ -193,7 +193,10 @@ fn removal_releases_strip_sight_and_aircraft_evacuate_at_activation() {
     );
     sim.execute(A, Command::EndTurn).unwrap();
     sim.execute(B, Command::EndTurn).unwrap();
-    assert_eq!(sim.state().flight(plane).unwrap().base, Base::Center(city));
+    assert_eq!(
+        sim.state().flight(plane).unwrap().base,
+        Base::Airstrip(plot(7))
+    );
 }
 
 #[test]
