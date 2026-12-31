@@ -254,11 +254,17 @@ pub fn decay_grievances(world: &mut WorldMut<'_>) {
                         i32::from(s.diplomacy().get(owner, founder).occupies_original_city)
                     })
             };
-            let decay = (if net == 0 {
-                0
-            } else {
-                10 - s.world_era() as i32
-            }) - occupation(causer, holder)
+            let embassy = s.players().get(causer).unwrap().has_established_promotion(
+                s.players().get(holder).unwrap().capital,
+                c6_rules::GovernorPromotion::CapouAgha,
+            );
+            let decay = i32::from(embassy)
+                + (if net == 0 {
+                    0
+                } else {
+                    10 - s.world_era() as i32
+                })
+                - occupation(causer, holder)
                 + occupation(holder, causer);
             world.decay_grievances(causer, holder, -decay.min(net.abs()));
         }

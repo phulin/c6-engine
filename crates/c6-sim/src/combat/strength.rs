@@ -483,6 +483,27 @@ pub(super) fn observed_strength_q8(
     } else {
         unit.plot
     };
+    if let Some(player) = state.players().get(unit.owner)
+        && player.leader == Some(c6_rules::Leader::Suleiman)
+    {
+        let posting = player.governor_assignments[c6_rules::GovernorKind::Ibrahim as usize];
+        if posting.is_some()
+            && state.board().city_owner(unit_plot) == Some(posting)
+            && player.has_established_promotion(posting, c6_rules::GovernorPromotion::HeadFalconer)
+        {
+            total += 5;
+        }
+        if attacking
+            && opp_is_site
+            && player.has_established_promotion(posting, c6_rules::GovernorPromotion::Serasker)
+            && state
+                .cities()
+                .get(posting)
+                .is_some_and(|c| state.board().geometry().distance(c.plot, unit_plot) <= 10)
+        {
+            total += 10;
+        }
+    }
     match unit.kind {
         c6_core::UnitKind::SwedenCarolean => fractional += 3 * unit.movement.q8() as i32,
         c6_core::UnitKind::HungaryHuszar => {

@@ -25,6 +25,16 @@ pub fn points_per_turn(rules: &CompiledRules, s: &GameState, a: PlayerId, b: Pla
     };
     let routes = i32::from(has_route(s, a, b)) + i32::from(has_route(s, b, a));
     let mut points = 4 + bonus(Channel::AlliancePoints);
+    for id in [a, b] {
+        if let Some(p) = s.players().get(id)
+            && p.has_established_promotion(
+                p.governor_assignments[c6_rules::GovernorKind::Ibrahim as usize],
+                c6_rules::GovernorPromotion::KhassOdaBashi,
+            )
+        {
+            points += 2;
+        }
+    }
     if routes > 0 {
         points += routes * (1 + bonus(Channel::AllianceTradePoints));
     }

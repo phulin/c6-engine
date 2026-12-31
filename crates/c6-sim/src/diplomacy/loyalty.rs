@@ -20,19 +20,25 @@ pub fn can_assign_governor(
     if !p.discovered.contains(c.plot.index()) {
         return Err("city not revealed");
     }
-    if c.owner != actor
-        && !(governor == GovernorKind::Amani
-            && super::check_influence(state, actor, c.owner).is_ok()
-            && !state.is_at_war(actor, c.owner))
-    {
-        return Err("governor cannot serve in this city");
+    if c.owner != actor {
+        let foreign = match governor {
+            GovernorKind::Amani => super::check_influence(state, actor, c.owner).is_ok(),
+            GovernorKind::Ibrahim => state
+                .players()
+                .get(c.owner)
+                .is_some_and(|p| p.kind == crate::state::PlayerKind::Major),
+            _ => false,
+        };
+        if !foreign || state.is_at_war(actor, c.owner) {
+            return Err("governor cannot serve in this city");
+        }
     }
     if p.governors.neutralized[governor as usize] != 0 {
         return Err("governor neutralized");
     }
     let already_hired = p.has_governor(governor);
-    if !already_hired && p.governor_titles == 0 {
-        return Err("no governor titles available");
+    if !already_hired && !p.can_appoint_governor(governor) {
+        return Err("governor appointment unavailable");
     }
     if p.governor_assignments[governor as usize] == city {
         return Err("governor already assigned to this city");
@@ -230,6 +236,12 @@ fn pressure_for_owner(
             && (p.kind != PlayerKind::Major
                 || !p.alive
                 || state.same_team(owner, other)
+                || state.players().get(owner).is_some_and(|us| {
+                    us.has_established_promotion(
+                        p.capital,
+                        c6_rules::GovernorPromotion::GrandVisier,
+                    )
+                })
                 || !state.diplomacy().has_met(other, owner)
                 || liberator == Some(other)
                 || state.diplomacy().get(owner, other).alliance_kind == Some(Alliance::Cultural))

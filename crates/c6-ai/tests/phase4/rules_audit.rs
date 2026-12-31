@@ -264,6 +264,17 @@ fn suleiman_gets_sole_access_to_ibrahim_and_a_title_at_gunpowder() {
             before + 1
         );
         for id in [A, B] {
+            let capital = w.state().players().get(id).unwrap().capital;
+            assert_eq!(
+                c6_sim::diplomacy::loyalty::can_assign_governor(
+                    w.state(),
+                    id,
+                    c6_rules::GovernorKind::Ibrahim,
+                    capital
+                )
+                .is_ok(),
+                id == A
+            );
             assert_eq!(
                 w.state()
                     .players()

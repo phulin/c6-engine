@@ -72,7 +72,10 @@ pub(super) fn split_output(
                 c6_rules::Channel::WorkTourismPercent,
             );
             let mut flat = ctx.sum_yields(c6_rules::TargetKind::City, c6_rules::Channel::WorkYield);
-            if city.extra_palace_slots > 0
+            if state
+                .players()
+                .get(city.owner)
+                .is_some_and(|p| p.leader == Some(c6_rules::Leader::Mvemba))
                 && (matches!(kind, WorkKind::Relic | WorkKind::Artifact)
                     || art(work) == Some(Artwork::Sculpture))
             {
