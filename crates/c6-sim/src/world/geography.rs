@@ -10,7 +10,7 @@ use c6_rules::{NamePool, Terrain, TerritoryClass as Class};
 struct Labels {
     size: MapSize,
     ids: Vec<u16>,
-    classes: Vec<Class>,
+    classes: Vec<(Class, bool, Option<usize>)>,
 }
 
 impl Labels {
@@ -21,11 +21,13 @@ impl Labels {
             Class::Sea => [3, 4, 4, 5, 5, 6][self.size as usize],
             Class::Ocean => [6, 8, 8, 10, 10, 12][self.size as usize],
             Class::Desert | Class::Mountain => [3, 3, 4, 4, 5, 5][self.size as usize],
+            _ => usize::MAX,
         };
-        if counted < minimum {
-            return;
-        }
-        self.classes.push(class);
+        self.classes.push((
+            class,
+            counted >= minimum,
+            (counted != plots.len()).then(|| plots[0]),
+        ));
         let id = u16::try_from(self.classes.len()).unwrap();
         for &i in plots {
             self.ids[i] = id;
@@ -128,6 +130,10 @@ impl Grid<'_> {
             for i in group {
                 self.marks[i] = to;
             }
+            // IDs here start at 1. The native byte marks run from 0 through 248.
+            if from == SEA && to == 249 {
+                break;
+            }
         }
     }
 
@@ -183,7 +189,7 @@ impl Grid<'_> {
         // spreading out from the deep-water cores.
         let mut basin = Vec::new();
         for &i in plots {
-            if self.marks[i] != OUT {
+            if !matches!(self.marks[i], OUT | SEA) {
                 basin.push(i);
                 self.marks[i] = if self.board.is_impassable(PlotId::from_index(i)) {
                     1
@@ -246,24 +252,6 @@ impl Grid<'_> {
             }
             self.collect(Class::Ocean, labels);
         }
-        // The general terrain pass handles water left without a core.
-        for i in basin {
-            if self.marks[i] != OUT {
-                self.marks[i] = OPEN;
-            }
-        }
-        self.terrain(OPEN, Class::Ocean, labels);
-    }
-
-    fn terrain(&mut self, mark: i32, class: Class, labels: &mut Labels) {
-        for i in 0..self.marks.len() {
-            if self.marks[i] == mark {
-                let cells = self.component(i, OUT);
-                // Territory::Builder reserves the seed before pathfinding.
-                // AddPlotToTerritory only increments for unassigned plots.
-                labels.add(&cells, class, cells.len() - 1);
-            }
-        }
     }
 }
 
@@ -292,17 +280,27 @@ fn partition(b: &Board, size: MapSize) -> Labels {
         grid.water(&area, &mut labels);
     }
     for (i, mark) in grid.marks.iter_mut().enumerate() {
-        *mark = match b.terrain(PlotId::from_index(i)) {
-            Terrain::Desert => 0,
-            Terrain::Mountain => 1,
-            _ => OUT,
+        let terrain = b.terrain(PlotId::from_index(i));
+        *mark = if labels.ids[i] != 0 {
+            OUT
+        } else if terrain.is_water() {
+            Terrain::Ocean as i32
+        } else {
+            terrain as i32
         };
     }
     for i in 0..grid.marks.len() {
-        let class = match grid.marks[i] {
-            0 => Class::Desert,
-            1 => Class::Mountain,
-            _ => continue,
+        if grid.marks[i] == OUT {
+            continue;
+        }
+        let class = match b.terrain(PlotId::from_index(i)) {
+            Terrain::Grassland => Class::Grassland,
+            Terrain::Plains => Class::Plains,
+            Terrain::Snow => Class::Snow,
+            Terrain::Tundra => Class::Tundra,
+            Terrain::Desert => Class::Desert,
+            Terrain::Mountain => Class::Mountain,
+            Terrain::Ocean | Terrain::Coast => Class::Ocean,
         };
         let cells = grid.component(i, OUT);
         labels.add(&cells, class, cells.len() - 1);
@@ -312,12 +310,15 @@ fn partition(b: &Board, size: MapSize) -> Labels {
 
 pub(super) fn assign(w: &mut WorldMut<'_>, size: MapSize) {
     let labels = partition(w.state().board(), size);
-    w.set_territories(labels.ids, labels.classes);
+    w.assign_territories(labels.ids, labels.classes);
 }
 
 pub(crate) fn discover(w: &mut WorldMut<'_>, actor: PlayerId, p: PlotId) {
     w.discover_hazards(actor, p);
-    if let Some(t) = w.board().territory(p).filter(|t| t.name.is_none())
+    if let Some(t) = w
+        .board()
+        .territory(p)
+        .filter(|t| t.nameable && t.name.is_none())
         && let Some(name) = choose_name(w, actor, NamePool::Territory(t.class))
     {
         w.name_territory(p, actor, name);
@@ -400,11 +401,13 @@ mod tests {
             w.set_terrain(PlotId::new(i), Terrain::Coast, false);
         }
         let labels = partition(state.board(), MapSize::Duel);
-        assert_eq!(labels.classes.len(), 3);
+        assert_eq!(labels.classes.len(), 5);
         assert_eq!(labels.ids[20], labels.ids[38]);
-        let class = |i: usize| labels.classes[usize::from(labels.ids[i]) - 1];
+        let class = |i: usize| labels.classes[usize::from(labels.ids[i]) - 1].0;
         assert_eq!(class(20), Class::Desert);
-        assert_eq!(labels.ids[46], 0);
+        assert_eq!(class(46), Class::Mountain);
+        assert!(!labels.classes[usize::from(labels.ids[46]) - 1].1);
+        assert_eq!(class(0), Class::Grassland);
         assert_eq!(class(80), Class::Lake);
         assert_eq!(class(140), Class::Sea);
     }

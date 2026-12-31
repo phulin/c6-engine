@@ -159,7 +159,11 @@ pub(super) fn floodplains(w: &mut WorldMut<'_>, edges: &[(PlotId, u32, u8)]) {
     }
 }
 
-pub fn features(world: &mut WorldMut<'_>, vegetation: Vec<(PlotId, Feature)>, bases: &[Terrain]) {
+pub fn features(
+    world: &mut WorldMut<'_>,
+    vegetation: Vec<(PlotId, Feature)>,
+    bases: &[Terrain],
+) -> Result<(), crate::TeamMatchError> {
     super::coast::ice(world);
     for (p, feature) in vegetation {
         let b = world.state().board();
@@ -167,8 +171,9 @@ pub fn features(world: &mut WorldMut<'_>, vegetation: Vec<(PlotId, Feature)>, ba
             world.set_feature(p, feature);
         }
     }
-    super::natural::place(world, bases);
+    super::natural::place(world, bases)?;
     volcanoes(world);
+    Ok(())
 }
 fn volcanoes(world: &mut WorldMut<'_>) {
     let n = world.state().board().plot_count();

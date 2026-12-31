@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TerritoryClass {
+    Grassland,
+    Plains,
+    Tundra,
+    Snow,
     Desert,
     Mountain,
     Lake,
@@ -27,6 +31,7 @@ impl NamePool {
             Self::Territory(TerritoryClass::Lake) => 294,
             Self::Territory(TerritoryClass::Sea) => 199,
             Self::Territory(TerritoryClass::Ocean) => 9,
+            Self::Territory(_) => 0,
             Self::Volcano => 143,
             Self::River => 288,
         }

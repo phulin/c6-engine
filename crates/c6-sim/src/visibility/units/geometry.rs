@@ -88,21 +88,31 @@ fn stored(s: &GameState, key: UnitInstance, source: Source) -> Option<&PlacedSig
     })
 }
 
+pub(crate) fn visit_placed(
+    s: &GameState,
+    key: UnitInstance,
+    source: Source,
+    mut visit: impl FnMut(usize, bool),
+) {
+    if let Some(record) = stored(s, key, source) {
+        for &(p, d) in record.plots.iter() {
+            visit(p.index(), d);
+        }
+    } else {
+        source.visit(s.rules(), s.board(), s.districts(), visit);
+    }
+}
+
 fn restore(
     s: &GameState,
     key: UnitInstance,
     source: Source,
     mut plots: Vec<(PlotId, bool)>,
 ) -> Footprint {
-    let r = s.rules();
     plots.clear();
-    if let Some(record) = stored(s, key, source) {
-        plots.extend_from_slice(&record.plots);
-    } else {
-        source.visit(r, s.board(), s.districts(), |i, d| {
-            plots.push((PlotId::from_index(i), d))
-        });
-    }
+    visit_placed(s, key, source, |i, d| {
+        plots.push((PlotId::from_index(i), d))
+    });
     Footprint { source, plots }
 }
 

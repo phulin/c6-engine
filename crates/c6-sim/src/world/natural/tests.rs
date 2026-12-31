@@ -26,7 +26,7 @@ fn footprint(s: &GameState, p: PlotId, name: &str, placed: &[PlotId]) -> Option<
         cache: None,
     };
     let def = site(name);
-    Some(sites.footprint(p, def)?[..def.shape.tiles()].to_vec())
+    Some(sites.footprint(p, def).unwrap()?[..def.shape.tiles()].to_vec())
 }
 
 #[test]
@@ -259,8 +259,8 @@ fn automatic_setter_rebuilds_the_pair_over_a_reef_after_strict_admission() {
         ice: &[false; 336],
         cache: None,
     };
-    assert_eq!(sites.footprint(p, def).unwrap()[1], e);
-    assert_eq!(sites.placement(p, def).unwrap()[1], ne);
+    assert_eq!(sites.footprint(p, def).unwrap().unwrap()[1], e);
+    assert_eq!(sites.placement(p, def).unwrap().unwrap()[1], ne);
     assert!(!sites.admits_anchor(ne, def));
 }
 

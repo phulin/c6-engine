@@ -159,10 +159,16 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::Escort { guard, charge } => {
+                let implicit = charge.is_none();
                 let charge = movement::escort_target(s, actor, guard, charge)
                     .ok_or(movement::MoveError::InvalidEscort)?;
-                if let Some(w) = &mut self.world() {
-                    movement::change_escort(w, guard, Some(charge));
+                let (first, second) = if implicit {
+                    (charge, guard)
+                } else {
+                    (guard, charge)
+                };
+                if let Some(mut w) = self.world() {
+                    movement::change_escort(&mut w, first, Some(second));
                 }
                 return Ok(());
             }

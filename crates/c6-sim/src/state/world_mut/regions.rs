@@ -1,16 +1,103 @@
 //! Land-region assignment and city exploration history.
 use super::WorldMut;
-use c6_core::{PlayerId, PlotId};
+use c6_core::{Direction, EntityId, PlayerId, PlotId};
 
 impl WorldMut<'_> {
     pub fn set_territories(&mut self, ids: Vec<u16>, classes: Vec<c6_rules::TerritoryClass>) {
-        assert_eq!(ids.len(), self.state.board.plot_count());
-        assert!(ids.iter().all(|&i| usize::from(i) <= classes.len()));
-        self.state.board.territory_ids = ids;
-        self.state.board.territories = classes
-            .into_iter()
-            .map(|class| crate::state::board::Territory { class, name: None })
+        self.assign_territories(
+            ids,
+            classes
+                .into_iter()
+                .map(|class| (class, true, None))
+                .collect(),
+        );
+    }
+
+    pub(crate) fn assign_territories(
+        &mut self,
+        ids: Vec<u16>,
+        classes: Vec<(c6_rules::TerritoryClass, bool, Option<usize>)>,
+    ) {
+        use crate::state::board::Territory;
+        let b = self.board();
+        let mut rows: Vec<_> = classes
+            .iter()
+            .map(|&(class, nameable, _)| Territory {
+                class,
+                nameable,
+                plots: 0,
+                coastal: 0,
+                coastal_hills: 0,
+                rivers: 0,
+                wonders: 0,
+                features: vec![],
+                coordinate_sum: [0; 2],
+                bounds: [0; 4],
+                name: None,
+            })
             .collect();
+        let mut wonders = Vec::new();
+        for (i, &id) in ids.iter().enumerate() {
+            if id == 0 {
+                continue;
+            }
+            let j = usize::from(id - 1);
+            let t = &mut rows[j];
+            let p = PlotId::from_index(i);
+            let c = b.geometry().coord(p);
+            let (x, y) = (c.x, c.y);
+            if let Some(seed) = classes[j].2 {
+                // The pathfinder reserves the seed before JoinTerritory.
+                if seed == i {
+                    t.bounds = [x, x, y, y];
+                    continue;
+                }
+                let [w, e, s, n] = &mut t.bounds;
+                if x < *w {
+                    *w = x
+                } else if x > *e {
+                    *e = x
+                } else if y < *s {
+                    *s = y
+                } else if y > *n {
+                    *n = y
+                }
+            } else {
+                t.bounds[1] = t.bounds[1].max(x);
+                t.bounds[3] = t.bounds[3].max(y);
+            }
+            t.plots += 1;
+            t.coordinate_sum[0] += u32::from(x);
+            t.coordinate_sum[1] += u32::from(y);
+            if b.is_coastal_land(p) {
+                t.coastal += 1;
+                t.coastal_hills +=
+                    u32::from(b.is_hills(p) || b.terrain(p) == c6_rules::Terrain::Mountain);
+            }
+            if [Direction::SouthWest, Direction::East, Direction::SouthEast]
+                .iter()
+                .any(|&d| b.has_river_edge(p, d))
+            {
+                t.rivers += 1;
+            }
+            if let Some(kind) = b.natural_wonder(p) {
+                if !wonders.contains(&kind) {
+                    wonders.push(kind);
+                    t.wonders += 1;
+                }
+            } else {
+                let f = b.feature(p);
+                if f != c6_rules::Feature::None {
+                    if let Some(row) = t.features.iter_mut().find(|row| row.0 == f) {
+                        row.1 += 1;
+                    } else {
+                        t.features.push((f, 1));
+                    }
+                }
+            }
+        }
+        self.state.board.territory_ids = ids;
+        self.state.board.territories = rows;
     }
 
     pub fn name_territory(&mut self, plot: PlotId, player: PlayerId, name: u16) {

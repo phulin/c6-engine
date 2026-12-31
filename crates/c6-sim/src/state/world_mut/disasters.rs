@@ -158,10 +158,15 @@ impl WorldMut<'_> {
                 .disasters
                 .volcanoes
                 .iter()
-                .rposition(|v| v.plot == plot && v.wonder.is_none() && !v.name.is_named())
-            && let Some(name) = choose_name(self, actor, NamePool::Volcano)
+                .rposition(|v| {
+                    v.plot == plot && v.wonder.is_none() && v.name == HazardName::Unnamed
+                })
         {
-            self.state.climate.disasters.volcanoes[i].name = HazardName::Known(name, actor);
+            self.state.climate.disasters.volcanoes[i].name =
+                choose_name(self, actor, NamePool::Volcano)
+                    .map_or(HazardName::Discovered(actor), |name| {
+                        HazardName::Known(name, actor)
+                    });
         }
         if !self.board().has_any_river(plot) {
             return;

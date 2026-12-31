@@ -401,10 +401,10 @@ pub(crate) fn enemy_in_sight(state: &crate::state::GameState, u: &Unit) -> bool 
         return false;
     };
     let mut found = false;
-    crate::visibility::units::Source::resolve(state, u).visit(
-        r,
-        state.board(),
-        state.districts(),
+    crate::visibility::units::geometry::visit_placed(
+        state,
+        crate::state::UnitInstance::Unit(u.id),
+        crate::visibility::units::Source::resolve(state, u),
         |i, _| {
             if !found && observer.visible.contains(i) {
                 found = state.units_at(c6_core::PlotId::new(i as u32)).any(|id| {

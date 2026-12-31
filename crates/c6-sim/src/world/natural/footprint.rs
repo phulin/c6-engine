@@ -153,9 +153,13 @@ impl Sites<'_> {
         }
         !self.placed.iter().any(|&q| g.distance(p, q) <= 8)
     }
-    pub fn footprint(&self, p: PlotId, s: &Landmark) -> Option<[PlotId; 4]> {
+    pub fn footprint(
+        &self,
+        p: PlotId,
+        s: &Landmark,
+    ) -> Result<Option<[PlotId; 4]>, crate::TeamMatchError> {
         if !self.admits_anchor(p, s) {
-            return None;
+            return Ok(None);
         }
         self.orientation(p, s, false)
     }
@@ -166,16 +170,25 @@ impl Sites<'_> {
 
     /// After strict admission the automatic setter rebuilds its shape
     /// with IgnoreExistingFeature. Custom rotations still need clear peers.
-    pub(super) fn placement(&self, p: PlotId, s: &Landmark) -> Option<[PlotId; 4]> {
+    pub(super) fn placement(
+        &self,
+        p: PlotId,
+        s: &Landmark,
+    ) -> Result<Option<[PlotId; 4]>, crate::TeamMatchError> {
         use Footprint::*;
         debug_assert!(self.cache.is_none());
         self.orientation(p, s, matches!(s.shape, Pair | Triangle | Parallelogram))
     }
 
-    fn orientation(&self, p: PlotId, s: &Landmark, replace: bool) -> Option<[PlotId; 4]> {
+    fn orientation(
+        &self,
+        p: PlotId,
+        s: &Landmark,
+        replace: bool,
+    ) -> Result<Option<[PlotId; 4]>, crate::TeamMatchError> {
         use Footprint::*;
         if s.shape == Single {
-            return Some([p, PlotId::NONE, PlotId::NONE, PlotId::NONE]);
+            return Ok(Some([p, PlotId::NONE, PlotId::NONE, PlotId::NONE]));
         }
         let b = self.board;
         let next = |q: PlotId, i: usize| b.geometry().neighbor(q, Direction::ALL[i % 6]);
@@ -184,25 +197,31 @@ impl Sites<'_> {
         let sea = |i| next(p, i).is_some_and(|q| water(q) && b.feature(q) != Feature::Lake);
         if s.shape == Causeway {
             if water(p) || b.is_hills(p) {
-                return None;
+                return Ok(None);
             }
-            let dir = [3, 2, 4, 1, 5, 0].into_iter().find(|&i| sea(i))?;
-            return Some([p, next(p, dir)?, PlotId::NONE, PlotId::NONE]);
+            let Some(dir) = [3, 2, 4, 1, 5, 0].into_iter().find(|&i| sea(i)) else {
+                return Ok(None);
+            };
+            return Ok(Some([p, next(p, dir).unwrap(), PlotId::NONE, PlotId::NONE]));
         }
         if s.shape == Dover {
             let dir = if sea(4) && next(p, 3).is_some_and(water) {
                 2
             } else if sea(3) && sea(2) {
                 1
+            } else if next(p, 3).is_some() && next(p, 1).is_some() && next(p, 2).is_none() {
+                return Err(crate::TeamMatchError::WonderBoundary(p));
             } else if next(p, 3).is_some() && sea(2) && sea(1) {
                 0
             } else {
-                return None;
+                return Ok(None);
             };
-            return Some([p, next(p, dir).filter(good)?, PlotId::NONE, PlotId::NONE]);
+            return Ok(next(p, dir)
+                .filter(good)
+                .map(|q| [p, q, PlotId::NONE, PlotId::NONE]));
         }
         if s.shape == Fjord && (0..6).any(|i| next(p, i).is_none_or(water)) {
-            return None;
+            return Ok(None);
         }
         let dirs: &[usize] = match s.shape {
             EastPair => &[1],
@@ -215,7 +234,7 @@ impl Sites<'_> {
                 continue;
             };
             if matches!(s.shape, Pair | EastPair) {
-                return Some([p, a, PlotId::NONE, PlotId::NONE]);
+                return Ok(Some([p, a, PlotId::NONE, PlotId::NONE]));
             }
             let second = if matches!(s.shape, Line | Elbow) {
                 next(a, i)
@@ -226,22 +245,32 @@ impl Sites<'_> {
                 continue;
             };
             // Piopiotahi tests the seaward edge only on the first valid land pair.
-            if s.shape == Fjord
-                && ![next(a, i)?, next(c, i)?, next(c, i + 1)?]
-                    .into_iter()
-                    .all(water)
-            {
-                return None;
+            if s.shape == Fjord {
+                let Some(first) = next(a, i) else {
+                    return Ok(None);
+                };
+                if !water(first) {
+                    return Ok(None);
+                }
+                // Only the southeast orientation indexes both peers unchecked.
+                for peer in [next(c, i), next(c, i + 1)] {
+                    if i == 2 && peer.is_none() {
+                        return Err(crate::TeamMatchError::WonderBoundary(p));
+                    }
+                    if !peer.is_some_and(water) {
+                        return Ok(None);
+                    }
+                }
             }
             let last = match s.shape {
                 Parallelogram => next(c, i),
                 Elbow => next(p, i + 5),
-                _ => return Some([p, a, c, PlotId::NONE]),
+                _ => return Ok(Some([p, a, c, PlotId::NONE])),
             };
             if let Some(d) = last.filter(good) {
-                return Some([p, a, c, d]);
+                return Ok(Some([p, a, c, d]));
             }
         }
-        None
+        Ok(None)
     }
 }

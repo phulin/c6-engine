@@ -135,10 +135,8 @@ impl Cut {
 
 fn crossing(lines: &[Cut], from: Point, to: Point, src: bool, dst: bool) -> (bool, Option<usize>) {
     for (index, cut) in lines.iter().enumerate() {
-        let both = match (
-            src && cut.cells.contains(&from),
-            dst && cut.cells.contains(&to),
-        ) {
+        let contains = |p| p != cut.a && p != cut.b && cut.cells.contains(&p);
+        let both = match (src && contains(from), dst && contains(to)) {
             (false, false) => continue,
             (true, true) => true,
             _ => false,
@@ -247,9 +245,9 @@ pub(super) fn analyze(b: &Board) -> Analysis {
     Analysis { near, cuts }
 }
 
-// Cut lines accumulate across script passes. Build regions on the finished
-// map, with the proximity flags left by the last analysis.
-pub(super) fn assign(world: &mut WorldMut<'_>, earlier: Vec<Cut>, analysis: Analysis) {
+// Label the board at analysis time, before later terrain edits.
+pub(super) fn assign(world: &mut WorldMut<'_>, earlier: Vec<Cut>) {
+    let analysis = analyze(world.board());
     let (labels, eligible, links) = partition(world.board(), earlier, analysis);
     world.set_linked_regions(labels, eligible, links);
 }

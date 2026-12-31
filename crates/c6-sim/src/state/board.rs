@@ -122,6 +122,16 @@ pub struct Floodplain {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Territory {
     pub class: c6_rules::TerritoryClass,
+    pub nameable: bool,
+    pub plots: u32,
+    pub coastal: u32,
+    pub coastal_hills: u32,
+    pub rivers: u32,
+    pub wonders: u32,
+    pub features: Vec<(Feature, u32)>,
+    pub coordinate_sum: [u32; 2],
+    /// West, east, south, north in offset coordinates.
+    pub bounds: [u16; 4],
     /// Index in the corresponding named collection and first discoverer.
     pub name: Option<(u16, PlayerId)>,
 }

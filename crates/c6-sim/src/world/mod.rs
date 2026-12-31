@@ -270,24 +270,27 @@ pub fn generate(cfg: MatchConfig<'_>) -> Result<GameState, crate::TeamMatchError
     };
     // 2. Trace rivers before growing lakes. Custom grids retain their
     // independent (non-scripted) terrain policy and random draw order.
-    let analysis = if let Some((size, script)) = stock {
-        let early = (script == MapScript::SmallContinents).then(|| regions::analyze(world.board()));
+    if let Some((size, script)) = stock {
+        let mut earlier = preliminary;
+        if script == MapScript::SmallContinents {
+            regions::assign(&mut world, std::mem::take(&mut earlier));
+        }
         let river_edges = hydrology::generate(&mut world, size, script);
         let rainfall = options.rainfall.level(&mut world);
         landscape::floodplains(&mut world, &river_edges);
         coast::ice(&mut world);
         let land = features::vegetation(&mut world, rainfall);
-        let analysis = early.unwrap_or_else(|| regions::analyze(world.board()));
+        if script != MapScript::SmallContinents {
+            regions::assign(&mut world, earlier);
+        }
         hydrology::cliffs(&mut world, &original_hills);
-        natural::place(&mut world, &bases);
+        natural::place(&mut world, &bases)?;
         features::fissures(&mut world, land);
-        analysis
     } else {
         landscape::custom_water(&mut world);
-        landscape::features(&mut world, vegetation, &bases);
-        regions::analyze(world.board())
-    };
-    regions::assign(&mut world, preliminary, analysis);
+        landscape::features(&mut world, vegetation, &bases)?;
+        regions::assign(&mut world, preliminary);
+    }
     world.recompute_fresh_water();
 
     coast::mark_lowlands(&mut world);

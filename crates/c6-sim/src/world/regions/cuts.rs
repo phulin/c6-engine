@@ -32,8 +32,15 @@ fn graph(b: &Board, faces: &[Triangle]) -> Vec<Node> {
     let mut edges = Vec::with_capacity(faces.len() * 3);
     let mut owner = Vec::with_capacity(faces.len());
     for (i, &face) in faces.iter().enumerate() {
+        // A later face can still find the edges of a rejected triangle.
+        // Its unassigned dual cell reads as zero on the first pass.
+        for [p, q] in sides(face) {
+            if (p - q).norm() != 3 {
+                edges.push((p.min(q), p.max(q), i));
+            }
+        }
         let Some((center, radius)) = circles::circle(face, ranged) else {
-            owner.push(usize::MAX);
+            owner.push(None);
             continue;
         };
         // XP2 compares the center distance strictly against Q8(0.001).
@@ -44,25 +51,20 @@ fn graph(b: &Board, faces: &[Triangle]) -> Vec<Node> {
             radius,
             links: Links::default(),
         });
-        owner.push(id);
-        for [p, q] in sides(face) {
-            if (p - q).norm() != 3 {
-                edges.push((p.min(q), p.max(q), i));
-            }
-        }
+        owner.push(Some(id));
     }
     // Preserve face order even when two neighboring faces share a center.
     edges.sort_unstable();
     let mut links = Vec::new();
     for pair in edges.windows(2) {
         let [(a, b, i), (p, q, j)] = [pair[0], pair[1]];
-        if a == p && b == q && owner[i] != owner[j] {
+        if a == p && b == q && owner[j].is_some_and(|id| owner[i].unwrap_or(0) != id) {
             links.push((j, i));
         }
     }
     links.sort_unstable();
     for (i, j) in links {
-        let (a, b) = (owner[i], owner[j]);
+        let (a, b) = (owner[i].unwrap(), owner[j].unwrap_or(0));
         nodes[a].links.adjacent.push(b);
         nodes[b].links.adjacent.push(a);
     }

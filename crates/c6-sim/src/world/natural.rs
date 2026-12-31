@@ -6,7 +6,7 @@ use c6_core::{Direction, EntityId, NaturalWonderKind, PlotId};
 use c6_rules::{Feature, Terrain, natural::Footprint};
 use footprint::Sites;
 
-pub(super) fn place(w: &mut WorldMut<'_>, bases: &[Terrain]) {
+pub(super) fn place(w: &mut WorldMut<'_>, bases: &[Terrain]) -> Result<(), crate::TeamMatchError> {
     let r = w.rules();
     let b = w.state().board();
     let n = b.plot_count();
@@ -43,11 +43,12 @@ pub(super) fn place(w: &mut WorldMut<'_>, bases: &[Terrain]) {
         {
             continue;
         }
-        let plots: Vec<_> = (0..n)
-            .map(PlotId::from_index)
-            .filter(|&p| sites.footprint(p, &def.site).is_some())
-            .map(|p| (p, 0))
-            .collect();
+        let mut plots = Vec::new();
+        for p in (0..n).map(PlotId::from_index) {
+            if sites.footprint(p, &def.site)?.is_some() {
+                plots.push((p, 0));
+            }
+        }
         if !plots.is_empty() {
             choices.push(((i, plots), 0));
         }
@@ -92,7 +93,7 @@ pub(super) fn place(w: &mut WorldMut<'_>, bases: &[Terrain]) {
             continue;
         }
         anchors.push(p);
-        let Some(tiles) = sites.placement(p, site) else {
+        let Some(tiles) = sites.placement(p, site)? else {
             continue;
         };
         for &q in &tiles[..site.shape.tiles()] {
@@ -133,6 +134,7 @@ pub(super) fn place(w: &mut WorldMut<'_>, bases: &[Terrain]) {
             }
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]

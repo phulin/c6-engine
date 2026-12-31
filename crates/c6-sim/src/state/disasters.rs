@@ -30,12 +30,13 @@ pub enum HazardName {
     Unnamed,
     /// Import with only the named flag available.
     Unspecified,
+    Discovered(c6_core::PlayerId),
     Known(u16, c6_core::PlayerId),
 }
 
 impl HazardName {
     pub fn is_named(&self) -> bool {
-        !matches!(self, Self::Unnamed)
+        matches!(self, Self::Known(..) | Self::Unspecified)
     }
     pub(crate) fn index(&self) -> Option<u16> {
         if let Self::Known(id, _) = self {
