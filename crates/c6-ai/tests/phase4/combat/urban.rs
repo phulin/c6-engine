@@ -136,6 +136,7 @@ fn rebellion_preserves_per_city_urban_defenses() {
             PlayerKind::Major,
             PlayerKind::Major,
             PlayerKind::Major,
+            PlayerKind::FreeCities,
         ],
         |w| {
             found(w, A, 21);
