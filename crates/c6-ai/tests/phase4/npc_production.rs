@@ -272,6 +272,14 @@ fn specialty_preserves_the_farm_when_an_open_site_is_available() {
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(v.district_site_valid(city, DistrictKind::Campus, plot(12)));
+    assert_eq!(
+        v.district_site_housing(DistrictKind::Aqueduct, plot(12)),
+        Some(2)
+    );
+    assert_eq!(
+        v.district_site_housing(DistrictKind::Bath, plot(12)),
+        Some(4)
+    );
     assert!(!v.district_site_valid(city, DistrictKind::Campus, plot(11)));
     assert!(
         !PlayerView::from_simulator(&sim, A)

@@ -302,6 +302,15 @@ impl<'a> PlayerView<'a> {
         else {
             return false;
         };
+        if d.cost <= 0
+            || d.unique && !self.player.unique_districts.contains(kind.index())
+            || self
+                .rules()
+                .leader(self.player.leader)
+                .is_some_and(|leader| leader.district(kind) != kind)
+        {
+            return false;
+        }
         ((c.territory.contains(&plot) && self.is_visible(plot))
             || self.district_expansion_site(plot))
             && plot != c.plot
@@ -326,13 +335,7 @@ impl<'a> PlayerView<'a> {
         }
         let c = self.sim.state().cities().get(city)?;
         let d = self.rules().district(kind);
-        if d.cost <= 0
-            || !economy::district_limit_allows(self.sim.state(), self.player, kind)
-            || d.unique && !self.player.unique_districts.contains(kind.index())
-            || self
-                .rules()
-                .leader(self.player.leader)
-                .is_some_and(|leader| leader.district(kind) != kind)
+        if !economy::district_limit_allows(self.sim.state(), self.player, kind)
             || c.districts
                 .iter()
                 .filter_map(|&id| self.own_district(id))
@@ -367,7 +370,8 @@ impl<'a> PlayerView<'a> {
                 .find(|(minimum, _)| appeal >= *minimum)
                 .map_or(0, |(_, n)| *n)
         };
-        Some(d.housing + bonus)
+        let aqueduct = 2 * i32::from(d.role == c6_rules::DistrictRole::Aqueduct);
+        Some(d.housing + aqueduct + bonus)
     }
 
     pub fn owned_identity_pressure_q8(&self, city: CityId) -> Option<i32> {

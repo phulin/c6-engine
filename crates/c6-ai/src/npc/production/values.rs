@@ -385,27 +385,17 @@ impl<'a> Evaluation<'a> {
         self.v
             .rules()
             .available_districts()
-            .filter(|d| {
-                d.kind != kind
-                    && d.cost > 0
-                    && !d.unique
-                    && matches!(
-                        d.role,
-                        DistrictRole::Campus
-                            | DistrictRole::HolySite
-                            | DistrictRole::CommercialHub
-                            | DistrictRole::Harbor
-                            | DistrictRole::TheaterSquare
-                            | DistrictRole::IndustrialZone
-                    )
-            })
+            .filter(|d| d.kind != kind)
             .filter(|d| {
                 !self
                     .c
                     .districts
                     .iter()
                     .filter_map(|&id| self.v.own_district(id))
-                    .any(|other| other.kind == d.kind)
+                    .any(|other| {
+                        other.kind == d.kind
+                            || self.v.rules().district(other.kind).replaces == Some(d.kind)
+                    })
                     && self.v.district_site_valid(self.c.id, d.kind, plot)
             })
             .filter_map(|d| self.v.district_site_yields(d.kind, plot))
