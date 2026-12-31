@@ -7,15 +7,6 @@ impl Retaliation {
 }
 
 impl WorldMut<'_> {
-    pub fn activate_free_city_research(&mut self, owner: PlayerId) {
-        assert_eq!(
-            self.state.players.get(owner).unwrap().kind,
-            crate::state::PlayerKind::FreeCities
-        );
-        let progress = std::mem::take(&mut self.state.free_city_research);
-        self.apply_free_city_research_progress(owner, progress);
-    }
-
     /// XP2 considers the occupant on the improvement or district when
     /// pillaged. For a building the event carries the city center.
     pub(super) fn pillage_incident(&mut self, plot: PlotId) {

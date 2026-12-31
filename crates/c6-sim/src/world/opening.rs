@@ -300,7 +300,7 @@ fn available(r: &CompiledRules, p: &Player, mut kind: UnitKind) -> UnitKind {
 
 /// Set previous-era flags and activate their persistent civic modifiers.
 /// This is not ordinary research completion and awards no era moments.
-pub(crate) fn previous_research(w: &mut WorldMut<'_>, owner: PlayerId) {
+pub(super) fn previous_research(w: &mut WorldMut<'_>, owner: PlayerId) {
     let r = w.rules();
     let era = w.state().start_era();
     if era == Era::Ancient {

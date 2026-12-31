@@ -613,14 +613,6 @@ fn share_tech(world: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind, cost: i
         return;
     };
     let target = i64::from(cost - 100) * CENT;
-    if !world
-        .state()
-        .players()
-        .iter()
-        .any(|(_, p)| p.kind == crate::state::PlayerKind::FreeCities)
-    {
-        world.share_free_city_tech_progress(tech, target);
-    }
     for id in minors {
         world.set_tech_progress_precise(id, tech.index(), target);
     }
@@ -631,14 +623,6 @@ fn share_civic(world: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind, cost
         return;
     };
     let target = i64::from(cost - 100) * CENT;
-    if !world
-        .state()
-        .players()
-        .iter()
-        .any(|(_, p)| p.kind == crate::state::PlayerKind::FreeCities)
-    {
-        world.share_free_city_civic_progress(civic, target);
-    }
     for id in minors {
         let p = world.players().get(id).unwrap();
         let delta = (target - p.civic_progress_precise(civic.index())).max(0);

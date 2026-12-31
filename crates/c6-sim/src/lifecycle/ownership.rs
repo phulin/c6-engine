@@ -2,7 +2,7 @@
 use crate::WorldMut;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::progression::government::{Layout, city_slots};
-use crate::state::{GameState, Player, PlayerKind};
+use crate::state::{GameState, PlayerKind};
 use crate::{
     diplomacy::{conquest, loyalty::Rebellion},
     economy, movement,
@@ -504,50 +504,12 @@ pub(crate) fn queue_accession(world: &mut WorldMut<'_>, actor: PlayerId) {
     }
 }
 
-/// Stock setup reserves this seat even without a city. A partial scenario
-/// may instead supply its accumulated research at the first transfer.
-pub(crate) fn free_player(world: &mut WorldMut<'_>) -> Option<PlayerId> {
-    let rules = world.rules();
-    let state = world.state();
-    if let Some((id, _)) = state
+fn free_player(world: &WorldMut<'_>) -> Option<PlayerId> {
+    world
+        .state()
         .players()
         .iter()
-        .find(|(_, p)| p.kind == PlayerKind::FreeCities)
-    {
-        return Some(id);
-    }
-    if state.players().slot_count() >= 64 {
-        return None;
-    }
-    let free = world.add_player(Player::new(
-        PlayerId::NONE,
-        "Free Cities".into(),
-        PlayerKind::FreeCities,
-        state.board().plot_count(),
-        rules.techs.len(),
-        rules.civics.len(),
-        rules.units.len(),
-        rules.resources.len(),
-        c6_core::GovernmentKind::NONE,
-    ));
-    crate::world::previous_research(world, free);
-    world.activate_free_city_research(free);
-    crate::visibility::survey_world(world, free);
-    // InitializeAISystems establishes surprise wars only against majors.
-    // SetAtWar also introduces the pair even without a visible unit.
-    for i in 0..world.state().players().slot_count() {
-        let other = PlayerId::new(i as u32);
-        if world
-            .state()
-            .players()
-            .get(other)
-            .is_some_and(|p| p.kind == PlayerKind::Major)
-        {
-            world.set_met(free, other);
-            world.begin_war(free, other, crate::state::diplomacy::WarCause::Surprise);
-        }
-    }
-    Some(free)
+        .find_map(|(id, p)| (p.alive && p.kind == PlayerKind::FreeCities).then_some(id))
 }
 
 fn change_allegiance(world: &mut WorldMut<'_>, city: CityId, to: PlayerId, cultural: bool) {

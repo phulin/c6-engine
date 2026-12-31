@@ -493,24 +493,6 @@ impl WorldMut<'_> {
             self.state.touch_player(id);
         }
     }
-    pub fn apply_free_city_research_progress(
-        &mut self,
-        id: PlayerId,
-        progress: crate::state::game::FreeCityResearch,
-    ) {
-        if let Some(p) = self.state.players.get_mut(id) {
-            for (tech, amount) in progress.technologies {
-                p.set_tech_progress_precise(tech.index(), amount);
-            }
-            for (civic, amount) in progress.civics {
-                p.set_civic_progress_precise(civic.index(), amount);
-            }
-            p.set_lifetime_culture_precise(
-                p.lifetime_culture_precise() + progress.lifetime_culture,
-            );
-            self.state.touch_player(id);
-        }
-    }
     pub fn record_completed_tech(&mut self, id: PlayerId, def: &c6_rules::TechDef) {
         if let Some(p) = self.state.players.get_mut(id) {
             crate::progression::record_tech(p, def);
@@ -1839,24 +1821,5 @@ impl WorldMut<'_> {
         if let Some(p) = self.state.players.get_mut(player) {
             p.arsenal.city_hits += hits;
         }
-    }
-
-    pub(crate) fn share_free_city_tech_progress(&mut self, kind: TechKind, amount: i64) {
-        let values = &mut self.state.free_city_research.technologies;
-        if let Some((_, old)) = values.iter_mut().find(|(k, _)| *k == kind) {
-            *old = amount;
-        } else {
-            values.push((kind, amount));
-        }
-    }
-    pub(crate) fn share_free_city_civic_progress(&mut self, kind: CivicKind, amount: i64) {
-        let values = &mut self.state.free_city_research.civics;
-        let delta = if let Some((_, old)) = values.iter_mut().find(|(k, _)| *k == kind) {
-            (amount - std::mem::replace(old, amount)).max(0)
-        } else {
-            values.push((kind, amount));
-            amount
-        };
-        self.state.free_city_research.lifetime_culture += delta;
     }
 }

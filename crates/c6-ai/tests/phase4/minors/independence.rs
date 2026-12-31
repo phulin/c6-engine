@@ -16,7 +16,7 @@ fn restore(sim: &Simulator) -> Simulator {
 
 #[test]
 fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_walls() {
-    let (sim, city) = scenario(&[CityState, Major, Major], |w| {
+    let (sim, city) = scenario(&[CityState, Major, Major, FreeCities], |w| {
         found(w, A, 21);
         let city = found(w, B, 10);
         found(w, B, 2);
@@ -35,7 +35,7 @@ fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_
         city
     });
     let mut sim = restore(&sim);
-    assert_eq!(sim.state().players().slot_count(), 3);
+    assert_eq!(sim.state().players().slot_count(), 4);
     sim.execute(A, Command::EndTurn).unwrap();
     let s = sim.state();
     let c = s.cities().get(city).unwrap();

@@ -19,7 +19,7 @@ pub use features::Rainfall;
 mod natural;
 mod opening;
 pub use opening::{SeatDifficulty, StockSetup};
-pub(crate) use opening::{founding, previous_research, starting_buildings};
+pub(crate) use opening::{founding, starting_buildings};
 mod ranking;
 use ranking::rank;
 mod regions;
@@ -469,7 +469,35 @@ fn populate(
 
     // Resolver::FREE_CITIES takes the last unused seat after NO_BARBARIANS.
     // The hidden computer seat has no starting plot or units.
-    if let Some(free) = crate::lifecycle::ownership::free_player(world) {
+    if world.state().players().slot_count() < 64 {
+        let free = world.add_player(Player::new(
+            PlayerId::NONE,
+            "Free Cities".into(),
+            PlayerKind::FreeCities,
+            plot_count,
+            rules.techs.len(),
+            rules.civics.len(),
+            rules.units.len(),
+            rules.resources.len(),
+            c6_core::GovernmentKind::NONE,
+        ));
+        opening::previous_research(world, free);
+        crate::visibility::survey_world(world, free);
+        // InitializeAISystems establishes surprise wars only against majors.
+        // SetAtWar also introduces the pair even without a visible unit.
+        for i in 0..world.state().players().slot_count() {
+            let other = PlayerId::new(i as u32);
+            if world
+                .state()
+                .players()
+                .get(other)
+                .is_some_and(|p| p.kind == PlayerKind::Major)
+            {
+                world.set_met(free, other);
+                world.begin_war(free, other, crate::state::diplomacy::WarCause::Surprise);
+            }
+        }
+
         world.set_computer_difficulty(free, Some(setup.difficulty));
     }
 }

@@ -77,15 +77,6 @@ pub(in crate::state) enum WonderStatus {
     Destroyed,
 }
 
-/// XP2 shares progress before the first rebellion. Era prices can change
-/// before the Free Cities seat enters the simulator's active roster.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FreeCityResearch {
-    pub technologies: Vec<(c6_core::TechKind, i64)>,
-    pub civics: Vec<(c6_core::CivicKind, i64)>,
-    pub lifetime_culture: i64,
-}
-
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
     if version != SNAPSHOT_VERSION {
@@ -272,7 +263,6 @@ pub struct GameState {
     pub(in crate::state) relic_history: Vec<crate::state::works::Relic>,
     pub(in crate::state) archaeology: crate::state::archaeology::Archaeology,
     pub(in crate::state) exploration: Vec<ExplorationRegions>,
-    pub(in crate::state) free_city_research: FreeCityResearch,
     pub(in crate::state) history: Vec<(PlayerId, MomentKey)>,
     pub(in crate::state) government_moments: Vec<(PlayerId, GovernmentMoment)>,
     pub(in crate::state) unit_moments: Vec<(PlayerId, UnitMoment)>,
@@ -412,7 +402,6 @@ impl GameState {
             era_transition_turn: None,
             archaeology: Default::default(),
             exploration: Vec::new(),
-            free_city_research: FreeCityResearch::default(),
             history: Vec::new(),
             government_moments: Vec::new(),
             unit_moments: Vec::new(),
