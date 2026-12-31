@@ -170,6 +170,7 @@ pub struct PlayerFacts {
     /// Restored without a PolicyEnacted signal. These occupy slots but
     /// have no attached effects until explicitly slotted again.
     pub(in crate::state) restored_policies: Vec<PolicyKind>,
+    pub(crate) rejected_policies: BitMask192,
     pub techs: BitMask128,
     pub civics: BitMask128,
     #[serde(default)]
@@ -459,6 +460,7 @@ impl super::GameState {
                 government: default_gov,
                 active_policies: Vec::new(),
                 restored_policies: Vec::new(),
+                rejected_policies: BitMask192::default(),
                 techs: BitMask128::EMPTY,
                 civics: BitMask128::EMPTY,
                 leader: None,

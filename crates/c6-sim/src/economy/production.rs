@@ -148,6 +148,7 @@ fn production_scale(
         ONE
     };
     if channel == Channel::WonderProductionPercent {
+        scale += i64::from(city.construction_rounding.all_wonders);
         use c6_rules::{ModifierOp, Predicate};
         // Heartbeat of Steam combines its era range with a Golden Age
         // requirement. The requirement gates the same per-building effect.

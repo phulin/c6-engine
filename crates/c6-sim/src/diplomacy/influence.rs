@@ -269,10 +269,12 @@ pub(crate) fn retract_lost(
 // Each +15% or +20% adjustment and its separately floored negative
 // leave one negative Q8 tick on every affected city when patronage ends.
 fn retract_rates(w: &mut WorldMut<'_>, owner: PlayerId, kind: CityState) {
-    use c6_rules::{Channel, Era, Predicate};
+    use c6_rules::{Channel, Predicate};
     for id in w.state().players().get(owner).unwrap().cities.clone() {
         match kind {
-            CityState::Brussels => w.adjust_wonder_rounding(id, Era::Ancient, Era::Future, -1),
+            CityState::Brussels => {
+                w.adjust_production_rounding(id, Channel::WonderProductionPercent, -1)
+            }
             CityState::HongKong => {
                 w.adjust_production_rounding(id, Channel::ProjectProductionPercent, -1)
             }

@@ -21,13 +21,15 @@ pub fn can_assign_governor(
         return Err("city not revealed");
     }
     if c.owner != actor {
-        let foreign = match governor {
-            GovernorKind::Amani => super::check_influence(state, actor, c.owner).is_ok(),
-            GovernorKind::Ibrahim => state
-                .players()
-                .get(c.owner)
-                .is_some_and(|p| p.kind != PlayerKind::CityState),
-            _ => false,
+        let foreign = if state
+            .players()
+            .get(c.owner)
+            .is_some_and(|p| p.kind == PlayerKind::CityState)
+        {
+            matches!(governor, GovernorKind::Amani | GovernorKind::Ibrahim)
+                && super::check_influence(state, actor, c.owner).is_ok()
+        } else {
+            governor == GovernorKind::Ibrahim
         };
         if !foreign || state.is_at_war(actor, c.owner) {
             return Err("governor cannot serve in this city");
@@ -159,11 +161,19 @@ fn pressure_for_owner(
     let rules = state.rules();
     let liberator = city.identity.liberator.filter(|_| owner == city.owner);
     let mut result = Pressure::default();
+    let exempt = state.players().get(owner).and_then(|us| {
+        let posting = us.governor_assignments[GovernorKind::Ibrahim as usize];
+        let host = state.cities().get(posting)?.owner;
+        (host != owner
+            && us.has_established_promotion(posting, c6_rules::GovernorPromotion::GrandVisier))
+        .then_some(host)
+    });
     // Governor pressure is independent of population, first contact and the
     // host city's owner. Credit foreign sources for Free City accessions too.
     for (id, p) in state.players().iter() {
         if !p.alive
             || (p.governors.sites.is_empty() && p.leader != Some(c6_rules::Leader::Lautaro))
+            || exempt == Some(id)
             || liberator == Some(id)
             || city.identity.rejected.contains(id.index())
             || (id != owner
@@ -233,14 +243,7 @@ fn pressure_for_owner(
             && (p.kind != PlayerKind::Major
                 || !p.alive
                 || state.same_team(owner, other)
-                || state.players().get(owner).is_some_and(|us| {
-                    let posting = us.governor_assignments[GovernorKind::Ibrahim as usize];
-                    us.has_established_promotion(posting, c6_rules::GovernorPromotion::GrandVisier)
-                        && state
-                            .cities()
-                            .get(posting)
-                            .is_some_and(|c| c.owner == other)
-                })
+                || exempt == Some(other)
                 || !state.diplomacy().has_met(other, owner)
                 || liberator == Some(other)
                 || state.diplomacy().get(owner, other).alliance_kind == Some(Alliance::Cultural))

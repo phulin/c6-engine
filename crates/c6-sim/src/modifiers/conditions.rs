@@ -318,15 +318,12 @@ impl Evaluation<'_> {
                                     .is_some_and(|d| d.kind == c6_core::DistrictKind::TheaterSquare)
                         })
             }
-            AdjacentPyramid => b
+            AdjacentImprovement(kind) => b
                 .geometry()
                 .neighbors_raw(city?.plot)
                 .into_iter()
                 .filter_map(c6_core::PlotId::into_option)
-                .any(|p| {
-                    b.improvement(p) == Some(c6_core::ImprovementKind::Pyramid)
-                        && !b.is_improvement_pillaged(p)
-                }),
+                .any(|p| b.improvement(p) == Some(*kind) && !b.is_improvement_pillaged(p)),
             DivineWind => {
                 let p = combat.as_ref()?.defender_plot;
                 let tags = definition()?.flags.ability_tags;
@@ -335,6 +332,12 @@ impl Evaluation<'_> {
                 ) && (b.is_coastal_land(p) || b.terrain(p) == c6_rules::Terrain::Coast)
             }
             HappyCity => crate::economy::city_net_amenities(state, city?.id) >= 3,
+            EstablishedGovernor(g @ c6_rules::GovernorKind::Ibrahim) => {
+                let site = city?.id;
+                state.players().iter().any(|(_, p)| {
+                    p.governor_assignments[*g as usize] == site && p.is_established(*g)
+                })
+            }
             EstablishedGovernor(g) => {
                 player?.governor_assignments[*g as usize] == city?.id && player?.is_established(*g)
             }

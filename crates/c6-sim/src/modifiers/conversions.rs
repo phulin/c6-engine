@@ -21,11 +21,15 @@ impl ReligionCounts {
         actor: PlayerId,
         metric: ReligionMetric,
     ) -> i32 {
-        let Some(rel) = s
-            .players()
-            .get(actor)
-            .and_then(|p| crate::progression::religion::benefits::founder_faith(s, p))
-        else {
+        let Some(rel) = s.players().get(actor).and_then(|p| {
+            crate::progression::religion::benefits::founder_faith(s, p).or_else(|| {
+                if metric == ReligionMetric::ForeignCities {
+                    crate::progression::culture::majority_religion(s, p)
+                } else {
+                    None
+                }
+            })
+        }) else {
             return 0;
         };
         if self.owner != Some(actor) {

@@ -269,9 +269,9 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         C::Arabia => vec![
             ModifierDef::flag(crate::RuleFlag::LastProphet, Always),
             effect(
-                City,
+                Player,
                 YieldFlat,
-                IsCapital,
+                Always,
                 PerReligion(crate::ReligionMetric::ForeignCities, science),
             ),
         ],
@@ -586,6 +586,14 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             combat(All(vec![UnitClass(U::Siege), CombatVsCityOrDistrict]), 5),
         ],
         C::Spain => vec![
+            city(
+                LoyaltyPerTurn,
+                All(vec![
+                    ForeignContinentCity,
+                    AdjacentImprovement(ImprovementKind::Mission),
+                ]),
+                2,
+            ),
             effect(
                 City,
                 TradeSent,
@@ -999,7 +1007,11 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         Leader::Magnificence => vec![plot(FestivalLuxury, culture + culture)],
         Leader::Amanitore => vec![
             city(DistrictProductionPercent, Always, 20),
-            city(DistrictProductionPercent, AdjacentPyramid, 20),
+            city(
+                DistrictProductionPercent,
+                AdjacentImprovement(ImprovementKind::Pyramid),
+                20,
+            ),
         ],
         Leader::Wilhelmina => vec![
             route(culture + culture),

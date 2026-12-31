@@ -703,6 +703,13 @@ pub(crate) fn build_parts(state: &GameState, city: &crate::state::City) -> CityP
         }
     }
 
+    // The internal district exists from the start of wonder construction.
+    for &(_, plot) in &city.wonder_districts {
+        let mut ctx = Evaluation::for_city(state, city_id);
+        ctx.plot = Some(plot);
+        y += ctx.sum_yields(TargetKind::City, Channel::DistrictYieldFlat);
+    }
+
     // Unified declarative flat city yield modifiers (e.g. Urban Planning +1P, God King, Autocracy).
     let ctx = Evaluation::for_city(state, city_id);
     y += ctx.sum_yields(TargetKind::City, Channel::YieldFlat);

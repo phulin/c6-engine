@@ -195,19 +195,24 @@ pub fn settle(w: &mut WorldMut<'_>, actor: PlayerId) {
             })
         })
         .collect();
-    crate::progression::ranking::descending(&mut cities, |&(_, _, pop, _, _)| pop);
+
     let mut excess = 0;
     for &(rival, war, total, decay) in &rivals {
         if decay > 0 {
             w.change_weariness(actor, rival, -decay);
         }
         let mut loss = (total - decay) / 400;
-        for &mut (_, founder, pop, _, ref mut penalty) in &mut cities {
+        if loss == 0 {
+            continue;
+        }
+        let mut eligible: Vec<_> = cities
+            .iter_mut()
+            .filter(|c| c.1 == rival && c.2 > 0)
+            .collect();
+        crate::progression::ranking::descending(&mut eligible, |c| c.2);
+        for &mut (_, _, pop, _, ref mut penalty) in eligible {
             if loss == 0 {
                 break;
-            }
-            if founder != rival || pop == 0 {
-                continue;
             }
             let cap = pop.div_ceil(2) + if war { 3 } else { 1 };
             *penalty = loss.min(i32::from(cap)) as u16;
@@ -216,17 +221,23 @@ pub fn settle(w: &mut WorldMut<'_>, actor: PlayerId) {
         excess += loss;
     }
     for own in [false, true] {
-        for &mut (_, founder, pop, _, ref mut penalty) in &mut cities {
+        if excess == 0 {
+            break;
+        }
+        let mut eligible: Vec<_> = cities
+            .iter_mut()
+            .filter(|c| {
+                c.2 > 0
+                    && (c.1 == actor) == own
+                    && !rivals
+                        .iter()
+                        .any(|&(rival, _, total, decay)| rival == c.1 && total > decay)
+            })
+            .collect();
+        crate::progression::ranking::descending(&mut eligible, |c| c.2);
+        for &mut (_, _, pop, _, ref mut penalty) in eligible {
             if excess == 0 {
                 break;
-            }
-            if pop == 0
-                || (founder == actor) != own
-                || rivals
-                    .iter()
-                    .any(|&(rival, _, total, decay)| rival == founder && total > decay)
-            {
-                continue;
             }
             let cap = pop.div_ceil(2) + u16::from(!own);
             *penalty = excess.min(i32::from(cap)) as u16;

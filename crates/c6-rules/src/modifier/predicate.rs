@@ -62,7 +62,7 @@ pub enum Predicate {
     HappyCity,
     EcstaticCity,
     DivineWind,
-    AdjacentPyramid,
+    AdjacentImprovement(c6_core::ImprovementKind),
     FestivalLuxury,
     UnitType(UnitKind),
     GpClass(crate::GreatPersonClass),

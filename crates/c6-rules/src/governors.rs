@@ -36,7 +36,7 @@ impl GovernorKind {
     pub const GRAND_INQUISITOR_STRENGTH: i32 = 10;
     pub const fn turns_to_establish(self) -> u8 {
         match self {
-            Self::Victor => 3,
+            Self::Victor | Self::Ibrahim => 3,
             _ => 5,
         }
     }

@@ -14,7 +14,8 @@ pub fn policy_available(
     def: &c6_rules::PolicyDef,
 ) -> bool {
     use c6_rules::PolicyRestriction::*;
-    def.prereq_civic.is_none_or(|c| p.has_civic(c))
+    !p.rejected_policies.contains(def.kind.index())
+        && def.prereq_civic.is_none_or(|c| p.has_civic(c))
         && def.obsolete_civic.is_none_or(|c| !p.has_civic(c))
         && def.alternate_obsolete_civic.is_none_or(|c| !p.has_civic(c))
         && match def.restriction {
@@ -369,6 +370,7 @@ impl Layout {
         let grants = plan.after_transfer(r, previous_grants);
         let positions = plan.positions(&grants);
         let mut cards = Vec::new();
+        let mut rejected = p.rejected_policies;
         let mut lost = [false; 4];
         if let Some(before) = &wonder_slots {
             // RemoveModifiedPolicySlot retracts the entire original class.
@@ -405,15 +407,21 @@ impl Layout {
                 .iter()
                 .filter(|(kind, _)| *kind == position.slot)
                 .nth(position.index as usize)
-                && eligible(s, p, r.policy(card))
             {
+                if !eligible(s, p, r.policy(card)) {
+                    if matches!(r.policy(card).restriction, c6_rules::PolicyRestriction::Government(g) if p.government != g)
+                    {
+                        rejected.insert(card.index());
+                    }
+                    continue;
+                }
                 cards.push(PolicyPlacement {
                     position,
                     policy: card,
                 });
             }
         }
-        w.restore_policy_loadout(actor, grants, &cards, lost_slot);
+        w.restore_policy_loadout(actor, grants, &cards, lost_slot, rejected);
         crate::movement::borders::policies(w, actor);
     }
 }

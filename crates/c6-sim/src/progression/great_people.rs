@@ -182,6 +182,15 @@ fn recurring_points(s: &GameState, actor: PlayerId) -> Option<[i32; Class::COUNT
             .iter_ones()
             .filter(|&i| !c.pillaged_buildings.contains(i))
         {
+            if p.leader == Some(c6_rules::Leader::Peter) {
+                let building = &rules.buildings[bi];
+                match building.kind {
+                    c6_core::BuildingKind::Shrine => gains[Class::Writer as usize] += 256,
+                    c6_core::BuildingKind::Temple => gains[Class::Artist as usize] += 256,
+                    _ if building.worship => gains[Class::Musician as usize] += 256,
+                    _ => {}
+                }
+            }
             if p.leader == Some(c6_rules::Leader::Kristina) {
                 match rules.buildings[bi].kind {
                     c6_core::BuildingKind::University => gains[Class::Scientist as usize] += 256,

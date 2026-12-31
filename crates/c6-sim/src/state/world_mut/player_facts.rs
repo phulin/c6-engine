@@ -439,17 +439,24 @@ impl WorldMut<'_> {
         player: PlayerId,
         before: GovernorPosting,
     ) -> bool {
-        let Some(p) = self.state.players.get(player) else {
+        let Some(after) = self.governor_posting(player) else {
             return false;
         };
-        let after = self.governor_posting(player).unwrap();
+        let ibrahim = GovernorKind::Ibrahim as usize;
+        let (site, established, _) = before.posts[ibrahim];
+        if established
+            && (after.posts[ibrahim].0 != site || !after.posts[ibrahim].1)
+            && self.state.cities().get(site).is_some()
+        {
+            self.adjust_military_rounding(site, -1);
+        }
         let lost_growth = before.growth.filter(|city| after.growth != Some(*city));
         let lost_protection = before
             .protected
             .filter(|city| after.protected != Some(*city));
         let merchant = GovernorPromotion::RenewableEnergy.governor() as usize;
         let merchant_post = before.posts[merchant].0;
-        let merchant_moved = merchant_post != p.facts.governor_assignments[merchant];
+        let merchant_moved = merchant_post != after.posts[merchant].0;
         if merchant_moved
             && self
                 .state
@@ -478,7 +485,7 @@ impl WorldMut<'_> {
             }
         }
         self.state.touch_player(player);
-        for (old, new) in before.posts.into_iter().zip(after.posts) {
+        for (index, (old, new)) in before.posts.into_iter().zip(after.posts).enumerate() {
             if old == new {
                 continue;
             }
@@ -490,7 +497,7 @@ impl WorldMut<'_> {
                     .state
                     .cities
                     .get(site)
-                    .is_some_and(|c| c.owner == player)
+                    .is_some_and(|c| c.owner == player || index == ibrahim)
                 {
                     self.state.city_tables(site);
                     self.state.owned_yields(&[site]);

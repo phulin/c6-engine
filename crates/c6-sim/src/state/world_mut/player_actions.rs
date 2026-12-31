@@ -60,10 +60,12 @@ impl WorldMut<'_> {
         grants: Vec<PolicySlotKind>,
         cards: &[crate::state::PolicyPlacement],
         lost_slot: bool,
+        rejected: c6_core::BitMask192,
     ) {
         if let Some(p) = self.state.players.get_mut(id) {
             let previous = p.active_policies.clone();
             p.set_additional_policy_slots(grants);
+            p.facts.rejected_policies = rejected;
             p.restore_policy_slots(cards);
             p.last_policy_change = None;
             if !lost_slot {

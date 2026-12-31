@@ -102,6 +102,7 @@ impl WorldMut<'_> {
     pub(crate) fn adjust_production_rounding(&mut self, id: CityId, channel: Channel, ticks: i32) {
         let c = self.state.cities.get_mut(id).unwrap();
         match channel {
+            Channel::WonderProductionPercent => c.construction_rounding.all_wonders += ticks,
             Channel::SpaceProductionPercent => c.project_rounding.space += ticks,
             Channel::GrowthPercent => c.growth_rounding_q8 += ticks,
             _ => c.project_rounding.all += ticks,

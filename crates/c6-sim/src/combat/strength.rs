@@ -517,10 +517,11 @@ pub(super) fn observed_strength_q8(
         && def.religious_strength == 0
         && let Some(city) = state.board().city_owner(defender_plot)
         && let Some(owner) = state.cities().get(city).map(|c| c.owner)
-        && state.players().get(owner).is_some_and(|p| {
+        && (state.players().get(owner).is_some_and(|p| {
             p.has_established_promotion(city, c6_rules::GovernorPromotion::GarrisonCommander)
-                || p.has_established_promotion(city, c6_rules::GovernorPromotion::HeadFalconer)
-        })
+        }) || state.players().iter().any(|(_, p)| {
+            p.has_established_promotion(city, c6_rules::GovernorPromotion::HeadFalconer)
+        }))
         && (owner == unit.owner
             || crate::diplomacy::war::teams_friendly(state, owner, unit.owner)
             || state.suzerain(owner) == Some(unit.owner))
