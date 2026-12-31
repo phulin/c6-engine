@@ -203,35 +203,6 @@ impl<'a> SpatialQueries<'a> {
         }
         ok
     }
-    /// Planning::CanReach with a nonzero radius and movesRemain=true.
-    /// Spending the entire pool on a minimum move never qualifies.
-    pub fn can_reach_ring_with_moves(&mut self, id: UnitId, goal: PlotId, radius: u32) -> bool {
-        self.indexed_reach = false;
-        let Some(u) = self.own(id) else { return false };
-        let g = self.state.board().geometry();
-        if goal.index() >= self.state.board().plot_count() {
-            return false;
-        }
-        let gap = g
-            .distance(self.state.formation_plot(u), goal)
-            .abs_diff(radius);
-        if u.movement.is_zero() || gap == 0 {
-            return !u.movement.is_zero();
-        }
-        if self
-            .terrain()
-            .is_none_or(|nav| gap.saturating_mul(nav.minimum_per_hex()) >= u.movement.q8())
-        {
-            return false;
-        }
-        self.search_reach(u, 1, None)
-            && self.scratch.paths.results.iter().any(|a| {
-                a.can_stop
-                    && a.unit_remaining.is_some_and(|mp| !mp.is_zero())
-                    && g.distance(a.plot, goal) == radius
-            })
-    }
-
     /// Query the verified milestone using this observer's own movement batch.
     pub fn expedition_advance(
         &mut self,
@@ -679,6 +650,7 @@ impl SpatialQueries<'_> {
         let player = self.state.players().get(self.actor)?;
         let profile = super::profile::UnitMoveProfile::new(self.state, u)?;
         let b = self.state.board();
+        let naval = self.state.rules().unit(u.kind).domain == Domain::Sea;
         let nav = self.nav()?;
         let valid = |p: PlotId| {
             player.discovered.contains(p.index())
@@ -687,7 +659,25 @@ impl SpatialQueries<'_> {
         if valid(center) {
             return Some(center);
         }
-        let area = crate::lifecycle::settlement::landmass(b, center, Some(player));
+        // FindAlternateLocation prefers the nearest ocean area, with
+        // the nearest lake as fallback. Only revealed stops are candidates.
+        let g = b.geometry();
+        let mut anchor = center;
+        if naval && !b.terrain(center).is_water() {
+            let radius = g.width().max(g.height()).div_ceil(2);
+            for p in g.neighborhood(center, radius).skip(1) {
+                if b.terrain(p).is_water() {
+                    if b.feature(p) != c6_rules::Feature::Lake {
+                        anchor = p;
+                        break;
+                    }
+                    if anchor == center {
+                        anchor = p;
+                    }
+                }
+            }
+        }
+        let area = super::exploration::area(b, anchor);
         super::placement::ranked(
             b.geometry(),
             center,

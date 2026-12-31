@@ -74,7 +74,7 @@ impl MinorSeat {
             return false;
         }
         let mut q = v.spatial_queries(std::mem::take(scratch));
-        let eligible = |state: &MinorSeat, u: &Unit, q: &SpatialQueries<'_>| {
+        let eligible = |state: &MinorSeat, u: &Unit, q: &mut SpatialQueries<'_>| {
             state.activation.available(u.id)
                 && q.can_explore_with_scout(u.id)
                 && !u
@@ -86,7 +86,10 @@ impl MinorSeat {
                     Some(Scout { .. })
                 )
         };
-        if !v.units_in_slot_order().any(|(_, u)| eligible(self, u, &q)) {
+        if !v
+            .units_in_slot_order()
+            .any(|(_, u)| eligible(self, u, &mut q))
+        {
             *scratch = q.into_scratch(None);
             return false;
         }
@@ -107,7 +110,7 @@ impl MinorSeat {
             .take()
             .unwrap_or_default();
         for (id, u) in v.units_in_slot_order() {
-            if !eligible(self, u, &q) || reserved.pass != 0 && q.in_enemy_zone_of_control(id) {
+            if !eligible(self, u, &mut q) || reserved.pass != 0 && q.in_enemy_zone_of_control(id) {
                 continue;
             }
             let danger = &self.activation.scout_danger;

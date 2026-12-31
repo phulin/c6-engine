@@ -261,7 +261,7 @@ impl Pass {
                 continue;
             }
             let danger = targets.influence.get(q);
-            if danger[to.index()] != 0 && !q.can_reach_ring_with_moves(id, to, 0) {
+            if danger[to.index()] != 0 && !q.planner_can_reach(id, to, 1, 0, true) {
                 continue;
             }
             if v.swap_partner_at(id, to).is_some() {

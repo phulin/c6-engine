@@ -221,26 +221,26 @@ fn distant_scout_prefers_the_lower_plot_index_at_equal_hex_distance() {
 }
 
 #[test]
-fn naval_steps_follow_the_live_controller_after_restore_without_saved_tribe_orders() {
+fn report_steps_follow_the_live_controller_after_restore_without_saved_tribe_orders() {
     let (mut sim, (from, to, scout, city)) = scenario(PLAYERS, |w| {
-        let (to, city) = naval(w);
-        w.set_terrain(plot(4), Terrain::Grassland, false);
-        w.place_camp(plot(4), 1);
-        let from = w
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        let other = found(w, B, 22);
+        let (from, scout) = camp(w, 4, 12);
+        w.place_camp(plot(16), 1);
+        let to = w
             .start_tribe(
-                plot(4),
+                plot(16),
                 TribeName {
-                    kind: TribeKind::Naval,
+                    kind: TribeKind::Melee,
                     number: 2,
                 },
             )
             .unwrap();
-        // Annexation transfers outpost sight. The galley remembers both
-        // sites without a visible land tile blocking the return order.
+        // Both destinations must be reachable before the scout can
+        // accept a return assignment. Keep them remembered in fog.
         w.claim_plot_for_city(city, plot(4));
-        let other = w.state().board().city_owner(plot(22)).unwrap();
         w.claim_plot_for_city(other, plot(16));
-        let scout = spawn(w, C, UnitKind::Galley, 12);
         w.set_unit_tribe(scout, Some(from));
         w.set_tribe_scout(from, scout);
         w.set_tribe_report(from, Some(report(city)));
@@ -311,7 +311,7 @@ fn newly_assigned_galley_must_really_reach_the_second_ring() {
     let advance = Command::Raid(RaidOrder::AdvanceExpedition { tribe });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     let mut q = v.spatial_queries(Default::default());
-    assert!(q.can_reach_ring_with_moves(unit, plot(3), 2));
+    assert!(q.planner_can_reach(unit, plot(3), 1, 2, true));
     assert!(q.expedition_advance(tribe).is_none());
     assert!(sim.validate(C, &advance).is_err());
     let mut next = sim.snapshot();

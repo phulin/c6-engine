@@ -3,27 +3,35 @@ use crate::movement::search::MovementPolicy;
 use crate::movement::{exploration, profile::Member};
 
 impl SpatialQueries<'_> {
-    /// Move Unit selects a messenger by testing the camp itself before
-    /// it considers the requested arrival radius. TestMoveTo rejects a
-    /// visible land destination for ships, even with the projection flag.
-    pub fn blocked_scout_report(&self, scout: UnitId) -> Option<c6_core::TribeId> {
+    /// Move Unit first checks a one-turn arrival on the camp itself.
+    /// If that fails it tries TestMoveTo with future blockers ignored.
+    pub fn blocked_scout_report(&mut self, scout: UnitId) -> Option<c6_core::TribeId> {
         let unit = self.own(scout)?;
         let id = unit.tribe?;
         let tribe = self.state.tribes().get(id.index())?;
         let player = self.state.players().get(self.actor)?;
-        (player.kind == crate::state::PlayerKind::Barbarian
-            && tribe.alive
-            && tribe.scout == scout
-            && tribe.report.is_some()
+        if player.kind != crate::state::PlayerKind::Barbarian
+            || !tribe.alive
+            || tribe.scout != scout
+            || tribe.report.is_none()
+            || self.planner_can_reach(scout, tribe.camp, 1, 0, false)
+        {
+            return None;
+        }
+        let camp = tribe.camp;
+        let invalid = player.visible.contains(camp.index())
             && self.state.rules().unit(unit.kind).domain == Domain::Sea
-            && player.visible.contains(tribe.camp.index())
-            && !self.observed_naval_terrain(tribe.camp))
+            && !self.observed_naval_terrain(camp);
+        (invalid
+            || self
+                .ordered(scout, camp, MovementPolicy::PROJECTED)
+                .is_none())
         .then_some(id)
     }
 
     /// A sighting does not interrupt Homeland's remaining passes when
     /// the scout cannot accept the return assignment.
-    pub fn can_explore_with_scout(&self, unit: UnitId) -> bool {
+    pub fn can_explore_with_scout(&mut self, unit: UnitId) -> bool {
         self.actor == self.state.active_player()
             && !self.next_activation
             && self

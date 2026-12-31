@@ -495,11 +495,9 @@ fn raid_clock_requires_a_verified_approach_and_survives_detaching_the_driver() {
     w.move_unit(u, plot(6));
     w.set_unit_movement(u, MovementPoints::ONE);
     sim = resume(s);
-    assert!(sim.validate(C, &arrival).is_err());
-    let mut s = sim.snapshot();
-    s.world_mut(&mut context).reset_unit_movement(u);
-    sim = resume(s);
-    // One step to the second ring now leaves one movement point.
+    // Planning::Execute starts at the formation maximum even when
+    // the unit has already spent part of its movement.
+    assert!(sim.validate(C, &arrival).is_ok());
     assert_eq!(choose(&sim, &mut NpcDriver::new()), arrival);
     sim.execute(C, arrival.clone()).unwrap();
     assert!(sim.validate(C, &arrival).is_err());
@@ -656,7 +654,7 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
 }
 
 #[test]
-fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() {
+fn isolated_naval_scout_abandons_an_unreachable_report_even_in_fog() {
     let (sim, (tribe, scout)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         w.grant_tech(C, c6_core::TechKind::Sailing);
@@ -673,8 +671,7 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
                 },
             )
             .unwrap();
-        // A visible land outpost would immediately cancel the report.
-        // Annex the site so the messenger stays reserved in fog.
+        // Annexation removes outpost sight. The galley is still landlocked.
         w.claim_plot_for_city(other, plot(13));
         let scout = spawn(w, C, UnitKind::Galley, 10);
         w.set_unit_tribe(scout, Some(tribe));
@@ -696,23 +693,18 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
             .is_visible(plot(13))
     );
     let mut ai = NpcDriver::new();
-    let muster = Command::Raid(RaidOrder::MusterRaid {
-        tribe,
-        recruits: Vec::new(),
-    });
-    assert_eq!(choose(&sim, &mut ai), muster);
+    let abandon = Command::Raid(RaidOrder::AbandonScoutReport { scout });
+    assert_eq!(choose(&sim, &mut ai), abandon);
     let mut ai = NpcDriver::new();
-    assert_eq!(choose(&sim, &mut ai), muster);
+    assert_eq!(choose(&sim, &mut ai), abandon);
     let staffed = Command::Raid(RaidOrder::MusterRaid {
         tribe,
         recruits: vec![scout],
     });
     assert!(sim.validate(C, &staffed).is_err());
-    let mut snapshot = sim.snapshot();
-    snapshot
-        .world_mut(&mut c6_sim::SimRuntime::setup())
-        .set_tribe_report(tribe, None);
-    let mut sim = resume(snapshot);
+    let mut sim = resume(sim.snapshot());
+    sim.execute(C, abandon).unwrap();
+    assert!(sim.state().tribes()[tribe.index()].report.is_none());
     assert_eq!(choose(&sim, &mut ai), staffed);
     sim.execute(C, staffed).unwrap();
 }

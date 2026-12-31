@@ -332,7 +332,7 @@ pub(crate) fn advance(
     // its actual position. The rally node explicitly validates recruits.
     if distance <= radius
         || (t.last_recruit != Some(s.turn())
-            && queries?.can_reach_ring_with_moves(uid, goal, radius))
+            && queries?.planner_can_reach(uid, goal, 1, radius, true))
     {
         Some(next)
     } else {
