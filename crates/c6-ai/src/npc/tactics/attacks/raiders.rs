@@ -74,8 +74,6 @@ pub(super) fn entries(
             }
             let civilian = v.rules().unit(e.kind).formation == c6_rules::FormationClass::Civilian;
             shots.push(Shot {
-                can_anchor: true,
-                mission: order.key(),
                 attack_turn: pos.turn,
                 enter: true,
                 guard,

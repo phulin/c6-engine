@@ -408,9 +408,6 @@ impl MinorSeat {
             self.collect_source(v, targets, u, order, &mut field);
             field.priority = prior;
         }
-        if minor {
-            field.recruits.release(v, &self.standing, &mut field.shots);
-        }
         field.shots.retain(|s| s.priority >= floor);
         let mut choose = |tier: Priority, plot: PlotId| {
             if tier < floor || tier > field.priority {
@@ -427,7 +424,12 @@ impl MinorSeat {
             }
         };
         for shot in &field.shots {
-            if !shot.guard && shot.can_anchor {
+            if !shot.guard
+                && field
+                    .recruits
+                    .admitted
+                    .contains(&(shot.unit, shot.target_plot))
+            {
                 choose(shot.priority, shot.target_plot);
             }
         }
@@ -457,7 +459,6 @@ impl MinorSeat {
             priority,
             ..
         } = field;
-        let start = shots.len();
         if !targets.support.is_empty() && self.activation.can_reposition() {
             support::collect(
                 v,
@@ -493,14 +494,10 @@ impl MinorSeat {
                     .for_each(drop);
             }
         }
-        recruits.finish_source(
-            v,
-            targets,
-            &self.activation.battle.plans,
-            u,
-            &mut shots[start..],
-            priority,
-        );
+        let guard = self.standing.contains(u.id)
+            || camps::designated(v, u)
+            || matches!(order, Some(Garrison { .. }));
+        recruits.recruit(v, targets, &self.activation.battle.plans, u, guard);
     }
 }
 

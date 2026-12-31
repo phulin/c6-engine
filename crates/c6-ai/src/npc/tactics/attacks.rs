@@ -129,8 +129,6 @@ fn priority(v: &PlayerView<'_>, t: VisibleThreat) -> Priority {
 
 #[derive(Clone, Copy)]
 pub(super) struct Shot {
-    can_anchor: bool,
-    mission: Option<Mission>,
     attack_turn: u32,
     enter: bool,
     guard: bool,
@@ -314,8 +312,6 @@ fn evaluate(
         }
     }
     (damage > 0).then_some(Shot {
-        can_anchor: true,
-        mission: order.and_then(TacticalOrder::key),
         attack_turn: attack.turn,
         enter: false,
         guard,

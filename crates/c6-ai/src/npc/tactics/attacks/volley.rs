@@ -251,106 +251,52 @@ fn value(s: &Shot, selected: &[Shot]) -> i32 {
 // assignment considers other targets in its cluster. Keep eligibility
 // separate from profitable shots: neither implies the other.
 #[derive(Default)]
-pub(super) struct Recruitment(Vec<(UnitId, PlotId)>);
+pub(super) struct Recruitment {
+    pub(super) admitted: Vec<(UnitId, PlotId)>,
+    waiting: Vec<(UnitId, PlotId)>,
+}
 
 impl Recruitment {
     pub(super) fn admits(&self, plot: PlotId) -> bool {
-        self.0
-            .iter()
-            .any(|&(id, p)| id != UnitId::NONE && p == plot)
-    }
-    // FindUnitsInStrikingDistance releases the last waiting defender as
-    // soon as a field unit qualifies, before combat forecasts are scored.
-    // A responder may qualify even if it has no profitable shot itself.
-    pub(super) fn release(
-        &mut self,
-        v: &PlayerView<'_>,
-        standing: &crate::npc::homeland::StandingArmy,
-        shots: &mut [Shot],
-    ) {
-        // The first responder releases only the preceding defender.
-        // Keep admission per target so the same source can be deferred
-        // against one cluster and admitted against another.
-        if !shots.iter().any(|s| s.guard) {
-            return;
-        }
-        for (i, shot) in shots.iter().enumerate() {
-            let plot = shot.target_plot;
-            if shots[..i].iter().any(|s| s.target_plot == plot) {
-                continue;
-            }
-            let mut waiting = None;
-            let mut released = false;
-            for entry in self.0.iter_mut().filter(|(_, p)| *p == plot) {
-                let id = entry.0;
-                if shot.priority != Priority::High
-                    && v.own_unit(id).is_some_and(|u| {
-                        let d = v.rules().unit(u.kind);
-                        d.range == 0 && d.bombard == 0 && v.in_defensible_district(id)
-                    })
-                {
-                    entry.0 = UnitId::NONE;
-                    continue;
-                }
-                if released {
-                    continue;
-                }
-                if standing.contains(id) {
-                    if let Some(previous) = waiting.replace(entry) {
-                        previous.0 = UnitId::NONE;
-                    }
-                } else {
-                    released = true;
-                }
-            }
-            if !released && let Some(last) = waiting {
-                last.0 = UnitId::NONE;
-            }
-        }
-        for shot in shots.iter_mut().filter(|s| s.guard) {
-            shot.can_anchor = self.0.contains(&(shot.unit, shot.target_plot));
-            if shot.can_anchor {
-                shot.guard = false;
-            }
-        }
+        self.admitted.iter().any(|&(_, p)| p == plot)
     }
 
-    pub(super) fn finish_source(
+    // FindUnitsInStrikingDistance defers leading defenders even when they
+    // have a profitable shot. The first field responder releases only the
+    // last one. Admission is per plot and independent of combat odds.
+    pub(super) fn recruit(
         &mut self,
         v: &PlayerView<'_>,
         targets: &Targets,
         plans: &Plans,
         u: &Unit,
-        shots: &mut [Shot],
-        tier: &mut Priority,
+        guard: bool,
     ) {
-        let def = v.rules().unit(u.kind);
-        if def.domain == Domain::Air {
+        let d = v.rules().unit(u.kind);
+        if d.domain == Domain::Air {
             return;
         }
-        let start = self.0.len();
-        {
-            // CanReach requires a stop exactly at weapon range. A closer
-            // firing position alone doesn't recruit the source. Bombard
-            // units may finish the move with no points remaining.
-            for e in &targets.enemies {
-                let enemy = v.rules().unit(e.kind);
-                if !enemy.on_primary_layer()
-                    || !enemy.is_combat() && !support::is_support(v, e.kind)
-                {
+        let garrison = d.range == 0 && d.bombard == 0 && v.in_defensible_district(u.id);
+        for e in &targets.enemies {
+            let enemy = v.rules().unit(e.kind);
+            if !enemy.on_primary_layer()
+                || !enemy.is_combat() && !support::is_support(v, e.kind)
+                || garrison && plans.tier(e) != Some(Priority::High)
+                || !plans.recruits(v, u, e)
+            {
+                continue;
+            }
+            if let Some(i) = self.waiting.iter().position(|&(_, p)| p == e.plot) {
+                if guard {
+                    self.waiting[i].0 = u.id;
                     continue;
                 }
-                if !plans.recruits(v, u, e) {
-                    continue;
-                }
-                self.0.push((u.id, e.plot));
+                self.admitted.push(self.waiting.swap_remove(i));
+            } else if guard && !self.admits(e.plot) {
+                self.waiting.push((u.id, e.plot));
+                continue;
             }
-        }
-        for s in shots {
-            s.can_anchor = self.0[start..].contains(&(s.unit, s.target_plot));
-            if !s.guard && s.can_anchor {
-                *tier = (*tier).min(s.priority);
-            }
+            self.admitted.push((u.id, e.plot));
         }
     }
 }
@@ -369,33 +315,7 @@ fn assign(
     if let Some(r) = recruits
         && matches!(tier, Priority::High | Priority::Medium | Priority::Low)
     {
-        // All options from a source share its eligibility against the
-        // first plot, even the shots against secondary targets.
-        for source in shots.chunk_by_mut(|a, b| a.unit == b.unit) {
-            let admitted = source.iter().find(|s| s.target_plot == anchor).map_or_else(
-                || {
-                    matches!(
-                        source[0].mission,
-                        Some(Mission::Tribe(..) | Mission::FreeCity(..))
-                    ) || r.0.contains(&(source[0].unit, anchor))
-                },
-                |s| s.can_anchor,
-            );
-            for s in source {
-                s.can_anchor = admitted;
-            }
-        }
-        shots.retain(|s| s.can_anchor);
-        // Hold the last waiting defender until a field responder joins.
-        if v.player().kind != PlayerKind::CityState
-            && let Some(last) = shots.iter().take_while(|s| s.guard).last().map(|s| s.unit)
-        {
-            let mut released = false;
-            shots.retain(|s| {
-                released |= s.unit == last;
-                released
-            });
-        }
+        shots.retain(|s| r.admitted.contains(&(s.unit, anchor)));
     }
     assign_positions(shots, |s| s.unit, |s| s.origin, |s| s.target_plot, value)
 }
