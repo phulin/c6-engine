@@ -84,7 +84,7 @@ impl<'a> PlayerView<'a> {
             c6_sim::visibility::recent_enemies(self.sim.state(), self.player)
                 .map(|u| VisibleUnit::at(&u, u.plot))
                 .collect();
-        contacts.sort_by_key(|u| (u.owner, u.kind as usize));
+        contacts.sort_by_key(|u| (u.owner, self.rules().unit(u.kind).collection_index));
         contacts.into_iter()
     }
 

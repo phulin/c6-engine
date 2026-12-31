@@ -254,7 +254,7 @@ fn simultaneous_worker_and_district_triggers_compete_in_controller_order() {
             let city = eval.forecast.city().id;
             let v = eval.v;
             let mut active = Contracts::default();
-            active.reserve_worker(v, city, None, true);
+            active.reserve_worker(v, &eval.military, city, None, true);
             let (plot, worker) = active.reservation(v, city).unwrap();
             let district = Event::District(city);
             let improvement = Event::Worker(city);

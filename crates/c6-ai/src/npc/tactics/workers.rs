@@ -184,7 +184,10 @@ impl Contract {
         }
         if self.work_from.is_none() {
             for p in v.ring(self.plot, 1) {
-                if !v.known_passable(p) || v.visible_units_on(p).next().is_some() {
+                if !v.known_passable(p)
+                    || v.visible_units_on(p)
+                        .any(|u| v.rules().unit(u.kind).on_primary_layer())
+                {
                     continue;
                 }
                 self.work_from = Some(p);
@@ -268,6 +271,19 @@ impl Contract {
     fn clearance_tech(self, v: &PlayerView<'_>) -> Option<TechKind> {
         let m = v.remembered_plot(self.plot)?;
         let r = v.rules();
+        if m.resource.is_some() {
+            let resource = r.resource(m.resource);
+            for k in Some(resource.improvement)
+                .into_iter()
+                .chain(resource.water_improvement)
+            {
+                if let Some(t) = r.improvement(k).prereq_tech
+                    && !v.player().has_tech(t)
+                {
+                    return Some(t);
+                }
+            }
+        }
         let harvest = match self.action? {
             BuilderAction::RemoveFeature => {
                 r.feature_removal.iter().find(|(f, _)| *f == m.feature)?.1
@@ -332,6 +348,7 @@ impl Contracts {
     pub(in crate::npc) fn reserve_worker(
         &mut self,
         v: &PlayerView<'_>,
+        military: &crate::npc::production::Military,
         city: CityId,
         district: Option<PlotId>,
         can_start: bool,
@@ -391,7 +408,7 @@ impl Contracts {
         });
         if can_start
             && !self.workers.iter().any(|c| c.city == city)
-            && let Some(job) = forecast::plan(v, city, district)
+            && let Some(job) = forecast::plan(v,military,city,district)
             // CheckPlot resolves BuilderType once per tree. Ownership
             // alone cannot qualify a type that no city can train.
             && let Some(worker) = v.worker_type(job.kind)
@@ -434,7 +451,7 @@ impl Contracts {
         self.workers.iter().any(|c| c.builder == Some(unit))
     }
 
-    pub(super) fn choose_worker(
+    pub(in crate::npc) fn choose_worker(
         &mut self,
         activation: &mut Activation,
         v: &PlayerView<'_>,
@@ -480,6 +497,7 @@ impl Contracts {
                 continue;
             };
             let kind = contract.worker;
+            let target = contract.plot;
             let bound = contract
                 .builder
                 .and_then(|id| v.own_unit(id))
@@ -489,7 +507,7 @@ impl Contracts {
                     .iter()
                     .copied()
                     .filter(|u| u.kind == kind && !self.protects(u.id))
-                    .min_by_key(|u| v.distance(u.plot, destination))
+                    .min_by_key(|u| v.distance(u.plot, target))
             }) else {
                 continue;
             };
@@ -500,6 +518,7 @@ impl Contracts {
             contract.builder = Some(u.id);
             let cmd = if destination == u.plot {
                 if contract.clearance_tech(v).is_some() {
+                    activation.done.push(u.id);
                     continue;
                 }
                 let Some(order) = contract.work(v, u.id) else {
@@ -518,25 +537,67 @@ impl Contracts {
                 order
             } else {
                 let levels = influence.get(q);
+                let can_act = q.planner_can_reach(u.id, destination, 1, 0, true);
                 if bound.is_none()
-                    && levels[destination.index()] != 0
+                    && !can_act
                     && !q.planner_can_reach(u.id, destination, 1, 0, false)
+                    && q.ordered(
+                        u.id,
+                        destination,
+                        c6_sim::movement::search::MovementPolicy::KNOWN,
+                    )
+                    .is_none()
                 {
-                    contract.builder = None;
-                    continue;
-                }
-                let policy = c6_sim::movement::search::MovementPolicy::KNOWN.avoiding(levels);
-                let Some(path) = q.ordered(u.id, destination, policy) else {
-                    // A failed route ends recruitment. A reachable route
-                    // without a safe stop this turn keeps the controller.
                     contract.builder = None;
                     contract.work_from = None;
                     continue;
+                }
+                // MoveUnit processes its chosen unit even when the danger check suppresses the request.
+                if levels[destination.index()] != 0 {
+                    activation.done.push(u.id);
+                    if can_act
+                        && let Some(
+                            action @ (BuilderAction::RemoveFeature
+                            | BuilderAction::RemoveImprovement
+                            | BuilderAction::HarvestResource),
+                        ) = contract.action
+                    {
+                        let action = if v
+                            .remembered_plot(u.plot)
+                            .is_some_and(|p| p.improvement.is_some())
+                        {
+                            BuilderAction::RemoveImprovement
+                        } else {
+                            action
+                        };
+                        if v.builder_action_yields(u.id, action).is_some() {
+                            return Some(Command::Unit(UnitOrder::BuilderAction {
+                                builder: u.id,
+                                action,
+                            }));
+                        }
+                    }
+                    continue;
+                }
+                if let Some(other) = v.swap_partner_at(u.id, destination)
+                    && v.can_swap_units(u.id, other)
+                {
+                    return Some(Command::Movement(MovementOrder::SwapUnits {
+                        unit: u.id,
+                        to: destination,
+                    }));
+                }
+                let policy = c6_sim::movement::search::MovementPolicy::WORKER.avoiding(levels);
+                let Some(path) = q.ordered(u.id, destination, policy) else {
+                    activation.done.push(u.id);
+                    continue;
                 };
                 let Some(stop) = path.iter().rfind(|a| a.turn == 0 && a.can_stop) else {
+                    activation.done.push(u.id);
                     continue;
                 };
                 let Some(order) = movement(v, u, path) else {
+                    activation.done.push(u.id);
                     continue;
                 };
                 if stop.plot != destination {
@@ -560,8 +621,8 @@ impl Contracts {
     ) -> Option<Command> {
         if activation.homeland_pass().outside.is_none() {
             let mut orders = Vec::new();
-            let mut q = v.spatial_queries(std::mem::take(scratch));
-            let danger = influence.get(&mut q);
+            // Homeland reuses the previous request when no improvement qualifies.
+            let mut previous = None;
             for (unit, u) in v.units_in_slot_order() {
                 if u.charges == 0
                     || !v.rules().unit(u.kind).build_charges
@@ -571,19 +632,17 @@ impl Contracts {
                     continue;
                 }
                 let Some(plot) = outside(v, u) else { continue };
-                let order = if plot == u.plot {
-                    None
-                } else {
-                    q.route_avoiding(unit, plot, danger, false)
-                        .and_then(|path| movement(v, u, path))
-                };
-                orders.push((unit, plot, order));
+                if plot != u.plot {
+                    previous = Some((plot, None));
+                } else if let Some(k) = v.first_improvement_site(plot) {
+                    previous = Some((plot, Some(k)));
+                }
+                orders.push((unit, previous));
             }
-            *scratch = q.into_scratch(None);
             orders.reverse();
             activation.homeland_pass().outside = Some(orders);
         }
-        while let Some((unit, plot, order)) = activation.homeland_pass().outside.as_mut()?.pop() {
+        while let Some((unit, request)) = activation.homeland_pass().outside.as_mut()?.pop() {
             let Some(u) = v
                 .own_unit(unit)
                 .filter(|u| activation.homeland_recruit(v, u))
@@ -591,19 +650,26 @@ impl Contracts {
                 continue;
             };
             activation.done.push(unit);
-            if u.plot == plot {
-                // A rejected request consumes this Homeland visit. Never
-                // substitute a later definition that the worker can build.
-                if let Some(improvement) = v.first_improvement_site(plot)
-                    && v.legal_improvements(unit).contains(&improvement)
-                {
+            let Some((plot, improvement)) = request else {
+                continue;
+            };
+            if let Some(improvement) = improvement {
+                if v.legal_improvements(unit).contains(&improvement) {
                     return Some(Command::Unit(UnitOrder::ImproveTile {
                         builder: unit,
                         improvement,
                     }));
                 }
-            } else if order.is_some() {
-                return order;
+            } else {
+                let mut q = v.spatial_queries(std::mem::take(scratch));
+                let danger = influence.get(&mut q);
+                let order = q
+                    .route_avoiding(unit, plot, danger, false)
+                    .and_then(|path| movement(v, u, path));
+                *scratch = q.into_scratch(None);
+                if order.is_some() {
+                    return order;
+                }
             }
         }
         None

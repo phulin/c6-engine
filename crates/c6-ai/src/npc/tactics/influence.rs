@@ -118,7 +118,11 @@ mod tests {
                 difficulty: c6_rules::Difficulty::Prince,
             }),
         );
-        (s, guard, worker)
+        // These cases resume a scout that already started the return branch.
+        let mut sim = restore(s);
+        sim.execute(BARB, Command::Raid(RaidOrder::ReturnScout { scout }))
+            .unwrap();
+        (sim.snapshot(), guard, worker)
     }
 
     fn restore(mut state: GameState) -> Simulator {

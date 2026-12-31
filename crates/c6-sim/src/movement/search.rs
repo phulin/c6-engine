@@ -268,6 +268,7 @@ pub(crate) struct RoutePolicy {
     ignore_future: bool,
     attack: AttackPermission,
     exploration: Exploration,
+    avoid_hostile: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Knowledge {
@@ -308,6 +309,7 @@ impl RoutePolicy {
         ignore_future: false,
         attack: AttackPermission::None,
         exploration: Exploration::None,
+        avoid_hostile: false,
     };
     pub(super) const PLAN: Self = Self {
         knowledge: Knowledge::Observed,
@@ -388,6 +390,13 @@ impl<'a> MovementPolicy<'a> {
     /// Future turns may cross occupied stops and unexplored terrain.
     pub const PROJECTED: Self = Self::projected(false, false);
     /// Only the last step may enter unexplored terrain.
+    pub const WORKER: Self = Self {
+        route: RoutePolicy {
+            avoid_hostile: true,
+            ..Self::KNOWN.route
+        },
+        ..Self::KNOWN
+    };
     pub const KNOWN: Self = Self {
         danger: Danger::Ignore,
         ..Self::projected(true, false)

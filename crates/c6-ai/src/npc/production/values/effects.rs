@@ -350,8 +350,11 @@ pub(super) mod tests {
             let water = building("water_mill");
             assert_eq!(eval.v.city_plot_count(eval.c.id, None), Some(6));
             assert_eq!(eval.building_effects(water, turn), 2 * per);
-            let base = value::normalize(eval.v.building_output(eval.c.id, water.kind).unwrap())
-                + 256 * eval.v.player().era as i32;
+            let base = value::normalize(
+                eval.forecast
+                    .building_output_before_happiness(water.kind)
+                    .unwrap(),
+            ) + 256 * eval.v.player().era as i32;
             let projected = eval.stream(base, turn) + 2 * per;
             assert_eq!(eval.building_at(water.kind, turn, false), projected);
             assert_eq!(eval.building_at(water.kind, turn, true), 2 * projected);

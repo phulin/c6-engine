@@ -374,6 +374,14 @@ impl MinorSeat {
                             }
                         }
                     }
+                    if let Some(cmd) = self.development.choose_worker(
+                        &mut self.activation,
+                        v,
+                        scratch,
+                        &mut targets.influence,
+                    ) {
+                        return cmd;
+                    }
                     self.prune_roster(v);
                     Garrison(0)
                 }

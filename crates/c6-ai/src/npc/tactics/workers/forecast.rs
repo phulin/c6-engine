@@ -1,4 +1,5 @@
 use super::*;
+use crate::npc::production::Military;
 use crate::npc::{development::Research, value};
 use c6_core::ResourceKind;
 
@@ -11,6 +12,7 @@ pub(super) struct Task {
 }
 
 struct Budget<'a> {
+    military: &'a Military,
     research: Research<'a>,
     cities: Vec<c6_view::ProductionForecast<'a>>,
     discount: i32,
@@ -34,6 +36,7 @@ pub(in crate::npc) fn resource<'a>(
         cities,
         v.game_speed().inverse_q8(512),
         v.game_speed().adjust(100),
+        None,
     )
 }
 pub(in crate::npc) fn resource_at<'a>(
@@ -44,6 +47,7 @@ pub(in crate::npc) fn resource_at<'a>(
     cities: impl Iterator<Item = c6_view::ProductionForecast<'a>>,
     discount: i32,
     turns: i32,
+    military: Option<&Military>,
 ) -> i32 {
     let def = v.rules().resource(k);
     match def.class {
@@ -84,7 +88,20 @@ pub(in crate::npc) fn resource_at<'a>(
                 .iter()
                 .filter(|u| {
                     u.prereq_resource == Some(k)
-                        && v.trainable_unit_type(u.kind)
+                        && military.map_or_else(
+                            || {
+                                v.trainable_unit_type(u.kind)
+                                    && (player.has_unit_prerequisites(u)
+                                        || u.prereq_tech.is_some_and(|t| {
+                                            player.research_ballot.as_ref().is_some_and(|b| {
+                                                b.techs
+                                                    .iter()
+                                                    .any(|row| row.id == t.index() && row.turns > 0)
+                                            })
+                                        }))
+                            },
+                            |m| m.tracked(v, u),
+                        )
                         && !player.unit_obsolete(u)
                 })
                 .map(|u| i32::from(u.resource_cost) + 10 * i32::from(u.resource_upkeep))
@@ -119,13 +136,14 @@ pub(in crate::npc) fn resource_at<'a>(
     }
 }
 impl<'a> Budget<'a> {
-    fn new(v: &'a PlayerView<'_>, city: CityId) -> Option<Self> {
+    fn new(v: &'a PlayerView<'_>, military: &'a Military, city: CityId) -> Option<Self> {
         let (research, cities) = Research::forecasts(v);
         let housing =
             value::Housing::forecast(v, cities.iter().copied().find(|c| c.city().id == city)?);
         let discount = v.game_speed().inverse_q8(2 * 256);
         let turns = v.game_speed().adjust(100);
         Some(Self {
+            military,
             research,
             cities,
             discount,
@@ -150,6 +168,19 @@ impl<'a> Budget<'a> {
             .max(d.prereq_civic.map_or(0, |c| self.research.civic(v, c)));
         if start >= self.turns {
             return None;
+        }
+        let unlocked = d.prereq_tech.is_none_or(|t| v.player().has_tech(t))
+            && d.prereq_civic.is_none_or(|c| v.player().has_civic(c));
+        if (m.improvement == kind && !m.improvement_pillaged)
+            || (d.drought_vulnerable && v.drought_at(plot))
+        {
+            return Some(Task {
+                unlocked,
+                plot,
+                kind,
+                action,
+                value: 0,
+            });
         }
         let end = v.improvement_horizon(plot, self.turns)?;
         let mut value = if end <= start {
@@ -178,9 +209,6 @@ impl<'a> Budget<'a> {
             for &a in &clear {
                 value += value::harvest(v, plot, a, self.discount, start, self.turns)?;
                 if a == BuilderAction::RemoveImprovement {
-                    if kind == m.improvement {
-                        return None;
-                    }
                     if !m.improvement_pillaged {
                         value -= value::intact(
                             v,
@@ -191,7 +219,16 @@ impl<'a> Budget<'a> {
                             self.turns,
                         )?;
                         if m.resource.is_some() {
-                            value -= resource(v, m.resource, start, -1, self.cities.iter().copied())
+                            value -= resource_at(
+                                v,
+                                m.resource,
+                                start,
+                                -1,
+                                self.cities.iter().copied(),
+                                self.discount,
+                                self.turns,
+                                Some(self.military),
+                            )
                         }
                     }
                 }
@@ -205,11 +242,19 @@ impl<'a> Budget<'a> {
             } else {
                 1
             };
-            value += resource(v, m.resource, start, add, self.cities.iter().copied());
+            value += resource_at(
+                v,
+                m.resource,
+                start,
+                add,
+                self.cities.iter().copied(),
+                self.discount,
+                self.turns,
+                Some(self.military),
+            );
         }
         Some(Task {
-            unlocked: d.prereq_tech.is_none_or(|t| v.player().has_tech(t))
-                && d.prereq_civic.is_none_or(|c| v.player().has_civic(c)),
+            unlocked,
             plot,
             kind,
             action,
@@ -238,8 +283,13 @@ impl<'a> Budget<'a> {
 
 /// AnalyzeTerrain chooses a type before GetBestLocationFor selects the
 /// actual work site. An unlocked winner excludes all later locked types.
-pub(super) fn plan(v: &PlayerView<'_>, city: CityId, exclude: Option<PlotId>) -> Option<Task> {
-    let budget = Budget::new(v, city)?;
+pub(super) fn plan(
+    v: &PlayerView<'_>,
+    military: &Military,
+    city: CityId,
+    exclude: Option<PlotId>,
+) -> Option<Task> {
+    let budget = Budget::new(v, military, city)?;
     let mut best = None;
     let mut jobs = vec![];
     for p in v.worker_plots(city) {

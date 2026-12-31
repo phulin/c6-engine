@@ -6,6 +6,7 @@ use c6_sim::movement::search::MovementPolicy as MovePolicy;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Exploration {
     pass: u8,
+    pending: Vec<(UnitId, PlotId)>,
     pub(super) forbidden: Vec<PlotId>,
 }
 
@@ -53,6 +54,36 @@ impl MinorSeat {
         scratch: &mut SpatialScratch,
         influence: &mut Influence,
     ) -> bool {
+        if self
+            .activation
+            .movement()
+            .exploration
+            .as_ref()
+            .is_some_and(|p| !p.pending.is_empty())
+        {
+            let mut q = v.spatial_queries(std::mem::take(scratch));
+            while let Some((id, to)) = self
+                .activation
+                .movement()
+                .exploration
+                .as_mut()
+                .unwrap()
+                .pending
+                .pop()
+            {
+                if let Some(u) = v.own_unit(id)
+                    && let Some(path) = q.ordered(id, to, MovePolicy::explore(v.turn() < 1, false))
+                {
+                    self.activation.queue_arrivals(v, u, path, &mut Vec::new());
+                    self.finish_batch();
+                    if !self.activation.steps().is_empty() {
+                        break;
+                    }
+                }
+            }
+            *scratch = q.into_scratch(None);
+            return true;
+        }
         if v.player().kind != c6_sim::state::PlayerKind::Barbarian
             || self
                 .activation
@@ -96,18 +127,16 @@ impl MinorSeat {
             let danger = influence.get(&mut q);
             let goal = destination(v, u, &mut q, &mut self.routes, &reserved, danger);
             reserved.forbidden.push(u.plot);
-            if let Some(to) = goal
-                && let Some(path) = q.take_path_to(id, to)
-            {
+            if let Some(to) = goal {
                 reserved.forbidden.push(to);
-                self.activation.queue_arrivals(v, u, path, &mut Vec::new());
+                reserved.pending.push((id, to));
             }
         }
         *scratch = q.into_scratch(None);
-        let queued = !self.activation.steps().is_empty();
+        reserved.pending.reverse();
+        let queued = !reserved.pending.is_empty();
         reserved.pass = if queued { reserved.pass + 1 } else { 3 };
         self.activation.movement().exploration = Some(reserved);
-        self.finish_batch();
         queued
     }
 }

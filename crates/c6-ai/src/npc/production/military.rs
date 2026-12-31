@@ -307,7 +307,7 @@ impl Military {
 
     /// CalculateBestUnits includes retained obsolete types. For locked
     /// units, use only the previous analysis's positive-turn proposals.
-    fn tracked(&self, v: &PlayerView<'_>, d: &UnitDef) -> bool {
+    pub(in crate::npc) fn tracked(&self, v: &PlayerView<'_>, d: &UnitDef) -> bool {
         let player = v.player();
         v.trainable_unit_type(d.kind)
             && (!player.unit_obsolete(d) || v.owned_units().any(|(_, u)| u.kind == d.kind))

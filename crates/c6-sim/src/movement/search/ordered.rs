@@ -223,7 +223,8 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
             && q.nav.in_control_zone(&q.profile, p, origin.embarked);
         let from = q.nav.tile(p);
         if node.parent != NONE && from.no_transit()
-            || mode.policy.exploration == Exploration::AvoidHostile && q.nav.hostile(p)
+            || (mode.policy.avoid_hostile || mode.policy.exploration == Exploration::AvoidHostile)
+                && q.nav.hostile(p)
         {
             continue;
         }

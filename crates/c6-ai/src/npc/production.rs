@@ -557,7 +557,13 @@ impl Contracts {
                 self.districts.push(g);
             }
         }
-        self.reserve_worker(v, city, excluded, !running(Event::Worker(city)));
+        self.reserve_worker(
+            v,
+            &eval.military,
+            city,
+            excluded,
+            !running(Event::Worker(city)),
+        );
     }
 }
 
