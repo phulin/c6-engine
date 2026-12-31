@@ -48,20 +48,35 @@ fn order(actor: PlayerId, prophet: UnitId, kind: ReligionKind, name: Option<&str
 }
 
 #[test]
-fn founding_rejects_invalid_names_and_claimed_icons_but_accepts_duplicate_names() {
-    let (mut sim, [(_, a), (_, b)]) = start();
-    let before = sim.snapshot();
-    for (kind, name) in [
-        (Custom1, None),
-        (Custom1, Some("")),
-        (Custom1, Some("   ")),
-        (Custom2, Some("SET RELIGION NAME")),
-        (Custom1, Some("123456789012345678901234567890123")),
-        (Buddhism, Some("Renamed")),
+fn raw_founding_accepts_custom_text_but_named_religions_display_the_stock_label() {
+    let (sim, [(_, a), _]) = start();
+    for (kind, name, displayed) in [
+        (Custom1, None, ""),
+        (Custom1, Some(""), ""),
+        (Custom1, Some("   "), "   "),
+        (Custom2, Some("SET RELIGION NAME"), "SET RELIGION NAME"),
+        (
+            Custom1,
+            Some("123456789012345678901234567890123"),
+            "123456789012345678901234567890123",
+        ),
+        (Custom1, Some("before\0after"), "before"),
+        (Buddhism, Some("Renamed"), "Buddhism"),
     ] {
-        assert!(sim.execute(A, order(A, a, kind, name)).is_err());
-        assert_eq!(sim.state(), &before);
+        let mut game = checkpoint(&sim, |_| {});
+        game.execute(A, order(A, a, kind, name)).unwrap();
+        let view = PlayerView::from_simulator(&game, A).unwrap();
+        let id = view.founded_religions().next().unwrap();
+        assert_eq!(
+            game.state().religion_identity(id).unwrap().name(),
+            displayed
+        );
     }
+}
+
+#[test]
+fn founding_rejects_claimed_icons_but_accepts_duplicate_names() {
+    let (mut sim, [(_, a), (_, b)]) = start();
     let name = "星".repeat(32);
     sim.execute(A, order(A, a, Custom12, Some(&name))).unwrap();
     let mut sim = checkpoint(&sim, |w| w.set_active_player(B));

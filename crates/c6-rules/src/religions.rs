@@ -88,33 +88,25 @@ impl ReligionKind {
         self.stock_name().is_none()
     }
 
-    /// ReligionScreen's edit box has a 32-character limit and rejects
-    /// its localized prompt and strings consisting only of ASCII spaces.
-    pub fn identity(self, custom_name: Option<&str>) -> Result<ReligionIdentity, &'static str> {
-        match (self.requires_custom_name(), custom_name) {
-            (false, None) => (),
-            (true, Some(name))
-                if name.chars().count() <= 32
-                    && !name.contains('\0')
-                    && !name.trim_matches(' ').is_empty()
-                    && !name.eq_ignore_ascii_case("Set Religion Name") =>
-            {
-                ()
-            }
-            (false, _) => return Err("named religion cannot be renamed"),
-            (true, _) => return Err("invalid custom religion name"),
-        }
-        Ok(ReligionIdentity {
+    /// FOUND_RELIGION takes an optional C string. Text input restrictions
+    /// belong to the screen that submits the operation.
+    pub fn identity(self, custom_name: Option<&str>) -> ReligionIdentity {
+        ReligionIdentity {
             kind: self,
-            custom_name: custom_name.map(str::to_owned),
-        })
+            custom_name: custom_name
+                .unwrap_or_default()
+                .split('\0')
+                .next()
+                .unwrap()
+                .to_owned(),
+        }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReligionIdentity {
     kind: ReligionKind,
-    custom_name: Option<String>,
+    custom_name: String,
 }
 
 impl ReligionIdentity {
@@ -123,9 +115,6 @@ impl ReligionIdentity {
     }
 
     pub fn name(&self) -> &str {
-        self.custom_name
-            .as_deref()
-            .or(self.kind.stock_name())
-            .expect("validated religion name")
+        self.kind.stock_name().unwrap_or(&self.custom_name)
     }
 }

@@ -752,7 +752,8 @@ impl GameState {
     /// Shorthand commands select the first free named entry in screen order.
     pub fn default_religion(&self) -> Option<c6_rules::ReligionIdentity> {
         self.available_religions()
-            .find_map(|kind| kind.identity(None).ok())
+            .find(|kind| !kind.requires_custom_name())
+            .map(|kind| kind.identity(None))
     }
 
     pub fn religions(&self) -> &EntityStore<ReligionId, Religion> {

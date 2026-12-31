@@ -66,10 +66,10 @@ impl Dispatch<'_> {
         let s = &sim.state;
 
         let identity = |kind: c6_rules::ReligionKind, name: Option<&str>| {
-            if !s.available_religions().any(|k| k == kind) {
-                return Err("religion already taken".into());
-            }
-            kind.identity(name).map_err(CommandError::from)
+            s.available_religions()
+                .find(|&k| k == kind)
+                .map(|k| k.identity(name))
+                .ok_or_else(|| CommandError::from("religion already taken"))
         };
         match *command {
             ReligionOrder::ActivateProphet { prophet } => {
