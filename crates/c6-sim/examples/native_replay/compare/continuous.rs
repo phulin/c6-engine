@@ -45,7 +45,7 @@ impl Controller for Recorded {
 
 struct Run {
     sim: Simulator,
-    units: HashMap<(PlayerId, u32), UnitId>,
+    units: Units,
     cities: HashMap<(PlayerId, u32), CityId>,
     deferred: HashMap<UnitId, (i64, String)>,
     research: std::collections::VecDeque<(String, u32, u32, usize)>,
@@ -850,7 +850,8 @@ impl Run {
                 {
                     return Err("expected replacement of the deferred order".into());
                 }
-                let order = orders::unit(&self.sim, id, a).ok_or("unsupported unit order")?;
+                let order =
+                    orders::unit(&self.sim, &self.units, id, a).ok_or("unsupported unit order")?;
                 let s = self.sim.state();
                 let u = s.units().get(id).unwrap();
                 let moved = u.movement < c6_sim::movement::individual_movement(s, u);

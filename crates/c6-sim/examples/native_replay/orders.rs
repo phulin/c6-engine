@@ -29,7 +29,12 @@ pub fn research(sim: &Simulator, request: &Value) -> Option<Command> {
     }))
 }
 
-pub fn unit(sim: &Simulator, unit: UnitId, request: &Value) -> Option<Command> {
+pub fn unit(
+    sim: &Simulator,
+    units: &super::compare::Units,
+    unit: UnitId,
+    request: &Value,
+) -> Option<Command> {
     let p = &request["parameters"];
     let target = || {
         coordinate(
@@ -71,6 +76,16 @@ pub fn unit(sim: &Simulator, unit: UnitId, request: &Value) -> Option<Command> {
             unit,
             to: target()?,
         },
+        "UNITCOMMAND_ENTER_FORMATION"
+            if p["component"] == 1 && p["target_owner"] == request["owner"] =>
+        {
+            let owner = sim.state().units().get(unit)?.owner;
+            let target = p["target_id"].as_u64()?.try_into().ok()?;
+            M::Escort {
+                guard: unit,
+                charge: *units.get(&(owner, target))?,
+            }
+        }
         "UNITCOMMAND_EXIT_FORMATION" => M::BreakEscort { unit },
         "UNITOPERATION_RANGE_ATTACK" => {
             return Some(Command::Combat(CombatOrder::Attack {

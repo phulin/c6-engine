@@ -124,7 +124,7 @@ type Id = (u32, u32);
 fn label((owner, id): Id) -> String {
     format!("unit/{owner}/{id}")
 }
-type Units = HashMap<(PlayerId, u32), UnitId>;
+pub(super) type Units = HashMap<(PlayerId, u32), UnitId>;
 
 fn bind(w: &mut WorldMut<'_>, units: &mut Units, b: &Sample) -> Result<Option<UnitId>> {
     if b.x < 0 {
@@ -467,7 +467,7 @@ pub fn interval(
             world.set_unit_movement_start(id, Mp::from_whole(c.before.max_moves));
             world.set_unit_has_moved(id, c.before.unit.moves < c.before.max_moves * 256);
             world.set_unit_acted(id, false);
-            let command = orders::unit(&sim, id, a);
+            let command = orders::unit(&sim, &units, id, a);
             if let (Some(path), Some(order)) = (routes.get(&event), &command) {
                 route(report, &sim, c, id, order, path)
             }
