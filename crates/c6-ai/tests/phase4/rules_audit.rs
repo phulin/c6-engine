@@ -248,7 +248,7 @@ fn terrain_bonuses_follow_civic_and_world_era_changes() {
 
 #[test]
 fn suleiman_gets_sole_access_to_ibrahim_and_a_title_at_gunpowder() {
-    scenario(&[PlayerKind::Major; 2], |w| {
+    let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         w.set_leader(A, Some(Leader::Suleiman));
         found(w, A, 5);
         found(w, B, 15);
@@ -263,28 +263,15 @@ fn suleiman_gets_sole_access_to_ibrahim_and_a_title_at_gunpowder() {
             w.state().players().get(A).unwrap().governor_titles,
             before + 1
         );
-        for id in [A, B] {
-            let capital = w.state().players().get(id).unwrap().capital;
-            assert_eq!(
-                c6_sim::diplomacy::loyalty::can_assign_governor(
-                    w.state(),
-                    id,
-                    c6_rules::GovernorKind::Ibrahim,
-                    capital
-                )
-                .is_ok(),
-                id == A
-            );
-            assert_eq!(
-                w.state()
-                    .players()
-                    .get(id)
-                    .unwrap()
-                    .can_appoint_governor(c6_rules::GovernorKind::Ibrahim),
-                id == A
-            );
-        }
     });
+    for id in [A, B] {
+        let p = sim.state().players().get(id).unwrap();
+        let g = c6_rules::GovernorKind::Ibrahim;
+        let assignment =
+            c6_sim::diplomacy::loyalty::can_assign_governor(sim.state(), id, g, p.capital);
+        assert_eq!(assignment.is_ok(), id == A, "{assignment:?}");
+        assert_eq!(p.can_appoint_governor(g), id == A);
+    }
 }
 
 #[test]
