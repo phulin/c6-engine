@@ -1667,6 +1667,32 @@ fn guarded_intermediate_step_checks_the_attackers_remaining_movement() {
     }
 }
 
+#[test]
+fn military_influence_samples_observer_range_before_moving_the_gun() {
+    let actor = PlayerId::new(0);
+    let enemy = PlayerId::new(1);
+    for (support, reaches_four) in [(49, true), (52, false)] {
+        let mut state = tactical_board();
+        let mut context = SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
+        spawn_unit(&mut w, actor, UnitKind::Scout, PlotId::new(38), None);
+        spawn_unit(&mut w, enemy, UnitKind::Artillery, PlotId::new(50), None);
+        spawn_unit(
+            &mut w,
+            enemy,
+            UnitKind::ObservationBalloon,
+            PlotId::new(support),
+            None,
+        );
+        crate::visibility::survey_world(&mut w, actor);
+        crate::visibility::refresh_all(&mut w);
+        let rt = SimRuntime::rebuild(w.state());
+        let influence = SpatialQueries::new(w.state(), &rt, actor).observed_influence();
+        assert!(influence[53] > 0);
+        assert_eq!(influence[54] > 0, reaches_four);
+    }
+}
+
 // Standard 43, 184665 and 209780. Both a lone archer and an archer
 // escorting a settler can fire after entering a controlled flat tile.
 #[test]

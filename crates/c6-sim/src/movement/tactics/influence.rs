@@ -147,7 +147,13 @@ impl SpatialQueries<'_> {
             }
             let power = combat::influence_strength(s, unit).max(0) as u16;
             let reach = combat::Reach::new(s, unit, AttackMode::Ranged);
-            let range = reach.maximum();
+            // UnitInfluenceJob reads GetRange once at the observed unit.
+            // Every projected firing position uses that same disk.
+            let range = if mode == Influence::Military {
+                reach.at(crate::World::from_parts(s, rt), unit, plot, None)
+            } else {
+                reach.maximum()
+            };
             if exposure && range == 0 {
                 continue;
             }
@@ -306,7 +312,11 @@ impl SpatialQueries<'_> {
                     occupied
                 };
                 let mut project = |from, embarked, parked, locked: bool, budget: Option<_>| {
-                    let range = reach.at(crate::World::from_parts(s, rt), &u, from, Some(actor));
+                    let range = if exposure {
+                        reach.at(crate::World::from_parts(s, rt), &u, from, Some(actor))
+                    } else {
+                        range
+                    };
                     for (p, _) in g.in_radius(from, range) {
                         add(p)
                     }
