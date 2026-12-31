@@ -23,8 +23,8 @@ fn occupied_ram_meeting_swaps_the_blocker_then_rechecks_both_orders() {
     assert_eq!(
         swap,
         Command::Movement(MovementOrder::SwapUnits {
-            first: guard,
-            second: blocker
+            unit: guard,
+            to: sim.state().units().get(blocker).unwrap().plot
         })
     );
     sim.execute(C, swap).unwrap();

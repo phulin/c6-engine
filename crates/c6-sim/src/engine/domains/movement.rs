@@ -17,8 +17,8 @@ pub enum MovementOrder {
         unit: UnitId,
     },
     SwapUnits {
-        first: UnitId,
-        second: UnitId,
+        unit: UnitId,
+        to: PlotId,
     },
     CrossTunnel {
         unit: UnitId,
@@ -191,8 +191,8 @@ impl Dispatch<'_> {
                 }
                 return Ok(());
             }
-            MovementOrder::SwapUnits { first, second } => {
-                let steps = movement::prepare_swap_order(sim.world(), actor, first, second)?;
+            MovementOrder::SwapUnits { unit: first, to } => {
+                let (second, steps) = movement::prepare_swap_order(sim.world(), actor, first, to)?;
                 if let Some(w) = &mut self.world() {
                     for (unit, step) in [first, second].into_iter().zip(steps) {
                         // SwapUnits::Start wakes and clears both formations,

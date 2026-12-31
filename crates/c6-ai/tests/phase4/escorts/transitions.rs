@@ -35,7 +35,10 @@ fn swap_moves_support_first_on_both_sides_and_preserves_the_attackers_own_budget
     });
     replay(
         &mut sim,
-        Command::Movement(MovementOrder::SwapUnits { first, second }),
+        Command::Movement(MovementOrder::SwapUnits {
+            unit: first,
+            to: p.inland,
+        }),
     );
     for (members, to, cost) in [(left, p.inland, costs[0]), (right, p.beach, costs[1])] {
         assert_group(&sim, &members);
@@ -140,7 +143,10 @@ fn blocked_member_prevents_swap_and_support_first_is_not_the_attack_issuer() {
         spawn(w, B, UnitKind::Warrior, 7);
         (first, second, ram, block)
     });
-    let swap = Command::Movement(MovementOrder::SwapUnits { first, second });
+    let swap = Command::Movement(MovementOrder::SwapUnits {
+        unit: first,
+        to: plot(6),
+    });
     let before = sim.snapshot();
     assert!(!view(&sim).can_swap_units(first, second));
     assert!(sim.execute(A, swap.clone()).is_err());

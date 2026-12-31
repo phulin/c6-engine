@@ -1,13 +1,14 @@
 use super::*;
+use crate::state::Unit;
 
 /// A tactical preview requires a complete exchange.
 pub fn prepare_swap(
     world: crate::World<'_>,
     actor: PlayerId,
     first: UnitId,
-    second: UnitId,
+    to: PlotId,
 ) -> Result<[StepPlan; 2], MoveError> {
-    match prepare_swap_order(world, actor, first, second)? {
+    match prepare_swap_order(world, actor, first, to)?.1 {
         [Some(outward), Some(back)] => Ok([outward, back]),
         [None, _] => Err(MoveError::InsufficientMovement),
         [Some(_), None] => Err(MoveError::BlockedByFriendlyStack),
@@ -18,27 +19,48 @@ pub(crate) fn prepare_swap_order(
     world: crate::World<'_>,
     actor: PlayerId,
     first: UnitId,
-    second: UnitId,
-) -> Result<[Option<StepPlan>; 2], MoveError> {
-    let rules = world.rules();
+    to: PlotId,
+) -> Result<(UnitId, [Option<StepPlan>; 2]), MoveError> {
     let state = world.state;
     let a = state.units().get(first).ok_or(MoveError::UnknownUnit)?;
-    let b = state.units().get(second).ok_or(MoveError::UnknownUnit)?;
-    if a.owner != actor || b.owner != actor {
+    if a.owner != actor {
         return Err(MoveError::NotOwned);
     }
-    let g = state.board().geometry();
-    if !g.is_adjacent(a.plot, b.plot)
-        || rules.unit(a.kind).stack_bit() != rules.unit(b.kind).stack_bit()
+    if a.plot.is_none()
+        || to.index() >= state.board().plot_count()
+        || !state.board().geometry().is_adjacent(a.plot, to)
     {
         return Err(MoveError::InvalidSwap);
     }
+    // GetSwapUnit scans the destination layer in arrival order.
+    for id in state.units_at(to) {
+        let Some(b) = state.units().get(id) else {
+            continue;
+        };
+        if b.owner == actor
+            && b.hp > 0
+            && world.rules().unit(a.kind).formation == world.rules().unit(b.kind).formation
+            && let Ok(steps) = exchange(world, a, b)
+        {
+            return Ok((id, steps));
+        }
+    }
+    Err(MoveError::InvalidSwap)
+}
+
+fn exchange(
+    world: crate::World<'_>,
+    a: &Unit,
+    b: &Unit,
+) -> Result<[Option<StepPlan>; 2], MoveError> {
+    let (state, rules) = (world.state, world.rules());
+    let (first, second, actor) = (a.id, b.id, a.owner);
     // GetSwapUnit tests both named units before consulting either
     // formation. A mobility escort cannot supply this individual balance.
     if a.movement.is_zero() || b.movement.is_zero() || a.moved_into_zoc || b.moved_into_zoc {
         return Err(MoveError::NoMovement);
     }
-    if b.movement < allowance(state, b, b.plot, b.embarked) {
+    if b.has_moved {
         // The returning unit must also afford the origin's raw plot cost,
         // before road discounts and personal movement exemptions.
         let board = state.board();

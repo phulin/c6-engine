@@ -214,8 +214,8 @@ impl Activation {
                 }
                 self.done.extend([unit, guard]);
                 Some(Command::Movement(MovementOrder::SwapUnits {
-                    first: unit,
-                    second: guard,
+                    unit,
+                    to: home,
                 }))
             }
             CoastalRaid { unit, plot } => v

@@ -65,7 +65,7 @@ fn opening_roster_holds_before_research_then_garrison_swap_survives_next_turn_ch
     for _ in 0..12 {
         let cmd = npc_order(&sim, &mut ai);
         assert_eq!(cmd, npc_order(&sim, &mut restored));
-        let swapped = matches!(cmd,Command::Movement(MovementOrder::SwapUnits{first,second})if first==archer && second==guard);
+        let swapped = matches!(cmd, Command::Movement(MovementOrder::SwapUnits {unit,to}) if unit == archer && to == plot(10));
         assert_ne!(cmd, Command::EndTurn);
         sim.execute(C, cmd).unwrap();
         if swapped {

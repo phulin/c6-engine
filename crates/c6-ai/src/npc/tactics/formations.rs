@@ -375,21 +375,6 @@ impl MinorSeat {
 }
 
 impl Activation {
-    fn swap_partner(
-        &mut self,
-        unit: PendingActor,
-        target: PendingActor,
-        to: PlotId,
-        second: UnitId,
-    ) -> Command {
-        self.direct(unit.id);
-        self.queue(PendingStep::Escort { unit, target, to });
-        Command::Movement(MovementOrder::SwapUnits {
-            first: unit.id,
-            second,
-        })
-    }
-
     pub(super) fn approach_partner(
         &mut self,
         v: &PlayerView<'_>,
@@ -397,8 +382,13 @@ impl Activation {
         target: PendingActor,
         to: PlotId,
     ) -> Option<Command> {
-        if let Some(other) = v.swap_partner_at(unit.id, to) {
-            return Some(self.swap_partner(unit, target, to, other));
+        if v.swap_partner_at(unit.id, to).is_some() {
+            self.direct(unit.id);
+            self.queue(PendingStep::Escort { unit, target, to });
+            return Some(Command::Movement(MovementOrder::SwapUnits {
+                unit: unit.id,
+                to,
+            }));
         }
         if !v.can_queue_move_to(unit.id, to) {
             return None;

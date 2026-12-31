@@ -237,13 +237,9 @@ impl<'a> PlayerView<'a> {
 
     /// Return the first legal friendly swap in arrival order on one tile.
     pub fn swap_partner_at(&self, unit: UnitId, to: PlotId) -> Option<UnitId> {
-        if to.index() >= self.plot_count() || self.own_unit(unit).is_none() {
-            return None;
-        }
-        self.sim
-            .state()
-            .units_at(to)
-            .find(|&other| self.can_swap_units(unit, other))
+        movement::prepare_swap(self.sim.world(), self.actor, unit, to)
+            .ok()
+            .map(|steps| steps[1].unit)
     }
 
     /// Base terrain and ice come from memory. Natural wonder locations

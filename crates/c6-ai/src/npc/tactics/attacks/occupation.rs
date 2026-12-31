@@ -359,8 +359,8 @@ impl MinorSeat {
                     continue;
                 }
                 Command::Movement(MovementOrder::SwapUnits {
-                    first: id,
-                    second: other,
+                    unit: id,
+                    to: order.destination,
                 })
             } else {
                 let Some(path) = q.ordered(id, order.destination, MovePolicy::MOVE) else {

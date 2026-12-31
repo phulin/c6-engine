@@ -243,7 +243,8 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn can_swap_units(&self, first: UnitId, second: UnitId) -> bool {
-        movement::prepare_swap(self.sim.world(), self.actor, first, second).is_ok()
+        self.own_unit(second)
+            .is_some_and(|u| self.swap_partner_at(first, u.plot) == Some(second))
     }
 
     /// Returns the immediate harvest reward, or None when the action is unavailable.

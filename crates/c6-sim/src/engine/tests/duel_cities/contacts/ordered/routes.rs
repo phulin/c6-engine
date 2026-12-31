@@ -640,16 +640,15 @@ fn swap_into_a_crowded_plot_exchanges_both_units() {
     let veteran = spawn_unit(&mut w, ROME, UnitKind::Warrior, target, None);
     let recruit = spawn_unit(&mut w, ROME, UnitKind::Warrior, target, None);
     let before = *sim.state.units().get(recruit).unwrap();
-    let second = sim
-        .state
-        .units_at(target)
-        .find(|&id| crate::movement::prepare_swap(sim.world(), ROME, first, id).is_ok())
-        .unwrap();
+    let second = crate::movement::prepare_swap(sim.world(), ROME, first, target).unwrap()[1].unit;
     assert_eq!(second, veteran);
     assert_eq!(
         leg(
             &mut sim,
-            Command::Movement(MovementOrder::SwapUnits { first, second })
+            Command::Movement(MovementOrder::SwapUnits {
+                unit: first,
+                to: target
+            })
         ),
         [target, start]
     );
@@ -657,6 +656,26 @@ fn swap_into_a_crowded_plot_exchanges_both_units() {
     assert_eq!(units.get(first).unwrap().plot, target);
     assert_eq!(units.get(veteran).unwrap().plot, start);
     assert_eq!(units.get(recruit).unwrap(), &before);
+}
+
+#[test]
+fn swap_skips_an_exhausted_first_arrival() {
+    let (mut sim, start) = field();
+    let (_, target, _) = fork(&mut sim, start);
+    let mut w = sim.world_mut();
+    let first = spawn_unit(&mut w, ROME, UnitKind::Slinger, start, None);
+    let tired = spawn_unit(&mut w, ROME, UnitKind::Warrior, target, None);
+    w.set_unit_movement(tired, MovementPoints::ZERO);
+    let ready = spawn_unit(&mut w, ROME, UnitKind::Warrior, target, None);
+    leg(
+        &mut sim,
+        Command::Movement(MovementOrder::SwapUnits {
+            unit: first,
+            to: target,
+        }),
+    );
+    assert_eq!(sim.state.units().get(tired).unwrap().plot, target);
+    assert_eq!(sim.state.units().get(ready).unwrap().plot, start);
 }
 
 // Windows Standard seed 46, events 46133–46156. A newly trained warrior
@@ -678,7 +697,10 @@ fn swap_from_a_crowded_plot_moves_only_the_issuer() {
     assert_eq!(
         leg(
             &mut sim,
-            Command::Movement(MovementOrder::SwapUnits { first, second })
+            Command::Movement(MovementOrder::SwapUnits {
+                unit: first,
+                to: jungle
+            })
         ),
         [jungle]
     );
@@ -1263,7 +1285,10 @@ fn swap_with_an_unaffordable_first_step_wakes_both_units_in_place() {
     assert!(
         leg(
             &mut sim,
-            Command::Movement(MovementOrder::SwapUnits { first, second })
+            Command::Movement(MovementOrder::SwapUnits {
+                unit: first,
+                to: marsh
+            })
         )
         .is_empty()
     );
@@ -1298,11 +1323,14 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
         },
     );
     let balance = sim.state.units().get(second).unwrap().movement;
-    assert!(crate::movement::prepare_swap(sim.world(), ROME, first, second).is_err());
+    assert!(crate::movement::prepare_swap(sim.world(), ROME, first, hill).is_err());
     assert_eq!(
         leg(
             &mut sim,
-            Command::Movement(MovementOrder::SwapUnits { first, second })
+            Command::Movement(MovementOrder::SwapUnits {
+                unit: first,
+                to: hill
+            })
         ),
         [hill]
     );

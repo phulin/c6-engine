@@ -284,8 +284,8 @@ fn swap_into_occupied_firing_position_then_recheck_after_resume() {
     assert_eq!(
         cmd,
         Command::Movement(MovementOrder::SwapUnits {
-            first: unit,
-            second: friend
+            unit: unit,
+            to: sim.state().units().get(friend).unwrap().plot
         })
     );
     sim.execute(C, cmd).unwrap();

@@ -50,7 +50,13 @@ fn swapping_linked_stacks_wakes_both_queues_and_pays_each_city_route_cap() {
         [first, worker, second, charge]
     });
     assert!(view(&sim).can_swap_units(first, second));
-    replay(&mut sim, SwapUnits { first, second });
+    replay(
+        &mut sim,
+        SwapUnits {
+            unit: first,
+            to: plot(5),
+        },
+    );
     for (member, x) in [(first, 5), (worker, 5), (second, 4), (charge, 4)] {
         let unit = sim.state().units().get(member).unwrap();
         assert_eq!(

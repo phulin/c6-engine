@@ -533,12 +533,13 @@ impl<'a> SpatialQueries<'a> {
                     return None;
                 }
                 occupant = Some(other);
-                if let Ok([step, _]) = super::prepare_swap(
+                if let Ok([step, back]) = super::prepare_swap(
                     crate::World::from_parts(self.state, self.runtime),
                     self.actor,
                     u.id,
-                    other,
-                ) {
+                    plot,
+                ) && back.unit == other
+                {
                     preview.embarked = step.next_embarked;
                     let pool = if u.embarked != step.next_embarked {
                         u.movement.min(super::allowance_in(

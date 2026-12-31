@@ -657,8 +657,8 @@ fn restored_trader_moves_cannot_be_spent_on_a_detour() {
         sim.execute(
             A,
             Command::Movement(MovementOrder::SwapUnits {
-                first: idle,
-                second: trader
+                unit: idle,
+                to: sim.state().units().get(trader).unwrap().plot
             })
         )
         .is_err()

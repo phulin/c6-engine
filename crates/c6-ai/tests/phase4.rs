@@ -339,7 +339,10 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
     );
     sim.execute(
         A,
-        Command::Movement(MovementOrder::SwapUnits { first, second }),
+        Command::Movement(MovementOrder::SwapUnits {
+            unit: first,
+            to: plot(4),
+        }),
     )
     .unwrap();
     let units = sim.state().units();
@@ -351,8 +354,8 @@ fn swap_is_atomic_and_charges_each_directed_cost() {
         sim.execute(
             A,
             Command::Movement(MovementOrder::SwapUnits {
-                first: second,
-                second: first
+                unit: second,
+                to: plot(4)
             })
         )
         .is_err()

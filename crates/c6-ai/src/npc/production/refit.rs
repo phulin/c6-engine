@@ -264,14 +264,8 @@ impl Pass {
             if danger[to.index()] != 0 && !q.can_reach_ring_with_moves(id, to, 0) {
                 continue;
             }
-            if let Some((second, _)) = v
-                .owned_units()
-                .find(|(other, m)| m.plot == to && v.can_swap_units(id, *other))
-            {
-                return Some(Command::Movement(MovementOrder::SwapUnits {
-                    first: id,
-                    second,
-                }));
+            if v.swap_partner_at(id, to).is_some() {
+                return Some(Command::Movement(MovementOrder::SwapUnits { unit: id, to }));
             }
             if let Some(cmd) = q
                 .ordered(id, to, MovePolicy::KNOWN.avoiding(danger))

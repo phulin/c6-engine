@@ -317,7 +317,7 @@ fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
         crate::World::from_parts(&s, &SimRuntime::rebuild(&s)),
         actor,
         first,
-        second,
+        PlotId::new(19),
     )
     .unwrap();
     assert_eq!((steps[1].to, steps[1].cost), (reef, Mp::ONE));

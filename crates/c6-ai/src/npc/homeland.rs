@@ -513,17 +513,17 @@ fn place(
     {
         return None;
     }
-    if let Some((second, guard)) = v.units_in_slot_order().find(|(_, other)| {
+    if let Some(second) = v.swap_partner_at(unit, home_plot) {
+        activation.done.extend([unit, second]);
+        return Some(MovementOrder::SwapUnits {
+            unit,
+            to: home_plot,
+        });
+    }
+    if let Some((_, guard)) = v.units_in_slot_order().find(|(_, other)| {
         other.plot == home_plot
             && v.rules().unit(other.kind).stack_bit() == v.rules().unit(u.kind).stack_bit()
     }) {
-        if v.can_swap_units(unit, second) {
-            activation.done.extend([unit, second]);
-            return Some(MovementOrder::SwapUnits {
-                first: unit,
-                second,
-            });
-        }
         if let Some(to) = activation.approach(v, u, home_plot, 1)
             && to != u.plot
             && guard.escort.is_none()

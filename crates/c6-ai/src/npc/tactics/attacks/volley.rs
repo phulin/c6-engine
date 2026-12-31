@@ -579,8 +579,8 @@ impl Volley {
                     done.push(other);
                 }
                 Command::Movement(MovementOrder::SwapUnits {
-                    first: aim.unit,
-                    second: other,
+                    unit: aim.unit,
+                    to: aim.origin,
                 })
             } else if let Some(path) = q.ordered(aim.unit, aim.origin, MovePolicy::MOVE)
                 && let Some(cmd) = super::super::movement(v, u, path)

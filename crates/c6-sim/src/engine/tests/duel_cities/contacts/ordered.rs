@@ -79,14 +79,17 @@ fn swap_reacquires_the_vacated_outer_ring_after_a_source_free_survey() {
     spawn_unit(&mut w, CHINA, UnitKind::Warrior, shift(at, -3), None);
     let mut w = sim.world_mut();
     let first = spawn_unit(&mut w, ROME, UnitKind::Settler, at, None);
-    let second = spawn_unit(&mut w, ROME, UnitKind::Settler, shift(at, 1), None);
+    spawn_unit(&mut w, ROME, UnitKind::Settler, shift(at, 1), None);
     assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
     visibility::reveal_capital(&mut sim.world_mut(), CHINA, at);
     assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
     execute(
         &mut sim,
         ROME,
-        Command::Movement(MovementOrder::SwapUnits { first, second }),
+        Command::Movement(MovementOrder::SwapUnits {
+            unit: first,
+            to: shift(at, 1),
+        }),
     );
     assert!(sim.state.diplomacy().has_met(ROME, CHINA));
     writing(&sim.state);
