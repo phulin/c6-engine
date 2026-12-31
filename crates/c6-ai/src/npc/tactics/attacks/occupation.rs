@@ -59,7 +59,6 @@ pub(super) struct Order {
     target: UnitId,
     plot: PlotId,
     destination: PlotId,
-    occupant: Option<UnitId>,
     finish: bool,
 }
 
@@ -130,7 +129,7 @@ fn offers(
     choices: &mut Vec<OptionAtPlot>,
 ) {
     let def = v.rules().unit(u.kind);
-    let mut add = |destination, occupant, next_turn, damage| {
+    let mut add = |destination, next_turn, damage| {
         choices.push(OptionAtPlot {
             order: Order {
                 unit: u.id,
@@ -140,7 +139,6 @@ fn offers(
                 target: e.id,
                 plot: e.plot,
                 destination,
-                occupant,
                 finish: false,
             },
             hp: u.hp,
@@ -165,7 +163,7 @@ fn offers(
             .iter()
             .any(|a| a.plot == e.plot && a.turn == 0 && (!a.embarked || def.flags.fights_embarked))
         {
-            add(e.plot, None, false, 0);
+            add(e.plot, false, 0);
         }
         return;
     }
@@ -182,7 +180,7 @@ fn offers(
         {
             continue;
         }
-        add(p.origin, occupant, p.turn > 1, p.damage);
+        add(p.origin, p.turn > 1, p.damage);
     }
 }
 
@@ -349,15 +347,7 @@ impl MinorSeat {
                 }
                 continue;
             }
-            let cmd = if let Some(other) = order.occupant.filter(|&other| {
-                v.own_unit(other)
-                    .is_some_and(|ally| ally.plot == order.destination)
-            }) {
-                if !volley::same_controller(v, &self.operations, id, other)
-                    || !v.can_swap_units(id, other)
-                {
-                    continue;
-                }
+            let cmd = if v.swap_partner_at(id, order.destination).is_some() {
                 Command::Movement(MovementOrder::SwapUnits {
                     unit: id,
                     to: order.destination,
@@ -477,7 +467,6 @@ impl MinorSeat {
                 let mut o = c.order;
                 if orders.iter().any(|a| a.unit == o.unit) {
                     o.start = o.destination;
-                    o.occupant = None;
                 }
                 o.destination = o.plot;
                 o.finish = true;

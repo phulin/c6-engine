@@ -83,7 +83,7 @@ pub(super) fn entries(
                 can_anchor: true,
                 mission: order.key(),
                 attack_turn: pos.turn,
-                occupant,
+                enter: true,
                 guard,
                 max_hp: Unit::MAX_HP,
                 start: u.plot,
@@ -221,7 +221,6 @@ impl MinorSeat {
                     v,
                     &self.activation.battle,
                     targets,
-                    &self.operations,
                     q,
                     &mut self.activation.done,
                 ) {

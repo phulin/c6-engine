@@ -213,7 +213,6 @@ impl MinorSeat {
             v,
             &self.activation.battle,
             targets,
-            &self.operations,
             q,
             &mut self.activation.done,
         )

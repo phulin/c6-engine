@@ -1,37 +1,29 @@
 //! Assign one firing position per attacker and one attacker per position.
 //! Use the activation forecasts to bid, then execute the assigned orders
-//! with current movement, controller, visibility and combat legality.
+//! against the current occupants of the assigned plots.
 use super::*;
 use c6_sim::movement::search::MovementPolicy as MovePolicy;
 use std::cmp::Reverse;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Aim {
-    formation: pending::Formation,
-    mission: Option<Mission>,
     unit: UnitId,
-    start: PlotId,
     origin: PlotId,
     target: PlotId,
-    defender: CombatTarget,
     mode: AttackMode,
     next_turn: bool,
-    occupant: Option<UnitId>,
+    enter: bool,
 }
 
-impl Aim {
-    fn new(v: &PlayerView<'_>, s: &Shot) -> Self {
+impl From<&Shot> for Aim {
+    fn from(s: &Shot) -> Self {
         Self {
-            formation: pending::Formation::current(v, s.unit).expect("planned own unit"),
             unit: s.unit,
-            mission: s.mission,
-            start: s.start,
             origin: s.origin,
             target: s.target_plot,
-            defender: s.target,
             mode: s.mode,
             next_turn: s.attack_turn > 1,
-            occupant: s.occupant,
+            enter: s.enter,
         }
     }
 }
@@ -167,7 +159,7 @@ pub(super) fn collect(
             };
             hp
         };
-        let Some(mut shot) = evaluate(v, targets, u, order, attack, hp, defense) else {
+        let Some(shot) = evaluate(v, targets, u, order, attack, hp, defense) else {
             continue;
         };
         if !full_team && shot.priority > *tier
@@ -186,7 +178,6 @@ pub(super) fn collect(
         if occupant.is_some_and(|id| !same_controller(v, ops, u.id, id)) {
             continue;
         }
-        shot.occupant = occupant;
         shots.push(shot);
     }
 }
@@ -530,25 +521,13 @@ impl Volley {
 
     fn enqueue(&mut self, v: &PlayerView<'_>, mut selected: Vec<Shot>) {
         order_moves(v, &mut selected, |s| (s.start, s.origin, s.hp, s.unit));
-        self.moves.extend(
-            selected
-                .iter()
-                .rev()
-                .filter(|s| s.start != s.origin)
-                .map(|s| Aim::new(v, s)),
-        );
-        selected.sort_by_key(|s| match s.mode {
-            AttackMode::Bombard => 0,
-            AttackMode::Ranged => 1,
-            _ => 2,
-        });
-        self.fire.extend(
-            selected
-                .iter()
-                .rev()
-                .filter(|s| s.attack_turn == 1)
-                .map(|s| Aim::new(v, s)),
-        );
+        for shot in selected.iter().rev() {
+            let aim = Aim::from(shot);
+            self.moves.push(aim);
+            if !aim.next_turn {
+                self.fire.push(aim);
+            }
+        }
     }
 
     pub(super) fn next(
@@ -556,7 +535,6 @@ impl Volley {
         v: &PlayerView<'_>,
         battle: &team::BattleLines,
         targets: &Targets,
-        ops: &[NpcOperation],
         q: &mut SpatialQueries<'_>,
         done: &mut Vec<UnitId>,
     ) -> Option<Command> {
@@ -564,44 +542,27 @@ impl Volley {
             let Some(u) = v.own_unit(aim.unit) else {
                 continue;
             };
-            if u.plot != aim.start
-                || (u.has_moved && !aim.next_turn)
-                || !aim.live(v, battle, targets, ops, u)
-            {
+            if aim.next_turn && !done.contains(&aim.unit) {
+                done.push(aim.unit);
+            }
+            if u.plot == aim.origin || u.movement.is_zero() {
                 continue;
             }
-            let entry = aim.support_entry(targets);
-            let Some(occupant) = occupant(v, targets, u, aim.origin) else {
-                continue;
-            };
-            let cmd = if let Some(other) = occupant {
-                if Some(other) != aim.occupant
-                    || !same_controller(v, ops, aim.unit, other)
-                    || !v.can_swap_units(aim.unit, other)
-                {
-                    continue;
-                }
-                if self
-                    .moves
-                    .iter()
-                    .any(|a| a.unit == other && a.origin == aim.start && a.next_turn)
-                {
-                    done.push(other);
-                }
+            // An earlier exchange can have moved this source or changed
+            // the occupant. ExecuteAttack tries the live swap first.
+            let cmd = if v.swap_partner_at(aim.unit, aim.origin).is_some() {
                 Command::Movement(MovementOrder::SwapUnits {
                     unit: aim.unit,
                     to: aim.origin,
                 })
-            } else if let Some(path) = q.ordered(aim.unit, aim.origin, MovePolicy::MOVE)
+            } else if occupant(v, targets, u, aim.origin) == Some(None)
+                && let Some(path) = q.ordered(aim.unit, aim.origin, MovePolicy::MOVE)
                 && let Some(cmd) = super::super::movement(v, u, path)
             {
                 cmd
             } else {
                 continue;
             };
-            if aim.next_turn || entry && aim.origin == aim.target {
-                done.push(aim.unit);
-            }
             return Some(cmd);
         }
         // ExecuteAttack checks melee reach after all approaches. An
@@ -610,13 +571,11 @@ impl Volley {
         for aim in &mut self.fire {
             if aim.mode == AttackMode::Ranged
                 && let Some(u) = v.own_unit(aim.unit)
-                && u.plot == aim.origin
             {
                 let def = v.rules().unit(u.kind);
                 if def.melee > def.ranged
                     && battle.plans.reaches(u.id, aim.target, 1)
                     && v.can_attack(u.id, AttackMode::Melee, aim.target)
-                    && v.visible_target(AttackMode::Melee, aim.target) == Some(aim.defender)
                 {
                     aim.mode = AttackMode::Melee;
                 }
@@ -634,102 +593,27 @@ impl Volley {
             // ExecuteAttack finishes assigned sources even when another
             // attack already removed their target. A new operation node
             // can recruit only the unassigned remainder.
-            if TacticalOrder::for_unit(v, ops, u.id).and_then(|o| o.key()) != aim.mission
-                || pending::Formation::current(v, u.id) != Some(aim.formation)
-            {
-                continue;
-            }
             if !done.contains(&aim.unit) {
                 done.push(aim.unit);
             }
-            if u.plot != aim.origin || !aim.live(v, battle, targets, ops, u) {
+            if u.movement.is_zero() {
                 continue;
             }
-            if aim.support_entry(targets) || aim.raid_entry(v, targets) {
-                if v.can_step(aim.unit, aim.target) {
-                    return Some(Command::Movement(MovementOrder::MoveUnit {
-                        unit: aim.unit,
-                        to: aim.target,
-                    }));
-                }
-                continue;
-            }
-            if v.can_attack(aim.unit, aim.mode, aim.target) {
+            if !aim.enter && v.can_attack(aim.unit, aim.mode, aim.target) {
                 return Some(Command::Combat(CombatOrder::Attack {
                     attacker: aim.unit,
                     mode: aim.mode,
                     plot: aim.target,
                 }));
             }
+            if (aim.enter || aim.mode == AttackMode::Melee) && v.can_step(aim.unit, aim.target) {
+                return Some(Command::Movement(MovementOrder::MoveUnit {
+                    unit: aim.unit,
+                    to: aim.target,
+                }));
+            }
         }
         None
-    }
-}
-
-impl Aim {
-    fn raid_entry(self, v: &PlayerView<'_>, targets: &Targets) -> bool {
-        (matches!(
-            self.mission,
-            Some(Mission::Tribe(..) | Mission::FreeCity(..))
-        ) || matches!(self.mission, Some(Mission::Relief(..)))
-            && v.player().kind == PlayerKind::CityState)
-            && targets.enemies.iter().any(|e| {
-                self.defender == CombatTarget::Unit(e.id)
-                    && self.target == e.plot
-                    && !v.rules().unit(e.kind).is_combat()
-            })
-    }
-    fn support_entry(self, targets: &Targets) -> bool {
-        matches!(
-            self.mission,
-            None | Some(Mission::Patrol(..) | Mission::Relief(..) | Mission::Garrison(..))
-        ) && targets
-            .support
-            .iter()
-            .any(|e| self.defender == CombatTarget::Unit(e.id) && self.target == e.plot)
-    }
-    fn live(
-        self,
-        v: &PlayerView<'_>,
-        battle: &team::BattleLines,
-        targets: &Targets,
-        ops: &[NpcOperation],
-        u: &Unit,
-    ) -> bool {
-        let role = TacticalOrder::for_unit(v, ops, self.unit);
-        let order = role.as_ref();
-        if order.and_then(TacticalOrder::key) != self.mission
-            || pending::Formation::current(v, self.unit) != Some(self.formation)
-        {
-            return false;
-        }
-        if self.raid_entry(v, targets) {
-            return targets.enemies.iter().any(|e| {
-                self.defender == CombatTarget::Unit(e.id)
-                    && raiders::entry(v, battle, targets, u, order, e)
-            });
-        }
-        if self.support_entry(targets) {
-            return support::allowed(v, u, order, self.target)
-                && v.visible_target(AttackMode::Melee, self.target) == Some(self.defender);
-        }
-        // MoveTo on a tracked unit can reveal the defending city.
-        // Only the approach uses memory. The actual strike is checked live.
-        if battle.plans.tracked(self.unit, self.defender, self.target) {
-            return !v.is_visible(self.target) && u.plot != self.origin
-                || v.visible_target(self.mode, self.target)
-                    .is_some_and(|t| t == self.defender || matches!(t, CombatTarget::City(_)));
-        }
-        let Some(target) = v.visible_target(self.mode, self.target) else {
-            return false;
-        };
-        if target != self.defender
-            || v.visible_field_target(self.target)
-                .is_some_and(|current| current != target)
-        {
-            return false;
-        }
-        true
     }
 }
 

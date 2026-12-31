@@ -71,7 +71,7 @@ fn nearby_builder_outscores_a_camp_threat_even_when_the_assault_designates_anoth
 }
 
 #[test]
-fn entry_rechecks_civilian_identity_and_camp_after_checkpoint() {
+fn assigned_entry_uses_the_plot_and_captures_only_present_civilians_after_checkpoint() {
     let (mut sim, (unit, builder)) = scenario(PLAYERS, |w| {
         let unit = spawn(w, C, UnitKind::Archer, 11);
         mission(w, true, &[unit]);
@@ -97,14 +97,15 @@ fn entry_rechecks_civilian_identity_and_camp_after_checkpoint() {
         }
         let mut copy = resume(s);
         let cmd = choose(&copy, &mut restore(&ai));
-        if variant == 0 {
-            assert_eq!(cmd, entry)
-        } else if variant == 1 {
-            assert_ne!(cmd, entry)
+        if variant != 2 {
+            assert_eq!(cmd, entry);
         }
         copy.execute(C, cmd).unwrap();
         if variant == 0 {
             assert_eq!(copy.state().barbarian_captures()[0].captor, unit);
+        } else if variant == 1 {
+            assert_eq!(copy.state().units().get(unit).unwrap().plot, plot(9));
+            assert!(copy.state().barbarian_captures().is_empty());
         }
     }
 }

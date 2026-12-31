@@ -84,7 +84,7 @@ pub(super) fn collect(
                 can_anchor: recruited,
                 mission: role.and_then(|o| o.key()),
                 attack_turn: pos.turn,
-                occupant,
+                enter: true,
                 guard,
                 max_hp: Unit::MAX_HP,
                 start: u.plot,

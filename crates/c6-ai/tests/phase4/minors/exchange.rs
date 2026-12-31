@@ -496,10 +496,13 @@ fn secondary_support_cannot_recruit_a_source_outside_the_first_enemys_reach() {
         unit: other,
         to: plot(12),
     });
-    assert_ne!(
-        npc_order(&Simulator::from_snapshot(gone), &mut resume(&ai)),
-        finish
-    );
+    // The second volley moves to its assigned plot even after the ram leaves.
+    let mut gone = Simulator::from_snapshot(gone);
+    let cmd = npc_order(&gone, &mut resume(&ai));
+    assert_eq!(cmd, finish);
+    gone.execute(C, cmd).unwrap();
+    assert_eq!(gone.state().units().get(other).unwrap().plot, plot(12));
+    assert_eq!(gone.state().units().get(ram).unwrap().plot, plot(19));
     assert_eq!(npc_order(&sim, &mut resume(&ai)), finish);
     sim.execute(C, finish).unwrap();
     assert!(sim.state().units().get(ram).is_none());
