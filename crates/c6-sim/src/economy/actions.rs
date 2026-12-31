@@ -15,6 +15,14 @@ pub struct UpgradePlan {
     pub resource: Option<(c6_core::ResourceKind, i32)>,
 }
 
+fn upgrade_has_host(state: &GameState, plot: PlotId) -> bool {
+    state
+        .board()
+        .city_owner(plot)
+        .and_then(|city| state.cities().get(city))
+        .is_some()
+}
+
 fn upgrade_discount(state: &GameState, actor: PlayerId, channel: c6_rules::Channel) -> i32 {
     crate::modifiers::Evaluation::for_player(state, actor)
         .sum_i32(c6_rules::TargetKind::Player, channel)
@@ -119,6 +127,7 @@ pub fn upgrade_terms(
     }
     let resource = if let Some(rk) = new_def.prereq_resource
         && player.kind != crate::state::PlayerKind::CityState
+        && upgrade_has_host(state, unit.plot)
     {
         // Unit::Upgrade truncates the discounted levy amount first.
         // A levy can reduce it to zero. Only positive amounts are then
@@ -225,6 +234,7 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
     // the same strategic resource calls ChangeResourceAmount, which
     // redistributes luxuries. The quote only reports positive costs.
     if let Some(resource) = new_def.prereq_resource
+        && upgrade_has_host(world.state(), old.plot)
         && world.state().players().get(actor).unwrap().kind == crate::state::PlayerKind::Major
     {
         let amount = plan.resource.map_or(0, |(_, amount)| amount);
