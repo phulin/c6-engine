@@ -523,3 +523,32 @@ fn fog_grant_hides_working_and_pillaged_roads_until_direct_sight() {
     assert_eq!(memory[damaged.index()].route, RouteTier::None);
     assert_eq!(memory[damaged.index()].pillaged_route, RouteTier::Railroad);
 }
+
+#[test]
+fn survey_contact_reveals_the_capital_wonder_before_the_first_contact_envoy() {
+    let mut s = setup(3);
+    let mut context = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut context);
+    w.set_met(A, B);
+    for d in &stock_rules().techs {
+        if d.era == Era::Ancient && d.has_boost && d.kind != TechKind::Astrology {
+            w.trigger_boost(A, c6_rules::boosts::Reward::Eureka(d.kind));
+        }
+    }
+    // The survey hits the north border before the southern wonder. Meeting
+    // the minor assigns Astrology and reveals its capital ring. Completing
+    // the quest grants one envoy before the first-contact check, so the
+    // minor skips its free envoy. A deferred reveal would grant both.
+    w.set_natural_wonder(PlotId::new(132), c6_core::NaturalWonderKind::new(0));
+    crate::visibility::survey_world(&mut w, A);
+    assert!(
+        w.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .tech_boosts
+            .contains(TechKind::Astrology.index())
+    );
+    assert_eq!(w.state().effective_envoys(A, M), 1);
+    assert!(w.state().quest(A, M).is_none());
+}

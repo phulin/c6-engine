@@ -18,6 +18,52 @@ pub(super) fn unit_contacts(s: &GameState, plot: PlotId, mut meet: impl FnMut(Pl
     }
 }
 
+/// Territory can introduce its owner before the unit stack is inspected.
+/// Map grants have no revealing source for the human discovery test.
+pub(super) fn view_plot(
+    w: &mut WorldMut<'_>,
+    viewer: PlayerId,
+    plot: PlotId,
+    source: Option<PlotId>,
+    visible: bool,
+) {
+    let meet = |w: &mut WorldMut<'_>, id: PlayerId, unit: bool| {
+        if id == viewer || w.state().diplomacy().has_met(viewer, id) {
+            return;
+        }
+        let Some(owner) = w.players().get(id).filter(|p| p.alive) else {
+            return;
+        };
+        if owner.human_difficulty.is_some() {
+            if source.is_some_and(|p| !owner.discovered.contains(p.index())) {
+                return;
+            }
+            crate::diplomacy::meetings::contact(
+                w,
+                id,
+                viewer,
+                if unit { source.unwrap_or(plot) } else { plot },
+            );
+        } else {
+            crate::diplomacy::meetings::contact(w, viewer, id, plot);
+        }
+    };
+    if let Some(owner) = w.board().owner(plot) {
+        meet(w, owner, false);
+    }
+    if visible {
+        let mut owners = Vec::new();
+        unit_contacts(w.state(), plot, |id| {
+            if id != viewer && !w.state().diplomacy().has_met(viewer, id) {
+                owners.push(id);
+            }
+        });
+        for id in owners {
+            meet(w, id, true);
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct View {
     donor: PlayerId,
