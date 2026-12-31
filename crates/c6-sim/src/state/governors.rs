@@ -59,10 +59,11 @@ impl Player {
         self.facts.governors.earned[g as usize] != 0
             || self.facts.governor_assignments[g as usize].is_some()
     }
+    pub(crate) fn can_ever_appoint_governor(&self, g: G) -> bool {
+        g != G::Ibrahim || self.leader == Some(c6_rules::Leader::Suleiman)
+    }
     pub fn can_appoint_governor(&self, g: G) -> bool {
-        self.governor_titles > 0
-            && !self.has_governor(g)
-            && (g != G::Ibrahim || self.leader == Some(c6_rules::Leader::Suleiman))
+        self.governor_titles > 0 && !self.has_governor(g) && self.can_ever_appoint_governor(g)
     }
     pub(in crate::state) fn appoint_governor(&mut self, g: G) {
         if !self.has_governor(g) {

@@ -150,31 +150,37 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
 
 #[test]
 fn appointment_and_promotion_moments_are_personal_and_only_the_first_full_tree_scores() {
-    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
-        found(w, B, 17);
-        let city = found(w, A, 2);
-        w.set_governor_titles(A, 17);
-        w.set_world_era(Future);
-        city
-    });
-    for governor in GovernorKind::ALL {
-        assert_eq!(score(sim.state(), A), 0);
-        sim.execute(
-            A,
-            Command::Progression(ProgressionOrder::AssignGovernor { governor, city }),
-        )
-        .unwrap();
-    }
-    assert_eq!(score(sim.state(), A), 1);
-    for g in [GovernorKind::Victor, GovernorKind::Magnus] {
-        for &promotion in GovernorPromotion::ALL.iter().filter(|p| p.governor() == g) {
+    for leader in [None, Some(c6_rules::Leader::Suleiman)] {
+        let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, B, 17);
+            let city = found(w, A, 2);
+            w.set_leader(A, leader);
+            w.set_governor_titles(A, 17 + u8::from(leader.is_some()));
+            w.set_world_era(Future);
+            city
+        });
+        for governor in GovernorKind::ALL {
+            if governor == GovernorKind::Ibrahim && leader.is_none() {
+                continue;
+            }
+            assert_eq!(score(sim.state(), A), 0);
             sim.execute(
                 A,
-                Command::Progression(ProgressionOrder::PromoteGovernor { promotion }),
+                Command::Progression(ProgressionOrder::AssignGovernor { governor, city }),
             )
             .unwrap();
         }
-        assert_eq!(score(sim.state(), A), 2);
+        assert_eq!(score(sim.state(), A), 1);
+        for g in [GovernorKind::Victor, GovernorKind::Magnus] {
+            for &promotion in GovernorPromotion::ALL.iter().filter(|p| p.governor() == g) {
+                sim.execute(
+                    A,
+                    Command::Progression(ProgressionOrder::PromoteGovernor { promotion }),
+                )
+                .unwrap();
+            }
+            assert_eq!(score(sim.state(), A), 2);
+        }
     }
 }
 

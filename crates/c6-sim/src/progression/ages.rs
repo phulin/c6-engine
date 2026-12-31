@@ -389,6 +389,7 @@ fn record_event(
         Moment::GovernorAppointed => {
             if !c6_rules::GovernorKind::ALL
                 .into_iter()
+                .filter(|&g| p.can_ever_appoint_governor(g))
                 .all(|g| p.has_governor(g))
                 || !world.remember_moment(actor, MomentKey::AllGovernorsAppointed)
             {
