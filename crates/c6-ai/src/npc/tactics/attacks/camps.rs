@@ -206,13 +206,12 @@ impl MinorSeat {
         });
         for (id, u) in v.units_in_slot_order() {
             if u.movement.is_zero()
-                || u.charges > 0
                 || !self.activation.available(id)
                 || !designated(v, u)
-                || !matches!(
-                    TacticalOrder::for_unit(v, &self.operations, id),
-                    Some(DefendHome { .. })
-                )
+                    && !matches!(
+                        TacticalOrder::for_unit(v, &self.operations, id),
+                        Some(DefendHome { .. })
+                    )
             {
                 continue;
             }

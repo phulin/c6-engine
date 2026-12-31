@@ -43,10 +43,8 @@ impl PendingActor {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum PendingStep {
     SwapGarrison {
-        unit: PendingActor,
-        from: PlotId,
+        unit: UnitId,
         home: PlotId,
-        guard: UnitId,
     },
     RampageAttack {
         target: CombatTarget,
@@ -87,8 +85,7 @@ pub(super) enum PendingStep {
         target: PendingActor,
     },
     Promote {
-        unit: PendingActor,
-        from: PlotId,
+        unit: UnitId,
         promotion: c6_core::PromotionKind,
     },
     // Even a blocked return order finishes the tactical unit.
@@ -112,20 +109,8 @@ impl PendingStep {
     }
 }
 impl Activation {
-    pub(in crate::npc) fn approach_garrison(
-        &mut self,
-        v: &PlayerView<'_>,
-        ops: &[NpcOperation],
-        unit: UnitId,
-        from: PlotId,
-        guard: &Unit,
-    ) {
-        self.queue(PendingStep::SwapGarrison {
-            unit: PendingActor::for_unit(v, ops, unit),
-            from,
-            home: guard.plot,
-            guard: guard.id,
-        });
+    pub(in crate::npc) fn approach_garrison(&mut self, unit: UnitId, home: PlotId) {
+        self.queue(PendingStep::SwapGarrison { unit, home });
     }
 
     pub(super) fn queue(&mut self, step: PendingStep) {
@@ -168,48 +153,14 @@ impl Activation {
                     self.approach_partner(v, partner, actor, u.plot)
                 }
             }
-            Escort {
-                unit: actor,
-                target,
-                to,
-            } => {
-                let unit = actor.id;
-                let u = assigned(actor, Some(to))?;
-                if target != PendingActor::for_unit(v, operations, target.id)
-                    || v.own_unit(target.id)?.plot != u.plot
-                    || matches!(
-                        actor.mission,
-                        Some(Mission::Assault(..) | Mission::Tribe(..))
-                    ) && target.mission != actor.mission
-                {
-                    return None;
-                }
-                self.formations.link(v, unit, target.id)
-            }
-            Promote {
-                unit: actor,
-                from,
-                promotion,
-            } => {
-                let u = assigned(actor, Some(from))?;
-                let unit = u.id;
-                (u.standing_order == StandingOrder::None
-                    && v.iter_legal_promotions(unit).any(|p| p == promotion))
-                .then_some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion }))
-            }
-            SwapGarrison {
-                unit: actor,
-                from,
-                home,
-                guard,
-            } => {
-                let unit = assigned(actor, Some(from))?.id;
-                if !matches!(TacticalOrder::for_unit(v, operations, unit),
-                    Some(Garrison { home_plot }) if home_plot == home)
-                    || !v.owned_cities().any(|(_, c)| c.plot == home)
-                    || v.own_unit(guard)?.plot != home
-                    || !v.can_swap_units(unit, guard)
-                {
+            Escort { unit, target, .. } => self.formations.link(v, unit.id, target.id),
+            Promote { unit, promotion } => v
+                .iter_legal_promotions(unit)
+                .any(|p| p == promotion)
+                .then_some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion })),
+            SwapGarrison { unit, home } => {
+                let guard = v.swap_partner_at(unit, home)?;
+                if !v.can_swap_units(unit, guard) {
                     return None;
                 }
                 self.done.extend([unit, guard]);

@@ -6,17 +6,36 @@ use c6_view::ReconPriority;
 
 impl MinorSeat {
     pub(super) fn promotion(&self, v: &PlayerView<'_>, u: &Unit) -> Option<c6_core::PromotionKind> {
-        let mut choices = v.iter_tactical_promotions(u.id).peekable();
-        let first = choices.next()?;
-        if choices.peek().is_none() {
-            return Some(first);
-        }
+        let choices = v.iter_tactical_promotions(u.id);
         let cost = v.current_unit_cost(u.id)? as f32;
         let priority = v.recon_promotion_priority(u.id);
         let d = v.rules().unit(u.kind);
-        // Healing value is identical for every candidate. Keep the first
-        // definition in the event of a tie, including ties at the tier floor.
-        std::iter::once(first).chain(choices).min_by_key(|&k| {
+        // The heal is a stream over the short horizon and is common to all
+        // choices. Keep it in the comparison against taking no promotion.
+        let damage = (Unit::MAX_HP - u.hp).min(50);
+        let heal = if damage > 0 {
+            let efficiency = v.owned_cities().next().map_or(256, |(_, city)| {
+                crate::npc::production::Military::assess(
+                    v,
+                    city,
+                    &self.observations,
+                    self.activation.efficiency_techs,
+                )
+                .efficiencies(v, d)
+                .1
+            });
+            let rate = efficiency * i32::from(damage) / i32::from(Unit::MAX_HP);
+            crate::npc::value::income(
+                rate,
+                v.game_speed().inverse_q8(512),
+                v.game_speed().adjust(50),
+            ) - rate
+        } else {
+            0
+        };
+        let mut best = None;
+        let mut score = 0;
+        for k in choices {
             let p = v.rules().promotion(k);
             let mut value = 0;
             for m in &p.modifiers {
@@ -56,8 +75,13 @@ impl MinorSeat {
                     _ => 0,
                 };
             }
-            std::cmp::Reverse(value.max(5 * i32::from(p.tier)))
-        })
+            let total = heal + 256 * value.max(5 * i32::from(p.tier));
+            if total > score {
+                score = total;
+                best = Some(k);
+            }
+        }
+        best
     }
 
     fn strength_value(

@@ -11,6 +11,10 @@ impl<'a> PlayerView<'a> {
             && b.owner(plot).is_some_and(|owner| self.is_at_war(owner))
     }
 
+    pub fn closer_air_base(&self, unit: UnitId, goal: PlotId) -> Option<combat::air::Order> {
+        combat::air::closer_base(self.sim.state(), self.actor, unit, goal)
+    }
+
     pub fn can_order_air_attack(&self, unit: UnitId, plot: PlotId) -> bool {
         self.is_discovered(plot)
             && combat::plot_order(self.sim.state(), self.actor, unit, plot, true).is_ok()

@@ -402,7 +402,12 @@ impl MinorSeat {
         None
     }
 
-    fn air_assault(&self, v: &PlayerView<'_>, goal: PlotId, approaching: bool) -> Option<Command> {
+    fn air_assault(
+        &mut self,
+        v: &PlayerView<'_>,
+        goal: PlotId,
+        approaching: bool,
+    ) -> Option<Command> {
         let pass = &self.activation.assaults;
         let district = v.remembered_plot(goal)?.district_kind;
         if district.is_none() || !v.rules().district(district).defensible {
@@ -425,7 +430,7 @@ impl MinorSeat {
                     def.domain == Domain::Air
                         && def.bombard > 0
                         && !u.movement.is_zero()
-                        && u.attacks_remaining > 0
+                        && !self.activation.done.contains(&id)
                 })
             })
             .collect::<Vec<_>>();
@@ -462,6 +467,12 @@ impl MinorSeat {
         for (_, plot) in targets {
             if let Some(&attacker) = bombers.iter().find(|&&id| v.can_order_air_attack(id, plot)) {
                 return Some(Command::Combat(CombatOrder::AirAttack { attacker, plot }));
+            }
+        }
+        for id in bombers {
+            if let Some(order) = v.closer_air_base(id, goal) {
+                self.activation.done.push(id);
+                return Some(Command::Air(order));
             }
         }
         None
@@ -605,7 +616,7 @@ mod tests {
             );
             w.set_plot_visible(actor, p, true);
         }
-        let seat = MinorSeat::default();
+        let mut seat = MinorSeat::default();
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
         for (approach, plot) in [(true, farm), (false, goal)] {
             let order = seat.air_assault(&v, goal, approach).unwrap();

@@ -152,10 +152,10 @@ impl MinorSeat {
                 else {
                     continue;
                 };
+                if q.observed_stop(unit, to).is_none() || !v.tactical_stop(unit, to, false) {
+                    continue;
+                }
                 let shift = if coastal {
-                    if q.observed_stop(unit, to).is_none() {
-                        continue;
-                    }
                     let Some(cmd) = q
                         .ordered(unit, to, c6_sim::movement::search::MovementPolicy::MOVE)
                         .and_then(|path| movement(v, u, path))

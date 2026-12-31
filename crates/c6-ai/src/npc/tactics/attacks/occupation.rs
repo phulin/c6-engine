@@ -53,6 +53,7 @@ pub(in crate::npc::tactics) fn act(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Order {
     unit: UnitId,
+    plunder: bool,
     mission: Option<Mission>,
     formation: pending::Formation,
     start: PlotId,
@@ -133,6 +134,7 @@ fn offers(
         choices.push(OptionAtPlot {
             order: Order {
                 unit: u.id,
+                plunder,
                 mission,
                 formation: pending::Formation::current(v, u.id).expect("own responder"),
                 start: u.plot,
@@ -320,27 +322,40 @@ impl MinorSeat {
         while let Some(order) = self.activation.volley.occupations.pop() {
             let id = order.unit;
             let Some(u) = v.own_unit(id) else { continue };
-            if !self.activation.available(id)
-                || pending::Formation::current(v, id) != Some(order.formation)
-                || u.plot != order.start
-                || u.movement.is_zero()
-                || TacticalOrder::for_unit(v, &self.operations, id).and_then(|o| o.key())
-                    != order.mission
-                || !targets.enemies.iter().any(|e| {
-                    e.id == order.target
-                        && e.plot == order.plot
-                        && self.activation.battle.plans.targeted(id, e)
-                })
-            {
+            if !self.activation.available(id) || u.movement.is_zero() {
                 continue;
             }
-            let Some(action) = v.visible_occupation_target(order.target) else {
-                continue;
+            let action = if order.plunder {
+                Action::Plunder
+            } else {
+                if pending::Formation::current(v, id) != Some(order.formation)
+                    || u.plot != order.start
+                    || TacticalOrder::for_unit(v, &self.operations, id).and_then(|o| o.key())
+                        != order.mission
+                    || !targets.enemies.iter().any(|e| {
+                        e.id == order.target
+                            && e.plot == order.plot
+                            && self.activation.battle.plans.targeted(id, e)
+                    })
+                {
+                    continue;
+                }
+                let Some(action) = v.visible_occupation_target(order.target) else {
+                    continue;
+                };
+                if !exposed(v, targets, order.plot, action) {
+                    continue;
+                }
+                action
             };
-            if !exposed(v, targets, order.plot, action) {
-                continue;
-            }
             if u.plot == order.plot {
+                if order.plunder {
+                    if v.can_occupy(id, action) {
+                        self.activation.done.push(id);
+                        return Some(Command::Combat(CombatOrder::Occupy(id, action)));
+                    }
+                    continue;
+                }
                 if let Some(cmd) = act(v, targets, id, order.target) {
                     self.activation.done.push(id);
                     return Some(cmd);

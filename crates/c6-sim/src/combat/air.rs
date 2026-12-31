@@ -364,6 +364,26 @@ pub(crate) fn prepare(
 
 // ReBaseUnit tries the district, then carriers in plot arrival order,
 // then the improvement. Only explicit operation checks test occupation.
+pub fn closer_base(s: &GameState, actor: PlayerId, unit: UnitId, goal: PlotId) -> Option<Order> {
+    let u = s.units().get(unit).filter(|u| u.owner == actor)?;
+    let g = s.board().geometry();
+    let current = g.distance(u.plot, goal);
+    s.players()
+        .get(actor)?
+        .discovered
+        .iter_ones()
+        .map(|i| PlotId::new(i as u32))
+        .filter(|&p| g.distance(p, goal) < current)
+        .filter_map(|p| {
+            let base = receiver(s, u, p, Some(true), false)?;
+            let order = Order::Rebase { unit, base };
+            forecast_order(s, actor, order)?;
+            Some((g.distance(p, goal), order))
+        })
+        .min_by_key(|x| x.0)
+        .map(|x| x.1)
+}
+
 fn receiver(
     state: &GameState,
     u: &Unit,

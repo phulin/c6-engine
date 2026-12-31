@@ -405,7 +405,7 @@ pub(super) fn garrison_move(
         if v.player().kind == PlayerKind::CityState && NpcOperation::defender(ops, unit) {
             continue;
         }
-        if let Some(order) = place(v, ops, scratch, activation, home_plot, unit) {
+        if let Some(order) = place(v, scratch, activation, home_plot, unit) {
             return Some(order);
         }
     }
@@ -466,7 +466,7 @@ pub(super) fn station(
     if let Some(unit) = chosen
         && v.own_unit(unit)?.plot != home
     {
-        return place(v, ops, scratch, activation, home, unit);
+        return place(v, scratch, activation, home, unit);
     }
     let unit = chosen.or(incumbent)?;
     let u = v.own_unit(unit)?;
@@ -485,7 +485,6 @@ pub(super) fn station(
 
 fn place(
     v: &PlayerView<'_>,
-    ops: &[NpcOperation],
     scratch: &mut SpatialScratch,
     activation: &mut super::Activation,
     home_plot: PlotId,
@@ -518,7 +517,7 @@ fn place(
             && v.can_step(guard.id, to)
             && v.can_queue_move_to(unit, to)
         {
-            activation.approach_garrison(v, ops, unit, to, guard);
+            activation.approach_garrison(unit, guard.plot);
             return Some(MovementOrder::MoveTo {
                 unit,
                 destination: to,
