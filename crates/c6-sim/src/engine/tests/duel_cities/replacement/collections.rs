@@ -155,7 +155,8 @@ fn simultaneous_digs_use_recycled_unit_order_and_only_the_full_museum_retires_it
         newer
     );
     let choose = |player| Command::Culture(CultureOrder::ChooseArtifactPlayer { player });
-    assert!(sim.validate(CHINA, &choose(ROME)).is_err());
+    assert!(!archaeology::choices(sim.state(), CHINA).any(|id| id == ROME));
+    assert!(sim.validate(CHINA, &choose(ROME)).is_ok());
     replay(&mut sim, choose(BOLOGNA));
     assert!(sim.state().units().get(newer).is_none());
     assert_eq!(culture::city_tourism_per_turn(sim.state(), next), Some(18));

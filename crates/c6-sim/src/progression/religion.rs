@@ -61,7 +61,10 @@ pub(crate) fn select_pantheon_founder(world: &mut WorldMut<'_>) {
                 std::cmp::Reverse(*id),
             )
         })
-        .map(|(id, _)| id);
+        .map(|(id, _)| id)
+        .or_else(|| {
+            previous.filter(|&id| s.players().get(id).is_some_and(|p| p.pantheon.is_none()))
+        });
     world.set_pantheon_founder(next);
 }
 
@@ -726,11 +729,11 @@ pub fn apply_spread(
 /// Religious operations finish movement without changing heal eligibility.
 /// Only an earlier move or attack prevents recovery at deactivation.
 pub(crate) fn spend_charges(world: &mut WorldMut<'_>, id: UnitId, spent: u8) {
-    if world.state().units().get(id).unwrap().charges <= spent {
+    world.set_unit_charges(id, world.unit(id).charges.saturating_sub(spent));
+    if world.unit(id).charges == 0 {
         world.delay_unit_death(id);
     } else {
         crate::movement::orders::clear(world, id, true);
-        world.spend_unit_charge(id);
         world.set_unit_movement(id, MovementPoints::ZERO);
     }
 }

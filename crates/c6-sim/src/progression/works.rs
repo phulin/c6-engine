@@ -568,21 +568,17 @@ pub fn prepare_move(
         return Err("unavailable source slot");
     }
     let work = at(state, from).ok_or("no work here")?;
-    let status = overview::status(rules, source, work, state.turn());
-    if status == MoveStatus::IncompleteMuseum
-        || (work.kind == WorkKind::Artifact && !full(rules, dest, to.venue))
+    if work.kind == WorkKind::Artifact
+        && (!full(rules, source, from.venue) || !full(rules, dest, to.venue))
     {
         return Err("artifacts require full museums");
     }
-    if from == to
-        || status != MoveStatus::Available
-        || !accepts(state, dest, to, work.kind, art(&work))
-    {
+    if from == to || !accepts(state, dest, to, work.kind, art(&work)) {
         return Err("cannot move this work");
     }
     let swap = at(state, to);
     if swap.is_some_and(|w| {
-        overview::status(rules, dest, w, state.turn()) != MoveStatus::Available
+        (w.kind == WorkKind::Artifact && !full(rules, dest, to.venue))
             || !accepts(state, source, from, w.kind, art(&w))
     }) {
         return Err("cannot swap these works");
@@ -784,14 +780,12 @@ fn native_slot_transfer_neither_checks_nor_restarts_the_ui_lock() {
     };
     world.insert_work(work);
     world.set_turn(turn + 3);
-    assert!(prepare_move(world.state(), actor, from, to).is_err());
-    // MOVE_GREAT_WORK itself simply moves the existing work. Only player
-    // selection applies CanMoveWorkAtAll, so no timestamp changes here.
-    Transfer {
-        work,
-        to,
-        swap: None,
-    }
-    .apply(&mut world);
+    assert_eq!(
+        move_status(world.state(), actor, from),
+        Some(MoveStatus::ArtLocked { turns: 7 })
+    );
+    prepare_move(world.state(), actor, from, to)
+        .unwrap()
+        .apply(&mut world);
     assert_eq!(at(world.state(), to), Some(Work { slot: to, ..work }));
 }

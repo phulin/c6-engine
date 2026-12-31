@@ -20,7 +20,7 @@ impl Dispatch<'_> {
         let s = &sim.state;
         match *command {
             CultureOrder::NameBand { unit, ref name } => {
-                if !progression::concerts::can_name(s, actor, unit) || name.trim().is_empty() {
+                if !progression::concerts::can_name(s, actor, unit) {
                     return Err("cannot name this band".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -29,8 +29,8 @@ impl Dispatch<'_> {
                 Ok(())
             }
             CultureOrder::ChooseArtifactPlayer { player } => {
-                if !crate::progression::archaeology::choices(s, actor).any(|id| id == player) {
-                    return Err("invalid artifact origin".into());
+                if progression::archaeology::pending(s, actor).is_none() {
+                    return Err("no pending excavation".into());
                 }
                 if let Some(w) = &mut self.world() {
                     progression::archaeology::choose(w, actor, player);

@@ -148,13 +148,13 @@ fn purchase_dig_resume_choose_and_theme() {
             }
         );
         assert!(
-            sim.execute(
+            sim.validate(
                 A,
-                Command::Culture(CultureOrder::ChooseArtifactPlayer {
+                &Command::Culture(CultureOrder::ChooseArtifactPlayer {
                     player: PlayerId::NONE
                 })
             )
-            .is_err()
+            .is_ok()
         );
         sim.execute(
             A,

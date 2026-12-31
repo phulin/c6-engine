@@ -256,6 +256,14 @@ pub fn prepare(state: &GameState, actor: PlayerId, unit: UnitId, north: PlotId) 
 
 pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, unit: UnitId, park: Park) {
     let rules = world.rules();
+    // An older snapshot may have existing parks but no recorded moment.
+    let world_first = world.state().parks().is_empty()
+        && !world
+            .state()
+            .players()
+            .iter()
+            .any(|(_, p)| p.ages.has_created_park);
+    world.create_park(park);
     // NationalParks::Create dispatches the base tile. Our array starts at the north tip.
     if world
         .state()
@@ -265,15 +273,7 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, actor: PlayerId, unit: UnitId, par
     {
         gossip::notify(world, Gossip::Park, actor, None);
     }
-    // An older snapshot may have existing parks but no recorded moment.
-    let world_first = world.state().parks().is_empty()
-        && !world
-            .state()
-            .players()
-            .iter()
-            .any(|(_, p)| p.ages.has_created_park);
     super::ages::record(world, actor, super::ages::Moment::Park { world_first });
-    world.create_park(park);
     if let Some(b) = &rules.boosts {
         super::boost_tech(world, actor, b.park);
     }

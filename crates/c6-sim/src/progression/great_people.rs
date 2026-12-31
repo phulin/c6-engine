@@ -587,15 +587,15 @@ fn recruit(
     method: Recruitment,
     spent: i32,
 ) -> bool {
+    if !grant(w, actor, offer, method) {
+        return false;
+    }
     // RecruitPerson and PatronizePerson convert the refund on the
     // final offer price to Q8 before adding it to the point debit.
     let refund_percent = Evaluation::for_player(w.state(), actor)
         .sum_i32(TargetKind::Player, Channel::GreatPersonRefundPercent)
         .clamp(0, 100);
     let refund_q8 = i64::from(refund_percent) * i64::from(offer.cost) * 256 / 100;
-    if !grant(w, actor, offer, method) {
-        return false;
-    }
     let class = offer.person.definition().unwrap().class;
     change_precise(w, actor, class, (refund_q8 - i64::from(spent) * 256) * TICK);
     true
