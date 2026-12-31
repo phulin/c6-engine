@@ -206,6 +206,9 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                 ..node.at
             });
             s.emitted[p.index()] = s.generation;
+            if node.at.remaining.is_zero() && q.bound == Some(node.at.turn + 1) {
+                continue;
+            }
             if node.parent != NONE && q.nav.edge(p, p, 0).occupants.defender(q.profile.formations) {
                 continue;
             }
@@ -235,6 +238,14 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                 continue;
             }
             let slot = &mut s.heads[to.index() * 2];
+            // Edge scores are nonnegative. Still check blocked goals and
+            // record every legal approach for combat planning.
+            let dominated = !PROBE
+                && slot.0 == s.generation
+                && queue.nodes[slot.1 as usize].known <= node.known;
+            if dominated && !planning && q.goal != Some(to) {
+                continue;
+            }
             let known = mode.revealed.contains(to.index());
             // AddReachablePosition checks placement even at the frontier.
             // Preserve the observed occupancy and control masks.
@@ -330,6 +341,9 @@ pub(super) fn walk<const SOLO: bool, const PROBE: bool>(
                             first: slot.0 != s.generation,
                             defended,
                         });
+                        if dominated {
+                            return;
+                        }
                     }
                     if Some(to) == q.goal && !at.can_stop {
                         // Standard 206994. A settler blocks a builder's
