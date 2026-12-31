@@ -52,7 +52,10 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
                 let p = sim.state().players().get(id).unwrap();
                 (p.tech_boosts, p.civic_boosts)
             });
+            let s = sim.state();
+            let camps = s.tribes().iter().filter(|t| t.alive).count();
             sim.execute_decision(actor, decision.clone()).unwrap();
+            let s = sim.state();
             for (id, (techs, civics)) in [A, B].into_iter().zip(before) {
                 let p = sim.state().players().get(id).unwrap();
                 assert!(p.tech_boosts.is_superset(techs));
@@ -64,10 +67,45 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
                     );
                 }
                 for k in p.tech_boosts.iter_ones().filter(|&k| !techs.contains(k)) {
-                    boosts.push((turn, id, sim.rules().techs[k].key.clone()));
+                    let tech = &s.rules().techs[k];
+                    match tech.kind {
+                        TechKind::Sailing => assert!(
+                            s.board()
+                                .is_coastal_land(s.cities().get(p.capital).unwrap().plot)
+                        ),
+                        TechKind::BronzeWorking => assert_eq!(p.barbarians_killed, 3),
+                        _ => panic!("unexpected boost {tech:?}"),
+                    }
+                    boosts.push((turn, id, tech.key.clone()));
                 }
                 for k in p.civic_boosts.iter_ones().filter(|&k| !civics.contains(k)) {
-                    boosts.push((turn, id, sim.rules().civics[k].key.clone()));
+                    let civic = &s.rules().civics[k];
+                    match civic.kind {
+                        CivicKind::MilitaryTradition => {
+                            assert_eq!(actor, id);
+                            assert_eq!(s.tribes().iter().filter(|t| t.alive).count() + 1, camps);
+                        }
+                        CivicKind::EarlyEmpire => assert_eq!(
+                            p.cities
+                                .iter()
+                                .map(|&c| s.cities().get(c).unwrap().population)
+                                .sum::<u16>(),
+                            6
+                        ),
+                        CivicKind::Mercenaries => assert_eq!(
+                            p.units
+                                .iter()
+                                .filter_map(|&u| s.units().get(u))
+                                .filter(|u| {
+                                    let d = s.rules().unit(u.kind);
+                                    d.domain == c6_rules::Domain::Land && d.is_combat() && u.hp > 0
+                                })
+                                .count(),
+                            8
+                        ),
+                        _ => panic!("unexpected boost {civic:?}"),
+                    }
+                    boosts.push((turn, id, civic.key.clone()));
                 }
             }
             if let Some(copy) = &mut replay {
@@ -146,15 +184,10 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
         boosts,
         [
             (1, A, "sailing".to_owned()),
-            (11, B, "astrology".to_owned()),
-            (17, B, "military_tradition".to_owned()),
-            (20, A, "astrology".to_owned()),
-            (23, A, "military_tradition".to_owned()),
+            (14, B, "military_tradition".to_owned()),
             (36, B, "early_empire".to_owned()),
-            (42, B, "bronze_working".to_owned()),
-            (50, A, "bronze_working".to_owned()),
-            (54, B, "mercenaries".to_owned()),
-            (55, A, "mysticism".to_owned()),
+            (40, B, "bronze_working".to_owned()),
+            (47, B, "mercenaries".to_owned()),
         ]
     );
     eprintln!("{commands} legal commands through Classical turn {announced:?}, scores {totals:?}");

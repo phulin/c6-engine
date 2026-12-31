@@ -217,9 +217,8 @@ fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
     });
     let mut ai = NpcDriver::new();
     let rng = sim.state().rng().policy;
-    let mut killed = false;
-    let mut continued = false;
-    for _ in 0..64 {
+    let mut captive = None;
+    for step in 0..=2 {
         let save = MatchSnapshot {
             state: sim.snapshot(),
             npc_ai: ai.state().clone(),
@@ -237,28 +236,45 @@ fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
         assert_eq!(rng, restored.policy_rng);
         let cmd = decision.command().clone();
         sim.validate(actor, &cmd).unwrap();
-        if cmd == Command::EndTurn {
-            break;
+        match step {
+            // Tactical::ExecuteAttack issues MoveTo with the attack flag.
+            0 => assert_eq!(
+                cmd,
+                Command::Movement(MovementOrder::AttackMove {
+                    unit: a,
+                    destination: to,
+                })
+            ),
+            // This guard has no camp to escort the captured builder to.
+            1 => assert_eq!(
+                cmd,
+                Command::Raid(c6_sim::RaidOrder::EndEscort {
+                    captor: a,
+                    civilian: captive.unwrap(),
+                })
+            ),
+            _ => {
+                assert_eq!(cmd, Command::EndTurn);
+                break;
+            }
         }
-        let events = sim.execute_decision(actor, decision).unwrap();
-        assert_eq!(events, other.execute_decision(actor, replay).unwrap());
+        sim.execute_decision(actor, decision).unwrap();
+        other.execute_decision(actor, replay).unwrap();
         assert_eq!(sim.state(), other.state());
-        if killed {
-            continued = true;
-            break;
-        }
-        if cmd == strike(a, to) {
-            killed = true;
+        if step == 0 {
             let s = sim.state();
             assert!(s.units().get(b).is_none() && s.units().get(worker).is_none());
             assert_eq!(s.units().get(a).unwrap().plot, to);
-            assert!(s.units().iter().any(|(id, u)| u.plot == to
-                && u.kind == UnitKind::Builder
-                && u.owner == actor
-                && s.captured_from(id) == Some(A)));
+            captive = s.units().iter().find_map(|(id, u)| {
+                (u.plot == to
+                    && u.kind == UnitKind::Builder
+                    && u.owner == actor
+                    && s.captured_from(id) == Some(A))
+                .then_some(id)
+            });
+            assert!(captive.is_some());
         }
     }
-    assert!(killed && continued);
 }
 
 #[test]

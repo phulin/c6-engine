@@ -182,6 +182,10 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
     let city = capital(sim.state(), A);
     vote_all(&mut sim);
     assert_eq!(sim.state().climate().phase, 0);
+    // Units::DoTurnActivate pays one oil for the infantry. Finishing
+    // the ballot has already activated Rome for turn 392.
+    assert_eq!(sim.state().turn(), 392);
+    assert_eq!(sim.state().climate().unit_emissions, 980);
     let mut game = MatchRunner::new(sim, policies());
     let mut scores = [0; 2];
     let mut retired = false;
@@ -208,6 +212,7 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
             assert_eq!(other.snapshot(), game.snapshot());
         }
         let s = game.sim.state();
+        assert_eq!(s.climate().unit_emissions, (s.turn() - 391) as i32 * 980);
         assert_eq!(s.turn(), turn + 1);
         let event = s.congress().competition(ACCORDS).unwrap();
         let view = PlayerView::from_simulator(&game.sim, A).unwrap();
@@ -246,9 +251,6 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
             assert_eq!(event.score(id), Some(scores[id.index()]));
         }
     }
-    // Count actual infantry upkeep. A scheduled vote has already
-    // consumed the first round before the project orders can start.
-    assert_eq!(game.sim.state().climate().unit_emissions, 27 * 980);
     assert!(scores[0] > scores[1]);
     assert!(game.sim.state().climate().power_emissions > 190 * 3280);
 }
