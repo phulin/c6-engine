@@ -105,6 +105,10 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     let p = w.state().players().get(owner).unwrap();
     let agendas = p.random_agendas();
     match p.leader {
+        Some(Leader::MenelikII) => {
+            let score = super::neighbors::highlands(w.state(), owner, other);
+            record(w, owner, other, EthiopianHighlands, score)
+        }
         Some(Leader::Philip | Leader::Mvemba) => religious::activate(w, owner, other),
         Some(Leader::Saladin) if known(w.state(), owner, other, 10) => {
             religious::saladin(w, owner, other)

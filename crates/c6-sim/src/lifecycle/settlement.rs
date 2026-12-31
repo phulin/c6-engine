@@ -62,7 +62,7 @@ pub(crate) fn site(
     for (tile, dist) in nearby() {
         if dist < CITY_MIN_RANGE
             || connected
-                .get_or_insert_with(|| landmass(b, plot, observed.then_some(p)))
+                .get_or_insert_with(|| landmass(b, plot, observed.then_some(p), b.plot_count()))
                 .contains(tile.index())
         {
             return Err("too close to an existing city");
@@ -71,15 +71,18 @@ pub(crate) fn site(
     Ok(())
 }
 
+/// Include mountains. Stop at the cutoff when only the size class matters.
 pub(crate) fn landmass(
     b: &crate::state::Board,
     plot: PlotId,
     observer: Option<&crate::state::Player>,
+    limit: usize,
 ) -> BitSet {
     let g = b.geometry();
     let mut land = BitSet::new(b.plot_count());
     let mut open = vec![plot];
     land.insert(plot.index());
+    let mut size = 1;
     while let Some(here) = open.pop() {
         for n in g
             .neighbors_raw(here)
@@ -92,6 +95,10 @@ pub(crate) fn landmass(
                 None => !b.terrain(n).is_water(),
             };
             if is_land && land.insert(i) {
+                size += 1;
+                if size >= limit {
+                    return land;
+                }
                 open.push(n);
             }
         }

@@ -37,6 +37,7 @@ pub enum Opinion {
     HornChestLoins, Lawgiver, PatronOfArts, HorseLord, KublaiPax, AngevinEmpire, Zealot, Billionaire, EndToSuffering,
     JoaoLeading, JoaoLagging, ExplorerLeading, ExplorerLagging, HighPopulation, LowPopulation, PromotedUnits,
     Ayyubid, ReligionReceived, ReligionMissing, CounterReformerSame, CounterReformerConverted, IntolerantSame, IntolerantConverted,
+    ArchipelagicState, EthiopianHighlands,
 }
 }
 
@@ -100,6 +101,7 @@ impl OpinionDef {
 impl crate::Leader {
     pub const fn strength_opinion(self) -> Option<Opinion> {
         match self {
+            Self::Gitarja => Some(ArchipelagicState),
             Self::Catherine => Some(BlackQueen),
             Self::Harald => Some(LastVikingKing),
             Self::Trajan => Some(OptimusPrinceps),
@@ -312,6 +314,8 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(CounterReformerConverted, -12, 0),
     row(IntolerantSame, 6, 0),
     row(IntolerantConverted, -8, 0),
+    row(ArchipelagicState, 8, 2),
+    row(EthiopianHighlands, 3, 0),
 ];
 
 const _: () = {

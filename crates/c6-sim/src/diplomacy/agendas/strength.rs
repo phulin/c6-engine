@@ -51,6 +51,24 @@ fn territory(s: &GameState, id: PlayerId) -> impl Iterator<Item = c6_core::PlotI
 fn measure(s: &GameState, id: PlayerId, kind: Opinion) -> i32 {
     let p = s.players().get(id).unwrap();
     match kind {
+        ArchipelagicState => {
+            let points: i32 = p
+                .cities
+                .iter()
+                .map(|&city| {
+                    let center = s.cities().get(city).unwrap().plot;
+                    match crate::lifecycle::settlement::landmass(s.board(), center, None, 38)
+                        .count_ones()
+                    {
+                        1..=7 => 3,
+                        8..=19 => 2,
+                        20..=37 => 1,
+                        _ => 0,
+                    }
+                })
+                .sum();
+            points * 256 / (3 * p.cities.len().max(1) as i32)
+        }
         BlackQueen => spy_strength(s, id),
         Fleet | LastVikingKing => p.naval_military_strength,
         OptimusPrinceps | Expansionist => territory(s, id).count() as i32,
@@ -198,6 +216,8 @@ pub(super) fn rank(w: &mut WorldMut<'_>, owner: PlayerId, kind: Opinion) {
         }
         let rank = 1 + scores.iter().filter(|(_, value)| *value > theirs).count();
         let value = match kind {
+            ArchipelagicState if s.players().get(other).unwrap().cities.is_empty() => 0,
+            ArchipelagicState => island_opinion(theirs, rank, n),
             BlackQueen => black_queen(&scores, theirs),
             HornChestLoins
                 if !s
@@ -291,6 +311,25 @@ pub(super) fn rank(w: &mut WorldMut<'_>, owner: PlayerId, kind: Opinion) {
         };
         record(w, owner, other, kind, value);
     }
+}
+
+fn island_opinion(share: i32, rank: usize, majors: usize) -> i32 {
+    let threshold = c6_core::Q8::ticks_i32(20);
+    if share < threshold {
+        (threshold - share) * 8 / threshold
+    } else if rank <= majors / 2 {
+        -8 * (majors + 1 - rank) as i32 / majors as i32
+    } else {
+        0
+    }
+}
+
+#[test]
+fn island_share_switches_to_rank_at_twenty_percent() {
+    assert_eq!(island_opinion(0, 4, 4), 8);
+    assert_eq!(island_opinion(25, 1, 4), 4);
+    assert_eq!(island_opinion(51, 2, 4), -6);
+    assert_eq!(island_opinion(51, 3, 4), 0);
 }
 
 #[test]

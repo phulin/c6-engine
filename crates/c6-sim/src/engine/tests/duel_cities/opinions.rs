@@ -539,3 +539,41 @@ fn shaka_checks_nationalism_before_comparing_land_formations() {
     diplomacy::agendas::strength::start(&mut w, CHINA);
     assert_eq!(score(&w, HornChestLoins).value, 6);
 }
+
+#[test]
+fn menelik_only_scores_known_cities_and_counts_third_adjacent_hill() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::MenelikII));
+    let a = w
+        .state()
+        .cities()
+        .get(capital(w.state(), ROME))
+        .unwrap()
+        .plot;
+    let b = c6_core::PlotId::new(16 * 44 + 10);
+    let settler = spawn_unit(&mut w, ROME, UnitKind::Settler, b, None);
+    lifecycle::apply_found_city(&mut w, ROME, settler, b, String::new());
+    for p in [a, b] {
+        w.set_terrain(p, c6_rules::Terrain::Plains, true);
+    }
+    w.set_remembered_plot(CHINA, b, Default::default());
+    for (p, expected) in [(a, 0), (b, -6)] {
+        let m = visibility::snapshot_plot_for_player(w.state(), CHINA, p);
+        w.set_plot_discovered(CHINA, p, true);
+        w.set_remembered_plot(CHINA, p, m);
+        tick(&mut w, CHINA);
+        assert_eq!(score(&w, EthiopianHighlands).value, expected);
+    }
+    w.set_terrain(b, c6_rules::Terrain::Plains, false);
+    let ring = w.state().board().geometry().neighbors_raw(b);
+    for (i, p) in ring.into_iter().enumerate() {
+        w.set_terrain(p, c6_rules::Terrain::Plains, i < 2);
+    }
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, EthiopianHighlands).value, 0);
+    w.set_terrain(ring[2], c6_rules::Terrain::Plains, true);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, EthiopianHighlands).value, -6);
+}

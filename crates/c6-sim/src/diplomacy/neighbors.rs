@@ -23,6 +23,33 @@ pub(crate) fn adjacent(s: &GameState, owner: PlayerId, other: PlayerId) -> bool 
         .is_some()
 }
 
+pub(super) fn highlands(s: &GameState, owner: PlayerId, other: PlayerId) -> i32 {
+    let b = s.board();
+    let observer = s.players().get(owner).unwrap();
+    let mut score: i32 = 0;
+    for &id in &s.players().get(other).unwrap().cities {
+        let center = s.cities().get(id).unwrap().plot;
+        let known = &observer.remembered[center.index()];
+        if known.district_city != Some(id) || known.owner() != Some(other) {
+            continue;
+        }
+        let near_hills = b.is_hills(center)
+            || b.geometry()
+                .neighbors_raw(center)
+                .into_iter()
+                .filter_map(c6_core::PlotId::into_option)
+                .filter(|&p| b.is_hills(p))
+                .nth(2)
+                .is_some();
+        score += if near_hills { -3 } else { 3 };
+    }
+    if score.abs() < 5 {
+        0
+    } else {
+        score.clamp(-25, 25)
+    }
+}
+
 fn city_share(count: usize, total: usize, coastal: bool) -> [bool; 2] {
     if total < 3 {
         return [false; 2];
