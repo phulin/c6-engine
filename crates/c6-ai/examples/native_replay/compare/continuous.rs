@@ -22,6 +22,7 @@ mod spies;
 enum Subject {
     Unit(UnitId, Option<(i64, bool)>),
     DelayedMove(Value),
+    RecalledTrader(UnitId),
     Spy(spies::Call),
 }
 
@@ -776,7 +777,33 @@ impl Run {
             }
             return Ok(());
         }
-        if a["phase"] != "closing" && a["phase"] != "world" {
+        // XP2 recalls a trader inside the declaration, before resolving
+        // allies and their random draws. The simulator has already returned
+        // from the entire declaration. Check the recall as a nested result.
+        if a["name"] == "finish_moves"
+            && a["unit_key"] == "UNIT_TRADER"
+            && a["callers"].get(3).is_some_and(|site| site == "3913ba")
+        {
+            let actor = seat(number(a, "owner")?);
+            let id = *self
+                .units
+                .get(&(actor, number(a, "unit")?))
+                .ok_or("unbound recalled trader")?;
+            if self.pending.is_some()
+                || c6_sim::economy::trade::is_active_trader(self.sim.state(), id)
+            {
+                return Err("expected trader recall".into());
+            }
+            self.pending = Some((
+                a["event_index"].as_u64().ok_or("missing recall")?,
+                Subject::RecalledTrader(id),
+            ));
+            return Ok(());
+        }
+        if a["phase"] != "closing"
+            && a["phase"] != "world"
+            && !matches!(self.pending, Some((_, Subject::RecalledTrader(_))))
+        {
             self.cursor(a)?;
         }
         if a["kind"] == "result" {
@@ -785,6 +812,7 @@ impl Run {
                 return Err("mispaired result".into());
             }
             let (id, request) = match subject {
+                Subject::RecalledTrader(id) => (id, None),
                 Subject::DelayedMove(expected) => {
                     if a["starts"] != json!([]) || a["after"] != expected {
                         return Err("move on a casualty started or changed the unit".into());
@@ -871,7 +899,16 @@ impl Run {
             };
             if let Some(cause) = cause {
                 let war = s.diplomacy().get(actor, target);
-                return if war.at_war && war.initiated_war == Some(cause) {
+                // Opposing city-states can both declare in one call. Each
+                // follows its own patron, but SetAtWar stores only the last
+                // initiator. Verify both patrons in the overwritten direction.
+                let reciprocal = matches!(cause, Suzerain(patron)
+                    if war.war_changed_turn == s.turn()
+                        && s.is_at_war(patron, target)
+                        && s.suzerain(target).is_some_and(|other|
+                            s.is_at_war(other, actor)
+                                && s.diplomacy().get(target, actor).initiated_war == Some(Suzerain(other))));
+                return if war.at_war && (war.initiated_war == Some(cause) || reciprocal) {
                     Ok(())
                 } else {
                     Err(format!(
