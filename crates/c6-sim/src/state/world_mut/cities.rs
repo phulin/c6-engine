@@ -1869,7 +1869,7 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn district_activity(&mut self, previous: crate::state::reports::SightDistrict) {
-        use crate::visibility::units::geometry::{Previous, preserve};
+        use crate::visibility::units::geometry::{Edit, preserve};
         let d = self.state.districts.get(previous.id).unwrap();
         let (city, plot) = (d.city, d.plot);
         let active = d.completed && !d.pillaged;
@@ -1886,7 +1886,7 @@ impl WorldMut<'_> {
         if damaged {
             self.pillage_incident(plot);
         }
-        preserve(self, Previous::District(plot, Some(previous)));
+        preserve(self, Edit::District(plot));
         self.district_site_changed(city, plot);
     }
 }

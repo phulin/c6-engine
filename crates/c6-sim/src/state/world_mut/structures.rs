@@ -1,7 +1,7 @@
 //! Building, district and wonder mutations with board and city membership updates.
 use super::{Base, District, SightImprovement, WonderStatus, WorldMut};
 use crate::state::governors::RenewableSource;
-use crate::visibility::units::geometry::{Previous, preserve};
+use crate::visibility::units::geometry::{Edit, preserve};
 use c6_core::{
     BuildingKind, CityId, DistrictId, EntityId, ImprovementKind, PlayerId, PlotId, WonderKind,
 };
@@ -529,7 +529,7 @@ impl WorldMut<'_> {
             .get_mut(owner)
             .unwrap()
             .attach_district(id);
-        preserve(self, Previous::District(plot, None));
+        preserve(self, Edit::District(plot));
         self.district_site_changed(city_id, plot);
         id
     }
@@ -618,7 +618,7 @@ impl WorldMut<'_> {
             c.zoning.retain(|&did| did != id);
             c.building_plots.retain(|&(_, plot)| plot != d.plot);
         }
-        preserve(self, Previous::District(d.plot, Some((&d).into())));
+        preserve(self, Edit::District(d.plot));
         self.district_site_changed(d.city, d.plot);
     }
 

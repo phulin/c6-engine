@@ -5,7 +5,13 @@ use crate::state::PlayerKind;
 use crate::world::barbarians::raids::Sightings;
 use c6_core::TribeId;
 
-pub(super) fn observe(w: &mut WorldMut<'_>, ch: &Change, src: Source, views: &contacts::Batch) {
+pub(super) fn observe(
+    w: &mut WorldMut<'_>,
+    ch: &Change,
+    unit: c6_core::UnitId,
+    src: Source,
+    views: &contacts::Batch,
+) {
     let s = w.state();
     if !s
         .players()
@@ -19,7 +25,7 @@ pub(super) fn observe(w: &mut WorldMut<'_>, ch: &Change, src: Source, views: &co
     // The scout role is known at placement. In Standard 43, turn 54, a scout
     // reports a city from its spawn tile before it can move.
     let scout = tribe
-        .filter(|id| ch.scout || (ch.before.is_none() && s.tribes()[id.index()].scout == ch.id));
+        .filter(|id| ch.scout || (ch.before.is_none() && s.tribes()[id.index()].scout == unit));
     let clans = s.clan_claim_counter().is_some();
     if !clans && scout.is_none() {
         return;

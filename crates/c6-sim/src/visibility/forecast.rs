@@ -92,7 +92,7 @@ pub(crate) fn scout_counts(
             b,
             origin,
             range,
-            elevation(r, b, s.districts(), origin, None),
+            elevation(r, b, s.districts(), origin),
             |p| rays::level(b, p),
             &mut count,
         );

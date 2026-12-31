@@ -142,7 +142,15 @@ pub(crate) fn grant_map(w: &mut WorldMut<'_>, donor: PlayerId, observer: PlayerI
         return;
     }
     let mut direct = BitSet::new(s.board().plot_count());
-    add_sources(r, s, source, &w.runtime().unit_sight, |i, _, _, _, _| {
+    let mut detached;
+    let sources = if w.runtime().is_live() {
+        &w.runtime().unit_sight
+    } else {
+        detached = super::Footprints::default();
+        detached.rebuild(r, s, c6_core::BitMask64::bit(donor.index()));
+        &detached
+    };
+    add_sources(s, source, sources, |i, _, _, _, _| {
         direct.insert(i);
     });
     let mut known = source.discovered.clone();

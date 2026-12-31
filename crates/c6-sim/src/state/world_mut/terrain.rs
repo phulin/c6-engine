@@ -1,6 +1,6 @@
 //! Changes to terrain, features and resources.
 use super::WorldMut;
-use crate::visibility::units::geometry::{Previous, preserve};
+use crate::visibility::units::geometry::{Edit, preserve};
 use c6_core::{EntityId, NaturalWonderKind, PlotId, ResourceKind};
 use c6_rules::{Feature, Terrain};
 
@@ -8,7 +8,7 @@ impl WorldMut<'_> {
     pub fn set_terrain(&mut self, plot: PlotId, terrain: Terrain, hills: bool) {
         let i = plot.index();
         let old = self.state.board.terrain[i];
-        let before = crate::state::reports::SightTerrain::read(&self.state.board, plot);
+        let changed = old != terrain || self.board().is_hills(plot) != hills;
         if old != terrain {
             self.state.board.terrain[i] = terrain;
             self.state.terrain_changed(plot);
@@ -21,8 +21,8 @@ impl WorldMut<'_> {
         } else {
             self.state.board.hills.remove(i);
         }
-        if before != crate::state::reports::SightTerrain::read(&self.state.board, plot) {
-            preserve(self, Previous::Terrain(plot, before));
+        if changed {
+            preserve(self, Edit::Terrain(plot));
         }
         if old.is_water() != terrain.is_water() {
             for center in self
@@ -107,7 +107,6 @@ impl WorldMut<'_> {
             // never reaches the planted-forest counter.
             self.observe_land_use(owner, removals, 0);
         }
-        let before = crate::state::reports::SightTerrain::read(&self.state.board, plot);
         let old = self.state.board.feature(plot);
         let source = self.state.board.supplies_fresh_water(plot);
         self.state.board.feature[plot.index()] = feature;
@@ -128,8 +127,8 @@ impl WorldMut<'_> {
                 }
             }
         }
-        if before != crate::state::reports::SightTerrain::read(&self.state.board, plot) {
-            preserve(self, Previous::Terrain(plot, before));
+        if old != feature {
+            preserve(self, Edit::Terrain(plot));
         }
         self.state.refresh_nearby_yields(plot);
         self.map_changed(plot, true);
@@ -180,6 +179,7 @@ impl WorldMut<'_> {
     pub fn set_natural_wonder(&mut self, plot: PlotId, wonder: NaturalWonderKind) {
         let source = self.state.board.supplies_fresh_water(plot);
         self.state.board.natural_wonder[plot.index()] = wonder;
+        preserve(self, Edit::Terrain(plot));
         self.refresh_water_source(plot, source);
         self.state.refresh_nearby_yields(plot);
         if let Some(id) = self.board().city_owner(plot) {

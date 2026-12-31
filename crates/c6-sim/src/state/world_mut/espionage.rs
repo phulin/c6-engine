@@ -290,7 +290,7 @@ impl WorldMut<'_> {
             if let Some(plot) = to {
                 crate::engine::arrivals::arrive(self, None, from, plot);
             }
-            crate::visibility::units::spy(self, owner, index, from, to);
+            crate::visibility::units::spy(self, owner, index, to);
         }
     }
 

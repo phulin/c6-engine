@@ -5,8 +5,7 @@ use crate::state::UnitInstance;
 pub(super) mod detection;
 mod shared;
 mod tribes;
-use c6_core::{UnitId, UnitKind};
-pub(crate) use geometry::terrain_at;
+use c6_core::UnitKind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Source {
@@ -32,16 +31,6 @@ impl Source {
         r: &CompiledRules,
         b: &Board,
         districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
-        add: impl FnMut(usize, bool),
-    ) {
-        self.visit_at(r, b, districts, None, add);
-    }
-    pub(super) fn visit_at(
-        self,
-        r: &CompiledRules,
-        b: &Board,
-        districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
-        previous: Option<geometry::Previous>,
         mut add: impl FnMut(usize, bool),
     ) {
         if self.kind.is_none() {
@@ -51,10 +40,10 @@ impl Source {
             b,
             self.plot,
             self.range,
-            elevation(r, b, districts, self.plot, previous),
+            elevation(r, b, districts, self.plot),
             self.through,
             r.unit(self.kind),
-            |p| terrain_at(b, p, previous),
+            |p| crate::state::reports::SightTerrain::read(b, p),
             add,
         );
     }
@@ -69,23 +58,6 @@ fn spy_source(r: &CompiledRules, owner: PlayerId, plot: PlotId) -> Option<Source
         range: def.sight as u32,
         through: false,
     })
-}
-
-pub(super) fn stationed_spies(
-    r: &CompiledRules,
-    s: &GameState,
-    player: &Player,
-    mut visit: impl FnMut(UnitInstance, Source),
-) {
-    for (i, spy) in player.espionage.spies.iter().enumerate() {
-        if let Some(agent) = spy.filter(|a| a.on_map())
-            && let Some(at) = agent.station
-            && let Some(plot) = crate::espionage::post_plot(r, s, at)
-            && let Some(src) = spy_source(r, player.id, plot)
-        {
-            visit(UnitInstance::Spy(i as u16), src);
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,7 +84,7 @@ struct Shared {
 
 #[derive(Default)]
 struct Change {
-    id: UnitId,
+    member: Option<UnitInstance>,
     tribe: Option<c6_core::TribeId>,
     scout: bool,
     shared: Option<Shared>,
@@ -144,7 +116,7 @@ fn viewers(w: &WorldMut, owner: PlayerId) -> BitMask64 {
 pub(crate) fn unit(w: &mut WorldMut, u: crate::state::Unit, arrive: bool, scout: bool) {
     let id = u.id;
     let n = w.units().slot_count();
-    let index = &mut w.runtime_mut().unit_sight;
+    let index = &mut w.runtime_mut().unit_sight.units;
     index.resize(n, None);
     let mut before = index[id.index()].take();
     if let Some(old) = &mut before {
@@ -164,7 +136,7 @@ pub(crate) fn unit(w: &mut WorldMut, u: crate::state::Unit, arrive: bool, scout:
     apply(
         w,
         Change {
-            id,
+            member: Some(UnitInstance::Unit(id)),
             tribe: u.tribe,
             scout,
             shared: None,
@@ -175,21 +147,12 @@ pub(crate) fn unit(w: &mut WorldMut, u: crate::state::Unit, arrive: bool, scout:
     );
 }
 
-pub(crate) fn spy(
-    w: &mut WorldMut,
-    owner: PlayerId,
-    index: u16,
-    from: Option<PlotId>,
-    to: Option<PlotId>,
-) {
+pub(crate) fn spy(w: &mut WorldMut, owner: PlayerId, index: u16, to: Option<PlotId>) {
     let key = UnitInstance::Spy(index);
-    let before = from
-        .and_then(|p| spy_source(w.rules(), owner, p))
-        .map(|src| {
-            let old = geometry::restore(w.rules(), w.state(), key, src, Vec::new());
-            w.forget_placed_sight(owner, key);
-            old
-        });
+    let before = w.runtime_mut().unit_sight.spy_slot(owner, index).take();
+    if before.is_some() {
+        w.forget_placed_sight(owner, key);
+    }
     let after = to
         .and_then(|p| spy_source(w.rules(), owner, p))
         .map(|src| Footprint::place(w, src));
@@ -197,7 +160,7 @@ pub(crate) fn spy(
     apply(
         w,
         Change {
-            id: UnitId::NONE,
+            member: Some(key),
             before,
             after,
             ..Default::default()
@@ -208,10 +171,7 @@ pub(crate) fn spy(
 
 impl Change {
     fn toggle(footprint: Footprint, added: bool) -> Self {
-        let mut ch = Self {
-            id: UnitId::NONE,
-            ..Self::default()
-        };
+        let mut ch = Self::default();
         if added {
             ch.after = Some(footprint);
         } else {
@@ -249,6 +209,10 @@ pub(crate) fn share(
 }
 
 fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
+    let unit = match ch.member {
+        Some(UnitInstance::Unit(id)) => Some(id),
+        _ => None,
+    };
     let cold = BitMask64(viewers.0 & world.runtime().cold.0);
     let mut introductions = std::mem::take(&mut world.runtime_mut().scratch.introductions);
     for i in viewers.iter_ones() {
@@ -321,7 +285,7 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
                             world.board(),
                             i,
                             true,
-                            (ch.id.is_some() && src.owner == pid).then_some(ch.id),
+                            unit.filter(|_| src.owner == pid),
                         )
                     });
                     introductions.view(
@@ -355,11 +319,11 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
         }
         world.reconcile_post_reports(pid, false);
         world.runtime_mut().sight_paths[i] = row;
-        if ch.id.is_some()
+        if let Some(id) = unit
             && let Some(new) = &ch.after
             && new.source.owner == pid
         {
-            tribes::observe(world, &ch, new.source, &introductions);
+            tribes::observe(world, &ch, id, new.source, &introductions);
         }
         introductions.collect(world.state(), pid);
         for district in districts_seen {
@@ -372,11 +336,18 @@ fn apply(world: &mut WorldMut, mut ch: Change, viewers: BitMask64) {
     // A discovery or introduction can itself move a unit. Install the new
     // footprint before running those callbacks and recycle the previous buffer.
     let arrived = ch.after.is_some();
-    if ch.id.is_some()
+    if let Some(member) = ch.member
         && let Some(new) = ch.after.take()
     {
-        introductions.arrival(new.source.owner, new.source.plot);
-        world.runtime_mut().unit_sight[ch.id.index()] = Some(new);
+        let owner = new.source.owner;
+        let index = &mut world.runtime_mut().unit_sight;
+        match member {
+            UnitInstance::Unit(id) => {
+                introductions.arrival(owner, new.source.plot);
+                index.units[id.index()] = Some(new);
+            }
+            UnitInstance::Spy(i) => *index.spy_slot(owner, i) = Some(new),
+        }
     }
     if let Some(spare) = ch.before.or(ch.after) {
         world.runtime_mut().scratch.sight_plots = spare.plots;

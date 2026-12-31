@@ -1,57 +1,105 @@
-//! A source keeps its placement footprint when the ground changes.
-//! Only the exceptional footprints that differ from live geometry are saved.
+//! Only placement footprints that differ from current terrain go in snapshots.
 use super::*;
-use crate::state::reports::{PlacedSight, SightDistrict, SightTerrain};
+use crate::state::reports::PlacedSight;
 
-#[derive(Clone, Copy)]
-pub(crate) enum Previous {
-    Terrain(PlotId, SightTerrain),
-    District(PlotId, Option<SightDistrict>),
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Footprints {
+    pub(super) units: Vec<Option<Footprint>>,
+    spies: Vec<Vec<Option<Footprint>>>,
 }
 
-pub(crate) fn terrain_at(b: &Board, plot: PlotId, previous: Option<Previous>) -> SightTerrain {
-    match previous {
-        Some(Previous::Terrain(p, t)) if p == plot => t,
-        _ => SightTerrain::read(b, plot),
+impl Footprints {
+    pub(super) fn spy_slot(&mut self, owner: PlayerId, index: u16) -> &mut Option<Footprint> {
+        if self.spies.len() <= owner.index() {
+            self.spies.resize_with(owner.index() + 1, Vec::new);
+        }
+        let row = &mut self.spies[owner.index()];
+        if row.len() <= index as usize {
+            row.resize(index as usize + 1, None);
+        }
+        &mut row[index as usize]
+    }
+
+    // Roster order followed by stationed spies in local slot order.
+    pub(in crate::visibility) fn for_player<'a>(
+        &'a self,
+        p: &'a Player,
+    ) -> impl Iterator<Item = (UnitInstance, &'a Footprint)> {
+        let units = p.units.iter().filter_map(|&id| {
+            Some((
+                UnitInstance::Unit(id),
+                self.units.get(id.index())?.as_ref()?,
+            ))
+        });
+        let spies = self
+            .spies
+            .get(p.id.index())
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .filter_map(|(i, f)| Some((UnitInstance::Spy(i as u16), f.as_ref()?)));
+        units.chain(spies)
+    }
+
+    pub(in crate::visibility) fn rebuild(
+        &mut self,
+        r: &CompiledRules,
+        s: &GameState,
+        players: BitMask64,
+    ) {
+        self.units.resize(s.units().slot_count(), None);
+        self.spies.resize_with(s.players().slot_count(), Vec::new);
+        for i in players.iter_ones() {
+            let Some(p) = s.players().get(PlayerId::from_index(i)) else {
+                continue;
+            };
+            for &id in &p.units {
+                let slot = &mut self.units[id.index()];
+                let plots = slot.take().map(|f| f.plots).unwrap_or_default();
+                if let Some(unit) = s.units().get(id).filter(|u| u.plot.is_some()) {
+                    *slot = Some(restore(
+                        r,
+                        s,
+                        UnitInstance::Unit(id),
+                        Source::resolve(r, s, unit),
+                        plots,
+                    ));
+                }
+            }
+            let row = &mut self.spies[i];
+            row.clear();
+            row.resize(p.espionage.spies.len(), None);
+            for (idx, spy) in p.espionage.spies.iter().enumerate() {
+                if let Some(agent) = spy.filter(|a| a.on_map())
+                    && let Some(at) = agent.station
+                    && let Some(plot) = crate::espionage::post_plot(r, s, at)
+                    && let Some(src) = spy_source(r, p.id, plot)
+                {
+                    row[idx] = Some(restore(
+                        r,
+                        s,
+                        UnitInstance::Spy(idx as u16),
+                        src,
+                        Vec::new(),
+                    ));
+                }
+            }
+        }
     }
 }
-pub(crate) fn district_at(
-    b: &Board,
-    districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
-    plot: PlotId,
-    previous: Option<Previous>,
-) -> Option<SightDistrict> {
-    match previous {
-        Some(Previous::District(p, d)) if p == plot => d,
-        _ => districts.get(b.district(plot)?).map(Into::into),
-    }
-}
-fn stored(s: &GameState, key: UnitInstance, src: Source) -> Option<&PlacedSight> {
+
+fn stored(s: &GameState, key: UnitInstance, source: Source) -> Option<&PlacedSight> {
     s.placed_sight().iter().find(|p| {
-        p.owner == src.owner
+        p.owner == source.owner
             && p.member == key
-            && p.origin == src.plot
-            && p.kind == src.kind
-            && p.range == src.range
-            && p.through == src.through
+            && p.origin == source.plot
+            && p.kind == source.kind
+            && p.range == source.range
+            && p.through == source.through
     })
 }
-pub(crate) fn visit(
-    r: &CompiledRules,
-    s: &GameState,
-    key: UnitInstance,
-    src: Source,
-    mut add: impl FnMut(usize, bool),
-) {
-    if let Some(stored) = stored(s, key, src) {
-        for &(p, d) in &stored.plots {
-            add(p.index(), d);
-        }
-    } else {
-        src.visit(r, s.board(), s.districts(), add);
-    }
-}
-pub(in crate::visibility) fn restore(
+
+fn restore(
     r: &CompiledRules,
     s: &GameState,
     key: UnitInstance,
@@ -59,94 +107,57 @@ pub(in crate::visibility) fn restore(
     mut plots: Vec<(PlotId, bool)>,
 ) -> Footprint {
     plots.clear();
-    visit(r, s, key, source, |i, d| {
-        plots.push((PlotId::from_index(i), d))
-    });
+    if let Some(record) = stored(s, key, source) {
+        plots.extend_from_slice(&record.plots);
+    } else {
+        source.visit(r, s.board(), s.districts(), |i, d| {
+            plots.push((PlotId::from_index(i), d))
+        });
+    }
     Footprint { source, plots }
 }
 
-pub(in crate::visibility) fn rebuild_units(
-    r: &CompiledRules,
-    s: &GameState,
-    index: &mut Vec<Option<Footprint>>,
-    players: BitMask64,
-) {
-    index.resize(s.units().slot_count(), None);
-    for i in players.iter_ones() {
-        let Some(p) = s.players().get(PlayerId::from_index(i)) else {
-            continue;
-        };
-        for &id in &p.units {
-            let slot = &mut index[id.index()];
-            let plots = slot.take().map(|f| f.plots).unwrap_or_default();
-            if let Some(unit) = s.units().get(id).filter(|u| u.plot.is_some()) {
-                *slot = Some(restore(
-                    r,
-                    s,
-                    UnitInstance::Unit(id),
-                    Source::resolve(r, s, unit),
-                    plots,
-                ));
-            }
-        }
-    }
+pub(crate) enum Edit {
+    Terrain(PlotId),
+    District(PlotId),
 }
 
-pub(crate) fn preserve(w: &mut WorldMut, old: Previous) {
+pub(crate) fn preserve(w: &mut WorldMut, edit: Edit) {
     if !w.runtime().is_live() {
         return;
     }
-    let r = w.rules();
     let s = w.state();
-    let (plot, terrain) = match old {
-        Previous::Terrain(p, _) => (p, true),
-        Previous::District(p, _) => (p, false),
-    };
     let mut records = Vec::new();
-    let mut save = |member, src: Source, placed: Option<&[(PlotId, bool)]>| {
-        let existing = stored(s, member, src);
-        if existing.is_none()
-            && src.plot != plot
-            && (!terrain || s.board().geometry().distance(src.plot, plot) > src.range)
-        {
-            return;
-        }
-        let mut previous = Vec::new();
-        let plots: &[(PlotId, bool)] = if let Some(plots) = placed {
-            plots
-        } else if let Some(p) = existing {
-            &p.plots
-        } else {
-            // Spies have no unit slot. Recover their prior rays from the edit.
-            src.visit_at(r, s.board(), s.districts(), Some(old), |i, d| {
-                previous.push((PlotId::from_index(i), d))
+    for (_, player) in s.players().iter().filter(|(_, p)| p.alive) {
+        for (member, f) in w.runtime().unit_sight.for_player(player) {
+            let src = f.source;
+            let affected = match edit {
+                Edit::District(p) => src.plot == p,
+                Edit::Terrain(p) => s.board().geometry().distance(src.plot, p) <= src.range,
+            };
+            if !affected {
+                if let Some(prior) = stored(s, member, src) {
+                    records.push(prior.clone());
+                }
+                continue;
+            }
+            let mut prior = f.plots.iter();
+            let mut same = true;
+            src.visit(w.rules(), s.board(), s.districts(), |i, d| {
+                same &= prior.next() == Some(&(PlotId::from_index(i), d))
             });
-            &previous
-        };
-        let mut prior = plots.iter();
-        let mut same = true;
-        src.visit(r, s.board(), s.districts(), |i, d| {
-            same &= prior.next() == Some(&(PlotId::from_index(i), d))
-        });
-        if !same || prior.next().is_some() {
-            records.push(PlacedSight {
-                owner: src.owner,
-                member,
-                origin: src.plot,
-                range: src.range,
-                through: src.through,
-                kind: src.kind,
-                plots: plots.into(),
-            });
-        }
-    };
-    for (_, p) in s.players().iter().filter(|(_, p)| p.alive) {
-        for &id in &p.units {
-            if let Some(Some(f)) = w.runtime().unit_sight.get(id.index()) {
-                save(UnitInstance::Unit(id), f.source, Some(&f.plots));
+            if !same || prior.next().is_some() {
+                records.push(PlacedSight {
+                    owner: src.owner,
+                    member,
+                    origin: src.plot,
+                    range: src.range,
+                    through: src.through,
+                    kind: src.kind,
+                    plots: f.plots.as_slice().into(),
+                });
             }
         }
-        stationed_spies(r, s, p, |key, src| save(key, src, None));
     }
     if records != s.placed_sight() {
         w.replace_placed_sight(records);

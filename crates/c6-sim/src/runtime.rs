@@ -66,7 +66,7 @@ pub struct SimRuntime {
     pub(crate) nav: crate::movement::navigation::Navigation,
     plot_count: usize,
     /// Ordered contributions installed at each unit’s last placement.
-    pub(crate) unit_sight: Vec<Option<crate::visibility::units::Footprint>>,
+    pub(crate) unit_sight: crate::visibility::units::geometry::Footprints,
     /// A hand-edited scenario may carry fog from an earlier position.
     /// Its first sight change rebuilds that observer from the new state.
     pub(crate) cold: BitMask64,

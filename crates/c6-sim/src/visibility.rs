@@ -16,6 +16,7 @@ use crate::runtime::SimRuntime;
 use crate::state::{Board, GameState, Player, RememberedPlot};
 use c6_core::{BitMask64, BitSet, EntityId, PlayerId, PlotId};
 use c6_rules::CompiledRules;
+use units::geometry::Footprints;
 
 /// Computes visible tiles from a single observer plot with `sight` radius,
 /// honoring Civ VI hill elevation and Woods/Rainforest/Mountain line-of-sight blocking.
@@ -80,15 +81,15 @@ fn elevation(
     board: &Board,
     districts: &c6_core::EntityStore<c6_core::DistrictId, crate::state::District>,
     p: PlotId,
-    previous: Option<units::geometry::Previous>,
 ) -> u8 {
-    if units::geometry::district_at(board, districts, p, previous)
-        .is_some_and(|d| d.elevated(rules))
+    if board
+        .district(p)
+        .and_then(|id| districts.get(id))
+        .is_some_and(|d| crate::state::reports::SightDistrict::from(d).elevated(rules))
     {
         1
     } else {
-        let tile = units::terrain_at(board, p, previous);
-        rays::elevation(tile.terrain, tile.hills)
+        rays::elevation(board.terrain(p), board.is_hills(p))
     }
 }
 
@@ -391,7 +392,7 @@ pub(crate) fn fire_arc(
     let b = s.board();
     let i = origin.index();
     let high = if observer.visible.contains(i) {
-        elevation(r, b, s.districts(), origin, None)
+        elevation(r, b, s.districts(), origin)
     } else {
         remembered_elevation(r, &observer.remembered[i])
     };
@@ -562,7 +563,7 @@ fn rebuild_paths(
     paths: &mut [SightCount],
     visible: &mut BitSet,
     detection: &mut BitSet,
-    sources: &[Option<units::Footprint>],
+    sources: &Footprints,
     mut contacts: Option<&mut contacts::Batch>,
 ) -> Vec<c6_core::DistrictId> {
     let mut districts_seen = Vec::new();
@@ -605,7 +606,7 @@ fn rebuild_paths(
         };
     // Share direct sources only. A friend's allies cannot relay their sight.
     let mut donors = BitMask64::bit(player.id.index());
-    add_sources(rules, state, player, sources, &mut add);
+    add_sources(state, player, sources, &mut add);
     if player.kind == crate::state::PlayerKind::Major {
         for (id, source) in state.players().iter() {
             if !source.alive
@@ -622,7 +623,7 @@ fn rebuild_paths(
                 donors.insert(id.index());
                 // Shared vision counts for exploration but only the direct
                 // observer earns unit experience.
-                add_sources(rules, state, source, sources, |i, d, _, donor, origin| {
+                add_sources(state, source, sources, |i, d, _, donor, origin| {
                     add(i, d, None, donor, origin)
                 });
             }
@@ -640,33 +641,20 @@ fn rebuild_paths(
 }
 
 fn add_sources(
-    rules: &CompiledRules,
     state: &GameState,
     player: &Player,
-    sources: &[Option<units::Footprint>],
+    sources: &Footprints,
     mut add: impl FnMut(usize, bool, Option<c6_core::UnitId>, PlayerId, PlotId),
 ) {
-    for &id in &player.units {
-        if let Some(Some(f)) = sources.get(id.index()) {
-            for &(plot, d) in &f.plots {
-                add(plot.index(), d, Some(id), player.id, f.source.plot);
-            }
-        } else if let Some(u) = state.units().get(id).filter(|u| u.plot.is_some()) {
-            // A detached scenario or the test oracle has no live index.
-            units::geometry::visit(
-                rules,
-                state,
-                crate::state::UnitInstance::Unit(id),
-                units::Source::resolve(rules, state, u),
-                |i, d| add(i, d, Some(id), player.id, u.plot),
-            );
+    for (member, f) in sources.for_player(player) {
+        let unit = match member {
+            crate::state::UnitInstance::Unit(id) => Some(id),
+            crate::state::UnitInstance::Spy(_) => None,
+        };
+        for &(plot, d) in &f.plots {
+            add(plot.index(), d, unit, player.id, f.source.plot);
         }
     }
-    units::stationed_spies(rules, state, player, |key, src| {
-        units::geometry::visit(rules, state, key, src, |i, d| {
-            add(i, d, None, player.id, src.plot)
-        });
-    });
     add_rings(state, player, add);
 }
 fn add_rings(
@@ -729,7 +717,12 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
     let rules = world.rules();
     let (state, runtime) = world.split();
     let plots = state.board().plot_count();
-    units::geometry::rebuild_units(rules, state, &mut runtime.unit_sight, player_mask);
+    let rebuild = if runtime.is_live() {
+        player_mask
+    } else {
+        BitMask64(u64::MAX)
+    };
+    runtime.unit_sight.rebuild(rules, state, rebuild);
     runtime
         .sight_paths
         .resize_with(state.players().slot_count(), Vec::new);
@@ -799,7 +792,7 @@ pub(crate) fn refresh_changed(world: &mut WorldMut<'_>, player_mask: BitMask64, 
 /// Recreate only derived counts when loading a snapshot. No discoveries or RNG.
 pub(crate) fn hydrate(r: &CompiledRules, s: &GameState, rt: &mut SimRuntime) {
     let n = s.board().plot_count();
-    units::geometry::rebuild_units(r, s, &mut rt.unit_sight, BitMask64(u64::MAX));
+    rt.unit_sight.rebuild(r, s, BitMask64(u64::MAX));
     for (id, p) in s.players().iter().filter(|(_, p)| p.alive) {
         let row = &mut rt.sight_paths[id.index()];
         row.resize(n, SightCount::default());
@@ -867,6 +860,8 @@ pub(crate) fn verify_sight(world: crate::World<'_>, mask: BitMask64) {
     let rules = world.rules;
     let state = world.state;
     let runtime = world.runtime;
+    let mut rebuilt = Footprints::default();
+    rebuilt.rebuild(rules, state, BitMask64(u64::MAX));
     let mut expected = BitSet::new(state.board().plot_count());
     let mut paths = vec![SightCount::default(); expected.len()];
     let mut detection = BitSet::new(expected.len());
@@ -882,7 +877,7 @@ pub(crate) fn verify_sight(world: crate::World<'_>, mask: BitMask64) {
             &mut paths,
             &mut expected,
             &mut detection,
-            &[],
+            &rebuilt,
             None,
         );
         let mut offsets = player.detection_offsets.clone();
@@ -891,21 +886,13 @@ pub(crate) fn verify_sight(world: crate::World<'_>, mask: BitMask64) {
             offsets, player.detection_offsets,
             "unresolved detection deficit"
         );
-        for &id in &player.units {
-            if let Some(u) = state.units().get(id).filter(|u| u.plot.is_some()) {
-                assert_eq!(
-                    runtime.unit_sight[id.index()],
-                    Some(units::geometry::restore(
-                        rules,
-                        state,
-                        crate::state::UnitInstance::Unit(id),
-                        units::Source::resolve(rules, state, u),
-                        Vec::new()
-                    )),
-                    "unit sight source drifted for {id:?}"
-                );
-            }
-        }
+        assert!(
+            runtime
+                .unit_sight
+                .for_player(player)
+                .eq(rebuilt.for_player(player)),
+            "placement sight drifted for {pid:?}"
+        );
         assert_eq!(player.detection, detection, "detection drifted for {pid:?}");
         assert_eq!(
             runtime.sight_paths[i], paths,
