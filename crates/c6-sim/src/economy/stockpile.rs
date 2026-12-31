@@ -520,7 +520,16 @@ pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Play
                 } else {
                     0
                 };
-                gains[res.index()] += def.extraction + bonus.max(0) + local + prize;
+                let rate = def.extraction + bonus.max(0) + local + prize;
+                gains[res.index()] += if player.leader == Some(c6_rules::Leader::Laurier)
+                    && matches!(
+                        b.terrain(plot),
+                        c6_rules::Terrain::Tundra | c6_rules::Terrain::Snow
+                    ) {
+                    rate * 2
+                } else {
+                    rate
+                };
             }
         }
     }

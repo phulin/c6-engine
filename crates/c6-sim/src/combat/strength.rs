@@ -208,7 +208,17 @@ pub(super) fn player_strength(
     // including religious combat, and excludes both locations and districts.
     let mut ctx = Evaluation::for_player(r, s, owner);
     ctx.foreign_player = opposing_unit.and_then(|u| s.players().get(u.owner));
-    ctx.sum_i32(TargetKind::Player, Channel::CombatStrength)
+    let cards = s
+        .players()
+        .get(owner)
+        .filter(|p| p.leader == Some(c6_rules::Leader::Gorgo))
+        .map_or(0, |p| {
+            p.active_policies
+                .iter()
+                .filter(|&&k| r.policy(k).slot == c6_rules::PolicySlotKind::Military)
+                .count() as i32
+        });
+    cards + ctx.sum_i32(TargetKind::Player, Channel::CombatStrength)
 }
 
 // A support comparison has no target plot in XP2. Positional support and
@@ -467,6 +477,30 @@ pub(super) fn observed_strength_q8(
     } else {
         unit.plot
     };
+    match unit.kind {
+        c6_core::UnitKind::SwedenCarolean => fractional += 3 * unit.movement.q8() as i32,
+        c6_core::UnitKind::HungaryHuszar => {
+            total += 3 * state.diplomacy().allies(unit.owner).count() as i32
+        }
+        c6_core::UnitKind::HungaryBlackArmy => {
+            total += 3 * state
+                .board()
+                .geometry()
+                .neighbors_raw(unit_plot)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .flat_map(|p| state.units_at(p))
+                .filter_map(|id| state.units().get(id))
+                .filter(|u| {
+                    u.owner == unit.owner
+                        && u.id != unit.id
+                        && rules.unit(u.kind).is_combat()
+                        && state.diplomacy().is_levied(u.id)
+                })
+                .count() as i32;
+        }
+        _ => {}
+    }
     // GetNeighborCombatBonus counts every adjacent combat unit, including
     // the opposing combatant. Neither diplomacy nor Military Tradition gates it.
     let per_neighbor = modifiers::unit_bonus(rules, state, unit, Channel::NeighborCombatStrength);

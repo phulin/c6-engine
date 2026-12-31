@@ -26,11 +26,21 @@ pub(crate) struct TileDerived {
     natural: Yields,
 }
 
+fn unworkable(s: &GameState, p: PlotId) -> bool {
+    let b = s.board();
+    b.wonder(p).is_some()
+        || b.wonder_site(p).is_some()
+        || b.blocked_feature(p)
+        || (b.terrain(p) == c6_rules::Terrain::Mountain
+            && b.owner(p).and_then(|id| s.players().get(id)?.leader)
+                != Some(c6_rules::Leader::Pachacuti))
+}
+
 impl TileDerived {
     pub(crate) fn build(r: &CompiledRules, s: &GameState, p: PlotId) -> Self {
         let b = s.board();
         let actor = b.owner(p);
-        let jobs = if b.wonder(p).is_some() || b.wonder_site(p).is_some() || b.is_impassable(p) {
+        let jobs = if unworkable(s, p) {
             Default::default()
         } else {
             super::citizens::specialists(r, s, p).unwrap_or_else(|| super::citizens::Jobs {
@@ -101,7 +111,7 @@ fn tile<const NATURAL: bool>(
     // or specialists, including an unfinished site or damaged building.
     // Impassable terrain and features also return zero before adjacency.
     // This applies even to unowned plots scored for border expansion.
-    if b.wonder(plot).is_some() || b.wonder_site(plot).is_some() || b.is_impassable(plot) {
+    if unworkable(state, plot) {
         return Yields::ZERO;
     }
     if (NATURAL || b.owner(plot).is_none())

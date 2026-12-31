@@ -13,6 +13,24 @@ pub(super) fn assigned_plots<'a>(
     })
 }
 
+// XP2 compares working-city IDs without the owner, unlike normal territory checks.
+fn resource_plots<'a>(state: &'a GameState, city: &'a City) -> impl Iterator<Item = PlotId> + 'a {
+    let b = state.board();
+    b.geometry().city_plots(city.plot).filter(move |&p| {
+        let Some(id) = b.city_owner(p) else {
+            return false;
+        };
+        id == city.id
+            || (b.owner(p) != Some(city.owner)
+                && b.owner(p).and_then(|other| {
+                    state
+                        .players()
+                        .get(other)?
+                        .city_with_same_local_id(state.players().get(city.owner)?, city.id)
+                }) == Some(id))
+    })
+}
+
 /// CountLocalResources uses the working city's owner's knowledge, even for
 /// foreign offers. Multiple deposits count separately, improved or otherwise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -22,7 +40,7 @@ impl LocalResources {
     pub(crate) fn count(rules: &CompiledRules, state: &GameState, city: &City) -> Self {
         let mut counts = Self([0; 4]);
         if let Some(owner) = state.resource_visibility(city.owner) {
-            for plot in assigned_plots(state, city) {
+            for plot in resource_plots(state, city) {
                 if let Some(k) = state.board().resource(plot) {
                     let def = rules.resource(k);
                     if owner.sees_resource(def) {
@@ -54,15 +72,13 @@ pub(crate) fn improved_types(
     };
     let board = state.board();
     let mut counted = c6_core::BitMask64::default();
-    for &p in &city.territory {
+    for p in resource_plots(state, city) {
         let Some(kind) = board.resource(p) else {
             continue;
         };
         let resource = rules.resource(kind);
         if class.is_none_or(|k| resource.class == k)
             && !counted.contains(kind.index())
-            && board.city_owner(p) == Some(city.id)
-            && board.geometry().distance(city.plot, p) <= crate::economy::CITY_WORK_RADIUS
             && state.sees_resource(owner, resource)
             && board.improvement(p).is_some()
             && !board.is_improvement_pillaged(p)

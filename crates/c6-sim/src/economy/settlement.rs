@@ -716,5 +716,13 @@ pub fn plot_purchase_cost(
     let pct = Evaluation::for_city(rules, state, actor, city)
         .sum_i32(TargetKind::City, Channel::PlotCostPercent);
     cost = cost * (100 + i64::from(pct)) / 100;
+    if state.players().get(actor)?.leader == Some(c6_rules::Leader::Laurier)
+        && matches!(
+            board.terrain(plot),
+            c6_rules::Terrain::Tundra | c6_rules::Terrain::Snow
+        )
+    {
+        cost /= 2;
+    }
     (cost > 0).then_some(cost * 100)
 }

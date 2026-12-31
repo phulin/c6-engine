@@ -452,7 +452,9 @@ mod tests {
                     for channel in [Channel::UnitProductionPercent, Channel::Amenities] {
                         assert_eq!(
                             order.city_sources(channel).collect::<Vec<_>>(),
-                            order.matching(TargetKind::City, channel).collect::<Vec<_>>(),
+                            order
+                                .matching(TargetKind::City, channel)
+                                .collect::<Vec<_>>(),
                             "step {step}, {channel:?}"
                         );
                     }

@@ -54,9 +54,6 @@ fn jobs(r: &CompiledRules, s: &GameState, c: &City, p: PlotId) -> Option<Jobs> {
         || p == c.plot
         || b.improvement(p)
             .is_some_and(|k| r.improvement(k).unworkable)
-        || b.wonder(p).is_some()
-        || b.wonder_site(p).is_some()
-        || (!b.is_passable_land(p) && !b.is_navigable_water(p))
     {
         return None;
     }

@@ -425,23 +425,44 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             }
             abilities
         }
+        C::Inca => vec![plot(Terrain(T::Mountain), production + production)],
         C::Canada => vec![
             player(EmergencyFavorPercent, 100),
             player(TourismPerFavor, 100),
             ModifierDef::flag(crate::RuleFlag::NoSurpriseWar, Always),
             plot(
                 All(vec![
-                    Terrain(T::Tundra),
+                    Any(vec![Terrain(T::Tundra), Terrain(T::Snow)]),
                     Any(vec![
                         Improvement(ImprovementKind::Mine),
                         Improvement(ImprovementKind::LumberMill),
                     ]),
                 ]),
-                production + production,
+                production,
+            ),
+            plot(
+                Any(vec![
+                    All(vec![Terrain(T::Tundra), Improvement(ImprovementKind::Mine)]),
+                    All(vec![
+                        Terrain(T::Snow),
+                        Hills,
+                        Improvement(ImprovementKind::Mine),
+                    ]),
+                    All(vec![
+                        Terrain(T::Snow),
+                        Improvement(ImprovementKind::LumberMill),
+                    ]),
+                    All(vec![
+                        Terrain(T::Tundra),
+                        Not(Box::new(Hills)),
+                        Improvement(ImprovementKind::LumberMill),
+                    ]),
+                ]),
+                production,
             ),
             plot(
                 All(vec![
-                    Terrain(T::Tundra),
+                    Any(vec![Terrain(T::Tundra), Terrain(T::Snow)]),
                     Any(vec![
                         Improvement(ImprovementKind::Farm),
                         Improvement(ImprovementKind::Camp),
