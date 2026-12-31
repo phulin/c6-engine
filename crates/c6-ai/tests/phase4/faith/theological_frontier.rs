@@ -59,7 +59,7 @@ fn peaceful_debate_uses_the_carried_faith_and_the_defense_tile_for_inquisition()
 }
 
 #[test]
-fn projected_defense_leaves_the_source_site_and_gains_destination_fortification() {
+fn projected_defense_uses_destination_terrain_but_live_support_and_fortification() {
     let r = stock_rules();
     let (sim, (defender, rival)) = position(|w, _, _, ours, theirs| {
         let wall = r
@@ -82,7 +82,7 @@ fn projected_defense_leaves_the_source_site_and_gains_destination_fortification(
         .unwrap();
     let advanced = v.forecast_return_at(defender, rival, WEST).unwrap();
     assert_eq!(current.defender_strength, 110 + 5 + 2);
-    assert_eq!(advanced.defender_strength, 110 + 6);
+    assert_eq!(advanced.defender_strength, 110 + 2);
     assert_eq!(current.attacker_strength, advanced.attacker_strength);
 }
 

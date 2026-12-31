@@ -177,16 +177,21 @@ fn linked_battery_moves_to_the_primary_plot_and_loses_eligibility_at_sea() {
         );
         issue(&mut sim, step(unit, to));
         let v = PlayerView::from_simulator(&sim, A).unwrap();
+        let arrived = v.forecast_air_defense_at(unit, plane, to).unwrap();
         assert_eq!(
-            v.forecast_air_defense_at(unit, plane, to).unwrap(),
-            expected
+            arrived.strike.visible_defense,
+            expected.strike.visible_defense
+        );
+        assert_eq!(
+            arrived.strike.combat.defender_strength < expected.strike.combat.defender_strength,
+            water
         );
         assert_eq!(sim.state().units().get(battery).unwrap().embarked, water);
         assert_eq!(
             c6_sim::combat::air::forecast(sim.state(), B, plane, to)
                 .unwrap()
                 .combat,
-            expected.strike.combat
+            arrived.strike.combat
         );
     }
 }
@@ -213,7 +218,10 @@ fn landing_discards_destroyer_convoy_before_its_supporting_shot() {
     issue(&mut sim, step(unit, to));
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(v.own_unit(ship).unwrap().escort.is_none());
-    assert_eq!(v.forecast_air_defense_at(unit, plane, to).unwrap(), f);
+    let arrived = v.forecast_air_defense_at(unit, plane, to).unwrap();
+    assert_eq!(arrived.strike.visible_defense.anti_air, Some(ship));
+    assert_eq!(arrived.strike.from_anti_air, f.strike.from_anti_air);
+    assert!(arrived.strike.combat.defender_strength > f.strike.combat.defender_strength);
 }
 
 #[test]

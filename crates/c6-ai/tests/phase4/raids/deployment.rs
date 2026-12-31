@@ -332,8 +332,16 @@ fn newly_assigned_galley_must_really_reach_the_second_ring() {
     );
     sim.execute(C, step).unwrap();
     sim = resume(sim.snapshot());
-    assert_eq!(choose(&sim, &mut ai), advance);
-    sim.execute(C, advance).unwrap();
+    // Node 11 sampled the new team's position before this march.
+    let approach = choose(&sim, &mut ai);
+    assert_eq!(
+        approach,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(4) })
+    );
+    sim.execute(C, approach).unwrap();
+    let mut next = sim.snapshot();
+    next.world_mut(&mut c6_sim::SimRuntime::setup()).set_turn(2);
+    resume(next).execute(C, advance).unwrap();
 }
 
 #[test]

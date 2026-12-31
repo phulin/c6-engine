@@ -154,12 +154,24 @@ fn wounded_naval_team_releases_a_ship_outside_friendly_waters() {
                 bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
             );
             cmd = tactical(&mut sim, &mut ai);
+        } else {
+            // RemoveUnit clears the controller but the deployment node still sees the ship.
+            assert!(
+                matches!(cmd,Command::Movement(MovementOrder::MoveVia{unit,..}|MovementOrder::MoveUnit{unit,..}) if unit==ship),
+                "{cmd:?}"
+            );
+            while matches!(cmd,Command::Movement(MovementOrder::MoveVia{unit,..}|MovementOrder::MoveUnit{unit,..}) if unit==ship)
+            {
+                sim.execute(C, cmd).unwrap();
+                cmd = tactical(&mut sim, &mut ai);
+            }
         }
         assert!(
             !ai.state().seats[C.index()]
                 .operations
                 .iter()
-                .any(|o| matches!(o,Relief{units,..} if units.contains(&ship)))
+                .any(|o| matches!(o,Relief{units,..} if units.contains(&ship))),
+            "{promote} {cmd:?}"
         );
         assert!(sim.state().units().get(ship).is_some());
         assert!(

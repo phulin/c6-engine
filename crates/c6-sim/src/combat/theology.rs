@@ -126,19 +126,16 @@ pub(super) fn strength_q8(
     let local = if attacking {
         0
     } else {
-        let turns = if unit.plot == defender_plot {
-            unit.fortified_turns
-        } else {
-            crate::movement::placement::defenses(state, defender_plot, memory).1
-        };
-        terrain(state, unit, defender_plot, viewer) + super::strength::fortification(turns)
+        terrain(state, unit, defender_plot, viewer)
+            + super::strength::fortification(unit.fortified_turns)
     };
     // Both flanking and support count the religious layer around the
-    // defender by faith, regardless of ownership or Military Tradition.
+    // defender by faith. Support follows the live unit while flanking
+    // uses the proposed target location.
     let adjacent = state
         .board()
         .geometry()
-        .neighbors_raw(defender_plot)
+        .neighbors_raw(if attacking { defender_plot } else { unit.plot })
         .into_iter()
         .filter_map(c6_core::PlotId::into_option)
         .flat_map(|plot| state.units_at(plot))

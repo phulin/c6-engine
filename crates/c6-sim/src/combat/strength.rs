@@ -424,7 +424,7 @@ pub(super) fn observed_strength_q8(
             state,
             unit,
             attacker_plot,
-            if attacking { defender_plot } else { unit.plot },
+            defender_plot,
             attacking,
             observer,
             opp_owner,

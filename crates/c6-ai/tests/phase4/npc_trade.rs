@@ -402,8 +402,8 @@ fn equal_foreign_offers_follow_observation_order_not_city_creation() {
 }
 
 #[test]
-fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
-    let (sim, (target, origin, trader)) = scenario(MINOR, |w| {
+fn deferred_foreign_path_uses_current_empire_posts_after_scout_leaves() {
+    let (sim, (target, old, origin, trader)) = scenario(MINOR, |w| {
         // The rightmost city has the earliest ID, but is the third new
         // destination when all three are revealed together.
         let target = found(w, B, 21);
@@ -414,7 +414,7 @@ fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
         w.set_city_trading_post_index(old, C.index(), true);
         activate(w, 0);
         spawn(w, C, UnitKind::Warrior, 6);
-        (target, origin, spawn(w, C, UnitKind::Trader, 12))
+        (target, old, origin, spawn(w, C, UnitKind::Trader, 12))
     });
     let mut ai = NpcDriver::new();
     let _ = choose(&sim, &mut ai);
@@ -441,12 +441,18 @@ fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
         trader,
         destination: target,
     });
-    // A concealed post changes the live market, but not the last quote.
+    // The empire's live post count removes the bonus even after sight is lost.
     let changed = edit(&hidden, 0, |w| {
         w.set_city_trading_post_index(target, C.index(), true);
     });
     assert_eq!(choose(&hidden, &mut ai), expected);
-    assert_eq!(choose(&changed, &mut restored), expected);
+    assert_eq!(
+        choose(&changed, &mut restored),
+        Command::Unit(UnitOrder::EstablishTradeRoute {
+            trader,
+            destination: old
+        })
+    );
     assert_eq!(counts(&ai), (4, 0));
     assert_eq!(counts(&restored), (4, 0));
 }

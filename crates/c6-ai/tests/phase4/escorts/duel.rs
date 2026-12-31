@@ -95,7 +95,7 @@ fn step(sim: &mut Simulator, unit: UnitId, to: PlotId) {
 }
 
 #[test]
-fn reverse_forecasts_use_arrival_defense_and_retaliation_in_both_directions() {
+fn reverse_forecasts_use_live_embarkation_until_movement_in_both_directions() {
     for landing in [false, true] {
         let (mut sim, p, (warrior, enemy)) = duel(|w, p| {
             let settler = spawn_at(w, B, UnitKind::Settler, p.inland);
@@ -117,33 +117,31 @@ fn reverse_forecasts_use_arrival_defense_and_retaliation_in_both_directions() {
         let v = view(&sim);
         let counter = v.forecast_return_at(warrior, enemy, to).unwrap();
         let strike = v.projected_site_return_at(warrior, p.inland, to).unwrap();
-        assert_eq!(counter.attacker_damage > 0, landing);
-        assert_ne!(
+        assert_eq!(counter.attacker_damage > 0, !landing);
+        let from = v.own_unit(warrior).unwrap().plot;
+        assert_eq!(
             counter.defender_strength,
-            v.own_unit(warrior)
-                .and_then(|u| v.forecast_return_at(warrior, enemy, u.plot))
+            v.forecast_return_at(warrior, enemy, from)
                 .unwrap()
                 .defender_strength
         );
-        assert_ne!(
+        assert_eq!(
             strike.defender_strength,
-            v.own_unit(warrior)
-                .and_then(|u| v.projected_site_return_at(warrior, p.inland, u.plot))
+            v.projected_site_return_at(warrior, p.inland, from)
                 .unwrap()
                 .defender_strength
         );
         step(&mut sim, warrior, to);
         let v = view(&sim);
         assert_eq!(v.own_unit(warrior).unwrap().embarked, !landing);
-        assert_eq!(
-            v.own_unit(warrior)
-                .and_then(|u| v.forecast_return_at(warrior, enemy, u.plot)),
-            Some(counter)
-        );
-        assert_eq!(
-            v.own_unit(warrior)
-                .and_then(|u| v.projected_site_return_at(warrior, p.inland, u.plot)),
-            Some(strike)
+        let arrived = v.forecast_return_at(warrior, enemy, to).unwrap();
+        assert_eq!(arrived.attacker_damage > 0, landing);
+        assert_ne!(arrived.defender_strength, counter.defender_strength);
+        assert_ne!(
+            v.projected_site_return_at(warrior, p.inland, to)
+                .unwrap()
+                .defender_strength,
+            strike.defender_strength
         );
     }
 }
@@ -392,12 +390,10 @@ fn a_linked_ship_grants_support_only_if_it_stays_offshore() {
         let f = view(&sim).forecast_return_at(unit, enemy, p.beach).unwrap();
         step(&mut sim, unit, p.beach);
         assert_eq!(view(&sim).own_unit(unit).unwrap().escort.is_some(), center);
-        assert_eq!(
-            view(&sim)
-                .own_unit(unit)
-                .and_then(|u| view(&sim).forecast_return_at(unit, enemy, u.plot)),
-            Some(f)
-        );
+        assert_eq!(f.attacker_damage, 0);
+        let arrived = view(&sim).forecast_return_at(unit, enemy, p.beach).unwrap();
+        assert!(arrived.attacker_damage > 0);
+        assert_eq!(arrived.defender_strength, 20 + 2 * i32::from(!center));
     }
 }
 

@@ -251,7 +251,7 @@ fn embarked_scout_detects_only_land_and_loses_its_detector_on_upgrade() {
 }
 
 #[test]
-fn a_hidden_escort_cannot_supply_an_observed_blocker_attack_or_speed_limit() {
+fn hidden_escort_limits_owner_influence_but_does_not_reveal_its_speed() {
     use c6_sim::movement::{NavView, evaluate_step, route};
     let measure = |escort: bool| {
         let (sim, (ship, enemy, hidden, [from, mid, to])) = duel(|w, row| {
@@ -292,7 +292,14 @@ fn a_hidden_escort_cannot_supply_an_observed_blocker_attack_or_speed_limit() {
             q.observed_influence(),
         )
     };
-    assert_eq!(measure(false), measure(true));
+    let (speed, danger, next, influence) = measure(false);
+    let (linked_speed, linked_danger, linked_next, linked_influence) = measure(true);
+    assert_eq!(speed, linked_speed);
+    assert_eq!(danger, linked_danger);
+    assert_eq!(next, linked_next);
+    // Military influence floods from the formation owner's perspective.
+    assert!(linked_influence.iter().zip(&influence).all(|(a, b)| a <= b));
+    assert!(linked_influence.iter().zip(&influence).any(|(a, b)| a < b));
 }
 
 #[test]

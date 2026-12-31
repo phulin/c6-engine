@@ -381,6 +381,10 @@ fn ten_unstaffed_incidents_fill_capacity_and_an_eleventh_can_retry_after_release
     assert!(!active(w.state(), homes[10]));
     w.remove_city(enemy);
     w.record_aggressor(plot(22), B);
+    // The approach still owns its slot after the objective vanishes.
+    assert!(!active(w.state(), homes[10]));
+    w.clear_city_independent_retaliation(homes[0]);
+    w.record_aggressor(plot(22), B);
     assert!(active(&state, homes[10]));
 }
 
@@ -580,6 +584,9 @@ fn an_empty_marching_team_keeps_its_operation_slot_when_the_target_changes_owner
     w.record_aggressor(plot(23), B);
     assert!(!incident(w.state()));
     w.remove_city(target);
+    w.record_aggressor(plot(23), B);
+    assert!(!incident(w.state()));
+    w.clear_city_independent_retaliation(home);
     w.record_aggressor(plot(23), B);
     assert!(incident(w.state()));
 }

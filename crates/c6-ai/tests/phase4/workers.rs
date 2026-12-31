@@ -155,7 +155,7 @@ fn city_state_worker_repairs_instead_of_buying_an_equal_yield_with_a_charge() {
 }
 
 #[test]
-fn city_state_worker_flees_to_defended_city_before_work() {
+fn assigned_builder_repairs_underfoot_before_tactical_safety() {
     let (mut sim, builder) = town(9, |w, city| {
         w.set_war(A, C, true);
         // All reachable stops are owned. A farther neutral stop can
@@ -176,13 +176,13 @@ fn city_state_worker_flees_to_defended_city_before_work() {
     let mut ai = NpcDriver::new();
     assert_eq!(
         step(&mut sim, &mut ai),
-        Command::Movement(MovementOrder::MoveTo {
-            unit: builder,
-            destination: plot(10)
+        Command::Unit(UnitOrder::BuilderAction {
+            builder,
+            action: c6_sim::BuilderAction::RepairImprovement
         })
     );
     assert_eq!(step(&mut sim, &mut ai), Command::EndTurn);
-    assert!(sim.state().board().is_improvement_pillaged(plot(9)));
+    assert!(!sim.state().board().is_improvement_pillaged(plot(9)));
 }
 
 #[test]
@@ -285,8 +285,7 @@ fn after_clearing(sim: &mut Simulator, ai: &mut NpcDriver, builder: UnitId) -> C
 #[test]
 fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_change() {
     use c6_sim::BuilderAction::*;
-    // With Mining in the evaluation horizon the prospective quarry
-    // wins even though the worker cannot build it this turn.
+    // Intact Farms have a zero bid and can displace a locked Quarry.
     let (mut pending, _) = town(11, |w, c| {
         fill_town(w, c, plot(11));
         w.set_resource(plot(11), ResourceKind::Stone);
@@ -298,8 +297,10 @@ fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_chan
     let mut deferred = NpcDriver::new();
     assert_eq!(step(&mut pending, &mut deferred), Command::EndTurn);
     let view = PlayerView::from_simulator(&pending, C).unwrap();
+    // Once Farm wins the type pass the site pass can select the
+    // positive harvest-and-farm bid on the Stone itself.
     assert!(
-        matches!(deferred.state().seats[C.index()].development.worker_goals(&view).as_slice(),[(k,p,_)] if *k==ImprovementKind::Quarry&&*p==plot(11))
+        matches!(deferred.state().seats[C.index()].development.worker_goals(&view).as_slice(),[(ImprovementKind::Farm,p,value)] if *p==plot(11) && *value>0)
     );
     for (action, final_kind, charges) in [
         (RemoveFeature, ImprovementKind::Farm, 2),
@@ -481,7 +482,7 @@ fn city_state_worker_reservations_survive_other_minor_seats() {
 }
 
 #[test]
-fn city_state_worker_reserves_pending_unlock_without_issuing_illegal_work() {
+fn intact_farms_displace_locked_plantation_until_irrigation() {
     let (mut sim, builder) = town(11, |w, city| {
         fill_town(w, city, plot(11));
         w.set_resource(plot(11), ResourceKind::Silk);
@@ -499,7 +500,10 @@ fn city_state_worker_reserves_pending_unlock_without_issuing_illegal_work() {
     );
     assert!(v.worker_prospects(plot(2)).0.is_empty());
     assert!(
-        matches!(ai.state().seats[C.index()].development.worker_goals(&v).as_slice(),[(k,p,pv)] if *k==ImprovementKind::Plantation && *p==plot(11) && *pv>0)
+        ai.state().seats[C.index()]
+            .development
+            .worker_goals(&v)
+            .is_empty()
     );
     let mut next = resume(&sim, C, &[builder], |w| {
         w.grant_tech(C, TechKind::Irrigation);

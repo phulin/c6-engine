@@ -210,9 +210,22 @@ fn transfer_preserves_a_started_muster_but_invalidates_queued_reports() {
         let mut w = s.world_mut(&mut context);
         w.transfer_city(old, B);
         let t = &w.state().tribes()[tribe.index()];
-        assert!(t.raid_target(1).is_none());
+        if assault {
+            assert!(t.raid_target(1).is_none());
+            // The invalid top slot is only popped when the queue is checked.
+            assert!(w.take_queued_tribe_assault(tribe, 1).is_none());
+        } else {
+            // Launching the operation has not spent its first recruitment tick.
+            assert_eq!(t.raid_target(1).unwrap().city, old);
+        }
         let target = if assault { later } else { old };
-        assert_eq!(t.raid_target(2).unwrap().city, target);
+        assert_eq!(
+            w.state().tribes()[tribe.index()]
+                .raid_target(2)
+                .unwrap()
+                .city,
+            target
+        );
         w.set_turn(2);
         let mut sim = resume(s);
         let cmd = replay(&sim, &mut driver);
