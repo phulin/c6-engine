@@ -290,7 +290,7 @@ impl Plan {
             }
             if let Some(old) = captive {
                 crate::movement::finish_unit_moves(w, uid);
-                crate::lifecycle::destroy_unit(w, old);
+                crate::lifecycle::delete_unit(w, old);
             }
         }
         if captive.is_none() {
@@ -346,6 +346,47 @@ mod tests {
     use super::super::scenarios::{BARB, CAMP, setup};
     use super::*;
     use c6_rules::barbarians::TribeName;
+
+    #[test]
+    fn ransom_releases_the_captive_slot_before_the_barbarian_sweep() {
+        let mut s = setup();
+        let mut context = crate::SimRuntime::setup();
+        let mut w = s.world_mut(&mut context);
+        let actor = PlayerId::new(1);
+        w.set_active_player(actor);
+        w.set_clan_claim_counter(0);
+        let tribe = w
+            .start_tribe(
+                CAMP,
+                TribeName {
+                    kind: TribeKind::Clan(ClanKind::Open),
+                    number: 6,
+                },
+            )
+            .unwrap();
+        crate::lifecycle::create_city(&mut w, actor, None, PlotId::new(114), "Rome".into());
+        w.set_gold(actor, 50000);
+        let old = crate::world::spawn_unit(&mut w, BARB, UnitKind::Builder, CAMP, None);
+        w.set_unit_tribe(old, Some(tribe));
+        w.record_capture(old, actor);
+        prepare(w.state(), actor, CAMP, ClanDeal::Ransom)
+            .unwrap()
+            .apply(&mut w);
+        assert!(w.state().units().get(old).is_none());
+        assert!(
+            !w.state()
+                .players()
+                .get(BARB)
+                .unwrap()
+                .delayed_unit_types()
+                .any(|k| k == UnitKind::Builder)
+        );
+        assert!(
+            w.state().units().iter().any(|(_, u)| u.owner == actor
+                && u.kind == UnitKind::Builder
+                && u.movement.is_zero())
+        );
+    }
 
     #[test]
     fn blocked_hire_keeps_its_roster_slot_and_pays_the_clan() {
