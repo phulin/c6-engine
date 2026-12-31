@@ -519,16 +519,23 @@ impl crate::WorldMut<'_> {
         // At the old visibility boundary try this turn's stop, then
         // fall back to the original goal if that stop became illegal.
         let visible = &self.state().players().get(actor).unwrap().visible;
-        // GetTurnDest(1) is our current tile when the next unseen step
-        // belongs to a later turn. A path to ourselves fails, so XP2
-        // searches again for the original goal with the same flags.
-        if steps
+        if let Some(stop) = steps
+            .first()
+            .filter(|p| p.unseen && visible.contains(p.plot.index()))
+            .map(|p| p.plot)
+        {
+            // The cached path can already end at an intermediate turn
+            // stop. UpdatePathCache retries that endpoint first.
+            steps.clear();
+            if stop != destination {
+                self.route_to(cursor, stop, order, steps);
+            }
+        } else if steps
             .last()
             .is_some_and(|p| p.unseen && p.turn > self.state().turn())
-            || steps
-                .first()
-                .is_some_and(|p| p.unseen && visible.contains(p.plot.index()))
         {
+            // GetTurnDest(1) is our current tile. A path to ourselves
+            // fails, so retry the original goal.
             steps.clear();
         } else if steps
             .last()
