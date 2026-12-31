@@ -182,6 +182,9 @@ impl WorldMut<'_> {
             .map_or(PlayerId::NONE, |c| c.owner);
         let sender = route.owner;
         let trader = route.trader_unit;
+        if let Some(unit) = self.state.units.get_mut(trader) {
+            unit.last_trade_partner = recipient;
+        }
         let started_turn = route.started_turn;
         let id = self.state.trade_routes.insert(route);
         let edge = self.trade_edge(origin, destination);

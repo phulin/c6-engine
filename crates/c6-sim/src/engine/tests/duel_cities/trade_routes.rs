@@ -637,3 +637,44 @@ fn opinion_samples_a_route_in_both_directions_only_on_owner_activation() {
     assert_eq!(scores(&w), [0, 2]);
 }
 mod cultural_victory;
+
+#[test]
+fn wilhelmina_counts_inbound_routes_but_spares_a_trader_waiting_to_renew() {
+    use c6_rules::modifier::opinion::Opinion::Billionaire;
+    let (mut s, _, port, _, trader) = crossing();
+    let mut ctx = crate::SimRuntime::setup();
+    let mut w = s.world_mut(&mut ctx);
+    unlock(&mut w);
+    let home = found(&mut w, ROME, 32);
+    survey(&mut w, (32..=37).map(row));
+    let second = spawn_unit(&mut w, ROME, UnitKind::Trader, row(37), None);
+    w.set_trade_capacity(ROME, 2);
+    let mut sim = checkpoint(w.state());
+    send(&mut sim, trader, port);
+    send(&mut sim, second, home);
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut ctx);
+    w.set_turn(w.state().turn() + 30);
+    w.set_leader(CHINA, Some(Leader::Wilhelmina));
+    let sample = |w: &mut WorldMut<'_>| {
+        diplomacy::opinion::start(w, CHINA);
+        w.state()
+            .diplomacy()
+            .opinion(CHINA, ROME, Billionaire)
+            .value
+    };
+    assert_eq!(sample(&mut w), 3);
+    let id = w
+        .state()
+        .trade_routes()
+        .iter()
+        .find(|(_, r)| r.trader_unit == trader)
+        .unwrap()
+        .0;
+    w.cancel_trade_route(id);
+    let mut s = checkpoint(w.state()).snapshot();
+    let mut w = s.world_mut(&mut ctx);
+    assert_eq!(sample(&mut w), 0);
+    w.remove_unit(trader);
+    assert_eq!(sample(&mut w), -12);
+}

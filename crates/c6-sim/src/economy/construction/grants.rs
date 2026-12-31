@@ -164,6 +164,7 @@ pub(crate) fn grant_at_origin(
         xp: 0,
         level: 0,
         promotions: Default::default(),
+        last_trade_partner: c6_core::PlayerId::NONE,
         promotion_choices: None,
         formation: c6_rules::MilitaryFormation::Single,
         escort: None,

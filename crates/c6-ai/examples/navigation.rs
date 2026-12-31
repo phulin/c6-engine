@@ -75,6 +75,7 @@ fn main() {
             xp: 0,
             level: 0,
             promotions: Default::default(),
+            last_trade_partner: c6_core::PlayerId::NONE,
             promotion_choices: None,
             formation: Default::default(),
             escort: None,

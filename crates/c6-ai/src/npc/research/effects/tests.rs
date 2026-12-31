@@ -28,6 +28,7 @@ fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitI
         xp: 0,
         level: 0,
         promotions: Default::default(),
+        last_trade_partner: c6_core::PlayerId::NONE,
         promotion_choices: None,
         formation: Default::default(),
         escort: None,

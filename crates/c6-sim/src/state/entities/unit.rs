@@ -10,6 +10,8 @@ pub struct Unit {
     pub id: UnitId,
     pub owner: PlayerId,
     pub kind: UnitKind,
+    /// Last destination owner survives route expiry until this trader departs again.
+    pub last_trade_partner: PlayerId,
     pub plot: PlotId,
     pub hp: i16,
     pub movement: MovementPoints,

@@ -34,7 +34,7 @@ pub enum Opinion {
     MauryaNeighbor, MauryaDistant, TomyrisFriend, EnkiduFriend, TomyrisSurpriseWar, EnkiduDenouncedFriend,
     HighCoastal, LowCoastal, HighMountain, LowMountain, SharedHome, OverseasCities,
     HighWalls, LowWalls, ManyAlliances, FewAlliances,
-    HornChestLoins, Lawgiver, PatronOfArts, HorseLord, KublaiPax, AngevinEmpire, Zealot,
+    HornChestLoins, Lawgiver, PatronOfArts, HorseLord, KublaiPax, AngevinEmpire, Zealot, Billionaire, EndToSuffering,
 }
 }
 
@@ -294,6 +294,8 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(KublaiPax, 10, 0),
     row(AngevinEmpire, 8, 0),
     row(Zealot, 6, 0),
+    row(Billionaire, 3, 0),
+    row(EndToSuffering, 8, 0),
 ];
 
 const _: () = {

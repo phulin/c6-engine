@@ -113,6 +113,12 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
         Some(Leader::GenghisKhan) if known(w.state(), owner, other, 10) => {
             horse_lord(w, owner, other)
         }
+        Some(Leader::Wilhelmina) if known(w.state(), owner, other, 30) => {
+            billionaire(w, owner, other)
+        }
+        Some(Leader::Jayavarman) if known(w.state(), owner, other, 10) => {
+            end_to_suffering(w, owner, other)
+        }
         Some(Leader::Poundmaker) if known(w.state(), owner, other, 10) => {
             w.iron_confederacy(owner, other)
         }
@@ -132,6 +138,80 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
     for agenda in agendas.into_iter().flatten() {
         sample(w, owner, other, agenda);
     }
+}
+
+fn billionaire(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    let s = w.state();
+    let outgoing = || s.trade_routes().iter().filter(|(_, r)| r.owner == other);
+    let incoming = outgoing()
+        .filter(|(_, r)| {
+            s.cities()
+                .get(r.destination)
+                .is_some_and(|c| c.owner == owner)
+        })
+        .count();
+    let value = if incoming > 0 {
+        incoming as i32 * Billionaire.def().amount
+    } else if outgoing().next().is_some()
+        && !s.players().get(other).unwrap().units.iter().any(|&id| {
+            s.units().get(id).is_some_and(|u| {
+                u.kind == c6_core::UnitKind::Trader && u.last_trade_partner == owner
+            }) && !outgoing().any(|(_, r)| r.trader_unit == id)
+        })
+    {
+        -12
+    } else {
+        0
+    };
+    record(w, owner, other, Billionaire, value);
+}
+
+fn end_to_suffering(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    let s = w.state();
+    let majors = s
+        .players()
+        .iter()
+        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major);
+    let (pop, count) = majors
+        .flat_map(|(_, p)| &p.cities)
+        .filter_map(|&id| s.cities().get(id))
+        .fold((0, 0), |(sum, n), c| (sum + u32::from(c.population), n + 1));
+    let average = pop / count.max(1);
+    let cities = &s.players().get(other).unwrap().cities;
+    let mut large = 0;
+    let mut sites = 0;
+    for &id in cities {
+        let c = s.cities().get(id).unwrap();
+        large += usize::from(u32::from(c.population) > average);
+        sites += c
+            .districts
+            .iter()
+            .filter_map(|&d| s.districts().get(d))
+            .filter(|d| {
+                d.completed && s.rules().district(d.kind).role == c6_rules::DistrictRole::HolySite
+            })
+            .count();
+    }
+    let share = |n: usize, low: f32, high: f32| {
+        if cities.is_empty() {
+            return 0;
+        }
+        let ratio = n as f32 / cities.len() as f32;
+        if ratio > high * 0.01 {
+            4
+        } else if ratio < low * 0.01 {
+            -4
+        } else {
+            0
+        }
+    };
+    record(
+        w,
+        owner,
+        other,
+        EndToSuffering,
+        share(large, 35., 65.) + share(sites, 25., 50.),
+    );
 }
 
 fn zealot(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
