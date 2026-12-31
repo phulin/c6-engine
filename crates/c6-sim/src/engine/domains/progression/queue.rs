@@ -97,6 +97,20 @@ impl Simulator {
         selection: &ResearchSelection<TechKind>,
         mode: ResearchMode,
     ) -> Result<Option<Vec<TechKind>>, CommandError> {
+        if let (ResearchSelection::Single(k), ResearchMode::Exclusive) = (selection, mode) {
+            let def = self
+                .rules
+                .techs
+                .get(k.index())
+                .ok_or_else(|| CommandError::Rule("unknown tech".into()))?;
+            if def.era == c6_rules::Era::Future && self.state.research().is_none() {
+                return Err(CommandError::Rule("unavailable tech".into()));
+            }
+            return Ok(
+                (!player.tech_queue().eq([*k]) && (!player.has_tech(*k) || def.repeatable))
+                    .then(|| vec![*k]),
+            );
+        }
         prepare(
             player.tech_queue(),
             selection,
@@ -136,6 +150,19 @@ impl Simulator {
                 return Err(CommandError::Rule("civic unavailable at discovery".into()));
             }
             return Ok(Some(player.civic_queue().chain([item]).collect()));
+        }
+        if let (ResearchSelection::Single(k), ResearchMode::Exclusive) = (selection, mode) {
+            let def = self
+                .rules
+                .civics
+                .get(k.index())
+                .ok_or_else(|| CommandError::Rule("unknown civic".into()))?;
+            if def.era == c6_rules::Era::Future && self.state.research().is_none() {
+                return Err(CommandError::Rule("unavailable civic".into()));
+            }
+            return Ok((!player.civic_queue().eq([*k])
+                && (!player.has_civic(*k) || def.repeatable))
+                .then(|| vec![*k]));
         }
         prepare(
             player.civic_queue(),

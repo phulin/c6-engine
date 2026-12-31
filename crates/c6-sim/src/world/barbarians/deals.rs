@@ -64,7 +64,13 @@ fn members(s: &GameState, barb: PlayerId, tribe: TribeId) -> impl Iterator<Item 
         .filter(move |&id| s.units().get(id).is_some_and(|u| u.tribe == Some(tribe)))
 }
 
-fn plans(r: &CompiledRules, s: &GameState, actor: PlayerId, camp: PlotId) -> Option<Vec<Plan>> {
+fn plans(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    camp: PlotId,
+    explicit: Option<PlayerId>,
+) -> Option<Vec<Plan>> {
     s.clan_claim_counter()?;
     let id = interaction::tribe(s, camp)?;
     let t = &s.tribes()[id.index()];
@@ -137,7 +143,9 @@ fn plans(r: &CompiledRules, s: &GameState, actor: PlayerId, camp: PlotId) -> Opt
             .filter(|&plot| {
                 b.owner(plot) == Some(actor)
                     && !b.has_camp(plot)
-                    && !s.units().iter().any(|(_, u)| u.plot == plot)
+                    && !s
+                        .units_at(plot)
+                        .any(|id| r.unit(s.units().get(id).unwrap().kind).on_primary_layer())
                     && placement::valid_at(r, s, &fresh, plot)
             })
             .min_by_key(|&plot| g.distance(plot, camp))
@@ -172,9 +180,14 @@ fn plans(r: &CompiledRules, s: &GameState, actor: PlayerId, camp: PlotId) -> Opt
             Some(captive),
         );
     }
-    for &(target, _) in &t.incite_targets {
+    for target in explicit.into_iter().chain(
+        t.incite_targets
+            .iter()
+            .filter(|_| explicit.is_none())
+            .map(|t| t.0),
+    ) {
         if target != actor
-            && s.diplomacy().has_met(actor, target)
+            && (explicit.is_some() || s.diplomacy().has_met(actor, target))
             && let Some(enemy) = s.players().get(target)
         {
             add(
@@ -211,7 +224,7 @@ pub fn clan_offers(
     if !known_camp {
         return Vec::new();
     }
-    plans(r, s, actor, camp)
+    plans(r, s, actor, camp, None)
         .unwrap_or_default()
         .into_iter()
         .map(|p| p.offer)
@@ -225,9 +238,19 @@ pub(crate) fn prepare(
     camp: PlotId,
     deal: ClanDeal,
 ) -> Option<Plan> {
-    plans(r, s, actor, camp)?
-        .into_iter()
-        .find(|p| p.offer.deal == deal && p.offer.cooldown == 0 && p.offer.affordable)
+    plans(
+        r,
+        s,
+        actor,
+        camp,
+        if let ClanDeal::Incite(target) = deal {
+            Some(target)
+        } else {
+            None
+        },
+    )?
+    .into_iter()
+    .find(|p| p.offer.deal == deal && p.offer.cooldown == 0 && p.offer.affordable)
 }
 
 impl Plan {

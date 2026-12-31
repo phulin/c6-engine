@@ -216,10 +216,14 @@ pub fn decay_grievances(world: &mut WorldMut<'_>) {
                 continue;
             }
             let net = ab.grievances - s.diplomacy().get(b, a).grievances;
-            if net == 0 {
+            if net == 0 && !ab.cancelled_against && !s.diplomacy().get(b, a).cancelled_against {
                 continue;
             }
-            let (causer, holder) = if net > 0 { (a, b) } else { (b, a) };
+            let (causer, holder) = if net > 0 || ab.cancelled_against {
+                (a, b)
+            } else {
+                (b, a)
+            };
             if crate::modifiers::Evaluation::for_player(rules, s, causer)
                 .has_flag(c6_rules::RuleFlag::DisableGrievanceDecay)
             {
@@ -237,9 +241,13 @@ pub fn decay_grievances(world: &mut WorldMut<'_>) {
                         i32::from(s.diplomacy().get(owner, founder).occupies_original_city)
                     })
             };
-            let decay =
-                10 - s.world_era() as i32 - occupation(causer, holder) + occupation(holder, causer);
-            world.add_grievances(causer, holder, -decay.min(net.abs()));
+            let decay = (if net == 0 {
+                0
+            } else {
+                10 - s.world_era() as i32
+            }) - occupation(causer, holder)
+                + occupation(holder, causer);
+            world.decay_grievances(causer, holder, -decay.min(net.abs()));
         }
     }
 }

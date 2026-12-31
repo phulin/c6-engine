@@ -66,6 +66,9 @@ fn clearable<const FORECAST: bool>(
     {
         return Err("resource cannot be harvested");
     }
+    if (remove || resource.is_some()) && state.in_park(plot) {
+        return Err("protected national park");
+    }
     Ok(Clearing {
         feature: remove,
         resource: resource.is_some(),

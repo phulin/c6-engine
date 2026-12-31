@@ -173,6 +173,8 @@ pub struct Relation {
     /// Stored on (subject, owner) independently of the diplomatic truce.
     pub(in crate::state) failed_peace_on_defeat: bool,
     pub grievances: i32,
+    // An incident can cancel the balance without clearing its direction.
+    pub(crate) cancelled_against: bool,
     #[serde(default)]
     pub weariness: i32,
     /// Detonations by the other player while this seat was already at war with them.
@@ -830,7 +832,26 @@ impl DiplomacyMatrix {
         self.ensure_player(against);
         self.ensure_player(victim);
         let idx = self.idx(against, victim);
-        self.cells[idx].grievances = self.cells[idx].grievances.saturating_add(amount);
+        let rev = self.idx(victim, against);
+        let old = self.cells[idx].grievances;
+        let other = self.cells[rev].grievances;
+        let new = old.saturating_add(amount);
+        self.cells[idx].grievances = new;
+        if amount != 0 {
+            self.cells[idx].cancelled_against = new == other && old > other;
+            self.cells[rev].cancelled_against = new == other && old < other;
+        }
+    }
+
+    pub(in crate::state) fn decay_grievances(
+        &mut self,
+        against: PlayerId,
+        victim: PlayerId,
+        delta: i32,
+    ) {
+        let idx = self.idx(against, victim);
+        self.cells[idx].grievances = self.cells[idx].grievances.saturating_add(delta);
+        self.cells[idx].cancelled_against = false;
     }
 }
 

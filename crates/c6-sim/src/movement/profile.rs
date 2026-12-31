@@ -560,17 +560,19 @@ impl Member {
             }
             // Embarking and Disembarking both inspect physical water.
             // Neither charges between two water plots at a bridge.
-            // A completed destination district replaces the source's flag.
+            // On embarkation XP2 gates both flags on source completion.
             if transition
                 && from.water() != to.water()
                 && !self.exemptions.has(Exemptions::SHORES)
-                && !to
-                    .district_shores()
-                    .or_else(|| from.district_shores())
-                    // Standard 43, 195004 and 431375: leaving claimed
-                    // water waives the surcharge even onto unowned land.
-                    // Entering those waters still costs extra (44, 501354).
-                    .unwrap_or(from.water() && edge.source_claimed)
+                && !if from.water() {
+                    // Standard 43, 195004 and 431375 waive the surcharge from claimed water.
+                    to.district_shores()
+                        .or_else(|| from.district_shores())
+                        .unwrap_or(edge.source_claimed)
+                } else {
+                    from.district_shores()
+                        .is_some_and(|free| to.district_shores().unwrap_or(free))
+                }
             {
                 whole += 2;
             }

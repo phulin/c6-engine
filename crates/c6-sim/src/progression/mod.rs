@@ -36,27 +36,20 @@ pub fn activate_era(world: &mut WorldMut<'_>, actor: PlayerId) {
     let Some(p) = world.state().players().get(actor) else {
         return;
     };
-    // A converted clan founds in the world era. CalculateEra then samples
-    // only completed research, even if this sends the player back to Ancient.
-    let converted = p.clan_origin.is_some();
     let era = rules
         .techs
         .iter()
-        .filter(|t| (converted || t.era > p.era) && p.has_tech(t.kind))
+        .filter(|t| p.has_tech(t.kind))
         .map(|t| t.era)
         .chain(
             rules
                 .civics
                 .iter()
-                .filter(|c| (converted || c.era > p.era) && p.has_civic(c.kind))
+                .filter(|c| p.has_civic(c.kind))
                 .map(|c| c.era),
         )
         .max()
-        .unwrap_or(if converted {
-            c6_rules::Era::Ancient
-        } else {
-            p.era
-        });
+        .unwrap_or(c6_rules::Era::Ancient);
     if era != p.era {
         world.set_era(actor, era);
         crate::economy::routes::upgrade(world, actor, era);
@@ -268,12 +261,15 @@ pub fn boost_tech(world: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind) -> 
     let Some(p) = world.state().players().get(actor) else {
         return false;
     };
-    if !def.has_boost
-        || p.kind == crate::state::PlayerKind::Barbarian
+    if p.kind == crate::state::PlayerKind::Barbarian
         || p.has_tech(tech)
         || p.tech_boosts.contains(tech.index())
     {
         return false;
+    }
+    world.trigger_boost(actor, c6_rules::boosts::Reward::Eureka(tech));
+    if !def.has_boost {
+        return true;
     }
     let cost = technology_cost(world.state(), def);
     let extra = crate::modifiers::Evaluation::for_player(rules, world.state(), actor).sum_i32(
@@ -281,7 +277,6 @@ pub fn boost_tech(world: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind) -> 
         c6_rules::Channel::EurekaPercent,
     );
     let boost = boosts::amount(cost, rules.boost_percent, extra);
-    world.trigger_boost(actor, c6_rules::boosts::Reward::Eureka(tech));
     crate::diplomacy::quests::complete(world, actor, crate::state::quests::Quest::Eureka(tech));
     ages::record(world, actor, ages::Moment::Eureka);
     let before = world
@@ -309,12 +304,15 @@ pub fn boost_civic(world: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind) 
     let Some(p) = world.state().players().get(actor) else {
         return false;
     };
-    if !def.has_boost
-        || p.kind == crate::state::PlayerKind::Barbarian
+    if p.kind == crate::state::PlayerKind::Barbarian
         || p.has_civic(civic)
         || p.civic_boosts.contains(civic.index())
     {
         return false;
+    }
+    world.trigger_boost(actor, c6_rules::boosts::Reward::Inspiration(civic));
+    if !def.has_boost {
+        return true;
     }
     let cost = civic_cost(world.state(), def);
     let extra = crate::modifiers::Evaluation::for_player(rules, world.state(), actor).sum_i32(
@@ -328,7 +326,6 @@ pub fn boost_civic(world: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind) 
         .filter(|&(k, _)| k == civic)
         .map_or(rules.boost_percent, |(_, percent)| percent);
     let boost = boosts::amount(cost, percent, extra);
-    world.trigger_boost(actor, c6_rules::boosts::Reward::Inspiration(civic));
     crate::diplomacy::quests::complete(
         world,
         actor,

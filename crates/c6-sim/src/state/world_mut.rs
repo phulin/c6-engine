@@ -1177,6 +1177,12 @@ impl<'a> WorldMut<'a> {
         self.state.diplomacy.change_weariness(a, b, amount);
     }
 
+    pub(crate) fn decay_grievances(&mut self, against: PlayerId, victim: PlayerId, delta: i32) {
+        self.state
+            .diplomacy
+            .decay_grievances(against, victim, delta);
+    }
+
     pub fn add_grievances(&mut self, against: PlayerId, victim: PlayerId, amount: i32) {
         let amount = if amount > 0 {
             self.adjusted_grievances(against, victim, amount)

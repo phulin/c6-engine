@@ -398,8 +398,7 @@ fn has_holy_site(rules: &CompiledRules, state: &GameState, city_id: CityId) -> b
         state.districts().get(id).is_some_and(|d| {
             d.completed && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
         })
-    }) || Evaluation::for_city(rules, state, city.owner, city_id)
-        .has_flag(c6_rules::RuleFlag::ProphetSite)
+    }) || state.wonder_city(c6_core::WonderKind::Stonehenge) == Some(city_id)
 }
 
 pub fn apply_found_religion(

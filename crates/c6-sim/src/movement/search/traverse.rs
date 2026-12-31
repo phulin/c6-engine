@@ -43,7 +43,7 @@ impl Crossing<'_> {
     ) -> Arrival {
         let (a, to, edge, step) = (self.from, self.to, self.edge, self.step);
         let remaining = if lock || exhaust { Mp::ZERO } else { mp - cost };
-        let exit_cost = if !remaining.is_zero()
+        let exit_cost = if mp >= cost
             && edge.from.water() != edge.to.water()
             && q.water::<SOLO>(a.plot, a.embarked) != q.water::<SOLO>(to, step.next_embarked)
         {
@@ -275,7 +275,7 @@ impl Query<'_> {
             // An unaffordable move advances the turn with no movement left.
             Mp::ZERO
         } else {
-            let refill = if edge.from.water() != edge.to.water() {
+            let refill = if SOLO || edge.from.water() != edge.to.water() {
                 self.profile.path_base(if slowed {
                     edge.from.water()
                 } else {

@@ -33,7 +33,7 @@ pub(in crate::state) struct ExplorationRegions {
     pub known: BitSet,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 407;
+pub const SNAPSHOT_VERSION: u32 = 408;
 
 /// The first government enacted at a tier, even after changing within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

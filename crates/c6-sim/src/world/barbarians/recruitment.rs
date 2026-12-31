@@ -122,7 +122,7 @@ fn prepare(
     let camp = state.tribes()[tribe.index()].camp;
     let board = state.board();
     // CreateUnits checks the primary layer and district before asking
-    // Placement for a legal destination. A wonder is not a district.
+    // Placement for a legal destination. Wonders occupy internal districts.
     let mut recruit = super::super::fresh_unit(rules, state, owner, unit.kind, camp, Some(tribe));
     recruit.plot = board
         .geometry()
@@ -134,7 +134,7 @@ fn prepare(
                 Domain::Air => false,
             };
             if !passable
-                || board.district(plot).is_some()
+                || board.has_structure(plot)
                 || world
                     .state()
                     .units_at(plot)
