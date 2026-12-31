@@ -118,6 +118,13 @@ pub enum Leader {
     Sejong,
     Ramses,
     HaraldVarangian,
+    RoughRider,
+    BasilII,
+    MenelikII,
+    SimonBolivar,
+    KublaiChina,
+    KublaiMongolia,
+    Magnificence,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,7 +184,7 @@ pub struct LeaderDef {
 }
 
 impl Leader {
-    pub const ALL: [Self; 55] = [
+    pub const ALL: [Self; 62] = [
         Self::TeddyRoosevelt,
         Self::Saladin,
         Self::Pedro,
@@ -233,10 +240,17 @@ impl Leader {
         Self::Sejong,
         Self::Ramses,
         Self::HaraldVarangian,
+        Self::RoughRider,
+        Self::BasilII,
+        Self::MenelikII,
+        Self::SimonBolivar,
+        Self::KublaiChina,
+        Self::KublaiMongolia,
+        Self::Magnificence,
     ];
     fn definition(self, r: &Ruleset) -> LeaderDef {
         let (civilization, bias, unlocks): (Civilization, StartBias, &[Unlock]) = match self {
-            Self::TeddyRoosevelt => (
+            Self::TeddyRoosevelt | Self::RoughRider => (
                 Civilization::America,
                 StartBias::None,
                 &[
@@ -282,7 +296,7 @@ impl Leader {
                     ),
                 ],
             ),
-            Self::QinShiHuang => (
+            Self::QinShiHuang | Self::KublaiChina => (
                 Civilization::China,
                 StartBias::None,
                 &[Unlock::Unit(UnitKind::ChineseCrouchingTiger, None)],
@@ -301,7 +315,7 @@ impl Leader {
                     Unlock::District(DistrictKind::RoyalNavyDockyard, Some(DistrictKind::Harbor)),
                 ],
             ),
-            Self::Catherine => (
+            Self::Catherine | Self::Magnificence => (
                 Civilization::France,
                 StartBias::River,
                 &[Unlock::Unit(
@@ -450,7 +464,7 @@ impl Leader {
                 StartBias::Mountains,
                 &[Unlock::Unit(UnitKind::MapucheMalonRaider, None)],
             ),
-            Self::GenghisKhan => (
+            Self::GenghisKhan | Self::KublaiMongolia => (
                 Civilization::Mongolia,
                 StartBias::Plains,
                 &[
@@ -642,6 +656,34 @@ impl Leader {
                 &[
                     Unlock::District(DistrictKind::Oppidum, Some(DistrictKind::IndustrialZone)),
                     Unlock::Unit(UnitKind::GaulGaesatae, Some(UnitKind::Warrior)),
+                ],
+            ),
+            Self::BasilII => (
+                Civilization::Byzantium,
+                StartBias::None,
+                &[
+                    Unlock::Unit(UnitKind::ByzantineDromon, Some(UnitKind::Quadrireme)),
+                    Unlock::Unit(UnitKind::ByzantineTagma, Some(UnitKind::Knight)),
+                    Unlock::District(
+                        DistrictKind::Hippodrome,
+                        Some(DistrictKind::EntertainmentComplex),
+                    ),
+                ],
+            ),
+            Self::MenelikII => (
+                Civilization::Ethiopia,
+                StartBias::Hills,
+                &[Unlock::Unit(
+                    UnitKind::EthiopianOromoCavalry,
+                    Some(UnitKind::Courser),
+                )],
+            ),
+            Self::SimonBolivar => (
+                Civilization::GranColombia,
+                StartBias::None,
+                &[
+                    Unlock::Unit(UnitKind::ColombianLlanero, Some(UnitKind::Cavalry)),
+                    Unlock::Unit(UnitKind::ComandanteGeneral, None),
                 ],
             ),
             Self::EleanorFrance => (

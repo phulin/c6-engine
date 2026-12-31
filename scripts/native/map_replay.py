@@ -26,7 +26,10 @@ DEVILSTOWER GOBUSTAN IKKIL PAMUKKALE VESUVIUS WHITEDESERT BERMUDA_TRIANGLE
 FOUNTAIN_OF_YOUTH PAITITI""".split()
 FEATURES = {"FOREST": "Woods", "JUNGLE": "Rainforest", "GEOTHERMAL_FISSURE": "GeothermalFissure",
             "FLOODPLAINS_PLAINS": "Floodplains", "FLOODPLAINS_GRASSLAND": "Floodplains"}
-LEADERS = {"TRAJAN": "Trajan", "QIN": "QinShiHuang", "T_ROOSEVELT": "TeddyRoosevelt",
+LEADERS = {"TRAJAN": "Trajan", "QIN": "QinShiHuang", "T_ROOSEVELT_ROUGHRIDER": "RoughRider",
+           "BASIL": "BasilII", "MENELIK": "MenelikII", "SIMON_BOLIVAR": "SimonBolivar",
+           "KUBLAI_KHAN_CHINA": "KublaiChina", "KUBLAI_KHAN_MONGOLIA": "KublaiMongolia",
+           "CATHERINE_DE_MEDICI_ALT": "Magnificence",
            "HOJO": "Hojo", "TOMYRIS": "Tomyris"}
 
 
@@ -40,7 +43,9 @@ def setup(run, db, args):
     slots = sorted(cfg["slots"], key=lambda x: x["owner"])
     if [(s["owner"], s["team"]) for s in slots[:2]] != [(0, 0), (1, 1)]:
         raise ValueError("expected unteamed major slots 0 and 1")
-    leaders = [LEADERS[s["leader"].removeprefix("LEADER_")] for s in slots[:2]]
+    personas = db.execute("SELECT 1 FROM Leaders WHERE LeaderType='LEADER_T_ROOSEVELT_ROUGHRIDER'").fetchone() is not None
+    mapping = dict(LEADERS, T_ROOSEVELT="BullMoose" if personas else "TeddyRoosevelt")
+    leaders = [mapping[s["leader"].removeprefix("LEADER_")] for s in slots[:2]]
     if len(slots) > 2 and len(args.seats) != cfg["city_states"]:
         raise ValueError("additional fixed slots require --seats in minor player order")
     wonders = [WONDERS.index(x[8:]) for x, in db.execute(
@@ -53,7 +58,7 @@ def setup(run, db, args):
     if len(minors) != 30 + 6 * sum(pool):
         raise ValueError(f"unrecognized minor roster of {len(minors)}")
     return dict(seed=cfg["sync_seed"] & 0xffffffff, map_seed=cfg["map_seed"] & 0xffffffff,
-                leaders=leaders, city_states=cfg["city_states"], seats=args.seats, pool=pool,
+                leaders=leaders, city_states=cfg["city_states"], seats=args.seats, pool=pool, teddy_personas=personas,
                 wonders=wonders, resources=resources, installed=args.installed,
                 options=[cfg["map_parameters"][k] for k in OPTIONS])
 

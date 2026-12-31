@@ -20,6 +20,7 @@ struct Setup {
     wonders: Vec<u8>,
     resources: Vec<String>,
     installed: bool,
+    teddy_personas: bool,
     options: [usize; 6],
 }
 
@@ -30,6 +31,7 @@ fn main() {
         Content::INSTALLED
     } else {
         Content {
+            teddy_personas: input.teddy_personas,
             vikings,
             maya_gran_colombia,
             babylon,

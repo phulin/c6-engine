@@ -18,6 +18,7 @@ pub struct Content {
     /// Enables the Preserve, Grove and Sanctuary from the Vietnam and Kublai Khan pack.
     #[serde(default)]
     pub vietnam_kublai_khan: bool,
+    pub teddy_personas: bool,
 }
 
 impl Content {
@@ -85,6 +86,7 @@ impl Content {
         maya_gran_colombia: true,
         babylon: true,
         vietnam_kublai_khan: true,
+        teddy_personas: true,
     };
 }
 

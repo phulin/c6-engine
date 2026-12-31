@@ -41,6 +41,15 @@ impl Start {
         let resource =
             |key: &str| Resource(r.resources.iter().find(|v| v.key == key).unwrap().kind);
         let rows = match c {
+            America if r.content.teddy_personas => vec![
+                (3, Preference::Mountain(Grassland)),
+                (3, Preference::Mountain(Plains)),
+                (5, Preference::Mountain(Desert)),
+                (5, Preference::Mountain(Tundra)),
+            ],
+            Ethiopia => [Desert, Grassland, Plains, Tundra]
+                .map(|t| (2, Hill(t)))
+                .to_vec(),
             Australia => vec![
                 (2, Flat(Coast)),
                 (5, resource("cattle")),
@@ -115,7 +124,8 @@ impl Start {
                 rows
             }
             Mali | Nubia => {
-                let mut rows = vec![(1, Flat(Desert)), (1, Hill(Desert))];
+                let tier = if c == Nubia { 2 } else { 1 };
+                let mut rows = vec![(tier, Flat(Desert)), (tier, Hill(Desert))];
                 rows.extend(
                     [
                         "copper", "diamonds", "jade", "mercury", "salt", "silver", "aluminum",

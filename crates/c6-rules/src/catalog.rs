@@ -290,7 +290,7 @@ fn compile(content: Content) -> CompiledRules {
 }
 
 impl Content {
-    const fn flags(self) -> [bool; 9] {
+    const fn flags(self) -> [bool; 10] {
         let Self {
             vikings,
             australia,
@@ -301,6 +301,7 @@ impl Content {
             maya_gran_colombia,
             babylon,
             vietnam_kublai_khan,
+            teddy_personas,
         } = self;
         [
             vikings,
@@ -312,6 +313,7 @@ impl Content {
             maya_gran_colombia,
             babylon,
             vietnam_kublai_khan,
+            teddy_personas,
         ]
     }
 

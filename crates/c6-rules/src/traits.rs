@@ -664,6 +664,8 @@ pub(crate) fn populate(def: &mut LeaderDef) {
             PerTerritoryTerrain(T::Mountain, food),
         )],
         Leader::QinShiHuang => vec![player(BuilderCharges, 1), player(WonderChargePercent, 15)],
+        Leader::KublaiChina | Leader::KublaiMongolia => vec![player(EconomicSlots, 1)],
+        Leader::RoughRider => vec![combat(HomeContinent, 5)],
         Leader::TeddyRoosevelt => vec![combat(HomeContinent, 5), city(Appeal, HasNationalPark, 1)],
         Leader::BullMoose => vec![
             city(Appeal, HasNationalPark, 1),
