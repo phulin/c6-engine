@@ -34,7 +34,6 @@ impl Simulator {
         // Alliance boosts can complete an envoy quest after cleanup.
         // Inherited wars must cancel opposing quests before era refresh.
         super::align_minors(&mut w);
-        crate::economy::luxuries::monopolies::record(&mut w);
         self.settle_round_boundary();
     }
 
@@ -47,9 +46,8 @@ impl Simulator {
         diplomacy::congress::emergency::settle(&mut w);
 
         diplomacy::award_favor(&mut w);
-        if w.state().world_era() >= c6_rules::Era::Medieval {
-            diplomacy::congress::advance(&mut w);
-        }
+        diplomacy::congress::advance(&mut w);
+        crate::economy::luxuries::monopolies::record(&mut w);
 
         self.finish_action();
     }
