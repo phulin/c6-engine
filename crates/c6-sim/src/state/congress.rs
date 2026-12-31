@@ -147,8 +147,15 @@ pub struct Delegate {
     pub entering_favor: i32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Segment {
+    Regular,
+    Special,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Congress {
+    pub(crate) scheduled: Option<Segment>,
     pub delegates: Vec<(PlayerId, Delegate)>,
     /// Private target and option before any votes have been cast.
     pub selections: Vec<(PlayerId, Resolution)>,

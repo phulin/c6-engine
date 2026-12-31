@@ -49,19 +49,14 @@ impl Simulator {
             self.world_mut().set_phase(Phase::Finished);
             return;
         }
-        self.finish_world_turn();
-        if self.state.phase() == Phase::Finished {
-            return;
-        }
-        self.begin_world_turn();
-        if self.state.phase() == Phase::Finished {
-            return;
-        }
+        // The world dispatcher enabled these segments at turn start.
+        // Voting follows the last ordinary activation on the same turn.
+        diplomacy::congress::open_scheduled(&mut self.world_mut());
         if !self.state.congress().agenda.is_empty() {
             self.continue_session();
-            return;
+        } else {
+            self.wrap_roster();
         }
-        self.start_first_living();
     }
 
     pub(in crate::engine) fn continue_session(&mut self) {
@@ -72,10 +67,19 @@ impl Simulator {
         }
         diplomacy::congress::resolve(&mut world);
         self.finish_action();
-        self.start_first_living();
+        self.wrap_roster();
     }
 
-    fn start_first_living(&mut self) {
+    fn wrap_roster(&mut self) {
+        if self.state.phase() == Phase::Finished {
+            return;
+        }
+        self.finish_world_turn();
+        if self.state.phase() == Phase::Finished {
+            return;
+        }
+        self.world_mut().begin_world_turn();
+        self.begin_world_turn();
         let first =
             order(&self.state).find(|&id| self.state.players().get(id).is_some_and(|p| p.alive));
         if self.state.phase() != Phase::Finished

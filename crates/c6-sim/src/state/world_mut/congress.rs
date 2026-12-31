@@ -47,6 +47,9 @@ impl WorldMut<'_> {
     pub fn set_congress_agenda(&mut self, agenda: Vec<Issue>) {
         self.state.congress.agenda = agenda;
     }
+    pub(crate) fn schedule_congress(&mut self, session: Option<crate::state::congress::Segment>) {
+        self.state.congress.scheduled = session;
+    }
     pub fn set_congress_next_session(&mut self, turn: u32) {
         self.state.congress.next_session = turn;
     }

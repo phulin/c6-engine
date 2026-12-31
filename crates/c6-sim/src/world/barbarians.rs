@@ -18,11 +18,10 @@ use c6_core::{BitMask128, PlayerId, PlotId, UnitId};
 use c6_rules::barbarians::ResearchSharing;
 pub(crate) use recruitment::{activate, combat_loss};
 
-/// Return whether newly granted technologies require an opening choice.
-pub(crate) fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
+pub(crate) fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) {
     let rules = w.rules();
     let Some(p) = w.state().players().get(actor) else {
-        return false;
+        return;
     };
     let sharing = rules.barbarian_research;
     let mut techs = BitMask128(p.techs.0 | sharing.free_techs.0);
@@ -54,7 +53,7 @@ pub(crate) fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
     let added_techs = BitMask128(techs.0 & !p.techs.0);
     let added_civics = BitMask128(civics.0 & !p.civics.0);
     if added_techs.is_empty() && added_civics.is_empty() {
-        return false;
+        return;
     }
     {
         let mut grants: Vec<_> = added_techs.iter_ones().map(|i| &rules.techs[i]).collect();
@@ -99,7 +98,6 @@ pub(crate) fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
             crate::visibility::reveal_resource(w, actor, resource);
         }
     }
-    !added_techs.is_empty()
 }
 
 pub(crate) fn enter_camp(world: &mut WorldMut<'_>, plot: PlotId, id: UnitId) -> bool {

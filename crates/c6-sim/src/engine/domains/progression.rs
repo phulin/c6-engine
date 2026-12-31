@@ -90,17 +90,10 @@ impl Dispatch<'_> {
                 if let Some(edit) = edit {
                     w.set_tech_queue(actor, &edit);
                 }
-                if w.state().phase() == crate::state::Phase::BarbarianResearch
-                    && w.state().active_player() == actor
-                {
-                    sim.resume_barbarians(actor);
-                } else {
-                    // A discovery during a raid cannot replay the opening.
-                    if w.players().get(actor).unwrap().kind == crate::state::PlayerKind::Barbarian {
-                        w.clear_research_reports(actor);
-                    }
-                    sim.finish_command(false);
+                if w.players().get(actor).unwrap().kind == crate::state::PlayerKind::Barbarian {
+                    w.clear_research_reports(actor);
                 }
+                sim.finish_command(false);
             }
             Ok(())
         };

@@ -165,26 +165,43 @@ pub(crate) fn resolve(world: &mut WorldMut<'_>) {
 }
 
 pub fn advance(world: &mut WorldMut<'_>) {
+    schedule(world);
+    open_scheduled(world);
+}
+
+pub(crate) fn schedule(world: &mut WorldMut<'_>) {
+    use crate::state::congress::Segment;
+    let s = world.state();
+    let c = s.congress();
+    let interval = s.game_speed().half(INTERVAL as i32) as u32;
+    let session = if s.world_era() < Era::Medieval
+        || !c.agenda.is_empty()
+        || c.last_special_session == Some(s.turn())
+    {
+        None
+    } else if !c.proposals.is_empty() {
+        Some(Segment::Special)
+    } else if s.turn() >= c.next_session.max(interval) {
+        Some(Segment::Regular)
+    } else {
+        None
+    };
+    world.schedule_congress(session);
+}
+
+pub(crate) fn open_scheduled(world: &mut WorldMut<'_>) {
+    let Some(session) = world.state().congress().scheduled else {
+        return;
+    };
+    world.schedule_congress(None);
+    if session == crate::state::congress::Segment::Special {
+        if emergency::open(world) {
+            store_favor(world);
+        }
+        return;
+    }
     let turn = world.state().turn();
     let interval = world.state().game_speed().half(INTERVAL as i32) as u32;
-    let era = world.state().world_era();
-    if era < Era::Medieval {
-        return;
-    }
-    if !world.state().congress().agenda.is_empty()
-        // DoTurn selects just one segment. Once a special vote finishes,
-        // an overdue ordinary session waits for the following world turn.
-        || world.state().congress().last_special_session == Some(turn)
-    {
-        return;
-    }
-    if emergency::open(world) {
-        store_favor(world);
-        return;
-    }
-    if turn < world.state().congress().next_session.max(interval) {
-        return;
-    }
     let mut selection = agenda::select(world);
     selection.extend(competitions::propose(world));
     if selection.contains(&Issue::Luxury) && world.state().congress().luxury_targets.is_none() {

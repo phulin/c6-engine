@@ -6,7 +6,6 @@ impl Simulator {
     pub(super) fn begin_world_turn(&mut self) {
         let mut w = self.world_mut();
 
-        w.begin_world_turn();
         crate::climate::warming(&mut w);
 
         // Lapsed claims use the outgoing era's prices. Their quest rewards
@@ -46,7 +45,7 @@ impl Simulator {
         diplomacy::congress::emergency::settle(&mut w);
 
         diplomacy::award_favor(&mut w);
-        diplomacy::congress::advance(&mut w);
+        diplomacy::congress::schedule(&mut w);
         crate::economy::luxuries::monopolies::record(&mut w);
         diplomacy::congress::emergency::score_round(&mut w);
 

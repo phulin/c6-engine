@@ -54,7 +54,7 @@ impl Simulator {
 
         let first = self.state.active_player();
 
-        crate::climate::advance(&mut self.world_mut());
+        self.begin_world_turn();
         self.begin_activation(first);
         self.runtime.changes = Default::default();
     }
@@ -377,26 +377,6 @@ impl Simulator {
             diplomacy::levy::settle(&mut w);
         }
         income::activate(&mut w, actor);
-        if player_kind == PlayerKind::Barbarian
-            && crate::world::barbarians::share_research(&mut w, actor)
-            && w.state().phase() != Phase::Finished
-        {
-            w.set_phase(Phase::BarbarianResearch);
-            self.finish_action();
-            return;
-        }
-        self.continue_activation(actor);
-    }
-
-    pub(super) fn resume_barbarians(&mut self, actor: PlayerId) {
-        let mut w = self.world_mut();
-        w.set_phase(Phase::Decisions);
-        w.clear_research_reports(actor);
-        self.continue_activation(actor);
-    }
-
-    pub(super) fn continue_activation(&mut self, actor: PlayerId) {
-        let player_kind = self.state.players().get(actor).unwrap().kind;
         // Unit readiness precedes the AI controller activation. Restoring
         // new outpost recruits here would give them a second movement budget.
         self.activate_units(actor);
@@ -409,6 +389,7 @@ impl Simulator {
         if player_kind == PlayerKind::FreeCities {
             lifecycle::free_cities::activate(&mut w, actor);
         } else if player_kind == PlayerKind::Barbarian {
+            crate::world::barbarians::share_research(&mut w, actor);
             crate::world::barbarians::activate(&mut w, actor);
         }
 

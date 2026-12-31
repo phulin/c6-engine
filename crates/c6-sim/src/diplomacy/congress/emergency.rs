@@ -196,7 +196,9 @@ pub(crate) fn review(w: &mut WorldMut<'_>, actor: PlayerId) {
     // ConsiderCongress. New incidents and cooldown expiry are informational.
     let s = w.state();
     let turn = s.turn();
-    if s.congress().last_special_session == Some(turn) && proposals(s, actor).next().is_some() {
+    if s.congress().scheduled == Some(crate::state::congress::Segment::Special)
+        && proposals(s, actor).next().is_some()
+    {
         w.mark_emergency_review(actor, turn);
     }
 }

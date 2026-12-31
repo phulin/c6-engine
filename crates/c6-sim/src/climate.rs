@@ -134,6 +134,7 @@ pub(crate) fn forecast(c: &mut Climate, rules: &CompiledRules, speed: GameSpeed,
     }
 }
 
+#[cfg(test)]
 pub(crate) fn advance(world: &mut WorldMut<'_>) {
     warming(world);
     advance_events(world);
