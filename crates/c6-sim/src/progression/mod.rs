@@ -433,6 +433,9 @@ fn set_science(
         return None;
     }
     world.record_completed_tech(actor, def);
+    // SetTech dispatches OnTechAdded as soon as ownership changes.
+    // Sejong's subsequent culture award can itself complete a civic.
+    world.react(actor, crate::runtime::Signal::TechnologyAdded(tech));
     crate::diplomacy::agendas::Comparison::Research.changed(world, actor);
 
     crate::movement::technology_updated(world, actor);
@@ -452,7 +455,6 @@ fn set_science(
     crate::traits::researched(world, actor, tech);
     boosts::researched(world, actor, tech);
     world.finish_tech(actor, tech);
-    world.react(actor, crate::runtime::Signal::TechnologyAdded(tech));
     Some(tech)
 }
 
