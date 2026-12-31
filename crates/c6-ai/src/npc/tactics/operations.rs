@@ -3,7 +3,6 @@
 use super::*;
 use crate::npc::RaidPhase;
 use c6_core::{MovementPoints, TribeId};
-use c6_sim::RaidOrder;
 use c6_sim::state::RememberedPlot;
 use c6_sim::state::{Expedition, Tribe};
 
@@ -59,8 +58,19 @@ impl MinorSeat {
                 if recovery.is_some() || !t.protects_raider(v.turn(), v.game_speed(), u) {
                     continue;
                 }
-                if def.domain == Domain::Sea && v.can_release_raider(tribe, unit) {
-                    recovery = Some(Command::Raid(RaidOrder::ReleaseRaider { tribe, unit }));
+                if def.domain == Domain::Sea {
+                    if !self.activation.done.contains(&unit)
+                        && let Some(cmd) = self.activation.evacuate(
+                            v,
+                            u,
+                            e.target.plot,
+                            &self.operations,
+                            q,
+                            danger,
+                        )
+                    {
+                        return Some(cmd);
+                    }
                 } else if v.pillage_amount(unit).is_some_and(|amount| amount > 0) {
                     // The protection node doesn't finish a barbarian's
                     // moves after plunder. A subsequent order may still fit.
@@ -68,9 +78,6 @@ impl MinorSeat {
                 }
             }
             if let Some(cmd) = recovery {
-                if matches!(cmd, Command::Raid(_)) {
-                    self.activation.replan();
-                }
                 return Some(cmd);
             }
         }

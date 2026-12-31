@@ -7,38 +7,16 @@ use c6_sim::state::game::BarbarianCapture;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Captive {
     pub(in crate::npc) event: BarbarianCapture,
-    camp: Option<PlotId>,
     detached: bool,
 }
 
 impl Captive {
     pub(in crate::npc) fn destination(&self, v: &PlayerView<'_>) -> Option<PlotId> {
-        self.camp.filter(|&p| {
+        self.event.destination.filter(|&p| {
             v.own_unit(self.event.civilian).is_some_and(|u| u.plot != p)
                 && v.own_camps().any(|site| site == p)
         })
     }
-}
-
-fn camp_target(v: &PlayerView<'_>, event: BarbarianCapture) -> Option<PlotId> {
-    let origin = event.origin;
-    if v.own_camps().any(|p| p == origin) {
-        return Some(origin);
-    }
-    // Camp value and enemy strength (6) are constant. The evaluator
-    // compares Q8 odds with >=, so the last equal camp wins.
-    let mut strength = 0;
-    for id in [event.civilian, event.captor] {
-        let u = v.own_unit(id)?;
-        let def = v.rules().unit(u.kind);
-        strength += def.melee.max(def.ranged) - (Unit::MAX_HP - u.hp) / 10;
-    }
-    let advantage = strength - 6;
-    let base = ((f32::from(advantage) + 1.) * 0.5).min(0.9);
-    v.captive_camps(event).into_iter().max_by_key(|&p| {
-        let delay = (v.distance(origin, p) * 3 / 4) as i32 + i32::from((-advantage).max(0));
-        (0.97f32.powf(delay as f32) * base * 256.).floor() as i32
-    })
 }
 
 impl MinorSeat {
@@ -50,16 +28,8 @@ impl MinorSeat {
         danger: &mut Influence,
     ) -> Option<Command> {
         if !self.captives.iter().any(|c| c.event == event) {
-            let guard = v.own_unit(event.captor)?;
-            let def = v.rules().unit(guard.kind);
-            // The capture team excludes naval units, including a ship
-            // that acquired a civilian through a coastal raid.
-            let camp = (def.domain == Domain::Land && def.is_combat())
-                .then(|| camp_target(v, event))
-                .flatten();
             self.captives.push(Captive {
                 event,
-                camp,
                 detached: false,
             });
             self.activation.replan();

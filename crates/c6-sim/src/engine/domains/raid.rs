@@ -27,10 +27,6 @@ pub enum RaidOrder {
         city: CityId,
         units: Vec<UnitId>,
     },
-    ReleaseRaider {
-        tribe: c6_core::TribeId,
-        unit: UnitId,
-    },
     /// Close a completed or abandoned escort without changing ownership.
     EndEscort {
         captor: UnitId,
@@ -56,25 +52,19 @@ impl Dispatch<'_> {
                     && [captor, civilian]
                         .iter()
                         .all(|&id| s.units().get(id).is_some_and(|u| u.owner == actor))
-                    && s.barbarian_captures()
-                        .iter()
-                        .any(|e| e.captor == captor && e.civilian == civilian)
+                    && s.barbarian_captures().iter().any(|e| {
+                        e.captor == captor
+                            && e.civilian == civilian
+                            && e.destination.is_none_or(|p| {
+                                !s.board().has_camp(p) || s.units().get(civilian).unwrap().plot == p
+                            })
+                    })
                     && !s.escort_group(captor).members().any(|id| id == civilian))
                 {
                     return Err("invalid captive escort".into());
                 }
                 if let Some(w) = &mut self.world() {
                     w.release_barbarian_capture(civilian);
-                }
-                Ok(())
-            }
-            RaidOrder::ReleaseRaider { tribe, unit } => {
-                if !crate::world::can_release_raider(s, actor, tribe, unit) {
-                    return Err("unit cannot leave this expedition".into());
-                }
-                if let Some(w) = &mut self.world() {
-                    let turn = w.state().turn();
-                    w.remove_tribe_expedition_member(tribe, unit, turn)
                 }
                 Ok(())
             }

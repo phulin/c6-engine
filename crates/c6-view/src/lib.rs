@@ -275,21 +275,18 @@ impl<'a> PlayerView<'a> {
             })
     }
 
-    /// Camp ownership supplies sight. A survey appends new camps in
-    /// plot order, and the escort checks area membership on the live map.
+    /// Camp ownership supplies sight in placement order.
     pub fn captive_camps(&self, event: c6_sim::state::game::BarbarianCapture) -> Vec<PlotId> {
         if !self.own_barbarian_captures().any(|c| c == event) {
             return Vec::new();
         }
         let b = self.sim.state().board();
         let area = b.area(event.origin);
-        let mut camps: Vec<_> = self
-            .own_camp_records()
+        self.own_camp_records()
             .iter()
             .filter(|c| area.contains(c.plot.index()) && self.is_discovered(c.plot))
-            .collect();
-        camps.sort_unstable_by_key(|c| (c.spawned_turn, c.plot));
-        camps.into_iter().map(|c| c.plot).collect()
+            .map(|c| c.plot)
+            .collect()
     }
 
     pub fn own_camps(&self) -> impl Iterator<Item = PlotId> + '_ {

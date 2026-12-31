@@ -168,10 +168,33 @@ impl<'a> TacticalOrder<'a> {
                 .find(|op| op.members().contains(&id))
                 .map(Self::allocated);
         }
-        if let Some(e) = v
+        // A report has priority three. A locked assault has four.
+        // Equal-priority triggers retain their original allocation order.
+        let capture = v
             .own_barbarian_captures()
-            .find(|e| e.captor == id || e.civilian == id)
+            .find(|e| e.captor == id || e.civilian == id);
+        if let Some(tribe) = u.tribe
+            && let Some(t) = v.own_tribe(tribe)
         {
+            let reporting = t.scout == id && t.report.is_some();
+            if let Some(e) = &t.expedition
+                && e.members.contains(&id)
+                && (e.assault
+                    || (!reporting || t.expedition_sequence < t.report_sequence)
+                        && capture.is_none_or(|c| t.expedition_sequence < c.sequence))
+            {
+                return Self::expedition(tribe, t, v);
+            }
+            if reporting && capture.is_none_or(|c| t.report_sequence < c.sequence) {
+                return Some(Scout {
+                    tribe,
+                    unit: id,
+                    camp: t.camp,
+                    report: t.report.map(|r| (r.city, r.plot)),
+                });
+            }
+        }
+        if let Some(e) = capture {
             return Some(EscortCaptive {
                 captor: e.captor,
                 civilian: e.civilian,
@@ -186,14 +209,6 @@ impl<'a> TacticalOrder<'a> {
                 });
         };
         let t = v.own_tribe(tribe)?;
-        // A sea scout can belong to an expedition. Reporting takes
-        // temporary precedence and delivery immediately restores its role.
-        if (t.scout != id || t.report.is_none())
-            && let Some(order @ RaidCity { units, .. }) = Self::expedition(tribe, t, v)
-            && units.contains(&id)
-        {
-            return Some(order);
-        }
         if t.scout == id && (t.alive || t.report.is_some()) {
             return Some(Scout {
                 tribe,

@@ -106,6 +106,8 @@ pub struct Muster {
 /// movement orders belong to the driver.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Expedition {
+    pub recruited_turn: u32,
+    pub recruits: Vec<UnitId>,
     pub target: ScoutReport,
     pub assault: bool,
     pub members: Vec<UnitId>,

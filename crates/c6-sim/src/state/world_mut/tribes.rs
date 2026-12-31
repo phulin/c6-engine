@@ -20,6 +20,45 @@ impl WorldMut<'_> {
             return;
         }
         let origin = u.plot;
+        let g = self.state.units.get(captor).unwrap();
+        let def = self.state.rules().unit(g.kind);
+        let destination = if def.domain != c6_rules::Domain::Land || !def.is_combat() {
+            None
+        } else if self.board().has_camp(origin) {
+            Some(origin)
+        } else {
+            let strength = [u, g]
+                .into_iter()
+                .map(|unit| {
+                    let d = self.state.rules().unit(unit.kind);
+                    d.melee.max(d.ranged) - (crate::state::Unit::MAX_HP - unit.hp) / 10
+                })
+                .sum::<i16>();
+            let advantage = strength - 6;
+            let odds = ((f32::from(advantage) + 1.) * 0.5).min(0.9);
+            let area = self.board().area(origin);
+            // Owned camps grant sight when placed. The last equal bid
+            // wins in that knowledge order, including same-turn camps.
+            self.state
+                .camps
+                .iter()
+                .map(|c| c.plot)
+                .filter(|p| {
+                    area.contains(p.index())
+                        && self
+                            .state
+                            .players
+                            .get(owner)
+                            .unwrap()
+                            .discovered
+                            .contains(p.index())
+                })
+                .max_by_key(|&p| {
+                    let delay = (self.board().geometry().distance(origin, p) * 3 / 4) as i32
+                        + i32::from((-advantage).max(0));
+                    (0.97f32.powf(delay as f32) * odds * 256.).floor() as i32
+                })
+        };
         // The escort takes the guard from its army. A scout's separate
         // reporting tree still owns the sighting and can finish delivery.
         if let Some(tribe) = self.state.units.get(captor).and_then(|g| g.tribe) {
@@ -35,6 +74,7 @@ impl WorldMut<'_> {
                 civilian,
                 captor,
                 origin,
+                destination,
             });
     }
 
@@ -412,6 +452,8 @@ impl WorldMut<'_> {
         if let Some(t) = self.state.tribes.get_mut(id.index()) {
             let idle = t.muster.is_none() && t.expedition.is_none();
             t.expedition = Some(Expedition {
+                recruited_turn: self.state.turn,
+                recruits: Vec::new(),
                 target,
                 assault,
                 members,
@@ -435,6 +477,11 @@ impl WorldMut<'_> {
             .get_mut(id.index())
             .and_then(|t| t.expedition.as_mut())
         {
+            if t.recruited_turn != self.state.turn {
+                t.recruits.clear();
+                t.recruited_turn = self.state.turn;
+            }
+            t.recruits.push(unit);
             t.members.insert(0, unit);
         }
     }
@@ -472,6 +519,8 @@ impl WorldMut<'_> {
             t.last_recruit = Some(turn);
             if needed == [0; 4] && !members.is_empty() {
                 t.expedition = Some(Expedition {
+                    recruited_turn: turn,
+                    recruits: members.clone(),
                     target: m.target,
                     assault: m.assault,
                     members,

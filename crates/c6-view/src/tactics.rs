@@ -166,8 +166,8 @@ impl<'a> PlayerView<'a> {
             })
     }
 
-    pub fn can_release_raider(&self, tribe: c6_core::TribeId, unit: UnitId) -> bool {
-        c6_sim::world::can_release_raider(self.sim.state(), self.actor, tribe, unit)
+    pub fn raid_bids(&self, id: c6_core::TribeId) -> Vec<UnitId> {
+        c6_sim::world::raid_bids(self.sim.state(), self.actor, id)
     }
     /// Yield or recovery offered by the active unit's current plot.
     pub fn pillage_amount(&self, unit: UnitId) -> Option<i32> {

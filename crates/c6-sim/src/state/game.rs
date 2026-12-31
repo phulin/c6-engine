@@ -171,6 +171,7 @@ pub struct BarbarianCapture {
     pub civilian: UnitId,
     pub captor: UnitId,
     pub origin: PlotId,
+    pub destination: Option<PlotId>,
 }
 
 impl BarbarianCapture {

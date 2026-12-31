@@ -39,62 +39,25 @@ fn ship(assault: bool, hp: i16) -> (Simulator, (TribeId, UnitId)) {
     })
 }
 #[test]
-fn damaged_ship_leaves_operation_at_the_damage_threshold_but_keeps_its_tribe() {
+fn damaged_ship_without_an_escape_remains_under_operation_control() {
     for (assault, hp) in [(false, 67), (true, 34)] {
-        let (healthy, (tribe, unit)) = ship(assault, hp + 1);
-        let cmd = Command::Raid(RaidOrder::ReleaseRaider { tribe, unit });
-        assert!(healthy.validate(C, &cmd).is_err());
-        let (mut sim, _) = ship(assault, hp);
-        let foreign = Command::Raid(RaidOrder::ReleaseRaider {
-            tribe: TribeId::new(1),
-            unit,
-        });
-        assert!(sim.validate(C, &foreign).is_err());
-        assert!(sim.validate(A, &cmd).is_err());
-        let mut ai = NpcDriver::new();
-        assert_eq!(choose(&sim, &mut ai), cmd);
-        sim.execute(C, cmd.clone()).unwrap();
-        assert!(sim.state().tribes()[tribe.index()].expedition.is_none());
-        assert_eq!(sim.state().units().get(unit).unwrap().tribe, Some(tribe));
-        assert!(sim.validate(C, &cmd).is_err());
-        let mut restored = NpcDriver::from_state(
-            bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
-        );
-        assert_eq!(
-            choose(&sim, &mut ai),
-            choose(&resume(sim.snapshot()), &mut restored)
-        );
-    }
-}
-
-#[test]
-fn returning_approaching_exhausted_and_unassigned_ships_cannot_be_released() {
-    let (sim, (tribe, unit)) = ship(false, 20);
-    let cmd = Command::Raid(RaidOrder::ReleaseRaider { tribe, unit });
-    for variant in 0..4 {
-        let mut s = sim.snapshot();
-        let mut context = c6_sim::SimRuntime::setup();
-        let mut w = s.world_mut(&mut context);
-        match variant {
-            0 => w.set_tribe_raid_score(tribe, 10),
-            1 => w.set_tribe_expedition_progress(tribe, ExpeditionProgress::Recruited),
-            2 => w.set_unit_movement(unit, MovementPoints::ZERO),
-            _ => w.cancel_tribe_expedition(tribe),
-        }
-        let sim = resume(s);
-        assert!(sim.validate(C, &cmd).is_err());
+        let (mut sim, (tribe, unit)) = ship(assault, hp);
+        let cmd = choose(&sim, &mut NpcDriver::new());
+        sim.execute(C, cmd).unwrap();
         assert!(
-            !PlayerView::from_simulator(&sim, C)
+            sim.state().tribes()[tribe.index()]
+                .expedition
+                .as_ref()
                 .unwrap()
-                .can_release_raider(tribe, unit)
+                .members
+                .contains(&unit)
         );
     }
 }
-
 #[test]
 fn protection_can_plunder_a_different_city_during_assembly_but_never_releases_land_units() {
     for hp in [34, 35] {
-        let (mut sim, (tribe, unit)) = scenario(PLAYERS, |w| {
+        let (mut sim, (_tribe, unit)) = scenario(PLAYERS, |w| {
             w.set_active_player(C);
             let city = found(w, A, 3);
             found(w, B, 9);
@@ -103,10 +66,6 @@ fn protection_can_plunder_a_different_city_during_assembly_but_never_releases_la
             w.set_unit_hp(unit, hp);
             (operation(w, unit, city, true), unit)
         });
-        assert!(
-            sim.validate(C, &Command::Raid(RaidOrder::ReleaseRaider { tribe, unit }))
-                .is_err()
-        );
         let cmd = choose(&sim, &mut NpcDriver::new());
         assert_eq!(
             cmd == Command::Combat(CombatOrder::Pillage { unit }),

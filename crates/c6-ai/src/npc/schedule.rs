@@ -28,6 +28,7 @@ impl Job {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Schedule {
+    pub(super) selected_reports: Vec<u64>,
     slots: Vec<Option<Job>>,
     free: Vec<usize>,
 }
@@ -77,6 +78,10 @@ impl Schedule {
                 live.push(job);
             }
         }
+        self.selected_reports.retain(|seq| {
+            live.iter()
+                .any(|job| matches!(job,Job::Report(_,_,_,n) if n==seq))
+        });
         live.extend(v.own_barbarian_captures().map(Job::Escort));
         // A patrol may have discovered a site after a later-founded
         // camp reported one. Recover the original trigger order, including

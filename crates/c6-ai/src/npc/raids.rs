@@ -2,7 +2,6 @@
 //! controllers. The simulator validates deliveries and reinforcement orders.
 use super::{MinorSeat, TacticalOrder};
 use c6_core::{TribeId, UnitId};
-use c6_rules::barbarians::AttackForce;
 use c6_sim::state::{Expedition, ExpeditionProgress, Tribe};
 use c6_sim::{
     Command,
@@ -183,11 +182,16 @@ impl MinorSeat {
                         unit: scout,
                     }));
                 }
-                if q.blocked_scout_report(scout).is_some() {
+                if !self.schedule.selected_reports.contains(&t.report_sequence)
+                    && q.blocked_scout_report(scout).is_some()
+                {
                     // A sighting during Homeland creates a tree. Move Unit
                     // first tests its destination on the next tribe pass.
                     return running
                         .then_some(Command::Raid(RaidOrder::AbandonScoutReport { scout }));
+                }
+                if !self.schedule.selected_reports.contains(&t.report_sequence) {
+                    self.schedule.selected_reports.push(t.report_sequence);
                 }
                 let vulnerable = Tribe::protect_reporter(u, v.distance(u.plot, t.camp));
                 if vulnerable
@@ -229,7 +233,7 @@ impl MinorSeat {
                         p.techs,
                         p.civics,
                     );
-                    let recruits = self.recruits(v, id, force, t);
+                    let recruits = v.raid_bids(id);
                     // RecruitUnits assigns the winners in evaluator order,
                     // before GetMyUnits gathers the team in local slot order.
                     // A partial bid has no controller and breaks no links.
@@ -387,43 +391,6 @@ impl MinorSeat {
                 return None;
             }
         }
-    }
-
-    fn recruits(
-        &self,
-        v: &PlayerView<'_>,
-        id: TribeId,
-        force: AttackForce,
-        t: &Tribe,
-    ) -> Vec<UnitId> {
-        let mut slots: [Vec<(UnitId, i16)>; 4] = Default::default();
-        // A reporting scout is reserved even when it also matches a naval slot.
-        let messenger =
-            (t.report.is_some() || t.last_delivery == Some(v.turn())).then_some(t.scout);
-        for (uid, u) in v.units_in_slot_order() {
-            if Some(uid) == messenger
-                || u.tribe != Some(id)
-                || u.hp <= 0
-                || !self.activation.available(uid)
-                || u.acted_this_turn
-                || v.own_barbarian_captures()
-                    .any(|event| event.blocks_recruitment(uid, t))
-            {
-                continue;
-            }
-            let Some(i) = force.slot(v.rules().unit(u.kind)) else {
-                continue;
-            };
-            // XP2 replaces the first weaker member, not necessarily the
-            // most damaged one. Equal health preserves roster order.
-            let row = &mut slots[i];
-            if row.len() < usize::from(force.slots[i].1) {
-                row.push((uid, u.hp));
-            } else if let Some(old) = row.iter_mut().find(|(_, hp)| *hp < u.hp) {
-                *old = (uid, u.hp);
-            }
-        }
-        slots.into_iter().flatten().map(|(uid, _)| uid).collect()
     }
 }
 

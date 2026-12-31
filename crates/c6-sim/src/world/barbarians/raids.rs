@@ -107,6 +107,57 @@ pub(crate) fn deliver(w: &mut WorldMut<'_>, id: TribeId) {
     }
 }
 
+pub fn raid_bids(s: &GameState, actor: PlayerId, id: TribeId) -> Vec<UnitId> {
+    let Some(player) = s
+        .players()
+        .get(actor)
+        .filter(|p| p.kind == PlayerKind::Barbarian)
+    else {
+        return vec![];
+    };
+    let Some(t) = s.tribes().get(id.index()) else {
+        return vec![];
+    };
+    let Some(target) = t.raid_target(s.turn()) else {
+        return vec![];
+    };
+    let force = t
+        .name
+        .kind
+        .force(target.difficulty, !t.assembling_assault(s.turn()))
+        .available(s.rules(), player.techs, player.civics);
+    let mut slots: [Vec<(UnitId, i16)>; 4] = Default::default();
+    // A reporting scout is reserved even when it also matches a naval slot.
+    let messenger = (t.report.is_some() || t.last_delivery == Some(s.turn())).then_some(t.scout);
+    for uid in player.units_in_slot_order() {
+        let Some(u) = s.units().get(uid) else {
+            continue;
+        };
+        if Some(uid) == messenger
+            || u.tribe != Some(id)
+            || u.hp <= 0
+            || u.acted_this_turn
+            || s.barbarian_captures()
+                .iter()
+                .any(|event| event.blocks_recruitment(uid, t))
+        {
+            continue;
+        }
+        let Some(i) = force.slot(s.rules().unit(u.kind)) else {
+            continue;
+        };
+        // XP2 replaces the first weaker member, not necessarily the
+        // most damaged one. Equal health preserves roster order.
+        let row = &mut slots[i];
+        if row.len() < usize::from(force.slots[i].1) {
+            row.push((uid, u.hp));
+        } else if let Some(old) = row.iter_mut().find(|(_, hp)| *hp < u.hp) {
+            *old = (uid, u.hp);
+        }
+    }
+    slots.into_iter().flatten().map(|(uid, _)| uid).collect()
+}
+
 pub(crate) fn muster(
     s: &GameState,
     actor: PlayerId,
@@ -138,6 +189,10 @@ pub(crate) fn muster(
         }
         force.slot(r.unit(u.kind))
     };
+    let bids = raid_bids(s, actor, id);
+    if bids.len() != recruits.len() || bids.iter().any(|uid| !recruits.contains(uid)) {
+        return None;
+    }
     let captures = s.barbarian_captures();
     let mut needed = force.slots.map(|(_, n)| n);
     for (i, &uid) in recruits.iter().enumerate() {
@@ -224,26 +279,6 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
 }
 
 /// A protected ship outside friendly waters leaves its operation.
-pub fn can_release_raider(s: &GameState, actor: PlayerId, id: TribeId, unit: UnitId) -> bool {
-    let r = s.rules();
-    use crate::movement::borders::{Territory, territory};
-    let Some(u) = s.units().get(unit) else {
-        return false;
-    };
-    let def = r.unit(u.kind);
-    u.owner == actor
-        && u.tribe == Some(id)
-        && s.players()
-            .get(actor)
-            .is_some_and(|p| p.kind == PlayerKind::Barbarian)
-        && def.domain == c6_rules::Domain::Sea
-        && def.bombard == 0
-        && s.tribes()
-            .get(id.index())
-            .is_some_and(|t| t.protects_raider(s.turn(), s.game_speed(), u))
-        && territory(s, actor, u.plot) != Territory::Friendly
-}
-
 /// Check position alone before the driver plans any movement.
 pub fn at_objective(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
     advance(s, actor, id, None).is_some()
@@ -282,6 +317,7 @@ pub(crate) fn advance(
         (2, ExpeditionProgress::AtTarget { since: s.turn() })
     };
     let mut nearest = None;
+    let mut recruit = None;
     for &uid in &e.members {
         let u = s.units().get(uid)?;
         if u.owner != actor || u.tribe != Some(id) {
@@ -290,26 +326,27 @@ pub(crate) fn advance(
         if uid == t.scout && t.report.is_some() {
             continue;
         }
-        // Operation Move omits paratroopers from position verification.
-        // When every member is new it promotes the nearest recruit instead.
-        if t.last_recruit != Some(s.turn()) && r.unit(u.kind).flags.paradrop {
+        if r.unit(u.kind).flags.paradrop {
             continue;
         }
         let d = g.distance(u.plot, goal);
+        if e.recruited_turn == s.turn() && e.recruits.contains(&uid) {
+            recruit = Some(recruit.map_or(d, |old: u32| old.min(d)));
+            continue;
+        }
         if nearest.is_none_or(|(_, best)| d < best) {
             nearest = Some((uid, d));
         }
     }
-    let (uid, distance) = nearest?;
+    let Some((uid, distance)) = nearest else {
+        return (recruit? <= radius).then_some(next);
+    };
     // OperationMoveNode checks current position first. Planning::CanReach
     // with movesRemain=true then requires a legal stop on the exact ring.
     // New recruits do not verify planned arrival. When the entire team
     // is new, Operation Move promotes only the closest member and tests
     // its actual position. The rally node explicitly validates recruits.
-    if distance <= radius
-        || (t.last_recruit != Some(s.turn())
-            && queries?.planner_can_reach(uid, goal, 1, radius, true))
-    {
+    if distance <= radius || queries?.planner_can_reach(uid, goal, 1, radius, true) {
         Some(next)
     } else {
         None
