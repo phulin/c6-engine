@@ -1,7 +1,7 @@
 //! Exact opening boundaries on the README Duel, saved just before activation.
 use c6_core::PlayerId;
 use c6_core::{CivicKind, TechKind};
-use c6_rules::{GreatPersonClass, Leader, stock_rules};
+use c6_rules::{GreatPersonClass, Leader};
 use c6_sim::state::{
     GameState,
     income::{CENT, TICK},
