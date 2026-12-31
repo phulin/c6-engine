@@ -232,6 +232,19 @@ fn homeland_plans_one_refuge_per_plot_before_moving_the_stack() {
         {
             w.claim_plot_for_city(city, p);
         }
+        // Keep both civilians available for Homeland. Any job would
+        // recruit its builder at priority two, before the safety pass.
+        for p in w
+            .state()
+            .board()
+            .geometry()
+            .city_plots(plot(10))
+            .collect::<Vec<_>>()
+        {
+            if p != plot(10) && w.state().board().city_owner(p) == Some(city) {
+                w.set_improvement(p, c6_core::ImprovementKind::Farm);
+            }
+        }
         spawn(w, A, UnitKind::Warrior, 8);
         (
             spawn(w, C, UnitKind::Builder, 9),

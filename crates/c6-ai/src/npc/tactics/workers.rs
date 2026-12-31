@@ -328,7 +328,15 @@ impl Contract {
 }
 impl Contracts {
     pub(in crate::npc) fn review_sites(&mut self, v: &PlayerView<'_>) {
-        self.workers.retain_mut(|c| c.refresh(v));
+        self.workers.retain_mut(|c| {
+            // Find Available Unit runs once per tree update. A builder lost
+            // during execution can be replaced on the next activation.
+            c.builder = c.builder.filter(|&id| {
+                v.own_unit(id)
+                    .is_some_and(|u| u.kind == c.worker && u.charges > 0)
+            });
+            c.refresh(v)
+        });
         self.review_cities(v);
     }
 
@@ -505,16 +513,14 @@ impl Contracts {
             };
             let kind = contract.worker;
             let target = contract.plot;
-            let bound = contract
-                .builder
-                .and_then(|id| v.own_unit(id))
-                .filter(|u| u.kind == kind && u.charges > 0);
-            let Some(u) = bound.or_else(|| {
-                builders
+            let bound = contract.builder;
+            let Some(u) = (match bound {
+                Some(id) => v.own_unit(id).filter(|u| u.kind == kind && u.charges > 0),
+                None => builders
                     .iter()
                     .copied()
                     .filter(|u| u.kind == kind && !self.protects(u.id))
-                    .min_by_key(|u| v.distance(u.plot, target))
+                    .min_by_key(|u| v.distance(u.plot, target)),
             }) else {
                 continue;
             };

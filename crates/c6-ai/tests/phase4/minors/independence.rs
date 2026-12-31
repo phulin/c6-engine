@@ -196,7 +196,7 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
 }
 
 #[test]
-fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() {
+fn free_city_mobilizes_then_releases_the_team_on_missing_siege_enemy() {
     let (mut sim, (home, target)) = scenario(&[Major, Major, FreeCities], |w| {
         let target = found(w, A, 3);
         found(w, B, 21);
@@ -231,15 +231,14 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
         c6_sim::state::ProductionItem::Building(BuildingKind::AncientWalls)
     );
     let mut ai = NpcDriver::new();
-    let mut mobilized = false;
-    for step in 0..48 {
+    for step in 0..5 {
         let mut replay = NpcDriver::from_state(
             bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
         );
-        let cmd = super::npc_order(&sim, &mut ai);
-        assert_eq!(cmd, super::npc_order(&restore(&sim), &mut replay));
+        let decision = ai.decide(&sim);
+        assert_eq!(decision, replay.decide(&restore(&sim)));
         assert_eq!(ai.state(), replay.state());
-
+        let cmd = decision.command();
         match step {
             0 => assert!(matches!(
                 cmd,
@@ -249,37 +248,41 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
                 cmd,
                 Command::Progression(ProgressionOrder::ChooseCivic { .. })
             )),
-            2 => assert!(matches!(
-                cmd,
-                Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity { .. })
-            )),
-            _ => {}
+            2 => assert!(
+                matches!(cmd,Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity{city,units}) if *city==home && units.len()==2)
+            ),
+            // SetTarget does not populate EnemyPlayer. Siege returns
+            // BT_ERROR and the tree is destroyed before concurrent attacks.
+            3 => assert_eq!(
+                *cmd,
+                Command::Raid(c6_sim::RaidOrder::EndRetaliation { city: home })
+            ),
+            _ => {
+                assert_eq!(decision.draw_count(), 1);
+                assert!(matches!(
+                    cmd,
+                    Command::Movement(MovementOrder::MoveTo { .. })
+                ));
+                assert!(ai.state().seats[C.index()].operations.is_empty());
+            }
         }
-        if matches!(
-            cmd,
-            Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity { .. })
-        ) {
-            mobilized = true;
-        }
-        if cmd == Command::EndTurn {
-            // Siege station moves mark both soldiers processed. They
-            // can attack on the next activation from the new positions.
-            sim.execute(C, cmd).unwrap();
-            sim.execute(A, Command::ForceEndTurn).unwrap();
-            sim.execute(B, Command::ForceEndTurn).unwrap();
-            continue;
-        }
-        if matches!(cmd,Command::Combat(CombatOrder::Attack{plot:p,..}) | Command::Movement(c6_sim::MovementOrder::AttackMove{destination:p,..}) if p==plot(3))
-        {
-            assert!(mobilized);
-            sim.execute(C, cmd).unwrap();
-            let c = sim.state().cities().get(target).unwrap();
-            assert!(c.hp < c.max_hp);
-            return;
-        }
-        sim.execute(C, cmd).unwrap();
+        sim.execute_decision(C, decision).unwrap();
     }
-    panic!("no attack, mobilized {mobilized}");
+    let s = sim.state();
+    assert!(
+        s.cities()
+            .get(home)
+            .unwrap()
+            .identity
+            .independent
+            .as_ref()
+            .unwrap()
+            .retaliation
+            .as_ref()
+            .is_some_and(|r| r.cancelled && r.members.is_empty())
+    );
+    let c = s.cities().get(target).unwrap();
+    assert_eq!(c.hp, c.max_hp);
 }
 
 #[test]

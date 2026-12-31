@@ -213,8 +213,8 @@ fn skirmisher_threatens_city_but_explorer_does_not() {
 }
 
 #[test]
-fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
-    let (mut sim, builder) = scenario(&[Major, Major, CityState], |w| {
+fn lost_builder_is_not_recruited_again_between_formation_exit_and_move() {
+    let (mut sim, (guard, builder)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 10);
@@ -225,7 +225,7 @@ fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
         w.set_unit_hp(guard, 90);
         let builder = spawn(w, C, UnitKind::Builder, 10);
         w.link_escort(guard, builder);
-        builder
+        (guard, builder)
     });
     let mut ai = NpcDriver::new();
     loop {
@@ -243,11 +243,23 @@ fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
     let replacement = spawn(&mut w, C, UnitKind::Builder, 10);
     assert_ne!(replacement, builder);
     let mut sim = Simulator::from_snapshot(state);
-    assert!(replay(&mut sim, &mut ai, C).is_empty());
+    // The guard has its own orders after the worker tree.
+    let issued = replay(&mut sim, &mut ai, C);
+    assert_eq!(
+        issued,
+        [
+            Command::Movement(MovementOrder::FortifyUnit { unit: guard }),
+            Command::Movement(MovementOrder::SkipUnit { unit: replacement })
+        ]
+    );
+    assert_eq!(sim.state().units().get(replacement).unwrap().plot, plot(10));
+    assert!(sim.state().board().improvement(plot(11)).is_none());
     let mut state = sim.snapshot();
-    state
-        .world_mut(&mut context)
-        .set_turn(sim.state().turn() + 1);
+    let mut w = state.world_mut(&mut context);
+    w.set_turn(sim.state().turn() + 1);
+    w.reset_unit_movement(replacement);
+    w.set_unit_acted(replacement, false);
+    w.set_unit_orders(replacement, c6_sim::state::UnitOrders::IDLE);
     let mut sim = Simulator::from_snapshot(state);
     let issued = replay(&mut sim, &mut ai, C);
     assert!(
@@ -260,7 +272,7 @@ fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
 }
 
 #[test]
-fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() {
+fn new_builder_repairs_before_safety_then_takes_the_next_construction_job() {
     let (mut sim, ()) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
@@ -311,12 +323,21 @@ fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() 
     w.set_unit_orders(unit, c6_sim::state::UnitOrders::IDLE);
     let mut sim = Simulator::from_snapshot(state);
     let issued = replay(&mut sim, &mut ai, C);
-    assert!(
-        issued.contains(&Command::Movement(MovementOrder::MoveTo {
+    // Priority two dispatches a new Farm job before the safety pass.
+    // The builder passes through the city instead of sheltering there.
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    let goals = ai.state().seats[C.index()].development.worker_goals(&view);
+    let [(ImprovementKind::Farm, site, _)] = goals.as_slice() else {
+        panic!("{goals:?}")
+    };
+    assert_ne!(*site, plot(10));
+    assert_eq!(
+        issued,
+        [Command::Movement(MovementOrder::MoveVia {
             unit,
-            destination: plot(10)
-        })),
-        "{issued:?}"
+            via: vec![plot(10)],
+            destination: *site
+        })]
     );
 }
 
