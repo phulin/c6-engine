@@ -102,6 +102,23 @@ def component(data, name):
     return data[pos + 4 : pos + 4 + length]
 
 
+def label_catalog(conn):
+    limits = dict(
+        zip(
+            ("Desert", "Mountain", "Sea", "Lake", "Ocean"),
+            conn.execute(
+                "SELECT DesertPlotCountToLabel,MountainPlotCountToLabel,SeaPlotCountToLabel,LakePlotCountToLabel,OceanPlotCountToLabel FROM Maps_XP2 WHERE MapSizeType='MAPSIZE_SMALL'"
+            ).fetchone(),
+            strict=True,
+        )
+    )
+    labels = {
+        k: [row[0] for row in conn.execute(f"SELECT Named{k}Type FROM Named{k}s ORDER BY rowid")]
+        for k in ("Desert", "Mountain")
+    }
+    return limits, labels
+
+
 def territories(data, names, limits, catalogs, seats):
     # Terrain v6 records which places have names at the opening. Territories
     # v1 has the plot table and the DLL's count for each label threshold.
@@ -405,17 +422,8 @@ def prepare(run, limit=None, deals_from=None):
             "found_pantheon": keys("Beliefs", "BeliefType"),
             "recruit_person": keys("GreatPersonIndividuals", "GreatPersonIndividualType"),
         }
-        limits = dict(
-            zip(
-                ("Desert", "Mountain", "Sea", "Lake", "Ocean"),
-                conn.execute(
-                    "SELECT DesertPlotCountToLabel,MountainPlotCountToLabel,SeaPlotCountToLabel,LakePlotCountToLabel,OceanPlotCountToLabel FROM Maps_XP2 WHERE MapSizeType='MAPSIZE_SMALL'"
-                ).fetchone(),
-                strict=True,
-            )
-        )
-        for k in ("Desert", "Mountain"):
-            catalogs[k] = keys("Named" + k + "s", "Named" + k + "Type")
+        limits, labels = label_catalog(conn)
+        catalogs.update(labels)
     with (run / "trace.jsonl").open("rb") as f:
         header = json.loads(next(f))
         if header["schema"] != "windows-xp2-six-v1":

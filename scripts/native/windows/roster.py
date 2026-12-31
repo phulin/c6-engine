@@ -118,6 +118,8 @@ def read_tiles(data, types, *, details=False):
         if details:
             for field, offset in (("resource", 15), ("improvement", 21)):
                 tile[field] = types.get(data[i + offset : i + offset + 4])
+            tile["route"] = data[i + 26]
+            tile["route_pillaged"] = bool(data[i + 36] & 2)
             tile["pillaged"] = bool(data[i + 36] & 1)
         has_city = data[i + 37] & 0x40
         (count,) = struct.unpack_from("<I", data, i + 39)

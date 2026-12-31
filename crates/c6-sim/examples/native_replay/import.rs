@@ -1,6 +1,7 @@
 use super::{opening, seat};
 use c6_core::{
-    CityId, DistrictId, EntityId, MovementPoints, PlayerId, PlotId, ResourceKind, StockRng, UnitId,
+    CityId, DistrictId, EntityId, MovementPoints, PlayerId, PlotId, ResourceKind, RouteTier,
+    StockRng, UnitId,
 };
 use c6_rules::Feature;
 use c6_sim::{
@@ -21,20 +22,25 @@ pub struct Frame {
     pub(super) random: [u32; 2],
     pub(super) units: Vec<Sample>,
     pub(super) cities: Vec<(u32, u32, u32, u16, u32, u32, bool, bool)>,
-    pub(super) land: Vec<(u32, u32, u32)>,
-    pub(super) wonders: HashMap<u32, String>,
-    pub(super) districts: Vec<(u32, u32, String, bool)>,
-    pub(super) tiles: Vec<(String, String, Option<String>, Option<String>, bool)>,
+    contacts: Vec<(u32, u32, bool, bool)>,
+    named_rivers: Vec<u32>,
+    named_places: Vec<(u32, u16, u32)>,
+    roads: Vec<(u32, usize, bool)>,
+    sight: Vec<(Vec<usize>, Vec<usize>)>,
+    land: Vec<(u32, u32, u32)>,
+    wonders: HashMap<u32, String>,
+    districts: Vec<(u32, u32, String, bool)>,
+    tiles: Vec<(String, String, Option<String>, Option<String>, bool)>,
     pub(super) tech: Vec<Account>,
     pub(super) civic: Vec<Account>,
-    pub(super) unknown: Vec<String>,
+    unknown: Vec<String>,
 }
 
 #[derive(Deserialize)]
 pub(super) struct Account {
-    pub(super) values: Vec<(String, bool, bool, i64)>,
+    values: Vec<(String, bool, bool, i64)>,
     pub(super) queue: Option<Vec<String>>,
-    pub(super) overflow: Option<i64>,
+    overflow: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -62,12 +68,12 @@ pub(super) struct Sample {
 // a dependent command. An absent account is distinct from a zero balance.
 pub const UNRESOLVED: &[&str] = &[
     "phase, controller cursor and pending choices",
-    "player survival, era, economy, policies, governors, religion, research grants and diplomacy",
-    "visibility, memory, espionage, gossip and contacts",
+    "player survival, era, economy, policies, governors, religion, research grants, treaties and open borders",
+    "historical plot memory, shared sight sources, espionage and gossip",
     "city production, buildings, loyalty, workers, damage and founding history",
     "district health, costs, progress, wonder completion and trade routes",
     "unit orders, promotions, formations, charges, fuel, experience, religion and movement modifiers",
-    "climate, routes, tribal history, great people, congress and victory",
+    "climate, tribal history, great people, congress and victory",
 ];
 
 pub struct Snapshot {
@@ -128,7 +134,8 @@ impl Template {
 
     pub fn load(&self, f: &Frame) -> Result<Snapshot, String> {
         let r = self.base.rules();
-        if f.tiles.len() != 3404 || f.tech.len() != 17 || f.civic.len() != 17 {
+        if f.sight.len() != 17 || f.tiles.len() != 3404 || f.tech.len() != 17 || f.civic.len() != 17
+        {
             return Err("incomplete board or player accounts".into());
         }
         if f.units.iter().any(|u| !self.owners.contains(&u.owner))
@@ -146,6 +153,18 @@ impl Template {
         let mut ctx = SimRuntime::setup();
         let mut w = state.world_mut(&mut ctx);
         w.set_turn(f.turn);
+        for &(a, b, met, war) in &f.contacts {
+            if !self.owners.contains(&a) || !self.owners.contains(&b) || a >= b {
+                return Err("invalid diplomatic pair".into());
+            }
+            let (a, b) = (seat(a), seat(b));
+            if met {
+                w.set_met(a, b);
+            }
+            if w.state().is_at_war(a, b) != war {
+                w.set_war(a, b, war);
+            }
+        }
         for (i, &raw) in self.owners.iter().enumerate() {
             macro_rules! account {
                 ($a:expr,$catalog:ident,$known:ident,$boosts:ident,$progress:ident,$queue:ident,$overflow:ident) => {
@@ -256,6 +275,39 @@ impl Template {
                         unknown.insert(name.to_owned());
                     }
                 }
+            }
+        }
+        for &river in &f.named_rivers {
+            w.set_river_named(river, true);
+        }
+        for &(index, name, owner) in &f.named_places {
+            let p = coordinate(index % 74, index / 74)?;
+            let region = w.state().board().territory(p).ok_or("unknown region")?;
+            if !self.owners.contains(&owner)
+                || name >= c6_rules::NamePool::Territory(region.class).count()
+            {
+                return Err("unknown territory name or owner".into());
+            }
+            if let Some(old) = region.name {
+                if old != (name, seat(owner)) {
+                    return Err("territory renamed".into());
+                }
+            } else {
+                w.name_territory(p, seat(owner), name);
+            }
+        }
+        for &(index, tier, pillaged) in &f.roads {
+            let p = coordinate(index % 74, index / 74)?;
+            let tiers = [
+                RouteTier::Ancient,
+                RouteTier::Classical,
+                RouteTier::Industrial,
+                RouteTier::Modern,
+                RouteTier::Railroad,
+            ];
+            w.set_route(p, *tiers.get(tier).ok_or("unknown road tier")?);
+            if pillaged {
+                w.set_route_pillaged(p, true);
             }
         }
         let mut territory: HashMap<_, Vec<_>> = HashMap::new();
@@ -380,6 +432,28 @@ impl Template {
             if raw < 15 && p.cities.is_empty() && p.units.is_empty() {
                 w.set_alive(seat(raw), false);
             }
+        }
+        for (&raw, (known, visible)) in self.owners.iter().zip(&f.sight) {
+            let actor = seat(raw);
+            w.clear_discovered(actor);
+            w.clear_visible(actor);
+            if known.iter().chain(visible).any(|&i| i >= 3404) {
+                return Err("invalid sight plot".into());
+            }
+            for &i in known {
+                let plot = PlotId::from_index(i);
+                // Only use the static map in fog. Never grant knowledge
+                // of an unseen improvement, current border or road.
+                let memory = c6_sim::visibility::snapshot_plot_for_player(&self.base, actor, plot);
+                w.remember_plot(actor, plot, memory);
+            }
+            for &i in visible {
+                let plot = PlotId::from_index(i);
+                let memory = c6_sim::visibility::snapshot_plot_for_player(w.state(), actor, plot);
+                w.remember_plot(actor, plot, memory);
+                w.set_plot_visible(actor, plot, true);
+            }
+            w.collect_exploration_regions(actor);
         }
         if f.random[1] > 10_000_000 {
             return Err("implausible RNG cursor".into());

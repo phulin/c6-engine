@@ -10,10 +10,10 @@ from pathlib import Path
 
 from audit import RULES, digest
 from capture import RE
-from game import cities, random_state
+from game import cities, label_catalog, random_state, territories
 from roster import read_roster, read_tiles
 from saves import read_save
-from territory import suzerains
+from territory import contacts, suzerains
 
 
 def catalog():
@@ -32,7 +32,7 @@ def catalog():
                 "SELECT UnitType,Hash FROM Units JOIN Types ON UnitType=Type ORDER BY Units.rowid"
             ))
         }
-    return names, units
+        return names, units, label_catalog(conn)
 
 
 def research(data, names, first, size):
@@ -103,6 +103,51 @@ def districts(data, names, tiles):
     return sites
 
 
+def visibility(data, players):
+    """XP2 visibility instances in save seat order. Layer zero is combined sight."""
+    n = 74 * 46
+    # Layer ID, index, plot count, width and length of the signed count vector.
+    tag = struct.pack("<IIIII", 0x11351026, 0, n, 74, n)
+    layers = []
+    for match in re.finditer(re.escape(tag), data):
+        # The player's discovery bytes precede the five visibility layers.
+        start = match.start() - n - 4
+        if struct.unpack_from("<I", data, start - 4)[0] != n or struct.unpack_from(
+            "<I", data, match.start() - 4
+        )[0] != 5:
+            raise ValueError("invalid visibility layer")
+        known = data[start:start+n]
+        counts = struct.unpack_from(f"<{n}h", data, match.end())
+        if max(known) > 1 or any(c > 0 and not k for c, k in zip(counts, known)):
+            raise ValueError("inconsistent plot visibility")
+        layers.append([
+            [i for i, k in enumerate(known) if k],
+            [i for i, c in enumerate(counts) if c > 0],
+        ])
+    if len(layers) != len(players):
+        raise ValueError(f"expected {len(players)} visibility tables, found {len(layers)}")
+    return layers
+
+
+def labels(data, header, names, catalog, rivers):
+    # The bank vector identifies each River v4 record even after flood
+    # history makes its tail variable in size. Read only the name marker.
+    named = []
+    for i, (_, banks, _, _) in enumerate(rivers):
+        tag = struct.pack(f"<{2 + len(banks)}I", i, len(banks), *banks)
+        pos = data.index(tag)
+        version, name = struct.unpack_from("<Ii", data, pos - 8)
+        if version != 4 or data.find(tag, pos + 1) >= 0:
+            raise ValueError(f"unbound river {i}")
+        if name != -1:
+            named.append(i)
+    seats = [s["civ"] for s in header["seats"]]
+    places = territories(data, names, *catalog, seats)
+    return dict(named_rivers=named, named_places=[
+        [plots[0], *name] for _, plots, name in places if name is not None
+    ])
+
+
 def decode(data, header, frame, names, unit_types):
     if len(data) != frame["size"] or hashlib.sha256(data).hexdigest() != frame["sha256"]:
         raise ValueError("save digest mismatch")
@@ -115,12 +160,17 @@ def decode(data, header, frame, names, unit_types):
     unknown = []
     land = []
     layers = []
+    roads = []
     for (x, y), tile in tiles.items():
         plot = y * 74 + x
         if tile.get("owner", -1) >= 0:
             land.append([plot, tile["owner"], tile["city_id"]])
         if "district" in tile and plot not in sites:
             unknown.append(f"plot/{plot}/district")
+        if tile["route"] != 255:
+            if tile["route"] > 4:
+                raise ValueError(f"invalid road at {plot}")
+            roads.append([plot, tile["route"], tile["route_pillaged"]])
         fields = ("terrain", "feature", "resource", "improvement", "pillaged")
         for field in fields:
             if tile[field] is None:
@@ -137,18 +187,21 @@ def decode(data, header, frame, names, unit_types):
         "units": units,
         "cities": cities(data, capitals=True),
         "land": land,
+        "roads": roads,
+        "sight": visibility(data, players),
         "districts": list(sites.values()),
         "wonders": {y * 74 + x: t["wonder"] for (x, y), t in tiles.items() if t.get("wonder")},
         "tiles": layers,
         "tech": research(data, names, "TECH_POTTERY", 77),
         "civic": research(data, names, "CIVIC_CODE_OF_LAWS", 61),
         "suzerains": suzerains(data),
+        "contacts": contacts(data, players),
         "unknown": unknown,
     }
 
 
 def frames(run, turn=None):
-    names, units = catalog()
+    names, units, geography = catalog()
     with (run / "game.jsonl").open("rb") as index:
         header = json.loads(next(index))
         yield header
@@ -157,12 +210,17 @@ def frames(run, turn=None):
             if b'"kind":"frame"' not in line:
                 continue
             f = json.loads(line)
+            if "rivers" in f:
+                rivers = f["rivers"]
             if turn is not None and f["turn"] != turn:
                 continue
             file = f["file"]
             seen.add(file.removesuffix(".gz"))
             try:
-                yield decode(read_save(run / file), header, f, names, units)
+                data = read_save(run / file)
+                row = decode(data, header, f, names, units)
+                row.update(labels(data, header, names, geography, rivers))
+                yield row
             except (ValueError, KeyError, OSError, IndexError, struct.error) as e:
                 yield dict(kind="error", turn=f["turn"], file=file, error=str(e))
         if turn is None:

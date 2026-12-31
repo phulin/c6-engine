@@ -35,7 +35,7 @@ def suzerains(data):
     return result
 
 
-def alliances(data, types):
+def relationships(data):
     # DiplomaticRelations v16 stores the upper triangle in reverse column
     # order. An entry contains the value and the turn it last changed.
     count = 64 * 63 // 2
@@ -43,7 +43,30 @@ def alliances(data, types):
     for width in (5, 5, 5, 5, 8, 8, 8, 8):
         if struct.unpack_from("<I", data, pos)[0] != count:
             raise ValueError("unexpected diplomatic table")
+        yield pos + 4
         pos += 4 + count * width
+
+
+def contacts(data, players):
+    met, _, _, _, _, wars, _, _ = relationships(data)
+    result = []
+    for b in players:
+        for a in players:
+            if a >= b:
+                continue
+            slot = 64 * 63 // 2 + a - b * (b + 1) // 2
+            known = data[met + slot * 5]
+            war = struct.unpack_from("<i", data, wars + slot * 8)[0] != -1
+            if known > 1:
+                raise ValueError("invalid diplomatic contact")
+            if known or war:
+                result.append([a, b, bool(known), war])
+    return result
+
+
+def alliances(data, types):
+    count = 64 * 63 // 2
+    pos = list(relationships(data))[-1] + count * 8
     pos += 1
     if struct.unpack_from("<I", data, pos)[0] != count:
         raise ValueError("missing alliance table")

@@ -267,7 +267,6 @@ pub fn interval(
     let mut w = scratch.world_mut(&mut runtime);
     let mut rng = state.rng().gameplay;
     let mut sim = Simulator::from_snapshot(state);
-    c6_sim::visibility::refresh_all(&mut sim.world_mut());
     let mut by_event = HashMap::new();
     for (i, c) in calls.iter_mut().enumerate() {
         if c.event_index <= left.event_index

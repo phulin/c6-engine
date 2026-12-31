@@ -36,3 +36,63 @@ class BoundaryTest(unittest.TestCase):
         self.assertEqual(save["tech"][1]["overflow"], 7393)
         self.assertEqual(save["civic"][0]["queue"], ["CIVIC_MERCANTILISM"])
         self.assertFalse(save["unknown"])
+
+    @unittest.skipUnless(
+        os.getenv("C6_STANDARD_42") and os.getenv("C6_NATIVE_REPLAY"),
+        "private Standard seed 42 and native_replay binary",
+    )
+    def test_replay_resynchronizes(self):
+        import itertools
+        import json
+        import subprocess
+        import tempfile
+
+        run = Path(os.environ["C6_STANDARD_42"])
+        header, *saves = itertools.islice(frames(run), 6)
+        saves[-1]["terminal"] = True
+        end = saves[-1]["event_index"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("units.jsonl", "game.jsonl", "draws.txt"):
+                with (run / name).open() as src, (root / name).open("w") as dst:
+                    for line in src:
+                        if name == "draws.txt":
+                            if int(line.split()[0]) > end:
+                                break
+                            dst.write(line)
+                            continue
+                        row = json.loads(line)
+                        if row["event_index"] > end:
+                            break
+                        if row["event_index"] == end:
+                            row["terminal"] = True
+                        if name == "units.jsonl" and row["event_index"] == 25:
+                            self.assertEqual(row["name"], "restore_moves")
+                            row["after"]["moves"] += 1
+                        print(json.dumps(row), file=dst)
+
+            def replay():
+                path = root / "boundaries.jsonl"
+                with path.open("w") as dst:
+                    for row in [header, *saves]:
+                        print(json.dumps(row), file=dst)
+                result = subprocess.run(
+                    [os.environ["C6_NATIVE_REPLAY"], root, path],
+                    capture_output=True, text=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue(result.stdout, result.stderr)
+                *diffs, tail = map(json.loads, result.stdout.splitlines())
+                return diffs, tail["summary"]
+
+            saves[2]["cities"][0][3] += 1
+            diffs, summary = replay()
+            fields = {(d["event"], d["field"]) for d in diffs}
+            self.assertIn((25, "moves"), fields)
+            self.assertIn((saves[2]["event_index"], "population"), fields)
+            self.assertEqual(summary["intervals"], 4)
+            self.assertEqual(summary["counts"]["save_fields"]["divergent"], 0)
+            # An unreadable save invalidates its two neighbors. No bridging.
+            saves[2] = {"kind": "error", "error": "invalid digest"}
+            _, summary = replay()
+            self.assertEqual((summary["intervals"], summary["skipped"]), (2, 2))
