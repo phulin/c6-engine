@@ -2,11 +2,8 @@
 //! plots are always current, exactly as Civ 6 prices them. Current sight
 //! decides only which units are known. Occupancy and zones of control are
 //! relative to the moving player and updated from changed plots.
+use super::profile::{Edge, Occupants, TileNav, UnitMoveProfile};
 use super::zoc::{self, Site};
-use super::{
-    StepCost,
-    profile::{Edge, Occupants, TileNav, UnitMoveProfile},
-};
 use crate::SimRuntime;
 use crate::state::GameState;
 use c6_core::{BitMask64, BitSet, EntityId, HexGeometry, MovementPoints as Mp, PlayerId, PlotId};
@@ -794,35 +791,6 @@ impl<'a> Nav<'a> {
         let mut edge = self.edge(p, p, 0);
         edge.from = edge.from.without_rivers();
         profile.step(edge, self.embarked(p)).map(|s| s.cost)
-    }
-
-    #[inline(always)]
-    pub(super) fn step<const SOLO: bool>(
-        &self,
-        profile: &UnitMoveProfile,
-        from: PlotId,
-        to: PlotId,
-        dir: usize,
-        embarked: bool,
-    ) -> Option<StepCost> {
-        self.step_edge::<SOLO>(profile, self.edge(from, to, dir), to, embarked)
-    }
-
-    #[inline(always)]
-    pub(super) fn step_edge<const SOLO: bool>(
-        &self,
-        profile: &UnitMoveProfile,
-        edge: Edge,
-        to: PlotId,
-        embarked: bool,
-    ) -> Option<StepCost> {
-        let mut step = if SOLO {
-            profile.lead.step(edge, embarked, true).ok()?
-        } else {
-            profile.step(edge, embarked)?
-        };
-        step.triggers_zoc = self.in_control_zone(profile, to, step.next_embarked);
-        Some(step)
     }
 
     /// IsInEnemyZOC checks damaging improvements first. After that,

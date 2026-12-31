@@ -1,6 +1,6 @@
 //! Inputs to the directed edge evaluator. Live steps and searches use the same
 //! terrain, border, stacking, escort and cost rules.
-use super::{MoveError, StepCost, infrastructure};
+use super::{MoveError, infrastructure};
 use crate::modifiers::{self, MovementSite};
 use crate::state::{GameState, Unit};
 use c6_core::{MovementPoints as Mp, PlotId, RouteTier};
@@ -532,7 +532,7 @@ impl Member {
         self.domain == Domain::Land && !tile.land()
     }
     #[inline(always)]
-    pub fn step(&self, edge: Edge, embarked: bool, pass: bool) -> Result<StepCost, MoveError> {
+    pub fn step(&self, edge: Edge, embarked: bool, pass: bool) -> Result<TerrainStep, MoveError> {
         let next_embarked = self.entry(edge, embarked, pass)?;
         let Edge { from, to, dir, .. } = edge;
         let bridge = self.domain == Domain::Land && to.bridge();
@@ -585,12 +585,17 @@ impl Member {
                 .unwrap_or(regular)
                 .min(regular)
         };
-        Ok(StepCost {
+        Ok(TerrainStep {
             cost,
-            triggers_zoc: false,
             next_embarked,
         })
     }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct TerrainStep {
+    pub cost: Mp,
+    pub next_embarked: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -833,7 +838,7 @@ impl UnitMoveProfile {
     }
 
     #[inline]
-    pub fn step(&self, edge: Edge, embarked: bool) -> Option<StepCost> {
+    pub fn step(&self, edge: Edge, embarked: bool) -> Option<TerrainStep> {
         self.checked_step(edge, embarked, true).ok()
     }
 
@@ -842,7 +847,7 @@ impl UnitMoveProfile {
         edge: Edge,
         embarked: bool,
         pass: bool,
-    ) -> Result<StepCost, MoveError> {
+    ) -> Result<TerrainStep, MoveError> {
         let edge = self.group_edge(edge);
         let mut members = self.moving_members();
         let mut step = members.next().unwrap().step(edge, embarked, pass)?;

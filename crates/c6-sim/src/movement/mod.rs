@@ -475,7 +475,7 @@ fn group_step(
         }
     }
     let edge = movement_edge(rules, state, unit, from, to, dir, occupants);
-    let mut step = if unit.escort.is_none() {
+    let step = if unit.escort.is_none() {
         Member::resolve(rules, state, unit)?.step(edge, embarked, allow_pass_through_friendly)?
     } else {
         let mut profile =
@@ -485,8 +485,11 @@ fn group_step(
         }
         profile.checked_step(edge, embarked, allow_pass_through_friendly)?
     };
-    step.triggers_zoc = group_zoc(world, unit_id, to, step.next_embarked, parked, arrival);
-    Ok(step)
+    Ok(StepCost {
+        cost: step.cost,
+        next_embarked: step.next_embarked,
+        triggers_zoc: group_zoc(world, unit_id, to, step.next_embarked, parked, arrival),
+    })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -825,7 +828,7 @@ pub(crate) fn religious_approach(
     s: &GameState,
     u: &crate::state::Unit,
     target: PlotId,
-) -> Option<StepCost> {
+) -> Option<profile::TerrainStep> {
     let dir = s.board().geometry().direction_between(u.plot, target)?;
     let edge = movement_edge(r, s, u, u.plot, target, dir as usize, Default::default());
     if u.escort.is_some() {

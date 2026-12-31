@@ -54,17 +54,13 @@ impl Query<'_> {
         if !can_stop && self.projection.is_none() && self.goal == Some(to) {
             return;
         }
-        let Some((mut step, after_first)) = (if SOLO
+        let Some((step, after_first)) = (if SOLO
             && !tunnel
             && edge.guarded.is_none()
             && edge.occupants == Default::default()
             && self.nav.explored(a.plot)
             && self.nav.explored(to)
-            && self.projection.is_none_or(|p| p.origin != to)
             && embarked == active.lead.embarked_at(edge.from)
-            && !self
-                .nav
-                .in_control_zone(active, to, active.lead.embarked_at(edge.to))
             && let Some(costs) = &self.costs
         {
             if active.lead.denied(edge) {
@@ -75,9 +71,8 @@ impl Query<'_> {
                 return;
             }
             Some((
-                super::super::StepCost {
+                super::super::profile::TerrainStep {
                     cost: Mp::from_q8(raw.into()),
-                    triggers_zoc: false,
                     next_embarked: active.lead.embarked_at(edge.to),
                 },
                 false,
@@ -85,55 +80,43 @@ impl Query<'_> {
         } else {
             match self.projection {
                 Some(policy) => policy.step::<SOLO>(self, active, a, to, edge, embarked),
-                None => self
-                    .nav
-                    .step_edge::<SOLO>(active, edge, to, embarked)
+                None if SOLO => active
+                    .lead
+                    .step(edge, embarked, true)
+                    .ok()
                     .map(|step| (step, false)),
+                None => active.step(edge, embarked).map(|step| (step, false)),
             }
         }) else {
             return;
         };
-        // Planning's 0x800 keeps the normal edge price in a control
-        // zone. BreadthFirstPathValid instead restricts the next child
-        // to a forced combat stop. Refill still checks the original zone.
-        // The weighted pathfinder caches the formation domain at
-        // PathInitialize. Live placement later checks the arrival domain.
+        // Orders test control in the starting domain, even after a crossing.
+        // Planning uses it only for refills and restricting the next child.
         let initial_water = self.profile.lead.started_embarked;
-        if ORDERED {
-            // CalculateMovementPoints prices the edge into unknown terrain
-            // normally (Standard seed 46, 55727). Only two unknown endpoints
-            // skip control (seed 43, 29589). Live entry checks independently.
-            step.triggers_zoc = self.projection.is_none_or(|p| {
-                p.revealed.contains(a.plot.index()) || p.revealed.contains(to.index())
-            }) && self.nav.in_control_zone(&self.profile, to, initial_water);
-        }
-        // Ordinary reach predicts both the action balance and the lock.
-        // The former uses pre-placement control, the latter arrival control.
-        let controlled_price = if !ORDERED && embarked != step.next_embarked {
+        let slowed = if ORDERED {
+            (self.nav.explored(a.plot) || self.nav.explored(to))
+                && self.nav.in_control_zone(&self.profile, to, initial_water)
+        } else {
+            self.nav.in_control_zone(active, to, step.next_embarked)
+        };
+        let lock = slowed
+            && !(ORDERED
+                && (self.planning()
+                    || self.goal.is_some_and(|goal| {
+                        self.nav.destination_exempts(
+                            self.geom,
+                            &self.profile,
+                            to,
+                            initial_water,
+                            goal,
+                        )
+                    })));
+        // On a crossing, ordinary reach prices the step before placement
+        // but applies the movement lock in the arrival domain.
+        let exhaust = (if !ORDERED && embarked != step.next_embarked {
             self.nav.in_control_zone(active, to, embarked)
         } else {
-            step.triggers_zoc
-        };
-        let slowed = step.triggers_zoc;
-        if ORDERED && self.planning() {
-            step.triggers_zoc = false;
-        }
-        // The pathfinder can price the approach to its destination at
-        // normal cost. Live placement still sets a movement lock, which
-        // the final attack operation tests only after attempting combat.
-        if ORDERED
-            && step.triggers_zoc
-            && self.goal.is_some_and(|goal| {
-                self.nav
-                    .destination_exempts(self.geom, &self.profile, to, initial_water, goal)
-            })
-        {
-            step.triggers_zoc = false;
-        }
-        let exhaust = (if ORDERED {
-            step.triggers_zoc
-        } else {
-            controlled_price
+            lock
         }) && !active.moving_members().any(|m| m.projects_attack);
         // The first landing detaches ships before charging the edge.
         let fresh = if split && initial {
@@ -194,11 +177,7 @@ impl Query<'_> {
         }
         let can_stop = can_stop || self.ignore_future() && a.turn > 0;
         let arrive = |turn: u32, mp: Mp, cost: Mp| {
-            let remaining = if step.triggers_zoc || exhaust {
-                Mp::ZERO
-            } else {
-                mp - cost
-            };
+            let remaining = if lock || exhaust { Mp::ZERO } else { mp - cost };
             let exit_cost = if !remaining.is_zero()
                 && edge.from.water() != edge.to.water()
                 && self.water::<SOLO>(a.plot, a.embarked)
@@ -253,11 +232,7 @@ impl Query<'_> {
                     } else {
                         self.allowance::<SOLO>(a.plot, self.water::<SOLO>(a.plot, a.embarked), true)
                     };
-                    Some(if step.triggers_zoc {
-                        Mp::ZERO
-                    } else {
-                        land - cost
-                    })
+                    Some(if lock { Mp::ZERO } else { land - cost })
                 },
             }
         };
@@ -284,14 +259,7 @@ impl Query<'_> {
             // It can neither refill here nor complete a move here.
             // Report blocked goals too so the ordered search can stop.
             if can_stop || next.remaining > next.exit_cost || ordered {
-                accept(
-                    next,
-                    if step.triggers_zoc {
-                        available
-                    } else {
-                        cost.min(available)
-                    },
-                );
+                accept(next, if lock { available } else { cost.min(available) });
             }
         }
         if SINGLE || ORDERED && now || !a.can_stop || self.bound.is_some_and(|n| a.turn + 1 >= n) {
@@ -340,14 +308,7 @@ impl Query<'_> {
         let price = if ORDERED { cost } else { step.cost };
         let next = arrive(a.turn + 1, refill, price);
         if next.can_stop || next.remaining > next.exit_cost || intermediate {
-            accept(
-                next,
-                if step.triggers_zoc {
-                    refill
-                } else {
-                    price.min(refill)
-                },
-            );
+            accept(next, if lock { refill } else { price.min(refill) });
         }
     }
 }

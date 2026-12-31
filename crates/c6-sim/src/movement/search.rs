@@ -804,7 +804,6 @@ pub(super) fn run<const SINGLE: bool>(
                 runtime: rt,
                 visible: &player.visible,
                 revealed: &player.discovered,
-                origin: start,
                 prefer_land: (automated || player.human_difficulty.is_none())
                     && (r.unit(u.kind).domain == c6_rules::Domain::Land
                         || prepared.land_remaining.is_some()),

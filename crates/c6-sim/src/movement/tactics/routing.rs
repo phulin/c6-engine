@@ -42,7 +42,7 @@ impl<'a> SpatialQueries<'a> {
         if nav.conflict(&profile, to) {
             return false;
         }
-        let Some(step) = nav.step::<false>(&profile, cursor.plot, to, 6, cursor.embarked) else {
+        let Some(step) = profile.step(nav.edge(cursor.plot, to, 6), cursor.embarked) else {
             return false;
         };
         cursor.movement.can_enter(

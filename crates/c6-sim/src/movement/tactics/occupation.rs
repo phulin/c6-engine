@@ -73,7 +73,7 @@ impl SpatialQueries<'_> {
                 };
                 let Some(step) = self
                     .terrain()
-                    .and_then(|nav| nav.step::<false>(&profile, plot, target, dir, at.embarked))
+                    .and_then(|nav| profile.step(nav.edge(plot, target, dir), at.embarked))
                 else {
                     continue;
                 };

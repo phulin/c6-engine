@@ -1,12 +1,11 @@
 //! Formation movement permits projected obstructions after turn one
 //! (0x1000) or an attackable opponent on the final edge (0x10).
 use super::*;
-use crate::movement::StepCost;
+use crate::movement::profile::TerrainStep;
 
 #[derive(Clone, Copy)]
 pub(super) struct Projection<'a> {
     pub ring: Option<(PlotId, u32)>,
-    pub origin: PlotId,
     pub policy: RoutePolicy,
     pub u: &'a Unit,
     pub rules: &'a CompiledRules,
@@ -87,15 +86,15 @@ impl Projection<'_> {
         to: PlotId,
         mut edge: Edge,
         embarked: bool,
-    ) -> Option<(StepCost, bool)> {
+    ) -> Option<(TerrainStep, bool)> {
         let ordinary = || {
-            q.nav
-                .step_edge::<SOLO>(profile, edge, to, embarked)
-                .map(|step| (step, false))
+            let step = if SOLO {
+                profile.lead.step(edge, embarked, true).ok()?
+            } else {
+                profile.step(edge, embarked)?
+            };
+            Some((step, false))
         };
-        if to == self.origin {
-            return None;
-        }
         // BreadthFirstPathValid forces a combat stop at an enemy
         // district even outside current sight. Use the remembered site.
         if !self.visible.contains(to.index()) && !(q.planning() && edge.guarded == Some(true)) {
@@ -143,8 +142,7 @@ impl Projection<'_> {
             edge.occupants.clear_religious();
         }
         edge.occupants.without_enemy();
-        let mut step = profile.step(edge, embarked)?;
-        step.triggers_zoc = q.nav.in_control_zone(profile, to, step.next_embarked);
+        let step = profile.step(edge, embarked)?;
         Some((step, !self.can_attack() && !q.planning()))
     }
 }
