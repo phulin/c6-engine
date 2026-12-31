@@ -281,8 +281,8 @@ fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
         // The planner includes the route through the occupied camp. The
         // archer can reach the first missionary on turn two with moves
         // left. Once assigned, the covered target is worth 100 + 150/2,
-        // more than the adjacent missionary's 150. Execution routes around
-        // the stationary blocker before the guard condemns the target.
+        // more than the adjacent missionary's 150. The archer can pass
+        // through the occupied camp but has to stop beyond it.
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(
             v.spatial_queries(Default::default())
@@ -293,8 +293,8 @@ fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
         for expected in [
             Command::Movement(MovementOrder::MoveVia {
                 unit: field,
-                via: vec![PlotId::new(108)],
-                destination: PlotId::new(107),
+                via: vec![plot(11)],
+                destination: PlotId::new(59),
             }),
             Command::Movement(MovementOrder::MoveUnit {
                 unit: guard,

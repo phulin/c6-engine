@@ -211,20 +211,25 @@ fn capture_guard_survives_relocation_without_rebinding_to_a_colocated_warrior() 
             }),
         )
         .unwrap();
-    let mut s = swapped.snapshot();
-    assert_eq!(s.units().get(other).unwrap().plot, plot(9));
-    let sim = resume(s.clone());
+    assert_eq!(swapped.state().units().get(other).unwrap().plot, plot(9));
     let mut ai = NpcDriver::new();
-    let cmd = choose(&sim, &mut ai);
+    // The displaced team can draw a patrol move. Replay the decision
+    // including its RNG advance and check the identity of the escort.
+    let mut copy = restore(&ai);
+    let decision = ai.decide(&swapped);
+    assert_eq!(decision, copy.decide(&resume(swapped.snapshot())));
+    assert_eq!(ai.state(), copy.state());
+    assert_eq!(ai.state().seats[C.index()].captives.len(), 1);
     assert_ne!(
-        cmd,
-        Command::Movement(MovementOrder::Escort {
+        decision.command(),
+        &Command::Movement(MovementOrder::Escort {
             guard: other,
             charge
         })
     );
+    swapped.execute_decision(C, decision).unwrap();
     assert_eq!(
-        PlayerView::from_simulator(&sim, C)
+        PlayerView::from_simulator(&swapped, C)
             .unwrap()
             .own_barbarian_captures()
             .next()
@@ -232,8 +237,12 @@ fn capture_guard_survives_relocation_without_rebinding_to_a_colocated_warrior() 
             .captor,
         guard
     );
+    let mut s = swapped.snapshot();
     s.world_mut(&mut context).transfer_unit(guard, B);
     assert!(s.barbarian_captures().is_empty());
+    // Reconcile the escort roster when the tribe next activates.
+    let next = s.turn() + 1;
+    s.world_mut(&mut context).set_turn(next);
     ai.decide(&resume(s));
     assert!(ai.state().seats[C.index()].captives.is_empty());
 }
