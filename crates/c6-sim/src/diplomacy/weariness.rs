@@ -117,7 +117,12 @@ impl Battle {
             }
             let mut ctx = Evaluation::for_player(w.state(), player);
             ctx.friendly = Some(home);
-            let pct = ctx.sum_i32(TargetKind::Player, Channel::WearinessPercent);
+            let pct = ctx.sum_i32(TargetKind::Player, Channel::WearinessPercent)
+                + 100
+                    * i32::from(
+                        w.state().players().get(opponent).unwrap().leader
+                            == Some(c6_rules::Leader::Gandhi),
+                    );
             let base = 2 - i32::from(home) + 3 * i32::from(dead) + 10 * i32::from(nuclear);
             // XP2 supplies +50 to the overall multiplier, despite
             // the description promising reduced weariness.

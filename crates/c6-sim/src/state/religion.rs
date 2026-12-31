@@ -242,6 +242,24 @@ impl City {
         }
     }
 
+    pub(crate) fn follower_religions(
+        &self,
+        owner: &crate::state::Player,
+    ) -> impl Iterator<Item = ReligionId> + '_ {
+        let all = matches!(
+            owner.leader,
+            Some(c6_rules::Leader::Gandhi | c6_rules::Leader::Chandragupta)
+        );
+        let majority = if all { None } else { self.majority_religion() };
+        majority.into_iter().chain(
+            self.faiths
+                .iter()
+                .take(if all { self.faiths.len() } else { 0 })
+                .filter(|e| e.religion.is_some() && self.followers(e.religion) != 0)
+                .map(|e| e.religion),
+        )
+    }
+
     pub fn followers(&self, religion: ReligionId) -> u16 {
         let Some(i) = self.faiths.iter().position(|e| e.religion == religion) else {
             return if religion.is_none() && self.faiths.is_empty() {

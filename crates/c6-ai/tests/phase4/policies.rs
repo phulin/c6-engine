@@ -497,6 +497,21 @@ fn war_weariness_uses_target_land_era_and_domestic_exemption() {
 }
 
 #[test]
+fn gandhi_adds_enemy_weariness_before_policy_discounts_are_applied() {
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 18);
+        w.set_leader(B, Some(c6_rules::Leader::Gandhi));
+        slot(w, &["propaganda"]);
+        w.set_war(A, B, true);
+        spawn(w, B, UnitKind::Warrior, 6);
+        spawn(w, A, UnitKind::Warrior, 5)
+    });
+    attack(&mut sim, unit, 6);
+    assert_eq!(sim.state().diplomacy().get(A, B).weariness, 32 * 175 / 100);
+}
+
+#[test]
 fn weariness_decays_before_allocating_to_conquered_then_founded_cities() {
     use c6_sim::diplomacy::{apply_make_peace, weariness::settle};
     scenario(&[PlayerKind::Major; 3], |w| {

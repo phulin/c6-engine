@@ -175,6 +175,14 @@ fn tile<const NATURAL: bool>(
             }
             adjacent += w.adjacent;
         }
+        // The terrain modifier reads the adjacent improvement type even when pillaged.
+        if !NATURAL
+            && b.terrain(plot) == c6_rules::Terrain::Mountain
+            && b.improvement(n) == Some(c6_core::ImprovementKind::TerraceFarm)
+            && b.owner(n) == b.owner(plot)
+        {
+            adjacent.food += 100;
+        }
         if !NATURAL
             && let Some(k) = b.improvement(n)
             && let Some((food, production)) = rules.improvement(k).nazca_unlocks

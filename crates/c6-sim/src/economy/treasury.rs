@@ -195,6 +195,10 @@ fn base_income(
         record(cid, opening);
         total += opening.income;
     }
+    if player.leader == Some(c6_rules::Leader::Kupe) && player.cities.is_empty() {
+        total.science += 2 * 256;
+        total.culture += 2 * 256;
+    }
     if player.leader == Some(c6_rules::Leader::Gandhi) {
         let peaceful = state
             .players()

@@ -24,6 +24,7 @@ fn mountain_jobs_and_terrace_adjacency_update_on_placement() {
             economy::construction::improvement_site(w.state(), A, plot(7), I::TerraceFarm).is_ok()
         );
         w.set_improvement(plot(7), I::TerraceFarm);
+        assert_eq!(economy::plot_yields(w.state(), plot(6), Some(A)).food, 100);
         assert_eq!(economy::plot_yields(w.state(), plot(7), Some(A)).food, 400);
         for k in [I::TerraceFarm, I::Stepwell] {
             assert_eq!(r.improvement(k).housing_hundredths, 100);
@@ -413,5 +414,58 @@ fn varu_and_toa_penalties_stack_once_per_type_at_war() {
         assert_eq!(attack(w), base - 5);
         spawn_at(w, B, UnitKind::MaoriToa, PlotId::new(4 * 24 + 8));
         assert_eq!(attack(w), base - 10);
+    });
+}
+
+#[test]
+fn kupe_exchanges_voyage_income_for_capital_housing_and_amenities() {
+    scenario(&[PlayerKind::Major], |w| {
+        w.set_leader(A, Some(Leader::Kupe));
+        let income = economy::treasury::income_with_production(w.state(), A, |_, _, _, _| {});
+        assert_eq!((income.science, income.culture), (512, 512));
+        let city = found(w, A, 5);
+        let bonuses = |w: &WorldMut<'_>| {
+            (
+                economy::city_housing(w.state(), city),
+                economy::city_net_amenities(w.state(), city),
+            )
+        };
+        let (housing, amenities) = bonuses(w);
+        w.set_leader(A, None);
+        assert_eq!((housing - 3, amenities - 1), bonuses(w));
+    });
+}
+
+#[test]
+fn dharma_counts_actual_followers_and_grants_the_minority_belief() {
+    use c6_core::BeliefId;
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 5);
+        let foreign = found(w, B, 17);
+        let first = layers::religion(w, A, city);
+        let second = layers::religion(w, B, foreign);
+        w.set_religion_belief(
+            second,
+            c6_rules::BeliefKind::Follower,
+            Some(BeliefId::ChoralMusic),
+        );
+        w.set_city_population(city, 10);
+        w.add_city_religion_pressure(city, first, 1000);
+        w.add_city_religion_pressure(city, second, 500);
+        let c = w.state().cities().get(city).unwrap();
+        assert_eq!(c.majority_religion(), Some(first));
+        assert!(c.followers(second) > 0);
+        let amenities = economy::city_net_amenities(w.state(), city);
+        let shrine = |w: &WorldMut<'_>| {
+            economy::building_output_before_happiness(w.state(), city, BuildingKind::Shrine)
+                .unwrap()
+                .culture
+        };
+        let ordinary = shrine(w);
+        for leader in [Leader::Chandragupta, Leader::Gandhi] {
+            w.set_leader(A, Some(leader));
+            assert_eq!(economy::city_net_amenities(w.state(), city), amenities + 2);
+            assert_eq!(shrine(w), ordinary + 200);
+        }
     });
 }

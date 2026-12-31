@@ -115,7 +115,14 @@ impl<'a> Evaluation<'a> {
                     Follower if target == TargetKind::Player => {
                         founded().is_some_and(|r| r.follower_belief == id)
                     }
-                    Follower => local().is_some_and(|r| r.follower_belief == id),
+                    Follower => self.city.is_some_and(|city| {
+                        city.follower_religions(player).any(|faith| {
+                            state
+                                .religions()
+                                .get(faith)
+                                .is_some_and(|r| r.follower_belief == id)
+                        })
+                    }),
                     Worship => local().is_some_and(|r| r.worship == Some(id)),
                     // Missionary Zeal attaches to the founder's units, including
                     // those bought in cities following somebody else's religion.

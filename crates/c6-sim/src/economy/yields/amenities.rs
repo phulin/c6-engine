@@ -79,6 +79,14 @@ pub(in crate::economy) fn amenities_before_token(
         weariness: i32::from(city.weariness_amenities),
         ..Default::default()
     };
+    if let Some(owner) = state.players().get(city.owner)
+        && matches!(
+            owner.leader,
+            Some(c6_rules::Leader::Gandhi | c6_rules::Leader::Chandragupta)
+        )
+    {
+        result.other_modifiers += city.follower_religions(owner).count() as i32;
+    }
     if let Some(activity) = city.district_activity(rules) {
         result.projects += i32::from(activity.amenities);
     }

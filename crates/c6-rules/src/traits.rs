@@ -561,6 +561,10 @@ pub(crate) fn populate(def: &mut LeaderDef) {
                 production + production,
             ),
             plot(Improvement(ImprovementKind::FishingBoats), food),
+            ModifierDef::flag(
+                crate::RuleFlag::ImprovementCultureBombOwned,
+                Improvement(ImprovementKind::FishingBoats),
+            ),
         ],
         C::Mali => vec![
             ModifierDef::flag(
@@ -603,6 +607,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         _ => vec![],
     };
     def.abilities = match def.leader {
+        Leader::Kupe => vec![city(Housing, IsCapital, 3), city(Amenities, IsCapital, 1)],
         Leader::Peter => vec![effect(
             City,
             TradeSent,

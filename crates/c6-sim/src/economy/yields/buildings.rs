@@ -226,10 +226,9 @@ fn project_building(
         .filter(|&&k| owner.has_policy_effects(k))
         .flat_map(|&k| &r.policy(k).modifiers);
     let follower = c
-        .majority_religion()
-        .and_then(|id| s.religions().get(id))
-        .and_then(|rel| r.beliefs.get(rel.follower_belief.index()))
-        .into_iter()
+        .follower_religions(owner)
+        .filter_map(|id| s.religions().get(id))
+        .filter_map(|rel| r.beliefs.get(rel.follower_belief.index()))
         .flat_map(|f| &f.modifiers);
     for m in policies.chain(follower).chain(traits) {
         if m.target == City
