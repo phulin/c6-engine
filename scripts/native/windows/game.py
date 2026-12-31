@@ -7,7 +7,7 @@ import re
 import sqlite3
 import struct
 from collections import Counter
-from itertools import chain, pairwise
+from timeline import records, transitions
 from pathlib import Path
 
 from audit import RULES, VICTORIES, digest
@@ -356,34 +356,6 @@ def civic_queues(data, names):
     return result
 
 
-def with_camp_orders(rows):
-    # Read pending orders from the first save after the AI's turn.
-    # Only the decisions are replayed. Never import research progress or
-    # inject troops. The next activation is still simulated in full.
-    pending = []
-    for row in rows:
-        if pending and row["kind"] == "frame":
-            for order in pending:
-                if order.get("name") != "deactivate":
-                    continue
-                owner = order["owner"]
-                if owner == 63:
-                    order["camps"] = row.pop("camps")
-                elif owner == 62:
-                    # Windows stores Free Cities after the 15 regular seats
-                    # and before Barbarians, even while they own no cities.
-                    order["civic_queue"] = row["civic_queues"][15]
-                elif 0 <= owner < 15:
-                    order["civic_queue"] = row["civic_queues"][owner]
-            yield from pending
-            pending.clear()
-        if pending or row.get("name") == "deactivate":
-            pending.append(row)
-        else:
-            yield row
-    yield from pending
-
-
 def selected_belief(row, owner, beliefs):
     # The second and third fields carry the belief choice and player.
     payload = bytes.fromhex(row["payload"])
@@ -426,7 +398,11 @@ def prepare(run, limit=None, deals_from=None):
         }
         limits, labels = label_catalog(conn)
         catalogs.update(labels)
-    with (run / "trace.jsonl").open("rb") as f:
+    with (
+        (run / "trace.jsonl").open("rb") as f,
+        (run / "origins.jsonl").open("rb") as origins,
+        (run / "draws.txt").open() as draws,
+    ):
         header = json.loads(next(f))
         if header["schema"] != "windows-xp2-six-v1":
             raise ValueError("wrong schema")
@@ -437,7 +413,10 @@ def prepare(run, limit=None, deals_from=None):
         pending_deal = None
         founding = None
         evangelize = None
-        for event, line in enumerate(f, 1):
+        for event, line, a in records(f, origins, draws, catalogs["civic"], limit):
+            if line is None:
+                yield a
+                continue
             # FoundReligion selects the identity, then the follower and
             # secondary beliefs before the prophet operation returns.
             if founding is not None:
@@ -480,7 +459,7 @@ def prepare(run, limit=None, deals_from=None):
                         "<HHI", pending_clear["owner"], 1, pending_clear["unit"]
                     )
                     if bytes.fromhex(json.loads(line)["payload"]).endswith(ref):
-                        yield pending_clear
+                        yield dict(pending_clear, kind="clear")
                 pending_clear = None
             if not stack and b'"hash":"a60328c5"' in line:
                 pending_clear = canceled_order(json.loads(line))
@@ -491,8 +470,6 @@ def prepare(run, limit=None, deals_from=None):
                 continue
             if b'"kind":"frame"' in line:
                 frame = json.loads(line)
-                if limit and frame["turn"] > limit:
-                    return
                 data = read_save(run / frame["file"])
                 if hashlib.sha256(data).hexdigest() != frame["sha256"]:
                     raise ValueError(frame["file"])
@@ -536,10 +513,11 @@ def prepare(run, limit=None, deals_from=None):
                 # together while another player is active (Online 25367).
                 if a["owner"] != active:
                     continue
-                a.update(kind="action", name="civic", key=a.pop("type_key"))
+                a.update(kind="selection", name="civic", key=a.pop("type_key"))
                 yield a
-            elif b'"kind":"action"' in line:
-                a = json.loads(line)
+            elif a is not None:
+                if a["name"] == "unit_start" and stack and a.get("parent_action")==stack[-1][0]:
+                    stack[-1][1].append(a["event_index"])
                 if a["name"] in (
                     "damage",
                     "restore_moves",
@@ -548,13 +526,15 @@ def prepare(run, limit=None, deals_from=None):
                     "production",
                 ):
                     continue
-                if "parent_action" in a:
+                if "parent_action" in a and "before" in a:
                     continue
                 if evangelize is not None:
                     raise ValueError("unexpected order during evangelization")
                 if a["name"] == "found_religion":
                     founding = dict(a, beliefs=[])
                     continue
+                if a["name"] in ("activate", "deactivate"):
+                    a["kind"] = "phase"
                 if a["name"] == "activate":
                     active = a["owner"]
                 elif a["name"] == "deactivate":
@@ -575,7 +555,7 @@ def prepare(run, limit=None, deals_from=None):
                 if a["name"] in catalogs and a["choice"] >= 0:
                     a["key"] = catalogs[a["name"]][a["choice"]]
                 if a["name"] in ("unit_operation", "unit_command", "finish_moves"):
-                    stack.append(a["event_index"])
+                    stack.append((a["event_index"], []))
                 for k in ("tile", "bonuses", "nearby_commanders", "mathematics"):
                     a.pop(k, None)
                 if a.get("type_key") == "UNITOPERATION_EVANGELIZE_BELIEF":
@@ -584,8 +564,8 @@ def prepare(run, limit=None, deals_from=None):
                 yield a
             elif stack and b'"kind":"result"' in line:
                 r = json.loads(line)
-                if r["action"] == stack[-1]:
-                    stack.pop()
+                if r["action"] == stack[-1][0]:
+                    _, r["starts"] = stack.pop()
                     if evangelize is not None:
                         yield evangelize
                         evangelize = None
@@ -602,61 +582,21 @@ def prepare(run, limit=None, deals_from=None):
         raise ValueError("missing unit result")
 
 
-# Native AI calls for civics, research, religion, districts and tactical direction.
-# Geography and all other game rules must consume their own random draws.
-CIVIC_CHOICE = "418a51"
-RELIGION_CHOICE = "4eead9"
-SETTLER_FALLBACK = "4be513"  # Homeland chooses an opening destination at sea.
-CHOICES = {CIVIC_CHOICE, RELIGION_CHOICE, SETTLER_FALLBACK, "4fab8f", "3e4b5f", "50e141", "50db00", "50d67d"}
-
-
-def random_calls(path):
-    with path.open("rb") as f:
-        for line in f:
-            event, seed, count, bound, site, *_ = line.split()
-            site = site.decode()
-            yield int(event), int(seed), int(count), int(bound), site
-
-
 def replay(run, limit=None, deals_from=None):
-    calls = iter(random_calls(run / "draws.txt"))
-    draw = next(calls, None)
     seed = count = None
-    buffered = []
-    rows = with_camp_orders(prepare(run, limit, deals_from))
-    for row, following in pairwise(chain(rows, [None])):
-        # CultureAi can vote during activation before city border growth.
-        # Only leading votes can be supplied at this boundary. Never move
-        # a vote across a game draw or a subsequent action.
-        opening = row.get("name") == "activate" and following is not None
-        while draw and (
-            draw[0] <= row["event_index"]
-            or (opening and draw[4] == CIVIC_CHOICE and draw[0] < following["event_index"])
-        ):
-            event, old, n, bound, site = draw
-            if (old, n) != (seed, count):
-                raise ValueError(f"draw {n} out of sequence at {event}")
-            if site in CHOICES:
-                buffered.append([event, old, n, bound])
+    for row in transitions(prepare(run, limit, deals_from)):
+        if row["kind"] == "draw":
+            if (row["seed"], row["draw"]) != (seed, count):
+                raise ValueError(f"draw out of sequence at {row['event_index']}")
             seed = (1103515245 * seed + 12345) & 0xFFFFFFFF
             count += 1
-            draw = next(calls, None)
-        if row["kind"] == "frame":
+        elif row["kind"] == "frame":
             if count is None:
                 seed, count = row["random"]
             elif [seed, count] != row["random"]:
                 raise ValueError(f"wrong draws at {row['file']}")
-        if (
-            row["kind"] == "result"
-            or (row["kind"] == "action" and "before" in row)
-            or (row.get("name") == "activate" and row["step"] == 0)
-        ):
+        elif "before" in row or row["kind"] == "result":
             row["calls"] = count
-        if buffered:
-            row["choices"] = buffered
-            buffered = []
-        if row["kind"] == "footer" and (draw or buffered):
-            raise ValueError("unconsumed draws")
         yield row
 
 

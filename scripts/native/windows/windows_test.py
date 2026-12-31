@@ -5,7 +5,6 @@ import struct
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
 
 import deals
 import game
@@ -164,22 +163,10 @@ class ContinuousReplay(unittest.TestCase):
         data = camp + struct.pack("<II", 1, 11) + b"CLASS_MELEE" + tree
         order = game.camp_orders(data)
         self.assertEqual(order, [{"x": 48, "y": 10, "requests": ["CLASS_MELEE"]}])
-        end = {"kind": "action", "name": "deactivate", "owner": 63}
-        middle = {"kind": "action", "name": "activate", "owner": 0}
-        save = {"kind": "frame", "camps": order}
-        rows = list(game.with_camp_orders([end, middle, save]))
-        self.assertEqual(
-            rows,
-            [
-                {"kind": "action", "name": "deactivate", "owner": 63, "camps": order},
-                middle,
-                {"kind": "frame"},
-            ],
-        )
         with self.assertRaises(ValueError):
             game.camp_orders(data + data)
 
-    def test_civic_order_precedes_the_next_turn(self):
+    def test_civic_queue_in_save(self):
         # A pending choice can finish immediately on the next activation.
         tag = struct.pack("<II", 61, 996177632)
         key = struct.pack("<I", 0xCD2F9BC5)
@@ -192,62 +179,10 @@ class ContinuousReplay(unittest.TestCase):
             + (tables + bytes(4)) * 9
         )
         queues = game.civic_queues(data, {key: "CIVIC_FOREIGN_TRADE"})
-        end = {"kind": "action", "name": "deactivate", "owner": 7}
-        frame = {"kind": "frame", "civic_queues": queues}
-        rows = list(game.with_camp_orders([end, frame]))
-        self.assertEqual(rows[0]["civic_queue"], ["CIVIC_FOREIGN_TRADE"])
+        self.assertEqual(queues[7], ["CIVIC_FOREIGN_TRADE"])
         self.assertEqual(queues[6], [])
         with self.assertRaises(ValueError):
             game.civic_queues(data[: -len(tables) - 4], {key: "CIVIC_FOREIGN_TRADE"})
-
-    def test_first_seat_keeps_each_turn_end_civic_choice(self):
-        # Standard seed 44. Military Tradition completes at activation
-        # without an intermediate CivicProgressChanged callback.
-        choices = ["CIVIC_MILITARY_TRADITION", "CIVIC_MILITARY_TRAINING"]
-        records = []
-        for civic in choices:
-            records.append({"kind": "action", "name": "deactivate", "owner": 0})
-            queues = [[civic], ["CIVIC_MYSTICISM"]]
-            records.append({"kind": "frame", "civic_queues": queues})
-        rows = list(game.with_camp_orders(records))
-        self.assertEqual(
-            [order["civic_queue"] for order in rows[::2]], [[c] for c in choices]
-        )
-
-    def test_free_cities_keep_their_civic_before_the_barbarian_turn(self):
-        # Standard 42. Four successive choices complete with no progress
-        # callback before Games and Recreation is reported at 205401.
-        free = {"kind": "action", "name": "deactivate", "owner": 62}
-        barbarians = {"kind": "action", "name": "deactivate", "owner": 63}
-        queues = [[] for _ in range(17)]
-        queues[14] = ["CIVIC_DRAMA_POETRY"]
-        queues[15] = ["CIVIC_GAMES_RECREATION"]
-        save = {"kind": "frame", "civic_queues": queues, "camps": []}
-        rows = list(game.with_camp_orders([free, barbarians, save]))
-        self.assertEqual(rows[0]["civic_queue"], ["CIVIC_GAMES_RECREATION"])
-        self.assertNotIn("civic_queue", rows[1])
-        self.assertEqual(rows[1]["camps"], [])
-
-    def test_only_ai_choices_are_supplied(self):
-        first = {"kind": "frame", "event_index": 1, "random": [2020680725, 2303]}
-        last = {
-            "kind": "frame",
-            "file": "test.bin",
-            "event_index": 5,
-            "random": [155354395, 2305],
-        }
-        unit = {"kind": "action", "event_index": 4, "before": {}}
-        draws = [(3, 2020680725, 2303, 3, "20e31c"), (4, 4268290858, 2304, 5, "4fab8f")]
-        with (
-            patch.object(game, "prepare", return_value=[first, unit, last]),
-            patch.object(game, "random_calls", return_value=draws),
-        ):
-            result = list(game.replay(Path(".")))
-            self.assertEqual(result[1]["choices"], [[4, 4268290858, 2304, 5]])
-            self.assertEqual(result[1]["calls"], 2305)
-            last["random"][1] += 1
-            with self.assertRaises(ValueError):
-                list(game.replay(Path(".")))
 
 
 class WindowsTrace(unittest.TestCase):

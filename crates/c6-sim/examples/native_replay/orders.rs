@@ -18,7 +18,7 @@ pub fn research(sim: &Simulator, request: &Value) -> Option<Command> {
                 .find(|d| d.key.eq_ignore_ascii_case(name))?
                 .kind,
         },
-        "civic" => P::ChooseCivic {
+        "civic" | "next_civic" => P::ChooseCivic {
             civic: r
                 .civics
                 .iter()

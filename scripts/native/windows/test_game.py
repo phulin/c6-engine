@@ -1,10 +1,12 @@
 """Check the ordering of native AI inputs relative to simulated draws."""
 
+import json
 import struct
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from timeline import records, transitions
 from game import canceled_order, selected_belief, replay
 
 
@@ -36,45 +38,48 @@ class CanceledOrders(unittest.TestCase):
             canceled_order(row)
 
 
-class CivicVotes(unittest.TestCase):
-    def test_activation_and_unit_discovery(self):
-        rows = [
-            dict(event_index=1, kind="frame", random=[0, 0]),
-            dict(event_index=2, kind="action", name="activate", step=1),
-            dict(event_index=5, kind="action", name="unit_operation", before={}),
-            dict(event_index=7, kind="result"),
-        ]
-        draws = [
-            (3, 0, 0, 3, "418a51"),  # Opening civic vote
-            (4, 12345, 1, 1, "11c73b"),  # Border growth
-            (6, 3554416254, 2, 3, "418a51"),  # Inspiration during movement
-        ]
-        with patch("game.prepare", return_value=rows), patch("game.random_calls", return_value=draws):
-            _, activation, order, result = replay(Path())
-        self.assertEqual(activation["choices"], [[3, 0, 0, 3]])
-        self.assertNotIn("choices", order)
-        self.assertEqual(order["calls"], 2)
-        self.assertEqual(result["choices"], [[6, 3554416254, 2, 3]])
-        self.assertEqual(result["calls"], 3)
+class Timeline(unittest.TestCase):
+    def test_checkpoint_after_selection_before_income(self):
+        def phase(name, player=0):
+            return dict(kind="phase", name=name, owner=player, event_index=1)
+
+        rows = [phase(k) for k in ("selected", "activate", "controller", "ready", "deactivate")]
+        rows += [dict(kind="action", name="finish_moves"), phase("closed"),
+                 phase("selected", 1), dict(kind="frame"), phase("activate", 1)]
+        result = list(transitions(rows))
+        self.assertEqual(result[5]["kind"], "effect")
+        self.assertEqual(result[8]["selected"], 1)
+        self.assertEqual(result[9]["phase"], "opening")
+        with self.assertRaises(ValueError):
+            list(transitions(rows[:5] + [phase("closed", 1)]))
+        with self.assertRaises(ValueError):
+            list(transitions(rows[:4] + [dict(kind="frame")]))
+
+    @patch("timeline.draw_sources", return_value={b"Random Civic Choice": {"controller"}})
+    def test_inline_civic_choices_keep_execution_order_at_same_event(self, _):
+        trace = [b'{"event_index":1,"step":5,"turn":3,"kind":"event"}']
+        calls = [dict(event_index=1, name="policy_review", owner=2, civic=0),
+                 dict(event_index=1, name="draw", draw=0, callers=["418a51"]),
+                 dict(event_index=1, name="next_civic", owner=2, civic=0, choice=1)]
+        draws = iter(["1 0 0 3 418a51 Random Civic Choice"])
+        rows = [a for _, _, a in records(trace, map(json.dumps, calls), draws, ["A","B"])]
+        self.assertEqual([a["kind"] for a in rows[:-1]], ["review", "draw", "input"])
+        self.assertEqual((rows[2]["civic"], rows[2]["key"]), ("A", "B"))
+        with self.assertRaises(ValueError):
+            list(records(trace, map(json.dumps, calls), iter(["1 0 0 3 11c73b"]), ["A","B"]))
+
+    def test_draw_order_and_count(self):
+        first = dict(kind="frame", random=[0,0])
+        draw = dict(kind="draw", seed=0, draw=0, event_index=2)
+        last = dict(kind="frame", random=[12345,1], file="end")
+        with patch("game.prepare", return_value=[first,draw,last]):
+            self.assertEqual(list(replay(Path()))[1], draw)
+            last["random"][1] += 1
+            with self.assertRaises(ValueError):
+                list(replay(Path()))
 
 
 class ReligionChoices(unittest.TestCase):
-    def test_religion_choice_during_prophet_operation(self):
-        for draws in ([], [(4, 0, 0, 9, "4eead9")]):
-            rows = [
-                dict(event_index=1, kind="frame", random=[0, 0]),
-                dict(event_index=2, kind="action", name="unit_operation", before={}),
-                dict(event_index=4, kind="action", name="found_religion", choice=4),
-                dict(event_index=5, kind="result"),
-            ]
-            with patch("game.prepare", return_value=rows), patch("game.random_calls", return_value=draws):
-                _, operation, founding, result = replay(Path())
-            self.assertEqual(operation["calls"], 0)
-            self.assertNotIn("choices", operation)
-            self.assertEqual(founding.get("choices", []), [[4, 0, 0, 9]] if draws else [])
-            self.assertNotIn("choices", result)
-            self.assertEqual(result["calls"], len(draws))
-
     def test_belief_is_a_collection_index_owned_by_the_founder(self):
         keys = ["BELIEF_CHORAL_MUSIC", "BELIEF_CATHEDRAL"]
         event = {"payload": struct.pack("<I36xi16xi", 3, 1, 4).hex()}

@@ -300,3 +300,44 @@ fn civic_title_reports_before_discovery_even_at_the_lifetime_limit() {
         assert_eq!(p.current_civic, None);
     }
 }
+
+#[test]
+fn computer_chooses_on_discovery_and_human_slots_stay_open() {
+    use crate::runtime::{CivicChoice, Controller};
+    use crate::state::PolicyPlacement;
+    use c6_core::PolicyKind;
+    #[derive(Debug)]
+    struct Play;
+    impl Controller for Play {
+        fn civic_completed(&self, s: &GameState, actor: PlayerId, civic: CivicKind) -> CivicChoice {
+            assert_eq!((actor, civic), (QIN, CivicKind::CodeOfLaws));
+            let p = s.players().get(actor).unwrap();
+            assert!(p.has_civic(civic));
+            let positions = government::policy_positions(s, p);
+            CivicChoice {
+                policies: [PolicyKind::Discipline, PolicyKind::UrbanPlanning]
+                    .into_iter()
+                    .zip(positions)
+                    .map(|(policy, position)| PolicyPlacement { policy, position })
+                    .collect(),
+                next: Some(CivicKind::Craftsmanship),
+            }
+        }
+    }
+    let mut sim = Simulator::from_snapshot(duel());
+    sim.runtime_mut().controller = Some(std::sync::Arc::new(Play));
+    let mut w = sim.world_mut();
+    w.set_human_difficulty(ROME, Some(c6_rules::Difficulty::Prince));
+    w.set_human_difficulty(QIN, None);
+    for player in [ROME, QIN] {
+        assert_eq!(
+            instant_culture(&mut w, player, 2100),
+            Some(CivicKind::CodeOfLaws)
+        );
+    }
+    let human = w.players().get(ROME).unwrap();
+    assert!(human.active_policies.is_empty() && human.current_civic.is_none());
+    let computer = w.players().get(QIN).unwrap();
+    assert_eq!(computer.current_civic, Some(CivicKind::Craftsmanship));
+    assert_eq!(computer.active_policies.len(), 2);
+}

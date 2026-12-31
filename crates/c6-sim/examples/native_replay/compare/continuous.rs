@@ -2,11 +2,42 @@
 use super::*;
 use crate::{opening, rows};
 use c6_core::CityId;
+use c6_core::CivicKind;
+use c6_sim::runtime::{CivicChoice, Controller};
+use c6_sim::state::{GameState, Phase};
 use c6_sim::{
     CityOrder, Command, MovementOrder,
     state::{FocusDirective, FocusYield, ProductionItem, QueuePlacement},
 };
-use std::path::Path;
+use std::{
+    collections::VecDeque,
+    path::Path,
+    sync::{Arc, Mutex},
+};
+
+#[derive(Debug)]
+struct Review {
+    player: PlayerId,
+    civic: CivicKind,
+    choice: CivicChoice,
+}
+
+#[derive(Default, Debug)]
+struct Recorded(Mutex<VecDeque<Review>>);
+
+impl Controller for Recorded {
+    fn civic_completed(&self, _: &GameState, actor: PlayerId, civic: CivicKind) -> CivicChoice {
+        let mut reviews = self.0.lock().unwrap();
+        if reviews
+            .front()
+            .is_some_and(|r| (r.player, r.civic) == (actor, civic))
+        {
+            reviews.pop_front().unwrap().choice
+        } else {
+            CivicChoice::default()
+        }
+    }
+}
 
 struct Run {
     sim: Simulator,
@@ -14,7 +45,8 @@ struct Run {
     cities: HashMap<(PlayerId, u32), CityId>,
     deferred: HashMap<UnitId, i64>,
     research: std::collections::VecDeque<(String, u32, u32, usize)>,
-    ended: bool,
+    controller: Arc<Recorded>,
+    research_draw: Option<(u32, u32, usize)>,
     retired: bool,
     pending: Option<(u64, UnitId)>,
 }
@@ -92,7 +124,7 @@ impl Run {
     }
 
     fn issue(&mut self, p: PlayerId, c: Command) -> Result<()> {
-        self.sim.execute(p, c).map_err(|e| {
+        self.sim.step(p, c).map_err(|e| {
             format!("{e:?} for {p:?}, obligations {:?}", self.sim.obligations(p)).into()
         })
     }
@@ -100,9 +132,6 @@ impl Run {
         if !self.research.is_empty() {
             return Err("missing barbarian research record".into());
         }
-        let barbs = seat(63);
-        let mut known = self.sim.state().players().get(barbs).unwrap().techs;
-        let mut rng = self.sim.state().rng().gameplay;
         // The native AI can leave production empty after clearing a queue.
         let pending = self.sim.obligations(actor);
         let end = if !pending.is_empty()
@@ -114,7 +143,14 @@ impl Run {
         } else {
             Command::EndTurn
         };
-        self.issue(actor, end)?;
+        self.issue(actor, end)
+    }
+
+    fn activate(&mut self) -> Result<()> {
+        let barbs = seat(63);
+        let mut known = self.sim.state().players().get(barbs).unwrap().techs;
+        let mut rng = self.sim.state().rng().gameplay;
+        self.sim.activate_selected().map_err(|e| format!("{e:?}"))?;
         let s = self.sim.state();
         if s.active_player() != barbs {
             return Ok(());
@@ -157,6 +193,13 @@ impl Run {
     }
 
     fn boundary(&mut self, a: &Value) -> Result<()> {
+        if a["terminal"] != true
+            && let Some(id) = a["selected"].as_u64()
+            && (self.sim.state().phase() != Phase::Starting
+                || self.sim.state().active_player() != seat(id as u32))
+        {
+            return Err("wrong player handoff".into());
+        }
         let rng = self.sim.state().rng().gameplay;
         let cursor = json!([rng.seed(), rng.call_count()]);
         if a["random"] != cursor {
@@ -167,6 +210,36 @@ impl Run {
             self.sample(u, u["unit_key"].as_str().ok_or("unit key")?)?;
         }
         let s = self.sim.state();
+        for (slot, queue) in a["civic_queues"]
+            .as_array()
+            .ok_or("missing civic queues")?
+            .iter()
+            .enumerate()
+        {
+            let actor = seat(if slot >= 15 {
+                slot as u32 + 47
+            } else {
+                slot as u32
+            });
+            let native: Vec<_> = queue
+                .as_array()
+                .ok_or("invalid queue")?
+                .iter()
+                .map(|entry| self.civic(entry))
+                .collect::<Result<_>>()?;
+            let actual: Vec<_> = s
+                .players()
+                .get(actor)
+                .ok_or("invalid seat")?
+                .civic_queue()
+                .collect();
+            if actual != native {
+                return Err(format!(
+                    "civic queue for {actor:?} expected {native:?} got {actual:?}"
+                )
+                .into());
+            }
+        }
         let n = s.units().iter().count();
         if a["unit_count"] != n {
             return Err(format!("expected {} units, got {n}", a["unit_count"]).into());
@@ -346,97 +419,177 @@ impl Run {
         Ok(c6_sim::state::PolicyPlacement { policy, position })
     }
 
-    // XP2 emits the completion report after the AI returns. Associate only
-    // the nested policy inputs with their triggering activation. The report
-    // remains a check and never grants the civic.
-    fn opening_cards(
-        &mut self,
-        activation: &Value,
-        events: &mut std::collections::VecDeque<Value>,
-    ) -> Result<()> {
-        let actor = seat(number(activation, "owner")?);
-        let mut add = Vec::new();
-        for (index, e) in events.iter().enumerate() {
-            if e["owner"] != activation["owner"] {
-                break;
-            }
-            match e["name"].as_str() {
-                Some("slot_policy") if e["choices"].is_null() => {
-                    add.push(self.placement(actor, e)?)
-                }
-                Some("civic_completed") if !add.is_empty() => {
-                    let name = key(e["type_key"].as_str().ok_or("missing civic key")?);
-                    let civic = self
-                        .sim
-                        .rules()
-                        .civics
-                        .iter()
-                        .find(|c| c.key.eq_ignore_ascii_case(name))
-                        .ok_or("unknown completed civic")?
-                        .kind;
-                    self.sim.runtime_mut().civic_policies =
-                        Some(c6_sim::progression::government::CivicPolicies {
-                            player: actor,
-                            civic,
-                            add,
-                        });
-                    for n in (0..index).rev() {
-                        if events[n]["name"] == "slot_policy" {
-                            events.remove(n);
-                        }
+    fn civic(&self, name: &Value) -> Result<CivicKind> {
+        let name = key(name.as_str().ok_or("missing civic key")?);
+        Ok(self
+            .sim
+            .rules()
+            .civics
+            .iter()
+            .find(|d| d.key.eq_ignore_ascii_case(name))
+            .ok_or("unknown civic")?
+            .kind)
+    }
+
+    // Read only the controller inputs inside one synchronous native call.
+    // A review names its own trigger, even for an inspiration inside a move.
+    fn inputs(&self, events: &VecDeque<Value>) -> Result<()> {
+        let mut reviews = self.controller.0.lock().unwrap();
+        for e in events {
+            if e["kind"] == "review" && !e["civic"].is_null() && e["owner"] != 63 {
+                reviews.push_back(Review {
+                    player: seat(number(e, "owner")?),
+                    civic: self.civic(&e["civic"])?,
+                    choice: CivicChoice::default(),
+                });
+            } else if let Some(r) = reviews.back_mut() {
+                if e["trigger"] == "civic" && seat(number(e, "owner")?) == r.player {
+                    r.choice.policies.push(self.placement(r.player, e)?);
+                } else if e["kind"] == "input" && !e["civic"].is_null() {
+                    if seat(number(e, "owner")?) != r.player || self.civic(&e["civic"])? != r.civic
+                    {
+                        return Err("wrong civic trigger".into());
                     }
-                    break;
+                    r.choice.next = Some(self.civic(&e["key"])?);
                 }
-                Some("research" | "research_completed" | "civic") => {}
-                _ if e["kind"] == "grant" => {}
-                _ => break,
             }
         }
         Ok(())
     }
 
+    fn draw(&mut self, a: &Value) -> Result<()> {
+        let seed = number(a, "seed")?;
+        let count = number(a, "draw")?;
+        let bound = number(a, "bound")? as usize;
+        let cursor = self.sim.state().rng().gameplay;
+        if a["purpose"] == "BT Research Choice" && !self.research.is_empty() {
+            if self.research_draw.replace((seed, count, bound)).is_some() {
+                return Err("duplicate research draw".into());
+            }
+            return Ok(());
+        }
+        // Gameplay rolls belong to the enclosing command. The controller
+        // owns only its own tie breaks, never a roll nested in game logic.
+        if a["source"] == "controller" {
+            if (cursor.seed(), cursor.call_count()) != (seed, count) {
+                return Err(format!("controller draw {seed}/{count} at {cursor:?}").into());
+            }
+            self.sim.world_mut().draw_gameplay(bound as u32);
+        } else if a["source"] != "gameplay" {
+            return Err("unknown draw source".into());
+        } else if cursor.call_count() <= count {
+            return Err(format!("missing gameplay draw {} at {count}", a["purpose"]).into());
+        }
+        Ok(())
+    }
+
     fn step(&mut self, a: &Value) -> Result<()> {
-        // EndTurn includes the following activation. Native saves can
-        // land between the requests, before the next player's income.
+        if a["kind"] == "draw" {
+            return self.draw(a);
+        }
         if a["kind"] == "frame" {
             return self.boundary(a);
         }
-        if self.ended {
-            if a["name"] != "activate" {
-                return Err("expected activation".into());
+        if a["kind"] == "phase" {
+            let actor = seat(number(a, "owner")?);
+            let name = a["name"].as_str().ok_or("missing phase")?;
+            if name == "closed" {
+                return Ok(());
             }
-            self.end(self.sim.state().active_player())?;
-            if let Some(edit) = &self.sim.runtime().civic_policies {
-                return Err(format!("unconsumed civic policies {edit:?}").into());
+            if self.sim.state().active_player() != actor || a["turn"] != self.sim.state().turn() {
+                return Err(format!(
+                    "expected {actor:?} on {}, got {:?} on {}",
+                    a["turn"],
+                    self.sim.state().active_player(),
+                    self.sim.state().turn()
+                )
+                .into());
             }
-            self.ended = false;
-        }
-        if let Some(draws) = a["choices"].as_array()
-            && !(a["owner"] == 63 && a["name"] == "research" && !self.research.is_empty())
-        {
-            for d in draws {
-                let (event, seed, calls, bound): (u64, u32, u32, u32) =
-                    serde_json::from_value(d.clone())?;
-                let r = self.sim.state().rng().gameplay;
-                if (r.seed(), r.call_count()) != (seed, calls) {
-                    return Err(format!(
-                        "AI draw {event} expected {seed}/{calls}, got {}/{}",
-                        r.seed(),
-                        r.call_count()
-                    )
-                    .into());
+            if actor == seat(63) && matches!(name, "controller" | "deactivate") {
+                self.raids()?
+            }
+            return match name {
+                "selected" if self.sim.state().phase() == Phase::Starting || a["step"] == 0 => {
+                    Ok(())
                 }
-                self.sim.world_mut().draw_gameplay(bound);
-            }
+                "activate" if a["step"] == 0 => Ok(()),
+                "activate" => self.activate(),
+                "controller" | "ready" => Ok(()),
+                "deactivate" => self.end(actor),
+                _ => Err(format!("unexpected phase {name}").into()),
+            };
         }
-        self.cursor(a)?;
+        if a["kind"] == "review" {
+            if a["civic"].is_null() {
+                return Err("policy review outside discovery".into());
+            }
+            return Ok(());
+        }
+        if a["kind"] == "input" && !a["civic"].is_null() {
+            let actor = seat(number(a, "owner")?);
+            if self
+                .sim
+                .state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .civic_queue()
+                .last()
+                != Some(self.civic(&a["key"])?)
+            {
+                return Err(format!("missing controller civic {}", a["key"]).into());
+            }
+            return Ok(());
+        }
+        if a["trigger"] == "civic" {
+            let actor = seat(number(a, "owner")?);
+            let s = self.sim.state();
+            if !c6_sim::progression::government::placements(s, s.players().get(actor).unwrap())
+                .contains(&self.placement(actor, a)?)
+            {
+                return Err(format!("missing policy {}", a["key"]).into());
+            }
+            return Ok(());
+        }
+        if a["kind"] == "effect" {
+            // Closing automation already ran. Compare its return instead of
+            // executing the counter mutation again on the incoming player.
+            let actor = seat(number(a, "owner")?);
+            let id = *self
+                .units
+                .get(&(actor, number(a, "unit")?))
+                .ok_or("unbound automatic unit")?;
+            if self
+                .pending
+                .replace((a["event_index"].as_u64().ok_or("missing effect")?, id))
+                .is_some()
+            {
+                return Err("overlapping effects".into());
+            }
+            return Ok(());
+        }
+        if a["phase"] != "closing" && a["phase"] != "world" {
+            self.cursor(a)?;
+        }
         if a["kind"] == "result" {
             let (event, id) = self.pending.take().ok_or("unexpected unit result")?;
             if a["action"] != event {
                 return Err("mispaired result".into());
             }
             if a["after"].is_null() {
-                return Err("missing result".into());
+                return if self.sim.state().units().get(id).is_none() {
+                    Ok(())
+                } else {
+                    Err("expected unit removal".into())
+                };
+            }
+            if (self.retired || self.deferred.contains_key(&id))
+                && !a["starts"]
+                    .as_array()
+                    .ok_or("missing execution trace")?
+                    .is_empty()
+            {
+                return Err(format!("native executed request {event}").into());
             }
             if let Some(&front) = self.deferred.get(&id)
                 && (a["after"]["queue"] != 1 || a["after"]["front"] != front)
@@ -470,22 +623,17 @@ impl Run {
                 Err(format!("missing discovery {name}").into())
             };
         }
-        if a["kind"] != "action" {
+        if !matches!(
+            a["kind"].as_str(),
+            Some("action" | "selection" | "input" | "clear")
+        ) {
             return Err(format!("unhandled {}", a["kind"]).into());
         }
         let actor = seat(number(a, "owner")?);
         let s = self.sim.state();
         let name = a["name"].as_str().ok_or("no name")?;
         let player = s.players().get(actor).ok_or("missing player")?;
-        // start_roster_player completes an empty Free Cities activation
-        // internally once both research queues are occupied.
-        let empty_minor = actor == seat(62)
-            && s.active_player() == seat(63)
-            && player.units.is_empty()
-            && player.cities.is_empty()
-            && player.current_civic.is_some()
-            && player.current_tech.is_some();
-        if (actor != s.active_player() && !empty_minor) || a["turn"] != s.turn() {
+        if actor != s.active_player() || a["turn"] != s.turn() {
             return Err(format!(
                 "expected {:?} on {}, got {:?} on {}",
                 actor,
@@ -495,86 +643,66 @@ impl Run {
             )
             .into());
         }
-        // civic_selected can report progress on the current civic. Reissuing
-        // it would incorrectly replace the rest of the research path.
-        if name == "civic"
-            && player.current_civic.is_some_and(|k| {
-                s.rules()
-                    .civic(k)
-                    .key
-                    .eq_ignore_ascii_case(key(a["key"].as_str().unwrap()))
-            })
-        {
-            return Ok(());
-        }
-        if empty_minor {
-            return match name {
-                "activate" | "deactivate" => Ok(()),
-                _ => Err("unexpected Free Cities input".into()),
+        // Progress notifications must never select or replace research.
+        if a["kind"] == "selection" {
+            let civic = self.civic(&a["key"])?;
+            return if player.current_civic == Some(civic)
+                || player.civic_progress_precise(civic.index()) > 0
+                || player.has_civic(civic)
+            {
+                Ok(())
+            } else {
+                Err(format!("unexpected civic progress {}", a["key"]).into())
             };
         }
-        if actor == seat(63) && matches!(name, "activate" | "deactivate") {
-            self.raids()?;
-            self.ended = name == "deactivate";
-            return Ok(());
-        }
         match name {
-            "activate" => Ok(()),
-            "cancel_move" => {
+            "cancel_move" | "cancel_fortify" | "cancel_swap" | "cancel_build_improvement" => {
                 let unit = *self
                     .units
                     .get(&(actor, number(a, "unit")?))
                     .ok_or("unknown cancellation")?;
                 self.issue(actor, Command::Movement(MovementOrder::Cancel { unit }))
             }
-            "deactivate" => {
-                // XP2 can inline the next civic selection. Replay the
-                // controller's recorded queue through the normal order.
-                if let Some(queue) = a["civic_queue"].as_array() {
-                    let chosen = queue
-                        .iter()
-                        .map(|v| {
-                            let name = key(v.as_str().ok_or("civic key")?);
-                            s.rules()
-                                .civics
-                                .iter()
-                                .find(|d| d.key.eq_ignore_ascii_case(name))
-                                .map(|d| d.kind)
-                                .ok_or("unknown civic")
-                        })
-                        .collect::<std::result::Result<Vec<_>, _>>()?;
-                    let current = player.civic_queue().collect::<Vec<_>>();
-                    if chosen != current {
-                        if let [civic] = chosen.as_slice()
-                            && current.is_empty()
-                        {
-                            self.issue(
-                                actor,
-                                Command::Progression(c6_sim::ProgressionOrder::ChooseCivic {
-                                    civic: *civic,
-                                }),
-                            )?;
-                        } else {
-                            return Err(format!("civic choices {chosen:?} vs {current:?}").into());
-                        }
-                    }
-                }
-                self.ended = true;
-                Ok(())
-            }
             "research" if actor == seat(63) && !self.research.is_empty() => {
                 let (choice, seed, calls, bound) = self.research.pop_front().unwrap();
-                let expected = json!([[a["event_index"], seed, calls, bound]]);
-                if a["choices"] != expected
+                if self.research_draw.take() != Some((seed, calls, bound))
                     || !key(a["key"].as_str().unwrap()).eq_ignore_ascii_case(&choice)
                 {
                     return Err(format!(
-                        "predicted {choice} {expected}, recorded {} {}",
-                        a["key"], a["choices"]
+                        "predicted {choice} with draw {seed}/{calls}/{bound}, recorded {}",
+                        a["key"]
                     )
                     .into());
                 }
                 Ok(())
+            }
+            "found_pantheon" => {
+                let name = key(a["key"].as_str().ok_or("missing belief")?);
+                let belief = s
+                    .rules()
+                    .beliefs
+                    .iter()
+                    .find(|b| b.key.eq_ignore_ascii_case(name))
+                    .ok_or("unknown belief")?
+                    .id;
+                self.issue(
+                    actor,
+                    Command::Religion(c6_sim::ReligionOrder::FoundPantheon { belief }),
+                )
+            }
+            "city_command"
+                if a["type_key"] == "CITYCOMMAND_PURCHASE"
+                    && a["parameters"]["purchase_mode"] == 4 =>
+            {
+                let city = *self
+                    .cities
+                    .get(&(actor, number(a, "city")?))
+                    .ok_or("unknown purchasing city")?;
+                let plot = coordinate(
+                    number(&a["parameters"], "x")?,
+                    number(&a["parameters"], "y")?,
+                )?;
+                self.issue(actor, Command::City(CityOrder::PurchasePlot { city, plot }))
             }
             "city_command" if a["type_key"] == "CITYCOMMAND_SET_FOCUS" => {
                 let city = *self
@@ -625,7 +753,7 @@ impl Run {
                 }
                 Ok(())
             }
-            "civic" | "research" => self.issue(
+            "civic" | "next_civic" | "research" => self.issue(
                 actor,
                 orders::research(&self.sim, a).ok_or("unknown research")?,
             ),
@@ -638,7 +766,8 @@ impl Run {
                     a["unit_key"].as_str().ok_or("missing unit type")?,
                 )?;
                 self.pending = Some((a["event_index"].as_u64().unwrap(), id));
-                if let Some(front) = self.deferred.remove(&id) {
+                let replaced = self.deferred.remove(&id);
+                if let Some(front) = replaced {
                     if a["before"]["queue"] != 1
                         || a["before"]["front"] != front
                         || a["append"] != 0
@@ -687,7 +816,7 @@ impl Run {
                     return Ok(());
                 }
                 let order = orders::unit(&self.sim, id, a).ok_or("unsupported unit order")?;
-                match self.sim.execute(actor, order) {
+                match self.sim.step(actor, order) {
                     Ok(()) => Ok(()),
                     // The tactical controller probes SwapUnits before a move.
                     // Replacing an existing route cancels it even when
@@ -714,8 +843,8 @@ impl Run {
                         self.retired = true;
                         Ok(())
                     }
-                    // The AI also submits unavailable builder actions and
-                    // fortify probes. Require retirement without Start.
+                    // Operations::Activate leaves an unstartable new order
+                    // queued if the unit has spent any movement this turn.
                     Err(c6_sim::CommandError::Rule(ref reason))
                         if matches!(
                             (reason.as_str(), a["type_key"].as_str()),
@@ -726,16 +855,24 @@ impl Run {
                                         | "UNITOPERATION_HARVEST_RESOURCE"
                                 )
                             ) | ("unit cannot take this order", Some("UNITOPERATION_FORTIFY"))
-                        ) && a["before"]["queue"] == 0
+                        ) && (a["before"]["queue"] == 0 || replaced.is_some())
                             && a["before"]["moves"] != 0 =>
                     {
-                        self.retired = true;
+                        if number(&a["before"], "moves")? < number(&a["before"], "max_moves")? * 256
+                        {
+                            self.deferred.insert(id, i64::from(number(a, "handler")?));
+                        } else {
+                            self.retired = true;
+                        }
                         Ok(())
                     }
                     Err(e) => Err(format!("{e:?}").into()),
                 }
             }
-            "city_operation" if a["type_key"] == "CITYOPERATION_BUILD" => {
+            "city_operation" | "city_command"
+                if a["type_key"] == "CITYOPERATION_BUILD"
+                    || a["type_key"] == "CITYCOMMAND_PURCHASE" =>
+            {
                 let local = number(a, "city")?;
                 let city = match self.cities.get(&(actor, local)) {
                     Some(&id) => id,
@@ -787,14 +924,29 @@ impl Run {
                             .kind,
                     )
                 };
-                self.issue(
-                    actor,
-                    Command::City(CityOrder::Produce {
+                let order = if a["type_key"] == "CITYCOMMAND_PURCHASE" {
+                    use c6_sim::economy::Currency;
+                    if a["parameters"]["formation"].as_u64().unwrap_or_default() != 0 {
+                        return Err("unsupported purchase formation".into());
+                    }
+                    let currency = match number(&a["parameters"], "yield_index")? {
+                        2 => Currency::Gold,
+                        5 => Currency::Faith,
+                        _ => return Err("unknown purchase currency".into()),
+                    };
+                    CityOrder::Purchase {
+                        city,
+                        item,
+                        currency,
+                    }
+                } else {
+                    CityOrder::Produce {
                         city,
                         item,
                         placement: QueuePlacement::Exclusive,
-                    }),
-                )
+                    }
+                };
+                self.issue(actor, Command::City(order))
             }
             _ => Err("unsupported request".into()),
         }
@@ -826,62 +978,102 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         units: HashMap::new(),
         cities: HashMap::new(),
         pending: None,
-        ended: false,
+        controller: Arc::default(),
+        research_draw: None,
         retired: false,
         research: Default::default(),
         deferred: HashMap::new(),
     };
+    if header["replay_version"] != 2 {
+        return Err("expected replay version 2".into());
+    }
+    run.sim.runtime_mut().controller = Some(run.controller.clone());
     for u in start["units"].as_array().ok_or("missing roster")? {
         run.sample(u, u["unit_key"].as_str().unwrap())?;
     }
     if run.units.len() != run.sim.state().units().iter().count() {
         return Err("opening roster mismatch".into());
     }
-    let mut calls = crate::rows::<Call>(&Path::new(&path).join("units.jsonl"))?.peekable();
+    let mut terminal = false;
+    let mut frame_count = 1;
     checkpoint(&start, &run)?;
-    let mut rows = rows.peekable();
     let mut events = std::collections::VecDeque::new();
     let mut i = 0;
     while let Some(row) = events.pop_front().map(Ok).or_else(|| rows.next()) {
         let a: Value = row?;
         i += 1;
-        if a["name"] == "activate" && a["owner"].as_u64().is_some_and(|p| p < 6) {
-            while let Some(row) = rows.next_if(|r| r.as_ref().is_ok_and(|v| v["step"] == a["step"]))
-            {
-                events.push_back(row?);
+        if a["name"] == "activate"
+            || a["name"] == "deactivate"
+            || a["kind"] == "action" && a.get("before").is_some()
+        {
+            if !events.is_empty() {
+                return Err("overlapping native scopes".into());
             }
-            run.opening_cards(&a, &mut events)?;
+            loop {
+                let e = rows.next().ok_or("missing native return")??;
+                let end = match a["name"].as_str() {
+                    Some("activate") => e["name"] == "controller",
+                    Some("deactivate") => e["name"] == "closed",
+                    _ => e["kind"] == "result" && e["action"] == a["event_index"],
+                };
+                events.push_back(e);
+                if end {
+                    break;
+                }
+            }
+            run.inputs(&events)?;
         }
         let kind = a["type_key"]
             .as_str()
             .or_else(|| a["name"].as_str())
             .or_else(|| a["kind"].as_str())
             .unwrap();
-        if a["kind"] == "result" {
-            let mut paired = false;
-            while let Some(c) = calls.next_if(|c| {
-                c.as_ref().is_err()
-                    || c.as_ref().unwrap().result_index <= a["event_index"].as_u64().unwrap()
-            }) {
-                let c = c?;
-                if c.event_index == a["action"].as_u64().unwrap() {
-                    paired = true;
-                }
-                if c.parent_action == a["action"].as_u64()
-                    && c.name == "unit_start"
-                    && (run.retired
-                        || run
-                            .pending
-                            .is_some_and(|(_, id)| run.deferred.contains_key(&id)))
-                {
-                    return Err(format!("native executed retired request {}", a["action"]).into());
-                }
+        if terminal {
+            if a["kind"] != "footer"
+                || a["frames"] != frame_count
+                || rows.next().is_some()
+                || saves.next().is_some()
+                || !events.is_empty()
+                || run.pending.is_some()
+                || !run.research.is_empty()
+            {
+                return Err("incomplete or inconsistent replay footer".into());
             }
-            if !paired {
-                return Err(format!("missing unit log for {}", a["action"]).into());
+            let v = run
+                .sim
+                .state()
+                .victory()
+                .ok_or("native victory absent from simulation")?;
+            use c6_sim::state::VictoryKind::*;
+            let condition = match v.kind {
+                Domination => "conquest",
+                Science => "technology",
+                Culture => "culture",
+                Religion => "religious",
+                Diplomacy => "diplomatic",
+                Score => "score",
+                LastStanding => "default",
+            };
+            if a["condition"] != condition
+                || a["turn"] != v.turn
+                || seat(number(&a, "winner")?) != v.winner
+            {
+                return Err(format!("unexpected victory {v:?}, expected {a}").into());
             }
+            println!(
+                "seed {} matched {frame_count} frames through {v:?}",
+                header["seed"]
+            );
+            return Ok(());
+        }
+        if a["kind"] == "frame" {
+            terminal = a["terminal"] == true;
+            frame_count += 1;
         }
         if let Err(e) = run.step(&a).and_then(|()| {
+            if let Some(review) = run.controller.0.lock().unwrap().front() {
+                return Err(format!("unconsumed {review:?}").into());
+            }
             if a["kind"] == "frame" {
                 checkpoint(&a, &run)
             } else {

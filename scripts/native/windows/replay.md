@@ -14,6 +14,51 @@ command error or checked difference. It compares unit samples and save
 boundaries against the running game. This mode is under development.
 Passing a prefix establishes agreement only for the fields checked there.
 
+## Reading the version 2 timeline
+
+`game.py` joins the raw trace, the controller probes in `origins.jsonl` and
+`draws.txt` into `game.jsonl`. The header keeps the native schema and sets
+`replay_version` to 2. Preserve file order for ties. Each probe uses the
+index of the next raw event. A draw, controller input and report can all
+have the same index. A host `step` can contain several decisions.
+
+| Phase marker | What has happened |
+| --- | --- |
+| `selected` | The roster has selected a player. Income has yet to run. |
+| `activate` | Opening processing starts. A civic can complete during culture income. |
+| `controller` | Native AI activation begins after city processing and unit refresh. |
+| `ready` | AI activation has returned. The controller can already have issued orders. |
+| `deactivate` | Closing automation starts. A queued order can still execute. |
+| `closed` | The player has finished. World processing can run before the next selection. |
+
+The simulator's `step` stops at `Phase::Starting`. Ordinary `execute` continues
+through `activate_selected`. In the five Standard games, intermediate saves
+occur immediately after seat 1 is selected. Check the save before opening
+seat 1. The first player has already opened when `from_map` returns.
+
+An `action` is a request to a native handler. It can be declined or queued.
+A unit `result` identifies the request, direct Start calls and the state on
+return. `effect` marks automatic movement exhaustion during closing or
+world processing. Compare the return without issuing another command.
+`clear` denotes a matched operation deactivation and queue clear outside
+a unit request. It records the observed change. It does not identify the
+caller that initiated the cancellation.
+
+A `review` records the actual policy callback and its civic argument.
+`slot_policy` requests with a civic trigger and `next_civic` inputs belong
+to that discovery. The runner supplies the inputs to a synchronous
+controller during the enclosing call. Only the simulation grants the
+civic. `unlock` checks the discovery and `selection` records a progress
+notification, which can also come from an inspiration. A save's civic
+queues and camp requests are never sent back as controller inputs.
+
+Each `draw` retains the purpose, pre-draw seed, count, bound and callers.
+The converter looks up the purpose in the local GameCore sources and
+rejects missing or ambiguous ownership. The runner advances controller
+draws and checks the gameplay cursor. Cursor agreement alone cannot
+establish that the simulation used the same bounds. The barbarian
+research fallback already runs in the simulator and is checked separately.
+
 ## Independent interval diagnostics
 
 Each interval starts from an independent decode of save N. The runner

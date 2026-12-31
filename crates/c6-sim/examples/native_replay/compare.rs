@@ -381,7 +381,10 @@ pub fn interval(
                 .add_governor_titles(actor, a["titles"].as_u64().ok_or("title count")? as u8);
             continue;
         }
-        if a["kind"] != "action" {
+        if !matches!(
+            a["kind"].as_str(),
+            Some("action" | "phase" | "clear" | "input")
+        ) {
             continue;
         }
         report.turn = a["turn"].as_u64().ok_or("missing turn")? as u32;
@@ -420,14 +423,13 @@ pub fn interval(
             continue;
         }
         let call = by_event.get(&event).map(|&i| &calls[i]);
-        let choice = matches!(name, "research" | "civic");
+        if a["kind"] == "phase" {
+            continue;
+        }
+        let choice = matches!(name, "research" | "civic" | "next_civic");
         if call.is_none() && !choice {
-            if matches!(name, "activate" | "deactivate") {
-                report.count("commands").skipped += 1;
-            } else {
-                report.count("commands").unsupported += 1;
-                *report.unsupported.entry(kind.into()).or_default() += 1;
-            }
+            report.count("commands").unsupported += 1;
+            *report.unsupported.entry(kind.into()).or_default() += 1;
             continue;
         }
         let raw = a["owner"].as_u64().ok_or("missing player")? as u32;

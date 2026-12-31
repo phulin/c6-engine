@@ -46,13 +46,28 @@ enum RuntimeMode {
     Live,
 }
 
+/// Synchronous computer-player decisions that occur inside a game action.
+/// A controller can decline to act. Human players choose during their turn.
+pub trait Controller: std::fmt::Debug + Send + Sync {
+    fn civic_completed(
+        &self,
+        state: &GameState,
+        actor: PlayerId,
+        civic: c6_core::CivicKind,
+    ) -> CivicChoice;
+}
+
+#[derive(Debug, Default)]
+pub struct CivicChoice {
+    pub policies: Vec<crate::state::PolicyPlacement>,
+    pub next: Option<c6_core::CivicKind>,
+}
+
 /// Execution bookkeeping and scratch storage owned by `Simulator`.
 #[derive(Clone, Debug, Default)]
 pub struct SimRuntime {
     mode: RuntimeMode,
-    /// A controller may preselect a free card edit for a specific discovery.
-    /// Only a successful edit at that discovery consumes the selection.
-    pub civic_policies: Option<crate::progression::government::CivicPolicies>,
+    pub controller: Option<std::sync::Arc<dyn Controller>>,
     #[cfg(test)]
     pub(crate) traced_steps: Option<Vec<PlotId>>,
     pub(crate) changes: crate::state::world_mut::Changes,

@@ -1,0 +1,158 @@
+"""Join controller calls and native reports in execution order."""
+
+import json
+import re
+from functools import cache
+
+from capture import RE
+
+from parameters import integers
+
+# Player::Processor reports SetTurnActive(true) before DoTurnActivate,
+# then reports completion of DoTurnActivate and DoTurnDeactivate.
+REPORTS = {
+    "d7b3572b": "selected",
+    "8953f126": "ready",
+    "6c4dc5c4": "closed",
+}
+
+
+@cache
+def draw_sources():
+    """Resolve XP2's draw descriptions against the local gameplay sources."""
+    root = RE.parent / "c6-decomp/src/GameCore"
+    if not (root / "AI").is_dir():
+        raise FileNotFoundError(f"missing XP2 sources at {root}")
+    sources = {}
+    quoted = re.compile(rb'"([^"\r\n]{2,128})"')
+    for path in root.rglob("*"):
+        if path.suffix not in (".cpp", ".inl", ".hpp", ".h"):
+            continue
+        source = "controller" if path.relative_to(root).parts[0] == "AI" else "gameplay"
+        for label in set(quoted.findall(path.read_bytes())):
+            sources.setdefault(label, set()).add(source)
+    return sources
+
+
+def draw_source(purpose):
+    # Techs and Culture append a player ID to their format string.
+    text = re.sub(r"(?<=, Player: )[0-9]+$", "", purpose)
+    owners = draw_sources().get(text.encode(), ())
+    if len(owners) != 1:
+        raise ValueError(f"unresolved draw source for {purpose!r}")
+    return next(iter(owners))
+
+
+def boundary(row):
+    fields = integers(bytes.fromhex(row["payload"]))
+    return dict(
+        kind="phase", name=REPORTS[row["hash"]], owner=fields["d6fcf3e4"],
+        event_index=row["event_index"], turn=row["turn"], step=row["step"],
+    )
+
+
+def transitions(rows):
+    """Validate the sequential six-AI fixture. A host step can span phases."""
+    phase, player = "world", None
+    transitions = {
+        "selected": ("world", "selected"),
+        "activate": ("selected", "opening"),
+        "controller": ("opening", "controller"),
+        "ready": ("controller", "orders"),
+        "deactivate": ("orders", "closing"),
+        "closed": ("closing", "world"),
+    }
+    for row in rows:
+        if row["kind"] == "header":
+            yield dict(row, replay_version=2)
+            continue
+        if row["kind"] == "phase":
+            name = row["name"]
+            before, after = transitions[name]
+            if phase != before or (player is not None and row["owner"] != player):
+                raise ValueError(
+                    f"event {row['event_index']} {name} for {row['owner']} during {phase} for {player}"
+                )
+            phase = after
+            player = None if name == "closed" else row["owner"]
+        elif row["kind"] == "frame":
+            if phase not in ("world", "selected"):
+                raise ValueError(f"save during {phase} for {player}")
+            row["selected"] = player
+        elif row["kind"] == "action" and row["name"] == "finish_moves":
+            if phase in ("closing", "world"):
+                row["kind"] = "effect"
+        row["phase"] = phase
+        yield row
+
+
+def records(trace, origins, draws, civics, limit=None):
+    """The host writes side records before the next event, including ties."""
+    source = map(json.loads, origins)
+    call = next(source, None)
+    for i, line in enumerate(trace, 1):
+        if limit and b'"kind":"frame"' in line and json.loads(line)["turn"] > limit:
+            return
+        if call is not None and call["event_index"] < i:
+            raise ValueError(f"out of order origin {call}")
+        action = None
+        while call is not None and call["event_index"] == i:
+            name = call["name"]
+            if name == "draw":
+                raw = next(draws, None)
+                if not raw or not call.get("callers"):
+                    raise ValueError(f"incomplete draw origin at {i}")
+                event, seed, count, bound, site, *label = raw.split(maxsplit=5)
+                if (int(event), int(count), site) != (i, call["draw"], call["callers"][0]):
+                    raise ValueError(f"draw origin mismatch at {i}")
+                purpose = label[0].strip() if label else ""
+                call.update(kind="draw", seed=int(seed), bound=int(bound),
+                            purpose=purpose, source=draw_source(purpose))
+            elif name == "controller":
+                call["kind"] = "phase"
+            elif name in ("next_civic", "policy_review"):
+                call["kind"] = "input" if name == "next_civic" else "review"
+                trigger = call["civic"]
+                if trigger < -1 or trigger >= len(civics):
+                    raise ValueError(f"invalid civic trigger at {i}")
+                call["civic"] = None if trigger == -1 else civics[trigger]
+                if name == "next_civic":
+                    if not 0 <= call["choice"] < len(civics):
+                        raise ValueError(f"invalid civic choice at {i}")
+                    call["key"] = civics[call["choice"]]
+            elif name != "deal":
+                action = json.loads(line)
+                if action.get("name") != name or action["kind"] != "action":
+                    raise ValueError(f"wrong origin {name} at {i}")
+                action["callers"] = call["callers"]
+                # CultureAi::OnCivicCompleted calls PurchaseAndSlotPolicies
+                # before QueueNextCivic. Other slot changes share the callee.
+                if name == "slot_policy" and "41a41a" in call["callers"]:
+                    action["trigger"] = "civic"
+                if "parent_action" in call:
+                    action["parent_action"] = call["parent_action"]
+            if "kind" in call:
+                anchor = json.loads(line)
+                call.update(turn=anchor["turn"], step=anchor["step"])
+                yield i, None, call
+            call = next(source, None)
+        if action is not None:
+            yield i, line, action
+        elif b'"kind":"action"' in line:
+            action = json.loads(line)
+            if action["name"] not in ("damage", "restore_moves", "restore_attacks"):
+                raise ValueError(f"missing origin at {i}")
+            yield i, line, action
+        elif b'"kind":"event"' in line and any(h in line for h in REPORT_BYTES):
+            row = json.loads(line)
+            if row["hash"] in REPORTS:
+                yield i, None, boundary(row)
+            else:
+                yield i, line, None
+        else:
+            yield i, line, None
+    if call is not None or next(draws, None) is not None:
+        raise ValueError("unconsumed native calls")
+
+
+REPORT_BYTES = tuple(f'"hash":"{h}"'.encode() for h in REPORTS)

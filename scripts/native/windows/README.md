@@ -145,6 +145,10 @@ then compares the turn, winner, victory and shared unit fields.
 
 ## Import saves
 
+Version 2 needs a capture with `origins.jsonl`. The converter also reads the
+local XP2 sources under `../c6-decomp/src/GameCore` to classify draw descriptions.
+The compiled simulation and replay reader have no source-tree dependency.
+
 For continuous comparison, load turn one and replay in order. The first
 difference ends the run. A save is a checkpoint and never resets the
 simulator. See the [comparison design](replay.md) for limitations.
