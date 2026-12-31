@@ -136,7 +136,6 @@ fn blast_keeps_writing_appeal_and_adjacency_but_detaches_library_and_oxford() {
 
 #[test]
 fn kilwa_repair_restores_bologna_without_repeating_envoys_or_random_draws() {
-    let r = stock_rules();
     let mut s = duel();
     let id = capital(&s, ROME);
     let plot = ring(&s, id)[0];
@@ -149,7 +148,7 @@ fn kilwa_repair_restores_bologna_without_repeating_envoys_or_random_draws() {
     w.grant_tech(ROME, c6_core::TechKind::Machinery);
     let science = |s: &GameState| {
         economy::envoys::Schedule::new(s, ROME)
-            .yields(r, s.cities().get(id).unwrap(), None)
+            .yields(s, s.cities().get(id).unwrap(), None)
             .1
             .science
     };
