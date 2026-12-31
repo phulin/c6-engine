@@ -66,9 +66,11 @@ pub(crate) fn opening_income(
     );
 }
 
-pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
+fn empire(w: &mut crate::WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
     let mut roster = std::mem::take(&mut w.runtime_mut().scratch.opening);
     opening_income(w, actor, &mut roster);
+    roster.clear();
+    w.runtime_mut().scratch.opening = roster;
     progression::religion::settle_pressure(w, actor);
     progression::religion::update_forecasts(w);
     progression::religion::check_pantheon_notification(w, actor);
@@ -99,12 +101,21 @@ pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
     // A conversion or quest may have changed patronage.
     super::align_minors(w);
     super::record_stats(w, actor);
+    extracted
+}
+
+pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
+    let barbarian = w.players().get(actor).unwrap().kind == crate::state::PlayerKind::Barbarian;
+    let extracted = (!barbarian).then(|| empire(w, actor));
+    // Every seat samples its era and handles placement before its city pass.
+    // Barbarians adopt shared research later, during controller activation.
     progression::activate_era(w, actor);
     crate::combat::air::opening(w, actor);
 
     // All cities calculate loyalty before any change of ownership.
     let mut rebellions = Vec::new();
-    for (city, _) in roster.drain(..) {
+    let mut cursor = 0;
+    while let Some(city) = w.players().get(actor).unwrap().next_city(&mut cursor) {
         let opening = economy::opening_yields(w.state(), city);
         let Some(mut step) = economy::settle_opening(w, city, opening) else {
             continue;
@@ -112,13 +123,19 @@ pub(super) fn activate(w: &mut crate::WorldMut<'_>, actor: PlayerId) {
         if step.completed.is_some() {
             step.output = economy::opening_yields(w.state(), city);
         }
-        if let Some(target) = economy::finish_city(w, city, step.output) {
-            rebellions.push((city, target));
+        if economy::finish_city(w, city, step.output).is_some() {
+            rebellions.push(city);
         }
     }
-    w.runtime_mut().scratch.opening = roster;
-    for (city, target) in rebellions {
-        crate::lifecycle::ownership::rebel(w, city, target);
+    for city in rebellions {
+        if let Some(c) = w.cities().get(city)
+            && c.owner == actor
+            && let Some(target) = c.identity.transfer
+        {
+            crate::lifecycle::ownership::rebel(w, city, target);
+        }
     }
-    economy::power::dispatch(w, actor, Some(extracted));
+    if let Some(extracted) = extracted {
+        economy::power::dispatch(w, actor, Some(extracted));
+    }
 }

@@ -18,16 +18,8 @@ use c6_core::{BitMask128, PlayerId, PlotId, UnitId};
 use c6_rules::barbarians::ResearchSharing;
 pub(crate) use recruitment::{activate, combat_loss};
 
-/// TurnManager samples the era even for barbarians, before AI control
-/// adopts free and shared research. Newly acquired knowledge affects
-/// the next activation, including the target era saved for archaeology.
-pub(crate) fn activate_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
-    crate::progression::activate_era(w, actor);
-    share_research(w, actor)
-}
-
 /// Return whether newly granted technologies require an opening choice.
-fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
+pub(crate) fn share_research(w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
     let rules = w.rules();
     let Some(p) = w.state().players().get(actor) else {
         return false;

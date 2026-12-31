@@ -379,8 +379,10 @@ impl Simulator {
         }
         if player_kind != PlayerKind::Barbarian {
             diplomacy::levy::settle(&mut w);
-            income::activate(&mut w, actor);
-        } else if crate::world::barbarians::activate_research(&mut w, actor)
+        }
+        income::activate(&mut w, actor);
+        if player_kind == PlayerKind::Barbarian
+            && crate::world::barbarians::share_research(&mut w, actor)
             && w.state().phase() != Phase::Finished
         {
             w.set_phase(Phase::BarbarianResearch);

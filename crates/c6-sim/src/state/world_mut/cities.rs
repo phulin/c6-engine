@@ -242,7 +242,14 @@ impl WorldMut<'_> {
         }
     }
 
-    fn loyalty_changed(&mut self, id: CityId, was_full: bool) {
+    fn loyalty_changed(&mut self, id: CityId, was_full: bool, recheck: bool) {
+        if recheck {
+            let target = crate::diplomacy::loyalty::transfer_target(
+                self.state,
+                self.state.cities.get(id).unwrap(),
+            );
+            self.state.cities.get_mut(id).unwrap().identity.transfer = target;
+        }
         // Only the Monument's extra culture enters fixed income.
         if was_full != (self.state.cities.get(id).unwrap().loyalty == 100) {
             self.state.local_income(id);
@@ -255,7 +262,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             let full = city.loyalty == 100;
             city.loyalty = loyalty;
-            self.loyalty_changed(id, full);
+            self.loyalty_changed(id, full, true);
         }
     }
 
@@ -263,7 +270,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             let full = city.loyalty == 100;
             city.set_loyalty_q8(loyalty);
-            self.loyalty_changed(id, full);
+            self.loyalty_changed(id, full, true);
         }
     }
 
@@ -271,7 +278,7 @@ impl WorldMut<'_> {
         if let Some(city) = self.state.cities.get_mut(id) {
             let full = city.loyalty == 100;
             city.change_loyalty_q8(delta_q8);
-            self.loyalty_changed(id, full);
+            self.loyalty_changed(id, full, delta_q8 != 0);
         }
     }
 
@@ -1291,6 +1298,7 @@ impl WorldMut<'_> {
     pub fn reset_city_after_transfer(&mut self, id: CityId, loyalty: i16) {
         if let Some(c) = self.state.cities.get_mut(id) {
             c.loyalty = loyalty;
+            c.identity.transfer = None;
             c.incoming_trade_bonuses = 0;
             c.military_loyalty = 0;
             c.siphoned_gold = 0;
@@ -1493,7 +1501,7 @@ impl WorldMut<'_> {
                     }
                 }
             }
-            self.loyalty_changed(id, full);
+            self.loyalty_changed(id, full, delta != 0 || floor != 0);
         }
     }
 

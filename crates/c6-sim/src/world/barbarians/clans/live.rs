@@ -388,7 +388,7 @@ mod tests {
             }
         }
         w.grant_tech(major, c6_core::TechKind::Masonry);
-        world::barbarians::activate_research(&mut w, BARB);
+        world::barbarians::share_research(&mut w, BARB);
         let calls = w.state().rng().gameplay.call_count();
         steal(&mut w, BARB, id);
         assert_eq!(w.state().rng().gameplay.call_count(), calls);

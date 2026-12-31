@@ -709,6 +709,9 @@ pub use loyalty::LoyaltyTrend;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct CityIdentity {
+    /// Fixed by the last nonzero loyalty change, read after the city's activation.
+    #[serde(default)]
+    pub(crate) transfer: Option<crate::diplomacy::loyalty::Rebellion>,
     #[serde(default)]
     pub independent: Option<Box<FreeCity>>,
     /// A city formerly held by a foreign power was gifted or returned.

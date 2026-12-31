@@ -90,7 +90,7 @@ pub fn city_has_governor(state: &GameState, city_id: CityId) -> bool {
 }
 
 const ONE: i32 = 256;
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Rebellion {
     Free,
     Join(PlayerId),
@@ -537,7 +537,6 @@ pub(crate) fn refresh_trend(w: &mut WorldMut<'_>, id: CityId) {
 
 pub(crate) fn settle(
     world: &mut WorldMut<'_>,
-
     id: CityId,
     opening: economy::OpeningYields,
 ) -> Option<Rebellion> {
@@ -580,7 +579,7 @@ pub(crate) fn settle(
     if trend != city.identity.trend
         || next != city.loyalty_q8()
         || free
-        || (delta != 0 && delta != city.identity.last_change_q8)
+        || (delta != 0 && (next == 0 || delta != city.identity.last_change_q8))
     {
         world.apply_city_loyalty_tick(
             id,
@@ -592,23 +591,33 @@ pub(crate) fn settle(
             newcomers.into_iter().map(|(_, player)| player).collect(),
         );
     }
-    // ChangeLoyalty(0) leaves an existing transfer intact. A major city
-    // reduced to zero by Foment Unrest still revolts on a flat turn. Free
-    // Cities with tied identities can remain at zero without a claimant.
-    if next != 0 || (free && delta == 0) {
+    world.state().cities().get(id)?.identity.transfer
+}
+
+pub(crate) fn transfer_target(state: &GameState, city: &City) -> Option<Rebellion> {
+    if city.loyalty_q8() != 0 {
         return None;
     }
-    let state = world.state();
-    if free {
-        return winner(state.cities().get(id)?).map(Rebellion::Join);
+    if state.players().get(city.owner)?.kind == PlayerKind::FreeCities {
+        return winner(city).map(Rebellion::Join);
     }
+    let mut totals = [0; 64];
+    pressure_for_owner(state, city, city.owner, |player, amount, _| {
+        totals[player.index()] += amount;
+    });
     // Direct accessions use this turn's strongest source, in player order.
     let mut most = 0;
     let mut target = Rebellion::Free;
     for (i, &v) in totals.iter().enumerate() {
-        if v > most {
+        let pid = PlayerId::new(i as u32);
+        if v > most
+            && pid != city.owner
+            && state
+                .players()
+                .get(pid)
+                .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
+        {
             most = v;
-            let pid = PlayerId::new(i as u32);
             target = if Evaluation::for_player(state, pid).has_flag(RuleFlag::SkipFreeCity) {
                 Rebellion::Join(pid)
             } else {
