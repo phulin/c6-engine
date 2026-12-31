@@ -277,13 +277,8 @@ fn placement(s: &GameState, actor: PlayerId, a: &Value) -> Result<c6_sim::state:
 }
 
 pub(super) fn civic(s: &GameState, name: &Value) -> Result<CivicKind> {
-    let name = key(name.as_str().ok_or("missing civic key")?);
-    Ok(s.rules()
-        .civics
-        .iter()
-        .find(|d| d.key.eq_ignore_ascii_case(name))
-        .ok_or("unknown civic")?
-        .kind)
+    orders::civic(s, name.as_str().ok_or("missing civic key")?)
+        .ok_or_else(|| "unknown civic".into())
 }
 
 pub(super) fn number(row: &Value, field: &str) -> Result<u32> {

@@ -9,23 +9,30 @@ use c6_sim::{
 use c6_sim::{CultureOrder as C, ReligionOrder as R};
 use serde_json::Value;
 
+pub fn tech(s: &c6_sim::state::GameState, name: &str) -> Option<c6_core::TechKind> {
+    s.rules()
+        .techs
+        .iter()
+        .find(|d| d.key.eq_ignore_ascii_case(key(name)))
+        .map(|d| d.kind)
+}
+
+pub fn civic(s: &c6_sim::state::GameState, name: &str) -> Option<c6_core::CivicKind> {
+    s.rules()
+        .civics
+        .iter()
+        .find(|d| d.key.eq_ignore_ascii_case(key(name)))
+        .map(|d| d.kind)
+}
+
 pub fn research(sim: &c6_sim::state::GameState, request: &Value) -> Option<Command> {
-    let name = key(request["key"].as_str()?);
-    let r = sim.rules();
+    let name = request["key"].as_str()?;
     Some(Command::Progression(match request["name"].as_str()? {
         "research" => P::ChooseTech {
-            tech: r
-                .techs
-                .iter()
-                .find(|d| d.key.eq_ignore_ascii_case(name))?
-                .kind,
+            tech: tech(sim, name)?,
         },
         "civic" | "next_civic" => P::ChooseCivic {
-            civic: r
-                .civics
-                .iter()
-                .find(|d| d.key.eq_ignore_ascii_case(name))?
-                .kind,
+            civic: civic(sim, name)?,
         },
         _ => return None,
     }))

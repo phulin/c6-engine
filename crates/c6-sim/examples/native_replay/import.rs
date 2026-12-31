@@ -49,6 +49,16 @@ pub(super) struct Account {
     overflow: Option<i64>,
 }
 
+impl Account {
+    pub(super) fn resolve_queue<K>(&self, resolve: impl Fn(&str) -> Option<K>) -> Option<Vec<K>> {
+        self.queue
+            .as_ref()?
+            .iter()
+            .map(|name| resolve(name))
+            .collect()
+    }
+}
+
 #[derive(Deserialize)]
 pub(super) struct Sample {
     pub(super) owner: u32,
@@ -230,11 +240,7 @@ impl Template {
                         }
                         w.$progress(actor, k.index(), q8 * TICK);
                     }
-                    if let Some(items) = a
-                        .queue
-                        .as_ref()
-                        .and_then(|q| q.iter().map(|n| resolve(n)).collect::<Option<Vec<_>>>())
-                    {
+                    if let Some(items) = a.resolve_queue(resolve) {
                         w.$queue(actor, &items);
                     } else {
                         unknown.insert(format!("player/{raw}/{}/queue", stringify!($catalog)));

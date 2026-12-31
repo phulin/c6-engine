@@ -1047,15 +1047,18 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
     if saves.next().ok_or("missing boundary header")?? != header {
         return Err("wrong boundary header".into());
     }
-    let mut checkpoint = |seen: &Value, run: &Run| -> Result<()> {
+    let mut checkpoint = |seen: &Value| -> Result<Frame> {
         let f: Frame = serde_json::from_value(saves.next().ok_or("missing boundary")??)?;
         if seen["event_index"] != f.event_index || seen["file"] != f.file {
             return Err("wrong save".into());
         }
-        run.extra(&f)
+        Ok(f)
     };
+    let first = checkpoint(&start)?;
+    let mut sim = opening::load(&header, &start)?;
+    opening::research(&mut sim, &first)?;
     let mut run = Run {
-        sim: opening::load(&header, &start)?,
+        sim,
         units: HashMap::new(),
         cities: HashMap::new(),
         works: HashMap::new(),
@@ -1075,7 +1078,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
     }
     let mut terminal = false;
     let mut frame_count = 1;
-    checkpoint(&start, &run)?;
+    run.extra(&first)?;
     let mut i = 0;
     while let Some(a) = run.controller.next()? {
         i += 1;
@@ -1127,7 +1130,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
         let result = run.step(&a);
         if let Err(e) = run.controller.check().and(result).and_then(|()| {
             if a["kind"] == "frame" {
-                checkpoint(&a, &run)
+                run.extra(&checkpoint(&a)?)
             } else {
                 Ok(())
             }

@@ -237,6 +237,28 @@ pub fn load(header: &Value, frame: &Value) -> Result<Simulator, String> {
         .map_err(|e| format!("invalid native opening {e:?}"))
 }
 
+// A controller can have selected research before recording begins, even
+// when it has no cities. Only the opening save supplies these choices.
+pub fn research(sim: &mut Simulator, start: &super::import::Frame) -> Result<(), String> {
+    for raw in 0..6 {
+        let player = super::seat(raw);
+        let techs = start
+            .tech
+            .get(raw as usize)
+            .and_then(|a| a.resolve_queue(|name| super::orders::tech(sim.state(), name)))
+            .ok_or_else(|| format!("unknown opening tech queue for {player:?}"))?;
+        let civics = start
+            .civic
+            .get(raw as usize)
+            .and_then(|a| a.resolve_queue(|name| super::orders::civic(sim.state(), name)))
+            .ok_or_else(|| format!("unknown opening civic queue for {player:?}"))?;
+        let mut w = sim.world_mut();
+        w.set_tech_queue(player, &techs);
+        w.set_civic_queue(player, &civics);
+    }
+    Ok(())
+}
+
 pub fn landscape(w: &mut c6_sim::WorldMut<'_>, p: PlotId, t: &str, f: &str) -> Result<(), String> {
     let terrain = match t.trim_end_matches("_HILLS") {
         "GRASS" => Terrain::Grassland,
