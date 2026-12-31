@@ -385,7 +385,7 @@ impl Cursor {
                         self.mooring.is_some(),
                     )
                 };
-                u.movement = u.movement.min(cap + step.cost);
+                u.movement = u.movement.min(cap);
             }
             u.movement = u.movement - step.cost;
             u.plot = step.to;

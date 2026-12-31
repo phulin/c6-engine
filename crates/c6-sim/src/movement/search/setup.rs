@@ -181,7 +181,7 @@ impl Query<'_> {
         if SOLO {
             return self
                 .profile
-                .lead_allowance(self.nav.territory(plot), water, start);
+                .lead_allowance(self.nav.territory(plot), water, start, water);
         }
         let led = self.bonuses_at(plot);
         if detached && let Some((land, i)) = self.landing.as_deref() {
@@ -194,13 +194,14 @@ impl Query<'_> {
 
     // The attacker's own movement can outlast a slower escort or
     // run out while another member is sharing movement.
-    pub(super) fn lead_refill(&self, at: Arrival) -> Mp {
+    pub(super) fn lead_refill(&self, at: Arrival, bonus_active: bool) -> Mp {
         let led = self.bonuses_at(at.plot)[0];
         self.profile
             .lead_allowance(
                 self.nav.territory(at.plot),
                 at.embarked,
                 self.nav.tile(at.plot).start_terrain(true),
+                bonus_active,
             )
             .add_signed_whole(i32::from(led) + self.emergency(at.plot))
     }

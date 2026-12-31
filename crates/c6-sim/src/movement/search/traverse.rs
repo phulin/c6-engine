@@ -62,17 +62,19 @@ impl Crossing<'_> {
                     let pool = if turn == a.turn {
                         balance
                     } else {
-                        q.lead_refill(a)
+                        q.lead_refill(a, a.embarked)
                     };
-                    // Match live placement, which caps the post-step balance.
+                    // Path timing retains the exit charge, but placement
+                    // caps the member before paying the live step.
                     let pool = if a.embarked != step.next_embarked {
-                        pool.min(
-                            q.lead_refill(Arrival {
+                        pool.min(q.lead_refill(
+                            Arrival {
                                 plot: to,
                                 embarked: step.next_embarked,
                                 ..a
-                            }) + step.cost,
-                        )
+                            },
+                            a.embarked,
+                        ))
                     } else {
                         pool
                     };
@@ -235,7 +237,7 @@ impl Query<'_> {
                 }
             }
             let fresh = a.unit_remaining.is_some_and(Mp::is_zero);
-            if !order.valid_attack(a, to, fresh.then(|| self.lead_refill(a))) {
+            if !order.valid_attack(a, to, fresh.then(|| self.lead_refill(a, a.embarked))) {
                 return None;
             }
             if !order.policy.attacking() && fresh && !available.is_zero() {

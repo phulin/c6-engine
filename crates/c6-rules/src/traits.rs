@@ -531,7 +531,7 @@ pub(crate) fn populate(def: &mut LeaderDef) {
         ],
         C::Maori => vec![
             ModifierDef::flag(crate::RuleFlag::OceanAccess, Always),
-            player(EmbarkedMovement, 2),
+            effect(Unit, EmbarkedMovement, Always, Add(2)),
             ModifierDef::flag(crate::RuleFlag::ExcludeGreatPerson, GpClass(G::Writer)),
             crate::ModifierDef::flag(crate::RuleFlag::PreventResourceHarvest, Always),
             plot(

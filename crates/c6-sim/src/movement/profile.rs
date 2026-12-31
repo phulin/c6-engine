@@ -672,6 +672,7 @@ pub(super) type Escorts = [Option<Member>; CAPACITY - 1];
 pub(super) struct Allowance {
     base: [Mp; 2],
     bonus: [i32; MovementSite::COUNT],
+    embarked_bonus: i32,
     clear: i32,
     longship: bool,
 }
@@ -689,13 +690,24 @@ impl Allowance {
         Self {
             base: [base, water],
             bonus: modifiers::movement_bonuses(s, u),
+            embarked_bonus: modifiers::unit_bonus(s, u, c6_rules::Channel::EmbarkedMovement),
             longship: u.kind == c6_core::UnitKind::NorwegianLongship,
             clear: modifiers::unit_bonus(s, u, c6_rules::Channel::ClearTerrainStartMovement),
         }
     }
 
     #[inline]
-    fn at(&self, site: usize, water: bool, start: StartTerrain, extra: i32) -> Mp {
+    fn at(
+        &self,
+        site: usize,
+        water: bool,
+        start: StartTerrain,
+        extra: i32,
+        bonus_active: bool,
+    ) -> Mp {
+        // XP2 uses the new domain's base during placement. Unit abilities
+        // (Mana and Mediterranean Colonies) update after the movement cap.
+        let extra = extra + i32::from(bonus_active) * self.embarked_bonus;
         let start = match start {
             StartTerrain::Coast => i32::from(self.longship),
             StartTerrain::Clear if !water => self.clear,
@@ -749,6 +761,7 @@ impl Allowance {
                 + i32::from(commander)
                 + i32::from(comandante)
                 + i32::from(super::search::supplied(state, u, plot, view)),
+            u.embarked,
         )
     }
 }
@@ -880,8 +893,14 @@ impl UnitMoveProfile {
     }
 
     #[inline]
-    pub fn lead_allowance(&self, territory: usize, water: bool, start: StartTerrain) -> Mp {
-        self.allowances[0].at(territory, water, start, 0)
+    pub fn lead_allowance(
+        &self,
+        territory: usize,
+        water: bool,
+        start: StartTerrain,
+        bonus_active: bool,
+    ) -> Mp {
+        self.allowances[0].at(territory, water, start, 0, bonus_active)
     }
     pub fn allowance(&self, territory: usize, water: bool) -> Mp {
         self.commanded(territory, water, StartTerrain::Ordinary, [0; CAPACITY])
@@ -894,7 +913,7 @@ impl UnitMoveProfile {
         led: [u8; CAPACITY],
     ) -> Mp {
         let mp = |index: usize| {
-            self.allowances[index].at(territory, water, start, i32::from(led[index]))
+            self.allowances[index].at(territory, water, start, i32::from(led[index]), water)
         };
         let a = mp(0);
         if self.escort[0].is_none() {

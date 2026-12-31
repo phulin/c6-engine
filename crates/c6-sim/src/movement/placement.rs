@@ -56,19 +56,14 @@ pub(crate) fn defenses(
     })
 }
 
-/// The step spends the origin balance. Clamp only the remaining movement.
+/// Placement clamps each member before MoveTo debits the formation.
 /// A larger destination allowance never restores already spent points.
-pub(super) fn change_domain(
-    w: &mut WorldMut<'_>,
-    id: UnitId,
-    embarked: bool,
-    cost: c6_core::MovementPoints,
-) {
+pub(super) fn change_domain(w: &mut WorldMut<'_>, id: UnitId, embarked: bool) {
     let u = w.state().units().get(id).unwrap();
     if u.embarked != embarked {
         let cap = super::allowance(w.state(), u, u.plot, embarked);
         w.set_unit_embarked(id, embarked);
-        w.set_unit_movement(id, w.unit(id).movement.min(cap + cost));
+        w.set_unit_movement(id, w.unit(id).movement.min(cap));
     }
 }
 
@@ -87,7 +82,7 @@ pub(crate) fn relocate_prefix(w: &mut WorldMut<'_>, id: UnitId, to: PlotId, pref
     for member in group.members().take(count) {
         let u = w.state().units().get(member).unwrap();
         let embarked = water && r.unit(u.kind).domain == Domain::Land;
-        change_domain(w, member, embarked, c6_core::MovementPoints::ZERO);
+        change_domain(w, member, embarked);
         if prefix.is_none() {
             w.set_unit_orders(member, UnitOrders::IDLE);
         }

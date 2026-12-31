@@ -142,7 +142,6 @@ fn embarked_base(s: &GameState, u: &crate::state::Unit) -> u32 {
     let owner = u.owner;
     let bonus =
         Evaluation::for_player(s, owner).sum_i32(TargetKind::Player, Channel::EmbarkedMovement);
-    let bonus = bonus + modifiers::unit_bonus(s, u, Channel::EmbarkedMovement);
     2 + bonus.max(0) as u32
 }
 
@@ -587,7 +586,7 @@ fn enter_plot(world: &mut WorldMut<'_>, plan: StepPlan, visit: bool) {
         } else {
             plan.next_embarked
         };
-        placement::change_domain(world, id, embarked, plan.cost);
+        placement::change_domain(world, id, embarked);
         if !world.state().flights().is_empty() {
             crate::combat::air::carrier_moved(world, id, plan.to);
         }

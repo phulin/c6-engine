@@ -275,6 +275,50 @@ fn scout_and_horseman_lose_excess_movement_before_paying_for_embarkation() {
     ); // 3080197
 }
 
+// Standard 50, 12492. During placement the warrior has landed but
+// still has four maximum moves (12500). After payment it has one of two.
+#[test]
+fn mana_remains_active_during_the_landing_cap() {
+    let mut state = tactical_board();
+    let mut context = crate::SimRuntime::setup();
+    let mut w = state.world_mut(&mut context);
+    let actor = PlayerId::new(0);
+    let [sea, land] = [51, 52].map(PlotId::new);
+    w.set_leader(actor, Some(c6_rules::Leader::Kupe));
+    w.grant_tech(actor, TechKind::Shipbuilding);
+    w.set_terrain(sea, Terrain::Coast, false);
+    let home = PlotId::new(58);
+    let settler = spawn_unit(&mut w, actor, UnitKind::Settler, home, None);
+    crate::lifecycle::apply_found_city(&mut w, actor, settler, home, String::new());
+    let id = spawn_unit(&mut w, actor, UnitKind::Warrior, sea, None);
+    w.set_unit_embarked(id, true);
+    let moves = Mp::from_whole(4);
+    w.set_unit_movement(id, moves);
+    w.set_unit_movement_start(id, moves);
+    crate::visibility::refresh_all(&mut w);
+    assert_eq!(max_movement(&state, id), moves);
+    let landing = tactical_reach(
+        &state,
+        &mut SimRuntime::rebuild(&state),
+        id,
+        NavView::Actual,
+        1,
+    )
+    .iter()
+    .find(|a| a.plot == land)
+    .unwrap()
+    .unit_remaining;
+    assert_eq!(landing, Some(Mp::ONE));
+    let mut sim = Simulator::from_snapshot(state);
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::MoveUnit { unit: id, to: land }),
+    )
+    .unwrap();
+    assert_eq!(sim.state().units().get(id).unwrap().movement, Mp::ONE);
+    assert_eq!(max_movement(sim.state(), id), Mp::from_whole(2));
+}
+
 #[test]
 fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
     let r = stock_rules();
