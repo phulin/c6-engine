@@ -312,8 +312,10 @@ impl WorldMut<'_> {
 
     pub fn set_dedication(&mut self, player: PlayerId, dedication: Dedication) {
         if let Some(p) = self.state.players.get_mut(player) {
-            p.facts.ages.dedications.insert(dedication as usize);
-            self.age_bonuses(player);
+            if !p.facts.ages.dedications.contains(dedication as usize) {
+                p.facts.ages.dedications.push(dedication);
+                self.age_bonuses(player);
+            }
         }
     }
 
@@ -347,7 +349,7 @@ impl WorldMut<'_> {
 
     pub fn choose_dedication(&mut self, player: PlayerId, dedication: Dedication) {
         if let Some(p) = self.state.players.get_mut(player) {
-            p.facts.ages.dedications.insert(dedication as usize);
+            p.facts.ages.dedications.push(dedication);
             p.facts.ages.dedication_choices = p.facts.ages.dedication_choices.saturating_sub(1);
             self.age_bonuses(player);
         }

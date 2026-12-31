@@ -22,7 +22,7 @@ fn score(w: &WorldMut<'_>) -> u32 {
 }
 
 #[test]
-fn offers_follow_world_era_even_for_advanced_players_and_heroic_choices_are_distinct() {
+fn offers_follow_world_era_but_explicit_heroic_choices_can_repeat() {
     let early = [
         FreeInquiry,
         PenBrushAndVoice,
@@ -77,21 +77,28 @@ fn offers_follow_world_era_even_for_advanced_players_and_heroic_choices_are_dist
                 .dedication_choices,
             1
         );
-        for dedication in Dedication::ALL {
-            assert_eq!(
-                sim.validate(
-                    A,
-                    &Command::Progression(ProgressionOrder::ChooseDedication { dedication })
-                )
-                .is_ok(),
-                expected.contains(&dedication)
+        let dedication = expected[0];
+        let cmd = Command::Progression(ProgressionOrder::ChooseDedication { dedication });
+        for _ in 0..3 {
+            sim.execute(A, cmd.clone()).unwrap();
+            assert!(
+                !PlayerView::from_simulator(&sim, A)
+                    .unwrap()
+                    .available_dedications()
+                    .any(|d| d == dedication)
             );
         }
-        for &dedication in &expected[..3] {
-            let cmd = Command::Progression(ProgressionOrder::ChooseDedication { dedication });
-            sim.execute(A, cmd.clone()).unwrap();
-            assert!(sim.validate(A, &cmd).is_err());
-        }
+        assert!(sim.validate(A, &cmd).is_err());
+        assert!(
+            sim.state()
+                .players()
+                .get(A)
+                .unwrap()
+                .ages
+                .dedications
+                .iter()
+                .eq([dedication; 3])
+        );
         assert!(!sim.obligations(A).contains(&Obligation::ChooseDedication));
     }
 }

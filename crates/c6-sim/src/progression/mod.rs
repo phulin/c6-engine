@@ -126,22 +126,13 @@ pub fn can_research_tech(state: &GameState, actor: PlayerId, tech: TechKind) -> 
     let Some(p) = state.players().get(actor) else {
         return false;
     };
-    can_queue_tech(state, p, tech, p.techs)
-}
-
-pub(crate) fn can_queue_tech(
-    state: &GameState,
-    p: &crate::state::Player,
-    tech: TechKind,
-    known: c6_core::BitMask128,
-) -> bool {
     let rules = state.rules();
     rules.techs.get(tech.index()).is_some_and(|def| {
         let node = state.technology_node(def);
         (!p.has_tech(tech) || def.repeatable)
             && (def.era != c6_rules::Era::Future
                 || state.research().is_some() && p.technology_revealed(tech, node))
-            && known.is_superset(node.prereqs)
+            && p.techs.is_superset(node.prereqs)
     })
 }
 
@@ -150,22 +141,13 @@ pub fn can_research_civic(state: &GameState, actor: PlayerId, civic: CivicKind) 
     let Some(p) = state.players().get(actor) else {
         return false;
     };
-    can_queue_civic(state, p, civic, p.civics)
-}
-
-pub(crate) fn can_queue_civic(
-    state: &GameState,
-    p: &crate::state::Player,
-    civic: CivicKind,
-    known: c6_core::BitMask128,
-) -> bool {
     let rules = state.rules();
     rules.civics.get(civic.index()).is_some_and(|def| {
         let node = state.civic_node(def);
         (!p.has_civic(civic) || def.repeatable)
             && (def.era != c6_rules::Era::Future
                 || state.research().is_some() && p.civic_revealed(civic, node))
-            && known.is_superset(node.prereqs)
+            && p.civics.is_superset(node.prereqs)
     })
 }
 

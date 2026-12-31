@@ -35,17 +35,13 @@ impl Dedications {
         self.iter().any(|d| d as usize == index)
     }
 
-    pub fn insert(&mut self, index: usize) -> bool {
-        if self.contains(index) {
-            return false;
-        }
+    pub(crate) fn push(&mut self, dedication: Dedication) {
         let slot = self
             .0
             .iter_mut()
             .find(|d| d.is_none())
             .expect("too many dedications");
-        *slot = Some(Dedication::ALL[index]);
-        true
+        *slot = Some(dedication);
     }
 }
 

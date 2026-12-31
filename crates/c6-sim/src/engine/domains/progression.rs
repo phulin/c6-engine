@@ -114,7 +114,7 @@ impl Dispatch<'_> {
         };
         let loadout = match *command {
             ProgressionOrder::ChooseDedication { dedication } => {
-                if !progression::ages::available(player, s.world_era()).any(|d| d == dedication) {
+                if player.ages.dedication_choices == 0 {
                     return Err("dedication unavailable".into());
                 }
                 if let Some(w) = &mut self.world() {

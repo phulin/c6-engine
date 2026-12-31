@@ -115,7 +115,7 @@ fn strength_uses_enacted_cards_remaining_movement_levies_and_alliances() {
 }
 
 #[test]
-fn scalar_research_is_distinct_from_available_choices_and_paths() {
+fn research_orders_accept_prerequisite_gaps_without_advertising_them() {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 5);
         found(w, B, 18);
@@ -142,15 +142,29 @@ fn scalar_research_is_distinct_from_available_choices_and_paths() {
             .iter_available_techs()
             .any(|k| k == tech)
     );
-    assert!(
+    for (selection, mode) in [
+        (
+            c6_sim::ResearchSelection::Single(tech),
+            c6_sim::ResearchMode::Append,
+        ),
+        (
+            c6_sim::ResearchSelection::Path(vec![tech, tech]),
+            c6_sim::ResearchMode::Exclusive,
+        ),
+    ] {
         sim.execute(
             A,
-            Command::Progression(ProgressionOrder::QueueTech {
-                selection: c6_sim::ResearchSelection::Path(vec![tech]),
-                mode: c6_sim::ResearchMode::Exclusive
-            })
+            Command::Progression(ProgressionOrder::QueueTech { selection, mode }),
         )
-        .is_err()
+        .unwrap();
+    }
+    assert!(
+        sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .tech_queue()
+            .eq([tech, tech])
     );
     sim.execute(
         A,

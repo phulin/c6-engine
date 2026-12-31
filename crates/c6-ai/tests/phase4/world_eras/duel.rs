@@ -151,10 +151,9 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
             (20, A, "astrology".to_owned()),
             (23, A, "military_tradition".to_owned()),
             (36, B, "early_empire".to_owned()),
-            (44, B, "bronze_working".to_owned()),
-            (54, B, "mercenaries".to_owned()),
+            (45, B, "bronze_working".to_owned()),
+            (51, B, "mercenaries".to_owned()),
             (55, A, "mysticism".to_owned()),
-            (59, B, "state_workforce".to_owned()),
         ]
     );
     eprintln!("{commands} legal commands through Classical turn {announced:?}, scores {totals:?}");
@@ -248,8 +247,8 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
     for dedication in [Dedication::Monumentality, d, Dedication::FreeInquiry] {
         sim.execute(A, choose(dedication)).unwrap();
         replay.execute(A, choose(dedication)).unwrap();
-        assert!(sim.validate(A, &choose(dedication)).is_err());
     }
+    assert!(sim.validate(A, &choose(d)).is_err());
     assert!(sim.state() == replay.state());
 
     // Medieval choices are deliberately reversed relative to the catalog.

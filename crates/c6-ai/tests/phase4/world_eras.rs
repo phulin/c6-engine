@@ -38,15 +38,34 @@ fn era_thresholds_pressure_and_heroic_dedications() {
     ages::advance(&mut w, Era::Medieval);
     let mut sim = Simulator::from_snapshot(state);
     assert_eq!(sim.state().players().get(A).unwrap().ages.age, Age::Heroic);
-    for dedication in [
+    let choices = [
         Dedication::FreeInquiry,
         Dedication::Monumentality,
-        Dedication::PenBrushAndVoice,
-    ] {
+        Dedication::Monumentality,
+    ];
+    for dedication in choices {
         let cmd = Command::Progression(ProgressionOrder::ChooseDedication { dedication });
-        sim.execute(A, cmd.clone()).unwrap();
-        assert!(sim.validate(A, &cmd).is_err());
+        sim.execute(A, cmd).unwrap();
     }
+    assert!(
+        sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .ages
+            .dedications
+            .iter()
+            .eq(choices)
+    );
+    assert!(
+        sim.validate(
+            A,
+            &Command::Progression(ProgressionOrder::ChooseDedication {
+                dedication: Dedication::FreeInquiry
+            })
+        )
+        .is_err()
+    );
     assert_eq!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()

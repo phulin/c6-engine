@@ -1,7 +1,7 @@
 //! XP2 distinguishes a scalar selection from a path, even a one-element path.
 use super::{CommandError, Simulator};
 use crate::state::Player;
-use c6_core::{BitMask128, CivicKind, TechKind};
+use c6_core::{CivicKind, TechKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,67 +27,51 @@ fn prepare<K: Copy + Eq>(
     current: impl Iterator<Item = K>,
     selection: &ResearchSelection<K>,
     mode: ResearchMode,
-    mut known: BitMask128,
-    index: impl Fn(K) -> usize,
-    eligible: impl Fn(K, BitMask128) -> bool,
+    valid: impl Fn(K, bool) -> bool,
 ) -> Result<Option<Vec<K>>, CommandError> {
-    let old: Vec<_> = current.collect();
+    let mut old: Vec<_> = current.collect();
     let incoming = match selection {
         ResearchSelection::Single(item) => std::slice::from_ref(item),
         ResearchSelection::Path(items) => items.as_slice(),
     };
     let array = matches!(selection, ResearchSelection::Path(_));
-    if incoming == old && !matches!(mode, ResearchMode::CivicCompletion { .. }) {
+    // A path is already a native queue. Scalar requests check ownership
+    // and repeatability. Prerequisites only constrain suggested research.
+    if !incoming.iter().all(|&item| valid(item, array)) {
+        return Err(CommandError::Rule("research unavailable".into()));
+    }
+    if incoming == old {
         return Ok(None);
     }
-    let mut items = Vec::new();
     match mode {
         ResearchMode::CivicCompletion { .. } => {
             return Err(CommandError::Rule("expected civic completion".into()));
         }
-        ResearchMode::Exclusive => items.extend_from_slice(incoming),
+        ResearchMode::Exclusive => return Ok(Some(incoming.to_vec())),
         ResearchMode::Append => {
-            items.extend_from_slice(&old);
-            items.extend(incoming.iter().filter(|k| !old.contains(k)).copied());
+            let mut append = incoming
+                .iter()
+                .filter(|k| !old.contains(k))
+                .copied()
+                .peekable();
+            if append.peek().is_none() {
+                return Ok(None);
+            }
+            return Ok(Some(old.iter().copied().chain(append).collect()));
         }
-        ResearchMode::Prepend => {
-            items.extend_from_slice(incoming);
-            match selection {
-                ResearchSelection::Single(item) => {
-                    // RemoveByValue moves only the first occurrence.
-                    let first = old.iter().position(|k| k == item);
-                    items.extend(
-                        old.iter()
-                            .enumerate()
-                            .filter_map(|(i, &k)| (Some(i) != first).then_some(k)),
-                    );
+        ResearchMode::Prepend => match selection {
+            ResearchSelection::Single(item) => {
+                if old.first() == Some(item) {
+                    return Ok(None);
                 }
-                ResearchSelection::Path(_) => {
-                    items.extend(old.iter().filter(|k| !incoming.contains(k)).copied());
+                if let Some(i) = old.iter().position(|k| k == item) {
+                    old.remove(i);
                 }
             }
-        }
+            ResearchSelection::Path(_) => old.retain(|k| !incoming.contains(k)),
+        },
     }
-    if !array && items == old {
-        return Ok(None);
-    }
-    // A grant can leave an owned item in the old tail until the front
-    // completes. It must not be promoted to the active selection.
-    let owned = known;
-    for (pos, &item) in items.iter().enumerate() {
-        if pos > 0
-            && owned.contains(index(item))
-            && old.contains(&item)
-            && !incoming.contains(&item)
-        {
-            continue;
-        }
-        if !eligible(item, known) {
-            return Err(CommandError::Rule("research path unavailable".into()));
-        }
-        known.insert(index(item));
-    }
-    Ok(Some(items))
+    Ok(Some(incoming.iter().copied().chain(old).collect()))
 }
 
 impl Simulator {
@@ -97,28 +81,12 @@ impl Simulator {
         selection: &ResearchSelection<TechKind>,
         mode: ResearchMode,
     ) -> Result<Option<Vec<TechKind>>, CommandError> {
-        if let (ResearchSelection::Single(k), ResearchMode::Exclusive) = (selection, mode) {
-            let def = self
-                .state
-                .rules()
-                .techs
-                .get(k.index())
-                .ok_or_else(|| CommandError::Rule("unknown tech".into()))?;
-            if player.has_tech(*k) && !def.repeatable
-                || def.era == c6_rules::Era::Future && self.state.research().is_none()
-            {
-                return Err(CommandError::Rule("unavailable tech".into()));
-            }
-            return Ok((!player.tech_queue().eq([*k])).then(|| vec![*k]));
-        }
-        prepare(
-            player.tech_queue(),
-            selection,
-            mode,
-            player.techs,
-            |item| item.index(),
-            |kind, known| crate::progression::can_queue_tech(&self.state, player, kind, known),
-        )
+        prepare(player.tech_queue(), selection, mode, |kind, path| {
+            self.state.rules().techs.get(kind.index()).is_some_and(|d| {
+                (path || d.repeatable || !player.has_tech(kind))
+                    && (d.era != c6_rules::Era::Future || self.state.research().is_some())
+            })
+        })
     }
 
     pub(super) fn civic_edit(
@@ -154,27 +122,15 @@ impl Simulator {
             }
             return Ok(Some(player.civic_queue().chain([item]).collect()));
         }
-        if let (ResearchSelection::Single(k), ResearchMode::Exclusive) = (selection, mode) {
-            let def = self
-                .state
+        prepare(player.civic_queue(), selection, mode, |kind, path| {
+            self.state
                 .rules()
                 .civics
-                .get(k.index())
-                .ok_or_else(|| CommandError::Rule("unknown civic".into()))?;
-            if player.has_civic(*k) && !def.repeatable
-                || def.era == c6_rules::Era::Future && self.state.research().is_none()
-            {
-                return Err(CommandError::Rule("unavailable civic".into()));
-            }
-            return Ok((!player.civic_queue().eq([*k])).then(|| vec![*k]));
-        }
-        prepare(
-            player.civic_queue(),
-            selection,
-            mode,
-            player.civics,
-            |item| item.index(),
-            |kind, known| crate::progression::can_queue_civic(&self.state, player, kind, known),
-        )
+                .get(kind.index())
+                .is_some_and(|d| {
+                    (path || d.repeatable || !player.has_civic(kind))
+                        && (d.era != c6_rules::Era::Future || self.state.research().is_some())
+                })
+        })
     }
 }
