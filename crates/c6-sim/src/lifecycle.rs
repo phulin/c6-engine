@@ -97,8 +97,9 @@ pub(crate) fn create_city(
     if has_settler && removable {
         world.set_feature(plot, c6_rules::Feature::None);
     }
-    let colonization =
-        crate::progression::religion::benefits::colonial_religion(world.state(), actor);
+    let colonization = has_settler
+        .then(|| crate::progression::religion::benefits::colonial_religion(world.state(), actor))
+        .flatten();
 
     let first_acquisition = !world.state().ever_had_city(actor);
     let is_first_city = world
@@ -184,6 +185,22 @@ pub(crate) fn create_city(
     crate::progression::archaeology::district_completed(world, actor, plot);
     crate::progression::boosts::population(world, city_id);
     victory::city_acquired(world);
+    economy::borders::founding(world, city_id);
+    crate::world::activate_site(world, plot, None);
+    crate::world::founding(world, actor, city_id);
+    gossip::notify(world, Gossip::Settled(city_id), actor, None);
+    if first_acquisition {
+        crate::progression::religion::grant_pantheon_unit(world, actor);
+    }
+    crate::traits::acquired(world, actor, city_id);
+    crate::traits::found(world, actor, city_id, is_first_city);
+    crate::progression::ages::settlement::founded(world, actor, plot);
+    crate::progression::boosts::on_city_founded(world, actor, plot);
+    crate::diplomacy::statements::founded(world, actor, plot, is_first_city);
+    crate::diplomacy::congress::emergency::hostile::founded(world, actor, city_id);
+    crate::diplomacy::agendas::districts::changed(world, actor);
+    crate::diplomacy::neighbors::city_changed(world, actor);
+    crate::world::barbarians::deals::city_built(world, actor);
     if new_continent
         && world
             .state()
@@ -193,10 +210,9 @@ pub(crate) fn create_city(
     {
         crate::traits::foreign_settlement(world, actor, city_id, plot);
     }
-    economy::borders::founding(world, city_id);
-    crate::world::activate_site(world, plot, None);
-    crate::world::founding(world, actor, city_id);
-    if is_first_city {
+    if first_city_at_founding
+        && world.state().players().get(actor).unwrap().kind != PlayerKind::FreeCities
+    {
         economy::create_building(world, city_id, c6_core::BuildingKind::Palace);
     }
 
@@ -211,25 +227,12 @@ pub(crate) fn create_city(
             .saturating_mul(2);
         crate::progression::religion::benefits::add_pressure(world, city_id, None, rel, amount);
     }
-    gossip::notify(world, Gossip::Settled(city_id), actor, None);
-    if first_acquisition {
-        crate::progression::religion::grant_pantheon_unit(world, actor);
-    }
-    crate::traits::acquired(world, actor, city_id);
-    crate::traits::found(world, actor, city_id, is_first_city);
-    crate::progression::ages::settlement::founded(world, actor, plot);
-    crate::progression::boosts::on_city_founded(world, actor, plot);
-    crate::diplomacy::statements::founded(world, actor, plot, is_first_city);
-    crate::diplomacy::congress::emergency::hostile::founded(world, actor, city_id);
     economy::reassign_citizens(world, city_id);
     // During conversion the defending clan still occupies the center
     // until ChangeOwner runs immediately after creation.
     if settler_id.is_some() {
         crate::movement::borders::center(world, plot);
     }
-    crate::diplomacy::agendas::districts::changed(world, actor);
-    crate::diplomacy::neighbors::city_changed(world, actor);
-    crate::world::barbarians::deals::city_built(world, actor);
     // Cities::Create dispatches OnCityBuilt synchronously. City grants
     // can share the founder's civilian slot until FoundCity::Start
     // schedules its delayed destruction after creation and conversion.
