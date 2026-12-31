@@ -19,6 +19,8 @@ pub enum Activity {
     Skip,
     Sleep,
     Sentry,
+    /// The current activity survives an upgrade even when the order does not.
+    Operation,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +114,10 @@ impl UnitOrders {
         activity: Activity::Awake,
         operation: None,
     };
+    pub const OPERATING: Self = Self {
+        activity: Activity::Operation,
+        operation: None,
+    };
     pub const SKIP: Self = Self {
         activity: Activity::Skip,
         operation: None,
@@ -164,7 +170,10 @@ impl Unit {
         self.orders.operation.is_some()
     }
     pub fn is_waiting(&self) -> bool {
-        if self.orders.activity != Activity::Awake {
+        if matches!(
+            self.orders.activity,
+            Activity::Sleep | Activity::Skip | Activity::Sentry
+        ) {
             return true;
         }
         match self.orders.operation {

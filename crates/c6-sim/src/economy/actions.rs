@@ -228,6 +228,14 @@ pub fn apply_upgrade(world: &mut WorldMut<'_>, actor: PlayerId, plan: UpgradePla
             match old.orders {
                 Order::ALERT_SENTRY | Order::SENTRY => Order::SENTRY,
                 Order::SLEEP => Order::SLEEP,
+                Order::OPERATING
+                | Order {
+                    operation:
+                        Some(crate::state::Operation::Active(crate::state::UnitOperation::MoveTo {
+                            ..
+                        })),
+                    ..
+                } => Order::OPERATING,
                 _ if old.is_waiting() => Order::SKIP,
                 _ => Order::IDLE,
             },

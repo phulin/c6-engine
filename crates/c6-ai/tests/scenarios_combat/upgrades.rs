@@ -110,11 +110,32 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
             (u.kind, u.hp, u.xp, u.level, u.promotions),
             (UnitKind::Swordsman, 74, 21, 1, promotions)
         );
-        assert_eq!(u.orders, UnitOrders::IDLE);
+        assert_eq!(u.orders, UnitOrders::OPERATING);
+        assert!(!u.is_waiting());
         assert!(u.escort.is_none() && restored.units().get(builder).unwrap().escort.is_none());
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = restored.world_mut(&mut context);
         assert!(w.take_waypoints(old).is_empty() && w.take_waypoints(new).is_empty());
+        // Windows 54, 57251 and 60244. The successor has no destination
+        // but the next move goes straight to Continue without Start.
+        w.begin_unit_turn(new, MovementPoints::from_whole(2), 1, true);
+        let mut sim = Simulator::from_snapshot(restored);
+        let destination = plot(if host == B { 8 } else { 17 });
+        let started = sim
+            .submit_operation(
+                A,
+                Command::Movement(MovementOrder::MoveTo {
+                    unit: new,
+                    destination,
+                }),
+            )
+            .unwrap();
+        assert!(!started);
+        assert_eq!(sim.state().units().get(new).unwrap().plot, destination);
+        assert_eq!(
+            sim.state().units().get(new).unwrap().orders,
+            UnitOrders::IDLE
+        );
     }
 }
 

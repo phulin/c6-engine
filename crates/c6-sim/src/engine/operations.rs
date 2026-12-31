@@ -225,8 +225,29 @@ impl WorldMut<'_> {
             }
             return Ok(false);
         }
+        // Upgrade copies ACTIVITY_OPERATION without its queue. Activate
+        // then enters Continue directly. Start-only handlers do nothing.
+        let continuing = self.unit(id).orders == UnitOrders::OPERATING;
         if self.unit(id).orders != UnitOrders::IDLE {
             crate::movement::orders::clear(self, id, true);
+        }
+        if continuing
+            && !matches!(
+                kind,
+                Op::MoveTo { .. }
+                    | Op::MoveToUnit { .. }
+                    | Op::Explore
+                    | Op::Fortify
+                    | Op::Heal
+                    | Op::Alert
+                    | Op::RestRepair
+                    | Op::RangeAttack { .. }
+                    | Op::AirAttack { .. }
+                    | Op::Strike { .. }
+                    | Op::EstablishTradeRoute { .. }
+            )
+        {
+            return Ok(false);
         }
         self.set_unit_orders(id, UnitOrders::pending(kind));
         let started = self.advance_operation(actor, id, kind, command)?;
@@ -236,7 +257,7 @@ impl WorldMut<'_> {
                 self.complete_operation(id);
             }
         }
-        Ok(started)
+        Ok(started && !continuing)
     }
 
     fn advance_operation(
