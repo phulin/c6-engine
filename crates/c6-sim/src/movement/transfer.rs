@@ -43,9 +43,14 @@ impl<'a> Origin<'a> {
         Ok(Self { unit, def })
     }
 
-    fn check(&self, world: crate::World<'_>, to: PlotId, observed: bool) -> Result<(), MoveError> {
-        let rules = world.rules();
-        let state = world.state;
+    fn check(
+        &self,
+        state: &crate::state::GameState,
+        to: PlotId,
+        observed: bool,
+    ) -> Result<(), MoveError> {
+        let rules = state.rules();
+
         let b = state.board();
         if to == self.unit.plot || to.index() >= b.plot_count() {
             return Err(MoveError::InvalidTransfer);
@@ -72,7 +77,7 @@ impl<'a> Origin<'a> {
 
         // Placement counts the location layer first, then domain and
         // formation class. Traders never use a friendly stacking slot.
-        for id in world.state.units_at(to) {
+        for id in state.units_at(to) {
             let Some(other) = state.units().get(id) else {
                 continue;
             };
@@ -107,20 +112,19 @@ impl<'a> Origin<'a> {
 }
 
 pub(crate) fn validate(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     unit: UnitId,
     to: PlotId,
 ) -> Result<(), MoveError> {
-    Origin::new(world.state, actor, unit)?.check(world, to, false)
+    Origin::new(state, actor, unit)?.check(state, to, false)
 }
 
 pub fn destinations<'a>(
-    world: crate::World<'a>,
+    state: &'a crate::state::GameState,
     actor: PlayerId,
     unit: UnitId,
 ) -> impl Iterator<Item = PlotId> + 'a {
-    let state = world.state;
     Origin::new(state, actor, unit)
         .into_iter()
         .flat_map(move |origin| {
@@ -131,7 +135,7 @@ pub fn destinations<'a>(
                 .flat_map(|p| p.districts_in_slot_order())
                 .filter_map(move |id| {
                     let plot = state.districts().get(id)?.plot;
-                    origin.check(world, plot, true).ok()?;
+                    origin.check(state, plot, true).ok()?;
                     Some(plot)
                 })
         })

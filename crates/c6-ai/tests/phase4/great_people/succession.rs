@@ -192,9 +192,9 @@ fn gold_bought_engineer_waits_for_refresh_transfers_then_retires_in_the_host_cit
     assert!(sim.execute(A, transfer.clone()).is_err());
     assert!(sim.execute(A, activate.clone()).is_err());
     let sim = wrap(sim.snapshot());
-    assert!(c6_sim::movement::transfer::destinations(sim.world(), A, unit).any(|p| p == target));
+    assert!(c6_sim::movement::transfer::destinations(sim.state(), A, unit).any(|p| p == target));
     let sim = replay(sim.snapshot(), &[transfer]);
-    assert!(!c6_sim::progression::great_people::actions::prepare(sim.world(), A, unit).is_some());
+    assert!(!c6_sim::progression::great_people::actions::prepare(sim.state(), A, unit).is_some());
     let sim = wrap(sim.snapshot());
     let sim = replay(sim.snapshot(), &[activate]);
     assert!(sim.state().units().get(unit).is_none());
@@ -257,7 +257,7 @@ fn retirement_and_authorship_check_the_entire_escort_formation() {
             if class == G::Writer {
                 works::creation(sim.state(), A, unit).is_some()
             } else {
-                c6_sim::progression::great_people::actions::prepare(sim.world(), A, unit).is_some()
+                c6_sim::progression::great_people::actions::prepare(sim.state(), A, unit).is_some()
             }
         };
         assert!(available(&sim), "{class:?}");
@@ -401,7 +401,7 @@ fn pillaging_qins_canal_closes_the_site_but_leaves_the_city_open_to_admirals() {
         spawn(w, A, UnitKind::GreatAdmiral, 9)
     });
     assert_eq!(
-        c6_sim::movement::transfer::destinations(sim.world(), A, unit).collect::<Vec<_>>(),
+        c6_sim::movement::transfer::destinations(sim.state(), A, unit).collect::<Vec<_>>(),
         [plot(2)]
     );
     let sim = replay(

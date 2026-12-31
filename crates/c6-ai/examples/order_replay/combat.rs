@@ -86,9 +86,9 @@ pub(super) fn attack(sim: &Simulator, cmd: &Command, draws: u32) {
         plot,
     }) = *cmd
         && let Ok(plan) =
-            combat::prepare_unit_attack(sim.world(), s.active_player(), attacker, mode, plot)
+            combat::prepare_unit_attack(sim.state(), s.active_player(), attacker, mode, plot)
     {
-        let forecast = combat::forecast_attack(sim.world(), plan);
+        let forecast = combat::forecast_attack(sim.state(), plan);
         let defense = if mode == AttackMode::Theological {
             mode
         } else {
@@ -101,7 +101,7 @@ pub(super) fn attack(sim: &Simulator, cmd: &Command, draws: u32) {
             combat::CombatTarget::City(id) => {
                 let city = s.cities().get(id).unwrap();
                 let (_, base) =
-                    combat::observed_defense(sim.world(), s.active_player(), plot).unwrap();
+                    combat::observed_defense(sim.state(), s.active_player(), plot).unwrap();
                 // Linux XP2 emits UNKNOWN for a city-center defender.
                 json!([
                     city.owner.index(),

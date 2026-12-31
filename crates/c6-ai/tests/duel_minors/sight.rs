@@ -100,7 +100,7 @@ fn minor_archive_meets_plot_owners_and_the_new_patron_can_act_immediately() {
             .then(|| c6_sim::diplomacy::intelligence::sources(sim.state(), QIN, ROME).level()),
         Some(0)
     );
-    assert_eq!(sim.world().intelligence().contact(QIN, ROME), None);
+    assert_eq!(sim.state().intelligence().contact(QIN, ROME), None);
     for actor in [ROME, QIN] {
         assert!(
             view(&sim, actor)
@@ -116,7 +116,7 @@ fn minor_archive_meets_plot_owners_and_the_new_patron_can_act_immediately() {
     assert!(v.can_send_envoy(AYUTTHAYA));
     assert!(
         v.has_met(AYUTTHAYA)
-            .then(|| sim.world().quest(QIN, AYUTTHAYA))
+            .then(|| sim.state().quest(QIN, AYUTTHAYA))
             .flatten()
             .is_some()
     );
@@ -214,7 +214,7 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
     );
     assert!(
         v.has_met(ZANZIBAR)
-            .then(|| sim.world().quest(ROME, ZANZIBAR))
+            .then(|| sim.state().quest(ROME, ZANZIBAR))
             .flatten()
             .is_some()
     );
@@ -279,7 +279,7 @@ fn last_alliance_level_grants_contact_before_expiry_and_preserves_private_gossip
     let mut sim = restore(&state);
     until(&mut sim, ZANZIBAR);
     assert_eq!(
-        sim.world()
+        sim.state()
             .intelligence()
             .contact(QIN, ROME)
             .unwrap()
@@ -298,7 +298,7 @@ fn last_alliance_level_grants_contact_before_expiry_and_preserves_private_gossip
         assert!(
             v.has_met(minor)
                 && v.has_met(minor)
-                    .then(|| sim.world().quest(actor, minor))
+                    .then(|| sim.state().quest(actor, minor))
                     .flatten()
                     .is_some()
         );
@@ -318,7 +318,7 @@ fn last_alliance_level_grants_contact_before_expiry_and_preserves_private_gossip
         assert!(!v.relation(other).unwrap().alliance);
     }
     assert_eq!(
-        sim.world()
+        sim.state()
             .intelligence()
             .contact(QIN, ROME)
             .unwrap()
@@ -328,7 +328,7 @@ fn last_alliance_level_grants_contact_before_expiry_and_preserves_private_gossip
     until(&mut sim, QIN);
     finish(&mut sim);
     assert_eq!(
-        sim.world().intelligence().contact(QIN, ROME).unwrap().level,
+        sim.state().intelligence().contact(QIN, ROME).unwrap().level,
         0
     );
 }
@@ -392,7 +392,7 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
     let v = view(&sim, QIN);
     assert_eq!(
         v.has_met(ZANZIBAR)
-            .then(|| sim.world().quest(QIN, ZANZIBAR))
+            .then(|| sim.state().quest(QIN, ZANZIBAR))
             .flatten(),
         None
     );

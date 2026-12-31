@@ -454,7 +454,7 @@ fn prince_training_tracks_each_experience_adjustment_and_waits_for_activation() 
         256 + 2 + 25 + 51 + 64
     );
     assert!(!u.eligible_to_heal);
-    assert_eq!(crate::movement::orders::recovery(sim.world(), u), 0);
+    assert_eq!(crate::movement::orders::recovery(sim.state(), u), 0);
 }
 
 #[test]

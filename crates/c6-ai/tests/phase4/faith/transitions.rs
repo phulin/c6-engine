@@ -387,7 +387,7 @@ fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
         let (from, to) = if home { (4, 5) } else { (5, 4) };
         let strength = |sim: &Simulator| {
             c6_sim::combat::evaluate_unit_strength(
-                sim.world(),
+                sim.state(),
                 unit,
                 true,
                 AttackMode::Melee,

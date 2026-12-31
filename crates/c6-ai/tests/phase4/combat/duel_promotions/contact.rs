@@ -281,7 +281,7 @@ fn a_hidden_escort_cannot_supply_an_observed_blocker_attack_or_speed_limit() {
         let plan = route(sim.state(), &mut rt, ship, mid, NavView::Actual, 32).unwrap()[0];
         assert!(plan.remaining.is_zero());
         assert!(
-            evaluate_step(sim.world(), ship, from, mid, false, false)
+            evaluate_step(sim.state(), ship, from, mid, false, false)
                 .unwrap()
                 .triggers_zoc
         );
@@ -320,7 +320,7 @@ fn a_visible_passenger_does_not_reveal_a_stronger_raider_until_contact() {
     let plan = route(sim.state(), &mut rt, ship, mid, NavView::Actual, 32).unwrap()[0];
     assert!(plan.remaining.is_zero());
     assert!(
-        evaluate_step(sim.world(), ship, from, mid, false, false)
+        evaluate_step(sim.state(), ship, from, mid, false, false)
             .unwrap()
             .triggers_zoc
     );

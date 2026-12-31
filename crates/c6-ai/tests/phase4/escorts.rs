@@ -639,7 +639,7 @@ fn escort_mobility_shares_only_the_escorts_own_exemptions() {
         link(&mut sim, horse, builder);
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         for id in [horse, builder] {
-            let cost = c6_sim::movement::prepare_step(sim.world(), A, id, plot(5))
+            let cost = c6_sim::movement::prepare_step(sim.state(), A, id, plot(5))
                 .unwrap()
                 .cost;
             assert_eq!(cost, MovementPoints::from_whole(whole));
@@ -688,7 +688,7 @@ fn cliffs_allow_embarkation_from_cities_or_with_commando() {
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(v.can_step(id, plot(5)), city || promoted);
         assert_eq!(
-            c6_sim::movement::prepare_step(sim.world(), A, id, plot(5)).is_ok(),
+            c6_sim::movement::prepare_step(sim.state(), A, id, plot(5)).is_ok(),
             city || promoted
         );
     }

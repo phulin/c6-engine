@@ -150,7 +150,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::DisperseStacks => {
-                if !movement::orders::needs_dispersion(sim.world(), actor) {
+                if !movement::orders::needs_dispersion(sim.state(), actor) {
                     return Err("no AI stacking conflict".into());
                 }
                 if let Some(sim) = self.commit() {
@@ -192,7 +192,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::SwapUnits { unit: first, to } => {
-                let (second, steps) = movement::prepare_swap_order(sim.world(), actor, first, to)?;
+                let (second, steps) = movement::prepare_swap_order(sim.state(), actor, first, to)?;
                 if let Some(w) = &mut self.world() {
                     for (unit, step) in [first, second].into_iter().zip(steps) {
                         // SwapUnits::Start wakes and clears both formations,
@@ -207,7 +207,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::TransferToCity { unit, to } => {
-                movement::transfer::validate(sim.world(), actor, unit, to)?;
+                movement::transfer::validate(sim.state(), actor, unit, to)?;
                 if let Some(w) = &mut self.world() {
                     movement::change_escort(w, unit, None);
                     movement::transfer::place(w, unit, to);
@@ -334,7 +334,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::AutomateExplore { unit } => {
-                if !movement::exploration::can_automate_explore(sim.world(), actor, unit) {
+                if !movement::exploration::can_automate_explore(sim.state(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(sim) = self.commit() {
@@ -349,7 +349,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::Alert { unit } => {
-                if !movement::orders::can_alert(sim.world(), actor, unit) {
+                if !movement::orders::can_alert(sim.state(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -358,7 +358,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::FortifyUnit { unit } => {
-                if !movement::orders::can_fortify(sim.world(), actor, unit) {
+                if !movement::orders::can_fortify(sim.state(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -367,7 +367,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::SkipUnit { unit } => {
-                if !movement::orders::can_skip(sim.world(), actor, unit) {
+                if !movement::orders::can_skip(sim.state(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -377,7 +377,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::Sleep { unit } => {
-                if !movement::orders::can_sleep(sim.world(), actor, unit) {
+                if !movement::orders::can_sleep(sim.state(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -386,7 +386,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::RestRepair { unit } => {
-                if !movement::orders::can_rest_repair(sim.world(), actor, unit) {
+                if !movement::orders::can_rest_repair(sim.state(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -395,7 +395,7 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::FortifyUntilHealed { unit } => {
-                if !movement::orders::can_heal(sim.world(), actor, unit) {
+                if !movement::orders::can_heal(sim.state(), actor, unit) {
                     return Err("unit cannot take this order".into());
                 }
                 if let Some(w) = &mut self.world() {
@@ -404,10 +404,10 @@ impl Dispatch<'_> {
                 return Ok(());
             }
             MovementOrder::MoveUnit { unit, to } => {
-                movement::prepare_step(sim.world(), actor, unit, to)?
+                movement::prepare_step(sim.state(), actor, unit, to)?
             }
             MovementOrder::CrossTunnel { unit, to } => {
-                movement::infrastructure::crossing(sim.world(), actor, unit, to)?
+                movement::infrastructure::crossing(sim.state(), actor, unit, to)?
             }
             MovementOrder::Airlift { unit, to } | MovementOrder::Paradrop { unit, to } => {
                 let lift = matches!(command, MovementOrder::Airlift { .. });
@@ -416,10 +416,10 @@ impl Dispatch<'_> {
                 } else {
                     movement::airlift::Flight::Paradrop
                 };
-                kind.prepare(sim.world(), actor, unit, to)?
+                kind.prepare(sim.state(), actor, unit, to)?
             }
             MovementOrder::Jump { unit, to } => {
-                movement::prepare_jump(sim.world(), actor, unit, to)
+                movement::prepare_jump(sim.state(), actor, unit, to)
                     .map_err(|m| CommandError::Move(m.into()))?
             }
         };
@@ -477,7 +477,7 @@ impl Simulator {
             let Some(u) = s.units().get(unit) else {
                 continue;
             };
-            if !movement::orders::must_disperse(self.world(), u) {
+            if !movement::orders::must_disperse(self.state(), u) {
                 continue;
             }
             let from = u.plot;

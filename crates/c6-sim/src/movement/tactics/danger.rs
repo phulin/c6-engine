@@ -69,19 +69,13 @@ impl SpatialQueries<'_> {
         // Danger adds distinct attackers, so grouping by owner preserves the
         // result and materializes each hostile occupancy/ZoC layer once.
         self.scratch.threats.clear();
-        for (u, _) in crate::visibility::observed_units(
-            crate::World::from_parts(self.state, self.runtime),
-            player,
-        ) {
+        for (u, _) in crate::visibility::observed_units(self.state, player) {
             if self.state.is_at_war(self.actor, u.owner) {
                 self.scratch.threats.push((u.owner, u.id));
             }
         }
         let minimum = if let Some(include) = local {
-            let nav = self
-                .scratch
-                .nav
-                .view(self.state, self.runtime, self.actor, view);
+            let nav = self.scratch.nav.view(self.state, self.actor, view);
             let nav = nav.expect("observing player");
             let cost = nav.direct_minimum();
             if let Some(cost) = cost {
@@ -109,13 +103,13 @@ impl SpatialQueries<'_> {
         } else {
             None
         };
-        let (s, rt, actor) = (self.state, self.runtime, self.actor);
+        let (s, actor) = (self.state, self.actor);
         let relevant = |scratch: &SpatialScratch, origin: PlotId, range: u32, movement: u32| {
             minimum.is_none_or(|cost| {
                 // A threat must retain positive movement after its last step.
                 let moves = scratch
                     .nav
-                    .view(s, rt, actor, view)
+                    .view(s, actor, view)
                     .expect("observing player")
                     .step_bound(g, origin, movement.saturating_sub(1), cost);
                 let radius = range.saturating_add(moves);
@@ -180,10 +174,7 @@ impl SpatialQueries<'_> {
                 } else {
                     None
                 };
-                let nav = self
-                    .scratch
-                    .nav
-                    .view(self.state, self.runtime, u.owner, view);
+                let nav = self.scratch.nav.view(self.state, u.owner, view);
                 let nav = nav.expect("observing player");
                 let mut scatter = |origin: PlotId,
                                    embarked: bool,
@@ -198,12 +189,7 @@ impl SpatialQueries<'_> {
                     if !combat::ready_at(self.state, &at, mode, view) {
                         return;
                     }
-                    let range = reach.at(
-                        crate::World::from_parts(self.state, self.runtime),
-                        u,
-                        origin,
-                        Some(self.actor),
-                    );
+                    let range = reach.at(self.state, u, origin, Some(self.actor));
                     let mut hit = |i: usize| {
                         if self.scratch.attackers[i] != source {
                             self.scratch.attackers[i] = source;
@@ -248,11 +234,7 @@ impl SpatialQueries<'_> {
                 };
                 if mode == AttackMode::Melee
                     || !can_move
-                    || !crate::movement::orders::crowded_for(
-                        crate::World::from_parts(self.state, self.runtime),
-                        u,
-                        self.actor,
-                    )
+                    || !crate::movement::orders::crowded_for(self.state, u, self.actor)
                 {
                     scatter(u.plot, u.embarked, false, u.movement);
                 }

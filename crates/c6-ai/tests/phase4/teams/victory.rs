@@ -128,8 +128,8 @@ fn diplomatic_points_wait_for_team_start_then_extended_play_keeps_result() {
 
         let mut sim = restore(&sim);
         let view = PlayerView::from_simulator(&sim, B).unwrap();
-        assert_eq!(sim.world().victory_options(), opts);
-        assert_eq!(sim.world().can_extend_game(B), allow);
+        assert_eq!(sim.state().victory_options(), opts);
+        assert_eq!(sim.state().can_extend_game(B), allow);
         assert_eq!(view.victory(), Some(result));
         assert!(sim.execute(C, Command::EndTurn).is_err());
         if allow {

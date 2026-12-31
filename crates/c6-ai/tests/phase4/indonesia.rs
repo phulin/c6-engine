@@ -297,11 +297,11 @@ fn ignore_shores_uses_the_religious_layer_only_and_works_in_observed_routes() {
         )
     });
     assert_eq!(
-        prepare_step(sim.world(), A, worker, plot(7)).unwrap().cost,
+        prepare_step(sim.state(), A, worker, plot(7)).unwrap().cost,
         MovementPoints::from_whole(3)
     );
     for x in [7, 8] {
-        let plan = prepare_step(sim.world(), A, apostle, plot(x)).unwrap();
+        let plan = prepare_step(sim.state(), A, apostle, plot(x)).unwrap();
         let path = PlayerView::from_simulator(&sim, A)
             .unwrap()
             .spatial_queries(Default::default())
@@ -346,7 +346,7 @@ fn jong_escort_allows_either_member_to_issue_orders_and_preserves_individual_dom
     });
     let strength = |s: &Simulator| {
         combat::evaluate_unit_strength(
-            s.world(),
+            s.state(),
             guard,
             true,
             AttackMode::Ranged,

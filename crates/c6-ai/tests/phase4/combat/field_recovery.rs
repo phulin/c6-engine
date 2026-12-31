@@ -262,7 +262,7 @@ fn stalled_melee_spends_movement_before_fortify_or_a_second_attack() {
         (plot(7), MovementPoints::ONE, 1, 0)
     );
     assert!(
-        v.can_attack(a, Melee, plot(8)) && c6_sim::movement::orders::can_heal(sim.world(), A, a)
+        v.can_attack(a, Melee, plot(8)) && c6_sim::movement::orders::can_heal(sim.state(), A, a)
     );
     let mut second = Simulator::from_snapshot(sim.snapshot());
     attack(&mut second, a, 8);

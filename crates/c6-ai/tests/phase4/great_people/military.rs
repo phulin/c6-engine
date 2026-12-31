@@ -36,7 +36,7 @@ fn recruit(
 fn strength(sim: &Simulator, id: UnitId) -> i32 {
     let u = sim.state().units().get(id).unwrap();
     combat::evaluate_unit_strength(
-        sim.world(),
+        sim.state(),
         id,
         true,
         AttackMode::Melee,
@@ -333,7 +333,7 @@ fn local_loyalty_harbor_trade_and_air_capacity_apply_only_at_the_host() {
         } else {
             setup(name, Some(Role::Center), |_, _| {})
         };
-        let delta = |sim: &Simulator| loyalty::loyalty_per_turn_q8(sim.world(), c);
+        let delta = |sim: &Simulator| loyalty::loyalty_per_turn_q8(sim.state(), c);
         let before = delta(&sim);
         activate(&mut sim, gp);
         assert_eq!(delta(&sim) - before, amount * 256);
@@ -517,7 +517,7 @@ fn erikson_opens_ocean_and_recomputes_existing_naval_sight() {
     });
     let id = sim.state().players().get(A).unwrap().units[0];
     let can_sail = |sim: &Simulator| {
-        movement::evaluate_step(sim.world(), id, plot(7), plot(8), false, false).is_ok()
+        movement::evaluate_step(sim.state(), id, plot(7), plot(8), false, false).is_ok()
     };
     assert!(!can_sail(&sim));
     assert!(

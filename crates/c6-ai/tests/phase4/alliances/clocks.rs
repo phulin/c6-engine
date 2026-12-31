@@ -271,7 +271,6 @@ fn common_enemy_strength_only_applies_against_major_and_minor_units() {
             w.set_war(A, C, true);
             w.set_war(B, C, true);
             let read = |s: &GameState| {
-                let rt = SimRuntime::rebuild(s);
                 [
                     CombatTarget::Unit(enemy),
                     CombatTarget::City(city),
@@ -279,7 +278,7 @@ fn common_enemy_strength_only_applies_against_major_and_minor_units() {
                 ]
                 .map(|target| {
                     evaluate_unit_strength(
-                        c6_sim::World::from_parts(s, &rt),
+                        s,
                         ours,
                         true,
                         AttackMode::Melee,

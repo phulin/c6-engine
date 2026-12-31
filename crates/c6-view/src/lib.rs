@@ -237,7 +237,7 @@ impl<'a> PlayerView<'a> {
 
     /// Return the first legal friendly swap in arrival order on one tile.
     pub fn swap_partner_at(&self, unit: UnitId, to: PlotId) -> Option<UnitId> {
-        movement::prepare_swap(self.sim.world(), self.actor, unit, to)
+        movement::prepare_swap(self.sim.state(), self.actor, unit, to)
             .ok()
             .map(|steps| steps[1].unit)
     }
@@ -414,7 +414,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_visible_foreign_units(&self) -> impl Iterator<Item = VisibleUnit> + '_ {
-        c6_sim::visibility::observed_units(self.sim.world(), self.player)
+        c6_sim::visibility::observed_units(self.sim.state(), self.player)
             .filter_map(|(u, plot)| (u.owner != self.actor).then_some(VisibleUnit::at(u, plot)))
     }
 
@@ -556,7 +556,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn can_occupy(&self, unit: UnitId, action: combat::occupation::Action) -> bool {
-        action.validate(self.sim.world(), self.actor, unit).is_ok()
+        action.validate(self.sim.state(), self.actor, unit).is_ok()
     }
 
     pub fn artifact_player_choices(&self) -> impl Iterator<Item = PlayerId> + '_ {
@@ -564,7 +564,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn iter_coastal_raid_targets(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
-        economy::coastal_raid::targets(self.sim.world(), self.actor, unit)
+        economy::coastal_raid::targets(self.sim.state(), self.actor, unit)
     }
 
     pub fn can_pillage(&self, unit: UnitId) -> bool {

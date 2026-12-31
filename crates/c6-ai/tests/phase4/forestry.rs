@@ -237,25 +237,25 @@ fn calendar_and_harvest_previews_use_the_restored_speed_before_magnus() {
             bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
         );
         let view = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(sim.world().calendar_year(), year);
-        assert_eq!(sim.world().calendar_month(), year * 12);
+        assert_eq!(sim.state().calendar_year(), year);
+        assert_eq!(sim.state().calendar_month(), year * 12);
         assert_eq!(
             (
-                sim.world()
+                sim.state()
                     .climate()
-                    .total_co2(sim.rules(), sim.world().game_speed()),
-                sim.world().climate().account(A).map_or(0, |a| a.co2(
+                    .total_co2(sim.rules(), sim.state().game_speed()),
+                sim.state().climate().account(A).map_or(0, |a| a.co2(
                     sim.rules(),
-                    sim.world().game_speed(),
+                    sim.state().game_speed(),
                     false
                 ))
             ),
             (carbon, carbon)
         );
         assert_eq!(
-            sim.world()
+            sim.state()
                 .climate()
-                .temperature_change(sim.rules(), sim.world().game_speed()),
+                .temperature_change(sim.rules(), sim.state().game_speed()),
             carbon as f32 / 500.
         );
         assert_eq!(

@@ -188,7 +188,7 @@ fn demand_rechecks_each_destination_then_delivers_the_entire_negotiated_quantity
     assert_eq!(
         view(&s, A)
             .has_met(B)
-            .then(|| { s.world().diplomacy().get(B, A).history.demands })
+            .then(|| { s.state().diplomacy().get(B, A).history.demands })
             .unwrap()
             .value,
         -5

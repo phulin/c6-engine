@@ -38,7 +38,7 @@ fn contract() -> Simulator {
     );
     assert_eq!(
         v.has_met(AYUTTHAYA)
-            .then(|| sim.world().quest(QIN, AYUTTHAYA))
+            .then(|| sim.state().quest(QIN, AYUTTHAYA))
             .flatten(),
         None
     );

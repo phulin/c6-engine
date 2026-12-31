@@ -4,30 +4,32 @@ use crate::state::PlayerKind;
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::RuleFlag;
 
-pub fn targets(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Vec<UnitId> {
-    let r = world.rules();
-    let s = world.state;
-    let Some(u) = s.units().get(unit) else {
+pub fn targets(state: &crate::state::GameState, actor: PlayerId, unit: UnitId) -> Vec<UnitId> {
+    let r = state.rules();
+
+    let Some(u) = state.units().get(unit) else {
         return Vec::new();
     };
     if u.owner != actor
         || u.charges == 0
         || u.movement.is_zero()
-        || !crate::modifiers::has_ability(s, u, RuleFlag::ConvertBarbarians)
+        || !crate::modifiers::has_ability(state, u, RuleFlag::ConvertBarbarians)
     {
         return Vec::new();
     }
-    s.board()
+    state
+        .board()
         .geometry()
         .neighbors_raw(u.plot)
         .into_iter()
         .filter_map(PlotId::into_option)
         .chain(std::iter::once(u.plot))
-        .flat_map(|plot| world.state.units_at(plot))
+        .flat_map(|plot| state.units_at(plot))
         .filter(|&id| {
-            s.units().get(id).is_some_and(|v| {
+            state.units().get(id).is_some_and(|v| {
                 r.unit(v.kind).on_primary_layer()
-                    && s.players()
+                    && state
+                        .players()
                         .get(v.owner)
                         .is_some_and(|p| p.kind == PlayerKind::Barbarian)
             })

@@ -105,7 +105,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             Command::Launch(strike) => {
-                combat::weapons::validate(sim.world(), actor, *strike)?;
+                combat::weapons::validate(sim.state(), actor, *strike)?;
                 if let Some(sim) = self.commit() {
                     sim.launch_or_hold(actor, *strike);
                 }

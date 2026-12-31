@@ -21,30 +21,34 @@ pub enum Activation {
     },
 }
 
-pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option<Activation> {
-    let r = world.rules();
-    let s = world.state;
-    let u = s.units().get(unit)?;
+pub fn prepare(
+    state: &crate::state::GameState,
+    actor: PlayerId,
+    unit: UnitId,
+) -> Option<Activation> {
+    let r = state.rules();
+
+    let u = state.units().get(unit)?;
     // ActivateGreatPerson uses the action counter to select its branch.
     // Creators (including Sun Tzu) have zero charges even before publication.
     if u.charges == 0 {
-        return progression::works::creation(s, actor, unit).map(Activation::CreateWork);
+        return progression::works::creation(state, actor, unit).map(Activation::CreateWork);
     }
     if u.owner != actor || u.movement.is_zero() {
         return None;
     }
-    let person = s.great_people().individual(unit)?.definition()?;
+    let person = state.great_people().individual(unit)?.definition()?;
     if r.great_people_units[person.class as usize] != Some(u.kind) {
         return None;
     }
     let action = person.action()?;
-    let b = s.board();
+    let b = state.board();
     let plot = u.plot;
     if !b.is_passable_land(plot) && !b.is_navigable_water(plot) {
         return None;
     }
     let def = r.unit(u.kind);
-    if crate::movement::orders::crowded(world, u) {
+    if crate::movement::orders::crowded(state, u) {
         return None;
     }
     let mut district = None;
@@ -52,10 +56,9 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
     let mut count = 0;
     let mut target = None;
     let combat = || {
-        world
-            .state
+        state
             .units_at(plot)
-            .filter_map(|id| s.units().get(id))
+            .filter_map(|id| state.units().get(id))
             .filter(|u| {
                 let d = r.unit(u.kind);
                 d.on_primary_layer() && d.is_combat()
@@ -66,13 +69,13 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
         Site::Any => (),
         Site::Owned | Site::Minor | Site::PeacefulMinor | Site::Suzerainty | Site::Enemy => {
             let owner = b.owner(plot)?;
-            let minor = s.players().get(owner)?.kind == crate::state::PlayerKind::CityState;
-            let war = s.is_at_war(actor, owner);
+            let minor = state.players().get(owner)?.kind == crate::state::PlayerKind::CityState;
+            let war = state.is_at_war(actor, owner);
             let valid = match action.site {
                 Site::Owned => owner == actor,
                 Site::Minor => minor,
                 Site::PeacefulMinor => minor && !war && owner != actor,
-                Site::Suzerainty => minor && s.suzerain(owner) == Some(actor),
+                Site::Suzerainty => minor && state.suzerain(owner) == Some(actor),
                 Site::Enemy => war,
                 _ => unreachable!(),
             };
@@ -87,14 +90,14 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
             }
         }
         Site::NearbyTag(_) | Site::NearbyEnemy | Site::NearbyLand => {
-            if !super::military::nearby(s, plot).any(|u| {
+            if !super::military::nearby(state, plot).any(|u| {
                 let d = r.unit(u.kind);
                 match action.site {
                     Site::NearbyTag(tags) => u.owner == actor && d.flags.ability_tags.matches(tags),
                     Site::NearbyLand => {
                         u.owner == actor && d.is_combat() && d.domain == c6_rules::Domain::Land
                     }
-                    Site::NearbyEnemy => s.is_at_war(actor, u.owner) && d.is_combat(),
+                    Site::NearbyEnemy => state.is_at_war(actor, u.owner) && d.is_combat(),
                     _ => unreachable!(),
                 }
             }) {
@@ -125,15 +128,15 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
             target = Some(military().next()?.id);
         }
         Site::Barbarians => {
-            if !super::military::barbarians(world, plot).any(|u| u.plot != plot) {
+            if !super::military::barbarians(state, plot).any(|u| u.plot != plot) {
                 return None;
             }
         }
         Site::RelicSlot => {
-            progression::works::relic_slot(s, actor, plot)?;
+            progression::works::relic_slot(state, actor, plot)?;
         }
         Site::Wonder => {
-            let site = economy::wonder_construction::contributor_site(s, actor, plot)?;
+            let site = economy::wonder_construction::contributor_site(state, actor, plot)?;
             host = Some(site.city);
         }
         Site::Frontier => {
@@ -151,7 +154,7 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
             if (def.domain == c6_rules::Domain::Sea && !b.is_navigable_water(plot))
                 || (b.district(plot).is_some() && b.owner(plot) != Some(actor))
                 || resource.class != c6_rules::ResourceClass::Luxury
-                || !s.sees_resource(s.players().get(actor)?, resource)
+                || !state.sees_resource(state.players().get(actor)?, resource)
             {
                 return None;
             }
@@ -172,10 +175,10 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
         }
         site => {
             let id = b.district(plot)?;
-            let d = s.districts().get(id)?;
-            let city = s.cities().get(d.city)?;
+            let d = state.districts().get(id)?;
+            let city = state.cities().get(d.city)?;
             let valid_owner = if site == Site::ForeignCampus {
-                city.owner != actor && !s.is_at_war(actor, city.owner)
+                city.owner != actor && !state.is_at_war(actor, city.owner)
             } else {
                 city.owner == actor
             };
@@ -221,7 +224,7 @@ pub fn prepare(world: crate::World<'_>, actor: PlayerId, unit: UnitId) -> Option
             };
             if r.district(d.kind).role != required
                 || (r.district(d.kind).replaces.is_some()
-                    && !s
+                    && !state
                         .players()
                         .get(actor)?
                         .unique_districts

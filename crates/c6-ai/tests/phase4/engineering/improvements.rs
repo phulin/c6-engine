@@ -103,7 +103,7 @@ fn both_forts_allow_free_movement_until_a_hostile_unit_projects_control() {
                 }
                 spawn(w, A, UnitKind::Warrior, 6)
             });
-            let step = prepare_step(sim.world(), A, mover, plot(7)).unwrap();
+            let step = prepare_step(sim.state(), A, mover, plot(7)).unwrap();
             assert_eq!(step.triggers_zoc, guarded);
             let mut rt = SimRuntime::rebuild(sim.state());
             for view in [NavView::Actual, NavView::Observed(A)] {

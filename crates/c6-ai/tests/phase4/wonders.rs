@@ -361,7 +361,7 @@ fn guru_heals_self_and_foreign_coreligionists_and_expires_after_the_last_charge(
     let heal = |unit| Command::Religion(ReligionOrder::ReligiousHeal { unit });
     assert!(sim.validate(A, &heal(other)).is_err());
     assert!(
-        c6_sim::progression::religion::religious_healing(sim.world(), A, guru)
+        c6_sim::progression::religion::religious_healing(sim.state(), A, guru)
             .next()
             .is_some()
     );
@@ -582,8 +582,8 @@ fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
                 city,
             )
         });
-    assert!(prepare_step(sim.world(), A, worker, plot(15)).is_err());
-    assert!(prepare_step(sim.world(), B, theirs, plot(3)).is_ok());
+    assert!(prepare_step(sim.state(), A, worker, plot(15)).is_err());
+    assert!(prepare_step(sim.state(), B, theirs, plot(3)).is_ok());
     let mut state = sim.snapshot();
     state
         .world_mut(&mut c6_sim::SimRuntime::setup())
@@ -597,8 +597,8 @@ fn captured_terracotta_grants_permanent_passage_without_repeating_promotions() {
         .world_mut(&mut c6_sim::SimRuntime::setup())
         .set_war(A, B, false);
     let sim = Simulator::from_snapshot(state);
-    assert!(prepare_step(sim.world(), A, worker, plot(15)).is_ok());
-    assert!(prepare_step(sim.world(), B, theirs, plot(3)).is_ok());
+    assert!(prepare_step(sim.state(), A, worker, plot(15)).is_ok());
+    assert!(prepare_step(sim.state(), B, theirs, plot(3)).is_ok());
 }
 
 #[test]

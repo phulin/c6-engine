@@ -15,8 +15,8 @@ use super::{
     navigation::{Nav, Navigation},
     search::{self, PathScratch, Target},
 };
+use crate::combat;
 use crate::state::{GameState, Unit};
-use crate::{SimRuntime, combat};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Domain};
 pub use planning::{PlannedPosition, Pursuit};
@@ -85,7 +85,7 @@ enum CachedSearch {
 
 pub struct SpatialQueries<'a> {
     state: &'a GameState,
-    runtime: &'a SimRuntime,
+
     actor: PlayerId,
     scratch: SpatialScratch,
     cached: CachedSearch,
@@ -95,13 +95,13 @@ pub struct SpatialQueries<'a> {
 }
 
 impl<'a> SpatialQueries<'a> {
-    pub fn new(state: &'a GameState, runtime: &'a SimRuntime, actor: PlayerId) -> Self {
-        Self::with_scratch(state, runtime, actor, SpatialScratch::default())
+    pub fn new(state: &'a GameState, actor: PlayerId) -> Self {
+        Self::with_scratch(state, actor, SpatialScratch::default())
     }
 
     pub fn with_scratch(
         state: &'a GameState,
-        runtime: &'a SimRuntime,
+
         actor: PlayerId,
         mut scratch: SpatialScratch,
     ) -> Self {
@@ -110,7 +110,6 @@ impl<'a> SpatialQueries<'a> {
         scratch.danger.clear();
         Self {
             state,
-            runtime,
             actor,
             scratch,
             cached: CachedSearch::Empty,
@@ -125,27 +124,21 @@ impl<'a> SpatialQueries<'a> {
         actor: PlayerId,
         scratch: SpatialScratch,
     ) -> Self {
-        Self::with_scratch(sim.state(), sim.runtime(), actor, scratch)
+        Self::with_scratch(sim.state(), actor, scratch)
     }
 
     /// The actor's own occupancy, borders and control over explored ground.
     fn nav(&mut self) -> Option<Nav<'_>> {
-        self.scratch.nav.prepare(
-            self.state,
-            self.runtime,
-            self.actor,
-            NavView::Observed(self.actor),
-        )
+        self.scratch
+            .nav
+            .prepare(self.state, self.actor, NavView::Observed(self.actor))
     }
 
     /// Explored ground alone, or also the occupancy of the last search.
     fn terrain(&self) -> Option<Nav<'_>> {
-        self.scratch.nav.view(
-            self.state,
-            self.runtime,
-            self.actor,
-            NavView::Observed(self.actor),
-        )
+        self.scratch
+            .nav
+            .view(self.state, self.actor, NavView::Observed(self.actor))
     }
 
     /// Return the batch's storage, optionally including a detached danger map.
@@ -174,7 +167,6 @@ impl<'a> SpatialQueries<'a> {
         self.invalidate_paths();
         search::run::<SINGLE>(
             self.state,
-            self.runtime,
             &mut self.scratch.nav,
             &mut self.scratch.paths,
             u,
@@ -409,7 +401,6 @@ impl<'a> SpatialQueries<'a> {
         self.cached = CachedSearch::Empty;
         if search::run::<false>(
             self.state,
-            self.runtime,
             &mut self.scratch.nav,
             &mut self.scratch.paths,
             u,
@@ -504,12 +495,8 @@ impl<'a> SpatialQueries<'a> {
                     return None;
                 }
                 occupant = Some(other);
-                if let Ok([step, back]) = super::prepare_swap(
-                    crate::World::from_parts(self.state, self.runtime),
-                    self.actor,
-                    u.id,
-                    plot,
-                ) && back.unit == other
+                if let Ok([step, back]) = super::prepare_swap(self.state, self.actor, u.id, plot)
+                    && back.unit == other
                 {
                     preview.embarked = step.next_embarked;
                     let pool = if u.embarked != step.next_embarked {
@@ -590,7 +577,7 @@ impl<'a> SpatialQueries<'a> {
                     .is_some_and(|a| a.land_remaining.is_none());
             let ready = |p: &Unit| {
                 combat::prepare_attack_from(
-                    crate::World::from_parts(self.state, self.runtime),
+                    self.state,
                     self.actor,
                     p,
                     mode,

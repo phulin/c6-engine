@@ -214,7 +214,7 @@ fn jump_requires_visibility_range_full_moves_and_a_legal_landing() {
     for (x, yes) in [(5, false), (7, false), (8, false), (10, true), (11, false)] {
         let to = plot(x);
         assert_eq!(
-            c6_sim::movement::can_jump(sim.world(), A, robot, to),
+            c6_sim::movement::can_jump(sim.state(), A, robot, to),
             yes,
             "plot {x}"
         );
@@ -228,7 +228,7 @@ fn jump_requires_visibility_range_full_moves_and_a_legal_landing() {
         );
     }
     assert!(!c6_sim::movement::can_jump(
-        sim.world(),
+        sim.state(),
         A,
         charge,
         plot(10)
@@ -280,7 +280,7 @@ fn jump_cannot_escape_zone_of_control_or_land_in_fog() {
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         // Cybernetics increases the maximum after initialization. Jump
         // remains unavailable until the unit actually refills to that amount.
-        assert!(!c6_sim::movement::can_jump(sim.world(), A, robot, plot(4)));
+        assert!(!c6_sim::movement::can_jump(sim.state(), A, robot, plot(4)));
         let mp = view.movement_allowance(robot).unwrap();
         let mut s = sim.snapshot();
         s.world_mut(&mut c6_sim::SimRuntime::setup())
@@ -289,10 +289,10 @@ fn jump_cannot_escape_zone_of_control_or_land_in_fog() {
             .set_unit_movement_start(robot, mp);
         let sim = Simulator::from_snapshot(s);
         assert_eq!(
-            c6_sim::movement::can_jump(sim.world(), A, robot, plot(4)),
+            c6_sim::movement::can_jump(sim.state(), A, robot, plot(4)),
             !zoc
         );
-        assert!(!c6_sim::movement::can_jump(sim.world(), A, robot, plot(10)));
+        assert!(!c6_sim::movement::can_jump(sim.state(), A, robot, plot(10)));
     }
 }
 
@@ -375,7 +375,7 @@ fn a_hidden_landing_guard_cannot_be_probed_with_jump_previews() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.is_visible(plot(7)));
     assert!(view.visible_field_target(plot(7)).is_none());
-    assert!(c6_sim::movement::can_jump(sim.world(), A, robot, plot(7)));
+    assert!(c6_sim::movement::can_jump(sim.state(), A, robot, plot(7)));
     let before = sim.snapshot();
     assert!(
         sim.execute(

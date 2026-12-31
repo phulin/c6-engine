@@ -4,21 +4,17 @@ use super::*;
 use c6_rules::FormationClass;
 
 pub fn prepare_priority_target(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     id: UnitId,
     plot: PlotId,
 ) -> Result<AttackPlan, CombatError> {
-    let u = world
-        .state
-        .units()
-        .get(id)
-        .ok_or(CombatError::UnknownUnit)?;
+    let u = state.units().get(id).ok_or(CombatError::UnknownUnit)?;
     if u.owner != actor {
         return Err(CombatError::NotOwned);
     }
-    let d = world.rules().unit(u.kind);
-    if !d.flags.bypass_combat || crate::movement::orders::crowded(world, u) {
+    let d = state.rules().unit(u.kind);
+    if !d.flags.bypass_combat || crate::movement::orders::crowded(state, u) {
         return Err(CombatError::CannotAttack);
     }
     let mode = if d.bombard > d.ranged {
@@ -26,29 +22,28 @@ pub fn prepare_priority_target(
     } else {
         AttackMode::Ranged
     };
-    prepare_attack_from(world, actor, u, mode, plot, Approach::Priority)
+    prepare_attack_from(state, actor, u, mode, plot, Approach::Priority)
 }
 
-pub(super) fn target(world: crate::World<'_>, u: &Unit, p: PlotId) -> Option<CombatTarget> {
-    let r = world.rules();
-    let s = world.state;
-    if district::target(s, u.owner, p).is_some() {
+pub(super) fn target(state: &crate::state::GameState, u: &Unit, p: PlotId) -> Option<CombatTarget> {
+    let r = state.rules();
+
+    if district::target(state, u.owner, p).is_some() {
         return None;
     }
-    let actor = s.players().get(u.owner)?;
+    let actor = state.players().get(u.owner)?;
     let attacker = r.unit(u.kind);
     // The first support or vulnerable embarked unit short-circuits
     // GetBestDefender. A combat unit chosen that way fails the command.
-    let chosen = world
-        .state
+    let chosen = state
         .units_at(p)
-        .filter_map(|id| s.units().get(id))
+        .filter_map(|id| state.units().get(id))
         .find(|other| {
             let d = r.unit(other.kind);
             other.hp > 0
                 && d.on_primary_layer()
-                && s.is_at_war(u.owner, other.owner)
-                && crate::visibility::sees_unit(s, actor, other)
+                && state.is_at_war(u.owner, other.owner)
+                && crate::visibility::sees_unit(state, actor, other)
                 && (d.formation == FormationClass::Support
                     || other.embarked && !d.flags.fights_embarked)
         })?;
@@ -60,9 +55,9 @@ pub(super) fn target(world: crate::World<'_>, u: &Unit, p: PlotId) -> Option<Com
     // CanAttackTarget first classifies the attacking unit. A corps
     // keeps the same melee/ranged difference as an individual.
     if attacker.domain != Domain::Air
-        && air::combat_base(s, u)
-            >= weapon_strength(s, u, AttackMode::Ranged).max(weapon_strength(
-                s,
+        && air::combat_base(state, u)
+            >= weapon_strength(state, u, AttackMode::Ranged).max(weapon_strength(
+                state,
                 u,
                 AttackMode::Bombard,
             ))

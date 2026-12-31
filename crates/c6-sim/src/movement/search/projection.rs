@@ -8,7 +8,7 @@ pub(super) struct Projection<'a> {
     pub policy: RoutePolicy,
     pub u: &'a Unit,
     pub state: &'a GameState,
-    pub runtime: &'a SimRuntime,
+
     pub prefer_land: bool,
     pub visible: &'a c6_core::BitSet,
     pub revealed: &'a c6_core::BitSet,
@@ -24,11 +24,7 @@ impl Projection<'_> {
         // still requires a legal stop there. A newly trained unit can
         // crowd a garrison (Standard 43, 68240). Later nodes have
         // already passed the projected stacking check.
-        if from.plot == self.u.plot
-            && crate::movement::orders::observed_crowded(
-                crate::World::from_parts(self.state, self.runtime),
-                self.u,
-            )
+        if from.plot == self.u.plot && crate::movement::orders::observed_crowded(self.state, self.u)
         {
             return false;
         }
@@ -56,15 +52,8 @@ impl Projection<'_> {
         } else {
             crate::combat::Approach::Projected
         };
-        crate::combat::prepare_attack_from(
-            crate::World::from_parts(self.state, self.runtime),
-            preview.owner,
-            &preview,
-            mode,
-            to,
-            approach,
-        )
-        .is_ok()
+        crate::combat::prepare_attack_from(self.state, preview.owner, &preview, mode, to, approach)
+            .is_ok()
     }
     /// Project hostile blockers for this entry. A true result requires
     /// arrival on a future turn.

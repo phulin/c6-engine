@@ -340,7 +340,7 @@ impl WorldMut<'_> {
         let owner = u.owner;
         self.unit_stats_changed(id);
         self.state.unit_tables(id);
-        self.include_movement_class(id);
+        self.state.include_movement_class(id);
         self.refresh_sight(owner);
     }
     pub fn set_unit_religion(&mut self, id: UnitId, value: Option<c6_core::ReligionId>) {
@@ -373,7 +373,7 @@ impl WorldMut<'_> {
             let owner = u.owner;
             self.state.unit_promoted(id, index);
             self.unit_stats_changed(id);
-            self.include_movement_class(id);
+            self.state.include_movement_class(id);
             self.refresh_sight(owner);
         }
     }
@@ -386,7 +386,7 @@ impl WorldMut<'_> {
             let owner = u.owner;
             self.state.unit_tables(id);
             self.unit_stats_changed(id);
-            self.include_movement_class(id);
+            self.state.include_movement_class(id);
             self.refresh_sight(owner);
         }
     }
@@ -425,7 +425,7 @@ impl WorldMut<'_> {
                 .guidance_changed(self.unit(id).owner, value.has(guidance));
         }
         self.state.unit_effects_mut(id).training_changed(old, value);
-        self.include_movement_class(id);
+        self.state.include_movement_class(id);
     }
     pub fn add_unit_training(&mut self, id: UnitId, value: c6_rules::training::Training) {
         let mut next = self.state.unit_grants(id).training;

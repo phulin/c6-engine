@@ -63,7 +63,7 @@ fn a_city_shot_removes_the_patrol_before_the_fleet_is_bombed() {
         (city, reef, ship, ace, bomber)
     });
     let v = view(&sim);
-    let f = c6_sim::combat::air::forecast(sim.world(), v.actor(), bomber, reef).unwrap();
+    let f = c6_sim::combat::air::forecast(sim.state(), v.actor(), bomber, reef).unwrap();
     assert_eq!(f.target, CombatTarget::Unit(ship));
     assert_eq!(f.visible_defense.interceptor, Some(ace));
     assert_eq!(f.combat.defender_strength, 90);
@@ -88,7 +88,7 @@ fn a_city_shot_removes_the_patrol_before_the_fleet_is_bombed() {
     let mut replay = checkpoint(&sim);
     for game in [&mut sim, &mut replay] {
         let v = view(game);
-        let after = c6_sim::combat::air::forecast(game.world(), v.actor(), bomber, reef).unwrap();
+        let after = c6_sim::combat::air::forecast(game.state(), v.actor(), bomber, reef).unwrap();
         assert_eq!(after.visible_defense, Default::default());
         assert_eq!(after.from_interceptor, 0);
         assert_eq!(after.combat.defender_strength, 90);

@@ -207,7 +207,7 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
             [ship, guard]
         });
         for id in units {
-            let plan = c6_sim::movement::prepare_step(sim.world(), A, id, p.beach).unwrap();
+            let plan = c6_sim::movement::prepare_step(sim.state(), A, id, p.beach).unwrap();
             assert!(plan.triggers_zoc);
             let mut q = view(&sim).spatial_queries(Default::default());
             let at = *q.route(id, p.beach).unwrap().last().unwrap();
@@ -339,7 +339,7 @@ fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_h
     });
     let transfer = |to| Command::Movement(MovementOrder::TransferToCity { unit: admiral, to });
     assert!(
-        c6_sim::movement::transfer::destinations(sim.world(), view(&sim).actor(), admiral)
+        c6_sim::movement::transfer::destinations(sim.state(), view(&sim).actor(), admiral)
             .any(|p2| p2 == p.sea)
     );
     assert!(sim.validate(A, &transfer(p.bay)).is_err());
@@ -352,7 +352,7 @@ fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_h
     let sim = Simulator::from_snapshot(s);
     assert!(sim.validate(A, &transfer(p.beach)).is_err());
     assert_eq!(
-        c6_sim::movement::transfer::destinations(sim.world(), view(&sim).actor(), admiral).count(),
+        c6_sim::movement::transfer::destinations(sim.state(), view(&sim).actor(), admiral).count(),
         0
     );
 }

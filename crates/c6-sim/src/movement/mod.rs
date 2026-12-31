@@ -215,23 +215,23 @@ pub fn can_enter_territory(
 
 /// Checks whether `dest` is in enemy Zone of Control for `unit_id`.
 pub fn is_in_enemy_zoc(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     unit_id: UnitId,
     dest: PlotId,
     next_embarked: bool,
 ) -> bool {
-    group_zoc(world, unit_id, dest, next_embarked, false, false)
+    group_zoc(state, unit_id, dest, next_embarked, false, false)
 }
 fn group_zoc(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     unit_id: UnitId,
     dest: PlotId,
     next_embarked: bool,
     parked: bool,
     arrival: bool,
 ) -> bool {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     let Some(u) = state.units().get(unit_id) else {
         return false;
     };
@@ -268,20 +268,19 @@ fn group_zoc(
     } else {
         def.domain
     };
-    zoc::at(world, u, domain, dest, arrival)
+    zoc::at(state, u, domain, dest, arrival)
 }
 
 /// Evaluates whether `unit_id` can take a single directed step `from -> to`
 /// (ignoring current remaining MP; callers check `can_enter` or multi-turn budget).
 pub fn evaluate_step(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     unit_id: UnitId,
     from: PlotId,
     to: PlotId,
     embarked: bool,
     allow_pass_through_friendly: bool,
 ) -> Result<StepCost, MoveError> {
-    let state = world.state;
     let mut parked = false;
     let mut lead = unit_id;
     let mut water = embarked;
@@ -297,7 +296,7 @@ pub fn evaluate_step(
         }
     }
     group_step(
-        world,
+        state,
         lead,
         from,
         to,
@@ -334,7 +333,7 @@ fn movement_edge(
 }
 
 fn group_step(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     unit_id: UnitId,
     from: PlotId,
     to: PlotId,
@@ -344,8 +343,8 @@ fn group_step(
     tunnel: bool,
     arrival: bool,
 ) -> Result<StepCost, MoveError> {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
     if !orders::accepts_move_to(rules, unit) {
         return Err(MoveError::CannotMoveTo);
@@ -363,7 +362,7 @@ fn group_step(
             .ok_or(MoveError::NotAdjacent)? as usize
     };
     let mut occupants = Occupants::default();
-    for id in world.state.units_at(to) {
+    for id in state.units_at(to) {
         if id != unit_id
             && let Some(other) = state.units().get(id)
         {
@@ -390,7 +389,7 @@ fn group_step(
     Ok(StepCost {
         cost: step.cost,
         next_embarked: step.next_embarked,
-        triggers_zoc: group_zoc(world, unit_id, to, step.next_embarked, parked, arrival),
+        triggers_zoc: group_zoc(state, unit_id, to, step.next_embarked, parked, arrival),
     })
 }
 
@@ -406,12 +405,12 @@ pub struct StepPlan {
 }
 
 pub fn prepare_step(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     unit_id: UnitId,
     to: PlotId,
 ) -> Result<StepPlan, MoveError> {
-    prepare_directed_step(world, actor, unit_id, to, false)
+    prepare_directed_step(state, actor, unit_id, to, false)
 }
 
 mod swap;
@@ -419,31 +418,30 @@ pub use swap::prepare_swap;
 pub(crate) use swap::prepare_swap_order;
 
 fn prepare_directed_step(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     unit_id: UnitId,
     to: PlotId,
     swapping: bool,
 ) -> Result<StepPlan, MoveError> {
-    let state = world.state;
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
     if unit.owner != actor {
         return Err(MoveError::NotOwned);
     }
     let mut cursor = Cursor::new(state, *unit)?;
     cursor.select(state, to)?;
-    prepare_from(world, &cursor, to, swapping, false)
+    prepare_from(state, &cursor, to, swapping, false)
 }
 
 pub(crate) fn prepare_from(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     cursor: &Cursor,
     to: PlotId,
     pass: bool,
     tunnel: bool,
 ) -> Result<StepPlan, MoveError> {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     let unit = &cursor.current;
     let unit_id = unit.id;
     if unit.movement.is_zero() {
@@ -454,7 +452,7 @@ pub(crate) fn prepare_from(
             let boat = state.units().get(id).ok_or(MoveError::InvalidEscort)?;
             if rules.unit(boat.kind).domain == Domain::Sea
                 && has_friendly_formation_conflict(
-                    world,
+                    state,
                     unit.owner,
                     rules.unit(boat.kind),
                     mooring,
@@ -467,7 +465,7 @@ pub(crate) fn prepare_from(
     }
     let parked = cursor.mooring.is_some();
     let mut step = group_step(
-        world,
+        state,
         unit_id,
         unit.plot,
         to,
@@ -482,7 +480,7 @@ pub(crate) fn prepare_from(
     let price_control = if unit.embarked == step.next_embarked {
         step.triggers_zoc
     } else {
-        group_zoc(world, unit_id, to, unit.embarked, parked, false)
+        group_zoc(state, unit_id, to, unit.embarked, parked, false)
     };
     if price_control
         && !state.escort_group(unit_id).members().any(|id| {
@@ -548,7 +546,7 @@ pub(crate) fn resolve_step(
     let captured_civilians = capture::clear(world, plan.unit, plan.to);
     // Formation::MoveTo tests control after capture. Losing the last
     // Settler removes the entire defending army before this check.
-    plan.triggers_zoc = is_in_enemy_zoc(world.as_world(), plan.unit, plan.to, plan.next_embarked);
+    plan.triggers_zoc = is_in_enemy_zoc(world.state(), plan.unit, plan.to, plan.next_embarked);
     spend_move(world, plan, charge_formation, false);
     captured_civilians
 }
@@ -644,16 +642,16 @@ pub(crate) fn activating_unit<'a>(
 /// Checks whether a unit can end on `plot` with same-formation friendly stacking check.
 #[inline]
 pub fn has_friendly_formation_conflict(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     owner: PlayerId,
     def: &c6_rules::UnitDef,
     plot: PlotId,
     ignore_unit: Option<UnitId>,
 ) -> bool {
-    world.state.units_at(plot).any(|uid| {
+    state.units_at(plot).any(|uid| {
         Some(uid) != ignore_unit
-            && world.state.units().get(uid).is_some_and(|u| {
-                u.owner == owner && world.rules().unit(u.kind).stack_bit() == def.stack_bit()
+            && state.units().get(uid).is_some_and(|u| {
+                u.owner == owner && state.rules().unit(u.kind).stack_bit() == def.stack_bit()
             })
     })
 }
@@ -731,39 +729,42 @@ pub(crate) fn religious_approach(
 /// Melee charges the formation from its location after combat and disposition.
 /// Hostile occupants and defensive districts are resolved by combat.
 pub(crate) fn combat_edge(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     id: UnitId,
     to: PlotId,
 ) -> (MovementPoints, bool) {
-    let r = world.rules();
-    let s = world.state;
+    let r = state.rules();
+
     use profile::{Edge, Member, Occupants, TileNav};
-    let u = s.units().get(id).unwrap();
+    let u = state.units().get(id).unwrap();
     let mut occupants = Occupants::default();
-    for other in world.state.units_at(to).filter_map(|id| s.units().get(id)) {
+    for other in state.units_at(to).filter_map(|id| state.units().get(id)) {
         // A captured district's former occupants may have retreated
         // since the runtime last indexed this plot.
-        if other.plot == to && !s.is_at_war(u.owner, other.owner) {
+        if other.plot == to && !state.is_at_war(u.owner, other.owner) {
             occupants.add(r.unit(other.kind), u.owner == other.owner, false, false);
         }
     }
-    let destination = TileNav::live(s, to);
+    let destination = TileNav::live(state, to);
     let edge = Edge {
-        from: TileNav::live(s, u.plot),
-        offshore: destination.offshore(s.board().geometry(), u.plot, |p| TileNav::live(s, p)),
+        from: TileNav::live(state, u.plot),
+        offshore: destination.offshore(state.board().geometry(), u.plot, |p| {
+            TileNav::live(state, p)
+        }),
         to: destination,
         // Liberation may expel the attacker before the advance. A city
         // edge ignores both directional costs (rivers and cliffs).
         dir: if destination.city() {
             0
         } else {
-            s.board()
+            state
+                .board()
                 .geometry()
                 .direction_between(u.plot, to)
                 .expect("adjacent melee") as usize
         },
         closed: false,
-        owner: s.board().owner(to),
+        owner: state.board().owner(to),
         guarded: None,
         occupants,
     };
@@ -778,9 +779,9 @@ pub(crate) fn combat_edge(
         }
     };
     if u.escort.is_none() {
-        charge(Member::resolve(s, u).unwrap(), u.embarked);
+        charge(Member::resolve(state, u).unwrap(), u.embarked);
     } else {
-        let profile = profile::UnitMoveProfile::new(s, u).unwrap();
+        let profile = profile::UnitMoveProfile::new(state, u).unwrap();
         for m in profile.moving_members() {
             charge(m, m.embarked_at(edge.from));
         }

@@ -13,7 +13,7 @@ impl<'a> PlayerView<'a> {
 
     pub fn can_order_air_attack(&self, unit: UnitId, plot: PlotId) -> bool {
         self.is_discovered(plot)
-            && combat::plot_order(self.sim.world(), self.actor, unit, plot, true).is_ok()
+            && combat::plot_order(self.sim.state(), self.actor, unit, plot, true).is_ok()
     }
 
     // OperationTeam projects on the live map, including water under fog.
@@ -124,7 +124,7 @@ impl<'a> PlayerView<'a> {
                     if !self.is_discovered(plot) {
                         return None;
                     }
-                    Some(combat::observed_defense(self.sim.world(), self.actor, plot)?.0)
+                    Some(combat::observed_defense(self.sim.state(), self.actor, plot)?.0)
                 })
                 .max()?;
             Some((
@@ -156,7 +156,7 @@ impl<'a> PlayerView<'a> {
                         return None;
                     }
                     let (strength, base) =
-                        combat::observed_defense(self.sim.world(), self.actor, d.plot)?;
+                        combat::observed_defense(self.sim.state(), self.actor, d.plot)?;
                     Some((d.plot, strength, base))
                 })
             })
@@ -193,7 +193,7 @@ impl<'a> PlayerView<'a> {
         if self.sim.state().cities().get(city)?.owner != self.actor {
             return None;
         }
-        combat::city_defense_profile(self.sim.world(), city)
+        combat::city_defense_profile(self.sim.state(), city)
     }
 
     /// The minor wall evaluation compares ungarrisoned defense with
@@ -312,11 +312,11 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn tactical_stop(&self, unit: UnitId, plot: PlotId, allow_capture: bool) -> bool {
-        movement::orders::tactical_stop(self.sim.world(), self.actor, unit, plot, allow_capture)
+        movement::orders::tactical_stop(self.sim.state(), self.actor, unit, plot, allow_capture)
     }
 
     pub fn needs_dispersion(&self) -> bool {
-        movement::orders::needs_dispersion(self.sim.world(), self.actor)
+        movement::orders::needs_dispersion(self.sim.state(), self.actor)
     }
 
     pub fn can_cancel(&self, unit: UnitId) -> bool {
@@ -324,11 +324,11 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn can_skip(&self, unit: UnitId) -> bool {
-        movement::orders::can_skip(self.sim.world(), self.actor, unit)
+        movement::orders::can_skip(self.sim.state(), self.actor, unit)
     }
 
     pub fn can_fortify(&self, unit: UnitId) -> bool {
-        movement::orders::can_fortify(self.sim.world(), self.actor, unit)
+        movement::orders::can_fortify(self.sim.state(), self.actor, unit)
     }
 
     pub fn can_escort(&self, guard: UnitId, charge: UnitId) -> bool {
@@ -349,7 +349,7 @@ impl<'a> PlayerView<'a> {
 
     /// Validate one intended destination without evaluating the other edges.
     pub fn can_step(&self, unit: UnitId, to: PlotId) -> bool {
-        movement::prepare_step(self.sim.world(), self.actor, unit, to).is_ok()
+        movement::prepare_step(self.sim.state(), self.actor, unit, to).is_ok()
     }
 
     pub fn iter_legal_step_moves(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
@@ -373,19 +373,19 @@ impl<'a> PlayerView<'a> {
     /// Resolve the visible defender, including a garrisoned city, before
     /// choosing a firing position. The caller need not be in range yet.
     pub fn visible_target(&self, mode: AttackMode, plot: PlotId) -> Option<combat::CombatTarget> {
-        combat::resolve_target_on_plot(self.sim.world(), self.actor, mode, plot)
+        combat::resolve_target_on_plot(self.sim.state(), self.actor, mode, plot)
     }
 
     /// Plot-level military target before the weapon's domain restrictions.
     pub fn visible_field_target(&self, plot: PlotId) -> Option<combat::CombatTarget> {
-        combat::field_target(self.sim.world(), self.actor, plot)
+        combat::field_target(self.sim.state(), self.actor, plot)
     }
 
     /// A single attack legality check, without computing damage forecasts.
     pub fn can_attack(&self, unit: UnitId, mode: AttackMode, plot: PlotId) -> bool {
         plot.index() < self.plot_count()
             && self.is_visible(plot)
-            && combat::prepare_unit_attack(self.sim.world(), self.actor, unit, mode, plot).is_ok()
+            && combat::prepare_unit_attack(self.sim.state(), self.actor, unit, mode, plot).is_ok()
     }
 
     /// Enumerate the hex disk, including its center, without reading terrain or occupants.
@@ -420,7 +420,7 @@ impl<'a> PlayerView<'a> {
     pub fn attack_range(&self, unit: UnitId, mode: AttackMode) -> Option<u32> {
         let u = self.sim.state().units().get(unit)?;
         (u.owner == self.actor && self.rules().unit(u.kind).supports_attack_mode(mode))
-            .then(|| combat::attack_range(self.sim.world(), u, mode))
+            .then(|| combat::attack_range(self.sim.state(), u, mode))
     }
 
     /// Plot orders can be queued without movement. Immediate attack previews
@@ -436,7 +436,7 @@ impl<'a> PlayerView<'a> {
                 .map(|(p, _)| p)
                 .filter(move |&p| {
                     self.is_visible(p)
-                        && combat::plot_order(self.sim.world(), self.actor, unit, p, false).is_ok()
+                        && combat::plot_order(self.sim.state(), self.actor, unit, p, false).is_ok()
                 })
         })
     }
@@ -469,7 +469,7 @@ impl<'a> PlayerView<'a> {
                 .into_iter()
                 .filter(move |&mode| def.supports_attack_mode(mode))
                 .flat_map(move |mode| {
-                    let range = combat::attack_range(self.sim.world(), u, mode);
+                    let range = combat::attack_range(self.sim.state(), u, mode);
                     self.sim
                         .state()
                         .board()
@@ -485,7 +485,7 @@ impl<'a> PlayerView<'a> {
                                 return None;
                             }
                             let plan = combat::prepare_unit_attack(
-                                self.sim.world(),
+                                self.sim.state(),
                                 self.actor,
                                 unit,
                                 mode,
@@ -517,7 +517,7 @@ impl<'a> PlayerView<'a> {
                                 target_hp,
                                 mode,
                                 target_plot: plot,
-                                forecast: combat::forecast_attack(self.sim.world(), plan),
+                                forecast: combat::forecast_attack(self.sim.state(), plan),
                             })
                         })
                 })
@@ -541,7 +541,7 @@ impl<'a> PlayerView<'a> {
             .filter(|&(plot, _)| self.is_visible(plot))
             .flat_map(|(plot, _)| self.sim.state().units_at(plot))
             .filter(move |&id| {
-                combat::strikes::prepare(self.sim.world(), self.actor, site, id).is_ok()
+                combat::strikes::prepare(self.sim.state(), self.actor, site, id).is_ok()
             })
     }
 
@@ -550,8 +550,8 @@ impl<'a> PlayerView<'a> {
         site: combat::strikes::Site,
         target: UnitId,
     ) -> Option<CombatForecast> {
-        let plan = combat::strikes::prepare(self.sim.world(), self.actor, site, target).ok()?;
-        Some(combat::strikes::forecast(self.sim.world(), plan))
+        let plan = combat::strikes::prepare(self.sim.state(), self.actor, site, target).ok()?;
+        Some(combat::strikes::forecast(self.sim.state(), plan))
     }
 }
 
@@ -577,7 +577,7 @@ impl PlayerView<'_> {
         let reach = [AttackMode::Ranged, AttackMode::Bombard]
             .into_iter()
             .filter(|&m| def.supports_attack_mode(m))
-            .map(|m| combat::observed_range(self.sim.world(), u, m, self.actor))
+            .map(|m| combat::observed_range(self.sim.state(), u, m, self.actor))
             .max();
         Some(VisibleThreat {
             unit: VisibleUnit {
@@ -636,7 +636,7 @@ impl PlayerView<'_> {
                 .find(|&m| def.supports_attack_mode(m))?
         };
         Some(combat::forecast_counter(
-            self.sim.world(),
+            self.sim.state(),
             combat::AttackPlan {
                 priority: false,
                 defense: Default::default(),
@@ -723,7 +723,7 @@ impl PlayerView<'_> {
             return None;
         };
         let district = self.sim.state().board().district(plot)?;
-        Some(combat::besieged(self.sim.world(), district))
+        Some(combat::besieged(self.sim.state(), district))
     }
 
     pub fn projected_site_return_at(
@@ -736,7 +736,7 @@ impl PlayerView<'_> {
         if origin.index() >= self.plot_count() || !self.is_discovered(origin) {
             return None;
         }
-        combat::strikes::projected_return(self.sim.world(), unit, plot, origin)
+        combat::strikes::projected_return(self.sim.state(), unit, plot, origin)
     }
 
     pub fn exerts_control(&self, unit: UnitId) -> bool {

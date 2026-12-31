@@ -130,15 +130,14 @@ pub(super) fn primary(
 
 /// Expected credit to the initiating unit at the forecast damage roll.
 /// Joint-war awards are independent and use the unclipped award.
-pub fn forecast_experience(world: crate::World<'_>, plan: AttackPlan) -> u16 {
-    let s = world.state;
-    let (nums, exchange) = simulate(world, plan, || COMBAT_FORECAST_ROLL);
-    let attacker = s.units().get(plan.attacker).unwrap();
+pub fn forecast_experience(state: &crate::state::GameState, plan: AttackPlan) -> u16 {
+    let (nums, exchange) = simulate(state, plan, || COMBAT_FORECAST_ROLL);
+    let attacker = state.units().get(plan.attacker).unwrap();
     if nums.attacker_damage >= i32::from(attacker.hp) {
         return 0;
     }
-    let (xp, _) = primary(s, plan, &nums, &exchange);
-    crate::progression::experience::credited(s, attacker, xp)
+    let (xp, _) = primary(state, plan, &nums, &exchange);
+    crate::progression::experience::credited(state, attacker, xp)
 }
 
 pub(super) fn award(

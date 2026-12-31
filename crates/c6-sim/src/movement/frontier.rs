@@ -247,7 +247,7 @@ impl Field {
 mod tests {
     use super::*;
     use crate::{
-        MapProfile, MatchConfig, SimRuntime, Simulator,
+        MapProfile, MatchConfig, Simulator,
         movement::{
             NavView, SpatialQueries,
             search::{self, PathScratch, Target},
@@ -368,14 +368,12 @@ mod tests {
                         w.set_unit_movement_start(unit, w.unit(unit).movement);
                     };
                 }
-                let rt = SimRuntime::rebuild(&state);
-                let mut q = SpatialQueries::new(&state, &rt, actor);
+                let mut q = SpatialQueries::new(&state, actor);
                 let mut paths = PathScratch::default();
                 for &unit in &units {
                     let u = state.units().get(unit).unwrap();
                     let success = search::run::<false>(
                         &state,
-                        &rt,
                         &mut crate::movement::navigation::Navigation::default(),
                         &mut paths,
                         u,
@@ -415,7 +413,7 @@ mod tests {
                         _ => 3,
                     }] += 1;
                     let scratch = q.into_scratch(None);
-                    q = SpatialQueries::with_scratch(&state, &rt, actor, scratch);
+                    q = SpatialQueries::with_scratch(&state, actor, scratch);
                     assert_eq!(
                         q.frontier(unit),
                         cached.as_deref(),

@@ -48,7 +48,7 @@ impl Exchange {
 }
 
 pub(in crate::combat) fn support_exchange(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     plane: &Unit,
     plot: PlotId,
     support: Defense,
@@ -56,14 +56,13 @@ pub(in crate::combat) fn support_exchange(
     projection: Option<Projection>,
     mut roll: impl FnMut() -> i32,
 ) -> (i32, Exchange) {
-    let state = world.state;
     let mut exchange = Exchange {
         location_strength_q8: combat_base(state, plane) * 256,
         ..Default::default()
     };
     let strength = |id, attacking, method, target| {
         strength::observed_strength_q8(
-            world,
+            state,
             id,
             attacking,
             method,
@@ -124,24 +123,24 @@ pub(in crate::combat) fn support_exchange(
 }
 
 pub(in crate::combat) fn simulate(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     plan: AttackPlan,
     roll: impl FnMut() -> i32,
 ) -> (CombatForecast, Exchange) {
-    simulate_for(world, plan, None, roll)
+    simulate_for(state, plan, None, roll)
 }
 
 pub(super) fn simulate_for(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     plan: AttackPlan,
     projection: Option<Projection>,
     mut roll: impl FnMut() -> i32,
 ) -> (CombatForecast, Exchange) {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     let plane = state.units().get(plan.attacker).unwrap();
     let (mut incoming, mut exchange) = support_exchange(
-        world,
+        state,
         plane,
         plan.target_plot,
         plan.defense,
@@ -166,7 +165,7 @@ pub(super) fn simulate_for(
     }
     let strength = |id, attacking, method, target| {
         strength::observed_strength_q8(
-            world,
+            state,
             id,
             attacking,
             method,
@@ -226,10 +225,10 @@ pub(super) fn simulate_for(
         }
         CombatTarget::Location(_) => unreachable!(),
         CombatTarget::City(_) | CombatTarget::District(_) => {
-            let site = district::defenses(world, plan.target);
+            let site = district::defenses(state, plan.target);
             let b = site.against(state, plane.owner);
             let (bypass, percent) = crate::combat::formations::siege_support(
-                world,
+                state,
                 plane,
                 plan.target_plot,
                 site.capacity,
@@ -278,13 +277,13 @@ pub struct Forecast {
 }
 
 pub fn forecast(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     unit: UnitId,
     plot: PlotId,
 ) -> Option<Forecast> {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     let observer = state.players().get(actor)?;
     let u = state.units().get(unit).filter(|u| u.owner == actor)?;
     let def = rules.unit(u.kind);
@@ -296,8 +295,8 @@ pub fn forecast(
     } else {
         AttackMode::Ranged
     };
-    let plan = crate::combat::prepare_unit_attack(world, actor, unit, mode, plot).ok()?;
-    let (combat, exchange) = simulate(world, plan, || crate::combat::COMBAT_FORECAST_ROLL);
+    let plan = crate::combat::prepare_unit_attack(state, actor, unit, mode, plot).ok()?;
+    let (combat, exchange) = simulate(state, plan, || crate::combat::COMBAT_FORECAST_ROLL);
     Some(Forecast::new(
         plan,
         combat,

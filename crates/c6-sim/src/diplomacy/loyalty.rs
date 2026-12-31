@@ -3,7 +3,7 @@
 
 use crate::WorldMut;
 use crate::state::{City, GameState, PlayerKind};
-use crate::{economy, modifiers::Evaluation, runtime::SimRuntime};
+use crate::{economy, modifiers::Evaluation};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{Alliance, Channel, GovernorKind, RuleFlag, TargetKind};
 
@@ -311,12 +311,7 @@ fn pressure_for_owner(
     result
 }
 
-fn local(
-    state: &GameState,
-    runtime: Option<&SimRuntime>,
-    city: &City,
-    opening: economy::OpeningYields,
-) -> i32 {
+fn local(state: &GameState, city: &City, opening: economy::OpeningYields) -> i32 {
     let owner = city.owner;
     let Some(p) = state.players().get(owner) else {
         return 0;
@@ -364,7 +359,7 @@ fn local(
     // garrison requirement can instead select the arriving unit alone.
     let arrival = economy::center_arrival(state, city);
     let defender = if arrival.is_none() || city.occupied {
-        economy::garrisons(state, city, runtime).max_by_key(|u| u.formation as u8)
+        economy::garrisons(state, city).max_by_key(|u| u.formation as u8)
     } else {
         None
     };
@@ -417,8 +412,7 @@ pub fn identity_pressure_q8(state: &GameState, city: &City) -> i32 {
     pressure(state, city).delta()
 }
 
-pub fn loyalty_per_turn_q8(world: crate::World<'_>, city_id: CityId) -> i32 {
-    let state = world.state;
+pub fn loyalty_per_turn_q8(state: &crate::state::GameState, city_id: CityId) -> i32 {
     let Some(c) = state.cities().get(city_id) else {
         return 0;
     };
@@ -427,14 +421,14 @@ pub fn loyalty_per_turn_q8(world: crate::World<'_>, city_id: CityId) -> i32 {
     if loyalty_floor(state, c) == 100 {
         return 0;
     }
-    identity_pressure_q8(state, c) + local(state, Some(world.runtime), c, opening(state, city_id))
+    identity_pressure_q8(state, c) + local(state, c, opening(state, city_id))
 }
 
 pub use crate::state::entities::LoyaltyTrend;
 
 /// Whole points for display. Settlement retains the fractional balance.
-pub fn loyalty_per_turn(world: crate::World<'_>, city_id: CityId) -> i16 {
-    let raw = loyalty_per_turn_q8(world, city_id);
+pub fn loyalty_per_turn(state: &crate::state::GameState, city_id: CityId) -> i16 {
+    let raw = loyalty_per_turn_q8(state, city_id);
     ((raw + raw.signum() * 128) / ONE) as i16
 }
 
@@ -527,7 +521,7 @@ pub(crate) fn refresh_trend(w: &mut WorldMut<'_>, id: CityId) {
     } else {
         LoyaltyTrend::at_rate(
             c.loyalty_q8(),
-            identity_pressure_q8(s, c) + local(s, None, c, opening(s, id)),
+            identity_pressure_q8(s, c) + local(s, c, opening(s, id)),
         )
     };
     if c.identity.trend != trend {
@@ -568,7 +562,7 @@ pub(crate) fn settle(
     let delta = if floor == 100 {
         100 * ONE - city.loyalty_q8()
     } else {
-        pressure.delta() + local(state, Some(world.runtime()), city, opening)
+        pressure.delta() + local(state, city, opening)
     };
     let next = (city.loyalty_q8() + delta).clamp(floor * ONE, 100 * ONE);
     let trend = if floor == 100 {

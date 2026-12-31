@@ -152,7 +152,7 @@ fn repaired_aluminum_changes_next_mission_only_after_collection_and_payment() {
         (builder, bomber, interceptor, target)
     });
     let forecast = |sim: &Simulator| {
-        c6_sim::combat::air::forecast(sim.world(), view(sim).actor(), bomber, target).unwrap()
+        c6_sim::combat::air::forecast(sim.state(), view(sim).actor(), bomber, target).unwrap()
     };
     let f = forecast(&sim);
     assert_eq!(f.combat.attacker_strength, 65);
@@ -197,7 +197,7 @@ fn zero_modified_anti_air_still_draws_a_primary_strike_and_retaliation() {
         (bomber, target, ship)
     });
     assert_eq!(sim.state().units().get(ship).unwrap().fuel_penalty, 90);
-    let f = c6_sim::combat::air::forecast(sim.world(), view(&sim).actor(), bomber, target).unwrap();
+    let f = c6_sim::combat::air::forecast(sim.state(), view(&sim).actor(), bomber, target).unwrap();
     assert_eq!(f.combat.defender_strength, 0);
     assert_eq!(
         (f.combat.defender_damage, f.combat.attacker_damage),

@@ -28,7 +28,7 @@ fn permanent_training_is_class_specific_survives_departure_and_uses_the_units_ow
         });
         let strength = |sim: &Simulator| {
             combat::evaluate_unit_strength(
-                sim.world(),
+                sim.state(),
                 u,
                 true,
                 AttackMode::Melee,
@@ -46,7 +46,7 @@ fn permanent_training_is_class_specific_survives_departure_and_uses_the_units_ow
             }),
         )
         .unwrap();
-        let step = movement::evaluate_step(sim.world(), u, plot(6), plot(7), false, false).unwrap();
+        let step = movement::evaluate_step(sim.state(), u, plot(6), plot(7), false, false).unwrap();
         assert_eq!(
             step.cost,
             MovementPoints::from_whole(if grant.is_some() { 1 } else { 2 }),

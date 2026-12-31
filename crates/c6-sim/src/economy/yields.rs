@@ -444,7 +444,6 @@ pub(crate) fn center_arrival<'a>(
 pub(crate) fn garrisons<'a>(
     state: &'a GameState,
     city: &'a crate::state::City,
-    runtime: Option<&'a crate::SimRuntime>,
 ) -> impl Iterator<Item = &'a crate::state::Unit> {
     let rules = state.rules();
     city.districts
@@ -455,15 +454,7 @@ pub(crate) fn garrisons<'a>(
                 && (d.plot == city.plot
                     || (!d.pillaged && d.max_hp > 0 && rules.district(d.kind).defensible))
         })
-        .filter_map(move |d| match runtime {
-            Some(rt) => crate::combat::garrison(crate::World::from_parts(state, rt), d.plot, true),
-            None => state
-                .units()
-                .iter()
-                .map(|(_, u)| u)
-                .filter(|u| u.plot == d.plot && crate::combat::can_garrison(rules, u, true))
-                .min_by_key(|u| std::cmp::Reverse(crate::combat::air::combat_base(state, u))),
-        })
+        .filter_map(move |d| crate::combat::garrison(state, d.plot, true))
 }
 
 /// XP2 Economic::GetAmenitiesNeeded, with two population per

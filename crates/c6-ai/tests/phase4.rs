@@ -532,15 +532,7 @@ fn power_pools_fuel_regionally_after_upkeep_and_shortages_affect_strength() {
         let mut log = c6_sim::SimRuntime::setup();
         let mut w = state.world_mut(&mut log);
         let strength = |s: &GameState| {
-            evaluate_unit_strength(
-                c6_sim::World::from_parts(s, sim.runtime()),
-                unit,
-                true,
-                AttackMode::Melee,
-                None,
-                plot(2),
-                plot(3),
-            )
+            evaluate_unit_strength(s, unit, true, AttackMode::Melee, None, plot(2), plot(3))
         };
         let base = strength(w.state());
         let unpowered = economy::city_yields(w.state(), home);

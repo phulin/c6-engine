@@ -148,14 +148,9 @@ fn scouts(mut state: GameState, actor: PlayerId) {
                 w.remember_plot(actor, p, m);
             }
         }
-        let rt = SimRuntime::rebuild(&state);
         measure(label, 100, |_| {
-            let mut q = movement::SpatialQueries::with_scratch(
-                &state,
-                &rt,
-                actor,
-                std::mem::take(&mut scratch),
-            );
+            let mut q =
+                movement::SpatialQueries::with_scratch(&state, actor, std::mem::take(&mut scratch));
             let mut sum = 0;
             for id in units {
                 sum += q.frontier(id).map_or(0, |route| route.len() + 1);

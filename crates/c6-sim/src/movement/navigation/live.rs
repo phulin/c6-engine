@@ -7,7 +7,7 @@ use crate::state::GameState;
 use c6_core::{EntityId, MovementPoints as Mp, PlotId};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Equal stamps imply equal contents, including across forked runtimes.
+/// Equal stamps imply equal contents, including across forked states.
 /// They are only ever compared, so allocation order cannot affect play.
 fn stamp() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -23,7 +23,7 @@ struct EntryCosts {
     rows: Arc<Vec<[u16; 6]>>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct LiveMap {
     prices: Vec<EntryCosts>,
     tiles: Vec<TileNav>,
@@ -42,6 +42,30 @@ fn is_source(s: Site) -> bool {
     s.tile || s.adjacent || s.tunnel
 }
 
+impl GameState {
+    pub(crate) fn include_movement_class(&mut self, id: c6_core::UnitId) {
+        if let Some(u) = self.units().get(id)
+            && u.plot.is_some()
+            && let Ok(member) = Member::resolve(self, u)
+            && self.derived().map.costs(member).is_none()
+        {
+            let (board, map) = self.map_for_edit();
+            map.add_class(board, member);
+        }
+    }
+
+    pub(crate) fn update_navigation(&mut self, plot: PlotId) {
+        let tile = TileNav::live(self, plot);
+        let site = Site::live(self, plot);
+        let map = &self.derived().map;
+        if map.tile(plot) != tile || map.site(plot) != site {
+            let rules = self.rules();
+            let (board, map) = self.map_for_edit();
+            map.refresh(board, rules, plot, tile, site);
+        }
+    }
+}
+
 impl LiveMap {
     pub(in crate::movement) fn costs(&self, m: Member) -> Option<&[[u16; 6]]> {
         self.prices
@@ -50,23 +74,14 @@ impl LiveMap {
             .map(|p| p.rows.as_slice())
     }
 
-    fn add_class(&mut self, s: &GameState, member: Member) {
+    fn add_class(&mut self, board: &crate::state::Board, member: Member) {
         let rows = (0..self.plot_count())
-            .map(|i| self.row(s.board().geometry(), member, PlotId::from_index(i)))
+            .map(|i| self.row(board.geometry(), member, PlotId::from_index(i)))
             .collect();
         self.prices.push(EntryCosts {
             member,
             rows: Arc::new(rows),
         });
-    }
-
-    pub(crate) fn include_unit(map: &mut Arc<Self>, s: &GameState, unit: &crate::state::Unit) {
-        if unit.plot.is_some()
-            && let Ok(m) = Member::resolve(s, unit)
-            && map.costs(m).is_none()
-        {
-            Arc::make_mut(map).add_class(s, m);
-        }
     }
 
     fn row(&self, g: &c6_core::HexGeometry, m: Member, p: PlotId) -> [u16; 6] {
@@ -108,51 +123,44 @@ impl LiveMap {
         };
         map.sources = plots.filter(|&p| is_source(map.site(p))).collect();
         map.rescan_minimum();
-        map.link(s);
+        map.link(s.board(), s.rules());
         for (_, unit) in s.units().iter() {
             if unit.plot.is_some()
                 && let Ok(m) = Member::resolve(s, unit)
                 && map.costs(m).is_none()
             {
-                map.add_class(s, m);
+                map.add_class(s.board(), m);
             }
         }
         map
     }
 
-    /// Whether the plot differs from the stored copy. Lets a shared map
-    /// stay shared through edits that don't concern movement.
-    pub fn stale(&self, s: &GameState, p: PlotId) -> bool {
-        self.tile(p) != TileNav::live(s, p) || self.site(p) != Site::live(s, p)
-    }
-
-    pub fn refresh(&mut self, s: &GameState, plots: &[PlotId]) {
-        let mut relink = false;
-        let mut raised = false;
-        let mut reshaped = false;
-        for &p in plots {
-            let i = p.index();
-            let (tile, site) = (TileNav::live(s, p), Site::live(s, p));
-            let old = std::mem::replace(&mut self.tiles[i], tile);
-            let was = std::mem::replace(&mut self.sites[i], site);
-            reshaped |= old.land() != tile.land() || old.sea() != tile.sea();
-            relink |= was.tunnel || site.tunnel;
-            if is_source(was) != is_source(site) {
-                match self.sources.binary_search(&p) {
-                    Ok(j) => drop(self.sources.remove(j)),
-                    Err(j) => self.sources.insert(j, p),
-                }
+    fn refresh(
+        &mut self,
+        board: &crate::state::Board,
+        rules: &c6_rules::CompiledRules,
+        p: PlotId,
+        tile: TileNav,
+        site: Site,
+    ) {
+        let i = p.index();
+        let old = std::mem::replace(&mut self.tiles[i], tile);
+        let was = std::mem::replace(&mut self.sites[i], site);
+        let mut reshaped = old.land() != tile.land() || old.sea() != tile.sea();
+        let relink = was.tunnel || site.tunnel;
+        if is_source(was) != is_source(site) {
+            match self.sources.binary_search(&p) {
+                Ok(j) => drop(self.sources.remove(j)),
+                Err(j) => self.sources.insert(j, p),
             }
-            raised |= old.minimum().q8() == self.minimum && tile.minimum() > old.minimum();
-            self.minimum = self.minimum.min(tile.minimum().q8());
         }
-        let g = s.board().geometry();
-        for &p in plots {
-            for n in g.neighborhood(p, 1) {
-                for j in 0..self.prices.len() {
-                    let row = self.row(g, self.prices[j].member, n);
-                    Arc::make_mut(&mut self.prices[j].rows)[n.index()] = row;
-                }
+        let raised = old.minimum().q8() == self.minimum && tile.minimum() > old.minimum();
+        self.minimum = self.minimum.min(tile.minimum().q8());
+        let g = board.geometry();
+        for n in g.neighborhood(p, 1) {
+            for j in 0..self.prices.len() {
+                let row = self.row(g, self.prices[j].member, n);
+                Arc::make_mut(&mut self.prices[j].rows)[n.index()] = row;
             }
         }
         self.version = stamp();
@@ -160,7 +168,7 @@ impl LiveMap {
             self.rescan_minimum();
         }
         if relink || reshaped && !self.links.is_empty() {
-            self.link(s);
+            self.link(board, rules);
             reshaped = true;
         }
         if reshaped {
@@ -177,12 +185,11 @@ impl LiveMap {
             .unwrap_or(Mp::ONE.q8());
     }
 
-    fn link(&mut self, s: &GameState) {
-        let r = s.rules();
+    fn link(&mut self, board: &crate::state::Board, r: &c6_rules::CompiledRules) {
         let (tiles, sites) = (&self.tiles, &self.sites);
         self.portals.build(
             r,
-            s.board(),
+            board,
             self.sources
                 .iter()
                 .copied()
@@ -202,7 +209,7 @@ impl LiveMap {
             },
             |_| true,
         );
-        let g = s.board().geometry();
+        let g = board.geometry();
         self.links.clear();
         for (i, exits) in self.portals.rows.iter().enumerate() {
             let p = PlotId::from_index(i);
@@ -313,7 +320,6 @@ mod tests {
         let mut s = board();
 
         let mut rt = SimRuntime::live(&s);
-        rt.live_map(&s);
         let p = PlotId::new;
         // The initial map had no classes. Spawning registers the class and
         // every subsequent edit must maintain its entry costs.
@@ -325,7 +331,7 @@ mod tests {
             p(20),
             None,
         );
-        assert!(!rt.live_map(&s).prices.is_empty());
+        assert!(!s.derived().map.as_ref().prices.is_empty());
         // Each edit, and whether it changes where a unit could ever go.
         type Edit = fn(&mut crate::WorldMut<'_>, PlotId);
         let edits: [(u32, bool, Edit); 6] = [
@@ -340,12 +346,12 @@ mod tests {
         ];
         for (i, (plot, reshapes, edit)) in edits.into_iter().enumerate() {
             let (version, topology) = {
-                let map = rt.live_map(&s);
+                let map = s.derived().map.as_ref();
                 (map.version(), map.topology())
             };
             edit(&mut s.world_mut(&mut rt), p(plot));
 
-            let map = rt.live_map(&s);
+            let map = s.derived().map.as_ref();
             map.verify(&s).unwrap();
             assert_ne!(map.version(), version, "edit {i}");
             assert_eq!(map.topology() != topology, reshapes, "edit {i}");
@@ -357,8 +363,8 @@ mod tests {
             crate::lifecycle::apply_found_city(&mut w, actor, u, p(30), String::new())
         };
 
-        rt.live_map(&s).verify(&s).unwrap();
-        assert!(rt.live_map(&s).tile(p(30)).city());
+        s.derived().map.as_ref().verify(&s).unwrap();
+        assert!(s.derived().map.as_ref().tile(p(30)).city());
         assert!(s.cities().get(settler).is_some());
     }
 
@@ -367,15 +373,20 @@ mod tests {
         let mut s = board();
 
         let mut rt = SimRuntime::live(&s);
-        rt.live_map(&s);
-        let (before, fork) = (s.clone(), rt.clone());
-        assert!(std::ptr::eq(rt.live_map(&s), fork.live_map(&before)));
+        let before = s.clone();
+        assert!(std::ptr::eq(
+            s.derived().map.as_ref(),
+            before.derived().map.as_ref()
+        ));
         let plot = PlotId::new(40);
         s.world_mut(&mut rt)
             .set_terrain(plot, Terrain::Mountain, false);
 
-        rt.live_map(&s).verify(&s).unwrap();
-        fork.live_map(&before).verify(&before).unwrap();
-        assert_ne!(rt.live_map(&s).version(), fork.live_map(&before).version());
+        s.derived().map.as_ref().verify(&s).unwrap();
+        before.derived().map.as_ref().verify(&before).unwrap();
+        assert_ne!(
+            s.derived().map.as_ref().version(),
+            before.derived().map.as_ref().version()
+        );
     }
 }

@@ -101,7 +101,7 @@ fn demand_restricts_terms_and_counterparties_but_not_denounced_partners() {
     assert_eq!(
         view(&sim, A)
             .has_met(B)
-            .then(|| { sim.world().diplomacy().get(B, A).history.demands }),
+            .then(|| { sim.state().diplomacy().get(B, A).history.demands }),
         Some(Default::default())
     );
 }
@@ -193,7 +193,7 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
         assert_eq!(
             view(s, A)
                 .has_met(B)
-                .then(|| { s.world().diplomacy().get(B, A).history.demands }),
+                .then(|| { s.state().diplomacy().get(B, A).history.demands }),
             Some(expected)
         );
         assert_eq!(view(s, B).relation(A).unwrap().history.demands, expected);
@@ -204,7 +204,7 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
         assert_eq!(
             view(s, C)
                 .has_met(B)
-                .then(|| { s.world().diplomacy().get(B, C).history.demands }),
+                .then(|| { s.state().diplomacy().get(B, C).history.demands }),
             Some(Default::default())
         );
         assert_eq!(view(s, B).relation(A).unwrap().grievances, 0);
@@ -338,7 +338,7 @@ fn recurring_income_revalidates_after_upkeep_and_accounts_for_existing_deals() {
     assert_eq!(
         view(&sim, A)
             .has_met(B)
-            .then(|| { sim.world().diplomacy().get(B, A).history.demands }),
+            .then(|| { sim.state().diplomacy().get(B, A).history.demands }),
         Some(Default::default())
     );
 }
@@ -378,7 +378,7 @@ fn unilateral_ordinary_request_is_not_tribute_and_favor_cannot_be_swapped() {
     assert_eq!(
         view(&s, A)
             .has_met(B)
-            .then(|| { s.world().diplomacy().get(B, A).history.demands }),
+            .then(|| { s.state().diplomacy().get(B, A).history.demands }),
         Some(Default::default())
     );
 }

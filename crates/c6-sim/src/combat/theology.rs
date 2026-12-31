@@ -8,25 +8,24 @@ use c6_rules::Channel;
 /// Filter by carried faith before comparing base religious strength.
 /// Equal strengths keep arrival order. A plot-only query has no attacker.
 pub(super) fn target(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: c6_core::PlayerId,
     plot: c6_core::PlotId,
     attacker: Option<&Unit>,
 ) -> Option<super::CombatTarget> {
-    let r = world.rules();
-    let s = world.state;
-    let observer = s.players().get(actor)?;
-    world
-        .state
+    let r = state.rules();
+
+    let observer = state.players().get(actor)?;
+    state
         .units_at(plot)
-        .filter_map(|id| s.units().get(id))
+        .filter_map(|id| state.units().get(id))
         .filter(|u| {
             u.owner != actor
-                && !s.same_team(actor, u.owner)
+                && !state.same_team(actor, u.owner)
                 && u.religion.is_some()
                 && r.unit(u.kind).religious_strength > 0
                 && attacker.is_none_or(|a| a.religion != u.religion)
-                && crate::visibility::sees_unit(s, observer, u)
+                && crate::visibility::sees_unit(state, observer, u)
         })
         // Without an attacker XP2 leaves both strengths at zero, so arrival order wins.
         .min_by_key(|u| std::cmp::Reverse(attacker.map(|_| r.unit(u.kind).religious_strength)))
@@ -36,30 +35,29 @@ pub(super) fn target(
 /// A hypothetical exchange ignores range and movement but still selects
 /// a visible religious rival of the attacking unit's carried faith.
 pub fn projected_target(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     unit: &Unit,
     plot: PlotId,
 ) -> Option<super::CombatTarget> {
     unit.religion?;
-    target(world, unit.owner, plot, Some(unit))
+    target(state, unit.owner, plot, Some(unit))
 }
 
 /// Defensive terrain is determined by the city's territory and the
 /// strongest nearby Holy Site following this faith, even across borders.
 fn terrain(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     unit: &Unit,
     plot: PlotId,
     viewer: Option<&crate::state::Player>,
 ) -> i32 {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     // GetReligiousTerrainBonus reads the first religious occupant. It can
     // differ from the selected defender on a temporarily crowded tile.
     // A projected arrival is last in stack order. A hidden occupant
     // cannot supply the first faith for that comparison.
-    let Some(faith) = world
-        .state
+    let Some(faith) = state
         .units_at(plot)
         .filter_map(|id| state.units().get(id))
         .find(|u| {
@@ -112,7 +110,7 @@ fn terrain(
 }
 
 pub(super) fn strength_q8(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     unit: &Unit,
     attacker_plot: PlotId,
     defender_plot: PlotId,
@@ -120,8 +118,8 @@ pub(super) fn strength_q8(
     observer: Option<c6_core::PlayerId>,
     opponent: Option<c6_core::PlayerId>,
 ) -> i32 {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     let base = rules.unit(unit.kind).religious_strength as i32;
     let viewer = observer.and_then(|id| state.players().get(id));
     let memory = viewer
@@ -135,7 +133,7 @@ pub(super) fn strength_q8(
         } else {
             crate::movement::placement::defenses(state, defender_plot, memory).1
         };
-        terrain(world, unit, defender_plot, viewer) + super::strength::fortification(turns)
+        terrain(state, unit, defender_plot, viewer) + super::strength::fortification(turns)
     };
     // Both flanking and support count the religious layer around the
     // defender by faith, regardless of ownership or Military Tradition.
@@ -145,7 +143,7 @@ pub(super) fn strength_q8(
         .neighbors_raw(defender_plot)
         .into_iter()
         .filter_map(c6_core::PlotId::into_option)
-        .flat_map(|plot| world.state.units_at(plot))
+        .flat_map(|plot| state.units_at(plot))
         .filter_map(|id| state.units().get(id))
         .filter(|u| {
             u.id != unit.id

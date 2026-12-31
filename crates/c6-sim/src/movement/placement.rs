@@ -476,12 +476,10 @@ pub(crate) fn can_teleport(s: &GameState, u: &Unit, p: PlotId) -> bool {
 /// A forced retreat needs both a legal location for the intact formation
 /// and a path. TestMoveTo permits a path that starts next turn.
 pub(crate) fn retreat(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     u: &Unit,
     candidates: [PlotId; 3],
 ) -> Option<PlotId> {
-    let s = world.state;
-    let rt = world.runtime;
     use super::{NavView, search};
     let mut nav = Default::default();
     let mut paths = Default::default();
@@ -489,12 +487,11 @@ pub(crate) fn retreat(
         .into_iter()
         .filter_map(PlotId::into_option)
         .find(|&p| {
-            s.escort_group(u.id).members().all(|id| {
-                let unit = s.units().get(id).unwrap();
-                Member::resolve(s, unit).is_ok_and(|m| admissible(s, unit, &m, p))
+            state.escort_group(u.id).members().all(|id| {
+                let unit = state.units().get(id).unwrap();
+                Member::resolve(state, unit).is_ok_and(|m| admissible(state, unit, &m, p))
             }) && search::run::<false>(
-                s,
-                rt,
+                state,
                 &mut nav,
                 &mut paths,
                 u,

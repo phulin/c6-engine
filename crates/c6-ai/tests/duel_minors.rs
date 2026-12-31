@@ -97,7 +97,7 @@ fn contact(sim: &mut Simulator, a: PlayerId, m: PlayerId, to: u32, quest: Quest)
     );
     assert_eq!(v.player().envoys_available, 0);
     assert_eq!(
-        v.has_met(m).then(|| sim.world().quest(a, m)).flatten(),
+        v.has_met(m).then(|| sim.state().quest(a, m)).flatten(),
         Some(quest)
     );
     let (plot, id) = remembered_center(&v, m).unwrap();
@@ -244,7 +244,7 @@ fn first_contacts_quests_influence_and_city_bonuses() {
     assert_eq!(
         view(&sim, QIN)
             .has_met(ZANZIBAR)
-            .then(|| sim.world().quest(QIN, ZANZIBAR))
+            .then(|| sim.state().quest(QIN, ZANZIBAR))
             .flatten(),
         None
     );
@@ -260,7 +260,7 @@ fn first_contacts_quests_influence_and_city_bonuses() {
     assert_eq!(
         view(&sim, ROME)
             .has_met(AYUTTHAYA)
-            .then(|| sim.world().quest(ROME, AYUTTHAYA))
+            .then(|| sim.state().quest(ROME, AYUTTHAYA))
             .flatten(),
         None
     );
@@ -398,7 +398,7 @@ fn recalled_information_and_war() {
     let v = view(&sim, QIN);
     assert_eq!(
         v.has_met(ZANZIBAR)
-            .then(|| sim.world().quest(QIN, ZANZIBAR))
+            .then(|| sim.state().quest(QIN, ZANZIBAR))
             .flatten(),
         None
     );
@@ -441,7 +441,7 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     assert!(
         view(&sim, ROME)
             .has_met(ZANZIBAR)
-            .then(|| sim.world().quest(ROME, ZANZIBAR))
+            .then(|| sim.state().quest(ROME, ZANZIBAR))
             .flatten()
             .is_some()
     );
@@ -577,7 +577,7 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
     );
     let quest = v
         .has_met(ZANZIBAR)
-        .then(|| sim.world().quest(QIN, ZANZIBAR))
+        .then(|| sim.state().quest(QIN, ZANZIBAR))
         .flatten()
         .unwrap();
     assert_eq!(remembered_center(&v, ZANZIBAR), None);
@@ -599,7 +599,7 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
     assert_eq!(remembered_center(&v, ZANZIBAR), None);
     assert_eq!(
         v.has_met(ZANZIBAR)
-            .then(|| sim.world().quest(QIN, ZANZIBAR))
+            .then(|| sim.state().quest(QIN, ZANZIBAR))
             .flatten(),
         Some(quest)
     );

@@ -29,7 +29,7 @@ fn sinking_a_linked_carrier_costs_both_the_deck_plane_and_its_interceptor() {
     });
     let mut replay = checkpoint(&sim);
     let v = view(&sim);
-    let attack = c6_sim::combat::air::forecast(sim.world(), v.actor(), bomber, target).unwrap();
+    let attack = c6_sim::combat::air::forecast(sim.state(), v.actor(), bomber, target).unwrap();
     assert_eq!(attack.target, CombatTarget::Unit(ship));
     assert_eq!(attack.visible_defense.interceptor, None);
     assert_eq!(
@@ -99,7 +99,7 @@ fn redeploy_then_evaluate_enemy_patrol_and_resting_flight_without_spending_an_ac
     for game in [&mut sim, &mut replay] {
         game.execute(A, Command::Air(deploy)).unwrap();
         let v = view(game);
-        assert!(c6_sim::combat::air::forecast(game.world(), v.actor(), ace, target).is_none());
+        assert!(c6_sim::combat::air::forecast(game.state(), v.actor(), ace, target).is_none());
         assert!(
             c6_sim::combat::air::forecast_order(
                 game.state(),

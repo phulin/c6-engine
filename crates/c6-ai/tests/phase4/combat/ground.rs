@@ -276,19 +276,19 @@ fn siege_needs_every_open_approach_and_defense_logistics_protects_each_district(
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
             v.own_district(center)
-                .map(|_| c6_sim::combat::besieged(sim.world(), center)),
+                .map(|_| c6_sim::combat::besieged(sim.state(), center)),
             Some(!sea && !victor)
         );
         assert_eq!(
             v.own_district(site)
-                .map(|_| c6_sim::combat::besieged(sim.world(), site)),
+                .map(|_| c6_sim::combat::besieged(sim.state(), site)),
             Some(!victor)
         );
         assert_eq!(
             PlayerView::from_simulator(&sim, B)
                 .unwrap()
                 .own_district(site)
-                .map(|_| c6_sim::combat::besieged(sim.world(), site)),
+                .map(|_| c6_sim::combat::besieged(sim.state(), site)),
             None
         );
         sim.execute(A, Command::EndTurn).unwrap();

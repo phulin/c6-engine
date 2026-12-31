@@ -47,9 +47,9 @@ fn native_galley_hits_and_rome_repairs_after_barbarians() {
         w.set_gameplay_rng(rng);
         let mut sim = resume(&s, barb, turn);
         let plan =
-            combat::prepare_unit_attack(sim.world(), barb, attacker, AttackMode::Melee, plot)
+            combat::prepare_unit_attack(sim.state(), barb, attacker, AttackMode::Melee, plot)
                 .unwrap();
-        let forecast = combat::forecast_attack(sim.world(), plan);
+        let forecast = combat::forecast_attack(sim.state(), plan);
         assert_eq!(
             (forecast.attacker_strength, forecast.defender_strength),
             (30, 23)

@@ -7,28 +7,29 @@ use crate::movement::{NavView, allowance_in};
 /// Validate the plot operation separately from an immediate attack. The
 /// operation selects the stronger weapon, preferring ranged on ties.
 pub fn plot_order(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     id: UnitId,
     plot: PlotId,
     air: bool,
 ) -> Result<Option<AttackPlan>, CombatError> {
-    let r = world.rules();
-    let s = world.state;
-    let u = s.units().get(id).ok_or(CombatError::UnknownUnit)?;
+    let r = state.rules();
+
+    let u = state.units().get(id).ok_or(CombatError::UnknownUnit)?;
     if u.owner != actor {
         return Err(CombatError::NotOwned);
     }
     if (r.unit(u.kind).domain == Domain::Air) != air {
         return Err(CombatError::UnsupportedMode);
     }
-    let mode =
-        if weapon_strength(s, u, AttackMode::Bombard) > weapon_strength(s, u, AttackMode::Ranged) {
-            AttackMode::Bombard
-        } else {
-            AttackMode::Ranged
-        };
-    let plan = prepare_attack_from(world, actor, u, mode, plot, Approach::RangeOrder)?;
+    let mode = if weapon_strength(state, u, AttackMode::Bombard)
+        > weapon_strength(state, u, AttackMode::Ranged)
+    {
+        AttackMode::Bombard
+    } else {
+        AttackMode::Ranged
+    };
+    let plan = prepare_attack_from(state, actor, u, mode, plot, Approach::RangeOrder)?;
     Ok((!u.movement.is_zero()).then_some(plan))
 }
 

@@ -58,30 +58,30 @@ fn climate_charges_only_fuel_paid_and_keeps_unit_fractions_across_turns() {
         assert_eq!(oil.turn.weighted_q8, if turn == 3 { 0 } else { 128 });
         assert_eq!(oil.total.raw_q8, turn.min(2) * 256);
         assert_eq!(
-            sim.world().climate().account(A).map_or(0, |a| a.co2(
+            sim.state().climate().account(A).map_or(0, |a| a.co2(
                 sim.rules(),
-                sim.world().game_speed(),
+                sim.state().game_speed(),
                 false
             )),
             if turn == 1 { 3 } else { 5 }
         );
         assert_eq!(
-            sim.world()
+            sim.state()
                 .climate()
-                .total_co2(sim.rules(), sim.world().game_speed()),
-            sim.world().climate().account(A).map_or(0, |a| a.co2(
+                .total_co2(sim.rules(), sim.state().game_speed()),
+            sim.state().climate().account(A).map_or(0, |a| a.co2(
                 sim.rules(),
-                sim.world().game_speed(),
+                sim.state().game_speed(),
                 false
             ))
         );
         assert_eq!(
-            sim.world()
+            sim.state()
                 .climate()
-                .temperature_change(sim.rules(), sim.world().game_speed()),
-            sim.world()
+                .temperature_change(sim.rules(), sim.state().game_speed()),
+            sim.state()
                 .climate()
-                .total_co2(sim.rules(), sim.world().game_speed()) as f32
+                .total_co2(sim.rules(), sim.state().game_speed()) as f32
                 / 500.
         );
         if turn == 2 {
@@ -150,9 +150,9 @@ fn climate_carbon_recapture_requires_civic_and_awards_repeatable_negative_emissi
         assert_eq!(credit(&mut sim, city, 40_000), Some(item));
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
-            sim.world().climate().account(A).map_or(0, |a| a.co2(
+            sim.state().climate().account(A).map_or(0, |a| a.co2(
                 sim.rules(),
-                sim.world().game_speed(),
+                sim.state().game_speed(),
                 false
             )),
             -50 * n

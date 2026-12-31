@@ -135,7 +135,7 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
         let (unit, u) = warrior(owner);
         let (other, v) = warrior(enemy);
         evaluate_unit_strength(
-            s.world(),
+            s.state(),
             unit,
             true,
             AttackMode::Melee,
@@ -147,7 +147,7 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
     let base = strength(&s, A, B);
     s.execute(A, operate(Mission::ListeningPost)).unwrap();
     assert_eq!(strength(&s, A, B), base + 6);
-    assert_eq!(s.world().intelligence().contact(A, B).unwrap().level, 2);
+    assert_eq!(s.state().intelligence().contact(A, B).unwrap().level, 2);
     assert_eq!(
         view(&s, A)
             .has_met(B)
@@ -157,7 +157,7 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
     until(&mut s, 8, B);
     s.execute(B, operate(Mission::ListeningPost)).unwrap();
     assert_eq!(strength(&s, A, B), base + 3);
-    assert_eq!(s.world().intelligence().contact(B, A).unwrap().level, 2);
+    assert_eq!(s.state().intelligence().contact(B, A).unwrap().level, 2);
     let mut replay = restore(s.state());
     for game in [&mut s, &mut replay] {
         until(game, 16, A);
@@ -167,12 +167,12 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
                 .then(|| c6_sim::diplomacy::intelligence::sources(game.state(), A, B).level()),
             Some(2)
         );
-        let contact = game.world().intelligence().contact(A, B).unwrap();
+        let contact = game.state().intelligence().contact(A, B).unwrap();
         assert_eq!(
             (contact.level, contact.source, contact.citizen),
             (4, Some(Source::SeniorSpy), agent(game, A).citizen)
         );
-        let observer = game.world().intelligence().contact(B, A).unwrap();
+        let observer = game.state().intelligence().contact(B, A).unwrap();
         assert_eq!(
             (observer.level, observer.source),
             (3, Some(Source::ListeningPost))
@@ -201,8 +201,8 @@ fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gos
         ));
         assert_eq!(view(game, A).player().espionage.missions()[0].level, 3);
         until(game, 17, A);
-        assert_eq!(game.world().intelligence().contact(B, A).unwrap().level, 2);
-        assert_eq!(game.world().intelligence().contact(A, B).unwrap().level, 2);
+        assert_eq!(game.state().intelligence().contact(B, A).unwrap().level, 2);
+        assert_eq!(game.state().intelligence().contact(A, B).unwrap().level, 2);
     }
     assert!(s.state() == replay.state());
 }
@@ -260,12 +260,12 @@ fn alliance_expels_agents_immediately_preserving_last_observation_until_deactiva
         assert!(view(&s, owner).player().espionage.missions().is_empty());
     }
     assert_eq!(
-        s.world().intelligence().contact(A, B).unwrap().source,
+        s.state().intelligence().contact(A, B).unwrap().source,
         Some(Source::ListeningPost)
     );
     until(&mut s, 9, B);
     assert_eq!(
-        s.world().intelligence().contact(A, B).unwrap().source,
+        s.state().intelligence().contact(A, B).unwrap().source,
         Some(Source::Alliance)
     );
 }

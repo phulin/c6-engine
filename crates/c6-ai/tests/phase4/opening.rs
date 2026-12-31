@@ -250,15 +250,7 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
             let u = s.units().get(id).unwrap();
             assert_eq!(modifiers::unit_bonus(s, u, Channel::ExperiencePercent), xp);
             assert_eq!(
-                evaluate_unit_strength(
-                    c6_sim::World::from_parts(s, sim.runtime()),
-                    id,
-                    true,
-                    AttackMode::Melee,
-                    None,
-                    u.plot,
-                    plot(5)
-                ),
+                evaluate_unit_strength(s, id, true, AttackMode::Melee, None, u.plot, plot(5)),
                 20 + cs
             );
         }
@@ -291,15 +283,9 @@ fn opening_prince_default_and_garrison_martial_law_bonuses_are_independent() {
         (Deity, -3),
     ] {
         w.set_human_difficulty(A, Some(difficulty));
-        assert_eq!(
-            loyalty_per_turn_q8(c6_sim::World::from_parts(w.state(), sim.runtime()), city),
-            (28 + bonus) * 256
-        );
+        assert_eq!(loyalty_per_turn_q8(w.state(), city), (28 + bonus) * 256);
         w.set_computer_difficulty(A, Some(difficulty));
-        assert_eq!(
-            loyalty_per_turn_q8(c6_sim::World::from_parts(w.state(), sim.runtime()), city),
-            28 * 256
-        );
+        assert_eq!(loyalty_per_turn_q8(w.state(), city), 28 * 256);
     }
 }
 
@@ -315,25 +301,12 @@ fn opening_district_combat_applies_each_participants_modifier_once() {
         (city, spawn(w, A, UnitKind::Warrior, 5))
     });
     let forecasts = |s: &GameState| {
-        let rt = sim.runtime();
-        let attack = combat::prepare_unit_attack(
-            c6_sim::World::from_parts(s, rt),
-            A,
-            attacker,
-            AttackMode::Melee,
-            plot(6),
-        )
-        .unwrap();
-        let strike = strikes::prepare(
-            c6_sim::World::from_parts(s, rt),
-            B,
-            strikes::Site::City(city),
-            attacker,
-        )
-        .unwrap();
+        let attack =
+            combat::prepare_unit_attack(s, A, attacker, AttackMode::Melee, plot(6)).unwrap();
+        let strike = strikes::prepare(s, B, strikes::Site::City(city), attacker).unwrap();
         (
-            combat::forecast_attack(c6_sim::World::from_parts(s, rt), attack),
-            strikes::forecast(c6_sim::World::from_parts(s, rt), strike),
+            combat::forecast_attack(s, attack),
+            strikes::forecast(s, strike),
         )
     };
     let (a, b) = forecasts(sim.state());

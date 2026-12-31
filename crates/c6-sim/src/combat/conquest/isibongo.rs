@@ -1,7 +1,7 @@
 //! Isolate the post-combat handoff. A save pair identifies the acquired
 //! city and its population, but does not identify the attacker or its civics.
 use crate::state::{Board, GameState, Player, PlayerKind};
-use crate::{SimRuntime, diplomacy::loyalty::loyalty_per_turn, lifecycle, traits, world};
+use crate::{diplomacy::loyalty::loyalty_per_turn, lifecycle, traits, world};
 use c6_core::{BuildingKind, DistrictKind, GovernmentKind, UnitKind};
 use c6_core::{Direction, PlayerId, PlotId};
 use c6_rules::{
@@ -67,10 +67,9 @@ impl Site {
         assert_eq!(super::take_city(&mut w, unit, city), Some(city));
         let formed = w.state().units().get(unit).unwrap().formation;
         w.move_unit(unit, self.plot);
-        let rt = SimRuntime::rebuild(w.state());
-        let loyalty = loyalty_per_turn(crate::World::from_parts(w.state(), &rt), city);
+        let loyalty = loyalty_per_turn(w.state(), city);
         w.set_unit_formation(unit, Single);
-        let single = loyalty_per_turn(crate::World::from_parts(w.state(), &rt), city);
+        let single = loyalty_per_turn(w.state(), city);
         (
             formed,
             loyalty - single,

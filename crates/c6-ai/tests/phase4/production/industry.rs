@@ -170,7 +170,7 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
     assert_eq!(view.own_unit(flight).unwrap().fuel_penalty, 420);
     assert_eq!(s.climate().unit_emissions, 0);
     assert!(!c6_sim::movement::orders::can_rest_repair(
-        sim.world(),
+        sim.state(),
         A,
         flight
     ));
@@ -186,7 +186,7 @@ fn signed_overreservation_restores_the_hold_and_stamps_the_full_deficit_until_re
     let restored = resume(w.state());
     let view = PlayerView::from_simulator(&restored, A).unwrap();
     assert!(c6_sim::movement::orders::can_rest_repair(
-        restored.world(),
+        restored.state(),
         A,
         flight
     ));
@@ -283,7 +283,7 @@ fn an_exempt_unit_keeps_the_stamped_penalty_until_its_fuel_is_charged_again() {
     });
     let strength = |sim: &Simulator| {
         c6_sim::combat::evaluate_unit_strength(
-            sim.world(),
+            sim.state(),
             exempt,
             true,
             AttackMode::Melee,

@@ -688,7 +688,6 @@ impl Connectivity {
 pub(super) use setup::Start;
 pub(super) fn run<const SINGLE: bool>(
     state: &GameState,
-    rt: &SimRuntime,
     nav: &mut Navigation,
     s: &mut PathScratch,
     u: &Unit,
@@ -801,7 +800,7 @@ pub(super) fn run<const SINGLE: bool>(
                 policy,
                 u,
                 state,
-                runtime: rt,
+
                 visible: &player.visible,
                 revealed: &player.discovered,
                 prefer_land: (automated || player.human_difficulty.is_none())
@@ -850,7 +849,7 @@ pub(super) fn run<const SINGLE: bool>(
     if capture_reach || military_influence {
         profile.zoc = false;
     }
-    let Some((nav, regions)) = nav.open(state, rt, u.owner, view) else {
+    let Some((nav, regions)) = nav.open(state, u.owner, view) else {
         return false;
     };
     if let Some(g) = goal
@@ -965,7 +964,7 @@ pub(super) fn run<const SINGLE: bool>(
         // formation must leave it before refilling (Standard 46, 265946).
         can_stop: projection.is_none()
             || goal.is_none() && ring.is_none()
-            || !super::orders::crowded(crate::World::from_parts(state, rt), u),
+            || !super::orders::crowded(state, u),
         land_remaining,
     };
     let capacity = maximum
@@ -1159,10 +1158,9 @@ pub(crate) fn move_to<'a>(
     u: &Unit,
     goal: PlotId,
 ) -> Option<&'a [Arrival]> {
-    rt.search(|rt, nav, paths| {
+    rt.search(|nav, paths| {
         run::<false>(
             state,
-            rt,
             nav,
             paths,
             u,

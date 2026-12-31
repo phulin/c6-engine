@@ -266,7 +266,7 @@ fn qin_wins_on_score_after_500_complete_rounds() {
             v.player().score_turn,
             Some(if actor == ROME { 501 } else { 500 })
         );
-        assert!(sim.world().can_extend_game(actor));
+        assert!(sim.state().can_extend_game(actor));
         assert!(c6_sim::lifecycle::live_score(sim.state(), actor).foreign_conversions > 0);
     }
     reload(&mut sim, &mut npc, &mut rng);

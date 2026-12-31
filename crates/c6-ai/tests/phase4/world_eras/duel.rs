@@ -79,12 +79,12 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
                 totals[id.index()] = score;
             }
             if announced.is_none()
-                && let Some(transition_turn) = sim.world().era_transition_turn()
+                && let Some(transition_turn) = sim.state().era_transition_turn()
             {
                 assert_eq!(transition_turn, sim.state().turn() + 10);
                 assert!((41..=61).contains(&transition_turn));
                 assert!(announced.replace(transition_turn).is_none());
-                assert_eq!(sim.world().era_transition_turn(), announced);
+                assert_eq!(sim.state().era_transition_turn(), announced);
                 replay = Some(reload(sim.state()));
             }
             if transitions.is_empty() && sim.state().world_era() == Era::Classical {

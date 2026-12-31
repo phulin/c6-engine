@@ -88,14 +88,7 @@ fn land_and_sea_steps_and_tile_yields_use_the_feature_across_a_footprint() {
         });
         let s = sim.state();
         for (from, to) in [(4, 5), (7, 6)] {
-            let step = movement::evaluate_step(
-                c6_sim::World::from_parts(s, sim.runtime()),
-                u,
-                plot(from),
-                plot(to),
-                false,
-                false,
-            );
+            let step = movement::evaluate_step(s, u, plot(from), plot(to), false, false);
             assert_eq!(step.is_ok(), passable, "{name} {step:?}");
             if passable {
                 assert_eq!(

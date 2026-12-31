@@ -24,10 +24,10 @@ fn encounter(kind: UnitKind) -> (Simulator, (UnitId, UnitId)) {
 fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
     let (mut sim, (unit, target)) = encounter(UnitKind::Archer);
     let v = view(&sim);
-    assert!(c6_sim::combat::plot_order(sim.world(), v.actor(), unit, plot(7), false).is_ok());
+    assert!(c6_sim::combat::plot_order(sim.state(), v.actor(), unit, plot(7), false).is_ok());
     assert!(!v.can_attack(unit, AttackMode::Ranged, plot(7)));
     assert!(v.ranged_orders(unit).any(|p| p == plot(7)));
-    assert!(!c6_sim::combat::plot_order(sim.world(), B, unit, plot(7), false).is_ok());
+    assert!(!c6_sim::combat::plot_order(sim.state(), B, unit, plot(7), false).is_ok());
     sim.execute(A, fire(unit)).unwrap();
     assert_eq!(sim.state().units().get(target).unwrap().hp, 100);
     assert_eq!(
@@ -50,7 +50,7 @@ fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
     assert!(!view(&sim).can_cancel(unit));
     assert_eq!(view(&sim).own_unit(unit).unwrap().attacks_remaining, 0);
     assert!(
-        !c6_sim::combat::plot_order(sim.world(), view(&sim).actor(), unit, plot(7), false).is_ok()
+        !c6_sim::combat::plot_order(sim.state(), view(&sim).actor(), unit, plot(7), false).is_ok()
     );
 }
 
@@ -100,17 +100,17 @@ fn setup_and_visibility_gate_the_order_even_while_held() {
     ] {
         let (sim, (unit, _)) = encounter(kind);
         assert!(
-            !c6_sim::combat::plot_order(sim.world(), view(&sim).actor(), unit, plot(7), false)
+            !c6_sim::combat::plot_order(sim.state(), view(&sim).actor(), unit, plot(7), false)
                 .is_ok()
         );
         assert!(sim.validate(A, &fire(unit)).is_err());
     }
     let (sim, (unit, _)) = encounter(UnitKind::Archer);
     assert!(
-        !c6_sim::combat::plot_order(sim.world(), view(&sim).actor(), unit, plot(16), false).is_ok()
+        !c6_sim::combat::plot_order(sim.state(), view(&sim).actor(), unit, plot(16), false).is_ok()
     );
     assert!(
-        !c6_sim::combat::plot_order(sim.world(), view(&sim).actor(), unit, PlotId::NONE, false)
+        !c6_sim::combat::plot_order(sim.state(), view(&sim).actor(), unit, PlotId::NONE, false)
             .is_ok()
     );
 }
@@ -204,7 +204,7 @@ fn district_knowledge_and_influence_count_the_center_once_before_battle_adjustme
         });
         let v = view(&sim);
         let id = sim.state().board().district(plot(7)).unwrap();
-        let (q8, walls, shot) = c6_sim::combat::district_ratings(sim.world(), id).unwrap();
+        let (q8, walls, shot) = c6_sim::combat::district_ratings(sim.state(), id).unwrap();
         let rating = q8 / 256;
         assert_eq!(walls, remaining > 0);
         assert_eq!(

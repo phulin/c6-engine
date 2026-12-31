@@ -284,19 +284,19 @@ fn only_discovered_ordinary_volcanoes_activate_then_erupt() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
         view.is_visible(plot(3))
-            .then(|| sim.world().eruption_at(plot(3)))
+            .then(|| sim.state().eruption_at(plot(3)))
             .flatten(),
         Some((Severity::Minor, 1))
     );
     assert_eq!(
         view.is_visible(plot(2))
-            .then(|| sim.world().eruption_at(plot(2)))
+            .then(|| sim.state().eruption_at(plot(2)))
             .flatten(),
         Some((Severity::Minor, 1))
     );
     assert_eq!(
         view.is_visible(plot(10))
-            .then(|| sim.world().eruption_at(plot(10)))
+            .then(|| sim.state().eruption_at(plot(10)))
             .flatten(),
         None
     );
@@ -441,7 +441,7 @@ fn paired_volcano_registers_once_and_applies_damage_on_both_rims() {
     for x in [7, 8] {
         assert_eq!(
             view.is_visible(plot(x))
-                .then(|| sim.world().eruption_at(plot(x)))
+                .then(|| sim.state().eruption_at(plot(x)))
                 .flatten(),
             Some((Severity::Major, 2))
         );
@@ -498,7 +498,7 @@ fn meteor_on_unowned_soil_is_visible_and_claimed_on_move_after_reload() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(
         view.is_visible(target)
-            && sim.world().board().has_meteor(target)
+            && sim.state().board().has_meteor(target)
             && view.is_visible_goody(target)
     );
     assert!(!view.is_visible_village(target));
@@ -506,7 +506,7 @@ fn meteor_on_unowned_soil_is_visible_and_claimed_on_move_after_reload() {
         !PlayerView::from_simulator(&sim, B)
             .unwrap()
             .is_visible(target)
-            && sim.world().board().has_meteor(target)
+            && sim.state().board().has_meteor(target)
     );
     sim.execute(
         A,

@@ -58,8 +58,8 @@ pub(super) fn setup(
 }
 
 pub(super) fn activate(sim: &mut Simulator, unit: UnitId) {
-    assert!(c6_sim::progression::great_people::actions::prepare(sim.world(), A, unit).is_some());
-    assert!(!c6_sim::progression::great_people::actions::prepare(sim.world(), B, unit).is_some());
+    assert!(c6_sim::progression::great_people::actions::prepare(sim.state(), A, unit).is_some());
+    assert!(!c6_sim::progression::great_people::actions::prepare(sim.state(), B, unit).is_some());
     sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
     assert!(sim.state().units().get(unit).is_none());
@@ -224,7 +224,7 @@ fn requirements_reject_non_district_wrong_district_pillaged_stacked_and_exhauste
         }
         let mut sim = Simulator::from_snapshot(state);
         assert!(
-            !c6_sim::progression::great_people::actions::prepare(sim.world(), A, unit).is_some(),
+            !c6_sim::progression::great_people::actions::prepare(sim.state(), A, unit).is_some(),
             "{case}"
         );
         assert!(

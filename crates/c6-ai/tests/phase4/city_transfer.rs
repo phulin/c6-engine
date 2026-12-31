@@ -100,12 +100,7 @@ fn conquest_floors_survivors_and_the_ottoman_override_only_changes_conquest() {
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
     let amenities = |s: &GameState| economy::city_net_amenities(s, city);
-    let delta = |s: &GameState| {
-        c6_sim::diplomacy::loyalty::loyalty_per_turn_q8(
-            c6_sim::World::from_parts(s, sim.runtime()),
-            city,
-        )
-    };
+    let delta = |s: &GameState| c6_sim::diplomacy::loyalty::loyalty_per_turn_q8(s, city);
     let bonuses = (amenities(w.state()), delta(w.state()));
     w.set_city_original_owner(city, A);
     assert_eq!(amenities(w.state()), bonuses.0 - 1);

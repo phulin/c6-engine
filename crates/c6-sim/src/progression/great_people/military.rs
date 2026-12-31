@@ -159,24 +159,24 @@ pub(crate) fn commanded_from(
 }
 
 pub(super) fn barbarians<'a>(
-    world: crate::World<'a>,
+    state: &'a crate::state::GameState,
     plot: PlotId,
 ) -> impl Iterator<Item = &'a Unit> {
-    let s = world.state;
-    s.board()
+    state
+        .board()
         .geometry()
         .in_radius(plot, 1)
-        .flat_map(move |(p, _)| world.state.units_at(p))
-        .filter_map(move |id| s.units().get(id))
+        .flat_map(move |(p, _)| state.units_at(p))
+        .filter_map(move |id| state.units().get(id))
         .filter(move |u| {
-            world.rules().unit(u.kind).on_primary_layer()
-                && modifiers::is_barbarian_player(s, u.owner)
+            state.rules().unit(u.kind).on_primary_layer()
+                && modifiers::is_barbarian_player(state, u.owner)
         })
 }
 
 pub(super) fn convert(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
     // ChangeOwner recreates the unit and discards orders and tribal assignments.
-    let ids: Vec<_> = barbarians(w.as_world(), plot).map(|u| u.id).collect();
+    let ids: Vec<_> = barbarians(w.state(), plot).map(|u| u.id).collect();
     for id in ids {
         crate::movement::ownership::change(
             w,
@@ -271,7 +271,7 @@ pub(super) fn reinforce_districts(
         if !d.completed
             || r.district(d.kind).role == c6_rules::DistrictRole::Center
             || (d.max_hp > 0 && !d.pillaged)
-            || crate::combat::garrison(w.as_world(), d.plot, true).is_some()
+            || crate::combat::garrison(w.state(), d.plot, true).is_some()
         {
             continue;
         }

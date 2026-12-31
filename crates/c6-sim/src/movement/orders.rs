@@ -130,8 +130,8 @@ pub(crate) fn friendly_slot(s: &GameState, u: &Unit, other: &Unit) -> bool {
 }
 
 // Placement uses the largest count for any single member.
-pub(crate) fn crowded(world: crate::World<'_>, u: &Unit) -> bool {
-    crowded_with(world.state, u, || world.state.units_at(u.plot))
+pub(crate) fn crowded(state: &crate::state::GameState, u: &Unit) -> bool {
+    crowded_with(state, u, || state.units_at(u.plot))
 }
 
 /// Founding and creating a work validate the whole formation on its layer
@@ -157,19 +157,18 @@ fn crowded_with<I: Iterator<Item = UnitId>>(
     })
 }
 
-pub fn observed_crowded(world: crate::World<'_>, u: &Unit) -> bool {
-    crowded_for(world, u, u.owner)
+pub fn observed_crowded(state: &crate::state::GameState, u: &Unit) -> bool {
+    crowded_for(state, u, u.owner)
 }
 
-pub(super) fn crowded_for(world: crate::World<'_>, u: &Unit, observer: PlayerId) -> bool {
-    let s = world.state;
-    let Some(viewer) = s.players().get(observer) else {
+pub(super) fn crowded_for(state: &crate::state::GameState, u: &Unit, observer: PlayerId) -> bool {
+    let Some(viewer) = state.players().get(observer) else {
         return false;
     };
-    crowded_with(s, u, || {
-        world.state.units_at(u.plot).filter(|&id| {
-            s.units().get(id).is_some_and(|other| {
-                other.owner == observer || crate::visibility::sees_unit(s, viewer, other)
+    crowded_with(state, u, || {
+        state.units_at(u.plot).filter(|&id| {
+            state.units().get(id).is_some_and(|other| {
+                other.owner == observer || crate::visibility::sees_unit(state, viewer, other)
             })
         })
     })
@@ -192,35 +191,34 @@ fn crowded_member(
 /// Additional occupancy test for a reachable plot. Safety permits a
 /// civilian capture, while wandering avoids any visible enemy on this layer.
 pub fn tactical_stop(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     unit: UnitId,
     plot: c6_core::PlotId,
     allow_capture: bool,
 ) -> bool {
-    let r = world.rules();
-    let s = world.state;
-    let Some(u) = s.units().get(unit).filter(|u| u.owner == actor) else {
+    let r = state.rules();
+
+    let Some(u) = state.units().get(unit).filter(|u| u.owner == actor) else {
         return false;
     };
-    if plot.index() >= s.board().plot_count() {
+    if plot.index() >= state.board().plot_count() {
         return false;
     }
     let layer = r.unit(u.kind).layer_mask();
-    let group = s.escort_group(unit);
-    let owner = s.players().get(actor).unwrap();
-    world
-        .state
+    let group = state.escort_group(unit);
+    let owner = state.players().get(actor).unwrap();
+    state
         .units_at(plot)
-        .filter_map(|id| s.units().get(id))
+        .filter_map(|id| state.units().get(id))
         .all(|other| {
             let def = r.unit(other.kind);
             if def.layer_mask() != layer
-                || other.owner != actor && !crate::visibility::sees_unit(s, owner, other)
+                || other.owner != actor && !crate::visibility::sees_unit(state, owner, other)
             {
                 return true;
             }
-            if s.is_at_war(actor, other.owner) {
+            if state.is_at_war(actor, other.owner) {
                 return allow_capture && !def.is_combat();
             }
             // HasRivalUnit reports religious rivals as combatants in
@@ -230,31 +228,30 @@ pub fn tactical_stop(
             }
             group
                 .members()
-                .all(|id| !friendly_slot(s, s.units().get(id).unwrap(), other))
+                .all(|id| !friendly_slot(state, state.units().get(id).unwrap(), other))
         })
 }
 
-pub(crate) fn must_disperse(world: crate::World<'_>, u: &Unit) -> bool {
-    let r = world.rules();
+pub(crate) fn must_disperse(state: &crate::state::GameState, u: &Unit) -> bool {
+    let r = state.rules();
     let d = r.unit(u.kind);
     u.plot.is_some()
         && !d.flags.spy
         && !d.flags.is_trader
-        && crowded_member(world.state, world.state.units_at(u.plot), u, d.layer_mask())
+        && crowded_member(state, state.units_at(u.plot), u, d.layer_mask())
 }
 
-pub fn needs_dispersion(world: crate::World<'_>, actor: PlayerId) -> bool {
-    let s = world.state;
-    s.players().get(actor).is_some_and(|p| {
+pub fn needs_dispersion(state: &crate::state::GameState, actor: PlayerId) -> bool {
+    state.players().get(actor).is_some_and(|p| {
         p.human_difficulty.is_none()
             && p.units_in_slot_order()
-                .filter_map(|id| s.units().get(id))
-                .any(|u| must_disperse(world, u))
+                .filter_map(|id| state.units().get(id))
+                .any(|u| must_disperse(state, u))
     })
 }
 
-fn available(world: crate::World<'_>, u: &Unit) -> bool {
-    !u.is_waiting() && (u.fortified_turns > 0 || !human(world.state, u.owner) || !crowded(world, u))
+fn available(state: &crate::state::GameState, u: &Unit) -> bool {
+    !u.is_waiting() && (u.fortified_turns > 0 || !human(state, u.owner) || !crowded(state, u))
 }
 
 /// Whether this formation can fortify, independent of its current orders.
@@ -263,30 +260,28 @@ pub fn defensible(r: &CompiledRules, u: &Unit) -> bool {
     d.domain == Domain::Land && d.is_combat() && !u.embarked
 }
 
-pub fn can_fortify(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> bool {
-    world
-        .state
+pub fn can_fortify(state: &crate::state::GameState, actor: PlayerId, id: UnitId) -> bool {
+    state
         .units()
         .get(id)
-        .is_some_and(|u| u.owner == actor && defensible(world.rules(), u) && available(world, u))
+        .is_some_and(|u| u.owner == actor && defensible(state.rules(), u) && available(state, u))
 }
 
-pub fn can_sleep(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> bool {
-    interruptible(world.state, actor, id)
-        .is_some_and(|u| !defensible(world.rules(), u) && available(world, u))
+pub fn can_sleep(state: &crate::state::GameState, actor: PlayerId, id: UnitId) -> bool {
+    interruptible(state, actor, id)
+        .is_some_and(|u| !defensible(state.rules(), u) && available(state, u))
 }
 
-pub fn can_skip(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> bool {
-    let s = world.state;
-    interruptible(s, actor, id).is_some_and(|u| {
-        !human(s, actor)
+pub fn can_skip(state: &crate::state::GameState, actor: PlayerId, id: UnitId) -> bool {
+    interruptible(state, actor, id).is_some_and(|u| {
+        !human(state, actor)
             || (u.fortified_turns == 0
                 && (!u.is_waiting()
                     || matches!(
                         u.standing_order,
                         StandingOrder::Sentry | StandingOrder::AlertSentry
                     ))
-                && !crowded(world, u))
+                && !crowded(state, u))
     })
 }
 
@@ -296,28 +291,28 @@ pub(crate) fn healing_blocked(s: &GameState, u: &Unit) -> bool {
             .has_flag(c6_rules::RuleFlag::NoForeignHealing)
 }
 
-pub fn can_heal(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> bool {
-    let s = world.state;
-    can_fortify(world, actor, id)
-        && s.units()
+pub fn can_heal(state: &crate::state::GameState, actor: PlayerId, id: UnitId) -> bool {
+    can_fortify(state, actor, id)
+        && state
+            .units()
             .get(id)
-            .is_some_and(|u| u.hp < Unit::MAX_HP && !healing_blocked(s, u))
+            .is_some_and(|u| u.hp < Unit::MAX_HP && !healing_blocked(state, u))
 }
 
 /// RestRepair excludes unembarked land units with positive melee
 /// strength. Its access and rate checks apply when starting the operation.
-pub fn can_rest_repair(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> bool {
-    let r = world.rules();
-    let s = world.state;
+pub fn can_rest_repair(state: &crate::state::GameState, actor: PlayerId, id: UnitId) -> bool {
+    let r = state.rules();
+
     use crate::engine::healing;
-    interruptible(s, actor, id).is_some_and(|u| {
+    interruptible(state, actor, id).is_some_and(|u| {
         let d = r.unit(u.kind);
         !d.great_person
             && u.hp < Unit::MAX_HP
             && !u.is_waiting()
             && !(d.domain == Domain::Land && !u.embarked && d.melee > 0)
-            && healing::resource_available(s, u)
-            && healing::rate(world, u) > 0
+            && healing::resource_available(state, u)
+            && healing::rate(state, u) > 0
     })
 }
 
@@ -399,38 +394,39 @@ pub(crate) fn attacked(w: &mut WorldMut<'_>, id: UnitId) {
 
 /// Only the source unit's sight plots participate. An allied scout or
 /// city can detect a concealed unit there, but cannot extend the radius.
-pub(crate) fn enemy_in_sight(world: crate::World<'_>, u: &Unit) -> bool {
-    let r = world.rules();
-    let s = world.state;
-    let Some(observer) = s.players().get(u.owner) else {
+pub(crate) fn enemy_in_sight(state: &crate::state::GameState, u: &Unit) -> bool {
+    let r = state.rules();
+
+    let Some(observer) = state.players().get(u.owner) else {
         return false;
     };
     let mut found = false;
-    crate::visibility::units::Source::resolve(s, u).visit(r, s.board(), s.districts(), |i, _| {
-        if !found && observer.visible.contains(i) {
-            found = world
-                .state
-                .units_at(c6_core::PlotId::new(i as u32))
-                .any(|id| {
-                    s.units().get(id).is_some_and(|other| {
+    crate::visibility::units::Source::resolve(state, u).visit(
+        r,
+        state.board(),
+        state.districts(),
+        |i, _| {
+            if !found && observer.visible.contains(i) {
+                found = state.units_at(c6_core::PlotId::new(i as u32)).any(|id| {
+                    state.units().get(id).is_some_and(|other| {
                         other.hp > 0
                             && u.owner != other.owner
-                            && s.is_at_war(u.owner, other.owner)
+                            && state.is_at_war(u.owner, other.owner)
                             && r.unit(other.kind).on_primary_layer()
-                            && crate::visibility::sees_unit(s, observer, other)
+                            && crate::visibility::sees_unit(state, observer, other)
                     })
                 });
-        }
-    });
+            }
+        },
+    );
     found
 }
 
-pub fn can_alert(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> bool {
-    let s = world.state;
-    interruptible(s, actor, id).is_some_and(|u| {
-        world.rules().unit(u.kind).is_combat()
+pub fn can_alert(state: &crate::state::GameState, actor: PlayerId, id: UnitId) -> bool {
+    interruptible(state, actor, id).is_some_and(|u| {
+        state.rules().unit(u.kind).is_combat()
             && !u.embarked
-            && (u.fortified_turns > 0 || !human(s, actor) || !crowded(world, u))
-            && !enemy_in_sight(world, u)
+            && (u.fortified_turns > 0 || !human(state, actor) || !crowded(state, u))
+            && !enemy_in_sight(state, u)
     })
 }

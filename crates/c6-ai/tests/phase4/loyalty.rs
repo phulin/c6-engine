@@ -4,7 +4,7 @@ use c6_sim::CityOrder;
 use c6_sim::diplomacy::loyalty::{loyalty_per_turn_q8, settle_city_loyalty};
 
 fn delta(sim: &Simulator, id: CityId) -> i32 {
-    loyalty_per_turn_q8(sim.world(), id)
+    loyalty_per_turn_q8(sim.state(), id)
 }
 
 #[test]
@@ -22,10 +22,7 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
     w.set_met(A, B);
     // Four remote citizens at distance four exert 4 * 153 ticks against
     // 512 local ticks. The ratio is 306 and the interpolation factor is 25.
-    assert_eq!(
-        loyalty_per_turn_q8(c6_sim::World::from_parts(w.state(), sim.runtime()), city),
-        -500
-    );
+    assert_eq!(loyalty_per_turn_q8(w.state(), city), -500);
     w.set_city_loyalty(city, 2);
     assert!(!settle_city_loyalty(&mut w, city));
     let mut saved: GameState =
@@ -39,7 +36,7 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
             .set_city_population(other, 1);
         let sim = Simulator::from_snapshot(changed);
         assert_eq!(
-            sim.world()
+            sim.state()
                 .cities()
                 .get(city)
                 .filter(|c| c.owner == A)
@@ -47,7 +44,7 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
             Some(c6_sim::diplomacy::loyalty::LoyaltyTrend::Losing { turns: 1 })
         );
         assert_eq!(
-            sim.world()
+            sim.state()
                 .cities()
                 .get(city)
                 .filter(|c| c.owner == B)
@@ -236,8 +233,7 @@ fn grievances_are_net_and_capped_in_q8_even_after_occupation() {
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let raw =
-        |s: &GameState| loyalty_per_turn_q8(c6_sim::World::from_parts(s, sim.runtime()), city);
+    let raw = |s: &GameState| loyalty_per_turn_q8(s, city);
     let baseline = raw(w.state());
     w.add_grievances(A, B, 123);
     w.add_grievances(B, A, 100);
@@ -304,8 +300,7 @@ fn majority_religion_tracks_the_founder_and_starvation_adds_a_separate_penalty()
     let mut state = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = state.world_mut(&mut context);
-    let raw =
-        |s: &GameState| loyalty_per_turn_q8(c6_sim::World::from_parts(s, sim.runtime()), city);
+    let raw = |s: &GameState| loyalty_per_turn_q8(s, city);
     let baseline = raw(w.state());
     for (id, change) in [(0, 3), (1, -3)] {
         w.clear_city_faiths(city);
@@ -386,8 +381,7 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
                 cost,
             },
         );
-        let raw =
-            |s: &GameState| loyalty_per_turn_q8(c6_sim::World::from_parts(s, sim.runtime()), rival);
+        let raw = |s: &GameState| loyalty_per_turn_q8(s, rival);
         assert_eq!(raw(w.state()), 0);
         w.remove_city_order(local, 0);
         // Two capital citizens plus the active project's extra point per citizen.
@@ -432,7 +426,7 @@ fn garrison_commander_includes_own_city_and_the_tenth_ring_only_when_established
             .world_mut(&mut c6_sim::SimRuntime::setup())
             .advance_governors(A);
         for (city, points) in [(post, 4), (other, bonus)] {
-            let after = loyalty_per_turn_q8(c6_sim::World::from_parts(&state, sim.runtime()), city);
+            let after = loyalty_per_turn_q8(&state, city);
             assert_eq!(after - delta(&sim, city), points * 256);
         }
     }
@@ -472,13 +466,12 @@ fn visiting_emissary_credits_governor_owner_and_respects_rejection_and_liberatio
         if mode == 2 {
             w.set_city_identity_liberator(city, Some(A));
         }
-        let after = loyalty_per_turn_q8(c6_sim::World::from_parts(w.state(), sim.runtime()), city);
+        let after = loyalty_per_turn_q8(w.state(), city);
         let expected = if mode == 0 { 2 * 256 } else { 0 };
         assert_eq!(delta(&sim, city) - after, expected);
         // In the host city two virtual envoys give +4, Emissary gives -2.
         assert_eq!(
-            loyalty_per_turn_q8(c6_sim::World::from_parts(w.state(), sim.runtime()), post)
-                - delta(&sim, post),
+            loyalty_per_turn_q8(w.state(), post) - delta(&sim, post),
             2 * 256
         );
         settle_city_loyalty(&mut w, city);

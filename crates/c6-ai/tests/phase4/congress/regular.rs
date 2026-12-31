@@ -476,7 +476,7 @@ fn espionage_ban_and_two_level_bonus_use_the_matching_operation() {
 fn migration_affects_both_food_and_loyalty_and_the_selected_empire_alone() {
     let (sim, (city, foreign)) = pair(|_, home, away| (home, away));
     let pressure =
-        |s: &Simulator, id| c6_sim::diplomacy::loyalty::loyalty_per_turn_q8(s.world(), id);
+        |s: &Simulator, id| c6_sim::diplomacy::loyalty::loyalty_per_turn_q8(s.state(), id);
     let a = enact(&sim, &[(Migration(A), true)]);
     let b = enact(&sim, &[(Migration(A), false)]);
     assert_eq!(pressure(&b, city) - pressure(&a, city), 10 * 256);
@@ -524,7 +524,7 @@ fn both_military_ballots_pass_but_only_a_attaches_a_combat_modifier() {
     let target = Units(UnitClass::Melee);
     let strength = |s: &Simulator| {
         c6_sim::combat::evaluate_unit_strength(
-            s.world(),
+            s.state(),
             unit,
             true,
             AttackMode::Melee,

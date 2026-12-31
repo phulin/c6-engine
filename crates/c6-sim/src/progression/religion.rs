@@ -8,13 +8,13 @@ pub(crate) mod guru;
 
 /// Visible targets and HP restored, including a wounded healer itself.
 pub fn religious_healing(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     unit: UnitId,
 ) -> impl Iterator<Item = (UnitId, i16)> {
-    let rules = world.rules();
-    let state = world.state;
-    let targets = guru::targets(world, actor, unit).unwrap_or_default();
+    let rules = state.rules();
+
+    let targets = guru::targets(state, actor, unit).unwrap_or_default();
     targets.into_iter().filter_map(move |id| {
         let target = state.units().get(id)?;
         if target.owner != actor

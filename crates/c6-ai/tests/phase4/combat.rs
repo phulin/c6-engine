@@ -106,7 +106,7 @@ fn formations_require_civics_and_preserve_promotions_and_strength() {
         );
         assert!(sim.state().units().get(b).is_none());
         let strength = c6_sim::combat::evaluate_unit_strength(
-            sim.world(),
+            sim.state(),
             a,
             true,
             AttackMode::Melee,

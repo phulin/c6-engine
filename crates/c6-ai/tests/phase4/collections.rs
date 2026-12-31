@@ -321,14 +321,14 @@ fn a_general_with_one_writing_and_no_action_charges_can_publish() {
             .is_none()
     );
     let activate = Command::Unit(UnitOrder::ActivateGreatPerson { unit: general });
-    assert!(!c6_sim::progression::great_people::actions::prepare(s.world(), A, general).is_some());
+    assert!(!c6_sim::progression::great_people::actions::prepare(s.state(), A, general).is_some());
     assert!(s.validate(A, &activate).is_err());
     s = advance(&s, 4, |w| {
         w.remove_unit(blocker);
     });
     // Both command forms publish the identical work and retire the general.
-    assert!(c6_sim::progression::great_people::actions::prepare(s.world(), A, general).is_some());
-    assert!(!c6_sim::progression::great_people::actions::prepare(s.world(), B, general).is_some());
+    assert!(c6_sim::progression::great_people::actions::prepare(s.state(), A, general).is_some());
+    assert!(!c6_sim::progression::great_people::actions::prepare(s.state(), B, general).is_some());
     let mut automatic = Simulator::from_snapshot(s.snapshot());
     automatic.execute(A, activate).unwrap();
     let work = create(&mut s, general);

@@ -114,7 +114,7 @@ fn orders(
         && let Some((unit, _)) = v.owned_units().find(|(unit, u)| {
             u.kind == UnitKind::Warrior
                 && c6_sim::movement::exploration::can_automate_explore(
-                    sim.world(),
+                    sim.state(),
                     v.actor(),
                     *unit,
                 )

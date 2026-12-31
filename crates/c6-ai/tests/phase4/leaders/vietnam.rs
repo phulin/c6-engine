@@ -279,13 +279,7 @@ fn religious_and_military_proposals_use_the_target_while_movement_uses_the_origi
             for (target, bonus) in [(plot(3), 10), (plot(5), 0)] {
                 let state = w.state();
                 let rating = c6_sim::combat::evaluate_unit_strength(
-                    c6_sim::World::from_parts(state, &SimRuntime::rebuild(state)),
-                    u,
-                    true,
-                    mode,
-                    None,
-                    origin,
-                    target,
+                    state, u, true, mode, None, origin, target,
                 );
                 assert_eq!(rating, base + bonus);
                 assert_eq!(

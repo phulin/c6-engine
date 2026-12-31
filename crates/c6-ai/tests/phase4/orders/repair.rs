@@ -17,12 +17,12 @@ fn rest_repair_spends_movement_without_acting_or_fortifying_and_wakes_at_turn_st
         hurt(w, UnitKind::Builder, 8)
     });
     assert!(c6_sim::movement::orders::can_rest_repair(
-        sim.world(),
+        sim.state(),
         view(&sim).actor(),
         unit
     ));
     assert!(!c6_sim::movement::orders::can_rest_repair(
-        sim.world(),
+        sim.state(),
         B,
         unit
     ));
@@ -51,7 +51,7 @@ fn rest_repair_spends_movement_without_acting_or_fortifying_and_wakes_at_turn_st
     assert!(
         c6_sim::movement::orders::ready_to_move(saved.state(), view(&saved).actor(), unit)
             && !c6_sim::movement::orders::can_rest_repair(
-                saved.world(),
+                saved.state(),
                 view(&saved).actor(),
                 unit
             )
@@ -80,7 +80,7 @@ fn held_repair_does_not_undo_an_action_and_only_spends_its_own_moves() {
         (unit, guard)
     });
     assert!(!c6_sim::movement::orders::can_rest_repair(
-        sim.world(),
+        sim.state(),
         view(&sim).actor(),
         guard
     ));
@@ -145,7 +145,7 @@ fn rest_repair_requires_positive_domain_rate_and_respects_religious_healing() {
     });
     for (unit, allowed, _) in units {
         assert_eq!(
-            c6_sim::movement::orders::can_rest_repair(sim.world(), view(&sim).actor(), unit),
+            c6_sim::movement::orders::can_rest_repair(sim.state(), view(&sim).actor(), unit),
             allowed,
             "{unit:?}"
         );
@@ -177,7 +177,7 @@ fn aircraft_repair_requires_access_to_a_strategic_resource() {
             id
         });
         assert_eq!(
-            c6_sim::movement::orders::can_rest_repair(sim.world(), view(&sim).actor(), unit),
+            c6_sim::movement::orders::can_rest_repair(sim.state(), view(&sim).actor(), unit),
             access
         );
         if access {
@@ -202,7 +202,7 @@ fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_
     });
     issue(&mut sim, Sleep { unit });
     assert!(!c6_sim::movement::orders::can_rest_repair(
-        sim.world(),
+        sim.state(),
         view(&sim).actor(),
         unit
     ));
@@ -234,7 +234,7 @@ fn waiting_units_cannot_repair_and_territory_policy_wakes_active_repair_at_turn_
     ));
     assert_eq!(view(&resumed).own_unit(unit).unwrap().hp, 70);
     assert!(!c6_sim::movement::orders::can_rest_repair(
-        resumed.world(),
+        resumed.state(),
         view(&resumed).actor(),
         unit
     ));

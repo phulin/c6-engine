@@ -144,16 +144,15 @@ pub(super) fn connected(state: &GameState, actor: PlayerId, from: PlotId, to: Pl
 }
 
 pub fn crossing(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     unit: UnitId,
     to: PlotId,
 ) -> Result<StepPlan, MoveError> {
-    let state = world.state;
     let u = state.units().get(unit).ok_or(MoveError::UnknownUnit)?;
     if u.owner != actor {
         return Err(MoveError::NotOwned);
     }
     let cursor = super::Cursor::new(state, *u)?;
-    super::prepare_from(world, &cursor, to, false, true)
+    super::prepare_from(state, &cursor, to, false, true)
 }

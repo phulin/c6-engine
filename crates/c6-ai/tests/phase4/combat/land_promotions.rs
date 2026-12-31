@@ -23,7 +23,7 @@ pub(super) fn strength(
     let from = s.units().get(unit).unwrap().plot;
     let to = s.units().get(other).unwrap().plot;
     combat::evaluate_unit_strength(
-        c6_sim::World::from_parts(s, &SimRuntime::rebuild(s)),
+        s,
         unit,
         attack,
         mode,
@@ -215,7 +215,7 @@ fn arrow_storm_includes_defenses_and_incendiaries_requires_a_defensible_plot() {
         let unit = spawn(w, A, UnitKind::Archer, 5);
         let scores = |w: &WorldMut<'_>| {
             combat::evaluate_unit_strength(
-                c6_sim::World::from_parts(w.state(), &SimRuntime::rebuild(w.state())),
+                w.state(),
                 unit,
                 true,
                 AttackMode::Ranged,
@@ -302,16 +302,9 @@ fn amphibious_ignores_shore_and_river_surcharges_and_their_combat_penalties() {
                 w.set_river(plot(4), c6_core::Direction::East);
             }
             let cost = |w: &WorldMut<'_>| {
-                movement::evaluate_step(
-                    c6_sim::World::from_parts(w.state(), &SimRuntime::rebuild(w.state())),
-                    unit,
-                    plot(4),
-                    plot(5),
-                    shore,
-                    false,
-                )
-                .unwrap()
-                .cost
+                movement::evaluate_step(w.state(), unit, plot(4), plot(5), shore, false)
+                    .unwrap()
+                    .cost
             };
             assert_eq!(cost(w), MovementPoints::from_whole(3));
             learn(w, unit, "amphibious");

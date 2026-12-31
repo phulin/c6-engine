@@ -295,7 +295,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
             (city, spawn(w, A, UnitKind::Warrior, 6))
         });
         assert_eq!(
-            prepare(sim.world(), B, Site::City(city), target).is_ok(),
+            prepare(sim.state(), B, Site::City(city), target).is_ok(),
             !blocked
         );
         let viewer = PlayerView::from_simulator(&sim, A).unwrap();

@@ -15,20 +15,20 @@ pub(crate) fn after_action(s: &GameState, u: &Unit) -> bool {
 
 /// Health restored at the current position if no more orders or changes
 /// to territory, support, fallout or resources intervene this round.
-pub fn recovery(world: crate::World<'_>, u: &Unit) -> i16 {
-    let s = world.state;
+pub fn recovery(state: &crate::state::GameState, u: &Unit) -> i16 {
     if !u.eligible_to_heal
         || u.hp <= 0
         || u.hp >= Unit::MAX_HP
-        || s.players()
+        || state
+            .players()
             .get(u.owner)
             .is_none_or(|p| p.kind == crate::state::PlayerKind::Barbarian)
-        || (s.has_fallout() && s.fallout(u.plot) > 0)
-        || !resource_available(s, u)
+        || (state.has_fallout() && state.fallout(u.plot) > 0)
+        || !resource_available(state, u)
     {
         return 0;
     }
-    rate(world, u).clamp(0, Unit::MAX_HP - u.hp)
+    rate(state, u).clamp(0, Unit::MAX_HP - u.hp)
 }
 
 fn nearby(s: &GameState, plot: PlotId) -> impl Iterator<Item = PlotId> {
@@ -111,31 +111,32 @@ pub(crate) fn resource_available(s: &GameState, u: &Unit) -> bool {
     })
 }
 
-pub(crate) fn rate(world: crate::World<'_>, u: &Unit) -> i16 {
-    let r = world.rules();
-    let s = world.state;
-    let ground = territory(s, u.owner, u.plot);
-    if crate::movement::orders::healing_blocked(s, u) {
+pub(crate) fn rate(state: &crate::state::GameState, u: &Unit) -> i16 {
+    let r = state.rules();
+
+    let ground = territory(state, u.owner, u.plot);
+    if crate::movement::orders::healing_blocked(state, u) {
         return 0;
     }
     let def = r.unit(u.kind);
-    let b = s.board();
+    let b = state.board();
     if def.domain != Domain::Sea
         && b.owner(u.plot) == Some(u.owner)
         && let Some(city) = b.city_owner(u.plot)
-        && (s
+        && (state
             .players()
             .get(u.owner)
             .is_some_and(|p| p.has_established_promotion(city, GovernorPromotion::LayingOnOfHands))
             || (def.religious_strength > 0
-                && s.cities()
+                && state
+                    .cities()
                     .get(city)
                     .is_some_and(|c| c.inherited_religion.full_heal)))
     {
         return Unit::MAX_HP;
     }
     if def.religious_strength > 0 {
-        return religious(s, u);
+        return religious(state, u);
     }
     let base: i16 = match (def.domain, ground) {
         (Domain::Sea, Territory::Friendly) => {
@@ -144,19 +145,19 @@ pub(crate) fn rate(world: crate::World<'_>, u: &Unit) -> i16 {
                 .city_owner(u.plot)
                 .filter(|_| b.owner(u.plot) == Some(u.owner))
                 .map_or(0, |city| {
-                    Evaluation::for_city(s, u.owner, city)
+                    Evaluation::for_city(state, u.owner, city)
                         .sum_i32(TargetKind::City, Channel::FriendlyNavalHealing)
                 });
             20 + bonus as i16
         }
         (Domain::Sea, Territory::Neutral) => {
-            modifiers::unit_bonus(s, u, Channel::NeutralHealing) as i16
+            modifiers::unit_bonus(state, u, Channel::NeutralHealing) as i16
         }
         (Domain::Sea, Territory::Enemy) => {
-            modifiers::unit_bonus(s, u, Channel::EnemyHealing) as i16
+            modifiers::unit_bonus(state, u, Channel::EnemyHealing) as i16
         }
         (_, Territory::Friendly) => {
-            if s.city_at_plot(u.plot).is_some() {
+            if state.city_at_plot(u.plot).is_some() {
                 20
             } else {
                 15
@@ -167,25 +168,24 @@ pub(crate) fn rate(world: crate::World<'_>, u: &Unit) -> i16 {
         (_, Territory::Enemy) => 5,
     };
     let mut heal = base
-        .saturating_add(s.congress().emergency_healing(u.owner, b.owner(u.plot)))
-        .saturating_add(crate::progression::great_people::actions::healing(s, u))
-        .saturating_add(modifiers::unit_bonus(s, u, Channel::Healing) as i16);
+        .saturating_add(state.congress().emergency_healing(u.owner, b.owner(u.plot)))
+        .saturating_add(crate::progression::great_people::actions::healing(state, u))
+        .saturating_add(modifiers::unit_bonus(state, u, Channel::Healing) as i16);
     let mut landmark = 0;
-    for plot in nearby(s, u.plot) {
+    for plot in nearby(state, u.plot) {
         if plot != u.plot
             && def.domain == Domain::Land
             && let Some(site) = b.landmark(plot)
         {
             landmark = landmark.max(site.healing);
         }
-        for source in world
-            .state
+        for source in state
             .units_at(plot)
-            .filter_map(|id| s.units().get(id))
+            .filter_map(|id| state.units().get(id))
             .filter(|source| source.owner == u.owner)
         {
-            heal =
-                heal.saturating_add(modifiers::unit_bonus(s, source, Channel::HealingAura) as i16);
+            heal = heal
+                .saturating_add(modifiers::unit_bonus(state, source, Channel::HealingAura) as i16);
         }
     }
     heal.saturating_add(i16::from(landmark))

@@ -156,7 +156,7 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
         assert_eq!(
             defender
                 .own_district(district)
-                .map(|_| c6_sim::combat::besieged(sim.world(), district)),
+                .map(|_| c6_sim::combat::besieged(sim.state(), district)),
             Some(siege)
         );
         assert!(

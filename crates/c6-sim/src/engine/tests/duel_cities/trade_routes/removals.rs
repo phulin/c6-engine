@@ -189,12 +189,7 @@ fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
     assert_eq!(trade::trade_capacity(w.state(), ROME), 1);
     w.pillage_building(origin, BuildingKind::Market);
     assert_eq!(trade::trade_capacity(w.state(), ROME), 0);
-    let loyalty = |s: &GameState| {
-        diplomacy::loyalty::loyalty_per_turn_q8(
-            crate::World::from_parts(s, &SimRuntime::rebuild(s)),
-            origin,
-        )
-    };
+    let loyalty = |s: &GameState| diplomacy::loyalty::loyalty_per_turn_q8(s, origin);
     let supplied = loyalty(w.state());
     assert!(trade::city_trade_route_yields(w.state(), origin).food >= 200);
     let mut sim = checkpoint(w.state());

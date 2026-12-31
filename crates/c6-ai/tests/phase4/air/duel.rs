@@ -214,7 +214,7 @@ fn neutral_airstrip_can_be_bombed_or_overrun_before_the_owners_activation() {
         (target, bomber, guard, fighter, carrier)
     });
     let mut branch = checkpoint(&sim);
-    let f = c6_sim::combat::air::forecast(branch.world(), view(&branch).actor(), bomber, target)
+    let f = c6_sim::combat::air::forecast(branch.state(), view(&branch).actor(), bomber, target)
         .unwrap();
     assert_eq!(f.target, CombatTarget::Location(target));
     assert!(f.combat.pillaged);
@@ -284,7 +284,7 @@ fn air_defense_intercepts_a_promoted_bomber_over_ground_and_city() {
         let rng = game.state().rng().gameplay;
         let v = view(game);
         assert_eq!(v.attack_range(bomber, AttackMode::Bombard), Some(12));
-        let f = c6_sim::combat::air::forecast(game.world(), v.actor(), bomber, plot).unwrap();
+        let f = c6_sim::combat::air::forecast(game.state(), v.actor(), bomber, plot).unwrap();
         if plot == ground {
             assert_eq!(f.target, CombatTarget::Unit(infantry));
         } else {
@@ -384,7 +384,7 @@ fn patrol_closes_the_last_approach_without_projecting_zone_of_control() {
         PlayerView::from_simulator(s, B)
             .unwrap()
             .own_district(district)
-            .map(|_| c6_sim::combat::besieged(s.world(), district))
+            .map(|_| c6_sim::combat::besieged(s.state(), district))
     };
     assert_eq!(siege(&sim), Some(false));
     let order = Order::Patrol {

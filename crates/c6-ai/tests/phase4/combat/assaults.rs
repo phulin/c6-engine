@@ -171,7 +171,7 @@ fn commander_uses_defending_hex_and_embrasure_grants_one_promotion() {
     for (hex, expected) in [(6, 25), (7, 20)] {
         assert_eq!(
             combat::evaluate_unit_strength(
-                sim.world(),
+                sim.state(),
                 a,
                 true,
                 AttackMode::Melee,

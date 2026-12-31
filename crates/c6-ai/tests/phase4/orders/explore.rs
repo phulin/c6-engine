@@ -50,12 +50,12 @@ fn human_exploration_runs_resumes_and_cancels_without_exposing_a_queued_goal() {
         spawn(w, A, UnitKind::Warrior, 11)
     });
     assert!(c6_sim::movement::exploration::can_automate_explore(
-        sim.world(),
+        sim.state(),
         view(&sim).actor(),
         unit
     ));
     assert!(!c6_sim::movement::exploration::can_automate_explore(
-        sim.world(),
+        sim.state(),
         B,
         unit
     ));
@@ -126,7 +126,7 @@ fn exploration_eligibility_rejects_nonhumans_civilians_huts_escorts_danger_and_p
         });
         assert!(
             !c6_sim::movement::exploration::can_automate_explore(
-                sim.world(),
+                sim.state(),
                 view(&sim).actor(),
                 unit
             ),

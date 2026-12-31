@@ -180,7 +180,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             ReligionOrder::ConvertBarbarians { unit } => {
-                let targets = religion::conversion::targets(sim.world(), actor, unit);
+                let targets = religion::conversion::targets(sim.state(), actor, unit);
                 if targets.is_empty() {
                     return Err("barbarian conversion unavailable".into());
                 }
@@ -190,7 +190,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             ReligionOrder::ReligiousHeal { unit } => {
-                let targets = religion::guru::targets(sim.world(), actor, unit)?;
+                let targets = religion::guru::targets(sim.state(), actor, unit)?;
                 if let Some(w) = &mut self.world() {
                     religion::guru::heal(w, unit, targets);
                 }

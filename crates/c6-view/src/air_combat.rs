@@ -8,7 +8,7 @@ impl PlayerView<'_> {
         opponent: UnitId,
         origin: PlotId,
     ) -> Option<combat::air::DefenseForecast> {
-        combat::air::project_defense(self.sim.world(), self.actor, unit, opponent, origin)
+        combat::air::project_defense(self.sim.state(), self.actor, unit, opponent, origin)
     }
 
     /// Hypothetical outgoing exchange, independent of action balance and range.
@@ -25,7 +25,7 @@ impl PlayerView<'_> {
         }
         let mission = if def.domain == c6_rules::Domain::Air {
             Some(combat::air::project_strike(
-                self.sim.world(),
+                self.sim.state(),
                 self.actor,
                 unit,
                 mode,
@@ -40,7 +40,7 @@ impl PlayerView<'_> {
             if plot.index() >= self.plot_count() {
                 return None;
             }
-            combat::projected_target(self.sim.world(), u, plot)?
+            combat::projected_target(self.sim.state(), u, plot)?
         } else {
             self.visible_target(mode, plot)
                 .or_else(|| self.assault_site(plot).map(|s| s.target))?
@@ -67,9 +67,9 @@ impl PlayerView<'_> {
             forecast: if let Some(f) = mission {
                 f.combat
             } else if mode == AttackMode::Theological {
-                combat::forecast_counter(self.sim.world(), plan, self.actor)
+                combat::forecast_counter(self.sim.state(), plan, self.actor)
             } else {
-                combat::forecast_attack(self.sim.world(), plan)
+                combat::forecast_attack(self.sim.state(), plan)
             },
         })
     }

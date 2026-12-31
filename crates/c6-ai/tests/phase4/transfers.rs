@@ -7,7 +7,7 @@ fn transfer(unit: UnitId, x: u32) -> Command {
 }
 
 fn targets(sim: &Simulator, unit: UnitId) -> Vec<PlotId> {
-    let visible: Vec<_> = c6_sim::movement::transfer::destinations(sim.world(), A, unit).collect();
+    let visible: Vec<_> = c6_sim::movement::transfer::destinations(sim.state(), A, unit).collect();
     for x in 0..24 {
         assert_eq!(
             visible.contains(&plot(x)),

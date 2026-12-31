@@ -123,13 +123,13 @@ fn eligible_defender(r: &CompiledRules, u: &Unit) -> bool {
 }
 
 pub fn prepare(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     site: Site,
     target: UnitId,
 ) -> Result<StrikePlan, CombatError> {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     let (city, plot) = origin(state, actor, site).ok_or(CombatError::CityCannotStrike)?;
     let defender = state
         .units()
@@ -149,7 +149,7 @@ pub fn prepare(
     // neither shoot through defenses nor single out a weaker passenger.
     // The district overload of GetBestDefender has no air exclusion.
     // TestRangedAttackInto and RangedAttackInto both use that overload.
-    if super::field_target(world, actor, defender.plot) != Some(CombatTarget::Unit(target))
+    if super::field_target(state, actor, defender.plot) != Some(CombatTarget::Unit(target))
         || !eligible_defender(rules, defender)
     {
         return Err(CombatError::NoValidTarget);
@@ -169,12 +169,11 @@ pub fn prepare(
 }
 
 fn numbers(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     plan: StrikePlan,
     roll: i32,
     projected: Option<PlotId>,
 ) -> CombatForecast {
-    let state = world.state;
     let defender = state.units().get(plan.target).unwrap();
     let c = state.cities().get(plan.city).unwrap();
     let (target, hp) = match plan.site {
@@ -185,7 +184,7 @@ fn numbers(
         ),
     };
     let percent = i32::from(c.outer_max_hp - hp) * 100 / i32::from(c.outer_max_hp);
-    let garrison = district::garrison(world, plan.plot, true);
+    let garrison = district::garrison(state, plan.plot, true);
     let penalty = garrison.map_or_else(
         || strength::damage_fraction_q8(percent) * 10,
         |u| strength::wound_q8(state, u, percent),
@@ -199,7 +198,7 @@ fn numbers(
             + state.congress().emergency_strike(c.owner, defender.owner))
         - penalty;
     let def = strength::unit_strength_q8(
-        world,
+        state,
         plan.target,
         false,
         AttackMode::Ranged,
@@ -221,14 +220,14 @@ fn numbers(
     }
 }
 
-pub fn forecast(world: crate::World<'_>, plan: StrikePlan) -> CombatForecast {
-    numbers(world, plan, COMBAT_FORECAST_ROLL, None)
+pub fn forecast(state: &crate::state::GameState, plan: StrikePlan) -> CombatForecast {
+    numbers(state, plan, COMBAT_FORECAST_ROLL, None)
 }
 
 pub(crate) fn apply(world: &mut WorldMut<'_>, plan: StrikePlan) -> CombatOutcome {
     let rules = world.rules();
     let roll = world.draw_gameplay(COMBAT_MAX_EXTRA_DAMAGE) as i32;
-    let result = numbers(world.as_world(), plan, roll, None);
+    let result = numbers(world.state(), plan, roll, None);
     match plan.site {
         Site::City(id) => world.consume_city_strike(id),
         Site::District(id) => world.consume_district_strike(id),
@@ -346,25 +345,25 @@ pub fn assault_site(s: &GameState, actor: PlayerId, plot: PlotId) -> Option<Assa
 /// Reverse exchange in tactical planning, without a reach or cooldown
 /// check. This does not grant the site an actual ranged attack.
 pub fn projected_return(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     unit: UnitId,
     plot: PlotId,
     defender_plot: PlotId,
 ) -> Option<CombatForecast> {
-    let r = world.rules();
-    let s = world.state;
-    let defender = s.units().get(unit)?;
-    let info = assault_site(s, defender.owner, plot)?;
+    let r = state.rules();
+
+    let defender = state.units().get(unit)?;
+    let info = assault_site(state, defender.owner, plot)?;
     if !info.armed || !eligible_defender(r, defender) {
         return None;
     }
     let (site, city) = match info.target {
         CombatTarget::City(id) => (Site::City(id), id),
-        CombatTarget::District(id) => (Site::District(id), s.districts().get(id)?.city),
+        CombatTarget::District(id) => (Site::District(id), state.districts().get(id)?.city),
         _ => return None,
     };
     Some(numbers(
-        world,
+        state,
         StrikePlan {
             site,
             city,

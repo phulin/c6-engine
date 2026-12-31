@@ -2,6 +2,7 @@
 mod supply;
 use super::GameState;
 use crate::economy::{self, envoys, regional};
+use crate::movement::navigation::LiveMap;
 use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::Terrain;
 use std::sync::Arc;
@@ -50,6 +51,7 @@ pub(crate) struct Derived {
     pub(crate) player_tick: Vec<u64>,
     pub(crate) city_tick: Vec<u64>,
     units: Arc<UnitIndex>,
+    pub(crate) map: Arc<LiveMap>,
     pub(crate) trade: crate::economy::trade::TradeIncome,
     pub(crate) floods: crate::economy::trade::Floods,
     pub(crate) neighbors: Vec<Vec<(CityId, u32)>>,
@@ -88,6 +90,11 @@ impl Derived {
 impl GameState {
     pub(crate) fn derived(&self) -> &Derived {
         &self.derived.values
+    }
+
+    pub(crate) fn map_for_edit(&mut self) -> (&super::Board, &mut LiveMap) {
+        let d = Arc::make_mut(&mut self.derived.values);
+        (&self.board, Arc::make_mut(&mut d.map))
     }
 
     pub(super) fn build_indexes(&mut self) {
@@ -138,6 +145,7 @@ impl GameState {
                 }
             }
         }
+        self.derived_mut().map = Arc::new(LiveMap::build(self));
     }
 
     pub(super) fn active_commanders(

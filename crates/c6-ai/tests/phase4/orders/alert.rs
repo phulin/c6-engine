@@ -4,7 +4,7 @@ use c6_core::UnitKind;
 #[test]
 fn alert_defends_after_moving_then_reaches_sentry_on_a_later_update() {
     let (mut game, unit) = fresh();
-    assert!(!c6_sim::movement::orders::can_alert(game.world(), B, unit));
+    assert!(!c6_sim::movement::orders::can_alert(game.state(), B, unit));
     issue(&mut game, MoveUnit { unit, to: plot(6) });
     issue(&mut game, Alert { unit });
     for expected in [1, 2] {
@@ -72,7 +72,7 @@ fn alert_wakes_at_turn_start_only_when_hostile_enters_own_sight() {
     });
     assert!(view(&game).player().visible.contains(plot(8).index()));
     assert!(c6_sim::movement::orders::can_alert(
-        game.world(),
+        game.state(),
         view(&game).actor(),
         unit
     ));
@@ -95,7 +95,7 @@ fn alert_wakes_at_turn_start_only_when_hostile_enters_own_sight() {
         unit
     ));
     assert!(!c6_sim::movement::orders::can_alert(
-        restored.world(),
+        restored.state(),
         view(&restored).actor(),
         unit
     ));
@@ -123,8 +123,8 @@ fn naval_alert_has_no_defense_and_rejects_embarked_and_civilian_units() {
         )
     });
     assert!(
-        !c6_sim::movement::orders::can_alert(game.world(), view(&game).actor(), land)
-            && !c6_sim::movement::orders::can_alert(game.world(), view(&game).actor(), settler)
+        !c6_sim::movement::orders::can_alert(game.state(), view(&game).actor(), land)
+            && !c6_sim::movement::orders::can_alert(game.state(), view(&game).actor(), settler)
     );
     issue(&mut game, Alert { unit });
     next(&mut game);

@@ -1,13 +1,7 @@
-//! Simulator-owned indexes and reusable search storage.
-use crate::movement::{
-    Arrival,
-    navigation::{LiveMap, Navigation},
-    search::PathScratch,
-};
+//! Execution bookkeeping and reusable search storage.
+use crate::movement::{Arrival, navigation::Navigation, search::PathScratch};
 use crate::state::GameState;
 use c6_core::{BitMask64, BitSet, PlayerId, PlotId, UnitId};
-use c6_rules::CompiledRules;
-use std::sync::{Arc, OnceLock};
 
 /// Search storage is grown lazily, outside snapshots and the single-step hot path.
 #[derive(Clone, Debug, Default)]
@@ -52,7 +46,7 @@ enum RuntimeMode {
     Live,
 }
 
-/// Non-serializable derived indexes owned by `Simulator`.
+/// Execution bookkeeping and scratch storage owned by `Simulator`.
 #[derive(Clone, Debug, Default)]
 pub struct SimRuntime {
     mode: RuntimeMode,
@@ -60,9 +54,6 @@ pub struct SimRuntime {
     pub(crate) traced_steps: Option<Vec<PlotId>>,
     pub(crate) changes: crate::state::world_mut::Changes,
     pub(crate) camp_map: Option<crate::world::barbarians::CampMap>,
-    /// Shared by every player and by forks until one of them changes it.
-    /// Built by the first movement query, then updated on each plot edit.
-    pub(crate) map: OnceLock<Arc<LiveMap>>,
     pub(crate) nav: crate::movement::navigation::Navigation,
     plot_count: usize,
     /// Ordered contributions installed at each unit’s last placement.
@@ -77,18 +68,11 @@ pub struct SimRuntime {
 }
 
 impl SimRuntime {
-    /// Lend the runtime's own search buffers to a query that also reads its
-    /// spatial index.
     pub(crate) fn search(
         &mut self,
-        search: impl FnOnce(&SimRuntime, &mut Navigation, &mut PathScratch) -> bool,
+        search: impl FnOnce(&mut Navigation, &mut PathScratch) -> bool,
     ) -> Option<&[Arrival]> {
-        let mut nav = std::mem::take(&mut self.nav);
-        let mut paths = std::mem::take(&mut self.scratch.paths);
-        let found = search(self, &mut nav, &mut paths);
-        self.nav = nav;
-        self.scratch.paths = paths;
-        found.then_some(&self.scratch.paths.results)
+        search(&mut self.nav, &mut self.scratch.paths).then_some(&self.scratch.paths.results)
     }
 
     /// Build a scenario without running gameplay effects. Spatial indexes belong to the state.
@@ -117,45 +101,6 @@ impl SimRuntime {
         }
     }
 
-    /// Terrain, sites and portals as they stand, for every player.
-    pub(crate) fn live_map(&self, state: &GameState) -> &LiveMap {
-        self.map.get_or_init(|| Arc::new(LiveMap::build(state)))
-    }
-}
-/// Immutable simulation state, catalog and spatial indexes for the same snapshot.
-#[derive(Clone, Copy)]
-pub struct World<'a> {
-    pub(crate) state: &'a GameState,
-    pub(crate) runtime: &'a SimRuntime,
-}
-impl<'a> World<'a> {
-    /// For detached queries, supply indexes built from this snapshot.
-    /// Prefer Simulator::world or WorldMut::as_world during play.
-    pub fn from_parts(state: &'a GameState, runtime: &'a SimRuntime) -> Self {
-        Self { state, runtime }
-    }
-
-    pub fn rules(self) -> &'static CompiledRules {
-        self.state.rules()
-    }
-    pub fn state(self) -> &'a GameState {
-        self.state
-    }
-    pub fn runtime(self) -> &'a SimRuntime {
-        self.runtime
-    }
-    pub fn units_at(self, plot: PlotId) -> impl Iterator<Item = UnitId> + 'a {
-        self.state.units_at(plot)
-    }
-}
-impl std::ops::Deref for World<'_> {
-    type Target = GameState;
-    fn deref(&self) -> &GameState {
-        self.state
-    }
-}
-
-impl SimRuntime {
     pub(crate) fn is_live(&self) -> bool {
         self.mode == RuntimeMode::Live
     }

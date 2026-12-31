@@ -142,7 +142,7 @@ fn a_rough_unbridged_river_keeps_both_terrain_costs_but_a_city_edge_is_exempt() 
             }
             spawn(w, A, UnitKind::Horseman, 4)
         });
-        let plan = c6_sim::movement::prepare_step(sim.world(), A, unit, plot(5)).unwrap();
+        let plan = c6_sim::movement::prepare_step(sim.state(), A, unit, plot(5)).unwrap();
         assert_eq!(plan.cost, Mp::from_whole(cost));
         let left = Mp::from_whole(4) - plan.cost;
         assert_eq!(

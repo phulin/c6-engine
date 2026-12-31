@@ -95,7 +95,7 @@ impl SpatialQueries<'_> {
         let capture = mode == Influence::Capture;
         let exposure = mode == Influence::RangedExposure;
         self.indexed_reach = false;
-        let (r, s, rt, actor) = (self.state.rules(), self.state, self.runtime, self.actor);
+        let (r, s, actor) = (self.state.rules(), self.state, self.actor);
         let g = s.board().geometry();
         if !exposure {
             out.clear();
@@ -119,9 +119,7 @@ impl SpatialQueries<'_> {
                 sum: vec![0; g.plot_count()],
             });
         let mut old = std::mem::take(&mut map.entries);
-        for (unit, plot) in
-            crate::visibility::observed_units(crate::World::from_parts(s, rt), player)
-        {
+        for (unit, plot) in crate::visibility::observed_units(s, player) {
             let d = r.unit(unit.kind);
             if !s.is_at_war(actor, unit.owner) || !d.is_combat() || d.flags.theological_attack {
                 continue;
@@ -150,7 +148,7 @@ impl SpatialQueries<'_> {
             // UnitInfluenceJob reads GetRange once at the observed unit.
             // Every projected firing position uses that same disk.
             let range = if mode == Influence::Military {
-                reach.at(crate::World::from_parts(s, rt), unit, plot, None)
+                reach.at(s, unit, plot, None)
             } else {
                 reach.maximum()
             };
@@ -291,12 +289,7 @@ impl SpatialQueries<'_> {
                                 priority: false,
                                 defense: Default::default(),
                             };
-                            if combat::forecast_counter(
-                                crate::World::from_parts(s, rt),
-                                plan,
-                                actor,
-                            )
-                            .defender_damage
+                            if combat::forecast_counter(s, plan, actor).defender_damage
                                 < i32::from(defender.hp)
                             {
                                 if affordable
@@ -313,7 +306,7 @@ impl SpatialQueries<'_> {
                 };
                 let mut project = |from, embarked, parked, locked: bool, budget: Option<_>| {
                     let range = if exposure {
-                        reach.at(crate::World::from_parts(s, rt), &u, from, Some(actor))
+                        reach.at(s, &u, from, Some(actor))
                     } else {
                         range
                     };
@@ -327,7 +320,7 @@ impl SpatialQueries<'_> {
                         let nav = self
                             .scratch
                             .nav
-                            .view(s, rt, u.owner, NavView::Observed(actor))
+                            .view(s, u.owner, NavView::Observed(actor))
                             .expect("observing player");
                         for (dir, p) in g.neighbors_raw(from).into_iter().enumerate() {
                             if p.is_none() || !player.discovered.contains(p.index()) {
@@ -477,7 +470,7 @@ impl SpatialQueries<'_> {
         guarded
     }
     fn site_influence(&self, out: &mut [u16], exposure: bool) {
-        let (r, s, rt, actor) = (self.state.rules(), self.state, self.runtime, self.actor);
+        let (r, s, actor) = (self.state.rules(), self.state, self.actor);
         let g = s.board().geometry();
         let player = s.players().get(actor).unwrap();
         // Apply friendly cover after all opponents. Friendly batteries
@@ -527,8 +520,7 @@ impl SpatialQueries<'_> {
                         None
                     };
                     if let Some(t) = target {
-                        let value =
-                            combat::site_strength(crate::World::from_parts(s, rt), t).max(0) as u16;
+                        let value = combat::site_strength(s, t).max(0) as u16;
                         let here = &mut out[plot.index()];
                         if friendly && value > 0 {
                             *here = 0

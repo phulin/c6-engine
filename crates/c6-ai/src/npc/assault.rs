@@ -297,9 +297,7 @@ impl CityTargets {
                 }
             }
             let d = district.unwrap();
-            if let Some((garrison_q8, walls, shot)) =
-                combat::district_ratings(c6_sim::World::from_parts(s, sim.runtime()), d.id)
-            {
+            if let Some((garrison_q8, walls, shot)) = combat::district_ratings(s, d.id) {
                 let entry = Defense {
                     id: d.id,
                     plot,

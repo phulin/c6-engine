@@ -138,7 +138,7 @@ fn inherited_wars_cancel_the_rivals_quests_before_the_era_draw() {
         assert!(v.is_at_war(minor));
         assert_eq!(
             v.has_met(minor)
-                .then(|| sim.world().quest(QIN, minor))
+                .then(|| sim.state().quest(QIN, minor))
                 .flatten(),
             None
         );
@@ -146,7 +146,7 @@ fn inherited_wars_cancel_the_rivals_quests_before_the_era_draw() {
         assert!(
             view(&sim, ROME)
                 .has_met(minor)
-                .then(|| sim.world().quest(ROME, minor))
+                .then(|| sim.state().quest(ROME, minor))
                 .flatten()
                 .is_some()
         );
@@ -202,7 +202,7 @@ fn passed_claim_completes_both_assignments_before_medieval_refresh_and_vote() {
         );
         assert!(!matches!(
             v.has_met(minor)
-                .then(|| sim.world().quest(ROME, minor))
+                .then(|| sim.state().quest(ROME, minor))
                 .flatten(),
             None | Some(Quest::Recruit(_))
         ));
@@ -211,7 +211,7 @@ fn passed_claim_completes_both_assignments_before_medieval_refresh_and_vote() {
     assert_eq!(
         rival
             .has_met(ZANZIBAR)
-            .then(|| sim.world().quest(QIN, ZANZIBAR))
+            .then(|| sim.state().quest(QIN, ZANZIBAR))
             .flatten(),
         Some(Quest::Recruit(Scientist))
     );
@@ -283,7 +283,7 @@ fn late_alliance_quest_waits_for_cleanup_and_trade_waits_for_tax() {
     assert!(
         view(&sim, ROME)
             .has_met(AYUTTHAYA)
-            .then(|| sim.world().quest(ROME, AYUTTHAYA))
+            .then(|| sim.state().quest(ROME, AYUTTHAYA))
             .flatten()
             .is_some()
     );

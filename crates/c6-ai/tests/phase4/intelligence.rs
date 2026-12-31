@@ -30,7 +30,7 @@ fn snapshot_is_private_and_unmet_participants_stay_redacted_after_meeting() {
     let mut sim = setup(|w| {
         w.set_leader(A, Some(Leader::Catherine));
     });
-    assert!(sim.world().intelligence().contact(A, B).is_none());
+    assert!(sim.state().intelligence().contact(A, B).is_none());
     assert!(
         view(&sim, A)
             .has_met(C)
@@ -40,14 +40,14 @@ fn snapshot_is_private_and_unmet_participants_stay_redacted_after_meeting() {
     let mut rng = sim.state().rng().gameplay;
     let n = rng.below(22);
     sim.execute(A, Command::EndTurn).unwrap();
-    let contact = sim.world().intelligence().contact(A, B).unwrap();
+    let contact = sim.state().intelligence().contact(A, B).unwrap();
     assert_eq!(contact.level, 1);
     assert_eq!(contact.source, Some(Source::Trait));
     assert_eq!(
         u32::from(contact.citizen.unwrap().0),
         if n < 12 { n + 10 } else { n + 20 }
     );
-    assert!(sim.world().intelligence().contact(B, A).is_none());
+    assert!(sim.state().intelligence().contact(B, A).is_none());
     sim.execute(B, Command::Diplomacy(Order::Denounce { target: C }))
         .unwrap();
     let news = &sim.state().intelligence().known_gossip(A)[0];
@@ -67,7 +67,7 @@ fn snapshot_is_private_and_unmet_participants_stay_redacted_after_meeting() {
 fn reported_levels_lag_live_combat_and_zero_access_still_receives_war_news() {
     let mut sim = setup(|_| {});
     sim.execute(A, Command::EndTurn).unwrap();
-    assert_eq!(sim.world().intelligence().contact(A, B).unwrap().level, 0);
+    assert_eq!(sim.state().intelligence().contact(A, B).unwrap().level, 0);
     let mut s = sim.snapshot();
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .grant_tech(A, TechKind::Printing);
@@ -111,7 +111,7 @@ fn filtered_gossip_uses_the_stronger_contact_and_only_one_item_survives_reload()
     });
     sim.execute(A, Command::EndTurn).unwrap();
     assert_eq!(
-        sim.world().intelligence().contact(A, B).unwrap().source,
+        sim.state().intelligence().contact(A, B).unwrap().source,
         Some(Source::Mission)
     );
     sim.execute(
@@ -213,7 +213,7 @@ fn spy_sources_keep_priority_above_the_cap_and_reuse_the_trained_agent() {
     w.set_current_civic(A, Some(CivicKind::Craftsmanship));
     sim = Simulator::from_snapshot(state);
     sim.execute(A, Command::EndTurn).unwrap();
-    let saved = sim.world().intelligence().contact(A, B).unwrap();
+    let saved = sim.state().intelligence().contact(A, B).unwrap();
     assert_eq!(saved.source, Some(Source::SeniorSpy));
     assert_eq!(saved.citizen, Some(spy));
     assert_eq!(sim.state().intelligence().usage(A).iter().sum::<u32>(), 1);
@@ -331,11 +331,11 @@ fn unchanged_sources_skip_draws_and_lost_contact_levels_reuse_the_least_named_po
     let mut rng = sim.state().rng().gameplay;
     let first = rng.below(40) as usize;
     sim.execute(A, Command::EndTurn).unwrap();
-    let old = sim.world().intelligence().contact(A, B).unwrap();
+    let old = sim.state().intelligence().contact(A, B).unwrap();
     assert_eq!(old.citizen.unwrap().0 as usize, first);
     let mut sim = reload(&sim, A, 2);
     sim.execute(A, Command::EndTurn).unwrap();
-    assert_eq!(sim.world().intelligence().contact(A, B).unwrap(), old);
+    assert_eq!(sim.state().intelligence().contact(A, B).unwrap(), old);
     assert_eq!(sim.state().intelligence().usage(A).iter().sum::<u32>(), 1);
     let mut state = reload(&sim, A, 3).snapshot();
     state
@@ -345,7 +345,7 @@ fn unchanged_sources_skip_draws_and_lost_contact_levels_reuse_the_least_named_po
     let index = rng.below(39) as usize;
     let mut sim = Simulator::from_snapshot(state);
     sim.execute(A, Command::EndTurn).unwrap();
-    let contact = sim.world().intelligence().contact(A, B).unwrap();
+    let contact = sim.state().intelligence().contact(A, B).unwrap();
     assert_eq!(
         (contact.level, contact.source, contact.citizen),
         (0, None, None)

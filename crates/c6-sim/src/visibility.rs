@@ -514,17 +514,13 @@ pub fn recent_enemies<'a>(
 }
 
 pub fn observed_units<'a>(
-    world: crate::World<'a>,
+    state: &'a crate::state::GameState,
     player: &'a Player,
 ) -> impl Iterator<Item = (&'a crate::state::Unit, PlotId)> + 'a {
-    let state = world.state;
-    world
-        .state
-        .visible_units(&player.visible)
-        .filter_map(move |id| {
-            let u = state.units().get(id)?;
-            sees_unit(state, player, u).then_some((u, u.plot))
-        })
+    state.visible_units(&player.visible).filter_map(move |id| {
+        let u = state.units().get(id)?;
+        sees_unit(state, player, u).then_some((u, u.plot))
+    })
 }
 
 fn shares_with(state: &GameState, owner: PlayerId) -> BitMask64 {
@@ -861,10 +857,13 @@ fn verify_contact(state: &GameState, viewer: PlayerId, owner: PlayerId, plot: Pl
 
 #[cfg(test)]
 /// Cross-check both the cached path multiplicities and the published view.
-pub(crate) fn verify_sight(world: crate::World<'_>, mask: BitMask64) {
-    let rules = world.rules();
-    let state = world.state;
-    let runtime = world.runtime;
+pub(crate) fn verify_sight(
+    state: &crate::state::GameState,
+    runtime: &crate::SimRuntime,
+    mask: BitMask64,
+) {
+    let rules = state.rules();
+
     let mut rebuilt = Footprints::default();
     rebuilt.rebuild(state, BitMask64(u64::MAX));
     let mut expected = BitSet::new(state.board().plot_count());

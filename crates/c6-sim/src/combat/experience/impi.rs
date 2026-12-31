@@ -1,7 +1,7 @@
 //! GOTM 222 reports trained types but no combatants. Exercise both recorded
 //! anti-cavalry units under identical conditions on a controlled board.
 use super::*;
-use crate::SimRuntime;
+
 use crate::state::{Board, Player};
 use crate::{traits, world};
 use c6_core::Direction;
@@ -41,7 +41,6 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
     let unit = world::spawn_unit(&mut w, owner, kind, from, None);
     let enemy = world::spawn_unit(&mut w, rival, UnitKind::Warrior, target, None);
     world::spawn_unit(&mut w, owner, UnitKind::Warrior, adjacent, None);
-    let rt = SimRuntime::rebuild(w.state());
     let strength = |s: &GameState, attacking| {
         let (a, b) = if attacking {
             (from, target)
@@ -49,7 +48,7 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
             (target, from)
         };
         strength::evaluate_unit_strength(
-            crate::World::from_parts(s, &rt),
+            s,
             unit,
             attacking,
             AttackMode::Melee,
@@ -142,9 +141,7 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
             assert_eq!(city_strike_strength(w.state(), city), ranged);
         }
         let defense = |s: &GameState| {
-            let (rating, bonus) =
-                city_defense_profile(crate::World::from_parts(s, &SimRuntime::rebuild(s)), city)
-                    .unwrap();
+            let (rating, bonus) = city_defense_profile(s, city).unwrap();
             rating - bonus
         };
         assert_eq!(defense(w.state()), melee);
@@ -176,7 +173,6 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
                 3
             );
         }
-        let rt = SimRuntime::rebuild(w.state());
         let plan = AttackPlan {
             priority: false,
             defense: Default::default(),
@@ -189,7 +185,7 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
             target: CombatTarget::City(target),
             target_plot,
         };
-        let forecast = forecast_attack(crate::World::from_parts(w.state(), &rt), plan);
+        let forecast = forecast_attack(w.state(), plan);
         let expected = if bombard > 0 { bombard } else { ranged - 17 };
         assert_eq!(forecast.attacker_strength, expected);
         let live = apply_unit_attack(&mut w, plan);

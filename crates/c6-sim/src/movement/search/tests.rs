@@ -45,12 +45,10 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
             w.set_unit_movement(id, Mp::from_q8(mp));
             w.set_unit_movement_start(id, Mp::from_q8(768));
             let s = w.state();
-            let rt = SimRuntime::rebuild(s);
             let unit = s.units().get(id).unwrap();
             let mut collect = |target| {
                 assert!(run::<true>(
                     s,
-                    &rt,
                     &mut nav,
                     &mut paths,
                     unit,
@@ -122,11 +120,10 @@ fn testing_a_goal_agrees_with_the_full_search_while_exploring() {
                 w.set_plot_discovered(actor, *plot, true);
             }
             let s = w.state();
-            let rt = SimRuntime::rebuild(s);
             let u = s.units().get(id).unwrap();
             let view = crate::movement::exploration_view(s, u);
             let mut search = |nav: &mut Navigation, target| {
-                run::<false>(s, &rt, nav, &mut paths, u, view, target, usize::MAX, None)
+                run::<false>(s, nav, &mut paths, u, view, target, usize::MAX, None)
             };
             for i in 0..geom.plot_count() as u32 {
                 let goal = PlotId::new(i);

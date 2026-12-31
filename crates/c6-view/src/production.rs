@@ -246,7 +246,7 @@ impl<'a> PlayerView<'a> {
             .get(city)
             .filter(|c| c.owner == self.actor)?;
         Some(diplomacy::loyalty::loyalty_per_turn_q8(
-            self.sim.world(),
+            self.sim.state(),
             city,
         ))
     }
@@ -417,7 +417,7 @@ impl<'a> PlayerView<'a> {
 
     pub fn own_city_threat_profile(&self, city: CityId) -> Option<(i32, i32)> {
         self.own_city(city)?;
-        combat::city_threat_profile(self.sim.world(), city)
+        combat::city_threat_profile(self.sim.state(), city)
     }
 
     pub fn own_city_defense(&self, city: CityId) -> Option<i32> {

@@ -4,7 +4,7 @@ use super::*;
 
 impl PlayerView<'_> {
     pub fn can_paradrop(&self, unit: UnitId, to: PlotId) -> bool {
-        movement::airlift::Flight::Paradrop.can_land(self.sim.world(), self.actor, unit, to)
+        movement::airlift::Flight::Paradrop.can_land(self.sim.state(), self.actor, unit, to)
     }
 
     pub fn iter_paradrop_targets(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {

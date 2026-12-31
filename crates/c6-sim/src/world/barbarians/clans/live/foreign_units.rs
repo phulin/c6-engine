@@ -1,6 +1,5 @@
 use super::*;
 use crate::{
-    SimRuntime,
     combat::{CombatTarget, evaluate_unit_strength},
     economy,
     world::{
@@ -80,15 +79,7 @@ fn dromon_targets_units_and_llaneros_count_only_owned_neighbors() {
     let enemy = spawn_unit(&mut w, BARB, UnitKind::ColombianLlanero, p(142), None);
     spawn_unit(&mut w, a, UnitKind::Cavalry, p(140), None);
     let strength = |s: &GameState, id, mode, target, from, to| {
-        evaluate_unit_strength(
-            crate::World::from_parts(s, &SimRuntime::rebuild(s)),
-            id,
-            true,
-            mode,
-            target,
-            p(from),
-            p(to),
-        )
+        evaluate_unit_strength(s, id, true, mode, target, p(from), p(to))
     };
     let ship_attack = |target| strength(w.state(), ship, AttackMode::Ranged, target, 41, 42);
     assert_eq!(
@@ -181,7 +172,7 @@ fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
             w.set_feature(p(142), feature);
             let s = w.state();
             let value = evaluate_unit_strength(
-                crate::World::from_parts(s, &SimRuntime::rebuild(s)),
+                s,
                 id,
                 true,
                 mode,

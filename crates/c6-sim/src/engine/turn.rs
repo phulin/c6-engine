@@ -223,7 +223,7 @@ impl Simulator {
             let mut unit = crate::world::fresh_unit(s, actor, UnitKind::Spy, plot, None);
             unit.hp -= spy.damage;
             unit.promotions = spy.promotions;
-            spy.damage - super::healing::rate(self.world(), &unit).clamp(0, spy.damage)
+            spy.damage - super::healing::rate(self.state(), &unit).clamp(0, spy.damage)
         } else {
             return;
         };
@@ -259,7 +259,7 @@ impl Simulator {
             if w.state().has_fallout() && w.state().fallout(u.plot) > 0 {
                 crate::combat::weapons::expose(&mut w, uid);
             } else {
-                let heal = super::healing::recovery(w.as_world(), u);
+                let heal = super::healing::recovery(w.state(), u);
                 if heal > 0 {
                     w.heal_unit(uid, heal);
                 }
@@ -319,7 +319,7 @@ impl Simulator {
                 if !center && !damaged {
                     continue;
                 }
-                if crate::combat::besieged(w.as_world(), id) {
+                if crate::combat::besieged(w.state(), id) {
                     if center {
                         gossip::notify(&mut w, Gossip::Besieged(city), actor, None);
                     }
@@ -427,7 +427,7 @@ impl Simulator {
         if self.state.external_controller(actor)
             && matches!(player_kind, PlayerKind::Major | PlayerKind::CityState)
         {
-            let mut q = crate::movement::SpatialQueries::new(&self.state, &self.runtime, actor);
+            let mut q = crate::movement::SpatialQueries::new(&self.state, actor);
             self.state.initial_danger = Some(Box::new(q.civilian_danger()));
         }
         self.resume_orders(actor);

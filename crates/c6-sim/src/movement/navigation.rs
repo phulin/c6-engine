@@ -4,7 +4,7 @@
 //! relative to the moving player and updated from changed plots.
 use super::profile::{Edge, Occupants, TileNav, UnitMoveProfile};
 use super::zoc::{self, Site};
-use crate::SimRuntime;
+
 use crate::state::GameState;
 use c6_core::{BitMask64, BitSet, EntityId, HexGeometry, MovementPoints as Mp, PlayerId, PlotId};
 use c6_rules::Domain;
@@ -339,7 +339,6 @@ impl Navigation {
     pub(super) fn view<'a>(
         &'a self,
         s: &'a GameState,
-        rt: &'a SimRuntime,
         actor: PlayerId,
         view: NavView,
     ) -> Option<Nav<'a>> {
@@ -349,7 +348,6 @@ impl Navigation {
                 .find(|l| l.key == Some((actor, view.observer())))
                 .unwrap_or(&self.empty),
             s,
-            rt,
             actor,
             view,
         )
@@ -358,17 +356,15 @@ impl Navigation {
     pub(super) fn prepare<'a>(
         &'a mut self,
         s: &'a GameState,
-        rt: &'a SimRuntime,
         actor: PlayerId,
         view: NavView,
     ) -> Option<Nav<'a>> {
-        Some(self.open(s, rt, actor, view)?.0)
+        Some(self.open(s, actor, view)?.0)
     }
 
     pub(super) fn open<'a>(
         &'a mut self,
         s: &'a GameState,
-        rt: &'a SimRuntime,
         actor: PlayerId,
         view: NavView,
     ) -> Option<(Nav<'a>, &'a mut Regions)> {
@@ -387,7 +383,7 @@ impl Navigation {
         let layer = &mut self.layers[i];
         let d = s.derived();
         if layer.branch != d.branch() || layer.tick != d.tick {
-            layer.refresh(s, rt, actor, view.observer())?;
+            layer.refresh(s, actor, view.observer())?;
             layer.branch = d.branch();
             layer.tick = d.tick;
         }
@@ -395,17 +391,13 @@ impl Navigation {
         if self.regions.len() <= viewer {
             self.regions.resize_with(viewer + 1, Regions::default);
         }
-        Some((
-            view_of(layer, s, rt, actor, view)?,
-            &mut self.regions[viewer],
-        ))
+        Some((view_of(layer, s, actor, view)?, &mut self.regions[viewer]))
     }
 }
 
 fn view_of<'a>(
     layer: &'a Layer,
     s: &'a GameState,
-    rt: &'a SimRuntime,
     actor: PlayerId,
     view: NavView,
 ) -> Option<Nav<'a>> {
@@ -415,7 +407,7 @@ fn view_of<'a>(
         .discovered;
     let mut nav = Nav {
         geometry: s.board().geometry(),
-        map: rt.live_map(s),
+        map: s.derived().map.as_ref(),
         layer,
         explored: view.observer().map(|_| exits),
         exits,
@@ -430,12 +422,11 @@ impl Layer {
     fn refresh(
         &mut self,
         s: &GameState,
-        rt: &SimRuntime,
         actor: PlayerId,
         observer: Option<PlayerId>,
     ) -> Option<()> {
         let r = s.rules();
-        let map = rt.live_map(s);
+        let map = s.derived().map.as_ref();
         let d = s.derived();
         let full = self.branch != d.branch()
             || self.tick < d.diplomacy

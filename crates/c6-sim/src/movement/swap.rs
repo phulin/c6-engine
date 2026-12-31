@@ -3,12 +3,12 @@ use crate::state::Unit;
 
 /// A tactical preview requires a complete exchange.
 pub fn prepare_swap(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     first: UnitId,
     to: PlotId,
 ) -> Result<[StepPlan; 2], MoveError> {
-    match prepare_swap_order(world, actor, first, to)?.1 {
+    match prepare_swap_order(state, actor, first, to)?.1 {
         [Some(outward), Some(back)] => Ok([outward, back]),
         [None, _] => Err(MoveError::InsufficientMovement),
         [Some(_), None] => Err(MoveError::BlockedByFriendlyStack),
@@ -16,12 +16,11 @@ pub fn prepare_swap(
 }
 
 pub(crate) fn prepare_swap_order(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     first: UnitId,
     to: PlotId,
 ) -> Result<(UnitId, [Option<StepPlan>; 2]), MoveError> {
-    let state = world.state;
     let a = state.units().get(first).ok_or(MoveError::UnknownUnit)?;
     if a.owner != actor {
         return Err(MoveError::NotOwned);
@@ -40,8 +39,8 @@ pub(crate) fn prepare_swap_order(
         };
         if b.owner == actor
             && b.hp > 0
-            && world.rules().unit(a.kind).stack_bit() == world.rules().unit(b.kind).stack_bit()
-            && let Ok(steps) = exchange(world, a, b)
+            && state.rules().unit(a.kind).stack_bit() == state.rules().unit(b.kind).stack_bit()
+            && let Ok(steps) = exchange(state, a, b)
         {
             return Ok((id, steps));
         }
@@ -50,11 +49,11 @@ pub(crate) fn prepare_swap_order(
 }
 
 fn exchange(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     a: &Unit,
     b: &Unit,
 ) -> Result<[Option<StepPlan>; 2], MoveError> {
-    let (state, rules) = (world.state, world.rules());
+    let (state, rules) = (state, state.rules());
     let (first, second, actor) = (a.id, b.id, a.owner);
     // GetSwapUnit tests both named units before consulting either
     // formation. A mobility escort cannot supply this individual balance.
@@ -83,7 +82,7 @@ fn exchange(
     for (id, other, to) in [(first, second, b.plot), (second, first, a.plot)] {
         let incoming = state.escort_group(id);
         let leaving = state.escort_group(other);
-        for uid in world.state.units_at(to) {
+        for uid in state.units_at(to) {
             if leaving
                 .members()
                 .chain(incoming.members())
@@ -113,18 +112,18 @@ fn exchange(
     // GetSwapUnit can find a legal path that starts next turn. Start
     // clears both queues but cannot move the partner into the issuer's
     // still-occupied plot (Standard seed 46, event 56785).
-    let outward = match prepare_directed_step(world, actor, first, b.plot, true) {
+    let outward = match prepare_directed_step(state, actor, first, b.plot, true) {
         Ok(step) => Some(step),
         Err(MoveError::InsufficientMovement) => None,
         Err(e) => return Err(e),
     };
-    let back = match prepare_directed_step(world, actor, second, a.plot, true) {
+    let back = match prepare_directed_step(state, actor, second, a.plot, true) {
         Ok(step) => Some(step),
         // Standard 45, 141572. The settler has moves but its escort
         // has finished. The return path can start next turn, so the
         // builder enters their plot and neither partner moves back.
         Err(MoveError::NoMovement) if b.escort.is_some() => {
-            evaluate_step(world, second, b.plot, a.plot, b.embarked, true)?;
+            evaluate_step(state, second, b.plot, a.plot, b.embarked, true)?;
             None
         }
         Err(e) => return Err(e),

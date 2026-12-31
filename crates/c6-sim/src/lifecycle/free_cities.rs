@@ -106,11 +106,11 @@ pub(crate) fn disband(w: &mut WorldMut<'_>, city: CityId) {
     }
 }
 
-fn needs_repair(world: crate::World<'_>, city: CityId) -> bool {
-    let r = world.rules();
-    let s = world.state;
-    let c = s.cities().get(city).unwrap();
-    let b = s.board();
+fn needs_repair(state: &crate::state::GameState, city: CityId) -> bool {
+    let r = state.rules();
+
+    let c = state.cities().get(city).unwrap();
+    let b = state.board();
     let g = b.geometry();
     if !g
         .city_plots(c.plot)
@@ -120,33 +120,35 @@ fn needs_repair(world: crate::World<'_>, city: CityId) -> bool {
     }
     // Targets::PrioritizeUnitsNearMyCities. Count combatants and unescorted support units
     // that threaten one of our cities, within five of the repair site.
-    let player = s.players().get(c.owner).unwrap();
-    !visibility::observed_units(world, player).any(|(u, plot)| {
+    let player = state.players().get(c.owner).unwrap();
+    !visibility::observed_units(state, player).any(|(u, plot)| {
         let d = r.unit(u.kind);
         let support = d.formation == c6_rules::FormationClass::Support
-            && !s
-                .units_at(plot)
-                .any(|id| id != u.id && r.unit(s.units().get(id).unwrap().kind).on_primary_layer());
+            && !state.units_at(plot).any(|id| {
+                id != u.id
+                    && r.unit(state.units().get(id).unwrap().kind)
+                        .on_primary_layer()
+            });
         if g.distance(c.plot, plot) >= 6
             || !(d.is_combat() || support)
-            || !s.is_at_war(c.owner, u.owner)
+            || !state.is_at_war(c.owner, u.owner)
         {
             return false;
         }
         player
             .cities
             .iter()
-            .filter_map(|&id| s.cities().get(id))
+            .filter_map(|&id| state.cities().get(id))
             // Targets marks every owned district as TARGET_MY_CITY.
             .flat_map(|city| &city.districts)
-            .filter_map(|&id| s.districts().get(id))
+            .filter_map(|&id| state.districts().get(id))
             .any(|district| {
                 let distance = g.distance(district.plot, plot);
                 if d.ranged > 0 || d.bombard > 0 {
                     distance
-                        <= combat::observed_range(world, u, c6_rules::AttackMode::Ranged, c.owner)
+                        <= combat::observed_range(state, u, c6_rules::AttackMode::Ranged, c.owner)
                 } else {
-                    distance * 256 < 2 * movement::max_movement(s, u.id).q8()
+                    distance * 256 < 2 * movement::max_movement(state, u.id).q8()
                 }
             })
     })
@@ -216,7 +218,7 @@ pub(crate) fn activate(w: &mut WorldMut<'_>, actor: PlayerId) {
                 }
             }
             if idle < 6 {
-                let slot = if !builder && needs_repair(w.as_world(), id) {
+                let slot = if !builder && needs_repair(w.state(), id) {
                     3
                 } else {
                     w.draw_gameplay_index(3)

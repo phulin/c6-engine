@@ -99,7 +99,7 @@ fn hypaspist_attacks_districts_and_gains_extra_support_after_military_tradition(
         });
         let strength = |attacking, target, x, y| {
             evaluate_unit_strength(
-                sim.world(),
+                sim.state(),
                 infantry,
                 attacking,
                 AttackMode::Melee,
@@ -134,7 +134,7 @@ fn hetairoi_require_a_friendly_general_within_one_and_award_points_for_kills() {
         });
         assert_eq!(
             evaluate_unit_strength(
-                sim.world(),
+                sim.state(),
                 cavalry,
                 true,
                 AttackMode::Melee,

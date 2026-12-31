@@ -35,12 +35,11 @@ impl Outlook {
     }
 }
 
-pub fn can_automate_explore(world: crate::World<'_>, actor: PlayerId, id: UnitId) -> bool {
-    let s = world.state;
-    let Some(u) = s.units().get(id).filter(|u| u.owner == actor) else {
+pub fn can_automate_explore(state: &crate::state::GameState, actor: PlayerId, id: UnitId) -> bool {
+    let Some(u) = state.units().get(id).filter(|u| u.owner == actor) else {
         return false;
     };
-    destination(world, u, &[]).is_some_and(|p| !s.board().has_goody(p))
+    destination(state, u, &[]).is_some_and(|p| !state.board().has_goody(p))
 }
 
 /// Homeland::IsValidExplorerEndTurnPlot. A hostile owner decides
@@ -86,14 +85,13 @@ pub(super) fn valid_stop(
 }
 
 pub(crate) fn destination(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     u: &Unit,
     forbidden: &[PlotId],
 ) -> Option<PlotId> {
-    let r = world.rules();
-    let s = world.state;
-    let rt = world.runtime;
-    let player = s.players().get(u.owner)?;
+    let r = state.rules();
+
+    let player = state.players().get(u.owner)?;
     let d = r.unit(u.kind);
     if player.human_difficulty.is_none()
         || u.moved_into_zoc
@@ -108,14 +106,14 @@ pub(crate) fn destination(
     {
         return None;
     }
-    let mut q = SpatialQueries::new(s, rt, u.owner);
+    let mut q = SpatialQueries::new(state, u.owner);
     let danger = q.take_observed_influence();
     if danger[u.plot.index()] != 0 {
         return None;
     }
-    let b = s.board();
-    let m = Member::resolve(s, u).ok()?;
-    let range = visibility::sight_range(s, u);
+    let b = state.board();
+    let m = Member::resolve(state, u).ok()?;
+    let range = visibility::sight_range(state, u);
     let mut current_area = None;
     let mut outlook = Outlook::default();
     for a in q.exploration_reach(u.id, &danger) {
@@ -123,39 +121,38 @@ pub(crate) fn destination(
         if !a.can_stop
             || forbidden.contains(&p)
             || danger[p.index()] != 0
-            || !valid_stop(s, player, u, &m, &mut current_area, p)
+            || !valid_stop(state, player, u, &m, &mut current_area, p)
         {
             continue;
         }
         if b.has_goody(p) {
             return Some(p);
         }
-        let (fresh, unseen, road) = visibility::scout_counts(s, player, p, range);
+        let (fresh, unseen, road) = visibility::scout_counts(state, player, p, range);
         outlook.consider(p, fresh, unseen, road);
     }
     let (best, fallback) = outlook.choices();
     if best.is_some() || !forbidden.is_empty() {
         return best;
     }
-    regional_goal(&mut q, world, u, &m, current_area).or(fallback)
+    regional_goal(&mut q, state, u, &m, current_area).or(fallback)
 }
 
 pub(super) fn regional_goal(
     q: &mut SpatialQueries<'_>,
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     u: &Unit,
     m: &Member,
     mut current_area: Option<BitSet>,
 ) -> Option<PlotId> {
-    let s = world.state;
-    let b = s.board();
-    let player = s.players().get(u.owner)?;
+    let b = state.board();
+    let player = state.players().get(u.owner)?;
     // For a segment's first move test exactly one closest plot per
     // region list, breaking ties by map index, before trying the next.
     let labels = b.camp_regions();
     let region = |p: PlotId| labels.get(p.index()).copied().unwrap_or(0);
     let here = region(u.plot);
-    let groups = s.exploration_regions(u.owner).into_iter().map(Some);
+    let groups = state.exploration_regions(u.owner).into_iter().map(Some);
     for group in std::iter::once(None).chain(groups) {
         if group.is_some_and(|regions| regions.count_ones() == 0) {
             continue;
@@ -179,11 +176,12 @@ pub(super) fn regional_goal(
             }
             let dist = b.geometry().distance(u.plot, p);
             if dist >= distance
-                || s.units_at(p)
-                    .filter_map(|id| s.units().get(id))
-                    .any(|other| s.rules().unit(other.kind).on_primary_layer())
+                || state
+                    .units_at(p)
+                    .filter_map(|id| state.units().get(id))
+                    .any(|other| state.rules().unit(other.kind).on_primary_layer())
                 || !(b.is_passable_land(p) || b.is_navigable_water(p))
-                || !placement::permitted(s, u, m, p)
+                || !placement::permitted(state, u, m, p)
             {
                 continue;
             }

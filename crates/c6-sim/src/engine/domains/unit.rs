@@ -141,7 +141,7 @@ impl Dispatch<'_> {
                 Ok(())
             }
             UnitOrder::ActivateGreatPerson { unit } => {
-                let plan = progression::great_people::actions::prepare(sim.world(), actor, unit)
+                let plan = progression::great_people::actions::prepare(sim.state(), actor, unit)
                     .ok_or("cannot activate Great Person")?;
                 if let Some(w) = &mut self.world() {
                     plan.apply(w, actor);

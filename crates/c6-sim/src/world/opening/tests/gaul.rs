@@ -1,7 +1,6 @@
 //! GOTM 227, human Ambiorix on Deity. Exercise the seat and unit rules
 //! on the existing flat fixture without generating a map.
 use super::*;
-use crate::SimRuntime;
 use crate::combat::{CombatTarget, evaluate_unit_strength};
 use crate::state::ProductionItem;
 use c6_core::{CivicKind, ImprovementKind, TechKind, UnitKind};
@@ -77,7 +76,6 @@ fn gaesatae_compare_base_melee_on_either_side_and_separately_fight_districts() {
     w.set_unit_formation(warrior, c6_rules::MilitaryFormation::Army);
     let archer = spawn_unit(&mut w, b, UnitKind::Archer, at(1, 3), None);
     let sword = spawn_unit(&mut w, b, UnitKind::Swordsman, at(1, 5), None);
-    let rt = SimRuntime::rebuild(&state);
     for attacking in [true, false] {
         for (target, plot, mode, bonus) in [
             (CombatTarget::Unit(warrior), at(1, 4), AttackMode::Melee, 0),
@@ -110,15 +108,7 @@ fn gaesatae_compare_base_melee_on_either_side_and_separately_fight_districts() {
                 (plot, home)
             };
             let strength = |opponent| {
-                evaluate_unit_strength(
-                    crate::World::from_parts(&state, &rt),
-                    guard,
-                    attacking,
-                    mode,
-                    opponent,
-                    from,
-                    to,
-                )
+                evaluate_unit_strength(&state, guard, attacking, mode, opponent, from, to)
             };
             assert_eq!(
                 strength(Some(target)) - strength(None),
@@ -152,28 +142,18 @@ fn neighbor_bonus_counts_both_sides_and_checks_ability_tags() {
         let mut w = s.world_mut(&mut context);
         let home = at(6, 7);
         let id = spawn_unit(&mut w, A, kind, home, None);
-        let before = SimRuntime::rebuild(w.state());
-        let rating = |s: &GameState, rt: &SimRuntime, attacking| {
-            evaluate_unit_strength(
-                crate::World::from_parts(s, rt),
-                id,
-                attacking,
-                mode,
-                None,
-                home,
-                home,
-            )
+        let rating = |s: &GameState, attacking| {
+            evaluate_unit_strength(s, id, attacking, mode, None, home, home)
         };
-        let base = [true, false].map(|atk| rating(w.state(), &before, atk));
+        let base = [true, false].map(|atk| rating(w.state(), atk));
         spawn_unit(&mut w, A, UnitKind::Scout, at(5, 7), None);
         spawn_unit(&mut w, A, UnitKind::Builder, at(5, 7), None);
         spawn_unit(&mut w, A, UnitKind::BatteringRam, at(5, 7), None);
         spawn_unit(&mut w, PlayerId::new(1), UnitKind::Archer, at(7, 7), None);
         spawn_unit(&mut w, A, UnitKind::Spearman, at(8, 7), None);
-        let rt = SimRuntime::rebuild(w.state());
         for (atk, value) in [true, false].into_iter().zip(base) {
             assert_eq!(
-                rating(w.state(), &rt, atk) - value,
+                rating(w.state(), atk) - value,
                 bonus,
                 "{kind:?}, attacking={atk}"
             );

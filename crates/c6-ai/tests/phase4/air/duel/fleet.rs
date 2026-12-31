@@ -171,7 +171,7 @@ fn hidden_escort_and_interceptor_resolve_without_disclosing_ids_in_attack_filter
     let v = view(&sim);
     assert!(!v.is_visible(hidden));
     let rng = sim.state().rng().gameplay;
-    let f = c6_sim::combat::air::forecast(sim.world(), v.actor(), bomber, target).unwrap();
+    let f = c6_sim::combat::air::forecast(sim.state(), v.actor(), bomber, target).unwrap();
     assert_eq!(f.target, CombatTarget::Unit(ship));
     assert_eq!(f.visible_defense, Default::default());
     assert_eq!(f.from_interceptor, combat::compute_damage(100, 92, 6, 100));
@@ -275,7 +275,7 @@ fn aircraft_and_observation_units_see_over_the_same_mountain_as_their_forecast()
             .unwrap();
         assert!(!view(&removed).is_visible(target));
         if unit == UnitKind::Fighter {
-            assert!(c6_sim::combat::air::forecast(sim.world(), v.actor(), id, target).is_some());
+            assert!(c6_sim::combat::air::forecast(sim.state(), v.actor(), id, target).is_some());
             sim.execute(A, strike(id, target, AttackMode::Ranged))
                 .unwrap();
             assert_eq!(view(&sim).own_unit(id).unwrap().attacks_remaining, 0);
@@ -302,7 +302,7 @@ fn unpaired_aircraft_can_attack_from_its_location_but_cannot_deploy() {
                 .next()
                 .is_none()
     );
-    let f = c6_sim::combat::air::forecast(sim.world(), v.actor(), id, target).unwrap();
+    let f = c6_sim::combat::air::forecast(sim.state(), v.actor(), id, target).unwrap();
     assert_eq!(f.target, CombatTarget::Unit(ship));
     assert_eq!(f.combat.defender_strength, 97);
     let mut rng = sim.state().rng().gameplay;
@@ -401,7 +401,7 @@ fn naval_barrage_and_bombing_resolve_independent_coastal_wall_rolls() {
             assert_eq!(f.forecast.defender_damage, 1);
             if id == bomber {
                 assert_eq!(
-                    c6_sim::combat::air::forecast(branch.world(), v.actor(), id, plot)
+                    c6_sim::combat::air::forecast(branch.state(), v.actor(), id, plot)
                         .unwrap()
                         .combat,
                     f.forecast

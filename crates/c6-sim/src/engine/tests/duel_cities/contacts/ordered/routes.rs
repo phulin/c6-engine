@@ -46,7 +46,7 @@ fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
         // Equal 1009 scores put the newer east node ahead of NE.
         // An owned end-turn tile costs 1006 and takes precedence.
         let expected = if own { ne } else { east };
-        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, ROME);
         let path = q.ordered(unit, destination, Policy::MOVE).unwrap();
         assert_eq!(
             path.iter().map(|a| (a.plot, a.turn)).collect::<Vec<_>>(),
@@ -82,7 +82,7 @@ fn ordinary_move_cannot_capture_a_visible_worker_or_use_it_for_transit() {
     w.set_war(ROME, CHINA, true);
     let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
     let worker = spawn_unit(&mut w, CHINA, UnitKind::Builder, east, None);
-    let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
+    let mut q = SpatialQueries::new(&sim.state, ROME);
     assert!(q.ordered(unit, east, Policy::MOVE).is_none());
     assert_eq!(
         q.ordered(unit, east, Policy::PREVIEW).unwrap()[0].plot,
@@ -184,7 +184,7 @@ fn projected_order_checks_new_borders_in_fog() {
         w.set_plot_visible(ROME, middle, false);
         w.claim_plot_for_city(capital(w.state(), CHINA), middle);
 
-        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, ROME);
         let leg = q.ordered(unit, goal, Policy::PROJECTED).unwrap();
         assert_eq!(leg.iter().any(|step| step.plot == middle), !closed);
     }
@@ -214,7 +214,7 @@ fn attack_into_fog_checks_a_new_encampment() {
     );
     let viewer = sim.state.players().get(ROME).unwrap();
     assert!(viewer.discovered.contains(goal.index()) && !viewer.visible.contains(goal.index()));
-    let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
+    let mut q = SpatialQueries::new(&sim.state, ROME);
     assert!(q.ordered(unit, goal, Policy::MOVE).is_none());
     let before = sim.state.units().get(unit).unwrap().movement;
     assert!(
@@ -245,7 +245,7 @@ fn unknown_goal_projects_the_same_route_regardless_of_hidden_terrain() {
             w.set_route(shift(start, offset), RouteTier::Classical);
         }
         let unit = spawn_unit(&mut w, ROME, UnitKind::Warrior, start, None);
-        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, ROME);
         assert!(q.route(unit, destination).is_none());
         let clear = vec![0; sim.state.board().plot_count()];
         assert!(
@@ -296,7 +296,7 @@ fn visible_burning_waypoint_uses_both_target_axes_and_the_issuers_automation() {
         let unit = spawn_unit(&mut w, ROME, UnitKind::Horseman, start, None);
         spawn_unit(&mut w, ROME, UnitKind::Builder, destination, None);
         let first = if aligned || manual { east } else { ne };
-        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, ROME);
         if !manual {
             assert_eq!(
                 q.ordered(unit, destination, Policy::MOVE).unwrap()[0].plot,
@@ -339,7 +339,7 @@ fn allied_land_does_not_earn_the_owners_tie_break() {
     w.set_unit_movement(unit, MovementPoints::ONE);
     w.set_unit_has_moved(unit, true);
     assert!(sim.state.diplomacy().get(ROME, CHINA).alliance);
-    let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
+    let mut q = SpatialQueries::new(&sim.state, ROME);
     assert_eq!(
         q.ordered(unit, destination, Policy::MOVE).unwrap()[0].plot,
         east
@@ -363,7 +363,7 @@ fn avoiding_enemy_territory_tests_the_departure_owner_at_war() {
         w.claim_plot_for_city(capital(w.state(), CHINA), start);
         let unit = spawn_unit(&mut w, ROME, UnitKind::Scout, start, None);
         let destination = shift(start, 1);
-        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, ROME);
         assert_eq!(
             q.ordered(unit, destination, Policy::explore(true, false))
                 .is_some(),
@@ -455,7 +455,7 @@ fn blocked_transit_keeps_movement_spent_and_new_sight_when_returning() {
                 .visible
                 .contains(stop.index())
         );
-        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, ROME);
         let path = q.ordered(unit, destination, Policy::MOVE).unwrap();
         assert_eq!(
             path.iter().take(3).map(|s| s.plot).collect::<Vec<_>>(),
@@ -527,7 +527,7 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
             .kind;
         w.grant_unit_promotion(blocker, camo.index());
         assert!(!visible(&sim, blocker));
-        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, ROME);
         let path = q.ordered(unit, destination, Policy::MOVE).unwrap();
         assert_eq!(path[0].plot, transit);
         assert!(!path[0].can_stop);
@@ -592,7 +592,7 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
         sim.world_mut().set_plot_visible(ROME, middle, false);
         sim.world_mut().set_plot_discovered(ROME, goal, true);
         sim.world_mut().set_plot_visible(ROME, goal, true);
-        let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
+        let mut q = SpatialQueries::new(&sim.state, ROME);
         // An unembarkable warrior can plan up to the unseen coast.
         // The revealed land beyond requires a legal landing (109868).
         let target = if terrain == Terrain::Coast {
@@ -619,7 +619,7 @@ fn issued_orders_price_unexplored_terrain_and_roads_privately() {
             w.set_terrain(goal, Terrain::Coast, false);
             w.set_plot_discovered(ROME, goal, false);
             w.set_plot_visible(ROME, goal, false);
-            let mut q = SpatialQueries::new(&sim.state, &sim.runtime, ROME);
+            let mut q = SpatialQueries::new(&sim.state, ROME);
             let second = q.ordered(unit, goal, Policy::ATTACK).unwrap()[1];
             assert_eq!(
                 (second.plot, second.turn, second.remaining),
@@ -640,7 +640,7 @@ fn swap_into_a_crowded_plot_exchanges_both_units() {
     let veteran = spawn_unit(&mut w, ROME, UnitKind::Warrior, target, None);
     let recruit = spawn_unit(&mut w, ROME, UnitKind::Warrior, target, None);
     let before = *sim.state.units().get(recruit).unwrap();
-    let second = crate::movement::prepare_swap(sim.world(), ROME, first, target).unwrap()[1].unit;
+    let second = crate::movement::prepare_swap(sim.state(), ROME, first, target).unwrap()[1].unit;
     assert_eq!(second, veteran);
     assert_eq!(
         leg(
@@ -1252,7 +1252,7 @@ fn closing_automation_replans_when_a_friendly_unit_takes_the_next_slot() {
                 })
                 .to_vec(),
         );
-        let plan = crate::movement::prepare_step(sim.world(), MOHENJO, other, next).unwrap();
+        let plan = crate::movement::prepare_step(sim.state(), MOHENJO, other, next).unwrap();
         crate::movement::apply_step(&mut sim.world_mut(), plan);
         sim.finish_unit_orders(MOHENJO);
         let u = sim.state.units().get(waiting).unwrap();
@@ -1323,7 +1323,7 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
         },
     );
     let balance = sim.state.units().get(second).unwrap().movement;
-    assert!(crate::movement::prepare_swap(sim.world(), ROME, first, hill).is_err());
+    assert!(crate::movement::prepare_swap(sim.state(), ROME, first, hill).is_err());
     assert_eq!(
         leg(
             &mut sim,
@@ -1471,7 +1471,7 @@ fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
     )
     .unwrap();
     assert!(visible(&sim));
-    let mut q = SpatialQueries::new(&sim.state, &sim.runtime, MOHENJO);
+    let mut q = SpatialQueries::new(&sim.state, MOHENJO);
     assert!(q.civilian_danger().levels[goal.index()] > 0);
     sim.execute(
         MOHENJO,

@@ -280,7 +280,7 @@ fn settler_crosses_shores_normally_and_gains_two_sight_and_moves_only_at_sea() {
         spawn(w, A, UnitKind::Settler, 6)
     });
     for x in [7, 8] {
-        let plan = movement::prepare_step(sim.world(), A, unit, plot(x)).unwrap();
+        let plan = movement::prepare_step(sim.state(), A, unit, plot(x)).unwrap();
         assert_eq!(plan.cost, MovementPoints::ONE);
         let path = PlayerView::from_simulator(&sim, A)
             .unwrap()

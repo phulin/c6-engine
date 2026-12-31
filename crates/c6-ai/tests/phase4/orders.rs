@@ -292,13 +292,13 @@ fn healing_order_finishes_on_full_health_and_cannot_be_started_by_a_civilian() {
     let mut sim = Simulator::from_snapshot(state);
     let v = view(&sim);
     assert!(
-        c6_sim::movement::orders::can_heal(sim.world(), v.actor(), unit)
-            && !c6_sim::movement::orders::can_sleep(sim.world(), v.actor(), unit)
+        c6_sim::movement::orders::can_heal(sim.state(), v.actor(), unit)
+            && !c6_sim::movement::orders::can_sleep(sim.state(), v.actor(), unit)
     );
     assert!(
-        !c6_sim::movement::orders::can_heal(sim.world(), v.actor(), builder)
+        !c6_sim::movement::orders::can_heal(sim.state(), v.actor(), builder)
             && !v.can_fortify(builder)
-            && c6_sim::movement::orders::can_sleep(sim.world(), v.actor(), builder)
+            && c6_sim::movement::orders::can_sleep(sim.state(), v.actor(), builder)
     );
     issue(&mut sim, FortifyUntilHealed { unit });
     assert!(view(&sim).can_cancel(unit));

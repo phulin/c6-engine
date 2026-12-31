@@ -33,21 +33,20 @@ pub fn maintenance(p: &Player) -> i32 {
 }
 
 pub fn validate(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     strike: Strike,
 ) -> Result<(), &'static str> {
-    check_range(world, actor, strike)?;
-    permitted(world, actor, strike)
+    check_range(state, actor, strike)?;
+    permitted(state, actor, strike)
 }
 
 fn check_range(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     strike: Strike,
 ) -> Result<(), &'static str> {
-    let state = world.state;
-    let (origin, range) = source(world, actor, strike.launcher, strike.device)?;
+    let (origin, range) = source(state, actor, strike.launcher, strike.device)?;
     let b = state.board();
     if strike.target.index() >= b.plot_count()
         || !state
@@ -67,13 +66,13 @@ fn check_range(
 }
 
 fn source(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     launcher: Launcher,
     device: Device,
 ) -> Result<(PlotId, u32), &'static str> {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     let p = state.players().get(actor).ok_or("unknown player")?;
     if p.arsenal.weapons[device as usize] == 0 {
         return Err("no device available");
@@ -98,7 +97,7 @@ fn source(
                 // ordinary strike, it also works after a change of owner.
                 (
                     unit.plot,
-                    super::attack_range(world, unit, AttackMode::Bombard),
+                    super::attack_range(state, unit, AttackMode::Bombard),
                 )
             } else {
                 (unit.plot, device.range())
@@ -123,13 +122,12 @@ fn source(
 /// The center must be revealed. Diplomatic vetoes use live ownership
 /// and primary-layer units, including those hidden from the launcher.
 pub fn projected_targets<'a>(
-    world: crate::World<'a>,
+    state: &'a crate::state::GameState,
     actor: PlayerId,
     launcher: Launcher,
     device: Device,
 ) -> impl Iterator<Item = PlotId> + 'a {
-    let state = world.state;
-    source(world, actor, launcher, device)
+    source(state, actor, launcher, device)
         .into_iter()
         .flat_map(move |(origin, range)| {
             let p = state.players().get(actor).unwrap();
@@ -141,7 +139,7 @@ pub fn projected_targets<'a>(
                     (dist > device.radius()
                         && p.discovered.contains(target.index())
                         && permitted(
-                            world,
+                            state,
                             actor,
                             Strike {
                                 launcher,
@@ -155,9 +153,13 @@ pub fn projected_targets<'a>(
         })
 }
 
-fn permitted(world: crate::World<'_>, actor: PlayerId, strike: Strike) -> Result<(), &'static str> {
-    let rules = world.rules();
-    let state = world.state;
+fn permitted(
+    state: &crate::state::GameState,
+    actor: PlayerId,
+    strike: Strike,
+) -> Result<(), &'static str> {
+    let rules = state.rules();
+
     let b = state.board();
     // XP2 checks only the center and the perimeter. The eventual blast
     // also reaches the intervening ring of a thermonuclear device.
@@ -179,8 +181,7 @@ fn permitted(world: crate::World<'_>, actor: PlayerId, strike: Strike) -> Result
             continue;
         }
         let owner = b.owner(plot);
-        let mut occupants = world
-            .state
+        let mut occupants = state
             .units_at(plot)
             .filter_map(|id| state.units().get(id))
             .filter(|u| rules.unit(u.kind).on_primary_layer());

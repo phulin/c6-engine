@@ -175,9 +175,7 @@ fn conservation_unlocks_each_wall_tier_and_dominance_scales_foreign_pressure() {
         b
     });
     let mut state = sim.snapshot();
-    let pressure = |s: &GameState| {
-        c6_sim::diplomacy::loyalty::loyalty_per_turn(c6_sim::World::from_parts(s, sim.runtime()), b)
-    };
+    let pressure = |s: &GameState| c6_sim::diplomacy::loyalty::loyalty_per_turn(s, b);
     assert_eq!(player_tourism_per_turn(&state, A), 0);
     let before = pressure(&state);
     settle(&mut state, A);

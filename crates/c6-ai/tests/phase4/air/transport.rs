@@ -54,15 +54,15 @@ fn explicit_airport_center_and_picker_differ_and_every_passenger_finishes() {
         w.set_unit_has_moved(builder, true);
         (guard, builder)
     });
-    assert!(c6_sim::movement::airlift::Flight::Airlift.can_land(sim.world(), A, builder, plot(13)));
+    assert!(c6_sim::movement::airlift::Flight::Airlift.can_land(sim.state(), A, builder, plot(13)));
     assert!(!c6_sim::movement::airlift::Flight::Airlift.can_land(
-        sim.world(),
+        sim.state(),
         A,
         builder,
         plot(10)
     ));
     assert!(!c6_sim::movement::airlift::Flight::Airlift.can_land(
-        sim.world(),
+        sim.state(),
         B,
         builder,
         plot(13)
@@ -102,7 +102,7 @@ fn airlift_blocks_non_airports_pillaged_airports_and_occupied_formation_slots() 
             unit
         });
         assert!(
-            !c6_sim::movement::airlift::Flight::Airlift.can_land(sim.world(), A, unit, plot(15)),
+            !c6_sim::movement::airlift::Flight::Airlift.can_land(sim.state(), A, unit, plot(15)),
             "case {case}"
         );
         assert!(
@@ -202,10 +202,10 @@ fn bypass_hits_support_not_the_escort_without_a_damage_draw_and_ends_movement() 
             Some(CombatTarget::Unit(guard))
         );
         let priority =
-            c6_sim::combat::prepare_priority_target(sim.world(), A, attacker, plot(8)).unwrap();
+            c6_sim::combat::prepare_priority_target(sim.state(), A, attacker, plot(8)).unwrap();
         assert_eq!(priority.target, CombatTarget::Unit(ram));
         assert_eq!(
-            c6_sim::combat::forecast_attack(sim.world(), priority).defender_damage,
+            c6_sim::combat::forecast_attack(sim.state(), priority).defender_damage,
             65
         );
         let before = sim.state().rng().gameplay;
@@ -295,11 +295,11 @@ fn aircraft_priority_command_uses_direct_weapon_instead_of_an_air_mission() {
             (plane, ram)
         });
         let opt =
-            c6_sim::combat::prepare_priority_target(sim.world(), A, attacker, plot(5)).unwrap();
+            c6_sim::combat::prepare_priority_target(sim.state(), A, attacker, plot(5)).unwrap();
         assert_eq!(opt.mode, mode);
         assert_eq!(opt.target, CombatTarget::Unit(ram));
         assert_eq!(
-            c6_sim::combat::forecast_attack(sim.world(), opt).attacker_damage,
+            c6_sim::combat::forecast_attack(sim.state(), opt).attacker_damage,
             0
         );
         sim.execute(
@@ -359,17 +359,17 @@ fn airlift_preserves_individual_recovery_and_paradrop_preserves_the_issuers() {
     let v = PlayerView::from_simulator(&game, A).unwrap();
     assert_eq!(
         v.own_unit(guard)
-            .map(|u| c6_sim::movement::orders::recovery(game.world(), u)),
+            .map(|u| c6_sim::movement::orders::recovery(game.state(), u)),
         Some(15)
     );
     assert_eq!(
         v.own_unit(builder)
-            .map(|u| c6_sim::movement::orders::recovery(game.world(), u)),
+            .map(|u| c6_sim::movement::orders::recovery(game.state(), u)),
         Some(0)
     );
     assert_eq!(
         v.own_unit(recon)
-            .map(|u| c6_sim::movement::orders::recovery(game.world(), u)),
+            .map(|u| c6_sim::movement::orders::recovery(game.state(), u)),
         Some(10)
     );
     game.execute(A, Command::ForceEndTurn).unwrap();

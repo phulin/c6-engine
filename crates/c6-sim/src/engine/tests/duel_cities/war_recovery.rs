@@ -82,8 +82,8 @@ fn assault(sim: &mut Simulator, actor: PlayerId, city: CityId, hp: i16) {
     w.set_city_hp(city, hp);
     *sim = resume(&s, actor, s.turn());
     let mode = AttackMode::Melee;
-    let plan = combat::prepare_unit_attack(sim.world(), actor, attacker, mode, plot).unwrap();
-    let preview = combat::forecast_attack(sim.world(), plan);
+    let plan = combat::prepare_unit_attack(sim.state(), actor, attacker, mode, plot).unwrap();
+    let preview = combat::forecast_attack(sim.state(), plan);
     assert_eq!(preview.defender_damage >= i32::from(hp), hp == 1);
     sim.execute(
         actor,
@@ -255,10 +255,7 @@ fn cession_recovers_after_income_and_reconquest_reduces_population_again() {
     economy::allocate_luxuries(&mut w, CHINA);
     let after = economy::treasury::income_with_production(w.state(), CHINA, |_, _, _, _| {});
     assert!(after.science > before.science);
-    let expected = diplomacy::loyalty::loyalty_per_turn_q8(
-        crate::World::from_parts(w.state(), &SimRuntime::rebuild(w.state())),
-        city,
-    );
+    let expected = diplomacy::loyalty::loyalty_per_turn_q8(w.state(), city);
     sim.finish_activation(ROME);
     let s = sim.state();
     assert_eq!(
@@ -365,12 +362,7 @@ fn new_war_penalty_hits_growth_and_production_before_the_next_tax_cycle() {
 #[test]
 fn martial_law_ends_at_cession_but_the_revolt_penalty_lasts_until_diplomacy() {
     let (mut sim, city) = occupied();
-    let loyalty = |s: &GameState| {
-        diplomacy::loyalty::loyalty_per_turn_q8(
-            crate::World::from_parts(s, &SimRuntime::rebuild(s)),
-            city,
-        )
-    };
+    let loyalty = |s: &GameState| diplomacy::loyalty::loyalty_per_turn_q8(s, city);
     let net = |s: &GameState| economy::city_net_amenities(s, city);
     let wartime = loyalty(sim.state());
     assert_eq!(net(sim.state()), -7);

@@ -762,7 +762,7 @@ fn units(
                 return Some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion }));
             }
             if v.own_unit(unit)
-                .is_some_and(|u| c6_sim::movement::orders::observed_crowded(sim.world(), u))
+                .is_some_and(|u| c6_sim::movement::orders::observed_crowded(sim.state(), u))
                 && let Some(to) = v
                     .iter_legal_step_moves(unit)
                     .min_by_key(|&p| v.distance(p, PlotId::new(16 * 44 + 33)))
@@ -819,7 +819,7 @@ fn units(
             .and_then(|_| sim.state().great_people().individual(unit))
         {
             use c6_rules::great_people::{actions::Site, individuals};
-            if c6_sim::progression::great_people::actions::prepare(sim.world(), v.actor(), unit)
+            if c6_sim::progression::great_people::actions::prepare(sim.state(), v.actor(), unit)
                 .is_some()
             {
                 return Some(Command::Unit(UnitOrder::ActivateGreatPerson { unit }));

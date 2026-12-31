@@ -147,7 +147,7 @@ fn exhausted_deploy_replaces_a_held_sortie_and_intercepts_over_the_departed_deck
         device: Device::Nuclear,
         target: origin,
     };
-    let forecast = c6_sim::combat::weapons::project(game.world(), B, launch).unwrap();
+    let forecast = c6_sim::combat::weapons::project(game.state(), B, launch).unwrap();
     assert_eq!(forecast.defense.interceptor, Some(fighter));
     assert!(forecast.delivery.intercepted && forecast.interceptor_damage > 0);
     issue(&mut game, Command::Launch(launch));
@@ -206,7 +206,7 @@ fn held_attack_suspends_interception_and_only_update_restores_it_at_the_new_posi
         }),
     );
     let defense = |game: &Simulator| {
-        c6_sim::combat::air::forecast(game.world(), B, bomber, origin)
+        c6_sim::combat::air::forecast(game.state(), B, bomber, origin)
             .unwrap()
             .visible_defense
             .interceptor
@@ -285,7 +285,7 @@ fn deploying_in_place_finishes_moves_without_changing_existing_healing_eligibili
     });
     let recovery = view(&game)
         .own_unit(fighter)
-        .map(|u| c6_sim::movement::orders::recovery(game.world(), u))
+        .map(|u| c6_sim::movement::orders::recovery(game.state(), u))
         .unwrap();
     assert!(recovery > 0);
     issue(
@@ -299,7 +299,7 @@ fn deploying_in_place_finishes_moves_without_changing_existing_healing_eligibili
     assert_eq!(
         view(&game)
             .own_unit(fighter)
-            .map(|u| c6_sim::movement::orders::recovery(game.world(), u)),
+            .map(|u| c6_sim::movement::orders::recovery(game.state(), u)),
         Some(recovery)
     );
     pass_to(&mut game, A);
@@ -307,7 +307,7 @@ fn deploying_in_place_finishes_moves_without_changing_existing_healing_eligibili
     assert_eq!(
         view(&game)
             .own_unit(fighter)
-            .map(|u| c6_sim::movement::orders::recovery(game.world(), u)),
+            .map(|u| c6_sim::movement::orders::recovery(game.state(), u)),
         Some(0)
     );
 }
@@ -351,7 +351,7 @@ fn capital_breach_needs_a_second_strike_and_a_ground_capture_after_the_siege_che
     for (id, hp) in [(first, 1), (second, 0)] {
         let mut rng = game.state().rng().gameplay;
         let f =
-            c6_sim::combat::air::forecast(game.world(), view(&game).actor(), id, center).unwrap();
+            c6_sim::combat::air::forecast(game.state(), view(&game).actor(), id, center).unwrap();
         assert_eq!(f.target, CombatTarget::City(city));
         if id == first {
             assert_eq!(f.combat.defender_damage, 1);

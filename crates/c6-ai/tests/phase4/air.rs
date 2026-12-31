@@ -79,9 +79,9 @@ fn lethal_aa_still_allows_bomb_damage_in_forecast_and_execution() {
         (plane, defender, aa)
     });
     let mode = AttackMode::Bombard;
-    let plan = combat::prepare_unit_attack(sim.world(), A, plane, mode, plot(6)).unwrap();
+    let plan = combat::prepare_unit_attack(sim.state(), A, plane, mode, plot(6)).unwrap();
     assert_eq!(plan.defense.anti_air.unwrap(), aa);
-    let preview = combat::forecast_attack(sim.world(), plan);
+    let preview = combat::forecast_attack(sim.state(), plan);
     assert!(preview.attacker_damage >= 1);
     assert!(preview.defender_damage > 0);
     sim.execute(
@@ -142,7 +142,7 @@ fn patrol_intercepts_repeatedly_from_the_deployed_plot() {
     let mut sim = Simulator::from_snapshot(s);
     for (i, attacker) in bombers.into_iter().enumerate() {
         let mode = AttackMode::Bombard;
-        let plan = combat::prepare_unit_attack(sim.world(), B, attacker, mode, plot(7 - i as u32))
+        let plan = combat::prepare_unit_attack(sim.state(), B, attacker, mode, plot(7 - i as u32))
             .unwrap();
         assert_eq!(plan.defense.interceptor, Some(fighter));
         if i == 0 {
@@ -262,8 +262,8 @@ fn protected_garrisons_use_the_same_floor_for_air_strikes_as_ground_combat() {
             },
         );
         let mode = AttackMode::Bombard;
-        let plan = combat::prepare_unit_attack(sim.world(), A, plane, mode, plot(8)).unwrap();
-        let preview = combat::forecast_attack(sim.world(), plan);
+        let plan = combat::prepare_unit_attack(sim.state(), A, plane, mode, plot(8)).unwrap();
+        let preview = combat::forecast_attack(sim.state(), plan);
         assert_eq!(preview.defender_damage, i32::from(hp) - 1);
         sim.execute(
             A,

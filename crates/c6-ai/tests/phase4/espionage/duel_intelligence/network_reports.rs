@@ -121,7 +121,7 @@ fn direct_interception_links_the_jailer_to_the_citizen_until_release() {
         }
     );
     assert!(
-        lost.world()
+        lost.state()
             .players()
             .get(A)
             .into_iter()
@@ -135,7 +135,7 @@ fn direct_interception_links_the_jailer_to_the_citizen_until_release() {
     let captured = resolve(&sim, 10);
     assert_eq!(
         captured
-            .world()
+            .state()
             .players()
             .get(A)
             .into_iter()
@@ -164,7 +164,7 @@ fn direct_interception_links_the_jailer_to_the_citizen_until_release() {
         .unwrap();
     let sim = restore(sim.state());
     assert!(
-        sim.world()
+        sim.state()
             .players()
             .get(A)
             .into_iter()
@@ -265,7 +265,7 @@ fn guard_assistance_follows_the_host_report_and_never_names_the_intruder_to_a_th
     );
     assert!(view(&sim, C).player().espionage.intel().is_empty());
     assert!(
-        sim.world()
+        sim.state()
             .players()
             .get(A)
             .into_iter()
@@ -297,7 +297,7 @@ fn scandal_estimate_is_uncapped_and_alerts_only_the_displaced_delegation() {
         Outcome::Killed
     );
     assert!(
-        lost.world()
+        lost.state()
             .players()
             .get(A)
             .into_iter()

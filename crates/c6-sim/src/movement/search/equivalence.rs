@@ -40,8 +40,7 @@ fn solo_and_group_loops_agree_on_every_label() {
         let u = state.units().get(id).unwrap();
         let profile = UnitMoveProfile::new(&state, u).unwrap();
         let mut nav = Navigation::default();
-        let rt = SimRuntime::rebuild(&state);
-        let (nav, regions) = nav.open(&state, &rt, actor, NavView::Actual).unwrap();
+        let (nav, regions) = nav.open(&state, actor, NavView::Actual).unwrap();
         let geom = state.board().geometry();
         for (bound, goal) in [
             (Some(1), None),

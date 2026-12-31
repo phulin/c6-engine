@@ -58,13 +58,13 @@ impl Action {
 
     pub fn validate(
         self,
-        world: crate::World<'_>,
+        state: &crate::state::GameState,
         actor: PlayerId,
         id: UnitId,
     ) -> Result<(), &'static str> {
-        let r = world.rules();
-        let s = world.state;
-        let u = s.units().get(id).ok_or("unknown unit")?;
+        let r = state.rules();
+
+        let u = state.units().get(id).ok_or("unknown unit")?;
         if u.owner != actor {
             return Err("unit not owned");
         }
@@ -74,7 +74,7 @@ impl Action {
             || !def.is_combat()
             || def.domain == Domain::Air
             || (u.embarked && !def.flags.fights_embarked)
-            || (s
+            || (state
                 .players()
                 .get(actor)
                 .is_some_and(|p| p.human_difficulty.is_some())
@@ -82,13 +82,13 @@ impl Action {
         {
             return Err("unit cannot act on this plot");
         }
-        world
-            .state
+        state
             .units_at(u.plot)
             .any(|other| {
-                s.units()
+                state
+                    .units()
                     .get(other)
-                    .is_some_and(|target| self.eligible(s, actor, target, |_| true))
+                    .is_some_and(|target| self.eligible(state, actor, target, |_| true))
             })
             .then_some(())
             .ok_or("no eligible foreign unit on this plot")

@@ -92,7 +92,7 @@ impl Simulator {
                 return None;
             }
             let prepare =
-                |pass| movement::prepare_from(self.world(), &cursor, to, pass, waypoint.tunnel);
+                |pass| movement::prepare_from(self.state(), &cursor, to, pass, waypoint.tunnel);
             match prepare(false) {
                 Ok(plan) => {
                     segment.push(plan);
@@ -201,7 +201,7 @@ impl Simulator {
                 // waiting on costly terrain has no attack to cancel yet.
                 // In Standard 169890 another scout invalidates the cached
                 // path, so check the first step with the remaining moves.
-                let mut query = movement::SpatialQueries::new(&self.state, &self.runtime, actor);
+                let mut query = movement::SpatialQueries::new(&self.state, actor);
                 if query
                     .ordered(unit, destination, MovementPolicy::ATTACK)
                     .and_then(|path| path.first())
@@ -234,7 +234,7 @@ impl Simulator {
     fn move_attack_target(&self, u: &Unit, goal: PlotId) -> bool {
         let mode = self.attack_mode(u);
         crate::combat::check_attack_readiness(&self.state, u, mode).is_ok()
-            && crate::combat::resolve_target_on_plot(self.world(), u.owner, mode, goal).is_some()
+            && crate::combat::resolve_target_on_plot(self.state(), u.owner, mode, goal).is_some()
     }
 
     pub(super) fn advance_exploration(&mut self, actor: PlayerId, unit: UnitId) {
@@ -251,7 +251,7 @@ impl Simulator {
                 return;
             }
             let from = u.plot;
-            let Some(target) = movement::exploration::destination(self.world(), u, &forbidden)
+            let Some(target) = movement::exploration::destination(self.state(), u, &forbidden)
             else {
                 // XP2 completes only if no target was attempted. After
                 // progress, danger or promotion pauses the operation with
@@ -259,8 +259,8 @@ impl Simulator {
                 let done = forbidden.is_empty();
                 let paused = u.can_promote()
                     || u.escort.is_some()
-                    || movement::SpatialQueries::new(&self.state, &self.runtime, actor)
-                        .take_observed_influence()[from.index()]
+                    || movement::SpatialQueries::new(&self.state, actor).take_observed_influence()
+                        [from.index()]
                         > 0;
                 if done {
                     self.world_mut().complete_operation(unit);
@@ -296,7 +296,7 @@ impl Simulator {
         let path = if order.route.ordinary() && order.danger == Danger::Ignore {
             movement::search::move_to(&self.state, &mut self.runtime, cursor, goal)
         } else {
-            query = movement::SpatialQueries::new(&self.state, &self.runtime, actor);
+            query = movement::SpatialQueries::new(&self.state, actor);
             let initial = self
                 .state
                 .initial_danger
@@ -452,7 +452,7 @@ impl Simulator {
                 .contains(next.plot.index())
             && let Some(&cursor) = self.state.units().get(unit)
         {
-            match movement::prepare_step(self.world(), actor, unit, next.plot) {
+            match movement::prepare_step(self.state(), actor, unit, next.plot) {
                 Ok(_) => steps.clear(),
                 Err(
                     reason @ (MoveError::BlockedByFriendlyStack | MoveError::InsufficientMovement),
@@ -554,7 +554,7 @@ impl Simulator {
         {
             let mode = self.attack_mode(&cursor);
             if let Ok(plan) =
-                crate::combat::prepare_unit_attack(self.world(), actor, unit, mode, destination)
+                crate::combat::prepare_unit_attack(self.state(), actor, unit, mode, destination)
             {
                 crate::combat::apply_unit_attack(&mut self.world_mut(), plan);
                 return Transition::Complete;
@@ -562,7 +562,7 @@ impl Simulator {
             // IsEnemyAt excludes exposed civilians, just as ranged targeting
             // does. A failed attack can still enter and capture a civilian.
             if crate::combat::resolve_target_on_plot(
-                self.world(),
+                self.state(),
                 actor,
                 AttackMode::Ranged,
                 destination,
@@ -636,8 +636,7 @@ impl Simulator {
                     && stop_visible
                     && fallback.is_none()
                 {
-                    let mut query =
-                        movement::SpatialQueries::new(&self.state, &self.runtime, actor);
+                    let mut query = movement::SpatialQueries::new(&self.state, actor);
                     if let Some(path) = query.ordered(cursor.id, destination, MovementPolicy::KNOWN)
                     {
                         cache_route(
@@ -778,7 +777,7 @@ impl Simulator {
         if let Some(to) = fallback
             && let Some(u) = self.state.units().get(unit)
             && u.owner == actor
-            && movement::orders::crowded(self.world(), u)
+            && movement::orders::crowded(self.state(), u)
         {
             let mut w = self.world_mut();
             movement::placement::relocate(&mut w, unit, to);

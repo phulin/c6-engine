@@ -87,9 +87,7 @@ pub enum CombatError {
 mod damage;
 mod district;
 pub use district::besieged;
-pub(crate) use district::{
-    can_garrison, garrison, outer_hp as district_outer_hp, target as district_target,
-};
+pub(crate) use district::{garrison, outer_hp as district_outer_hp, target as district_target};
 pub(crate) mod efficiency;
 pub use damage::compute_damage;
 pub use efficiency::against as neutral_efficiency;
@@ -110,56 +108,53 @@ pub struct AttackPlan {
 
 /// Find the primary war-enemy target on `plot` for `actor` using `mode`.
 pub fn resolve_target_on_plot(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     mode: AttackMode,
     plot: PlotId,
 ) -> Option<CombatTarget> {
-    let state = world.state;
     if plot.index() >= state.board().plot_count()
         || !state.players().get(actor)?.visible.contains(plot.index())
     {
         return None;
     }
     if mode == AttackMode::Theological {
-        return theology::target(world, actor, plot, None);
+        return theology::target(state, actor, plot, None);
     }
     if let Some(target) = district::target(state, actor, plot) {
         return Some(target);
     }
-    best_target(world, actor, plot, mode == AttackMode::Melee, false)
+    best_target(state, actor, plot, mode == AttackMode::Melee, false)
 }
 
 /// Targets::Update collects the strongest visible military unit before
 /// lower-priority layers. Ground orders subsequently exclude aircraft.
 pub fn field_target(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     plot: PlotId,
 ) -> Option<CombatTarget> {
-    let state = world.state;
     if plot.index() >= state.board().plot_count()
         || !state.players().get(actor)?.visible.contains(plot.index())
     {
         return None;
     }
-    district::target(state, actor, plot).or_else(|| best_target(world, actor, plot, false, true))
+    district::target(state, actor, plot).or_else(|| best_target(state, actor, plot, false, true))
 }
 
 fn best_target(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     plot: PlotId,
     noncombat: bool,
     include_air: bool,
 ) -> Option<CombatTarget> {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     let observer = state.players().get(actor)?;
     // GetCombat(false) determines priority. Equal ratings keep the
     // first defender in the location layer's arrival order.
-    world
-        .state
+    state
         .units_at(plot)
         .filter_map(|id| state.units().get(id))
         .filter(|u| {
@@ -189,18 +184,17 @@ pub fn attacks_per_turn(state: &GameState, u: &Unit) -> u8 {
 }
 
 pub fn prepare_unit_attack(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     attacker_id: UnitId,
     mode: AttackMode,
     target_plot: PlotId,
 ) -> Result<AttackPlan, CombatError> {
-    let unit = world
-        .state
+    let unit = state
         .units()
         .get(attacker_id)
         .ok_or(CombatError::UnknownUnit)?;
-    prepare_attack_from(world, actor, unit, mode, target_plot, Approach::Formation)
+    prepare_attack_from(state, actor, unit, mode, target_plot, Approach::Formation)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -214,15 +208,15 @@ pub(crate) enum Approach {
 }
 
 pub(crate) fn prepare_attack_from(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     unit: &Unit,
     mode: AttackMode,
     target_plot: PlotId,
     approach: Approach,
 ) -> Result<AttackPlan, CombatError> {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     let priority = approach == Approach::Priority;
     let attacker_id = unit.id;
     if unit.owner != actor {
@@ -257,7 +251,7 @@ pub(crate) fn prepare_attack_from(
     }
     let dist = state.board().geometry().distance(unit.plot, target_plot);
     let max_range =
-        Reach::new(state, unit, mode).at(world, unit, unit.plot, projected.then_some(actor));
+        Reach::new(state, unit, mode).at(state, unit, unit.plot, projected.then_some(actor));
     if (dist == 0 && def.domain != Domain::Air) || dist > max_range {
         return Err(CombatError::OutOfRange);
     }
@@ -279,7 +273,7 @@ pub(crate) fn prepare_attack_from(
             // Only test the live origin. A projected stop has already
             // passed stacking or will be vacated for a swap.
             || (state.units().get(unit.id).is_some_and(|u| u.plot == unit.plot)
-                && crate::movement::orders::crowded(world, unit))
+                && crate::movement::orders::crowded(state, unit))
             || max_range <= 2
                 && !crate::visibility::clear_shot(
                     state,
@@ -293,13 +287,13 @@ pub(crate) fn prepare_attack_from(
     }
 
     let target = if mode == AttackMode::Theological {
-        theology::target(world, actor, target_plot, Some(unit))
+        theology::target(state, actor, target_plot, Some(unit))
     } else if priority {
-        priority::target(world, unit, target_plot)
+        priority::target(state, unit, target_plot)
     } else if def.domain == Domain::Air {
-        air::target(world, unit, target_plot)
+        air::target(state, unit, target_plot)
     } else {
-        resolve_target_on_plot(world, actor, mode, target_plot)
+        resolve_target_on_plot(state, actor, mode, target_plot)
     }
     .ok_or(CombatError::NoValidTarget)?;
 
@@ -334,7 +328,7 @@ pub(crate) fn prepare_attack_from(
         priority,
         defense: if def.domain == Domain::Air && !priority {
             air::choose_defense(
-                world,
+                state,
                 CombatTarget::Unit(unit.id),
                 target_plot,
                 Some(target),
@@ -350,32 +344,32 @@ pub(crate) fn prepare_attack_from(
 }
 
 /// Deterministic preview using the exact same strength & wall scaling formulas as live combat.
-pub fn forecast_attack(world: crate::World<'_>, plan: AttackPlan) -> CombatForecast {
-    simulate(world, plan, || COMBAT_FORECAST_ROLL).0
+pub fn forecast_attack(state: &crate::state::GameState, plan: AttackPlan) -> CombatForecast {
+    simulate(state, plan, || COMBAT_FORECAST_ROLL).0
 }
 
 fn simulate(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     plan: AttackPlan,
     roll: impl FnMut() -> i32,
 ) -> (CombatForecast, air::Exchange) {
     if !plan.priority
-        && world
+        && state
             .rules()
-            .unit(world.state.units().get(plan.attacker).unwrap().kind)
+            .unit(state.units().get(plan.attacker).unwrap().kind)
             .domain
             == Domain::Air
     {
-        return air::simulate(world, plan, roll);
+        return air::simulate(state, plan, roll);
     }
     if matches!(
         plan.target,
         CombatTarget::City(_) | CombatTarget::District(_)
     ) {
-        return district::simulate(world, plan, roll);
+        return district::simulate(state, plan, roll);
     }
     (
-        simulate_units(world, plan, roll, strength::StrengthRole::Primary),
+        simulate_units(state, plan, roll, strength::StrengthRole::Primary),
         Default::default(),
     )
 }
@@ -383,12 +377,12 @@ fn simulate(
 /// Reverse tactical exchange at an observed prospective firing position.
 /// Use arrival fortification and embarkation without changing either unit.
 pub fn forecast_counter(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     plan: AttackPlan,
     observer: PlayerId,
 ) -> CombatForecast {
     simulate_units(
-        world,
+        state,
         plan,
         || COMBAT_FORECAST_ROLL,
         strength::StrengthRole::Projected(observer),
@@ -396,19 +390,19 @@ pub fn forecast_counter(
 }
 
 fn simulate_units(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     plan: AttackPlan,
     mut roll: impl FnMut() -> i32,
     role: strength::StrengthRole,
 ) -> CombatForecast {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     let CombatTarget::Unit(def_id) = plan.target else {
         unreachable!()
     };
     let attacker = state.units().get(plan.attacker).unwrap();
     let attack = strength::unit_strength_q8(
-        world,
+        state,
         plan.attacker,
         true,
         plan.mode,
@@ -444,7 +438,7 @@ fn simulate_units(
         };
     }
     let defense = strength::unit_strength_q8(
-        world,
+        state,
         def_id,
         false,
         plan.mode,
@@ -520,7 +514,7 @@ pub fn apply_unit_attack(world: &mut WorldMut<'_>, plan: AttackPlan) -> CombatOu
             .domain
             == Domain::Air;
     let mut rng = world.state().rng().gameplay;
-    let (mut nums, exchange) = simulate(world.as_world(), plan, || {
+    let (mut nums, exchange) = simulate(world.state(), plan, || {
         rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     });
     world.set_gameplay_rng(rng);

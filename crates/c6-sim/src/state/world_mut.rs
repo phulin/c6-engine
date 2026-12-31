@@ -2,7 +2,6 @@ use crate::state::reports::AllianceSight;
 use crate::{SimRuntime, visibility};
 use c6_core::BitMask64;
 use c6_core::DistrictId;
-use std::sync::Arc;
 
 mod air;
 mod archaeology;
@@ -87,9 +86,6 @@ impl<'a> WorldMut<'a> {
         self.state.rules()
     }
 
-    pub fn as_world(&self) -> crate::World<'_> {
-        crate::World::from_parts(self.state, self.runtime)
-    }
     pub fn state(&self) -> &GameState {
         self.state
     }
@@ -131,17 +127,13 @@ impl<'a> WorldMut<'a> {
 
     fn map_changed(&mut self, plot: PlotId, routes: bool) {
         self.state.update_map_tile(plot);
+        self.state.update_navigation(plot);
         if routes {
             self.invalidate_waypoints();
         }
         let (s, rt) = (&*self.state, &mut *self.runtime);
         if !rt.is_live() {
             return;
-        }
-        if let Some(map) = rt.map.get_mut()
-            && map.stale(s, plot)
-        {
-            Arc::make_mut(map).refresh(s, &[plot]);
         }
         let mut viewers = BitMask64::EMPTY;
         for (pid, p) in s.players().iter() {
@@ -1281,21 +1273,11 @@ impl WorldMut<'_> {
 
     fn refresh_unit_effects(&mut self, id: PlayerId) {
         self.state.refresh_unit_tables(id);
-        if let Some(map) = self.runtime.map.get_mut()
-            && let Some(player) = self.state.players().get(id)
-        {
-            for &unit in &player.units {
-                if let Some(u) = self.state.units().get(unit) {
-                    crate::movement::navigation::LiveMap::include_unit(map, self.state, u);
-                }
+        if let Some(player) = self.state.players().get(id) {
+            for i in 0..player.units.len() {
+                let unit = self.state.players().get(id).unwrap().units[i];
+                self.state.include_movement_class(unit);
             }
-        }
-    }
-    fn include_movement_class(&mut self, id: UnitId) {
-        if let Some(map) = self.runtime.map.get_mut()
-            && let Some(u) = self.state.units().get(id)
-        {
-            crate::movement::navigation::LiveMap::include_unit(map, self.state, u);
         }
     }
     fn unit_placed(&mut self, id: UnitId, from: Option<PlotId>, to: PlotId, scout: bool) {
@@ -1303,7 +1285,7 @@ impl WorldMut<'_> {
             self.state.unlink_unit(id, p);
         }
         self.state.link_unit(id, to);
-        self.include_movement_class(id);
+        self.state.include_movement_class(id);
         if !self.runtime.is_live() {
             return;
         }

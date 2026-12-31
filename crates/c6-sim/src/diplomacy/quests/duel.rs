@@ -165,12 +165,7 @@ fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence
         send(&mut w, ROME, minor, 3);
     }
     let city = capital(&w, BOLOGNA);
-    let defense = |w: &WorldMut<'_>| {
-        combat::evaluate_city_defense(
-            crate::World::from_parts(w.state(), &SimRuntime::rebuild(w.state())),
-            city,
-        )
-    };
+    let defense = |w: &WorldMut<'_>| combat::evaluate_city_defense(w.state(), city);
     let before = defense(&w);
     w.appoint_governor(ROME, GovernorKind::Amani);
     w.assign_governor(ROME, GovernorKind::Amani, city);

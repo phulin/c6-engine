@@ -4,13 +4,13 @@ use crate::state::{GameState, Unit};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 
 pub(crate) fn targets(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     id: UnitId,
 ) -> Result<Vec<UnitId>, &'static str> {
-    let r = world.rules();
-    let s = world.state;
-    let u = s.units().get(id).ok_or("unknown healer")?;
+    let r = state.rules();
+
+    let u = state.units().get(id).ok_or("unknown healer")?;
     let def = r.unit(u.kind);
     if u.owner != actor || def.religious_heal <= 0 || u.charges == 0 || u.movement.is_zero() {
         return Err("unit cannot use religious healing");
@@ -19,15 +19,16 @@ pub(crate) fn targets(
     // adjacent plot in direction order, preserving arrival order per plot.
     let targets: Vec<_> = std::iter::once(u.plot)
         .chain(
-            s.board()
+            state
+                .board()
                 .geometry()
                 .neighbors_raw(u.plot)
                 .into_iter()
                 .filter_map(PlotId::into_option),
         )
-        .flat_map(|p| world.state.units_at(p))
+        .flat_map(|p| state.units_at(p))
         .filter(|&target| {
-            s.units().get(target).is_some_and(|t| {
+            state.units().get(target).is_some_and(|t| {
                 let d = r.unit(t.kind);
                 d.layer_mask() == def.layer_mask()
                     && d.religious_strength > 0

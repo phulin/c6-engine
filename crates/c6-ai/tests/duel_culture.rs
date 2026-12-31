@@ -162,7 +162,7 @@ fn direct(
             }
             if !marched
                 && v.own_unit(unit)
-                    .is_some_and(|u| c6_sim::movement::orders::observed_crowded(sim.world(), u))
+                    .is_some_and(|u| c6_sim::movement::orders::observed_crowded(sim.state(), u))
                 && let Some(to) = v.iter_legal_step_moves(unit).next()
             {
                 return Command::Movement(MovementOrder::MoveUnit { unit, to });

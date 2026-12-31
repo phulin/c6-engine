@@ -40,7 +40,7 @@ fn private_selection_retargets_existing_votes_and_submission_only_finishes_the_s
         support: false,
     };
     assert_eq!(
-        sim.world()
+        sim.state()
             .congress()
             .delegate(A)
             .cloned()
@@ -51,7 +51,7 @@ fn private_selection_retargets_existing_votes_and_submission_only_finishes_the_s
     checkpoint(&mut sim, A, Command::Congress(IndicateDesire(true)));
     checkpoint(&mut sim, A, Command::Congress(SelectResolution(b)));
     assert!(
-        !sim.world()
+        !sim.state()
             .congress()
             .delegate(B)
             .cloned()
@@ -85,7 +85,7 @@ fn private_selection_retargets_existing_votes_and_submission_only_finishes_the_s
     checkpoint(&mut sim, A, Command::Congress(SubmitTurn));
     assert_eq!(sim.state().active_player(), A);
     assert_eq!(
-        sim.world()
+        sim.state()
             .congress()
             .delegate(A)
             .cloned()
@@ -109,7 +109,7 @@ fn private_selection_retargets_existing_votes_and_submission_only_finishes_the_s
     checkpoint(&mut sim, B, Command::EndTurn);
     assert_eq!(sim.state().congress().review.resolutions[2].outcome, a);
     assert!(
-        sim.world()
+        sim.state()
             .congress()
             .delegate(A)
             .cloned()
@@ -181,7 +181,7 @@ fn selection_fee_and_desire_do_not_create_a_duel_incident() {
     checkpoint(&mut sim, A, Command::Congress(SelectDiscussion(key)));
     assert_eq!(view(&sim, A).player().diplomatic_favor, 70);
     assert_eq!(
-        sim.world()
+        sim.state()
             .congress()
             .delegate(A)
             .cloned()
@@ -190,7 +190,7 @@ fn selection_fee_and_desire_do_not_create_a_duel_incident() {
         Some(120)
     );
     assert_eq!(
-        sim.world()
+        sim.state()
             .congress()
             .delegate(B)
             .cloned()

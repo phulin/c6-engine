@@ -107,7 +107,7 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
             (guru, foreign, civilian, missionary, inq, apostle, ours)
         });
     let heal =
-        c6_sim::progression::religion::religious_healing(sim.world(), A, guru).collect::<Vec<_>>();
+        c6_sim::progression::religion::religious_healing(sim.state(), A, guru).collect::<Vec<_>>();
     assert_eq!(heal.len(), 3);
     for pair in [(foreign, 5), (guru, 40), (missionary, 40)] {
         assert!(heal.contains(&pair));
@@ -233,7 +233,7 @@ fn conversion_replaces_a_barbarian_escort_and_its_captive_without_a_rescue_promp
         w.set_unit_charges(captive, 1);
         (apostle, warrior, captive)
     });
-    let targets = c6_sim::progression::religion::conversion::targets(sim.world(), A, apostle);
+    let targets = c6_sim::progression::religion::conversion::targets(sim.state(), A, apostle);
     assert_eq!(targets.len(), 2);
     assert!(targets.contains(&warrior) && targets.contains(&captive));
     replay(

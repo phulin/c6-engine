@@ -269,7 +269,7 @@ impl Evaluation<'_> {
             HasGarrison => {
                 let c = city?;
                 crate::economy::center_arrival(state, c).is_some()
-                    || crate::economy::garrisons(state, c, None).next().is_some()
+                    || crate::economy::garrisons(state, c).next().is_some()
             }
             CityPowered => crate::economy::power::fully_powered(state, city?),
             // City Patron Goddess sets MustBeFunctioning=false on its inverse

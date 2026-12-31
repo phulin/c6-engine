@@ -22,7 +22,7 @@ pub(super) fn resolve(w: &mut WorldMut<'_>, order: AttackPlan, victory: bool, co
         return;
     };
     let owner = u.owner;
-    let (cost, legal) = movement::combat_edge(w.as_world(), attacker, to);
+    let (cost, legal) = movement::combat_edge(w.state(), attacker, to);
     let group = w.state().escort_group(attacker);
     let defending = w
         .state()
@@ -63,7 +63,7 @@ pub(super) fn resolve(w: &mut WorldMut<'_>, order: AttackPlan, victory: bool, co
     // have been resolved. The attempt still charges the approach.
     if advance && !combat_prize {
         let u = w.state().units().get(attacker).unwrap();
-        let zoc = movement::is_in_enemy_zoc(w.as_world(), attacker, to, false);
+        let zoc = movement::is_in_enemy_zoc(w.state(), attacker, to, false);
         let plan = movement::StepPlan {
             unit: attacker,
             from: u.plot,
@@ -117,7 +117,7 @@ pub(super) fn civilian(
                     v,
                 )
         })
-        && let Ok(step) = movement::prepare_step(w.as_world(), owner, attacker, to)
+        && let Ok(step) = movement::prepare_step(w.state(), owner, attacker, to)
     {
         movement::apply_step(w, step);
     }

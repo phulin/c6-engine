@@ -170,8 +170,8 @@ fn shared_to_arms_declares_twice_and_each_attacker_faces_the_pact_once() {
         assert!(opinion.active);
         assert_eq!(opinion.value, 5);
     }
-    assert_eq!(s.world().diplomacy().joint_war_target(B, A), Some(C));
-    assert_eq!(s.world().diplomacy().joint_war_target(A, B), Some(C));
+    assert_eq!(s.state().diplomacy().joint_war_target(B, A), Some(C));
+    assert_eq!(s.state().diplomacy().joint_war_target(A, B), Some(C));
 }
 
 #[test]
@@ -251,7 +251,7 @@ fn peace_ends_a_commitment_at_settlement_without_ending_payment_and_expiry_never
         .unwrap();
     super::pacts::accept_peace(&mut early, A, C);
     let early = boundary(&early, 21);
-    assert_eq!(early.world().diplomacy().joint_war_target(A, B), None);
+    assert_eq!(early.state().diplomacy().joint_war_target(A, B), None);
     let opinion =
         early
             .state()
@@ -291,9 +291,9 @@ fn peace_ends_a_commitment_at_settlement_without_ending_payment_and_expiry_never
     let saved = bincode::serialize(s.state()).unwrap();
     let s = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap());
     let s = boundary(&s, 39);
-    assert_eq!(s.world().diplomacy().joint_war_target(A, B), Some(C));
+    assert_eq!(s.state().diplomacy().joint_war_target(A, B), Some(C));
     let s = boundary(&s, 40);
-    assert_eq!(s.world().diplomacy().joint_war_target(A, B), None);
+    assert_eq!(s.state().diplomacy().joint_war_target(A, B), None);
     assert!(s.state().is_at_war(A, C) && s.state().is_at_war(B, C));
     assert_eq!(
         s.state()

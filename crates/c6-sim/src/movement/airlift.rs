@@ -67,25 +67,25 @@ impl Flight {
 
     pub(crate) fn prepare(
         self,
-        world: crate::World<'_>,
+        state: &crate::state::GameState,
         actor: PlayerId,
         id: UnitId,
         to: PlotId,
     ) -> Result<StepPlan, &'static str> {
-        self.plan(world, actor, id, to, false)
+        self.plan(state, actor, id, to, false)
     }
 
     fn plan(
         self,
-        world: crate::World<'_>,
+        state: &crate::state::GameState,
         actor: PlayerId,
         id: UnitId,
         to: PlotId,
         observed: bool,
     ) -> Result<StepPlan, &'static str> {
-        let r = world.rules();
-        let s = world.state;
-        let u = s
+        let r = state.rules();
+
+        let u = state
             .units()
             .get(id)
             .filter(|u| u.owner == actor)
@@ -99,33 +99,38 @@ impl Flight {
         {
             return Err("unit cannot fly");
         }
-        let b = s.board();
+        let b = state.board();
         if to.index() >= b.plot_count() || to == u.plot {
             return Err("invalid landing site");
         }
         match self {
             Self::Airlift => {
-                if !self.field(s, actor, u.plot, None, observed)
-                    || !self.field(s, actor, to, None, observed)
+                if !self.field(state, actor, u.plot, None, observed)
+                    || !self.field(state, actor, to, None, observed)
                 {
                     return Err("airlift requires two airport locations");
                 }
             }
             Self::Paradrop => {
                 if !d.flags.paradrop
-                    || u.movement < allowance(s, u, u.plot, u.embarked)
-                    || is_in_enemy_zoc(world, id, u.plot, u.embarked)
+                    || u.movement < allowance(state, u, u.plot, u.embarked)
+                    || is_in_enemy_zoc(state, id, u.plot, u.embarked)
                 {
                     return Err("paradrop requires full movement outside enemy control");
                 }
-                let range = if self.field(s, actor, u.plot, None, observed) {
+                let range = if self.field(state, actor, u.plot, None, observed) {
                     LONG_RANGE
-                } else if borders::territory(s, actor, u.plot) == borders::Territory::Friendly {
+                } else if borders::territory(state, actor, u.plot) == borders::Territory::Friendly {
                     SHORT_RANGE
                 } else {
                     return Err("invalid drop origin");
                 };
-                if !s.players().get(actor).unwrap().visible.contains(to.index())
+                if !state
+                    .players()
+                    .get(actor)
+                    .unwrap()
+                    .visible
+                    .contains(to.index())
                     || b.terrain(to).is_water()
                     || b.geometry().distance(u.plot, to) > range
                 {
@@ -133,21 +138,21 @@ impl Flight {
                 }
             }
         }
-        jump::landing(world, u, to, self == Self::Airlift, observed)
+        jump::landing(state, u, to, self == Self::Airlift, observed)
     }
 
     pub fn can_land(
         self,
-        world: crate::World<'_>,
+        state: &crate::state::GameState,
         actor: PlayerId,
         id: UnitId,
         to: PlotId,
     ) -> bool {
-        let s = world.state;
-        to.index() < s.board().plot_count()
-            && s.players()
+        to.index() < state.board().plot_count()
+            && state
+                .players()
                 .get(actor)
                 .is_some_and(|p| p.visible.contains(to.index()))
-            && self.plan(world, actor, id, to, true).is_ok()
+            && self.plan(state, actor, id, to, true).is_ok()
     }
 }

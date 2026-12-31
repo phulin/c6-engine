@@ -27,16 +27,16 @@ pub(crate) struct Plan {
 }
 
 pub(crate) fn prepare(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     player: PlayerId,
     unit: UnitId,
     plot: PlotId,
 ) -> Option<Plan> {
-    let r = world.rules();
-    let s = world.state;
-    let ship = s.units().get(unit)?;
+    let r = state.rules();
+
+    let ship = state.units().get(unit)?;
     let def = r.unit(ship.kind);
-    let b = s.board();
+    let b = state.board();
     if ship.owner != player
         || !def.is_combat()
         || def.domain != Domain::Sea
@@ -46,23 +46,23 @@ pub(crate) fn prepare(
         || !b.is_passable_land(plot)
         || b.owner(plot) == Some(player)
         || b.district(plot)
-            .and_then(|id| s.districts().get(id))
+            .and_then(|id| state.districts().get(id))
             .is_some_and(|d| r.district(d.kind).defensible)
-        || !modifiers::has_ability(s, ship, RuleFlag::ConductCoastalRaid)
+        || !modifiers::has_ability(state, ship, RuleFlag::ConductCoastalRaid)
     {
         return None;
     }
-    let advanced = modifiers::has_ability(s, ship, RuleFlag::AdvancedCoastalRaid);
+    let advanced = modifiers::has_ability(state, ship, RuleFlag::AdvancedCoastalRaid);
     let cost = if advanced {
         MovementPoints::ZERO
     } else if def.flags.advanced_pillaging
-        || modifiers::has_ability(s, ship, RuleFlag::AdvancedPillaging)
+        || modifiers::has_ability(state, ship, RuleFlag::AdvancedPillaging)
     {
         MovementPoints::from_whole(1)
     } else {
         MovementPoints::from_whole(3)
     };
-    if ship.movement < cost && ship.movement < movement::max_movement(s, unit) {
+    if ship.movement < cost && ship.movement < movement::max_movement(state, unit) {
         return None;
     }
 
@@ -70,39 +70,39 @@ pub(crate) fn prepare(
     // occupant anywhere on this layer vetoes the raid.
     let mut first = None;
     let mut capturable = false;
-    for id in world.state.units_at(plot) {
-        let other = s.units().get(id)?;
+    for id in state.units_at(plot) {
+        let other = state.units().get(id)?;
         let od = r.unit(other.kind);
         if od.layer_mask() != def.layer_mask() {
             continue;
         }
-        if od.is_combat() || !s.is_at_war(player, other.owner) {
+        if od.is_combat() || !state.is_at_war(player, other.owner) {
             return None;
         }
         capturable |= od.religious_strength == 0;
         first.get_or_insert(id);
     }
     let target = if let Some(id) = first {
-        let other = s.units().get(id)?;
+        let other = state.units().get(id)?;
         let od = r.unit(other.kind);
-        if !capturable && raidable_tile(s, player, unit, plot, cost).is_none() {
+        if !capturable && raidable_tile(state, player, unit, plot, cost).is_none() {
             return None;
         }
         if od.formation == FormationClass::Support {
             Target::Destroy(id)
-        } else if od.flags.capturable_civilian && movement::capture::compatible(s, unit, id) {
+        } else if od.flags.capturable_civilian && movement::capture::compatible(state, unit, id) {
             Target::Capture(id)
         } else if od.retreats_when_captured() {
-            Target::Retreat(movement::transfer::retreat(s, other, None).map(|to| (id, to)))
+            Target::Retreat(movement::transfer::retreat(state, other, None).map(|to| (id, to)))
         } else {
             Target::Retreat(None)
         }
     } else {
-        raidable_tile(s, player, unit, plot, cost)?
+        raidable_tile(state, player, unit, plot, cost)?
     };
-    let bonus = s
+    let bonus = state
         .game_speed()
-        .adjust(modifiers::unit_bonus(s, ship, Channel::RaidGold).max(0));
+        .adjust(modifiers::unit_bonus(state, ship, Channel::RaidGold).max(0));
     Some(Plan {
         player,
         unit,
@@ -181,24 +181,26 @@ impl Plan {
 /// The target list excludes neutral territory even for an explicit
 /// civilian capture that would otherwise be legal there.
 pub fn targets<'a>(
-    world: crate::World<'a>,
+    state: &'a crate::state::GameState,
     player: PlayerId,
     unit: UnitId,
 ) -> impl Iterator<Item = PlotId> + 'a {
-    let s = world.state;
-    s.units()
+    state
+        .units()
         .get(unit)
         .filter(|u| u.owner == player)
         .into_iter()
-        .flat_map(move |u| s.board().geometry().neighbors_raw(u.plot))
+        .flat_map(move |u| state.board().geometry().neighbors_raw(u.plot))
         .filter_map(PlotId::into_option)
         .filter(move |&p| {
-            s.players()
+            state
+                .players()
                 .get(player)
                 .is_some_and(|who| who.visible.contains(p.index()))
-                && s.board()
+                && state
+                    .board()
                     .owner(p)
-                    .is_none_or(|owner| s.is_at_war(player, owner))
-                && prepare(world, player, unit, p).is_some()
+                    .is_none_or(|owner| state.is_at_war(player, owner))
+                && prepare(state, player, unit, p).is_some()
         })
 }

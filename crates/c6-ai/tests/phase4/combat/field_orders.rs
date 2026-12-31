@@ -281,7 +281,7 @@ fn sentry_requires_a_parent_and_immediately_changes_alert_through_woods() {
     assert!(options.contains(&k("sentry")) && options.contains(&k("guerrilla")));
     assert!(!options.contains(&k("spyglass")) && !options.contains(&k("ambush")));
     assert!(c6_sim::movement::orders::can_alert(
-        sim.world(),
+        sim.state(),
         view(&sim).actor(),
         unit
     ));
@@ -296,7 +296,7 @@ fn sentry_requires_a_parent_and_immediately_changes_alert_through_woods() {
     let saved = resume(&sim);
     assert!(view(&saved).is_visible(plot(6)));
     assert!(!c6_sim::movement::orders::can_alert(
-        saved.world(),
+        saved.state(),
         view(&saved).actor(),
         unit
     ));

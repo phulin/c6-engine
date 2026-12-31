@@ -18,7 +18,7 @@ fn temporary_stack_restricts_the_formation_until_a_member_leaves_or_is_deleted()
     });
     let v = view(&s);
     assert!(
-        !c6_sim::movement::orders::can_sleep(s.world(), v.actor(), charge)
+        !c6_sim::movement::orders::can_sleep(s.state(), v.actor(), charge)
             && !v.can_fortify(guard)
             && !v.can_skip(other)
     );
@@ -27,7 +27,7 @@ fn temporary_stack_restricts_the_formation_until_a_member_leaves_or_is_deleted()
         .execute(A, Command::Unit(UnitOrder::Delete { unit: other }))
         .unwrap();
     assert!(
-        c6_sim::movement::orders::can_sleep(deleted.world(), view(&deleted).actor(), charge)
+        c6_sim::movement::orders::can_sleep(deleted.state(), view(&deleted).actor(), charge)
             && view(&deleted).can_fortify(guard)
     );
     assert!(
@@ -107,7 +107,7 @@ fn reused_local_slot_gets_first_war_exit_and_both_units_wake() {
                 v.can_skip(id)
                     && !v
                         .own_unit(id)
-                        .is_some_and(|u| c6_sim::movement::orders::observed_crowded(s.world(), u))
+                        .is_some_and(|u| c6_sim::movement::orders::observed_crowded(s.state(), u))
             );
         }
     }
@@ -142,14 +142,14 @@ fn prophet_checks_escort_stack_before_founding_and_can_detach() {
     assert!(
         view(&s)
             .own_unit(prophet)
-            .is_some_and(|u| c6_sim::movement::orders::observed_crowded(s.world(), u))
+            .is_some_and(|u| c6_sim::movement::orders::observed_crowded(s.state(), u))
     );
     assert!(s.execute(A, cmd.clone()).is_err());
     issue(&mut s, BreakEscort { unit: prophet });
     assert!(
         !view(&s)
             .own_unit(prophet)
-            .is_some_and(|u| c6_sim::movement::orders::observed_crowded(s.world(), u))
+            .is_some_and(|u| c6_sim::movement::orders::observed_crowded(s.state(), u))
     );
     s.execute(A, cmd).unwrap();
 }

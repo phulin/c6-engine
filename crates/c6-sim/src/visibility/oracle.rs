@@ -196,7 +196,7 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
             }
         }
         let mask = c6_core::BitMask64(u64::MAX);
-        super::verify_sight(crate::World::from_parts(&state, &rt), mask);
+        super::verify_sight(&state, &rt, mask);
     }
 }
 

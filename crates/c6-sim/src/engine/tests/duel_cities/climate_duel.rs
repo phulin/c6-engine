@@ -84,7 +84,7 @@ fn major_unit_sight_names_each_hazard_once_even_after_orbital_mapping() {
     let mut replay = checkpoint(s);
     let mut w = replay.world_mut();
     visibility::refresh_all(&mut w);
-    visibility::verify_sight(w.as_world(), BitMask64::bit(ROME.index()));
+    visibility::verify_sight(w.state(), w.runtime(), BitMask64::bit(ROME.index()));
     assert_eq!(w.state().rng().gameplay, expected);
     w.remove_unit(id);
 

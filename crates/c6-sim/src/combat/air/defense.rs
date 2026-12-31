@@ -59,20 +59,19 @@ pub(crate) fn combat_base(state: &GameState, u: &Unit) -> i32 {
 }
 
 pub(in crate::combat) fn target(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     attacker: &Unit,
     plot: PlotId,
 ) -> Option<CombatTarget> {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     if let Some(target) = crate::combat::district::target(state, attacker.owner, plot) {
         return Some(target);
     }
     let observer = state.players().get(attacker.owner)?;
     let plane = rules.unit(attacker.kind);
     let bomber = plane.bombard > plane.ranged;
-    let occupants = world
-        .state
+    let occupants = state
         .units_at(plot)
         .filter_map(|id| state.units().get(id))
         .filter(|u| crate::visibility::sees_unit(state, observer, u))
@@ -155,23 +154,23 @@ pub(in crate::combat) fn pillage(w: &mut WorldMut<'_>, attacker: c6_core::UnitId
 }
 
 pub(in crate::combat) fn choose_defense(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     source: CombatTarget,
     plot: PlotId,
     primary: Option<CombatTarget>,
 ) -> Defense {
-    select(world, source, plot, primary, None)
+    select(state, source, plot, primary, None)
 }
 
 pub(in crate::combat) fn select(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     source: CombatTarget,
     plot: PlotId,
     primary: Option<CombatTarget>,
     projection: Option<Projection>,
 ) -> Defense {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     let (owner, origin, air) = match source {
         CombatTarget::Unit(id) => {
             let u = state.units().get(id).unwrap();
@@ -198,7 +197,7 @@ pub(in crate::combat) fn select(
     };
     let score = |u: &Unit| {
         strength::observed_strength_q8(
-            world,
+            state,
             u.id,
             false,
             AttackMode::Ranged,
@@ -275,13 +274,13 @@ pub(in crate::combat) fn anti_air_strength(state: &GameState, u: &Unit) -> i32 {
 }
 
 pub(in crate::combat) fn support_bonus(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     defender: &Unit,
     plot: PlotId,
     projection: Option<Projection>,
 ) -> i32 {
-    let rules = world.rules();
-    let state = world.state;
+    let rules = state.rules();
+
     let air = rules.unit(defender.kind).domain == Domain::Air;
     let mut bonus = 0;
     if !air

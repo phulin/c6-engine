@@ -31,7 +31,7 @@ fn embarkation_caps_before_charge_and_exit_cost_is_local_to_the_search_even_afte
     let state = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     let mut sim = Simulator::from_snapshot(state);
     assert_eq!(
-        prepare_step(sim.world(), A, unit, plot(5))
+        prepare_step(sim.state(), A, unit, plot(5))
             .unwrap()
             .cost
             .q8(),
@@ -190,7 +190,7 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
             spawn(w, B, UnitKind::Warrior, 11),
         )
     });
-    assert!(prepare_step(sim.world(), A, ship, plot(5)).is_ok());
+    assert!(prepare_step(sim.state(), A, ship, plot(5)).is_ok());
     let mut navigation = SimRuntime::rebuild(sim.state());
     let path = route(
         sim.state(),
@@ -213,7 +213,7 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     )
     .unwrap();
     assert!(!bridge[0].embarked && bridge[0].remaining.is_zero());
-    let step = prepare_step(sim.world(), A, unit, plot(10)).unwrap();
+    let step = prepare_step(sim.state(), A, unit, plot(10)).unwrap();
     assert_eq!(step.cost, MovementPoints::HALF);
     assert!(step.triggers_zoc && !step.next_embarked);
     let mut state = sim.snapshot();
@@ -225,24 +225,11 @@ fn canals_bridges_and_hostile_units_change_directed_steps() {
     assert!(route(&state, &mut navigation, ship, plot(6), NavView::Actual, 50).is_none());
     let bridge = route(&state, &mut navigation, unit, plot(10), NavView::Actual, 50).unwrap();
     assert_eq!(bridge[0].remaining.q8(), 384);
+    assert!(prepare_step(&state, A, ship, plot(5)).is_err());
     assert!(
-        prepare_step(
-            c6_sim::World::from_parts(&state, &navigation),
-            A,
-            ship,
-            plot(5)
-        )
-        .is_err()
-    );
-    assert!(
-        !prepare_step(
-            c6_sim::World::from_parts(&state, &navigation),
-            A,
-            unit,
-            plot(10)
-        )
-        .unwrap()
-        .triggers_zoc
+        !prepare_step(&state, A, unit, plot(10))
+            .unwrap()
+            .triggers_zoc
     );
 }
 
@@ -266,7 +253,7 @@ fn sailing_embarks_only_builders_and_barbarians_cannot_embark() {
         (barb, B, 14, false),
     ] {
         assert_eq!(
-            prepare_step(sim.world(), actor, unit, plot(x)).is_ok(),
+            prepare_step(sim.state(), actor, unit, plot(x)).is_ok(),
             allowed
         );
         let view = PlayerView::from_simulator(&sim, actor).unwrap();
@@ -342,7 +329,7 @@ fn harbor_waives_shore_surcharge_only_when_the_source_has_a_district() {
                 unit
             });
             let dest = plot(if entering { 5 } else { 4 });
-            let step = prepare_step(sim.world(), A, unit, dest).unwrap();
+            let step = prepare_step(sim.state(), A, unit, dest).unwrap();
             assert_eq!(
                 step.cost,
                 MovementPoints::from_whole(if entering { 3 } else { 1 })
@@ -513,7 +500,7 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
     s.world_mut(&mut c6_sim::SimRuntime::setup())
         .set_unit_acted(upgraded, false);
     let sim = Simulator::from_snapshot(s);
-    assert!(prepare_step(sim.world(), A, upgraded, plot(18)).is_ok());
+    assert!(prepare_step(sim.state(), A, upgraded, plot(18)).is_ok());
 }
 
 #[test]

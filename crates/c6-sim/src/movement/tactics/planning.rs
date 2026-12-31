@@ -42,12 +42,7 @@ impl SpatialQueries<'_> {
             .into_iter()
             .find(|&mode| def.supports_attack_mode(mode))
             .map_or(0, |mode| {
-                combat::observed_range(
-                    crate::World::from_parts(self.state, self.runtime),
-                    u,
-                    mode,
-                    self.actor,
-                )
+                combat::observed_range(self.state, u, mode, self.actor)
             });
         let moves = crate::movement::individual_movement(self.state, u).q8() / 256;
         moves * u32::from(turns) + range
@@ -190,12 +185,7 @@ impl SpatialQueries<'_> {
         let range = if melee {
             0
         } else {
-            combat::observed_range(
-                crate::World::from_parts(self.state, self.runtime),
-                u,
-                mode,
-                self.actor,
-            )
+            combat::observed_range(self.state, u, mode, self.actor)
         };
         if map.distance(u.plot, target) > self.planning_radius(unit, 2)
             || !def.is_combat()
@@ -282,12 +272,7 @@ impl SpatialQueries<'_> {
                         combat::Approach::Projected
                     };
                 if combat::prepare_attack_from(
-                    crate::World::from_parts(self.state, self.runtime),
-                    self.actor,
-                    &preview,
-                    mode,
-                    target,
-                    approach,
+                    self.state, self.actor, &preview, mode, target, approach,
                 )
                 .is_err()
                 {
@@ -340,7 +325,7 @@ impl SpatialQueries<'_> {
         let s = self.state;
         let rules = self.state.rules();
         let actor = self.actor;
-        let world = crate::World::from_parts(s, self.runtime);
+        let world = s;
         for enemy in crate::visibility::recent_enemies(s, player) {
             let p = enemy.plot;
             let target = rules.unit(enemy.kind);

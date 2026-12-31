@@ -56,7 +56,7 @@ fn generated_teams_preserve_default_seats_rng_and_roundtrip() {
     );
     w.set_victory(winner);
     let sim = Simulator::from_snapshot(restored);
-    assert_eq!(sim.world().winning_team(), Some(RED));
+    assert_eq!(sim.state().winning_team(), Some(RED));
 }
 
 #[test]
@@ -520,7 +520,7 @@ fn teammate_population_neither_helps_nor_hurts_loyalty() {
             w.set_city_population(near, population);
             city
         });
-        c6_sim::diplomacy::loyalty::loyalty_per_turn_q8(sim.world(), city)
+        c6_sim::diplomacy::loyalty::loyalty_per_turn_q8(sim.state(), city)
     };
     assert_eq!(pressure(true, 1), pressure(true, 20));
     assert!(pressure(false, 1) > pressure(false, 20));

@@ -78,13 +78,7 @@ impl<'a> SpatialQueries<'a> {
             return None;
         }
         let member = Member::resolve(self.state, u).ok()?;
-        let goal = exploration::regional_goal(
-            self,
-            crate::World::from_parts(self.state, self.runtime),
-            u,
-            &member,
-            None,
-        )?;
+        let goal = exploration::regional_goal(self, self.state, u, &member, None)?;
         let path = self.ordered(unit, goal, MovementPolicy::explore(false, false))?;
         // take_path_to can extract any cached stop by ID. Drop the
         // private portion of the route even if no stop qualifies.

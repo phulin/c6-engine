@@ -262,7 +262,7 @@ fn first_contact_move_reveals_remote_capital_and_private_quest_with_navigation_p
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!view.has_met(C));
     assert_eq!(
-        view.has_met(C).then(|| sim.world().quest(A, C)).flatten(),
+        view.has_met(C).then(|| sim.state().quest(A, C)).flatten(),
         None
     );
     assert!(!view.is_discovered(plot(21)));
@@ -274,14 +274,14 @@ fn first_contact_move_reveals_remote_capital_and_private_quest_with_navigation_p
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     let quest = view
         .has_met(C)
-        .then(|| sim.world().quest(A, C))
+        .then(|| sim.state().quest(A, C))
         .flatten()
         .unwrap();
     assert_eq!(
         PlayerView::from_simulator(&sim, B)
             .unwrap()
             .has_met(C)
-            .then(|| sim.world().quest(B, C))
+            .then(|| sim.state().quest(B, C))
             .flatten(),
         None
     );
@@ -297,7 +297,7 @@ fn first_contact_move_reveals_remote_capital_and_private_quest_with_navigation_p
     let cold = PlayerView::from_simulator(&resumed, A).unwrap();
     assert_eq!(
         cold.has_met(C)
-            .then(|| resumed.world().quest(A, C))
+            .then(|| resumed.state().quest(A, C))
             .flatten(),
         Some(quest)
     );

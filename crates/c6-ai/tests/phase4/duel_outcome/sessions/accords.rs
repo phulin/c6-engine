@@ -181,7 +181,7 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
     let mut sim = session();
     let city = capital(sim.state(), A);
     vote_all(&mut sim);
-    assert_eq!(sim.world().climate().phase, 0);
+    assert_eq!(sim.state().climate().phase, 0);
     let mut game = MatchRunner::new(sim, policies());
     let mut scores = [0; 2];
     let mut retired = false;
@@ -212,7 +212,7 @@ fn coal_to_oil_retirement_and_recapture_through_the_results_session() {
         let event = s.congress().competition(ACCORDS).unwrap();
         let view = PlayerView::from_simulator(&game.sim, A).unwrap();
         let c = view.own_city(city).unwrap();
-        assert_eq!(game.sim.world().climate().phase, 1);
+        assert_eq!(game.sim.state().climate().phase, 1);
         if turn == 420 {
             assert_eq!(event.stage, Stage::Completed);
             assert!(s.congress().agenda.contains(&Issue::DiplomaticVictory));
@@ -338,9 +338,9 @@ fn new_and_repaired_solar_power_are_live_before_any_fuel_dispatch() {
         assert!(c.ever_generated_power);
         assert_eq!(c.free_power_at_dispatch, 0);
         assert_eq!(
-            sim.world().climate().account(A).map_or(0, |a| a.co2(
+            sim.state().climate().account(A).map_or(0, |a| a.co2(
                 sim.rules(),
-                sim.world().game_speed(),
+                sim.state().game_speed(),
                 false
             )),
             0

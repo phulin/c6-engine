@@ -19,14 +19,14 @@ fn war_history_counts_all_existing_opponents_before_the_blast_starts_new_wars() 
     });
     assert!(
         c6_sim::combat::weapons::projected_targets(
-            game.world(),
+            game.state(),
             view(&game).actor(),
             strike.launcher,
             strike.device
         )
         .any(|p| p == strike.target)
     );
-    assert!(c6_sim::combat::weapons::project(game.world(), view(&game).actor(), strike).is_none());
+    assert!(c6_sim::combat::weapons::project(game.state(), view(&game).actor(), strike).is_none());
     let mut replay = checkpoint(&game);
     for n in 1..=2 {
         for sim in [&mut game, &mut replay] {
@@ -43,7 +43,7 @@ fn war_history_counts_all_existing_opponents_before_the_blast_starts_new_wars() 
     }
     assert!(
         c6_sim::combat::weapons::projected_targets(
-            game.world(),
+            game.state(),
             view(&game).actor(),
             strike.launcher,
             strike.device
@@ -86,7 +86,7 @@ fn projection_accounts_for_patrol_lost_with_own_carrier_beyond_the_affected_tile
     });
     let mut replay = checkpoint(&sim);
     let preview =
-        c6_sim::combat::weapons::project(sim.world(), view(&sim).actor(), strike).unwrap();
+        c6_sim::combat::weapons::project(sim.state(), view(&sim).actor(), strike).unwrap();
     assert_eq!(preview.losses, [ship, flight]);
     assert!(!preview.delivery.intercepted);
     assert_eq!(sim.state(), replay.state());
@@ -125,7 +125,7 @@ fn intercepted_delivery_excludes_collateral_and_does_not_advance_history() {
     });
     let mut replay = checkpoint(&sim);
     let preview =
-        c6_sim::combat::weapons::project(sim.world(), view(&sim).actor(), strike).unwrap();
+        c6_sim::combat::weapons::project(sim.state(), view(&sim).actor(), strike).unwrap();
     assert_eq!(preview.defense.interceptor, Some(patrol));
     assert!(preview.interceptor_damage > 0);
     assert!(preview.delivery.intercepted);
@@ -167,7 +167,7 @@ fn surviving_escort_detaches_and_cleanup_removes_the_projected_end_turn_damage()
         )
     });
     assert_eq!(
-        c6_sim::combat::weapons::project(sim.world(), view(&sim).actor(), strike)
+        c6_sim::combat::weapons::project(sim.state(), view(&sim).actor(), strike)
             .unwrap()
             .losses,
         [worker]

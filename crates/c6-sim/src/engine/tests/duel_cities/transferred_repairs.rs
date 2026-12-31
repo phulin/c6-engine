@@ -63,7 +63,6 @@ fn strike(w: &mut WorldMut<'_>, target: PlotId) {
     w.set_war(CHINA, ROME, true);
     w.set_weapon_counts(CHINA, [1, 0]);
     w.set_plot_discovered(CHINA, target, true);
-    let rt = SimRuntime::rebuild(w.state());
     let attack = Strike {
         launcher: Launcher::Silo {
             city: origin,
@@ -72,7 +71,7 @@ fn strike(w: &mut WorldMut<'_>, target: PlotId) {
         target,
         device: Device::Nuclear,
     };
-    weapons::validate(crate::World::from_parts(w.state(), &rt), CHINA, attack).unwrap();
+    weapons::validate(w.state(), CHINA, attack).unwrap();
     assert!(!weapons::apply(w, CHINA, attack));
 }
 

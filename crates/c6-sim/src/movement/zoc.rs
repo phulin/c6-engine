@@ -86,16 +86,16 @@ pub(super) fn crosses(city: bool, river: bool) -> bool {
 }
 
 pub(super) fn at(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     mover: &Unit,
     domain: Domain,
     to: PlotId,
     arrival: bool,
 ) -> bool {
     at_layer(
-        world,
+        state,
         mover.owner,
-        (world.rules().unit(mover.kind).layer_mask(), mover.religion),
+        (state.rules().unit(mover.kind).layer_mask(), mover.religion),
         domain,
         to,
         (arrival || mover.plot == to).then_some(mover),
@@ -103,13 +103,13 @@ pub(super) fn at(
 }
 
 pub(crate) fn military(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     domain: Domain,
     to: PlotId,
 ) -> bool {
     at_layer(
-        world,
+        state,
         actor,
         (c6_rules::UnitDef::PRIMARY, None),
         domain,
@@ -119,18 +119,18 @@ pub(crate) fn military(
 }
 
 fn at_layer(
-    world: crate::World<'_>,
+    state: &crate::state::GameState,
     actor: PlayerId,
     (layer, religion): (u8, Option<c6_core::ReligionId>),
     domain: Domain,
     to: PlotId,
     arriving: Option<&Unit>,
 ) -> bool {
-    let r = world.rules();
-    let s = world.state;
-    let b = s.board();
-    let hostile = |site: Site| site.owner.is_some_and(|id| s.is_at_war(actor, id));
-    let site = Site::live(s, to);
+    let r = state.rules();
+
+    let b = state.board();
+    let hostile = |site: Site| site.owner.is_some_and(|id| state.is_at_war(actor, id));
+    let site = Site::live(state, to);
     if site.tile && hostile(site) {
         return true;
     }
@@ -138,35 +138,42 @@ fn at_layer(
         if n.is_none() {
             continue;
         }
-        let site = Site::live(s, n);
+        let site = Site::live(state, n);
         if site.adjacent && hostile(site) {
             return true;
         }
-        if !s.has_any_unit(n) || !crosses(s.city_at_plot(n).is_some(), b.crosses_river(to, n)) {
+        if !state.has_any_unit(n)
+            || !crosses(state.city_at_plot(n).is_some(), b.crosses_river(to, n))
+        {
             continue;
         }
-        if s.units_at(n).filter_map(|id| s.units().get(id)).any(|u| {
-            let def = r.unit(u.kind);
-            // Planning checks the prospective first ring before placement.
-            let detected = || {
-                s.players()
-                    .get(actor)
-                    .is_some_and(|p| crate::visibility::sees_unit(s, p, u))
-                    || arriving.is_some_and(|m| {
-                        crate::visibility::foreign_visible_with_detection(r, u)
-                            && crate::visibility::sight_range(s, m) > 0
+        if state
+            .units_at(n)
+            .filter_map(|id| state.units().get(id))
+            .any(|u| {
+                let def = r.unit(u.kind);
+                // Planning checks the prospective first ring before placement.
+                let detected = || {
+                    state
+                        .players()
+                        .get(actor)
+                        .is_some_and(|p| crate::visibility::sees_unit(state, p, u))
+                        || arriving.is_some_and(|m| {
+                            crate::visibility::foreign_visible_with_detection(r, u)
+                                && crate::visibility::sight_range(state, m) > 0
+                        })
+                };
+                u.owner != actor
+                    && def.layer_mask() == layer
+                    && def.domain == domain
+                    && (if layer == c6_rules::UnitDef::RELIGIOUS {
+                        u.hp > 0 && u.religion != religion
+                    } else {
+                        state.is_at_war(actor, u.owner) && projects(state, u)
                     })
-            };
-            u.owner != actor
-                && def.layer_mask() == layer
-                && def.domain == domain
-                && (if layer == c6_rules::UnitDef::RELIGIOUS {
-                    u.hp > 0 && u.religion != religion
-                } else {
-                    s.is_at_war(actor, u.owner) && projects(s, u)
-                })
-                && detected()
-        }) {
+                    && detected()
+            })
+        {
             return true;
         }
     }
@@ -195,7 +202,7 @@ pub(crate) fn release_after_removal(
             if u.moved_into_zoc
                 && u.plot == p
                 && r.unit(u.kind).layer_mask() == layer
-                && !super::is_in_enemy_zoc(w.as_world(), other, p, u.embarked)
+                && !super::is_in_enemy_zoc(w.state(), other, p, u.embarked)
             {
                 w.set_unit_moved_into_zoc(other, false);
             }

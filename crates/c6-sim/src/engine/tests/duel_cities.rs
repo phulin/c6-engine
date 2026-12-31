@@ -171,16 +171,9 @@ fn capture(w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
         .unwrap();
     let unit = spawn_unit(w, owner, UnitKind::Warrior, from, None);
     w.set_city_hp(id, 1);
-    let rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(w);
-    let plan = combat::prepare_unit_attack(
-        crate::World::from_parts(w.state(), &rt),
-        owner,
-        unit,
-        AttackMode::Melee,
-        plot,
-    )
-    .unwrap();
+    let plan =
+        combat::prepare_unit_attack(w.state(), owner, unit, AttackMode::Melee, plot).unwrap();
     assert_eq!(combat::apply_unit_attack(w, plan).city_captured, Some(id));
     if w.state().pending_capture().is_some() {
         lifecycle::ownership::resolve(w, id, CaptureDisposition::Keep);
@@ -254,12 +247,7 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
     assert_eq!(c.citizen_focus, CitizenFocus::default());
     assert!(c.locked_plots.is_empty());
     assert!(!c.has_building(BuildingKind::Palace));
-    let loyalty = |s: &GameState| {
-        diplomacy::loyalty::loyalty_per_turn_q8(
-            crate::World::from_parts(s, &SimRuntime::rebuild(s)),
-            id,
-        )
-    };
+    let loyalty = |s: &GameState| diplomacy::loyalty::loyalty_per_turn_q8(s, id);
     let with = loyalty(w.state());
     w.set_city_occupied(id, false);
     assert_eq!(with - loyalty(w.state()), 8 * 256);
@@ -442,39 +430,15 @@ fn qin_garrison_and_roman_siege_equipment_share_preview_and_live_damage() {
         w.set_unit_hp(guard, 50);
         let soldier = spawn_unit(&mut w, ROME, UnitKind::Warrior, from, None);
         let equipment = spawn_unit(&mut w, ROME, support, from, None);
-        let rt = SimRuntime::rebuild(w.state());
         visibility::refresh_all(&mut w);
-        let (defense, bonus) =
-            combat::city_defense_profile(crate::World::from_parts(w.state(), &rt), city).unwrap();
+        let (defense, bonus) = combat::city_defense_profile(w.state(), city).unwrap();
         assert_eq!(defense, 30 + bonus);
         let shot = combat::strikes::Site::City(city);
-        assert!(
-            combat::strikes::prepare(
-                crate::World::from_parts(w.state(), &rt),
-                CHINA,
-                shot,
-                equipment
-            )
-            .is_err()
-        );
-        assert!(
-            combat::strikes::prepare(
-                crate::World::from_parts(w.state(), &rt),
-                CHINA,
-                shot,
-                soldier
-            )
-            .is_ok()
-        );
-        let plan = combat::prepare_unit_attack(
-            crate::World::from_parts(w.state(), &rt),
-            ROME,
-            soldier,
-            AttackMode::Melee,
-            plot,
-        )
-        .unwrap();
-        let f = combat::forecast_attack(crate::World::from_parts(w.state(), &rt), plan);
+        assert!(combat::strikes::prepare(w.state(), CHINA, shot, equipment).is_err());
+        assert!(combat::strikes::prepare(w.state(), CHINA, shot, soldier).is_ok());
+        let plan =
+            combat::prepare_unit_attack(w.state(), ROME, soldier, AttackMode::Melee, plot).unwrap();
+        let f = combat::forecast_attack(w.state(), plan);
         let hit =
             |roll| combat::compute_damage(f.attacker_strength, f.defender_strength, roll, 200);
         let inner = |roll| if bypass { hit(roll) } else { 1 };

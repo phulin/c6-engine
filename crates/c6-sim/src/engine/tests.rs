@@ -174,8 +174,8 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
         let mut w = sim.state.world_mut(&mut d);
         visibility::refresh_all(&mut w);
     }
-    let plan = combat::prepare_unit_attack(sim.world(), p0, u0, AttackMode::Melee, p_def).unwrap();
-    let fc = combat::forecast_attack(sim.world(), plan);
+    let plan = combat::prepare_unit_attack(sim.state(), p0, u0, AttackMode::Melee, p_def).unwrap();
+    let fc = combat::forecast_attack(sim.state(), plan);
     // Defender gets +5 river crossing bonus -> 25 vs 20!
     assert_eq!(fc.attacker_strength, 20);
     assert_eq!(fc.defender_strength, 25);
@@ -265,7 +265,7 @@ fn each_move_updates_occupancy_and_sight_immediately() {
     let baseline = sim.runtime.sight_paths.clone();
     for to in [other, at] {
         sim.world_mut().move_unit(uid, to);
-        assert!(sim.world().units_at(to).any(|v| v == uid));
+        assert!(sim.state().units_at(to).any(|v| v == uid));
     }
     assert_eq!(sim.runtime.sight_paths, baseline);
 }

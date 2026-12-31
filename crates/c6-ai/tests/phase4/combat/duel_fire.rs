@@ -34,9 +34,9 @@ fn ready(sim: &Simulator, gun: UnitId, mode: AttackMode, target: PlotId, expecte
         expected
     );
     assert_eq!(
-        c6_sim::combat::prepare_unit_attack(sim.world(), A, gun, mode, target)
+        c6_sim::combat::prepare_unit_attack(sim.state(), A, gun, mode, target)
             .ok()
-            .map(|plan| c6_sim::combat::forecast_experience(sim.world(), plan))
+            .map(|plan| c6_sim::combat::forecast_experience(sim.state(), plan))
             .is_some(),
         expected
     );
@@ -426,7 +426,7 @@ fn queued_and_direct_shots_share_the_counter_and_finish_only_formation_movement(
     assert_eq!(v.own_unit(gun).unwrap().attacks_remaining, 1);
     assert_eq!(v.own_unit(worker), Some(&before));
     assert!(v.iter_legal_step_moves(worker).next().is_none());
-    assert!(c6_sim::combat::plot_order(sim.world(), A, gun, to, false).is_ok());
+    assert!(c6_sim::combat::plot_order(sim.state(), A, gun, to, false).is_ok());
     ready(&sim, gun, Ranged, to, true);
     replay(&mut sim, fire(gun, Ranged, to));
     let v = PlayerView::from_simulator(&sim, A).unwrap();
@@ -439,7 +439,7 @@ fn queued_and_direct_shots_share_the_counter_and_finish_only_formation_movement(
             ..before
         })
     );
-    assert!(!c6_sim::combat::plot_order(sim.world(), A, gun, to, false).is_ok());
+    assert!(!c6_sim::combat::plot_order(sim.state(), A, gun, to, false).is_ok());
     assert!(sim.validate(A, &order).is_err());
     ready(&sim, gun, Ranged, to, false);
 }

@@ -28,7 +28,7 @@ pub(super) fn resolve(
         return;
     }
     if let Some(to) = placement::retreat(
-        w.as_world(),
+        w.state(),
         d,
         [ring[away], ring[(away + 1) % 6], ring[(away + 5) % 6]],
     ) {

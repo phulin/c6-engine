@@ -233,7 +233,7 @@ fn peace_allows_funded_concessions_and_rechecks_before_ending_war() {
     assert_eq!(
         view(&s, A)
             .has_met(B)
-            .then(|| { s.world().diplomacy().get(B, A).history.demands }),
+            .then(|| { s.state().diplomacy().get(B, A).history.demands }),
         Some(Default::default())
     );
 }

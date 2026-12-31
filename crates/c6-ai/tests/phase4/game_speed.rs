@@ -413,7 +413,7 @@ fn scaled_offer_and_nobel_grant_and_science_victory_fraction() {
         );
         assert!(offer.can_recruit);
         assert_eq!(
-            c6_rules::SpaceProject::distance(sim.world().game_speed()),
+            c6_rules::SpaceProject::distance(sim.state().game_speed()),
             target
         );
         assert!(lifecycle::evaluate_victory(sim.state()).is_none());

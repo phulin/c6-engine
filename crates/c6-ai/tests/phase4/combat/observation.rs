@@ -107,11 +107,7 @@ fn observer_tags_apply_once_per_eligible_weapon() {
             let stats = |w: &WorldMut<'_>| {
                 let s = w.state();
                 (
-                    combat::attack_range(
-                        c6_sim::World::from_parts(s, &SimRuntime::rebuild(s)),
-                        s.units().get(gun).unwrap(),
-                        mode,
-                    ),
+                    combat::attack_range(s, s.units().get(gun).unwrap(), mode),
                     strength(w, gun, other, true, mode),
                     strength(w, gun, other, false, AttackMode::Melee),
                 )

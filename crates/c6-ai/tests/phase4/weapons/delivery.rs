@@ -27,7 +27,7 @@ fn silo_strikes_revealed_targets_repeatedly_and_declares_surprise_war_only_on_im
     // The minimum ranged record is three, so AA draws a damage roll even before training a ranged unit.
     let mut rng = sim.state().rng().gameplay;
     rng.below(12);
-    let preview = forecast(sim.world(), A, strike).unwrap();
+    let preview = forecast(sim.state(), A, strike).unwrap();
     assert_eq!(preview.damage, 100);
     assert!(preview.intercepted);
     launch(&mut sim, strike, true);
@@ -79,11 +79,11 @@ fn bomber_exchanges_fire_before_the_delivery_threshold_is_checked() {
         )
     });
     let mut rng = sim.state().rng().gameplay;
-    let average = forecast(sim.world(), A, strike).unwrap();
+    let average = forecast(sim.state(), A, strike).unwrap();
     assert_eq!(average.damage, 25 + 36);
     assert!(average.intercepted && !average.launcher_destroyed);
     assert_eq!(
-        c6_sim::combat::weapons::project(sim.world(), A, strike).map(|x| x.delivery),
+        c6_sim::combat::weapons::project(sim.state(), A, strike).map(|x| x.delivery),
         Some(average)
     );
     let mut roll = || rng.below(12) as i32;
@@ -132,7 +132,7 @@ fn submarine_ignores_patrol_and_loses_only_payload_to_air_defense() {
                 patrol,
             )
         });
-        let preview = forecast(sim.world(), A, strike).unwrap();
+        let preview = forecast(sim.state(), A, strike).unwrap();
         assert_eq!(preview.intercepted, defended);
         assert_eq!(preview.damage > 0, defended);
         assert!(!preview.launcher_destroyed);
@@ -246,11 +246,11 @@ fn hidden_protected_occupant_vetoes_the_target_picker_and_launch() {
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(!view.is_visible(plot(11)));
     let targets: Vec<_> =
-        c6_sim::combat::weapons::projected_targets(sim.world(), A, strike.launcher, strike.device)
+        c6_sim::combat::weapons::projected_targets(sim.state(), A, strike.launcher, strike.device)
             .collect();
     assert!(!targets.contains(&strike.target));
     assert!(!targets.contains(&plot(5)));
-    assert!(c6_sim::combat::weapons::project(sim.world(), A, strike).is_none());
+    assert!(c6_sim::combat::weapons::project(sim.state(), A, strike).is_none());
     assert!(sim.execute(A, Command::Launch(strike)).is_err());
     assert_eq!(sim.state(), &before);
 }

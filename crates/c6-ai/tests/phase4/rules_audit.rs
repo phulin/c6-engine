@@ -78,7 +78,7 @@ fn strength_uses_enacted_cards_remaining_movement_levies_and_alliances() {
         |w| {
             let strength = |w: &WorldMut<'_>, u, x| {
                 c6_sim::combat::evaluate_unit_strength(
-                    w.as_world(),
+                    w.state(),
                     u,
                     true,
                     AttackMode::Melee,
@@ -206,7 +206,7 @@ fn robot_tags_distinguish_the_maya_and_gorgo() {
         let robot = spawn(w, A, UnitKind::GiantDeathRobot, 6);
         let strength = |w: &WorldMut<'_>| {
             c6_sim::combat::evaluate_unit_strength(
-                w.as_world(),
+                w.state(),
                 robot,
                 true,
                 AttackMode::Melee,
@@ -329,7 +329,7 @@ fn hoplite_checks_its_own_neighbors_and_longship_starts_on_coast() {
         let unit = spawn(w, A, UnitKind::GreekHoplite, 5);
         let attack = |w: &WorldMut<'_>| {
             c6_sim::combat::evaluate_unit_strength(
-                w.as_world(),
+                w.state(),
                 unit,
                 true,
                 AttackMode::Melee,
@@ -363,7 +363,7 @@ fn byzantine_holy_cities_tagma_and_hippodrome_grants() {
         let unit = spawn(w, A, UnitKind::Warrior, 10);
         let attack = |w: &WorldMut<'_>| {
             c6_sim::combat::evaluate_unit_strength(
-                w.as_world(),
+                w.state(),
                 unit,
                 true,
                 AttackMode::Melee,
@@ -411,7 +411,7 @@ fn varu_and_toa_penalties_stack_once_per_type_at_war() {
         let unit = spawn(w, A, UnitKind::Warrior, 8);
         let attack = |w: &WorldMut<'_>| {
             c6_sim::combat::evaluate_unit_strength(
-                w.as_world(),
+                w.state(),
                 unit,
                 true,
                 AttackMode::Melee,

@@ -92,7 +92,7 @@ fn last_naval_fallback_and_manual_transfer_use_local_district_order() {
     });
     let mut sim = restore(&sim, A);
     assert_eq!(
-        c6_sim::movement::transfer::destinations(sim.world(), A, admiral).collect::<Vec<_>>(),
+        c6_sim::movement::transfer::destinations(sim.state(), A, admiral).collect::<Vec<_>>(),
         [plot(18), plot(14)]
     );
     sim.execute(

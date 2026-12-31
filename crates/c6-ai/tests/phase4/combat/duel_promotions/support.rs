@@ -135,7 +135,7 @@ fn convoy_stack_limit_is_independent_of_commanders_and_healing() {
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(
         v.own_unit(unit)
-            .map(|u| c6_sim::movement::orders::recovery(sim.world(), u)),
+            .map(|u| c6_sim::movement::orders::recovery(sim.state(), u)),
         Some(50)
     );
     let mut q = v.spatial_queries(Default::default());
@@ -183,7 +183,7 @@ fn linked_battery_moves_to_the_primary_plot_and_loses_eligibility_at_sea() {
         );
         assert_eq!(sim.state().units().get(battery).unwrap().embarked, water);
         assert_eq!(
-            c6_sim::combat::air::forecast(sim.world(), B, plane, to)
+            c6_sim::combat::air::forecast(sim.state(), B, plane, to)
                 .unwrap()
                 .combat,
             expected.strike.combat
@@ -229,11 +229,10 @@ fn functioning_and_defensible_center_requirements_diverge_after_a_blast() {
         veteran(w, ranged, &["garrison", "incendiaries"]);
         let scores = |w: &WorldMut<'_>| {
             let s = w.state();
-            let rt = SimRuntime::rebuild(s);
             let site = Some(combat::CombatTarget::City(city));
             [
                 combat::evaluate_unit_strength(
-                    c6_sim::World::from_parts(s, &rt),
+                    s,
                     unit,
                     false,
                     AttackMode::Ranged,
@@ -242,7 +241,7 @@ fn functioning_and_defensible_center_requirements_diverge_after_a_blast() {
                     plot(6),
                 ),
                 combat::evaluate_unit_strength(
-                    c6_sim::World::from_parts(s, &rt),
+                    s,
                     invader,
                     true,
                     AttackMode::Melee,
@@ -251,7 +250,7 @@ fn functioning_and_defensible_center_requirements_diverge_after_a_blast() {
                     plot(6),
                 ),
                 combat::evaluate_unit_strength(
-                    c6_sim::World::from_parts(s, &rt),
+                    s,
                     ranged,
                     true,
                     AttackMode::Ranged,
