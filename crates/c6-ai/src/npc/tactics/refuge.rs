@@ -74,7 +74,7 @@ impl MinorSeat {
         let barbarian = v.player().kind == PlayerKind::Barbarian;
         for (unit, u) in v.units_in_slot_order() {
             let order = TacticalOrder::for_unit(v, &self.operations, unit);
-            let power = if barbarian {
+            if barbarian {
                 // Homeland also recruits unassigned units. Returning scouts
                 // have their own protection node and rampaging scouts stay tactical.
                 let recruit = match order {
@@ -94,15 +94,14 @@ impl MinorSeat {
                 if !recruit {
                     continue;
                 }
-                &self.activation.scout_danger[..]
             } else {
                 if !self.activation.homeland_recruit(v, u) || matches!(order, Some(Garrison { .. }))
                 {
                     continue;
                 }
-                let q = queries.get_or_insert_with(|| v.spatial_queries(std::mem::take(scratch)));
-                targets.influence.get(q)
-            };
+            }
+            let q = queries.get_or_insert_with(|| v.spatial_queries(std::mem::take(scratch)));
+            let power = targets.influence.get(q);
             if !exposed(v, u, power[u.plot.index()]) {
                 continue;
             }

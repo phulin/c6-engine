@@ -1,22 +1,14 @@
-//! Several phases may run before the driver issues a command. Their spatial
-//! queries all borrow the same immutable PlayerView and project the same
-//! observed military influence, including friendly cover and visible cities.
+//! NPC military influence is sampled once per activation, including across checkpoints.
 use super::SpatialQueries;
 
 #[derive(Default, Debug)]
 pub(in crate::npc) struct Influence {
-    values: Vec<u16>,
+    pub(in crate::npc) values: Vec<u16>,
     #[cfg(test)]
     builds: usize,
 }
 
 impl Influence {
-    /// Movement can alter blockers and firing sites without changing the
-    /// visible enemy roster. Only storage survives a decision boundary.
-    pub(in crate::npc) fn begin_decision(&mut self) {
-        self.values.clear();
-    }
-
     pub(in crate::npc) fn get(&mut self, q: &mut SpatialQueries<'_>) -> &[u16] {
         if self.values.is_empty() {
             q.observed_influence_into(&mut self.values);
@@ -299,7 +291,7 @@ mod tests {
     }
 
     #[test]
-    fn every_decision_rechecks_friendly_blockers_fog_and_visible_city_fire_after_restore() {
+    fn military_influence_survives_blocker_fog_and_city_changes_until_next_activation() {
         let (mut s, guard, worker) = position();
         let mut driver = NpcDriver::new();
         let seat = driver.state.seat_mut(BARB);
@@ -308,15 +300,13 @@ mod tests {
 
         // Same actor, turn and enemy warrior. Only the first position
         // prevents the warrior reaching striking distance of the builder.
-        for (index, (guard_x, worker_x, exposed, city)) in [
+        let mut initial = None;
+        for (guard_x, worker_x, exposed, city) in [
             (9, 10, false, false),
             (13, 10, true, false),
             (13, 17, false, true),
             (13, 13, false, false),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        ] {
             let mut context = c6_sim::SimRuntime::setup();
             let mut w = s.world_mut(&mut context);
             w.move_unit(guard, plot(guard_x));
@@ -333,8 +323,11 @@ mod tests {
                 decision.command(),
                 Command::Raid(RaidOrder::DeliverScoutReport { .. })
             ));
-            assert_eq!(driver.targets.influence.values, expected);
-            assert_eq!(driver.targets.influence.builds, index + 1);
+            assert_eq!(
+                &driver.state.seat_mut(BARB).activation.military_danger,
+                initial.get_or_insert(expected)
+            );
+            assert_eq!(driver.targets.influence.builds, 1);
             s = sim.snapshot();
         }
     }

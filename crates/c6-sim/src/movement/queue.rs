@@ -112,6 +112,11 @@ impl Dial {
         self.cursor = 0;
     }
     pub fn push(&mut self, cost: usize, id: u32) {
+        // Per-step costs can extend the last movement bucket.
+        if cost >= self.heads.len() {
+            self.heads.resize(cost + 1, u32::MAX);
+            self.words.resize(cost / 64 + 1, 0);
+        }
         if id as usize >= self.next.len() {
             self.next.resize(id as usize + 1, u32::MAX);
         }

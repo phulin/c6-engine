@@ -47,7 +47,12 @@ fn destination(
 }
 
 impl MinorSeat {
-    pub(super) fn explore(&mut self, v: &PlayerView<'_>, scratch: &mut SpatialScratch) -> bool {
+    pub(super) fn explore(
+        &mut self,
+        v: &PlayerView<'_>,
+        scratch: &mut SpatialScratch,
+        influence: &mut Influence,
+    ) -> bool {
         if v.player().kind != c6_sim::state::PlayerKind::Barbarian
             || self
                 .activation
@@ -88,7 +93,7 @@ impl MinorSeat {
             if !eligible(self, u, &mut q) || reserved.pass != 0 && q.in_enemy_zone_of_control(id) {
                 continue;
             }
-            let danger = &self.activation.scout_danger;
+            let danger = influence.get(&mut q);
             let goal = destination(v, u, &mut q, &mut self.routes, &reserved, danger);
             reserved.forbidden.push(u.plot);
             if let Some(to) = goal

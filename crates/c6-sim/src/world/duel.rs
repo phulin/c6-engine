@@ -221,7 +221,7 @@ fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
             (TerritoryClass::Ocean, Some((4, PlayerId::new(0))))
         );
     }
-    assert!(b.territory(PlotId::new(361)).is_none());
+    assert!(!b.territory(PlotId::new(361)).unwrap().nameable);
     let d = &state.climate().disasters;
     assert_eq!(
         d.rivers

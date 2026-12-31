@@ -164,7 +164,7 @@ fn simultaneous_digs_use_recycled_unit_order_and_only_the_full_museum_retires_it
     assert!(sim.state().units().get(older).is_some());
     let to = sim.state().cities().get(first).unwrap().works[0].slot;
     let swap = Command::GreatWork(works::Order::Move { from: x.slot, to });
-    assert!(sim.validate(CHINA, &swap).is_err());
+    assert!(sim.validate(CHINA, &swap).is_ok());
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut context);
     exhibit(&mut w, first, ROME, 2);

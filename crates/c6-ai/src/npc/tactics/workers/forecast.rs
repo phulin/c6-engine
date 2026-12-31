@@ -208,6 +208,24 @@ impl<'a> Budget<'a> {
     }
 }
 
+pub(super) fn best_outside(
+    v: &PlayerView<'_>,
+    plot: PlotId,
+    legal: &[ImprovementKind],
+) -> Option<ImprovementKind> {
+    v.visible_owning_city(plot)
+        .and_then(|city| Budget::new(v, city))
+        .and_then(|b| {
+            legal
+                .iter()
+                .rev()
+                .filter_map(|&k| b.task(v, plot, k, None))
+                .max_by_key(|t| t.value)
+                .map(|t| t.kind)
+        })
+        .or_else(|| legal.first().copied())
+}
+
 /// AnalyzeTerrain chooses a type before GetBestLocationFor selects the
 /// actual work site. An unlocked winner excludes all later locked types.
 pub(super) fn plan(v: &PlayerView<'_>, city: CityId, exclude: Option<PlotId>) -> Option<Task> {

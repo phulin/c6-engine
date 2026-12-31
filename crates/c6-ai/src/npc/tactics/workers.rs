@@ -412,9 +412,8 @@ impl Contracts {
             return None;
         }
         let mut q = v.spatial_queries(std::mem::take(scratch));
-        let danger = q.take_movement_danger_for(|u| u.kind == UnitKind::Builder);
-        let result = self.assign(activation, v, &builders, &mut q, &danger);
-        *scratch = q.into_scratch(Some(danger));
+        let result = self.assign(activation, v, &builders, &mut q);
+        *scratch = q.into_scratch(None);
         result
     }
 
@@ -424,7 +423,6 @@ impl Contracts {
         v: &PlayerView<'_>,
         builders: &[&Unit],
         q: &mut SpatialQueries<'_>,
-        danger: &[u16],
     ) -> Option<Command> {
         for city in v.player().cities_in_slot_order() {
             let Some(index) = self.workers.iter().position(|c| c.city == city) else {
@@ -441,8 +439,18 @@ impl Contracts {
                 .builder
                 .and_then(|id| v.own_unit(id))
                 .filter(|u| u.kind == UnitKind::Builder && u.charges > 0);
-            // FindUnitsEvaluator keeps the first available unit on a tie.
-            let Some(u) = bound.or_else(|| {
+            let policy = c6_sim::movement::search::MovementPolicy::KNOWN_SAFE;
+            // Use the first controlled worker able to build this turn.
+            let onsite = builders.iter().copied().find(|u| {
+                (bound.is_some_and(|b| b.id == u.id)
+                    || !self.workers.iter().any(|c| c.builder == Some(u.id)))
+                    && (u.plot == destination
+                        || q.ordered(u.id, destination, policy).is_some_and(|path| {
+                            path.last()
+                                .is_some_and(|a| a.turn == 0 && !a.remaining.is_zero())
+                        }))
+            });
+            let Some(u) = onsite.or(bound).or_else(|| {
                 builders
                     .iter()
                     .copied()
@@ -475,7 +483,7 @@ impl Contracts {
                 contract.action = None;
                 order
             } else {
-                let Some(path) = q.route(u.id, destination) else {
+                let Some(path) = q.ordered(u.id, destination, policy) else {
                     // A failed route ends recruitment. A reachable route
                     // without a safe stop this turn keeps the controller.
                     contract.builder = None;
@@ -485,9 +493,6 @@ impl Contracts {
                 let Some(stop) = path.iter().rfind(|a| a.turn == 0 && a.can_stop) else {
                     continue;
                 };
-                if danger[stop.plot.index()] > 0 {
-                    continue;
-                }
                 let Some(order) = movement(v, u, path) else {
                     continue;
                 };
@@ -519,7 +524,9 @@ impl Contracts {
             }
             let Some(plot) = outside(v, u) else { continue };
             if plot == u.plot {
-                if let Some(&improvement) = v.legal_improvements(unit).first() {
+                if let Some(improvement) =
+                    forecast::best_outside(v, plot, &v.legal_improvements(unit))
+                {
                     activation.done.push(unit);
                     return Some(Command::Unit(UnitOrder::ImproveTile {
                         builder: unit,

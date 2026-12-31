@@ -93,7 +93,6 @@ impl NpcDriver {
         if v.player().kind == PlayerKind::Barbarian && !v.player().research_reports.is_empty() {
             return Command::Progression(research::barbarian(v, rng));
         }
-        self.targets.influence.begin_decision();
         // A checkpoint can resume after a change to the observed board
         // even if our last command was a research or production order.
         self.targets.invalidate();
@@ -108,11 +107,14 @@ impl NpcDriver {
         let opening = seat.activation.turn != Some(v.turn());
         if opening {
             seat.activation = Activation::new(v.turn());
-            if v.player().kind == PlayerKind::Barbarian {
-                let mut q = v.spatial_queries(std::mem::take(scratch));
-                seat.activation.scout_danger = self.targets.influence.get(&mut q).to_vec();
-                *scratch = q.into_scratch(None);
-            }
+        }
+        self.targets.influence.values = std::mem::take(&mut seat.activation.military_danger);
+        if self.targets.influence.values.is_empty() {
+            let mut q = v.spatial_queries(std::mem::take(scratch));
+            self.targets.influence.get(&mut q);
+            *scratch = q.into_scratch(None);
+        }
+        if opening {
             if matches!(
                 v.player().kind,
                 PlayerKind::CityState | PlayerKind::FreeCities
@@ -170,6 +172,7 @@ impl NpcDriver {
             seat.deactivate_planners();
         }
         seat.activation.review = review;
+        seat.activation.military_danger = std::mem::take(&mut self.targets.influence.values);
         command
     }
 }

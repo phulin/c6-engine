@@ -35,6 +35,7 @@ pub struct Arrival {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Label {
+    steps: u32,
     at: Arrival,
     parent: u32,
     prior: u32,
@@ -155,6 +156,11 @@ impl PathScratch {
         } else {
             NONE
         };
+        let steps = if parent == NONE {
+            0
+        } else {
+            self.labels[parent as usize].steps + 1
+        };
         let mut cur = prior;
         // An earlier legal stop can wait and depart with its local allowance.
         // A transit-only stack cannot. Keep incomparable labels, including
@@ -162,10 +168,12 @@ impl PathScratch {
         while cur != NONE {
             let old = &mut self.labels[cur as usize];
             if !old.stale {
-                if q.dominates::<SOLO>(old.at, at) {
+                let tied =
+                    self.stride != 0 && old.at.turn == at.turn && old.at.remaining == at.remaining;
+                if (!tied || old.steps <= steps) && q.dominates::<SOLO>(old.at, at) {
                     return;
                 }
-                if q.dominates::<SOLO>(at, old.at) {
+                if (!tied || steps <= old.steps) && q.dominates::<SOLO>(at, old.at) {
                     old.stale = true;
                 }
             }
@@ -174,6 +182,7 @@ impl PathScratch {
         let id = self.labels.len() as u32;
         *slot = (self.generation, id);
         self.labels.push(Label {
+            steps,
             at,
             parent,
             prior,
@@ -181,7 +190,8 @@ impl PathScratch {
         });
         if self.stride != 0 {
             self.dial.push(
-                (at.turn as usize + 1) * self.stride - 1 - at.remaining.q8() as usize,
+                (at.turn as usize + 1) * self.stride - 1 - at.remaining.q8() as usize
+                    + 2 * steps as usize,
                 id,
             );
         } else {
@@ -381,7 +391,7 @@ impl<'a> MovementPolicy<'a> {
         danger: Danger::Ignore,
         ..Self::projected(true, false)
     };
-    pub(crate) const KNOWN_SAFE: Self = Self::projected(true, true);
+    pub const KNOWN_SAFE: Self = Self::projected(true, true);
 
     /// Reject exposed plots using the supplied per-plot danger levels.
     pub fn avoiding(self, levels: &'a [u16]) -> Self {
