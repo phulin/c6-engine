@@ -261,21 +261,12 @@ pub fn city_production_cost_hundredths(
 
 /// The barracks and stable requirement is a single OR, regardless of
 /// how many copies of these buildings or their replacements are present.
-pub(crate) fn military_tiers(r: &CompiledRules, c: &crate::state::City) -> i32 {
-    use c6_rules::EncampmentBuilding::*;
-    let mut bits = 0u8;
-    for i in c.buildings.iter_ones() {
-        let b = &r.buildings[i];
-        if c.has_operating_building(b.kind) {
-            bits |= match b.encampment_building {
-                Some(Barracks | Stable) => 1,
-                Some(Armory) => 2,
-                Some(MilitaryAcademy) => 4,
-                None => 0,
-            };
-        }
-    }
-    bits.count_ones() as i32
+pub(crate) fn military_tiers(s: &GameState, c: &crate::state::City) -> i32 {
+    use c6_core::BuildingKind::*;
+    let has = |k| c.has_operating_building(s.mapped_building(c.owner, k));
+    i32::from(has(Barracks) || has(Stable))
+        + i32::from(has(Armory))
+        + i32::from(has(MilitaryAcademy))
 }
 
 fn military_discount(s: &GameState, c: &crate::state::City, k: UnitKind) -> i32 {
@@ -287,7 +278,7 @@ fn military_discount(s: &GameState, c: &crate::state::City, k: UnitKind) -> i32 
     {
         return 0;
     }
-    20 * military_tiers(r, c)
+    20 * military_tiers(s, c)
 }
 
 /// Gold purchase cost in hundredths (`4x` production cost, discounted by modifiers).

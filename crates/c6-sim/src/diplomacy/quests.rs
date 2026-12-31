@@ -35,10 +35,12 @@ pub(crate) fn met(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
             crate::visibility::reveal_capital(w, actor, c.plot);
         }
         let s = w.state();
-        if !s.is_at_war(actor, minor)
-            && s.effective_envoys(actor, minor) == 0
+        if s.effective_envoys(actor, minor) == 0
             && !s.players().iter().any(|(other, p)| {
-                other != actor && p.kind == PlayerKind::Major && s.diplomacy().has_met(other, minor)
+                other != actor
+                    && p.alive
+                    && p.kind == PlayerKind::Major
+                    && s.diplomacy().has_met(other, minor)
             })
         {
             super::give_free_envoy(w, actor, minor);

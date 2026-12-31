@@ -722,7 +722,7 @@ pub(super) fn food_surplus(s: &GameState, c: &crate::state::City, workers: &[Plo
     let part = parts(s, c);
     let ctx = Evaluation::for_city(s, c.owner, c.id);
     let (envoys, kilwa, _) =
-        s.derived().envoys[c.owner.index()].yields(s.rules(), c, c.active_order().map(|o| o.item));
+        s.derived().envoys[c.owner.index()].yields(s, c, c.active_order().map(|o| o.item));
     let food = part.fixed.food
         + s.derived().regional[c.id.index()].food
         + worked(s, c, workers).food
@@ -755,7 +755,7 @@ fn finish(
     y.gold += idle as i32 * 50;
     let order = item.or_else(|| city.active_order().map(|o| o.item));
     let (envoys, kilwa, kilwa_q8) =
-        state.derived().envoys[city.owner.index()].yields(state.rules(), city, order);
+        state.derived().envoys[city.owner.index()].yields(state, city, order);
     let production = y.production;
     y += envoys;
     let mut extra = ctx.sum_yields(TargetKind::City, Channel::LocalYieldPercent);
@@ -871,7 +871,7 @@ fn improvement_yields(
                 .and_then(|id| state.players().get(id))
                 .is_some_and(|p| p.has_tech(c6_core::TechKind::Flight));
             y.culture += neighbors()
-                .filter(|&p| b.operating_wonder(p).is_some())
+                .filter(|&p| state.completed_wonder_at(p).is_some())
                 .count() as i32
                 * if flight { 200 } else { 100 };
         }

@@ -973,6 +973,16 @@ impl GameState {
             .is_some_and(|owner| owner == player || ally == Some(owner))
     }
 
+    pub(crate) fn mapped_building(
+        &self,
+        owner: PlayerId,
+        kind: c6_core::BuildingKind,
+    ) -> c6_core::BuildingKind {
+        self.rules()
+            .leader(self.players.get(owner).and_then(|p| p.leader))
+            .map_or(kind, |leader| leader.building(kind))
+    }
+
     /// Check the live envoy lead and Economic alliance sharing for a named minor.
     pub fn has_city_state_bonus(&self, player: PlayerId, city: c6_rules::CityState) -> bool {
         self.players.iter().any(|(id, p)| {

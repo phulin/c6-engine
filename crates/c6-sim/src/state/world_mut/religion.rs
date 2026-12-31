@@ -24,7 +24,9 @@ impl WorldMut<'_> {
         let founder = religion.founder;
         self.state.player_tables(founder);
         self.refresh_unit_effects(founder);
-        if kind != BeliefKind::Founder {
+        if kind == BeliefKind::Founder {
+            self.state.envoy_thresholds(founder);
+        } else {
             let cities: Vec<_> = self
                 .state
                 .cities
@@ -47,7 +49,23 @@ impl WorldMut<'_> {
     pub(super) fn pressure_changed(&mut self, id: CityId, before: Option<ReligionId>) {
         let c = self.state.cities.get(id).unwrap();
         let owner = c.owner;
-        let changed = before != c.majority_religion();
+        let after = c.majority_religion();
+        let changed = before != after;
+        if changed
+            && self
+                .state
+                .players
+                .get(owner)
+                .is_some_and(|p| p.kind == crate::state::PlayerKind::CityState)
+        {
+            for faith in before.into_iter().chain(after) {
+                if let Some(r) = self.state.religions.get(faith)
+                    && r.founder_belief == BeliefId::PapalPrimacy
+                {
+                    self.state.envoy_thresholds(r.founder);
+                }
+            }
+        }
         if changed {
             self.state.city_tables(id);
             self.state.local_income(id);

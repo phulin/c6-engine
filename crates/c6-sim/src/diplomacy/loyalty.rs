@@ -305,7 +305,6 @@ fn local(
     city: &City,
     opening: economy::OpeningYields,
 ) -> i32 {
-    let rules = state.rules();
     let owner = city.owner;
     let Some(p) = state.players().get(owner) else {
         return 0;
@@ -313,7 +312,7 @@ fn local(
     let mut ctx = Evaluation::for_city(state, owner, city.id);
     ctx.plot = Some(city.plot);
     let preslav = if state.has_city_state_bonus(owner, c6_rules::CityState::Preslav) {
-        2 * economy::military_tiers(rules, city)
+        2 * economy::military_tiers(state, city)
     } else {
         0
     };

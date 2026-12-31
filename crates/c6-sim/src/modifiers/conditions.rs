@@ -83,6 +83,19 @@ impl Evaluation<'_> {
                     .count()
                     == count
             }),
+            // Vilnius checks patronage and alliance level directly. Congress
+            // suspension and peace are absent from its three requirements.
+            ReceivesCityStateBonus(c6_rules::CityState::Vilnius) => {
+                state.players().iter().any(|(id, minor)| {
+                    minor.alive
+                        && minor.city_state == Some(c6_rules::CityState::Vilnius)
+                        && state.suzerain(id).is_some_and(|patron| {
+                            patron == owner
+                                || state.ally_at_level(owner, c6_rules::Alliance::Economic, 3)
+                                    == Some(patron)
+                        })
+                })
+            }
             ReceivesCityStateBonus(kind) => match self.prior_city_state_bonus {
                 Some((minor, enabled)) if minor == *kind => enabled,
                 _ => state.has_city_state_bonus(owner, *kind),
@@ -272,13 +285,7 @@ impl Evaluation<'_> {
             CityLoyalty { min, max } => (*min..=*max).contains(&city?.loyalty),
             HasDistrict(kind) => operating(city?).any(|d| is_kind(d.kind, *kind)),
             HasExactBuilding(kind) => city?.has_operating_building(*kind),
-            HasBuilding(kind) => {
-                let c = city?;
-                c.has_operating_building(*kind)
-                    || rules
-                        .leader(self.player.and_then(|p| p.leader))
-                        .is_some_and(|l| c.has_operating_building(l.building(*kind)))
-            }
+            HasBuilding(kind) => city?.has_operating_building(state.mapped_building(owner, *kind)),
             IncomingTradeBonus(level) => city?.incoming_trade_bonuses >= *level,
             HasWorldWonder => {
                 let id = city?.id;

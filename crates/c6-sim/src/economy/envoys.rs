@@ -11,6 +11,7 @@ pub(crate) struct Schedule {
     kilwa: Option<CityId>,
     thresholds: [[i32; 3]; 6],
     suzerainties: [i32; 6],
+    papal_primacy: i32,
 }
 
 mod kilwa;
@@ -53,6 +54,16 @@ impl Schedule {
                 row[0] += 1;
                 row[1] += i32::from(n >= 3);
                 row[2] += i32::from(n >= 6);
+                if n >= 6
+                    && kind.category() == Industrial
+                    && let Some(faith) = p.religion
+                    && s.religions()
+                        .get(faith)
+                        .is_some_and(|r| r.founder_belief == c6_core::BeliefId::PapalPrimacy)
+                    && crate::progression::culture::majority_religion(s, minor) == Some(faith)
+                {
+                    schedule.papal_primacy += 1;
+                }
             }
             if n >= 3 && kilwa.is_some() && s.suzerain(id) == Some(owner) {
                 schedule.kilwa = kilwa;
@@ -104,11 +115,16 @@ impl Schedule {
 
     pub(super) fn building(
         &self,
-        r: &CompiledRules,
+        s: &GameState,
         city: &City,
         def: &c6_rules::BuildingDef,
         production: Option<Category>,
     ) -> Yields {
+        let r = s.rules();
+        let original = def.replaces.unwrap_or(def.kind);
+        if s.mapped_building(city.owner, original) != def.kind {
+            return Yields::ZERO;
+        }
         let mut flat = Yields::ZERO;
         let mut apply = |category, tier| self.grant(r, &mut flat, production, category, tier);
         match def.replaces.map_or(def, |k| r.building(k)).envoy {
@@ -146,7 +162,7 @@ impl Schedule {
     /// Base yield (hundredths), additive percentages and production-kind Q8 ticks.
     pub(crate) fn yields(
         &self,
-        r: &CompiledRules,
+        s: &GameState,
         c: &City,
         order: Option<ProductionItem>,
     ) -> (Yields, Yields, i32) {
@@ -158,8 +174,23 @@ impl Schedule {
                 self.production_q8(c, Self::production_category(order)),
             );
         }
+        let r = s.rules();
         let production = Self::production_category(order);
         let mut flat = Yields::ZERO;
+        if self.papal_primacy > 0
+            && matches!(
+                order,
+                Some(ProductionItem::District { .. } | ProductionItem::RepairDistrict(_))
+            )
+        {
+            for &id in &c.districts {
+                if s.districts().get(id).is_some_and(|d| {
+                    r.district(d.kind).role == c6_rules::DistrictRole::IndustrialZone
+                }) {
+                    flat.production += 100 * self.papal_primacy;
+                }
+            }
+        }
         if self.capital == Some(c.id) {
             for category in Category::ALL {
                 self.grant(r, &mut flat, production, category, 0)
@@ -171,7 +202,7 @@ impl Schedule {
             .filter(|&i| !c.pillaged_buildings.contains(i))
         {
             let def = &r.buildings[bi];
-            flat += self.building(r, c, def, production);
+            flat += self.building(s, c, def, production);
         }
         (flat, self.percent(c), self.production_q8(c, production))
     }

@@ -213,7 +213,7 @@ fn project_building(
     // Some city grants depend on operating this building.
     // The city pass already credits YieldFlat once. Include the prospective
     // building here even before it exists or its repair finishes.
-    let grants = |p: &Predicate| matches!(p, Predicate::HasBuilding(k) if *k == kind || b.replaces == Some(*k));
+    let grants = |p: &Predicate| matches!(p, Predicate::HasBuilding(k) if s.mapped_building(c.owner, *k) == kind);
     let owner = s.players().get(c.owner)?;
     let traits = r
         .modifiers
@@ -266,7 +266,7 @@ fn project_building(
     let schedule = Schedule::new(s, c.owner);
     let order = c.active_order().map(|o| o.item);
     let production = Schedule::production_category(order);
-    y += schedule.building(r, c, b, production);
+    y += schedule.building(s, c, b, production);
     let mut local = local + schedule.percent(c);
     local.production +=
         super::production_kind_percent(&ctx, order, schedule.production_q8(c, production));

@@ -138,6 +138,9 @@ fn preslav_counts_active_tiers_locally_and_handles_ordu_and_ties() {
     for first in ["barracks", "stable", "ordu"] {
         let (sim, city) = scenario(&[Major, Major, Minor], |w| {
             let city = base(w, CityState::Preslav);
+            if first == "ordu" {
+                w.set_leader(A, Some(Leader::GenghisKhan));
+            }
             fill(w, city, first);
             city
         });

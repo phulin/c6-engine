@@ -144,7 +144,9 @@ pub(crate) fn apply(
         .get(commander)
         .is_some_and(|p| p.leader == Some(c6_rules::Leader::Matthias))
     {
-        super::influence::grant(world, commander, city_state, 2);
+        for _ in 0..2 {
+            super::give_free_envoy(world, commander, city_state);
+        }
     }
 }
 

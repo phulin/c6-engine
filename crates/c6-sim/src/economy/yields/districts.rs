@@ -37,7 +37,7 @@ pub(super) fn output(d: &District, ctx: Evaluation) -> (Yields, Yields) {
         adj.science +=
             adj.gold / 100 * ctx.sum_i32(TargetKind::City, Channel::GoldAdjacencySciencePercent);
     }
-    if role == Campus && adj.science > 0 {
+    if role == Campus {
         adj.production += adj.science / 100
             * ctx.sum_i32(TargetKind::City, Channel::ScienceAdjacencyProductionPercent);
     }
