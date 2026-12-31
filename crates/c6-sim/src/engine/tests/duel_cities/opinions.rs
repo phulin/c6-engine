@@ -577,3 +577,30 @@ fn menelik_only_scores_known_cities_and_counts_third_adjacent_hill() {
     tick(&mut w, CHINA);
     assert_eq!(score(&w, EthiopianHighlands).value, -6);
 }
+
+#[test]
+fn matthias_ranks_levy_costs_but_laurier_rewards_any_participation() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    let met = w.state().diplomacy().get(CHINA, ROME).met_turn;
+    w.set_turn(met + 10);
+    w.add_gold_spent_levying(CHINA, 80);
+    w.increment_emergencies_joined(CHINA);
+    w.increment_emergencies_joined(CHINA);
+    for (leader, kind, value) in [
+        (Leader::Matthias, RavenBanner, -8),
+        (Leader::Laurier, CanadianExpeditionary, 8),
+    ] {
+        w.set_leader(CHINA, Some(leader));
+        diplomacy::agendas::strength::start(&mut w, CHINA);
+        assert_eq!(score(&w, kind).value, -8);
+        if leader == Leader::Matthias {
+            w.add_gold_spent_levying(ROME, 40);
+        } else {
+            w.increment_emergencies_joined(ROME);
+        }
+        diplomacy::agendas::strength::start(&mut w, CHINA);
+        assert_eq!(score(&w, kind).value, value);
+    }
+}

@@ -69,6 +69,8 @@ fn measure(s: &GameState, id: PlayerId, kind: Opinion) -> i32 {
                 .sum();
             points * 256 / (3 * p.cities.len().max(1) as i32)
         }
+        RavenBanner => p.gold_spent_levying,
+        CanadianExpeditionary => p.emergencies_joined as i32,
         BlackQueen => spy_strength(s, id),
         Fleet | LastVikingKing => p.naval_military_strength,
         OptimusPrinceps | Expansionist => territory(s, id).count() as i32,
@@ -229,13 +231,22 @@ pub(super) fn rank(w: &mut WorldMut<'_>, owner: PlayerId, kind: Opinion) {
                 -3
             }
             HornChestLoins if theirs == 0 => -7,
-            HornChestLoins | Lawgiver | PatronOfArts => match kind.rank_bracket(rank, n) {
-                Some(High) if kind != PatronOfArts || theirs > 0 => kind.def().amount,
-                Some(Low) if kind == HornChestLoins => -7,
-                Some(Low) if kind == Lawgiver && theirs < 100 => -8,
-                Some(Low) if kind == PatronOfArts && ours > 0 => 8,
-                _ => 0,
-            },
+            // Canadian Expeditionary rewards every participant, regardless of rank.
+            CanadianExpeditionary if theirs > 0 => kind.def().amount,
+            HornChestLoins | Lawgiver | PatronOfArts | RavenBanner | CanadianExpeditionary => {
+                match kind.rank_bracket(rank, n) {
+                    Some(High) if theirs > 0 || kind == Lawgiver => kind.def().amount,
+                    Some(Low) if kind == HornChestLoins => -7,
+                    Some(Low) if kind == Lawgiver && theirs < 100 => -8,
+                    Some(Low)
+                        if matches!(kind, PatronOfArts | RavenBanner | CanadianExpeditionary)
+                            && ours > 0 =>
+                    {
+                        -kind.def().amount
+                    }
+                    _ => 0,
+                }
+            }
             KublaiPax => {
                 let military = if rank == 1 {
                     10
