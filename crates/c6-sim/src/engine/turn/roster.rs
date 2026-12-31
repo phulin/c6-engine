@@ -42,7 +42,7 @@ impl Simulator {
                     && !self.state.revived_this_turn(id)
             });
         if let Some(next_player) = next {
-            self.start_roster_player(next_player);
+            self.select_player(next_player);
             return;
         }
         if !self.state.players().iter().any(|(_, p)| p.alive) {
@@ -85,29 +85,77 @@ impl Simulator {
         if self.state.phase() != Phase::Finished
             && let Some(first) = first
         {
-            self.start_roster_player(first);
+            self.select_player(first);
         }
     }
 
-    fn start_roster_player(&mut self, next_player: PlayerId) {
-        {
-            let mut world = self.world_mut();
-            world.set_active_player(next_player);
+    fn select_player(&mut self, player: PlayerId) {
+        let mut w = self.world_mut();
+        w.set_active_player(player);
+        w.set_phase(Phase::Starting);
+    }
+
+    /// Run one selected player's opening. An eliminated player may yield
+    /// directly to the next player. Repeated calls cannot grant income twice.
+    pub fn activate_selected(&mut self) -> Result<(), crate::CommandError> {
+        if self.state.phase() != Phase::Starting {
+            return Err("no player awaiting activation".into());
         }
-        self.begin_activation(next_player);
-        // Research callbacks precede transfers, including loss of the last city.
+        let actor = self.state.active_player();
+        self.world_mut().set_phase(Phase::Decisions);
+        self.begin_activation(actor);
         if self.state.phase() != Phase::Finished
-            && self.state.players().get(next_player).is_some_and(|p| {
-                !p.alive
-                    || (p.kind == PlayerKind::FreeCities
+            && self.state.players().get(actor).is_some_and(|p| !p.alive)
+        {
+            self.advance_roster(actor);
+        }
+        Ok(())
+    }
+
+    /// Ordinary callers run through seats with no decisions in one command.
+    pub(in crate::engine) fn advance_to_decisions(&mut self) -> Result<(), crate::CommandError> {
+        while self.state.phase() == Phase::Starting {
+            let actor = self.state.active_player();
+            self.activate_selected()?;
+            if self.state.phase() == Phase::Decisions
+                && self.state.players().get(actor).is_some_and(|p| {
+                    p.kind == PlayerKind::FreeCities
                         && p.cities.is_empty()
                         && p.units.is_empty()
                         && p.research_reports.is_empty()
                         && p.current_tech.is_some()
-                        && p.current_civic.is_some())
-            })
-        {
-            self.advance_roster(next_player);
+                        && p.current_civic.is_some()
+                })
+            {
+                self.advance_roster(actor);
+            }
         }
+        Ok(())
     }
+}
+
+#[test]
+fn player_handoff_precedes_opening_and_can_be_saved() {
+    use crate::{Command, MatchConfig};
+    let mut normal = Simulator::new_stock(MatchConfig::default()).unwrap();
+    let actor = normal.state().active_player();
+    let mut stepped = Simulator::from_snapshot(normal.state().clone());
+    normal.execute(actor, Command::ForceEndTurn).unwrap();
+    stepped.step(actor, Command::ForceEndTurn).unwrap();
+    assert_eq!(stepped.state().phase(), Phase::Starting);
+    let next = stepped.state().active_player();
+    assert_ne!(actor, next);
+    assert!(stepped.step(next, Command::ForceEndTurn).is_err());
+    let mut resumed = Simulator::from_snapshot(stepped.state().clone());
+    resumed.activate_selected().unwrap();
+    assert!(resumed.activate_selected().is_err());
+    assert_eq!(resumed.state().phase(), Phase::Decisions);
+    assert_eq!(
+        resumed.state().active_player(),
+        normal.state().active_player()
+    );
+    assert_eq!(
+        resumed.state().rng().gameplay,
+        normal.state().rng().gameplay
+    );
 }

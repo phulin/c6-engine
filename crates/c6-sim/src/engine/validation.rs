@@ -10,6 +10,9 @@ impl Dispatch<'_> {
         let (actor, command) = (self.actor, self.command);
         let sim = self.sim();
 
+        if sim.state.phase() == Phase::Starting {
+            return Err("player activation pending".into());
+        }
         if sim.state.phase() == Phase::Finished {
             if matches!(command, Command::OneMoreTurn) && sim.state.can_extend_game(actor) {
                 if let Some(sim) = self.commit() {

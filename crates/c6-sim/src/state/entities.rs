@@ -29,6 +29,8 @@ pub enum Phase {
     #[default]
     Decisions = 0,
     Finished = 1,
+    /// The outgoing player has finished. The selected player has yet to collect income.
+    Starting = 2,
 }
 
 #[repr(u8)]

@@ -61,6 +61,22 @@ impl Simulator {
         command: Command,
         cursor: Option<c6_core::StockRng>,
     ) -> Result<(), CommandError> {
+        self.apply_step(actor, command, cursor)?;
+        self.advance_to_decisions()
+    }
+
+    /// Execute one command, stopping at the handoff before the next player's
+    /// opening. Use `activate_selected` when the phase is `Starting`.
+    pub fn step(&mut self, actor: PlayerId, command: Command) -> Result<(), CommandError> {
+        self.apply_step(actor, command, None)
+    }
+
+    fn apply_step(
+        &mut self,
+        actor: PlayerId,
+        command: Command,
+        cursor: Option<c6_core::StockRng>,
+    ) -> Result<(), CommandError> {
         Dispatch {
             actor,
             command: &command,
