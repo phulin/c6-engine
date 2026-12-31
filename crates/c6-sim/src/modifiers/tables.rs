@@ -162,6 +162,27 @@ pub(super) struct Table {
     conditional: Vec<&'static CompiledModifier>,
 }
 
+// These channels need individual sources for attribution, per-effect
+// rounding, or predicates about the item being priced.
+pub(super) fn itemized(channel: Channel) -> bool {
+    use Channel::*;
+    matches!(
+        channel,
+        Amenities
+            | CityPower
+            | UnitProductionPercent
+            | CityUnitProductionPercent
+            | BuildingProductionPercent
+            | NonWonderProductionPercent
+            | RiverCrossingBuildingProductionPercent
+            | RiverCrossingDistrictProductionPercent
+            | DistrictProductionPercent
+            | WonderProductionPercent
+            | ProjectProductionPercent
+            | SpaceProductionPercent
+    )
+}
+
 fn settled(p: &Predicate) -> bool {
     use Predicate::*;
     match p {
@@ -245,7 +266,8 @@ impl Table {
         // the policy is detached. Nested count checks use current districts.
         let live = matches!(m.def.predicate, Predicate::SpecialtyDistricts(_))
             || !settled(&m.def.predicate)
-            || matches!(channel, Channel::CityPower | Channel::BuildingYieldPercent)
+            || channel == Channel::BuildingYieldPercent
+            || (m.def.target == TargetKind::City && itemized(channel))
             || district_bonus(m).is_some();
         if let ModifierOp::SetFlag(f) = m.def.op {
             if live {
@@ -302,7 +324,30 @@ impl Table {
     }
 }
 
-impl<'a> Evaluation<'a, '_> {
+impl<'a, 'r> Evaluation<'a, 'r> {
+    pub(crate) fn city_sources(
+        &self,
+        channel: Channel,
+    ) -> impl Iterator<Item = &'r CompiledModifier> + '_ {
+        // A proposed unit changes requirements, never the city's attachments.
+        let table = Self {
+            target: None,
+            ..*self
+        }
+        .table(TargetKind::City);
+        table
+            .into_iter()
+            .flat_map(move |t| t.live(self, channel))
+            .map(|m| -> &'r CompiledModifier { m })
+            .chain(
+                table
+                    .is_none()
+                    .then(|| self.matching(TargetKind::City, channel))
+                    .into_iter()
+                    .flatten(),
+            )
+    }
+
     fn unit_effects(&self) -> Option<&'a UnitEffects> {
         self.state.derived().effects.unit(self.unit?.id)
     }

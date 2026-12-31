@@ -51,7 +51,7 @@ impl Evaluation<'_, '_> {
         };
         rounding
             + self
-                .matching(TargetKind::City, channel)
+                .city_sources(channel)
                 .map(|m| match m.def.op {
                     ModifierOp::PerTechCompletion(k, pct) => {
                         self.tech_completions(k) * (pct * 256).div_euclid(100)

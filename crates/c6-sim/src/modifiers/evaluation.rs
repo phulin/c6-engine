@@ -446,11 +446,22 @@ mod tests {
                 Evaluation::for_city(rules, s, owner, city),
                 Evaluation::for_unit(rules, s, s.units().get(uid).unwrap(), plot),
             ] {
+                if ctx.city.is_some() {
+                    let mut order = ctx;
+                    order.target = Some(nth(&all.units, step).kind);
+                    for channel in [Channel::UnitProductionPercent, Channel::Amenities] {
+                        assert_eq!(
+                            order.city_sources(channel).collect::<Vec<_>>(),
+                            order.matching(TargetKind::City, channel).collect::<Vec<_>>(),
+                            "step {step}, {channel:?}"
+                        );
+                    }
+                }
                 for &(target, channel) in &hooks {
                     let actual: Vec<_> = ctx.matching(target, channel).collect();
                     assert_eq!(
                         ctx.sum_i32(target, channel),
-                        ctx.scalar_contributions(target, channel, |_, _| {}),
+                        ctx.scalar_rows(channel, 0, actual.iter().copied(), |_, _| {}),
                         "step {step}, {target:?} {channel:?}"
                     );
                     let expected = ctx.sum_entries(actual.iter().copied(), channel, None);

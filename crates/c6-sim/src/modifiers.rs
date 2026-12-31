@@ -134,6 +134,9 @@ impl Evaluation<'_, '_> {
         channel: Channel,
         record: impl FnMut(&CompiledModifier, i32),
     ) -> i32 {
+        if target == TargetKind::City && tables::itemized(channel) {
+            return self.scalar_rows(channel, 0, self.city_sources(channel), record);
+        }
         self.scalar_rows(channel, 0, self.matching(target, channel), record)
     }
     fn scalar_rows<'m>(
