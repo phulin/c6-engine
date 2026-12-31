@@ -971,12 +971,24 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn remove_deal(&mut self, index: usize) -> crate::state::diplomacy::Deal {
+        let deal = &self.state.diplomacy.deals[index];
+        let (a, b) = (deal.from, deal.to);
+        let old = self.state.diplomacy.get(a, b);
+        let rates = if deal.active
+            && deal.terms.alliance == Some(c6_rules::Alliance::Economic)
+            && old.alliance_level(self.state.game_speed()) >= 3
+        {
+            crate::diplomacy::influence::rate_bonuses(self.state())
+        } else {
+            Vec::new()
+        };
         let deal = self.state.diplomacy.deals.remove(index);
         self.state.deal_deliveries(&deal, -1);
-        let (a, b) = (deal.from, deal.to);
         if deal.active {
-            let old = self.state.diplomacy.get(a, b);
             self.state.diplomacy.refresh_agreements(a, b);
+            for (minor, kind, prior) in rates {
+                crate::diplomacy::influence::retract_lost(self, minor, kind, prior);
+            }
             self.alliance_sight(a, b, old);
             // IndividualSetHasAllied displaces on expiry too. An agent
             // already traveling at ratification can have arrived since.

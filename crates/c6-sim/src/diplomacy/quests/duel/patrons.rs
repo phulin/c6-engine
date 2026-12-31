@@ -354,3 +354,50 @@ fn withdrawing_minor_clears_only_its_own_outgoing_block_in_either_declaration_or
         assert!(d.get(BOLOGNA, MOHENJO).influence_blocked);
     }
 }
+
+#[test]
+fn shared_project_rounding_applies_once_per_lost_bonus() {
+    use crate::state::diplomacy::{Deal, Terms};
+    let mut s = duel();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_city_state_identity(BOLOGNA, Some(CityState::HongKong));
+    w.set_met(ROME, BOLOGNA);
+    w.set_met(CHINA, BOLOGNA);
+    w.set_met(ROME, CHINA);
+    w.add_envoys(ROME, BOLOGNA, 4);
+    let index = w.state().diplomacy().deals().len();
+    w.add_deal(Deal {
+        from: ROME,
+        to: CHINA,
+        active: true,
+        expires: 31,
+        terms: Terms {
+            alliance: Some(c6_rules::Alliance::Economic),
+            ..Default::default()
+        },
+    });
+    w.set_alliance_points(ROME, CHINA, 960);
+    assert!(w.state().has_city_state_bonus(CHINA, CityState::HongKong));
+    let ticks = |w: &WorldMut<'_>| {
+        [ROME, CHINA].map(|id| {
+            w.state()
+                .cities()
+                .get(capital(w, id))
+                .unwrap()
+                .project_rounding
+                .all
+        })
+    };
+    let ban = Resolution {
+        target: Target::CityStates(CityState::HongKong.category()),
+        support: false,
+    };
+    w.add_congress_resolution(ban);
+    assert_eq!(ticks(&w), [-1, -1]);
+    w.clear_congress_resolutions();
+    w.remove_deal(index);
+    assert_eq!(ticks(&w), [-1, -2]);
+    w.add_congress_resolution(ban);
+    assert_eq!(ticks(&w), [-2, -2]);
+}

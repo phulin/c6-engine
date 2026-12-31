@@ -57,12 +57,9 @@ impl WorldMut<'_> {
         self.take_congress_resolutions();
     }
     pub fn set_congress_resolutions(&mut self, values: Vec<Resolution>) {
-        let old = std::mem::replace(&mut self.state.congress.resolutions, values);
-        for r in old {
-            self.resolution_changed(r);
-        }
-        for i in 0..self.state.congress.resolutions.len() {
-            self.resolution_changed(self.state.congress.resolutions[i]);
+        self.clear_congress_resolutions();
+        for resolution in values {
+            self.add_congress_resolution(resolution);
         }
     }
     fn resolution_changed(&mut self, resolution: Resolution) {
@@ -236,7 +233,19 @@ impl WorldMut<'_> {
     }
 
     pub fn add_congress_resolution(&mut self, resolution: Resolution) {
+        let rates = if !resolution.support
+            && matches!(
+                resolution.target,
+                crate::state::congress::Target::CityStates(_)
+            ) {
+            crate::diplomacy::influence::rate_bonuses(self.state())
+        } else {
+            Vec::new()
+        };
         self.state.congress.resolutions.push(resolution);
+        for (minor, kind, prior) in rates {
+            crate::diplomacy::influence::retract_lost(self, minor, kind, prior);
+        }
         self.resolution_changed(resolution);
     }
 

@@ -31,32 +31,8 @@ impl Influence {
             .players()
             .get(minor)
             .and_then(|p| p.city_state)
-            .filter(|kind| {
-                matches!(
-                    kind,
-                    CityState::Muscat
-                        | CityState::Brussels
-                        | CityState::HongKong
-                        | CityState::Mitla
-                )
-            })
-            .map(|kind| {
-                let mut recipients = c6_core::BitMask64::EMPTY;
-                if let Some(owner) = s.suzerain(minor) {
-                    for player in [
-                        Some(owner),
-                        s.ally_at_level(owner, c6_rules::Alliance::Economic, 3),
-                    ]
-                    .into_iter()
-                    .flatten()
-                    {
-                        if s.receives_suzerain_bonus(player, minor) {
-                            recipients.insert(player.index());
-                        }
-                    }
-                }
-                (kind, recipients)
-            });
+            .filter(|&kind| kind == CityState::Muscat || RATE_BONUSES.contains(&kind))
+            .map(|kind| (kind, recipients(s, minor)));
         Self {
             prior_bonus,
             minor,
@@ -190,12 +166,7 @@ impl Influence {
         if let Some((kind, recipients)) = prior_bonus
             && kind != CityState::Muscat
         {
-            for i in recipients.iter_ones() {
-                let owner = PlayerId::from_index(i);
-                if !w.state().receives_suzerain_bonus(owner, minor) {
-                    retract_rates(w, owner, kind);
-                }
-            }
+            retract_lost(w, minor, kind, recipients);
         }
         if real_change {
             crate::progression::religion::benefits::on_envoy(w, actor, minor);
@@ -247,6 +218,51 @@ impl Influence {
             if w.state().is_at_war(actor, old) {
                 record(w, actor, Moment::EnemySuzerainOusted);
             }
+        }
+    }
+}
+
+const RATE_BONUSES: [CityState; 3] = [CityState::Brussels, CityState::HongKong, CityState::Mitla];
+
+fn recipients(s: &GameState, minor: PlayerId) -> c6_core::BitMask64 {
+    let mut recipients = c6_core::BitMask64::EMPTY;
+    if let Some(owner) = s.suzerain(minor) {
+        for player in [
+            Some(owner),
+            s.ally_at_level(owner, c6_rules::Alliance::Economic, 3),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if s.receives_suzerain_bonus(player, minor) {
+                recipients.insert(player.index());
+            }
+        }
+    }
+    recipients
+}
+
+// Treaty expiry and Sovereignty can end the modifier without changing envoys.
+pub(crate) fn rate_bonuses(s: &GameState) -> Vec<(PlayerId, CityState, c6_core::BitMask64)> {
+    s.players()
+        .iter()
+        .filter_map(|(id, p)| {
+            let kind = p.city_state?;
+            (p.alive && RATE_BONUSES.contains(&kind)).then(|| (id, kind, recipients(s, id)))
+        })
+        .collect()
+}
+
+pub(crate) fn retract_lost(
+    w: &mut WorldMut<'_>,
+    minor: PlayerId,
+    kind: CityState,
+    prior: c6_core::BitMask64,
+) {
+    for i in prior.iter_ones() {
+        let owner = PlayerId::from_index(i);
+        if !w.state().receives_suzerain_bonus(owner, minor) {
+            retract_rates(w, owner, kind);
         }
     }
 }
