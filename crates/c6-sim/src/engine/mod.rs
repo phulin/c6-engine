@@ -51,7 +51,7 @@ impl Simulator {
 
     pub fn new_stock(cfg: MatchConfig<'_>) -> Result<Self, TeamMatchError> {
         let state = crate::world::generate(cfg)?;
-        let mut sim = Self::from_scenario(state);
+        let mut sim = Self::prepare(state);
         sim.initialize_match();
         Ok(sim)
     }
@@ -66,11 +66,8 @@ impl Simulator {
         let mut context = SimRuntime::setup();
         let mut world = state.world_mut(&mut context);
         crate::world::populate_map(&mut world, roster, starts)?;
-        if world.state().pantheon_founder().is_none() {
-            progression::religion::select_pantheon_founder(&mut world);
-        }
         world.set_gameplay_rng(opening_rng);
-        let mut sim = Self::from_scenario(state);
+        let mut sim = Self::prepare(state);
         sim.initialize_match();
         Ok(sim)
     }
@@ -81,6 +78,14 @@ impl Simulator {
         if w.state().pantheon_founder().is_none() {
             progression::religion::select_pantheon_founder(&mut w);
         }
+        Self::prepare(state)
+    }
+
+    // A fresh match chooses the pantheon founder in the world dispatcher.
+    // A scenario already starts inside a turn and skips that dispatcher.
+    fn prepare(mut state: GameState) -> Self {
+        let mut context = SimRuntime::setup();
+        let mut w = state.world_mut(&mut context);
         progression::research::initialize(&mut w);
         progression::great_people::initialize(&mut w);
         for i in 0..w.state().players().slot_count() {

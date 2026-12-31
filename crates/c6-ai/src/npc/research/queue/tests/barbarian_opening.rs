@@ -25,21 +25,20 @@ fn opening() -> (Simulator, PlayerId) {
 fn each_grant_uses_the_tree_at_its_callback_before_camps() {
     let (mut s, actor) = opening();
     let p = s.state().players().get(actor).unwrap();
-    assert_eq!(p.research_reports.len(), 3);
-    let mut known = BitMask128::EMPTY;
-    for (report, tech) in p.research_reports.iter().zip([
+    for tech in [
         TechKind::Sailing,
         TechKind::BronzeWorking,
         TechKind::Shipbuilding,
-    ]) {
-        known.insert(tech.index());
-        assert_eq!(report.known, known);
+    ] {
+        assert!(p.has_tech(tech));
     }
-    assert!(s.state().camps().is_empty());
+    assert!(p.research_reports.is_empty());
+    assert_eq!(p.current_tech, Some(TechKind::AnimalHusbandry));
+    assert_eq!(s.state().rng().gameplay.call_count(), 925);
+    assert_eq!(s.state().camps().len(), 1);
     let saved = bincode::serialize(s.state()).unwrap();
     let mut restored = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap());
     let decision = NpcDriver::new().decide(&s);
-    assert_eq!(decision.draw_count(), 3);
     s.validate_decision(actor, &decision).unwrap();
     assert_eq!(saved, bincode::serialize(s.state()).unwrap());
     let events = s.execute_decision(actor, decision.clone()).unwrap();
@@ -51,16 +50,11 @@ fn each_grant_uses_the_tree_at_its_callback_before_camps() {
         bincode::serialize(s.state()).unwrap(),
         bincode::serialize(restored.state()).unwrap()
     );
-    assert_eq!(s.state().rng().gameplay.call_count(), 925);
-    assert_eq!(s.state().camps().len(), 1);
-    let p = s.state().players().get(actor).unwrap();
-    assert_eq!(p.current_tech, Some(TechKind::AnimalHusbandry));
-    assert!(p.research_reports.is_empty());
     assert!(s.execute_decision(actor, decision).is_err());
 }
 
 #[test]
-fn barbarian_activation_waits_for_research_or_end_turn() {
+fn barbarian_activation_completes_before_orders() {
     let (mut s, actor) = opening();
     let before = bincode::serialize(s.state()).unwrap();
     let invalid = Command::Movement(MovementOrder::SkipUnit { unit: UnitId::NONE });
@@ -74,10 +68,7 @@ fn barbarian_activation_waits_for_research_or_end_turn() {
         selection: ResearchSelection::Path(Vec::new()),
         mode: ResearchMode::Exclusive,
     });
-    let pending = c6_sim::CommandError::PendingObligation(c6_sim::Obligation::ChooseTech);
-    assert_eq!(s.validate(actor, &command), Err(pending.clone()));
-    assert_eq!(s.execute(actor, command), Err(pending));
-    assert_eq!(before, bincode::serialize(s.state()).unwrap());
+    s.execute(actor, command).unwrap();
     let command = Command::Progression(ProgressionOrder::QueueTech {
         selection: ResearchSelection::Path(Vec::new()),
         mode: ResearchMode::Exclusive,

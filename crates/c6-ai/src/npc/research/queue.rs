@@ -481,6 +481,7 @@ mod tests {
         seat.activation.review = Review::Field;
         let mut before = seat.activation.clone();
         before.research_reports_read = 1;
+        before.military_danger = v.spatial_queries(Default::default()).observed_influence();
 
         assert!(matches!(
             driver.decide(&sim).command(),

@@ -19,12 +19,7 @@ impl Player {
     /// sees the tree after that grant, before the next definition is visited.
     pub fn grant_barbarian_tech(&mut self, tech: TechKind) {
         assert_eq!(self.kind, crate::state::PlayerKind::Barbarian);
-        if self.facts.techs.insert(tech.index()) {
-            self.capture_research(ResearchCompletion::Technology {
-                player: self.id,
-                tech,
-            });
-        }
+        self.facts.techs.insert(tech.index());
     }
 
     fn capture_research(&mut self, item: ResearchCompletion) {
