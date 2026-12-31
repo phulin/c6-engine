@@ -89,19 +89,21 @@ mod tests {
         );
         let mut context = c6_sim::SimRuntime::setup();
         let mut w = s.world_mut(&mut context);
-        let [enemy, barb] = [PlayerKind::Major, PlayerKind::Barbarian].map(|kind| {
-            w.add_player(Player::new(
-                PlayerId::NONE,
-                format!("{kind:?}"),
-                kind,
-                192,
-                r.techs.len(),
-                r.civics.len(),
-                r.units.len(),
-                r.resources.len(),
-                c6_core::GovernmentKind::Chiefdom,
-            ))
-        });
+        let [enemy, barb, rival] = [PlayerKind::Major, PlayerKind::Barbarian, PlayerKind::Major]
+            .map(|kind| {
+                w.add_player(Player::new(
+                    PlayerId::NONE,
+                    format!("{kind:?}"),
+                    kind,
+                    192,
+                    r.techs.len(),
+                    r.civics.len(),
+                    r.units.len(),
+                    r.resources.len(),
+                    c6_core::GovernmentKind::Chiefdom,
+                ))
+            });
+        lifecycle::apply_found_city(&mut w, rival, UnitId::NONE, plot(23), "Other".into());
         w.set_active_player(barb);
         let city =
             lifecycle::apply_found_city(&mut w, enemy, UnitId::NONE, plot(18), "Base".into());
@@ -338,7 +340,7 @@ mod tests {
         let to = v.own_unit(guard).unwrap().plot;
         for (step, expected) in [
             (
-                PendingStep::ScoutShelter { unit, to },
+                PendingStep::ScoutShelter(guard),
                 MovementOrder::FortifyUnit { unit: guard },
             ),
             (
@@ -360,12 +362,20 @@ mod tests {
             assert_eq!(cmd, Command::Movement(expected));
             let a = &driver.state().seats[BARB.index()].activation;
             assert_eq!(a.review, Review::Field);
-            assert!(a.pending.is_none());
             let mut restored = NpcDriver::from_state(
                 bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
             );
             let mut branch = Simulator::from_snapshot(sim.snapshot());
             branch.execute_decision(BARB, decision).unwrap();
+            if matches!(step, PendingStep::ScoutShelter(_)) {
+                let after = PlayerView::from_simulator(&branch, BARB).unwrap();
+                let finish = restored.decide_from_view(&after);
+                assert_eq!(
+                    finish.command(),
+                    &Command::Movement(MovementOrder::FinishMoves { unit: guard })
+                );
+                branch.execute_decision(BARB, finish).unwrap();
+            }
             let after = PlayerView::from_simulator(&branch, BARB).unwrap();
             assert!(matches!(
                 restored.decide_from_view(&after).command(),

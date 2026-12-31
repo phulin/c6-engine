@@ -51,22 +51,14 @@ impl Exchange {
     }
 }
 
-// The survival gate runs during selection. After an approach only the
-// original controller, target and current legality authorize a strike.
+// ExecuteCampDefense reads the live victim after moving into position.
 pub(in crate::npc::tactics) fn camp_strike(
     v: &PlayerView<'_>,
     targets: &Targets,
     u: &Unit,
-    camp: PlotId,
-    plot: PlotId,
     target: UnitId,
 ) -> Option<Command> {
-    if !designated(v, u)
-        || !v.own_camps().any(|p| p == camp)
-        || v.visible_threat(target)?.unit.plot != plot
-    {
-        return None;
-    }
+    let plot = v.visible_threat(target)?.unit.plot;
     if targets
         .support
         .iter()
@@ -105,7 +97,13 @@ fn select(
 
     let mut exchanges = Vec::new();
     let mut threats = 0;
-    let mut moving = false;
+    // This gate sees slot zero of every planner target, before filtering
+    // positions for priority, occupancy, turn and survival.
+    let attacks = plans.attacks(u.id);
+    let mut moving = !plans.entries(u.id).is_empty()
+        || attacks.iter().enumerate().any(|(i, a)| {
+            a.reply_cost == 0 && !attacks[..i].iter().any(|prior| prior.target == a.target)
+        });
     for e in &targets.enemies {
         if !plans.targeted(u.id, e) {
             continue;
@@ -113,17 +111,6 @@ fn select(
         let def = v.rules().unit(e.kind);
         let entry = targets.support.iter().any(|s| s.id == e.id);
         if !def.is_combat() && !entry {
-            // Noncombat objectives with a valid position have no reverse
-            // exchange. They can release a melee guard from its tile.
-            if !moving
-                && (plans.entries(u.id).iter().any(|a| a.target == e.id)
-                    || plans
-                        .attacks(u.id)
-                        .iter()
-                        .any(|a| a.target == CombatTarget::Unit(e.id)))
-            {
-                moving = true;
-            }
             continue;
         }
         let mut projected = plans
@@ -140,14 +127,13 @@ fn select(
                 .peek()
                 .is_some_and(|a| a.priority == Some(Priority::High))
         };
-        if !high && (moving || ranged) {
+        if !high {
             continue;
         }
         // Threats count even when the only attack position is late or occupied.
-        if high && (!entry || plans.entries(u.id).iter().any(|a| a.target == e.id)) {
+        if !entry || plans.entries(u.id).iter().any(|a| a.target == e.id) {
             threats += 1;
         }
-        let before = exchanges.len();
         if entry {
             for p in plans.entries(u.id).iter().filter(|p| {
                 p.target == e.id
@@ -181,12 +167,6 @@ fn select(
                     retaliation: a.reply_cost,
                     kills: a.kills,
                 });
-            }
-        }
-        if let Some(first) = exchanges.get(before) {
-            moving |= first.retaliation == 0;
-            if !high {
-                exchanges.truncate(before);
             }
         }
     }
@@ -244,7 +224,7 @@ impl MinorSeat {
             {
                 continue;
             }
-            if self.activation.battle.plans.reaches(id, camp, 2) {
+            if self.activation.battle.plans.reaches(id, camp, 3) {
                 return Some(u);
             }
         }
@@ -290,7 +270,7 @@ impl MinorSeat {
             let unit = u.id;
             if let Some(a) = select(&self.activation.battle.plans, v, targets, u, camp) {
                 if a.origin == u.plot {
-                    if let Some(cmd) = camp_strike(v, targets, u, camp, a.plot, a.victim) {
+                    if let Some(cmd) = camp_strike(v, targets, u, a.victim) {
                         self.activation.done.push(unit);
                         return Some(cmd);
                     }
@@ -299,15 +279,9 @@ impl MinorSeat {
                     .and_then(|p| super::super::movement(v, u, p))
                 {
                     self.activation.done.push(unit);
-                    if !a.later
-                        && a.origin != a.plot
-                        && PendingStep::destination(&cmd) == Some(a.origin)
-                    {
+                    if a.origin != a.plot {
                         self.activation.queue(PendingStep::CampAttack {
-                            unit: PendingActor::for_unit(v, &self.operations, unit),
-                            from: a.origin,
-                            camp,
-                            plot: a.plot,
+                            unit,
                             target: a.victim,
                         });
                     }

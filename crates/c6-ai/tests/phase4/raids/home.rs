@@ -38,8 +38,8 @@ fn threatened_reporter_shelters_at_quarter_damage_before_delivery() {
         );
         sim.execute(C, cmd).unwrap();
         assert!(sim.state().tribes()[0].report.is_some());
-        // The scout can lose the report between the shelter move and
-        // its finish. Restoring the old order must not fortify a new team.
+        // ProtectUnit already chose this scout. A lost report does not
+        // cancel the remaining fortify and finish requests.
         for cancelled in [true, false] {
             let mut state = sim.snapshot();
             let mut context = c6_sim::SimRuntime::setup();
@@ -49,12 +49,17 @@ fn threatened_reporter_shelters_at_quarter_damage_before_delivery() {
             if cancelled {
                 w.set_tribe_report(tribe, None);
             }
-            let branch = resume(state);
-            let cmd = choose(&branch, &mut restore(&ai));
+            let mut branch = resume(state);
+            let mut next = restore(&ai);
+            let cmd = choose(&branch, &mut next);
             assert_eq!(
-                cmd == Command::Movement(MovementOrder::FortifyUnit { unit: scout }),
-                !cancelled,
-                "{cmd:?}"
+                cmd,
+                Command::Movement(MovementOrder::FortifyUnit { unit: scout })
+            );
+            branch.execute(C, cmd).unwrap();
+            assert_eq!(
+                choose(&branch, &mut restore(&next)),
+                Command::Movement(MovementOrder::FinishMoves { unit: scout })
             );
         }
         let mut restored = restore(&ai);

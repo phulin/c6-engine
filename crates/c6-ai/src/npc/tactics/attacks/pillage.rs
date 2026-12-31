@@ -12,7 +12,7 @@ pub(in crate::npc::tactics) struct FieldOrders {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(in crate::npc::tactics) enum Site {
+enum Site {
     District,
     Improvement,
 }
@@ -24,11 +24,7 @@ enum Objective {
     Improvement,
 }
 
-pub(in crate::npc::tactics) fn site(
-    v: &PlayerView<'_>,
-    targets: &Targets,
-    p: PlotId,
-) -> Option<Site> {
+fn site(v: &PlayerView<'_>, targets: &Targets, p: PlotId) -> Option<Site> {
     let tile = v.remembered_plot(p)?;
     if !tile.owner().is_some_and(|owner| v.is_at_war(owner)) {
         return None;
@@ -175,7 +171,7 @@ impl MinorSeat {
                             && v.npc_raid_coast(p)
                             && !self.activation.field_orders.coastal.contains(&(unit, p))
                         {
-                            candidates.push(((Objective::Coastal, p), kind));
+                            candidates.push((Objective::Coastal, p));
                         }
                         if distance > steps
                             || p != u.plot
@@ -190,7 +186,7 @@ impl MinorSeat {
                             Site::District => Objective::District,
                             Site::Improvement => Objective::Improvement,
                         };
-                        candidates.push(((order, p), kind));
+                        candidates.push((order, p));
                     }
                 },
             );
@@ -199,8 +195,8 @@ impl MinorSeat {
             }
             // Objective first, then target plot, then the original unit
             // manager order. A later source never wins an exact tie.
-            candidates.sort_unstable_by_key(|&(key, _)| key);
-            for &(key @ (order, p), kind) in &candidates {
+            candidates.sort_unstable();
+            for &key @ (order, p) in &candidates {
                 if best.as_ref().is_some_and(|old| old.key <= key) {
                     break;
                 }
@@ -229,7 +225,10 @@ impl MinorSeat {
                     if !v.can_pillage(unit) {
                         continue;
                     }
-                    (Command::Combat(CombatOrder::Pillage { unit }), None)
+                    (
+                        Command::Combat(CombatOrder::Pillage { unit }),
+                        Some(PendingStep::Skip(unit)),
+                    )
                 } else {
                     let q = plan.reach();
                     if !q.can_begin_path(to) {
@@ -241,19 +240,10 @@ impl MinorSeat {
                     else {
                         break;
                     };
-                    let actor = PendingActor::for_unit(v, &self.operations, unit);
                     let step = if coastal {
-                        PendingStep::CoastalRaid {
-                            unit: actor,
-                            from: to,
-                            plot: p,
-                        }
+                        PendingStep::CoastalRaid { unit, plot: p }
                     } else {
-                        PendingStep::Pillage {
-                            unit: actor,
-                            plot: p,
-                            site: kind,
-                        }
+                        PendingStep::Pillage(unit)
                     };
                     (cmd, Some(step))
                 };

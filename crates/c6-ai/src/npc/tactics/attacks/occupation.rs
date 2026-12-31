@@ -349,7 +349,7 @@ impl MinorSeat {
                 }
                 continue;
             }
-            let (cmd, can_act) = if let Some(other) = order.occupant.filter(|&other| {
+            let cmd = if let Some(other) = order.occupant.filter(|&other| {
                 v.own_unit(other)
                     .is_some_and(|ally| ally.plot == order.destination)
             }) {
@@ -358,13 +358,10 @@ impl MinorSeat {
                 {
                     continue;
                 }
-                (
-                    Command::Movement(MovementOrder::SwapUnits {
-                        first: id,
-                        second: other,
-                    }),
-                    true,
-                )
+                Command::Movement(MovementOrder::SwapUnits {
+                    first: id,
+                    second: other,
+                })
             } else {
                 let Some(path) = q.ordered(id, order.destination, MovePolicy::MOVE) else {
                     continue;
@@ -379,17 +376,11 @@ impl MinorSeat {
                 let Some(cmd) = super::super::movement(v, u, path) else {
                     continue;
                 };
-                (cmd, !stop.remaining.is_zero())
+                cmd
             };
             if order.finish {
                 self.activation.done.push(id);
-                if can_act {
-                    self.activation.queue(PendingStep::Occupy {
-                        unit: PendingActor::for_unit(v, &self.operations, id),
-                        plot: order.plot,
-                        target: order.target,
-                    });
-                }
+                self.activation.queue(PendingStep::Occupy(id, action));
             } else if !self
                 .activation
                 .volley

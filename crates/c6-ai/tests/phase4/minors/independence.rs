@@ -227,12 +227,22 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
         w.set_city_identity_accumulated(home, vec![(A, 100), (B, 200)]);
         w.grant_tech(C, TechKind::Masonry);
         w.record_aggressor(plot(8), A);
-        w.set_active_player(C);
+        w.set_active_player(B);
         (home, target)
     });
+    sim.execute(B, Command::ForceEndTurn).unwrap();
+    assert_eq!(
+        sim.state()
+            .cities()
+            .get(home)
+            .unwrap()
+            .active_order()
+            .unwrap()
+            .item,
+        c6_sim::state::ProductionItem::Building(BuildingKind::AncientWalls)
+    );
     let mut ai = NpcDriver::new();
     let mut mobilized = false;
-    let mut walls = false;
     for step in 0..24 {
         let mut replay = NpcDriver::from_state(
             bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
@@ -241,23 +251,15 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
         assert_eq!(cmd, super::npc_order(&restore(&sim), &mut replay));
         assert_eq!(ai.state(), replay.state());
         match step {
-            0 => assert_eq!(
-                cmd,
-                Command::City(CityOrder::Produce {
-                    placement: c6_sim::state::QueuePlacement::Replace(0),
-                    city: home,
-                    item: c6_sim::state::ProductionItem::Building(BuildingKind::AncientWalls)
-                })
-            ),
-            1 => assert!(matches!(
+            0 => assert!(matches!(
                 cmd,
                 Command::Progression(ProgressionOrder::ChooseTech { .. })
             )),
-            2 => assert!(matches!(
+            1 => assert!(matches!(
                 cmd,
                 Command::Progression(ProgressionOrder::ChooseCivic { .. })
             )),
-            3 => assert!(matches!(
+            2 => assert!(matches!(
                 cmd,
                 Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity { .. })
             )),
@@ -269,15 +271,11 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
         ) {
             mobilized = true;
         }
-        if matches!(cmd,Command::City(CityOrder::Produce {placement: c6_sim::state::QueuePlacement::Replace(0),item:c6_sim::state::ProductionItem::Building(k),..}) if k==BuildingKind::AncientWalls)
-        {
-            walls = true;
-        }
         if cmd == Command::EndTurn {
             break;
         }
         if matches!(cmd,Command::Combat(CombatOrder::Attack{plot:p,..}) if p==plot(3)) {
-            assert!(mobilized && walls);
+            assert!(mobilized);
             sim.execute(C, cmd).unwrap();
             let c = sim.state().cities().get(target).unwrap();
             assert!(c.hp < c.max_hp);
@@ -285,7 +283,7 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
         }
         sim.execute(C, cmd).unwrap();
     }
-    panic!("no attack, mobilized {mobilized}, walls {walls}");
+    panic!("no attack, mobilized {mobilized}");
 }
 
 #[test]

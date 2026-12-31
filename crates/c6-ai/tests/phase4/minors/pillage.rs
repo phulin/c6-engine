@@ -41,7 +41,7 @@ fn field_privateer_moves_offshore_and_rechecks_the_visible_defender_before_raidi
     );
     sim.execute(C, cmd).unwrap();
     // A forced relocation can leave the same target legal from another
-    // origin. The saved continuation belongs to the original approach.
+    // origin. The raid request still targets the original improvement.
     let mut displaced = sim.snapshot();
     let mut context = c6_sim::SimRuntime::setup();
     let mut w = displaced.world_mut(&mut context);
@@ -55,10 +55,13 @@ fn field_privateer_moves_offshore_and_rechecks_the_visible_defender_before_raidi
             .any(|p| p == plot(9))
     );
     let mut other = NpcDriver::from_state(ai.state().clone());
-    assert!(!matches!(
+    assert_eq!(
         replay(&displaced, &mut other),
-        Command::Combat(CombatOrder::CoastalRaid { .. })
-    ));
+        Command::Combat(CombatOrder::CoastalRaid {
+            unit,
+            plot: plot(9)
+        })
+    );
     let mut defended = sim.snapshot();
     spawn(
         &mut defended.world_mut(&mut c6_sim::SimRuntime::setup()),

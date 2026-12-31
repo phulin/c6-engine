@@ -60,34 +60,20 @@ pub(super) enum PendingStep {
         plot: PlotId,
         target: UnitId,
     },
-    Occupy {
-        unit: PendingActor,
-        plot: PlotId,
-        target: UnitId,
-    },
+    Occupy(UnitId, c6_sim::combat::occupation::Action),
     CoastalRaid {
-        unit: PendingActor,
-        from: PlotId,
+        unit: UnitId,
         plot: PlotId,
     },
-    Pillage {
-        unit: PendingActor,
-        plot: PlotId,
-        site: attacks::PillageSite,
-    },
-    ScoutShelter {
-        unit: PendingActor,
-        to: PlotId,
-    },
+    Pillage(UnitId),
+    Skip(UnitId),
+    ScoutShelter(UnitId),
     FinishAt {
         unit: PendingActor,
         to: PlotId,
     },
     CampAttack {
-        unit: PendingActor,
-        from: PlotId,
-        camp: PlotId,
-        plot: PlotId,
+        unit: UnitId,
         target: UnitId,
     },
     Meet {
@@ -112,23 +98,6 @@ pub(super) enum PendingStep {
 }
 
 impl PendingStep {
-    fn actor_and_origin(self) -> (PendingActor, Option<PlotId>) {
-        match self {
-            Self::SwapGarrison { unit, from, .. }
-            | Self::Promote { unit, from, .. }
-            | Self::RampageAttack { unit, from, .. }
-            | Self::CampAttack { unit, from, .. }
-            | Self::CoastalRaid { unit, from, .. } => (unit, Some(from)),
-            Self::RampageOccupy { unit, plot, .. }
-            | Self::Occupy { unit, plot, .. }
-            | Self::Pillage { unit, plot, .. } => (unit, Some(plot)),
-            Self::Escort { unit, to, .. }
-            | Self::FinishAt { unit, to }
-            | Self::ScoutShelter { unit, to } => (unit, Some(to)),
-            Self::Meet { unit, .. } | Self::FinishMoves { unit } => (unit, None),
-        }
-    }
-
     pub(super) fn destination(cmd: &Command) -> Option<PlotId> {
         match cmd {
             Command::Movement(
@@ -175,29 +144,20 @@ impl Activation {
         operations: &[NpcOperation],
     ) -> Option<Command> {
         use PendingStep::*;
-        let step = self.pending.take()?;
-        let (actor, origin) = step.actor_and_origin();
-        let unit = actor.id;
-        let u = v.own_unit(unit)?;
-        if actor != PendingActor::for_unit(v, operations, unit) {
-            self.done.retain(|id| *id != unit);
-            return None;
-        }
-        if origin.is_some_and(|p| p != u.plot) {
-            return None;
-        }
-        if matches!(
-            step,
-            CampAttack { .. }
-                | RampageAttack { .. }
-                | RampageOccupy { .. }
-                | Occupy { .. }
-                | Pillage { .. }
-        ) {
-            targets.refresh(v);
-        }
-        match step {
-            Meet { partner, from, .. } => {
+        let assigned = |actor: PendingActor, origin: Option<PlotId>| {
+            let u = v.own_unit(actor.id)?;
+            (actor == PendingActor::for_unit(v, operations, actor.id)
+                && origin.is_none_or(|p| p == u.plot))
+            .then_some(u)
+        };
+        match self.pending.take()? {
+            Meet {
+                unit: actor,
+                partner,
+                from,
+            } => {
+                let unit = actor.id;
+                let u = assigned(actor, None)?;
                 if partner.mission != actor.mission
                     || partner != PendingActor::for_unit(v, operations, partner.id)
                     || v.own_unit(partner.id)?.plot != from
@@ -210,7 +170,13 @@ impl Activation {
                     self.approach_partner(v, partner, actor, u.plot)
                 }
             }
-            Escort { target, .. } => {
+            Escort {
+                unit: actor,
+                target,
+                to,
+            } => {
+                let unit = actor.id;
+                let u = assigned(actor, Some(to))?;
                 if target != PendingActor::for_unit(v, operations, target.id)
                     || v.own_unit(target.id)?.plot != u.plot
                     || matches!(
@@ -222,10 +188,24 @@ impl Activation {
                 }
                 self.formations.link(v, unit, target.id)
             }
-            Promote { promotion, .. } => (u.standing_order == StandingOrder::None
-                && v.iter_legal_promotions(unit).any(|p| p == promotion))
-            .then_some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion })),
-            SwapGarrison { home, guard, .. } => {
+            Promote {
+                unit: actor,
+                from,
+                promotion,
+            } => {
+                let u = assigned(actor, Some(from))?;
+                let unit = u.id;
+                (u.standing_order == StandingOrder::None
+                    && v.iter_legal_promotions(unit).any(|p| p == promotion))
+                .then_some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion }))
+            }
+            SwapGarrison {
+                unit: actor,
+                from,
+                home,
+                guard,
+            } => {
+                let unit = assigned(actor, Some(from))?.id;
                 if !matches!(TacticalOrder::for_unit(v, operations, unit),
                     Some(Garrison { home_plot }) if home_plot == home)
                     || !v.owned_cities().any(|(_, c)| c.plot == home)
@@ -240,37 +220,76 @@ impl Activation {
                     second: guard,
                 }))
             }
-            CoastalRaid { plot, .. } => v
+            CoastalRaid { unit, plot } => v
                 .iter_coastal_raid_targets(unit)
                 .any(|p| p == plot)
                 .then_some(Command::Combat(CombatOrder::CoastalRaid { unit, plot })),
-            FinishMoves { .. } | FinishAt { .. } => v
-                .can_finish_moves(unit)
-                .then_some(Command::Movement(MovementOrder::FinishMoves { unit })),
-            ScoutShelter { .. } => {
-                if u.movement.is_zero() {
+            FinishAt { unit, to } => {
+                let unit = assigned(unit, Some(to))?.id;
+                finish(v, unit)
+            }
+            FinishMoves { unit } => {
+                if assigned(unit, None).is_none() {
+                    self.done.retain(|id| *id != unit.id);
                     return None;
                 }
-                rest(v, u).map(Command::Movement)
+                finish(v, unit.id)
             }
-            CampAttack {
-                camp, plot, target, ..
-            } => attacks::camp_strike(v, targets, u, camp, plot, target),
+            ScoutShelter(unit) => {
+                let u = v.own_unit(unit)?;
+                if u.standing_order != StandingOrder::Fortify && v.can_fortify(unit) {
+                    if v.can_finish_moves(unit) {
+                        self.queue(FinishMoves {
+                            unit: PendingActor::for_unit(v, operations, unit),
+                        });
+                    }
+                    Some(Command::Movement(MovementOrder::FortifyUnit { unit }))
+                } else {
+                    finish(v, unit)
+                }
+            }
+            CampAttack { unit, target } => {
+                targets.refresh(v);
+                attacks::camp_strike(v, targets, v.own_unit(unit)?, target)
+            }
             RampageAttack {
-                plot, mode, target, ..
+                unit,
+                from,
+                plot,
+                mode,
+                target,
             } => {
+                let u = assigned(unit, Some(from))?;
                 if v.visible_target(mode, plot) != Some(target) {
                     return None;
                 }
+                targets.refresh(v);
                 rampage::attack(v, targets, u, mode, plot)
             }
-            RampageOccupy { target, .. } => rampage::act_on_tile(v, targets, unit, target),
-            Occupy { target, .. } => attacks::act(v, targets, unit, target),
-            Pillage { plot, site, .. } => (attacks::site(v, targets, plot) == Some(site)
-                && v.can_pillage(unit))
-            .then_some(Command::Combat(CombatOrder::Pillage { unit })),
+            RampageOccupy { unit, plot, target } => {
+                let unit = assigned(unit, Some(plot))?.id;
+                targets.refresh(v);
+                rampage::act_on_tile(v, targets, unit, target)
+            }
+            // Tactical queues these requests by unit ID. If the move stopped
+            // early, CanStart examines the tile the unit actually reached.
+            Occupy(unit, action) => v
+                .can_occupy(unit, action)
+                .then_some(Command::Combat(CombatOrder::Occupy(unit, action))),
+            Pillage(unit) if v.can_pillage(unit) => {
+                self.queue(Skip(unit));
+                Some(Command::Combat(CombatOrder::Pillage { unit }))
+            }
+            Pillage(unit) | Skip(unit) => v
+                .can_skip(unit)
+                .then_some(Command::Movement(MovementOrder::SkipUnit { unit })),
         }
     }
+}
+
+fn finish(v: &PlayerView<'_>, unit: UnitId) -> Option<Command> {
+    v.can_finish_moves(unit)
+        .then_some(Command::Movement(MovementOrder::FinishMoves { unit }))
 }
 
 #[cfg(test)]
@@ -282,15 +301,12 @@ mod tests {
     fn resumed_finish_consumes_once_even_if_commands_replan() {
         let sim = Simulator::new_stock(Default::default());
         let v = PlayerView::from_simulator(&sim, PlayerId::new(0)).unwrap();
-        let (unit, u) = v
+        let (unit, _) = v
             .owned_units()
             .find(|(_, u)| !u.movement.is_zero() && v.rules().unit(u.kind).is_combat())
             .unwrap();
         let mut a = Activation::default();
-        a.queue(PendingStep::ScoutShelter {
-            unit: PendingActor::for_unit(&v, &[], unit),
-            to: u.plot,
-        });
+        a.queue(PendingStep::ScoutShelter(unit));
         a.replan();
         let mut restored: Activation =
             bincode::deserialize(&bincode::serialize(&a).unwrap()).unwrap();
@@ -298,6 +314,14 @@ mod tests {
         assert_eq!(
             restored.next_pending(&v, &mut targets, &[]),
             Some(Command::Movement(MovementOrder::FortifyUnit { unit }))
+        );
+        assert!(matches!(
+            restored.pending,
+            Some(PendingStep::FinishMoves { .. })
+        ));
+        assert_eq!(
+            restored.next_pending(&v, &mut targets, &[]),
+            Some(Command::Movement(MovementOrder::FinishMoves { unit }))
         );
         assert_eq!(restored.next_pending(&v, &mut targets, &[]), None);
         assert!(restored.pending.is_none());
@@ -319,7 +343,7 @@ mod tests {
             .unwrap();
         let mut a = Activation::default();
         for (actor, to) in [(&v, wrong), (&other, u.plot)] {
-            a.queue(PendingStep::ScoutShelter {
+            a.queue(PendingStep::FinishAt {
                 unit: PendingActor::for_unit(&v, &[], unit),
                 to,
             });

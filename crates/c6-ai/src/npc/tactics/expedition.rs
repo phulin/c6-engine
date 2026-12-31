@@ -431,16 +431,13 @@ impl MinorSeat {
                 }
                 let to = workers::safest_plot(v, u, self.activation.stops(u.id), danger, &[])?;
                 let cmd = movement(v, u, q.ordered(u.id, to, MovePolicy::MOVE)?)?;
-                Some((u.id, to, cmd))
+                Some((u.id, cmd))
             });
 
-        let (unit, to, cmd) = result?;
+        let (unit, cmd) = result?;
         self.activation.replan();
         self.activation.done.push(unit);
-        self.activation.queue(PendingStep::ScoutShelter {
-            unit: PendingActor::for_unit(v, &self.operations, unit),
-            to,
-        });
+        self.activation.queue(PendingStep::ScoutShelter(unit));
         Some(cmd)
     }
 }

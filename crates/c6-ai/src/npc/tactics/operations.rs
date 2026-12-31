@@ -135,7 +135,7 @@ impl MinorSeat {
                         TacticalOrder::for_unit(v, &self.operations, unit),
                         Some(Scout { .. })
                     )
-                    || v.visible_owning_city(u.plot) != Some(city)
+                    || city.is_some() && v.visible_owning_city(u.plot) != Some(city)
                     || !pillage_target(v, targets, u, district_only)
                     || !v.can_pillage(unit)
                 {
@@ -143,20 +143,26 @@ impl MinorSeat {
                 }
                 // A sea raider must first leave its current tile, and
                 // then attempt a coastal raid against the original plot.
-                let shift = if v.conducts_coastal_raids(unit) {
-                    let Some(a) = q.reach(unit, 2).iter().find(|a| {
-                        a.can_stop && !a.remaining.is_zero() && v.distance(u.plot, a.plot) == 1
-                    }) else {
+                let coastal = v.conducts_coastal_raids(unit);
+                let Some(to) =
+                    self.activation
+                        .battle
+                        .plans
+                        .ring(v, u, u.plot, u32::from(coastal), true, 2)
+                else {
+                    continue;
+                };
+                let shift = if coastal {
+                    if q.observed_stop(unit, to).is_none() {
                         continue;
-                    };
-                    let to = a.plot;
+                    }
                     let Some(cmd) = q
-                        .take_path_to(unit, to)
+                        .ordered(unit, to, c6_sim::movement::search::MovementPolicy::MOVE)
                         .and_then(|path| movement(v, u, path))
                     else {
                         continue;
                     };
-                    Some((to, cmd))
+                    Some(cmd)
                 } else {
                     None
                 };
@@ -166,14 +172,9 @@ impl MinorSeat {
                 // OperationPillageCity processes its actor before the move,
                 // even if the raid itself subsequently fails.
                 self.activation.done.push(unit);
-                if let Some((to, cmd)) = shift {
-                    if PendingStep::destination(&cmd) == Some(to) {
-                        self.activation.queue(PendingStep::CoastalRaid {
-                            unit: PendingActor::for_unit(v, &self.operations, unit),
-                            from: to,
-                            plot,
-                        });
-                    }
+                if let Some(cmd) = shift {
+                    self.activation
+                        .queue(PendingStep::CoastalRaid { unit, plot });
                     return Some(cmd);
                 }
                 // OperationPillageCity ends movement on the target even
