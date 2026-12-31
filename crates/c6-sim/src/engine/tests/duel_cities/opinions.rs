@@ -769,3 +769,31 @@ fn montezuma_samples_available_luxuries_on_improvement_changes() {
     w.remove_improvement(site);
     assert_eq!(score(&w, NoDesiredLuxury).value, 12);
 }
+
+#[test]
+fn gorgo_fades_the_long_war_bonus_and_each_paid_peace_separately() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::Gorgo));
+    let start = w.state().turn();
+    w.set_war(CHINA, ROME, true);
+    w.set_turn(start + 10);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, WithYourShield).value, 0);
+    w.set_turn(start + 11);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, WithYourShield).value, 6);
+    w.set_war(CHINA, ROME, false);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, WithYourShield).value, 5);
+    w.record_paid_peace(ROME);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, WithYourShield).value, -3);
+    w.set_turn(start + 26);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, WithYourShield).value, -8);
+    w.set_turn(start + 41);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, WithYourShield).value, -4);
+}

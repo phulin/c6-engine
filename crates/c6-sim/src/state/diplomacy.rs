@@ -184,7 +184,7 @@ pub struct Relation {
     /// this player's activations. A new declaration clears both sides.
     pub war_score_q8: i32,
     pub war_initialized: bool,
-    pub war_declared_turn: u32,
+    pub war_changed_turn: u32,
     #[serde(default)]
     pub initiated_war: Option<WarCause>,
     /// Outgoing visibility suspensions from this seat to the other.
@@ -676,6 +676,8 @@ impl DiplomacyMatrix {
         self.cells[ba].failed_peace_on_defeat = false;
         self.cells[ab].initiated_war = cause;
         self.cells[ba].initiated_war = None;
+        self.cells[ab].war_changed_turn = turn;
+        self.cells[ba].war_changed_turn = turn;
         self.cells[ab].at_war = at_war;
         self.cells[ba].at_war = at_war;
         if at_war {
@@ -725,8 +727,6 @@ impl DiplomacyMatrix {
             self.cells[ba].alliance_kind = None;
             self.cells[ab].alliance = false;
             self.cells[ba].alliance = false;
-            self.cells[ab].war_declared_turn = turn;
-            self.cells[ba].war_declared_turn = turn;
             self.war_masks[a.index()].insert(b.index());
             self.war_masks[b.index()].insert(a.index());
             self.open_borders_masks[a.index()].remove(b.index());

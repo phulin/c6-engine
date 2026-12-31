@@ -158,7 +158,7 @@ fn protectorate_replaces_direct_war_expel_and_peace_follow_the_patron() {
     .unwrap();
     let d = sim.state().diplomacy();
     assert_eq!(d.war_cause(A, C), Some(Suzerain(B)));
-    assert_eq!(d.get(A, C).war_declared_turn, 3);
+    assert_eq!(d.get(A, C).war_changed_turn, 3);
     let unit = sim.state().units().get(visitor).unwrap();
     assert_ne!(sim.state().board().owner(unit.plot), Some(C));
     assert_eq!(unit.standing_order, StandingOrder::None);

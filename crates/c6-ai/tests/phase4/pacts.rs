@@ -153,7 +153,7 @@ fn pact_respects_friendship_alliance_peace_and_existing_war() {
         let d = sim.state().diplomacy();
         assert_eq!(d.at_war(A, C), mode == 3);
         if mode == 3 {
-            assert_eq!(d.get(A, C).war_declared_turn, 1);
+            assert_eq!(d.get(A, C).war_changed_turn, 1);
         }
         assert!(!d.at_war(A, D));
         assert_eq!(d.get(A, D).grievances, 9);

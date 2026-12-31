@@ -21,10 +21,17 @@ pub(in crate::state) struct Entry {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(in crate::state) enum IncursionKind {
+    Promise(PromiseKind),
+    PaidForPeace,
+    ShieldBonus,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::state) struct Incursion {
     pub owner: PlayerId,
     pub other: PlayerId,
-    pub kind: PromiseKind,
+    pub kind: IncursionKind,
     pub turn: u32,
 }
 
@@ -137,7 +144,9 @@ impl DiplomacyMatrix {
     ) -> impl Iterator<Item = u32> + '_ {
         self.incursions
             .iter()
-            .filter(move |e| (e.owner, e.other, e.kind) == (owner, other, kind))
+            .filter(move |e| {
+                e.owner == owner && e.other == other && e.kind == IncursionKind::Promise(kind)
+            })
             .map(|e| e.turn)
     }
 

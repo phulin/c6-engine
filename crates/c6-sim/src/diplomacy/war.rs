@@ -124,7 +124,7 @@ pub(super) fn peace_eligible(
     if !matches!(
         s.diplomacy().war_cause(actor, target),
         Some(WarCause::Suzerain(_))
-    ) && s.turn() < rel.war_declared_turn + s.game_speed().half(10) as u32
+    ) && s.turn() < rel.war_changed_turn + s.game_speed().half(10) as u32
     {
         return Err("minimum war duration has not elapsed");
     }
@@ -403,7 +403,7 @@ pub(super) fn peace_on_liberation(w: &mut WorldMut<'_>, minor: PlayerId, liberat
     let s = w.state();
     let rel = s.diplomacy().get(minor, liberator);
     let until = if rel.at_war {
-        rel.war_declared_turn + s.game_speed().half(10) as u32
+        rel.war_changed_turn + s.game_speed().half(10) as u32
     } else {
         rel.peace_until
     };

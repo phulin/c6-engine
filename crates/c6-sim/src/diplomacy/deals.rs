@@ -410,6 +410,14 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
         assets::apply(world, &d, steps);
         super::agreements::apply(world, &d);
         // OnDealEnacted follows the last item's PostEnact.
+        if let Some(terms) = &d.terms.peace {
+            for (payer, payment) in [(from, &d.terms.give), (to, &d.terms.request)] {
+                if *payment != Payment::default() || terms.iter().any(|term| term.occupier == payer)
+                {
+                    world.record_paid_peace(payer);
+                }
+            }
+        }
         super::agendas::luxuries_changed(world, &[from, to]);
         super::congress::emergency::gift(world, &d);
         notify(world, Gossip::Deal, from, Some(to));

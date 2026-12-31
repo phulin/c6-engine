@@ -60,7 +60,7 @@ fn connections(s: &GameState, owner: PlayerId, other: PlayerId) -> [(Opinion, i3
         };
         let incidents = [
             (theirs.initiated_war == Some(crate::state::diplomacy::WarCause::Surprise))
-                .then_some(theirs.war_declared_turn),
+                .then_some(theirs.war_changed_turn),
             theirs.history.denounced_on,
             dates.friendship_on.filter(|_| theirs.friendship),
             dates.alliance_on.filter(|_| theirs.alliance),

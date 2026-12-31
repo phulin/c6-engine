@@ -141,6 +141,10 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
         {
             luxury_opinion(w, owner, other)
         }
+        Some(Leader::Gorgo) if known(w.state(), owner, other, 10) => {
+            let value = w.shield_score(owner, other);
+            record(w, owner, other, WithYourShield, value);
+        }
         Some(Leader::Lautaro) if known(w.state(), owner, other, 10) => {
             // The gaining and losing modifiers clamp opposite halves of one signed count.
             let net = w
