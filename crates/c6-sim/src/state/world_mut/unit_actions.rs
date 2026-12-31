@@ -19,6 +19,7 @@ impl WorldMut<'_> {
     }
 
     pub fn set_unit_hp(&mut self, id: UnitId, hp: i16) {
+        let hp = hp.clamp(0, Unit::MAX_HP);
         let Some((old, plot, order)) = self
             .state
             .units
@@ -50,12 +51,12 @@ impl WorldMut<'_> {
             .state
             .units
             .get(id)
-            .map(|u| u.hp.saturating_sub(amount).min(Unit::MAX_HP))
+            .map(|u| u.hp.saturating_sub(amount))
         else {
             return 0;
         };
         self.set_unit_hp(id, hp);
-        hp
+        self.unit(id).hp
     }
     pub fn heal_unit(&mut self, id: UnitId, amount: i16) {
         self.damage_unit(id, -amount);
