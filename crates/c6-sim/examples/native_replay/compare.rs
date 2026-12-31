@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, HashMap};
 #[derive(Deserialize)]
 pub struct Call {
     event_index: u64,
+    turn: u32,
+    step: u32,
     pub result_index: u64,
     name: String,
     owner: u32,
@@ -43,6 +45,7 @@ pub struct Report {
     counts: BTreeMap<&'static str, Counts>,
     unsupported: BTreeMap<String, u32>,
     rejected: BTreeMap<String, u32>,
+    orders: BTreeMap<String, Counts>,
     #[serde(skip)]
     turn: u32,
     #[serde(skip)]
@@ -70,6 +73,7 @@ impl Report {
         println!(
             "{}",
             json!({"seed":self.seed,"turn":self.turn,"step":self.step,"event":event,
+            "conditional":matches!(scope,"commands"|"command_rng"|"edges"|"unit_save"|"research_save"|"city_save"),
             "scope":scope,"entity":entity,"field":field,"expected":expected,"actual":actual})
         );
     }
@@ -301,6 +305,8 @@ pub fn interval(
         if a["kind"] != "action" {
             continue;
         }
+        report.turn = a["turn"].as_u64().ok_or("missing turn")? as u32;
+        report.step = a["step"].as_u64().ok_or("missing step")? as u32;
         let name = a["name"].as_str().ok_or("missing action name")?;
         let kind = a["type_key"].as_str().unwrap_or(name);
         if let Some(n) = a["calls"].as_u64() {
@@ -327,13 +333,29 @@ pub fn interval(
         let raw = a["owner"].as_u64().ok_or("missing player")? as u32;
         let actor = seat(raw);
         let mut world = sim.world_mut();
-        world.set_turn(a["turn"].as_u64().ok_or("missing turn")? as u32);
+        world.set_turn(report.turn);
         world.set_active_player(actor);
         world.set_gameplay_rng(rng);
         let mut bound = None;
         let command = if let Some(c) = call {
             if c.owner != raw || a["unit"] != c.unit {
                 return Err(format!("wrong unit at {event}").into());
+            }
+            if let Some(result) = results.get(&event) {
+                if result["event_index"] != c.result_index {
+                    return Err(format!("wrong result at {event}").into());
+                }
+                if let Some(after) = &c.after {
+                    let row: Sample = serde_json::from_value(result["after"].clone())?;
+                    report.check(
+                        "recording",
+                        event,
+                        &label((raw, c.unit)),
+                        "unit_result",
+                        expected(after),
+                        expected(&row),
+                    );
+                }
             }
             let Some(id) = bind(&mut world, &mut units, &c.before)? else {
                 report.count("commands").unknown += 1;
@@ -384,6 +406,9 @@ pub fn interval(
                 bad = true;
             }
         }
+        let order = report.orders.entry(kind.into()).or_default();
+        order.compared += 1;
+        order.divergent += u64::from(bad);
         report.count("commands").compared += 1;
         report.count("commands").divergent += u64::from(bad);
         if let Some(n) = results.get(&event).and_then(|r| r["calls"].as_u64()) {
@@ -397,6 +422,8 @@ pub fn interval(
             );
         }
     }
+    report.turn = right.turn;
+    report.step = right.step;
     report.check(
         "save_fields",
         right.event_index,
@@ -407,6 +434,8 @@ pub fn interval(
     );
     let mut pending: BTreeMap<Id, [Option<i64>; 6]> = BTreeMap::new();
     for c in calls {
+        report.turn = c.turn;
+        report.step = c.step;
         let id = (c.owner, c.unit);
         let entry = pending.entry(id).or_default();
         if matches!(
@@ -437,6 +466,8 @@ pub fn interval(
             report.count("unit_calls").unsupported += 1;
         }
     }
+    report.turn = right.turn;
+    report.step = right.step;
     let event = right.event_index;
     let next: HashMap<_, _> = right
         .units
@@ -501,15 +532,34 @@ pub fn interval(
             report.count("research_save").unknown += 1;
         }
     }
+    // New cities have no local handle at the left boundary. Their
+    // immutable center identifies the founding site across namespaces.
+    let mut sites: BTreeMap<_, _> = sim
+        .state()
+        .cities()
+        .iter()
+        .map(|(_, c)| (c.plot.index() as u32, c))
+        .collect();
     for &(x, y, owner, pop, native, _, _, _) in &right.cities {
+        let plot = x + 74 * y;
+        let entity = format!("city/{owner}/{native}");
+        let site = sites.remove(&plot);
         let Some(city) = cities
             .get(&(seat(owner), native))
             .and_then(|&id| sim.state().cities().get(id))
+            .or(site)
         else {
-            report.count("city_save").unknown += 1;
+            report.check("city_save", event, &entity, "present", true, false);
             continue;
         };
-        let entity = format!("city/{owner}/{native}");
+        report.check(
+            "city_save",
+            event,
+            &entity,
+            "owner",
+            seat(owner).index(),
+            city.owner.index(),
+        );
         report.check(
             "city_save",
             event,
@@ -525,6 +575,16 @@ pub fn interval(
             "population",
             pop,
             city.population,
+        );
+    }
+    for plot in sites.keys() {
+        report.check(
+            "city_save",
+            event,
+            &format!("city/plot/{plot}"),
+            "present",
+            false,
+            true,
         );
     }
     report.intervals += 1;

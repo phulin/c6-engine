@@ -51,7 +51,9 @@ pub(super) struct Sample {
     pub(super) unit_key: String,
     pub(super) x: i32,
     pub(super) y: i32,
-    pub(super) activity: String,
+    rank: Option<i8>,
+    builds: Option<u8>,
+    activity: String,
     pub(super) moves: u32,
     pub(super) damage: i16,
     pub(super) attacks: u8,
@@ -72,7 +74,7 @@ pub const UNRESOLVED: &[&str] = &[
     "historical plot memory, shared sight sources, espionage and gossip",
     "city production, buildings, loyalty, workers, damage and founding history",
     "district health, costs, progress, wonder completion and trade routes",
-    "unit orders, promotions, formations, charges, fuel, experience, religion and movement modifiers",
+    "unit orders, promotions, escorts, non-builder charges, fuel, experience, religion and movement modifiers",
     "climate, tribal history, great people, congress and victory",
 ];
 
@@ -487,6 +489,17 @@ impl Sample {
         };
         let plot = coordinate(self.x as u32, self.y as u32)?;
         let mut u = c6_sim::world::fresh_unit(w.state(), seat(self.owner), d.kind, plot, None);
+        u.formation = match self.rank {
+            None | Some(-1 | 0) => c6_rules::MilitaryFormation::Single,
+            Some(1) => c6_rules::MilitaryFormation::Corps,
+            Some(2) => c6_rules::MilitaryFormation::Army,
+            _ => return Err("invalid formation".into()),
+        };
+        if d.flags.can_improve
+            && let Some(charges) = self.builds
+        {
+            u.charges = charges;
+        }
         u.hp = 100 - self.damage;
         u.movement = MovementPoints::from_q8(self.moves);
         u.attacks_remaining = self.attacks;
@@ -537,6 +550,10 @@ impl Snapshot {
             let actual = self.state.units().get(id).ok_or("missing imported unit")?;
             if actual.plot != coordinate(u.x as u32, u.y as u32)?
                 || actual.owner != seat(u.owner)
+                || u.rank
+                    .is_none_or(|n| n.max(0) as u8 != actual.formation as u8)
+                || (self.state.rules().unit(actual.kind).flags.can_improve
+                    && u.builds != Some(actual.charges))
                 || actual.hp != 100 - u.damage
                 || actual.movement.q8() != u.moves
                 || actual.attacks_remaining != u.attacks

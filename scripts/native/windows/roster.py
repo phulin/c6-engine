@@ -7,7 +7,7 @@ from territory import city_centers
 
 TABLE = re.compile(re.escape(struct.pack("<III", 22, 65537, 16)))
 VERSION = re.compile(re.escape(struct.pack("<I", 28)))
-PREFIX = struct.Struct("<II16xii4xi17xIii4xii37xB")
+PREFIX = struct.Struct("<II16xii4xi9xi4xIii4xii4xi29xB")
 
 
 def read_roster(data, owners, unit_types, live):
@@ -43,16 +43,18 @@ def read_roster(data, owners, unit_types, live):
                 x,
                 y,
                 owner,
+                rank,
                 activity,
                 damage,
                 fortify,
                 moves,
                 attacks,
+                builds,
                 embarked,
             ) = PREFIX.unpack_from(data, match.end())
             if uid & 65535 != slot or code not in unit_types or owner != owners[index]:
                 continue
-            if slot <= last_slot or embarked > 1:
+            if slot <= last_slot or embarked > 1 or not -1 <= rank <= 2 or not 0 <= builds <= 255:
                 raise ValueError(f"invalid Unit v28 slot {owner}/{slot}")
             last_slot = slot
             count += 1
@@ -63,6 +65,8 @@ def read_roster(data, owners, unit_types, live):
                     "id": uid,
                     "type": kind,
                     "unit_key": name,
+                    "rank": rank,
+                    "builds": builds,
                     "x": x,
                     "y": y,
                     "activity": f"{activity:08x}",
