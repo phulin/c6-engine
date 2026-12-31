@@ -109,7 +109,7 @@ fn independent_access_and_treaty_expiry_with_reactivation() {
         OpinionScore {
             value: 18,
             active: true,
-            recovery_turns: 0
+            turns_since_change: 0
         }
     );
     // Rome's score never dropped below its initial value. Reapplication
@@ -434,4 +434,60 @@ fn trajan_counts_territory_and_cleopatra_excludes_gold_when_ranking_strength() {
     w.set_military_strengths(ROME, 150, 0, 0, 120, 120);
     diplomacy::agendas::strength::start(&mut w, CHINA);
     assert_eq!(score(&w, QueenOfNile).value, 5);
+}
+
+#[test]
+fn active_agendas_accumulate_on_owner_turns_and_clear_on_expiry() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::Chandragupta));
+    w.set_leader(ROME, Some(Leader::Tomyris));
+    w.set_turn(w.state().turn() + 10);
+    w.add_deal(Deal {
+        from: ROME,
+        to: CHINA,
+        active: true,
+        terms: Terms {
+            friendship: true,
+            ..Default::default()
+        },
+        expires: 30,
+    });
+    for _ in 0..10 {
+        tick(&mut w, CHINA);
+    }
+    let friendship = |w: &WorldMut<'_>| {
+        w.state()
+            .diplomacy()
+            .opinion(ROME, CHINA, TomyrisFriend)
+            .value
+    };
+    assert_eq!(score(&w, MauryaDistant).value, 7);
+    assert_eq!(friendship(&w), 1);
+    for _ in 0..10 {
+        tick(&mut w, ROME);
+    }
+    assert_eq!(friendship(&w), 2);
+    w.remove_deal(0);
+    tick(&mut w, CHINA);
+    assert_eq!(friendship(&w), 0);
+}
+
+#[test]
+fn tomyris_surprise_war_penalty_decays_only_after_peace() {
+    let mut s = pair();
+    let mut rt = SimRuntime::setup();
+    let mut w = s.world_mut(&mut rt);
+    w.set_leader(CHINA, Some(Leader::Tomyris));
+    diplomacy::apply_declare_war(&mut w, ROME, CHINA);
+    for _ in 0..10 {
+        w.advance_opinions(CHINA);
+    }
+    assert_eq!(score(&w, TomyrisSurpriseWar).value, -10);
+    diplomacy::apply_make_peace(&mut w, ROME, CHINA);
+    for _ in 0..10 {
+        w.advance_opinions(CHINA);
+    }
+    assert_eq!(score(&w, TomyrisSurpriseWar).value, -9);
 }

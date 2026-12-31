@@ -31,6 +31,7 @@ pub enum Opinion {
     PedroLeading, PedroLagging, QinLeading, QinLagging, WondersLeading, WondersLagging,
     ProgressLeading, ProgressLagging,
     OptimusPrinceps, Expansionist, QueenOfNile, Bushido, AmbiorixArmy, Paranoid,
+    MauryaNeighbor, MauryaDistant, TomyrisFriend, EnkiduFriend, TomyrisSurpriseWar, EnkiduDenouncedFriend,
 }
 }
 
@@ -62,6 +63,22 @@ impl OpinionDef {
             _ => 0,
         };
         current.saturating_add(extra).saturating_add(self.amount)
+    }
+
+    pub fn accumulate(self, value: &mut i32, turns: &mut u8) {
+        let (interval, limit) = match self.kind {
+            MauryaNeighbor => (10, -25),
+            MauryaDistant => (5, 15),
+            TomyrisFriend => (10, 12),
+            _ => return,
+        };
+        if *value != limit {
+            *turns += 1;
+            if *turns >= interval {
+                *turns = 0;
+                *value += limit.signum();
+            }
+        }
     }
 
     pub fn recover(self, value: &mut i32, turns: &mut u8) {
@@ -105,6 +122,7 @@ impl crate::Leader {
     pub const fn neighbor_opinions(self) -> Option<[Opinion; 2]> {
         match self {
             Self::LadySixSky => Some([SixSkyNeighbor, SixSkyDistant]),
+            Self::Chandragupta => Some([MauryaNeighbor, MauryaDistant]),
             _ => None,
         }
     }
@@ -240,6 +258,12 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(Bushido, 8, 0),
     row(AmbiorixArmy, 4, 0),
     row(Paranoid, -6, 0),
+    row(MauryaNeighbor, -5, 0),
+    row(MauryaDistant, 5, 0),
+    row(TomyrisFriend, 1, 0),
+    row(EnkiduFriend, 12, 10),
+    row(TomyrisSurpriseWar, -10, 10),
+    row(EnkiduDenouncedFriend, -12, 10),
 ];
 
 const _: () = {

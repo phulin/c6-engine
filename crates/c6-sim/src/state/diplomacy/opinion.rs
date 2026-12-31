@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 pub struct OpinionScore {
     pub value: i32,
     pub active: bool,
-    pub recovery_turns: u8,
+    pub turns_since_change: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,7 +103,7 @@ impl DiplomacyMatrix {
             Demand => {
                 return OpinionScore {
                     value: r.history.demands.value,
-                    recovery_turns: r.history.demands.turns_since_change,
+                    turns_since_change: r.history.demands.turns_since_change,
                     active: false,
                 };
             }
@@ -118,7 +118,7 @@ impl DiplomacyMatrix {
         OpinionScore {
             value: if active { kind.def().amount } else { 0 },
             active,
-            recovery_turns: 0,
+            turns_since_change: 0,
         }
     }
 
@@ -183,7 +183,7 @@ impl DiplomacyMatrix {
                 OpinionScore {
                     value,
                     active: true,
-                    recovery_turns: 0,
+                    turns_since_change: 0,
                 },
             );
         } else if !met && old.active && kind.def().recovery == 0 {
@@ -208,6 +208,8 @@ impl DiplomacyMatrix {
             self.requirement(owner, other, JointWar, joint);
             if rel.at_war {
                 self.requirement(owner, other, Friendship, false);
+                self.requirement(owner, other, TomyrisFriend, false);
+                self.requirement(owner, other, EnkiduFriend, false);
                 self.requirement(owner, other, Alliance, false);
                 self.requirement(owner, other, DefensivePact, false);
                 self.requirement(owner, other, NearBorder, false);

@@ -137,7 +137,7 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
                 OpinionScore {
                     value,
                     active: value != 0,
-                    recovery_turns: 0,
+                    turns_since_change: 0,
                 },
             );
         }
@@ -194,7 +194,7 @@ pub(crate) fn incident(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, k
         OpinionScore {
             value,
             active: kind == LiberatedCity,
-            recovery_turns: 0,
+            turns_since_change: 0,
         },
     );
 }
@@ -244,7 +244,7 @@ pub(crate) fn governments(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
             OpinionScore {
                 value,
                 active: value != 0,
-                recovery_turns: 0,
+                turns_since_change: 0,
             },
         );
     }
@@ -279,7 +279,7 @@ pub(crate) fn accepted_conversion(w: &mut WorldMut<'_>, owner: PlayerId, other: 
         OpinionScore {
             value: i32::from(active) * AcceptedConversion.def().amount,
             active,
-            recovery_turns: 0,
+            turns_since_change: 0,
         },
     );
 }

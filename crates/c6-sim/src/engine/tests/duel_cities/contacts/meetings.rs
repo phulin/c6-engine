@@ -187,14 +187,14 @@ fn hosting_is_immediate_and_only_exit_closes_thanks() {
     assert_eq!(opinion(&w), 2);
     w.set_war(ROME, CHINA, true);
     for _ in 0..6 {
-        w.recover_opinions(ROME);
+        w.advance_opinions(ROME);
     }
     // Peace at the initial value leaves recovery running. A later
     // contact cannot apply the same already-met requirement again.
     w.set_war(ROME, CHINA, false);
     for _ in 0..4 {
-        w.recover_opinions(CHINA);
-        w.recover_opinions(ROME);
+        w.advance_opinions(CHINA);
+        w.advance_opinions(ROME);
     }
     w.sample_friendly_meetings(ROME);
     assert_eq!(opinion(&w), 1);
@@ -203,7 +203,7 @@ fn hosting_is_immediate_and_only_exit_closes_thanks() {
     assert_eq!(opinion(&w), 2);
     w.set_war(ROME, CHINA, true);
     for n in 1..=20 {
-        w.recover_opinions(ROME);
+        w.advance_opinions(ROME);
         assert_eq!(opinion(&w), 2 - n / 10);
     }
     w.set_war(ROME, CHINA, false);

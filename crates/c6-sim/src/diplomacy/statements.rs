@@ -330,7 +330,7 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId) {
             w.set_diplomatic_history(requester, target, h);
         }
     }
-    w.recover_opinions(requester);
+    w.advance_opinions(requester);
 }
 
 pub(crate) fn destroyed(w: &mut WorldMut<'_>, target: PlayerId) {

@@ -170,7 +170,7 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
                 OpinionScore {
                     value,
                     active: value != 0,
-                    recovery_turns: 0,
+                    turns_since_change: 0,
                 },
             );
         }

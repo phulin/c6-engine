@@ -31,6 +31,18 @@ impl crate::state::WorldMut<'_> {
         }
     }
 
+    fn friendship_opinions(&mut self, owner: PlayerId, other: PlayerId, active: bool) {
+        self.state
+            .diplomacy
+            .requirement(owner, other, Opinion::Friendship, active);
+        let kind = match self.state.players.get(owner).and_then(|p| p.leader) {
+            Some(c6_rules::Leader::Tomyris) => Opinion::TomyrisFriend,
+            Some(c6_rules::Leader::Gilgamesh) => Opinion::EnkiduFriend,
+            _ => return,
+        };
+        self.state.diplomacy.requirement(owner, other, kind, active);
+    }
+
     pub(super) fn declaration(
         &mut self,
         a: PlayerId,
@@ -44,9 +56,7 @@ impl crate::state::WorldMut<'_> {
                 req.friendship_on = Some(self.state.turn());
                 if !req.sampled_friend {
                     req.sampled_friend = true;
-                    self.state
-                        .diplomacy
-                        .requirement(owner, other, Opinion::Friendship, true);
+                    self.friendship_opinions(owner, other, true);
                 }
             }
             if alliance {
@@ -56,9 +66,58 @@ impl crate::state::WorldMut<'_> {
         }
     }
 
+    /// PlayerDeclaredWar watches the particular opponent on the signal.
+    /// Peace clears the comparison even if another surprise war continues.
+    pub(crate) fn tomyris_surprise_war(&mut self, actor: PlayerId, declared: bool) {
+        if self
+            .state
+            .players
+            .get(actor)
+            .is_none_or(|p| p.kind != crate::state::PlayerKind::Major)
+        {
+            return;
+        }
+        for (id, p) in self.state.players.iter() {
+            if id != actor
+                && p.alive
+                && p.leader == Some(c6_rules::Leader::Tomyris)
+                && self.state.diplomacy.has_met(id, actor)
+            {
+                self.state
+                    .diplomacy
+                    .requirement(id, actor, Opinion::TomyrisSurpriseWar, declared);
+            }
+        }
+    }
+
     /// Ally invalidates only at the subject's turn start. DeclaredFriend
     /// listens to that signal and to declaration, but ignores expiration.
     pub fn sample_treaty_opinions(&mut self, owner: PlayerId, other: PlayerId) {
+        if self
+            .state
+            .players
+            .get(owner)
+            .is_some_and(|p| p.leader == Some(c6_rules::Leader::Gilgamesh))
+        {
+            let denounced = self.state.players.iter().any(|(id, p)| {
+                p.alive
+                    && p.kind == crate::state::PlayerKind::Major
+                    && self.state.diplomacy.get(owner, id).friendship
+                    && self
+                        .state
+                        .diplomacy
+                        .get(other, id)
+                        .history
+                        .denounced_on
+                        .is_some()
+            });
+            self.state.diplomacy.requirement(
+                owner,
+                other,
+                Opinion::EnkiduDenouncedFriend,
+                denounced,
+            );
+        }
         let rel = self.state.diplomacy.get(owner, other);
         let mut req = self.state.diplomacy.requirements(owner, other);
         if req.sampled_friend == rel.friendship && req.sampled_ally == rel.alliance {
@@ -66,9 +125,7 @@ impl crate::state::WorldMut<'_> {
         }
         if req.sampled_friend != rel.friendship {
             req.sampled_friend = rel.friendship;
-            self.state
-                .diplomacy
-                .requirement(owner, other, Opinion::Friendship, rel.friendship);
+            self.friendship_opinions(owner, other, rel.friendship);
         }
         if req.sampled_ally != rel.alliance {
             req.sampled_ally = rel.alliance;
@@ -172,14 +229,16 @@ impl crate::state::WorldMut<'_> {
         });
     }
 
-    pub fn recover_opinions(&mut self, owner: PlayerId) {
+    pub fn advance_opinions(&mut self, owner: PlayerId) {
         self.state.diplomacy.opinions.retain_mut(|entry| {
             let score = &mut entry.score;
-            if entry.owner == owner && !score.active {
-                entry
-                    .kind
-                    .def()
-                    .recover(&mut score.value, &mut score.recovery_turns);
+            if entry.owner == owner {
+                let def = entry.kind.def();
+                if score.active {
+                    def.accumulate(&mut score.value, &mut score.turns_since_change);
+                } else {
+                    def.recover(&mut score.value, &mut score.turns_since_change);
+                }
             }
             score.value != 0
         });
@@ -231,7 +290,7 @@ impl crate::state::WorldMut<'_> {
                 OpinionScore {
                     active,
                     value: if active { kind.def().amount } else { 0 },
-                    recovery_turns: 0,
+                    turns_since_change: 0,
                 },
             );
         }

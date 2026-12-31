@@ -23,6 +23,9 @@ pub(crate) fn adjacent(s: &GameState, owner: PlayerId, other: PlayerId) -> bool 
 fn apply(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kinds: [Opinion; 2]) {
     let nearby = w.state().diplomacy().requirements(owner, other).neighbor;
     for (kind, active) in kinds.into_iter().zip([nearby, !nearby]) {
+        if w.state().diplomacy().opinion(owner, other, kind).active == active {
+            continue;
+        }
         w.set_opinion(
             owner,
             other,
@@ -30,7 +33,7 @@ fn apply(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kinds: [Opinion
             OpinionScore {
                 value: if active { kind.def().amount } else { 0 },
                 active,
-                recovery_turns: 0,
+                turns_since_change: 0,
             },
         );
     }
