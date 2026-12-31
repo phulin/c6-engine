@@ -14,46 +14,14 @@ impl PlayerView<'_> {
         {
             return None;
         }
-        let b = self.sim.state().board();
-        let mut seen = BitSet::new(b.plot_count());
-        let mut pending = Vec::new();
-        // An area twice as large as all explored plots cannot qualify.
-        // This avoids a continent-wide flood every early activation.
-        let limit = 2 * self.player.discovered.count_ones() as usize;
-        if limit == 0 {
-            return None;
-        }
         let mut status = None;
-        for (_, c) in self.owned_cities() {
-            if !seen.insert(c.plot.index()) {
-                continue;
-            }
-            pending.clear();
-            pending.push(c.plot);
-            let mut cursor = 0;
-            let mut revealed = 0usize;
-            while cursor < pending.len() && pending.len() < limit {
-                let p = pending[cursor];
-                cursor += 1;
-                revealed += usize::from(self.is_discovered(p));
-                for n in b.geometry().neighbors_raw(p) {
-                    if n.is_some() && b.is_passable_land(n) && seen.insert(n.index()) {
-                        pending.push(n)
-                    }
-                }
-            }
-            let size = pending.len();
-            if size >= limit {
-                // An unfinished search must not split the next city's area.
-                for &p in &pending {
-                    seen.remove(p.index());
-                }
-            } else if 2 * revealed > size {
-                let coast = pending.iter().filter(|&&p| b.is_coastal_land(p)).count();
-                if coast < size * 20 / 100 {
+        for (_, city) in self.owned_cities() {
+            let (revealed, island) = self.observed_area(city.plot)?;
+            if revealed > 0.5 {
+                if !island {
                     return Some(false);
                 }
-                status = Some(true)
+                status = Some(true);
             }
         }
         status
@@ -114,7 +82,7 @@ impl PlayerView<'_> {
         if !terrain && !sight {
             return None;
         }
-        let fraction = self.recon_area_revealed(u.plot)?;
+        let (fraction, _) = self.observed_area(u.plot)?;
         Some(if terrain && fraction <= 0.25 {
             ReconPriority::Terrain
         } else if sight && fraction > 0.75 {
@@ -124,7 +92,7 @@ impl PlayerView<'_> {
         })
     }
 
-    fn recon_area_revealed(&self, location: c6_core::PlotId) -> Option<f32> {
+    fn observed_area(&self, location: c6_core::PlotId) -> Option<(f32, bool)> {
         use c6_core::{EntityId, PlotId};
         let b = self.sim.state().board();
         let regions = b.camp_regions();
@@ -171,7 +139,9 @@ impl PlayerView<'_> {
                             && !self.player.visible.contains(i)
                     })
                     .count();
-                return Some((visible + remembered) as f32 / component.len() as f32);
+                let coast = component.iter().filter(|&&p| b.is_coastal_land(p)).count();
+                let fraction = (visible + remembered) as f32 / component.len() as f32;
+                return Some((fraction, coast >= component.len() * 20 / 100));
             }
         }
         None

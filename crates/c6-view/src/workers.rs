@@ -334,15 +334,17 @@ impl PlayerView<'_> {
             });
         };
         cap(Source::River, board.floodplain_rivers(p).len(), 1);
+        // StoreVolcanoData records the one-ring footprint for every ordinary
+        // volcano, even a dormant or unseen one. Wonders have a separate list.
+        let neighbors = board.geometry().neighbors_raw(p);
         let volcanoes = self
-            .neighbors(p)
-            .into_iter()
-            .filter(|&n| {
-                n.is_some()
-                    && self.is_visible(n)
-                    && board.feature(n) == c6_rules::Feature::Volcano
-                    && board.natural_wonder(n).is_none()
-            })
+            .sim
+            .state()
+            .climate()
+            .disasters
+            .volcanoes
+            .iter()
+            .filter(|v| board.natural_wonder(v.plot).is_none() && neighbors.contains(&v.plot))
             .count();
         cap(Source::Volcano, volcanoes, 0);
         Some(result)
